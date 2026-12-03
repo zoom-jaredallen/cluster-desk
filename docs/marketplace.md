@@ -64,7 +64,9 @@ The restricted preview Job completed a server-connected Helm dry-run in a second
 
 In the same second cluster, interrupting the installer after marker creation left the operation in progress. Explicit resume repeated the ownership and admission checks and installed revision 1. Repeating the install verified the workloads and webhook at revision 1. A live self-signed Certificate blocked removal before Helm ran.
 
-After removing only the test Certificate and Issuer, the separately approved uninstall completed. The six CRDs remained, the issued TLS Secret still existed and the report showed an uninstalled Helm revision with a retained marker. These results cover an interruption before Helm persisted a release. A mid-write failure with a pending Helm revision still needs manual recovery.
+After removing only the test Certificate and Issuer, the separately approved uninstall completed. The six CRDs remained, the issued TLS Secret still existed and the report showed an uninstalled Helm revision with a retained marker. These results cover an interruption before Helm persisted a release.
+
+A separate ARM64 K3s rehearsal interrupted the installer **after** Helm persisted revision 1. A zero-pod quota in the disposable cert-manager namespace kept the rollout pending. The operator stopped the installer process group after the webhook Deployment appeared. The report showed an `installing` marker and a `pending-install` release. Both a normal retry and an explicit resume requested manual review. The revision and marker stayed intact. After verifying that all dependent resource counts were zero, the operator removed the disposable release with Helm and retained history. The report showed `uninstalled`, the original marker and retained CRDs. The disposable cluster was then removed. For a real interruption, review the marker, Helm history, installed resources and dependents together before choosing recovery.
 
 ### Flux acceptance on ARM64
 
@@ -72,4 +74,4 @@ After recording retention, the test removed its own disposable CRDs and release 
 
 The test saved the REST-exported manifest on a local review branch and merged it. Flux fetched the pinned OCI digest. The report advanced from progressing to Ready at Helm revision `1.21.3+e482675aec32`. With the certificate module disabled, its API returned HTTP 404 and a new disposable Certificate reached Ready. Reverting the Git change removed the HelmRelease, retained the Certificate CRD and reconciled both Flux resources to the revert revision. Repeating official bootstrap reported up-to-date manifests and three healthy controllers.
 
-This run covered a local Git remote and the default Flux object names. Repository publication, PR creation and credentials remain under operator control. Native AMD64 controller qualification and a mid-transaction Helm interruption still need separate evidence.
+This run covered a local Git remote and the default Flux object names. Repository publication, PR creation and credentials remain under operator control. Native AMD64 marketplace controller qualification remains open.

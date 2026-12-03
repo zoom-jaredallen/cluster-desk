@@ -2,6 +2,8 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and reads Kubernetes APIs as the operator. It runs in read-only mode by default.
 
+**[Preview v0.1.0-rc.4](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.1.0-rc.4)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47044157375) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+
 ## Run locally
 
 Install Go 1.26 or newer, Node 24 LTS with npm, and kubectl. From this directory:
@@ -17,7 +19,7 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 - **Dashboard, nodes and VMs.** CPU/memory from Metrics API, per-node architecture, configured guest architecture versus actual placement, and bound PVC requests grouped by storage class. Missing metrics, unavailable APIs and permission failures have explicit states. A stopped VM has no host. Resource telemetry is scoped to what your account can read. SSE invalidates inventory on observable resource changes.
 - **Disks.** Create a CDI upload DataVolume, request a short-lived token for its claim, stream a local QCOW2 or ISO through a fixed HTTPS upload proxy and wait for CDI completion. Attach a ready same-namespace volume to a stopped VM. Existing device aliases and repeated attachments are handled. QCOW2 uses VirtIO disk; ISO uses a read-only SCSI CD-ROM.
-- **Lifecycle and consoles.** Create a halted VM around an existing ready volume, start/stop it through KubeVirt subresources, and open serial or graphical consoles in a dedicated tab. xterm.js and noVNC load on demand. A one-use ticket is bound to the authenticated credential and VM/VMI identities. A console can send input and is gated by write mode as well as Kubernetes RBAC.
+- **Lifecycle and consoles.** Create a halted VM around an existing ready volume, start it, cancel startup or stop crash retries through KubeVirt subresources, and open serial or graphical consoles in a dedicated tab. xterm.js and noVNC load on demand. A one-use ticket is bound to the authenticated credential and VM/VMI identities. A console can send input and is gated by write mode as well as Kubernetes RBAC.
 - **Modules.** Inspect workload owners and rollout state, follow bounded pod logs under separate Kubernetes permissions, and view certificates and GitOps resources. Mount signed declarative resource viewers and disable unused modules at startup. [Module packaging](docs/modules.md)
 - **Marketplace preview.** Check cert-manager and Flux prerequisites, inspect ownership and review pinned GitOps plans. [Marketplace guide](docs/marketplace.md)
 - **Integrations.** The server exposes OpenAPI at `/api/openapi.json`. Use the generated Go client or the optional read-only MCP adapter over stdio or OAuth-protected HTTPS. [REST contract](api/README.md) · [MCP setup](integrations/mcp/README.md)
@@ -34,11 +36,12 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST and JSON where specifie
 
 ## In-cluster Helm deployment
 
-Build/publish or import the multi-architecture image to your own registry, then set the chart image and tag. The initial source distribution includes a local Helm chart. The service account has no application read/write bindings and its API token is not mounted.
+From the repository root, install the verified preview by digest. The chart starts read-only. Each request uses the caller’s Kubernetes identity. Configure [browser sign-in](docs/oidc.md) and TLS for shared access.
 
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
-  --set image.repository=YOUR_REGISTRY/cluster-desk --set image.tag=YOUR_TAG
+  --set image.repository=ghcr.io/zoom-jaredallen/cluster-desk \
+  --set image.digest=sha256:6103ea8cf87ec94a2f71d265f62b5813fd82fd6fe75eff7c66caacef8965eb6d --wait
 ```
 
 The cluster profile accepts caller bearer tokens explicitly valid for Kubernetes. For a working Dex configuration, follow the [OIDC walkthrough](docs/oidc.md). For browser OIDC configure `CLUSTERDESK_OIDC_ISSUER`, `CLUSTERDESK_OIDC_CLIENT_ID`, `CLUSTERDESK_OIDC_CLIENT_SECRET` (if needed) and `CLUSTERDESK_PUBLIC_URL`. Register `https://YOUR_HOST/auth/callback`. Configure the API server to trust the **same issuer and ID-token audience**, with appropriate username/group mappings and RBAC bindings. Browser sessions hold their credential only on the server. One replica is the supported default. Sign-in state expires at five minutes; logout/restart clears the browser session, and API-token expiry is respected by Kubernetes.
@@ -49,6 +52,6 @@ Use an HTTPS ingress or native TLS before transmitting credentials. `tls.secretN
 
 `make test` builds the web assets, runs root Go race tests, nested MCP race tests and frontend unit tests. Browser acceptance tests live under web/tests. `make lint` uses go vet. To probe a disposable or approved cluster without persisting resources, run `KUBECONFIG=/path/to/config go run ./scripts/admission-check -namespace NS -disk READY_DV`; it appends dryRun=All to every create. `scripts/bench-local.sh SERVER_PID` samples an existing local app. For pod RSS, CPU, browser sessions and the 8 GiB upload scenario, use the [performance harness](docs/performance.md).
 
-CI defines both native architectures and a version-tag publish workflow. A local emulated AMD64 smoke test is distinct from native AMD64 CI and from booting an AMD64 guest. See the [implementation plan](docs/implementation-plan.md) and [validation record](docs/validation.md) for remaining release gates.
+GitHub Actions tests each architecture on its native standard runner. Version tags trigger publication after the contract, browser and native checks pass. The [implementation plan](docs/implementation-plan.md) tracks qualification against the [validation record](docs/validation.md).
 
 Run `make verify-release` for local schema, module signature and Helm checks. Tagged builds produce native images, a multi-architecture registry index and signed offline bundles. [Offline installation](docs/offline.md)

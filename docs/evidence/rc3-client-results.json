@@ -1,0 +1,102 @@
+{
+  "arm64": {
+    "quiet": {
+      "seconds": 600,
+      "sessions": 1,
+      "streams": 2,
+      "samples": 60,
+      "p50ms": 62.1,
+      "p95ms": 146.9,
+      "nodes": 0,
+      "vms": 0,
+      "disks": 0,
+      "boundClaims": 0,
+      "warnings": [
+        "Nodes: access denied",
+        "Node metrics: access denied"
+      ]
+    },
+    "inCluster": {
+      "samples": 60,
+      "p50ms": 20.4645,
+      "p95ms": 39.5124
+    },
+    "active": {
+      "firstViewMs": [
+        841,
+        248,
+        433,
+        487,
+        343
+      ],
+      "seconds": 1800,
+      "sessions": 5,
+      "requests": 1085,
+      "p50ms": 95.565,
+      "p95ms": 237.687
+    },
+    "serial": {
+      "frames": 1736,
+      "sessions": 4,
+      "seconds": 1820.9
+    },
+    "disksOnlyComparison": {
+      "seconds": 600,
+      "sessions": 1,
+      "streams": 2,
+      "samples": 60,
+      "p50ms": 63.6,
+      "p95ms": 157.4,
+      "nodes": 0,
+      "vms": 0,
+      "disks": 0,
+      "boundClaims": 0,
+      "warnings": [
+        "Nodes: access denied",
+        "Node metrics: access denied"
+      ]
+    }
+  },
+  "amd64": {
+    "quiet": {
+      "seconds": 600,
+      "sessions": 1,
+      "streams": 2,
+      "samples": 60,
+      "p50ms": 58.0,
+      "p95ms": 186.4,
+      "nodes": 0,
+      "vms": 0,
+      "disks": 0,
+      "boundClaims": 0,
+      "warnings": [
+        "Nodes: access denied",
+        "Node metrics: access denied"
+      ]
+    },
+    "inCluster": {
+      "samples": 60,
+      "p50ms": 19.4342,
+      "p95ms": 46.0318
+    },
+    "active": {
+      "firstViewMs": [
+        417,
+        281,
+        309,
+        339,
+        396
+      ],
+      "seconds": 1800,
+      "sessions": 5,
+      "requests": 1066,
+      "p50ms": 68.008,
+      "p95ms": 196.352
+    },
+    "serial": {
+      "frames": 1717,
+      "sessions": 4,
+      "seconds": 1800.7
+    }
+  }
+}

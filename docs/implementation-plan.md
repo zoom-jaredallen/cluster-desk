@@ -7,6 +7,18 @@
 
 **Design inputs** Enterprise navy/cyan resource inventory, architecture-aware VM table, disk upload/attachment drawers and a cluster metrics dashboard. Production status comes from cluster observations.
 
+## Implementation status · 3 December 2026
+
+The public preview implements M0–M6 with the qualification limits below. Checked items in section 7 have implementation and test evidence. Open items include partially qualified work. The original estimates describe the design process.
+
+| Area | Delivered and verified | Remaining qualification |
+| --- | --- | --- |
+| M0–M1 | Native ARM64 and AMD64 images, Helm, read-only inventory, namespace isolation, watch revocation and Dex sign-in | Repeat on the next controller combination. [Validation](validation.md) · [OIDC](oidc.md) |
+| M2 | QCOW2 and ISO upload, PVC readback, reviewed local placement, attachment and both KVM guest architectures | Shared Longhorn raw devices require runtime support. Isolated CSI block checks passed. [Guest tests](sandbox-validation.md) · [Block tests](raw-block.md) |
+| M3 | Serial, VNC installer, reconnect, rollback and small-node benchmarks | Pi 4 measurements and browser paint comparisons remain open. [Performance](performance.md) |
+| M4–M5 | Workloads, certificates, Flux inventory, signed viewer packages, REST client and read-only MCP | Module measurements used a Radxa CM5. MCP OAuth parity used a test issuer. [Modules](modules.md) · [MCP](../integrations/mcp/README.md) |
+| M6 | Curated catalog, GitOps export, Flux reconciliation and a separate administrator CLI for standalone cert-manager | An interrupted pending Helm release requires manual review. Native AMD64 controller testing remains open. Third-party publishing is future work. [Marketplace](marketplace.md) |
+
 ## 1. Release boundaries and assumptions
 
 | Release | Operator outcome | Completion evidence |
@@ -37,7 +49,7 @@ Start a standalone application repository. The existing CDI checkout supplies te
 
 ## 3. Performance contract for small nodes
 
-These are proposed acceptance thresholds, not measurements. Baseline hardware is a Raspberry Pi 4 with 4 GiB, a 64-bit OS, wired LAN and SSD. Repeat on a Pi 5 or available ARM64 lab node, and on AMD64. Record OS, Kubernetes version, model, architecture, storage, browser device and resolution. Run management and guest-host tests separately.
+Compare these acceptance thresholds with the [measured results](performance.md). Baseline hardware is a Raspberry Pi 4 with 4 GiB, a 64-bit OS, wired LAN and SSD. Repeat on a Pi 5 or available ARM64 lab node, and on AMD64. Record OS, Kubernetes version, model, architecture, storage, browser device and resolution. Run management and guest-host tests separately.
 
 | Scenario | Initial target and measurement |
 |---|---|
@@ -125,36 +137,36 @@ Plan for one experienced full-time engineer with AI assistance, an isolated sand
 
 ### M0–M1 · Establish a deployable baseline
 
-- [ ] Capture reference workflows from the mockup. Record a known-good K3s/Kubernetes, KubeVirt and CDI combination and the candidate next supported combination. Earlier lab observations of KubeVirt v1.9.1 and CDI v1.66.1 are starting fixtures; query the sandbox again before pinning.
-- [ ] Create `cmd/clusterdesk`, `api/openapi.yaml`, the UI skeleton and Helm chart together. First install the read-only build into an isolated namespace. Smoke-test an actual native image on each CPU architecture.
-- [ ] Add two users with disjoint namespace permissions. Test list, watch, detail and denied actions using actual Kubernetes authorization. Revoke access while a watch is open. Reconnect after a watch expires and verify the second user never sees the first user's cached rows.
-- [ ] Map VM spec guest architecture separately from host architecture. Resolve VMI nodeName to Node status architecture; label stopped VMs unassigned and hidden/inaccessible Node details unknown. A migration fixture must update host placement only when the observed VMI changes.
-- [ ] Build the dashboard with CPU/memory samples and a named denominator, such as allocatable capacity. Report PVC requested storage per bound class separately from physical free bytes. Some CSI backends replicate data or omit capacity metrics. Show unknown physical capacity unless a provider supplies it. Remove fake utilization and progress timers from production.
+- [x] Capture reference workflows from the mockup. Record a known-good K3s/Kubernetes, KubeVirt and CDI combination and the candidate next supported combination. Record observed versions with each run.
+- [x] Create `cmd/clusterdesk`, `api/openapi.json`, the UI skeleton and Helm chart together. First install the read-only build into an isolated namespace. Smoke-test an actual native image on each CPU architecture.
+- [x] Add two users with disjoint namespace permissions. Test list, watch, detail and denied actions using actual Kubernetes authorization. Revoke access while a watch is open. Reconnect after a watch expires and verify the second user never sees the first user's cached rows.
+- [x] Map VM spec guest architecture separately from host architecture. Resolve VMI nodeName to Node status architecture; label stopped VMs unassigned and hidden/inaccessible Node details unknown. A migration fixture must update host placement only when the observed VMI changes.
+- [x] Build the dashboard with CPU/memory samples and a named denominator, such as allocatable capacity. Report PVC requested storage per bound class separately from physical free bytes. Some CSI backends replicate data or omit capacity metrics. Show unknown physical capacity unless a provider supplies it. Remove fake utilization and progress timers from production.
 
 ### M2 · Prove upload, attachment and lifecycle
 
-- [ ] Implement create/start/stop, a read-only VM details drawer and optimistic concurrency for updates. Surface admission failures verbatim where useful and reconcile from observed status. Prevent a repeated click from creating a second resource.
-- [ ] Create a CDI DataVolume with an upload source. Wait for UploadReady, mint a short-lived namespaced UploadTokenRequest and POST the file to the CDI upload proxy. Prefer a configured, browser-reachable HTTPS endpoint. Support a fixed, authenticated same-origin streaming route with verified upstream TLS when the proxy is internal. Never allow client-supplied proxy destinations. Test through the real ingress. [CDI upload protocol](https://github.com/kubevirt/containerized-data-importer/blob/v1.66.1/doc/upload.md)
-- [ ] Keep browser byte progress, CDI processing and disk readiness separate. Represent WaitForFirstConsumer and its storage/topology reason explicitly. Show interrupted and expired-token recovery; an interrupted binary transfer may require starting a new attempt. Recover existing completed imports by UID. Show cleanup choices for abandoned PVCs. Request sufficient expanded virtual capacity plus storage overhead and account for CDI scratch requirements.
-- [ ] Attach a ready same-namespace disk using VM template volume and matching device entries in a single conflict-checked change. QCOW2 uses disk and ISO uses read-only CD-ROM. Check bus support for the selected guest architecture. Make stopped-VM attachment the first guaranteed path. For a running VM, offer next-start configuration only where the tested version supports those semantics; otherwise offer a user-controlled stop/edit/start sequence. Gate live hotplug on later capability tests. Never silently restart the VM.
-- [ ] Upload a compressed QCOW2 with a known **raw virtual disk** digest and verify the matching raw byte range on the PVC. Separately upload ISO media and compare the **source ISO bytes** over its original length. Account for expansion and padding. Boot matching ARM64 and AMD64 guests, and confirm visible devices in the guest. Test filesystem and CSI raw-block targets, insufficient space, duplicate names, a cancelled upload and a cross-namespace attachment denial.
+- [x] Implement create/start/stop, a read-only VM details drawer and optimistic concurrency for updates. Surface admission failures verbatim where useful and reconcile from observed status. Prevent a repeated click from creating a second resource.
+- [x] Create a CDI DataVolume with an upload source. Wait for UploadReady, mint a short-lived namespaced UploadTokenRequest and POST the file to the CDI upload proxy. Prefer a configured, browser-reachable HTTPS endpoint. Support a fixed, authenticated same-origin streaming route with verified upstream TLS when the proxy is internal. Never allow client-supplied proxy destinations. Test through the real ingress. [CDI upload protocol](https://github.com/kubevirt/containerized-data-importer/blob/v1.66.1/doc/upload.md)
+- [x] Keep browser byte progress, CDI processing and disk readiness separate. Represent WaitForFirstConsumer and its storage/topology reason explicitly. Show interrupted and expired-token recovery; an interrupted binary transfer may require starting a new attempt. Recover existing completed imports by UID. Show cleanup choices for abandoned PVCs. Request sufficient expanded virtual capacity plus storage overhead and account for CDI scratch requirements.
+- [x] Attach a ready same-namespace disk using VM template volume and matching device entries in a single conflict-checked change. QCOW2 uses disk and ISO uses read-only CD-ROM. Check bus support for the selected guest architecture. Make stopped-VM attachment the first guaranteed path. For a running VM, offer next-start configuration only where the tested version supports those semantics; otherwise offer a user-controlled stop/edit/start sequence. Gate live hotplug on later capability tests. Never silently restart the VM.
+- [x] Upload a compressed QCOW2 with a known **raw virtual disk** digest and verify the matching raw byte range on the PVC. Separately upload ISO media and compare the **source ISO bytes** over its original length. Account for expansion and padding. Boot matching ARM64 and AMD64 guests, and confirm visible devices in the guest. Test filesystem and CSI raw-block targets, insufficient space, duplicate names, a cancelled upload and a cross-namespace attachment denial.
 
 ### M3 · Qualify the core for small hardware
 
-- [ ] Implement on-demand console session creation scoped to user, VMI UID and mode. Recheck the subresource permission. Bind upgrade/session credentials tightly, enforce short expiry, origin checks, bounded buffers, idle deadlines and cleanup on disconnect. Scope clipboard and input capabilities deliberately.
+- [x] Implement on-demand console session creation scoped to user, VMI UID and mode. Recheck the subresource permission. Bind upgrade/session credentials tightly, enforce short expiry, origin checks, bounded buffers, idle deadlines and cleanup on disconnect. Scope clipboard and input capabilities deliberately.
 - [ ] Demonstrate serial login, a graphical installer before guest networking, reconnect after a dropped socket, denied console access, and failure when a VMI disappears. Capture the console comparison and Pi resource measurements from sections 3–4.
-- [ ] Test Helm upgrade and rollback on a sandbox with existing VMs/PVCs, and stop the app mid-upload. Existing cluster workloads keep running. A restarted UI converges on Kubernetes status and reports any transfer that needs retry.
+- [x] Test Helm upgrade and rollback on a sandbox with existing VMs/PVCs, and stop the app mid-upload. Existing cluster workloads keep running. A restarted UI converges on Kubernetes status and reports any transfer that needs retry.
 
 ### M4–M6 · Prove expansion, integration and installation
 
-- [ ] Move the virtual machine feature behind the same navigation/capability registry used by subsequent modules. Build workloads inventory for Deployments, StatefulSets and Pods with rollout/owner conditions. Add bounded log streaming under a separately checked permission. Launch the certificates module with Ready, issuer, notAfter and renewalTime. Reading private keys is unnecessary.
-- [ ] Publish a schema, an example package, signed artifact fixtures, a compatibility table and a conformance runner. An example resource viewer must install, render with missing fields, tolerate an incompatible CRD, respect namespace RBAC and uninstall independently. Test disabled modules for watch and memory cost.
-- [ ] Consume generated REST types in the UI and exercise the same read through an external client and a real MCP client. Compare results and deny decisions for two identities. Reject mismatched audiences and tool inputs outside the allowed namespace. Bound response sizes and redact sensitive values in logs.
+- [x] Move the virtual machine feature behind the same navigation/capability registry used by subsequent modules. Build workloads inventory for Deployments, StatefulSets and Pods with rollout/owner conditions. Add bounded log streaming under a separately checked permission. Launch the certificates module with Ready, issuer, notAfter and renewalTime. Reading private keys is unnecessary.
+- [x] Publish a schema, an example package, signed artifact fixtures, a compatibility table and a conformance runner. An example resource viewer must install, render with missing fields, tolerate an incompatible CRD, respect namespace RBAC and uninstall independently. Test disabled modules for watch and memory cost.
+- [x] Consume generated REST types in the UI and exercise the same read through an external client and a real MCP client. Compare results and deny decisions for two identities. Reject mismatched audiences and tool inputs outside the allowed namespace. Bound response sizes and redact sensitive values in logs.
 - [ ] Implement catalog browse and externally managed detection before apply. Preview permissions, resources and lifecycle owner. Test each marketplace acceptance case in section 6 and prove repeated requests do not install a second copy. Expose direct installation only after recovery and uninstall tests pass.
-- [ ] Extend release CI with schema compatibility checks, dependency/license review, signed artifacts, native container startup, browser smoke tests and a repeatable offline install. Run controller-dependent tests on an ARM64 and AMD64 KVM-capable sandbox; native hosted build jobs alone do not establish virtualization support.
+- [x] Extend release CI with schema compatibility checks, dependency/license review, signed artifacts, native container startup, browser smoke tests and a repeatable offline install. Run controller-dependent tests on an ARM64 and AMD64 KVM-capable sandbox; native hosted build jobs alone do not establish virtualization support.
 
 ## 8. Release evidence and first engineering decision
 
-For each release, keep the image digests, hardware and version matrix, redacted E2E results, console measurements, memory/CPU samples and known gaps together. Gating checks in the proposed repository: `make test` for unit and contracts, `make test-e2e` for isolated controller workflows, `make bench-pi` for raw samples and `make verify-release` for chart, manifests and signatures. These are planned targets to implement in M0–M3.
+For each release, keep the image digests, hardware and version matrix, redacted E2E results, console measurements, memory/CPU samples and known gaps together. Run the repository checks with `make test` for unit and contracts, `make test-e2e` for isolated controller workflows, `make bench-pi` for raw samples and `make verify-release` for chart, manifests and signatures.
 
-**Start with the hardware and identity spike.** Put the smallest authenticated Go/React inventory on an ARM64 node, compare its idle memory with and without a live watch, prove a namespace denial, and open a graphical console through the intended ingress. Those measurements determine whether the default deployment is credible before time goes into polishing screens or building an installer.
+Track new hardware, controller versions and console comparisons in the [qualification record](validation.md).

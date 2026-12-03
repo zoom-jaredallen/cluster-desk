@@ -1,21 +1,60 @@
 # Cluster Desk qualification · 3 December 2026
 
-## Native release
+## Current preview · RC4
 
-GitHub Actions built and started Linux ARM64 and AMD64 images on their respective native runners. The first release candidate exposed a browser assertion that still selected a boot disk by name and an intermittent startup connection reset. The second passed both builds, Chromium checks and publication. The public image index resolved on both lab architectures. GitHub CLI verified the index provenance and each offline archive against the repository and tag. [Release workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47038268554)
+Commit `9cc965f` adds a confirmed stop action during startup and crash retries. The only production change since RC3 is the VM actions component. The migration fixture also checks that placement tracks the observed instance node. The detailed storage and 30-minute resource results below use RC3. [Source changes](https://github.com/zoom-jaredallen/cluster-desk/compare/v0.1.0-rc.3...v0.1.0-rc.4)
 
-| Artifact | Digest |
+GitHub’s standard native jobs passed in 87 seconds on ARM64 and 96 seconds on AMD64. The index and both archives passed provenance verification against the tag and workflow. Both mixed-cluster Helm upgrades reached Ready. The AMD64 deployment passed the two-identity suite, including watch revocation in 27.6 seconds. A fresh ARM64 K3s instance imported the offline image and served health with pulls disabled. [Release workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47044157375)
+
+| Artifact | SHA-256 |
 | --- | --- |
-| `ghcr.io/zoom-jaredallen/cluster-desk:0.1.0-rc.2` | `sha256:b26a40a7cf770e5f326c209ba8a0aa7b2d39a59b84b30f790e3b7aaaa7357e42` |
-| Linux ARM64 | `sha256:45047db10ca390d264174a8fe9d22b83a21c878387ab551c71f7c074502e10dc` |
-| Linux AMD64 | `sha256:0cd7705c7b63e9b021af568967f4a00e200b38c1d58d96467dd43fb0679d5cb5` |
+| `ghcr.io/zoom-jaredallen/cluster-desk:0.1.0-rc.4` | `6103ea8cf87ec94a2f71d265f62b5813fd82fd6fe75eff7c66caacef8965eb6d` |
+| Linux ARM64 manifest | `2c99557328d668e803d069b2462c39a8e5c84fbd771f1e1bfd19dbef95b2d484` |
+| Linux AMD64 manifest | `21d951216b685a267bbfc8d8f2acce86e45588f10ad0dc90ea708ced505dd18e` |
+| Offline ARM64 archive | `2d5b384e1bed2c399ca66eda5cf5d7290a8e7797621bd2c0d42c6f8d5da802e9` |
+| Offline AMD64 archive | `dd829e24e149b81d2c7a11e14777214f2af7f897245e60ee51fd71b4bb5f1eac` |
 
-An offline ARM64 rehearsal imported a local archive into disposable K3s, installed the bundled chart with image pulls disabled and reached Ready. The workflow includes SPDX inventories for each native image and the frontend lockfile. [Offline installation](offline.md)
+The first ARM64 module check rejected a manually transferred example. The archived input files matched the repository on both platforms. Repeating the transfer as one archive and checking each destination hash passed signature validation on both architectures. Both native MCP executables initialized and listed five tools.
+
+Chromium opened the running guest through the upgraded ARM64 service. The graphical console rendered a 1280 × 800 canvas. The original serial session showed CirrOS waiting for its metadata service. After adding a NoCloud seed to the disposable guest, the serial terminal reached the login prompt. A subsequent browser run started the guest, observed `Starting`, dismissed the stop confirmation, then confirmed it. KubeVirt accepted the stop and returned to `Stopped`. Browser fixtures cover both `Starting` and `CrashLoopBackOff`. The operator can now cancel retries from the drawer. The underlying Radxa KVM failures remain open.
+
+## Native release · RC3
+
+GitHub Actions built commit `dc728b8` on the standard Ubuntu 24.04 runners. The AMD64 job took 83 seconds and ARM64 took 85 seconds, including native startup. The contract job and publication passed. GitHub CLI verified provenance for the index and both offline bundles against the release tag and workflow. Both Helm upgrades pulled the same index and reached Ready. [Release run](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47041070098) · [Tagged source](https://github.com/zoom-jaredallen/cluster-desk/tree/v0.1.0-rc.3)
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `ghcr.io/zoom-jaredallen/cluster-desk:0.1.0-rc.3` | `610c247f159de36b07c199e2d46cff1cd03345fda92f0d23f451e187288673e4` |
+| Linux ARM64 manifest | `8c7e5c4ee427988ecb97ee25165c4ba76ff2d6c5e8debea056f69fda8c4df422` |
+| Linux AMD64 manifest | `0d9a618551da6caea5ee7df207f90e3cf6a0bddc534ef25e0e3525e2e927b67a` |
+| Offline ARM64 archive | `7d217583f645dd44bfaf4b1d56d7b140ebc7018edb62ab7c7aae7243f9eaecc5` |
+| Offline AMD64 archive | `558b69d25f2ed867c30fd77ec5886dd9d8759a93644bec2a6c2c53e18adbecce` |
+
+Each offline bundle includes the native image, chart, SPDX inventories, MCP executable, module validator and example package. Both bundles passed a second verification using downloaded attestations and a saved trust root. A fresh ARM64 K3s v1.34.13+k3s1 instance imported the bundled image and served the health endpoint with the bundled chart and image pull policy `Never`. On each native architecture the bundled validator accepted the signed example and the MCP executable completed initialization and listed five tools. [Offline installation](offline.md)
+
+## RC3 guest tests
+
+Both signed management images served real CDI transfers, stopped-VM attachment, start, serial, two VNC connections and stop. Each run checked the expanded QCOW2 and original ISO byte ranges from a read-only PVC mount. A different namespace’s operator received 403 on attachment. Both disposable guests and their claims were removed after testing.
+
+| Management pod and guest | Storage | Result |
+| --- | --- | --- |
+| ARM64 | Longhorn filesystem | Both hashes matched. The first launcher hit a QEMU KVM register error. KubeVirt retried and the guest reached serial login and returned two 1280 × 800 frames. |
+| AMD64 | Local-path filesystem | Both hashes matched. Delayed binding and reviewed placement succeeded. The guest reached serial login and returned two 720 × 400 frames. |
+
+For AMD64, a separate local build from the release source performed node review, first-consumer Jobs and placed VM creation using the lab operator’s permissions. The namespaced test account handled the other operations through the released image. The AMD64 image also passed reciprocal namespace denial and closed the revoked watch after 27.5 seconds.
+
+### Browser workflow on real storage
+
+Chromium used the published ARM64 service with an isolated namespace identity. It uploaded the local CirrOS QCOW2, created a VM, uploaded the ISO and attached it. The VM spec contained a VirtIO boot disk and a read-only SCSI CD-ROM. Independent reads of both PVCs matched the reference hashes before startup. A test locator initially matched both the guest heading and “Guest access”. Inspection of the saved VM confirmed the attachment.
+
+The two-vCPU guest repeatedly hit QEMU KVM register errors on the Radxa workers. One attempt remained in Starting and later attempts reached CrashLoopBackOff. The operator stopped the test VM through the API, reduced its CPU count to one through Kubernetes and started it again from the browser. It booted and noVNC rendered a 1280 × 800 display twice. The earlier one-vCPU API run also experienced a register failure. CPU count alone cannot explain the behaviour. The shared hosts need further investigation before claiming reliable cold starts.
+
+The next proposed compatibility run pairs [K3s v1.37.2+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.37.2%2Bk3s1), [KubeVirt v1.10.0](https://github.com/kubevirt/kubevirt/releases/tag/v1.10.0) and [CDI v1.66.1](https://github.com/kubevirt/containerized-data-importer/releases/tag/v1.66.1). That combination awaits testing.
 
 ## Controller workflows
 
 - Mixed lab testing used K3s v1.36.3+k3s1, KubeVirt v1.9.1 and CDI v1.66.1. Both guest architectures booted under KVM, exposed their attached ISO and reached serial login. The filesystem PVC hashes matched the expanded QCOW2 bytes and original ISO byte ranges. See the source-build details, interrupted transfer, Helm rollback and console measurements in the [sandbox report](sandbox-validation.md).
-- A real raw-block claim bound on Longhorn after Cluster Desk supplied an explicit access mode. The CDI worker ran as UID 107 and could not open the device. The same access check failed on all six storage-capable ARM64 nodes. The AMD64 worker lacked this CSI driver. The shared node runtime remains an infrastructure dependency.
+- A real raw-block claim bound on Longhorn after Cluster Desk supplied an explicit access mode. The CDI worker ran as UID 107 and could not open the device. The same access check failed on all six storage-capable ARM64 nodes. The AMD64 worker lacked this CSI driver. In an isolated ARM64 guest with runtime device ownership enabled, both formats passed on CSI host-path block volumes through the direct service and verified HTTPS ingress. [Raw-block evidence](raw-block.md)
 - Two users with separate namespace roles exercised Kubernetes authorization, watch revocation and reconnect in disposable K3s. Browser sign-in through Dex, permitted and denied reads, logout and post-logout denial passed. [OIDC setup](oidc.md)
 - A separate Helm installation loaded signed packages, projected missing fields, rejected an inconsistent kind and denied another namespace. Removing the packages returned 404 and preserved the test Issuer. Repeat with `scripts/e2e/modules.py`. [Module contract](modules.md)
 - The REST and MCP parity suite used two identities, real SDK clients and local TLS services for the authorization and Kubernetes endpoints. It checked namespace denial, revoked access and invalid OAuth inputs. [Integration setup](../integrations/mcp/README.md)
@@ -23,6 +62,6 @@ An offline ARM64 rehearsal imported a local archive into disposable K3s, install
 
 ## Interface and resource checks
 
-Chromium exercised upload, attachment, stale selection, access denial, pod logs, mobile navigation, cleanup confirmation, session expiry and a 1,002-VM list. The local read-only service loaded the real dashboard, VM, disk, workload and marketplace pages. Browser plugin not available. The repository Playwright harness ran these checks.
+Chromium exercised upload, attachment, stale selection, access denial, pod logs, mobile navigation, cleanup confirmation, session expiry and a 1,002-VM list. The local read-only service loaded the real dashboard, VM, disk, workload and marketplace pages. All 15 RC4 Playwright cases and four frontend unit tests passed locally. Both Go race suites, vet, chart lint and module conformance passed.
 
 A macOS ARM64 loopback test streamed 8 GiB through the production HTTP handler to a synthetic TLS receiver. Peak process RSS increased by 851,968 bytes compared with its 8 MiB control. This process included the generator and receiver. Hardware measurements and repeatable workload definitions are in the [performance guide](performance.md).
