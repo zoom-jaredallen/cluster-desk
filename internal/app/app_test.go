@@ -88,3 +88,27 @@ func TestCrossSiteOIDCReturn(t *testing.T) {
 		}
 	}
 }
+
+func TestKubeVirtLifecycleAcceptsEmptyResponse(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// KubeVirt v1.9.1 advertises no response representation on these PUTs.
+		if r.Method != http.MethodPut || r.Header.Get("Accept") != "*/*" {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer upstream.Close()
+	s := Server{Mode: "cluster", Writes: true, Cluster: &kube.Connection{Base: upstream.URL, Transport: http.DefaultTransport}}
+	handler := s.Handler()
+	for _, operation := range []string{"start", "stop"} {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/namespaces/lab/vms/guest/"+operation, nil)
+		r.Header.Set("Authorization", "Bearer caller")
+		r.Header.Set("X-ClusterDesk-Request", "1")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusAccepted {
+			t.Errorf("%s: got %d %s", operation, w.Code, w.Body.String())
+		}
+	}
+}

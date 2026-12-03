@@ -153,7 +153,12 @@ func JSON(ctx context.Context, c *http.Client, method, url, media string, body, 
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Accept", "application/json")
+	if out == nil {
+		// KubeVirt lifecycle endpoints return an empty 202 and reject a JSON-only Accept header.
+		req.Header.Set("Accept", "*/*")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", media)
 	}

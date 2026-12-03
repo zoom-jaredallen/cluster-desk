@@ -63,7 +63,7 @@ jobs:
             --env KUBERNETES_SERVICE_HOST=127.0.0.1 --env KUBERNETES_SERVICE_PORT=443 \
             --mount type=bind,src=/etc/ssl/certs/ca-certificates.crt,dst=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt,readonly \
             "$IMAGE"
-          curl --fail --silent --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:18080/healthz
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:18080/healthz
           curl --fail --silent http://127.0.0.1:18080/ | grep -i '<!doctype html>'
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/v1/inventory)" = 401
       - name: Print server log on failure
@@ -157,6 +157,7 @@ jobs:
           subject-name: ${{ steps.publish.outputs.image }}
           subject-digest: ${{ steps.publish.outputs.digest }}
           push-to-registry: true
+          create-storage-record: ${{ github.event.repository.owner.type == 'Organization' }}
       - name: Attest offline distributions
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:

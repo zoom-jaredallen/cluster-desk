@@ -194,7 +194,8 @@ async function fixture(
         state: "ready",
         owner: "Existing Flux installation",
         revision: "main@sha1:abc",
-        summary: "Inspect the existing bootstrap repository before making changes.",
+        summary:
+          "Inspect the existing bootstrap repository before making changes.",
         digest: "sha256:fixture",
         checks: [],
         effects: [],
@@ -331,7 +332,7 @@ for (const format of ["QCOW2", "ISO"]) {
       await page.getByRole("link", { name: "Virtual machines" }).click();
       await page.getByRole("button", { name: "Create VM" }).click();
       await page.getByLabel("VM name").fill("new-guest");
-      await page.getByLabel("Boot volume").selectOption("live");
+      await page.getByLabel("Boot volume").selectOption("disk-uploaded");
       await page
         .getByRole("dialog")
         .getByRole("button", { name: "Create VM" })
@@ -345,6 +346,7 @@ for (const format of ["QCOW2", "ISO"]) {
         {
           name: "new-guest",
           disk: "live",
+          expectedDiskUID: "disk-uploaded",
           architecture: "arm64",
           cpu: 2,
           memoryGiB: 2,
@@ -450,4 +452,52 @@ test("large inventory is paginated and preserves selection and shareable filters
       .evaluate((el) => document.activeElement === el),
     true,
   );
+});
+
+test("pod logs require an explicit request and respect container-specific denial", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/modules/workloads*", (route) =>
+    route.fulfill({
+      json: {
+        module: "workloads",
+        warnings: [],
+        items: [
+          {
+            namespace: "lab",
+            kind: "Pod",
+            name: "worker",
+            status: "Running",
+            detail: "",
+            fields: { Containers: "main, helper" },
+          },
+        ],
+      },
+    }),
+  );
+  let streams = 0;
+  await page.route("**/pods/worker/logs?*", (route) => {
+    streams++;
+    return new URL(route.request().url()).searchParams.get("container") ===
+      "main"
+      ? route.fulfill({
+          contentType: "text/plain",
+          body: "<b>literal pod output</b>",
+        })
+      : route.fulfill({
+          status: 403,
+          json: { message: "Access denied to pods/log" },
+        });
+  });
+  await page.goto(base + "/#/workloads?namespace=lab");
+  await page.getByRole("button", { name: "worker" }).click();
+  assert.equal(streams, 0);
+  await page.getByRole("button", { name: "View logs" }).click();
+  await page.getByText("<b>literal pod output</b>", { exact: true }).waitFor();
+  await page
+    .getByRole("combobox", { name: "Container", exact: true })
+    .selectOption("helper");
+  await page.getByRole("button", { name: "View logs" }).click();
+  await page.getByText("Access denied to pods/log", { exact: true }).waitFor();
+  assert.equal(await page.locator(".pod-logs pre").count(), 0);
+  assert.equal(streams, 2);
 });
