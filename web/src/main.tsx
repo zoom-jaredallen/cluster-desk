@@ -1,3 +1,4 @@
+import { Platform, sections, guidance } from "./platform";
 import { useEffect, useRef, useState } from "react";
 import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
@@ -157,6 +158,9 @@ function App() {
     enabled ? "/api/v1/capabilities" : "",
     revision,
   );
+  const platform = Object.hasOwn(sections, page)
+    ? (page as keyof typeof sections)
+    : undefined;
   const store = page === "marketplace";
   const activityPage = page === "activity";
   const activity = useData<ActivityReport>(
@@ -203,14 +207,29 @@ function App() {
     }
   }
 
+  if (
+    known.has("workloads") &&
+    session.data?.writable &&
+    canAdminister(session.data)
+  )
+    for (const id of Object.keys(sections) as Array<keyof typeof sections>)
+      navLinks.push({
+        page: id,
+        icon:
+          id === "secrets"
+            ? LockKeyhole
+            : id === "namespaces"
+              ? Boxes
+              : Layers3,
+      });
   navLinks.push({ page: "marketplace", icon: Store });
   const watchRevision = useInventoryEvents(
-    enabled && !optional && !store && !activityPage
+    enabled && !platform && !optional && !store && !activityPage
       ? "/api/v1/events" + namespaced(namespace)
       : "",
   );
   const inv = useData<Snapshot>(
-    enabled && !optional && !store && !activityPage
+    enabled && !platform && !optional && !store && !activityPage
       ? "/api/v1/inventory" + namespaced(namespace)
       : "",
     revision + watchRevision,
@@ -775,27 +794,29 @@ function App() {
                 {pageName}
               </h1>
               <p>
-                {page === "dashboard"
-                  ? "Cluster capacity and resource inventory"
-                  : activityPage
-                    ? "Recent requests in local time. Check resource status after acceptance. Refresh to see new activity."
-                    : page === "vms"
-                      ? "Guest configuration and observed host placement"
-                      : page === "disks"
-                        ? "CDI DataVolumes and their referencing virtual machines"
-                        : page === "nodes"
-                          ? "Architecture, capacity and current utilization"
-                          : page === "certificates"
-                            ? "Issuance and renewal status from cert-manager"
-                            : page === "workloads"
-                              ? allowed && !namespace
-                                ? "Workloads across managed namespaces"
-                                : "Pods, controllers and scheduled jobs"
-                              : page === "gitops"
-                                ? "Flux reconciliation status"
-                                : page === "marketplace"
-                                  ? "Curated add-ons and their cluster API availability"
-                                  : "Cluster module inventory"}
+                {platform
+                  ? guidance[platform]
+                  : page === "dashboard"
+                    ? "Cluster capacity and resource inventory"
+                    : activityPage
+                      ? "Recent requests in local time. Check resource status after acceptance. Refresh to see new activity."
+                      : page === "vms"
+                        ? "Guest configuration and observed host placement"
+                        : page === "disks"
+                          ? "CDI DataVolumes and their referencing virtual machines"
+                          : page === "nodes"
+                            ? "Architecture, capacity and current utilization"
+                            : page === "certificates"
+                              ? "Issuance and renewal status from cert-manager"
+                              : page === "workloads"
+                                ? allowed && !namespace
+                                  ? "Workloads across managed namespaces"
+                                  : "Pods, controllers and scheduled jobs"
+                                : page === "gitops"
+                                  ? "Flux reconciliation status"
+                                  : page === "marketplace"
+                                    ? "Curated add-ons and their cluster API availability"
+                                    : "Cluster module inventory"}
               </p>
             </div>
             {enabled &&
@@ -922,6 +943,22 @@ function App() {
                 </p>
               )}
             </section>
+          ) : platform && enabled ? (
+            admin && session.data?.writable && known.has("workloads") ? (
+              <Platform
+                key={platform + "/" + namespace}
+                kind={platform}
+                initial={namespace}
+                allowed={allowed}
+                revision={revision}
+              />
+            ) : (
+              <p role="status">
+                {cap.busy
+                  ? "Checking access…"
+                  : "Enable Workloads and sign in with administrator access."}
+              </p>
+            )
           ) : error ? (
             <div className="error" role="alert">
               <b>

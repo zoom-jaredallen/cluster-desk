@@ -276,6 +276,11 @@ func (q workloadRequest) build(in client.WorkloadCreate) (*u.Unstructured, error
 	if len(limits) > 0 {
 		container["resources"] = object{"limits": limits}
 	}
+	if in.Advanced != "" {
+		if err := configurePod(pod, "main", in.Advanced); err != nil {
+			return nil, err
+		}
+	}
 	template := object{"metadata": object{"labels": labels}, "spec": pod}
 	spec := object{"template": template}
 	switch q.resource {
@@ -362,7 +367,7 @@ func (q workloadRequest) describe(o *u.Unstructured, r *client.WorkloadReview) [
 	a := []string{"delete"}
 	switch q.resource {
 	case "deployments", "statefulsets", "daemonsets":
-		a = append(a, "image", "restart")
+		a = append(a, "image", "restart", "configure")
 		if q.resource != "daemonsets" {
 			a = append(a, "scale")
 		}
@@ -382,7 +387,7 @@ func (q workloadRequest) describe(o *u.Unstructured, r *client.WorkloadReview) [
 			a = append(a, "suspend")
 		}
 		if q.resource == "cronjobs" {
-			a = append(a, "schedule", "run", "image")
+			a = append(a, "schedule", "run", "image", "configure")
 		}
 	}
 	return a
@@ -448,6 +453,12 @@ func (q workloadRequest) change(o *u.Unstructured, in client.WorkloadChange) (*u
 		policy := meta.DeletePropagationBackground
 		err := api.Delete(q.ctx, q.name, meta.DeleteOptions{Preconditions: &meta.Preconditions{UID: &uid, ResourceVersion: &in.ResourceVersion}, PropagationPolicy: &policy})
 		return o, workErr(err)
+	case "configure":
+		path, spec, err := configureTemplate(o.Object, append(podPath(q.resource), "spec"), in.Container, in.Advanced)
+		if err != nil {
+			return nil, err
+		}
+		add(path, spec)
 	case "scale":
 		if !validReplicas(in.Replicas) {
 			return nil, kube.E(400, "Choose 0–1000 replicas.")

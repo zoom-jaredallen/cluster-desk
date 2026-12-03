@@ -3165,3 +3165,40 @@ test("workload scaling sends the reviewed version and requires fresh review on c
   ]);
   assert.equal(reads, 2);
 });
+
+test("managed Secret replacement hides values on review and binds the selected object", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const item = {
+    name: "settings",
+    uid: "a",
+    resourceVersion: "8",
+    status: "Managed",
+    detail: "",
+    actions: ["update", "delete"],
+  };
+  let sent;
+  await page.route("**/management/secrets*", (r) => {
+    if (r.request().method() === "POST") {
+      sent = r.request().postDataJSON();
+      return r.fulfill({
+        status: 202,
+        json: { name: item.name, uid: item.uid },
+      });
+    }
+    return r.fulfill({ json: { canCreate: true, items: [item] } });
+  });
+  await page.goto(base + "/#/secrets?namespace=lab");
+  await page.getByRole("button", { name: "settings", exact: true }).click();
+  await page.getByRole("button", { name: "Replace keys" }).click();
+  await page.getByLabel("Key 1", { exact: true }).fill("mode");
+  await page.getByLabel("Value 1", { exact: true }).fill("fixture-value");
+  await page.getByRole("button", { name: "Review change" }).click();
+  assert.equal(await page.getByText("fixture-value").count(), 0);
+  await page.getByLabel("Confirm name").fill("settings");
+  await page.getByRole("button", { name: "Apply change" }).click();
+  await page.getByText(/Change accepted/).waitFor();
+  assert.equal(sent.uid, "a");
+  assert.equal(sent.resourceVersion, "8");
+  assert.deepEqual(sent.data, { mode: "fixture-value" });
+});

@@ -6,7 +6,7 @@ Open **Workloads** and choose a namespace. Managed inventory combines separate r
 
 Choose **Create workload**, the namespace, kind and image. Prefer a digest with both Linux architectures or choose ARM64 or AMD64 to match the image. Optional node pinning checks the node identity and scheduling taints. Review tolerations carefully. A DaemonSet can otherwise run on every eligible node. A container port alone does not publish a Service.
 
-The form creates one regular container with optional arguments, port and CPU/memory limits. Automatic service account token mounting is disabled. Keep credentials out of arguments. Use the source manifest for volumes, probes, environment references, sidecars and custom scheduling. Existing multi-container templates support individual regular container image updates where Kubernetes permits them.
+The form creates one regular container with optional arguments, port and CPU/memory limits. Automatic service account token mounting is disabled. Keep credentials out of arguments. Use [advanced container settings](platform.md#advanced-container-settings) for mounts, probes, environment references and sidecars. Keep custom scheduling in the source manifest. Existing multi-container templates support individual regular container image updates where Kubernetes permits them.
 
 | Kind | Operations beyond creation and deletion |
 | --- | --- |

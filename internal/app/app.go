@@ -308,6 +308,10 @@ func (s *Server) Handler() http.Handler {
 	}
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, stream(consoles, false))
 	work := registerFor("workloads")
+	for _, path := range []string{"/api/v1/namespaces/{ns}/management/{kind}", "/api/v1/managed-namespaces"} {
+		work("GET "+path, false, s.platform)
+		work("POST "+path, true, s.platform)
+	}
 	terminals := console.New(s.Cluster)
 	work("POST /api/v1/namespaces/{ns}/pods/{name}/terminal/tickets", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		var in client.PodTerminalRequest

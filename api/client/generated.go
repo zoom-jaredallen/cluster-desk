@@ -830,6 +830,7 @@ type WorkloadCreate struct {
 	MemoryMiB    *int       `json:"memoryMiB,omitempty"`
 	Args         []string   `json:"args,omitempty"`
 	Placement    *Placement `json:"placement,omitempty"`
+	Advanced     string     `json:"advanced,omitempty"`
 }
 
 type WorkloadChange struct {
@@ -842,6 +843,7 @@ type WorkloadChange struct {
 	Image           string `json:"image,omitempty"`
 	Schedule        string `json:"schedule,omitempty"`
 	RevisionUID     string `json:"revisionUID,omitempty"`
+	Advanced        string `json:"advanced,omitempty"`
 }
 
 type WorkloadContainer struct {
@@ -881,4 +883,39 @@ type PodTerminalRequest struct {
 
 type PodTerminalTicket struct {
 	Ticket string `json:"ticket"`
+}
+
+type ManagedItem struct {
+	Name            string            `json:"name"`
+	UID             string            `json:"uid"`
+	ResourceVersion string            `json:"resourceVersion"`
+	Status          string            `json:"status"`
+	Detail          string            `json:"detail"`
+	Actions         []string          `json:"actions"`
+	Data            map[string]string `json:"data,omitempty"`
+	Chart           string            `json:"chart,omitempty"`
+	Source          string            `json:"source,omitempty"`
+	Version         string            `json:"version,omitempty"`
+	Values          string            `json:"values,omitempty"`
+	History         []string          `json:"history,omitempty"`
+}
+
+type ManagedList struct {
+	Items     []ManagedItem `json:"items"`
+	CanCreate bool          `json:"canCreate"`
+	Sources   []string      `json:"sources,omitempty"`
+}
+
+type ManagedChange struct {
+	Action          string            `json:"action"`
+	Name            string            `json:"name"`
+	UID             string            `json:"uid,omitempty"`
+	ResourceVersion string            `json:"resourceVersion,omitempty"`
+	ConfirmName     string            `json:"confirmName,omitempty"`
+	Data            map[string]string `json:"data,omitempty"`
+	Description     string            `json:"description,omitempty"`
+	Chart           string            `json:"chart,omitempty"`
+	Source          string            `json:"source,omitempty"`
+	Version         string            `json:"version,omitempty"`
+	Values          string            `json:"values,omitempty"`
 }

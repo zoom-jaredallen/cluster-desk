@@ -829,6 +829,7 @@ export type WorkloadCreate = {
   memoryMiB?: number;
   args?: Array<string>;
   placement?: Placement;
+  advanced?: string;
 };
 
 export type WorkloadChange = {
@@ -841,6 +842,7 @@ export type WorkloadChange = {
   image?: string;
   schedule?: string;
   revisionUID?: string;
+  advanced?: string;
 };
 
 export type WorkloadContainer = {
@@ -880,4 +882,39 @@ export type PodTerminalRequest = {
 
 export type PodTerminalTicket = {
   ticket: string;
+};
+
+export type ManagedItem = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  status: string;
+  detail: string;
+  actions: Array<string>;
+  data?: Record<string, string>;
+  chart?: string;
+  source?: string;
+  version?: string;
+  values?: string;
+  history?: Array<string>;
+};
+
+export type ManagedList = {
+  items: Array<ManagedItem>;
+  canCreate: boolean;
+  sources?: Array<string>;
+};
+
+export type ManagedChange = {
+  action: string;
+  name: string;
+  uid?: string;
+  resourceVersion?: string;
+  confirmName?: string;
+  data?: Record<string, string>;
+  description?: string;
+  chart?: string;
+  source?: string;
+  version?: string;
+  values?: string;
 };

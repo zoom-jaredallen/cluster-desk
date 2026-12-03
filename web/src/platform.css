@@ -1,0 +1,66 @@
+.platform-tools {
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+.platform-tools .field {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  min-width: 0;
+}
+.platform-tools .primary {
+  margin-left: auto;
+}
+.platform-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.platform-list {
+  overflow: auto;
+}
+.platform-list > p {
+  padding: 1rem;
+}
+.platform-list table {
+  width: 100%;
+  text-align: left;
+}
+.platform-list :is(th, td) {
+  padding: 0.8rem;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.platform-list td:first-child {
+  min-width: 9rem;
+}
+.platform-list td button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.platform-pair {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  border: 1px solid #d3dfe8;
+  border-radius: 6px;
+  padding: 1rem;
+}
+.platform-data {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow: auto;
+}
+@media (max-width: 650px) {
+  .platform-tools > * {
+    width: 100%;
+  }
+  .platform-list :is(th, td):nth-child(n + 3) {
+    display: none;
+  }
+}

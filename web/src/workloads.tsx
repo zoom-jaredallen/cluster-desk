@@ -1,3 +1,4 @@
+import { AdvancedContainer } from "./advanced-container";
 import { NodePlacement } from "./placement";
 import type { Placement } from "./api/generated";
 import { submit } from "./workload-api";
@@ -25,6 +26,7 @@ const kinds = [
   "Pod",
 ];
 const labels: Record<string, string> = {
+  configure: "Configure container",
   scale: "Scale",
   image: "Update image",
   restart: "Restart rollout",
@@ -69,6 +71,7 @@ export function CreateWorkload({
     [memory, setMemory] = useState(""),
     [port, setPort] = useState(""),
     [args, setArgs] = useState("");
+  const [advanced, settings] = useState("");
   const [draft, setDraft] = useState<WorkloadCreate>(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -156,11 +159,9 @@ export function CreateWorkload({
           {port && <Pair name="Container port">{port}</Pair>}
           {cpu && <Pair name="CPU limit">{cpu}m</Pair>}
           {memory && <Pair name="Memory limit">{memory} MiB</Pair>}
+          {advanced && <pre className="platform-data">{advanced}</pre>}
           {args && <Pair name="Arguments">{args.split("\n").join(" · ")}</Pair>}
-          <p>
-            Creates one container per Pod with automatic service account token
-            mounting disabled.
-          </p>
+          <p>Automatic service account token mounting disabled.</p>
           {kind === "DaemonSet" && (
             <p role="alert">This schedules a Pod on every eligible node.</p>
           )}
@@ -173,6 +174,7 @@ export function CreateWorkload({
             e.preventDefault();
             if (canCreate)
               setDraft({
+                ...(advanced ? { advanced } : {}),
                 ...(placement ? { placement } : {}),
                 name,
                 image,
@@ -345,6 +347,7 @@ export function CreateWorkload({
               arguments.
             </small>
           </label>
+          <AdvancedContainer value={advanced} change={settings} />
         </form>
       )}
     </Drawer>
@@ -407,6 +410,7 @@ export function WorkloadActions({
       uid: review.uid,
       resourceVersion: review.resourceVersion,
       confirmName: item.name,
+      ...(action === "configure" ? { container, advanced: value } : {}),
       ...(action === "scale" ? { replicas: Number(value) } : {}),
       ...(action === "image" ? { container, image: value } : {}),
       ...(action === "schedule" ? { schedule: value } : {}),
@@ -509,6 +513,26 @@ export function WorkloadActions({
                 Currently configured for {r.replicas}. Zero stops all replicas.
               </small>
             </label>
+          )}
+          {action === "configure" && (
+            <>
+              <label>
+                Target container
+                <select
+                  value={container}
+                  onChange={(e) => setContainer(e.target.value)}
+                >
+                  {r.containers.map((c) => (
+                    <option key={c.name}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+              <AdvancedContainer required value={value} change={setValue} />
+              <p>
+                Review the complete fields above before applying. Existing
+                values are not loaded into this editor.
+              </p>
+            </>
           )}
           {action === "image" && (
             <>

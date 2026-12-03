@@ -164,5 +164,13 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 			pattern += "/" + action
 		}
 	}
+	if strings.Contains(pattern, "/management/") || strings.HasSuffix(pattern, "/managed-namespaces") {
+		if _, ok := managedKinds[r.PathValue("kind")]; ok {
+			pattern = strings.Replace(pattern, "{kind}", r.PathValue("kind"), 1)
+		}
+		if slices.Contains([]string{"create", "update", "delete", "suspend", "resume", "reconcile", "rollback"}, w.action) {
+			pattern += "/" + w.action
+		}
+	}
 	s.Activity.record(ActivityEntry{Time: time.Now().UTC(), Actor: s.principal(r).actor, Namespace: ns, Resource: name, Action: pattern, Status: code, RequestID: w.Header().Get("X-Request-ID")})
 }

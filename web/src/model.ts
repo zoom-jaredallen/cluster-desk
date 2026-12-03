@@ -12,6 +12,10 @@ export type Page =
   | "vms"
   | "disks"
   | "nodes"
+  | "helmreleases"
+  | "configmaps"
+  | "secrets"
+  | "namespaces"
   | "workloads"
   | "certificates"
   | "gitops"
@@ -23,6 +27,10 @@ export const pages: Partial<Record<Page, string>> = {
   vms: "Virtual machines",
   disks: "Disks",
   nodes: "Host nodes",
+  helmreleases: "Helm releases",
+  configmaps: "ConfigMaps",
+  secrets: "Secrets",
+  namespaces: "Namespaces",
   workloads: "Workloads",
   certificates: "Certificates",
   gitops: "GitOps",
