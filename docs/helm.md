@@ -2,26 +2,26 @@
 
 Use a separate namespace and Helm release. One replica can manage both architectures. The Deployment survives pod replacement. Kubernetes holds VM and disk state, so the application needs no persistent volume. Browser sessions end on restart. Keep one replica while sessions are held in memory.
 
-For password-based administration with the 0.5 chart, see [managed ingress](managed-ingress.md). An optional claim persists activity across restarts.
+For password-based administration with the chart, see [managed ingress](managed-ingress.md). An optional claim persists activity across restarts.
 
 Review the [operations guide](operations.md) before an upgrade. It covers readiness, signed release verification, persistent history and rollback.
 
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.5.0-rc.1). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.1). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v0.5.0-rc.1
+tag=v1.0.0-rc.1
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-0.5.0-rc.1.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.0.0-rc.1.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-40807f6eda9a02fd467277ec17aa2161dda03dd00d5d2600a691e74b5d2b0dad  cluster-desk-0.5.0-rc.1.tgz
-e259a85fa95c9b1335c28eb84e804669d224aad05b9021aadbea2d0ce0897d85  cluster-desk-values.yaml
+a3507b713b4a0fccc94d86adf81171f9f1bdd0d472bbca66f936c241a4fee676  cluster-desk-1.0.0-rc.1.tgz
+57ade3566c72a79500db03697a6234334449be59557391ab8ca99b4aaa0fcda6  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-0.5.0-rc.1.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.0.0-rc.1.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk

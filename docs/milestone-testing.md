@@ -17,6 +17,9 @@ python3 -B -m unittest discover -s scripts/e2e -p test_milestones.py
 
 Set `DESK`, `TEST_KUBECONFIG` and `TEST_NAMESPACE` locally. Select one or more
 suites per invocation. Use a schedulable KubeVirt node of the chosen architecture.
+On main after RC1, pass `--placement-node NAME` to constrain the network guest
+as well as any pool to the reviewed host. This opts the fixture into the host's
+current NoSchedule tolerations. The monitoring fixture stays unschedulable.
 
 ```sh
 python3 -B scripts/e2e/milestones.py --binary "$DESK" \

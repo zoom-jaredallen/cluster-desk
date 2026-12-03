@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 3 December 2026
 
-## Current preview · v0.5.0-rc.1
+## Current candidate · v1.0.0-rc.1
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47086507884) · [Mixed lab and limitations](candidate-qualification.md) · [Upgrade and rollback](operations.md)
+
+Commit `baacca417b1bd895a92ee49e381d990f35c7025e` passed both native jobs and contract checks. The local integrated run passed 63 Chromium cases and 12 frontend unit tests. The tagged workflow and a separate local run verified GitHub attestations for the OCI index and four downloadable files against the expected workflow, source tag and commit. Platform digests below come from that index.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:7a77fba4ea0107b219cfb83c7b8433f28cdfdcd786095b1804482ccf45772d4a` |
+| amd64 | `sha256:762fd5e77cd87522566e5fa3373967334dff2b6a858c1fd2ab24513f99c5250c` |
+| arm64 | `sha256:85d50dd272b0c00c6eac68b6c4baa377b5974a8b7b64334e12e960eadc12b3a7` |
+| cluster-desk-1.0.0-rc.1.tgz | `a3507b713b4a0fccc94d86adf81171f9f1bdd0d472bbca66f936c241a4fee676` |
+| cluster-desk-values.yaml | `57ade3566c72a79500db03697a6234334449be59557391ab8ca99b4aaa0fcda6` |
+| offline-amd64.tar.gz | `5505e8eb16fdbe81ac1362986bbfdd897784f69bd98ac7cfc287cf940c14d476` |
+| offline-arm64.tar.gz | `c650a333078cc8cff19c4c15142b07832761697652dd8c160e74206d75844cbf` |
+
+## Previous preview · v0.5.0-rc.1
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.5.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47076126869) · [VM administration](vm-administration.md) · [Managed ingress](managed-ingress.md)
 

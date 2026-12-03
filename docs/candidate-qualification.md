@@ -4,7 +4,7 @@ The candidate covers the [0.5–1.0 implementation milestones](superpowers/plans
 
 ## Mixed lab on 3 December 2026
 
-K3s 1.36.3+k3s1, containerd 2.3.2-k3s2, KubeVirt 1.9.1, CDI 1.66.1 and Longhorn 1.12.1. The ARM64 hosts ran kernel 6.1.84-8-rk2410. The single AMD64 host ran 6.12.101+deb13-amd64. Tests used development builds on loopback against disposable resources. They do not certify an ingress deployment or a particular RBAC profile.
+K3s 1.36.3+k3s1, containerd 2.3.2-k3s2, KubeVirt 1.9.1, CDI 1.66.1 and Longhorn 1.12.1. The ARM64 hosts ran kernel 6.1.84-8-rk2410. The single AMD64 host ran 6.12.101+deb13-amd64. Feature tests used development builds on loopback against disposable resources. A separate Helm rehearsal used the signed release. These checks do not certify a managed ingress deployment or a particular RBAC profile.
 
 | Workflow | Observed result |
 | --- | --- |
@@ -16,6 +16,14 @@ K3s 1.36.3+k3s1, containerd 2.3.2-k3s2, KubeVirt 1.9.1, CDI 1.66.1 and Longhorn 
 | Monitoring | A deliberately unschedulable VM produced placement guidance. A real failed launch produced KVM register findings for the VM and instance. Scraped namespace-filtered Prometheus samples. A regression fixture covers retained migration failures. |
 | Pools | On both architectures, created an empty stateless pool, paused and resumed reconciliation, reached one ready native instance, scaled to zero and removed the pool. This checks controller readiness. Guest applications and durable pool disks were outside the test. |
 | Migration | One ARM64 fixture timed out before boot. Two others eventually ran, but both destination QEMU processes failed to initialize CPU registers. No successful migration in this series. Cancellation is covered by fixtures. There was no second AMD64 host. |
+
+## Repeat run and packaged upgrade
+
+The [repeatable suites](milestone-testing.md) passed storage, monitoring, networking and pool checks. Both native architectures passed the Service and pool cases. ARM64 needed launch retries after register errors. The AMD64 Service run used the explicit network placement option added to the test runner on main after the tag.
+
+In a disposable read-only Helm release on ARM64, installed 0.5.0-rc.1, upgraded to the verified 1.0.0-rc.1 index, then rolled back to the original chart and digest. Each revision became ready, served health checks and returned 401 for anonymous inventory. The candidate also served the dedicated readiness endpoint. Removed the test release. This rehearsal did not exercise persistent history recovery.
+
+After cleanup the lab had no test guests, pools, Services, storage claims or retained PVs. Existing VM UIDs and generations and running instance UIDs and phases matched the baseline. The existing Flux installation remained on the previous preview.
 
 ## Before a stable release
 

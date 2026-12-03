@@ -30,7 +30,7 @@ def options(argv=None):
     p.add_argument("--suite", action="append", required=True, choices=["network", "monitoring", "pool", "storage"])
     p.add_argument("--timeout", type=int, default=300, help="seconds per readiness wait")
     p.add_argument("--pool-image", help="trusted container disk image pinned by digest")
-    p.add_argument("--placement-node", help="use the reviewed placement for this pool node")
+    p.add_argument("--placement-node", help="use the reviewed node for network and pool fixtures")
     p.add_argument("--storage-class")
     p.add_argument("--image-url", help="public HTTPS QCOW2, small enough for a 1 GiB claim")
     p.add_argument("--raw-bytes", type=int)
@@ -179,10 +179,27 @@ class Lab(Sandbox):
             ns = self.args.namespace
             scoped_samples(self.api("/metrics?namespace=" + ns, global_path=True), ns, name)
 
+    def network_guest(self):
+        guest = self.guest()
+        node = self.args.placement_node
+        if node:
+            review = self.api("/placement/nodes/" + node, global_path=True)
+            require(review["node"] == node and review["architecture"] == self.args.arch,
+                    "placement does not match the requested node and architecture")
+            current = self.get("node", node)
+            require(current and review["expectedNodeUID"] == current["metadata"]["uid"],
+                    "placement node changed")
+            fields = [dict(key="metadata.name", operator="In", values=[node])]
+            required = dict(nodeSelectorTerms=[dict(matchFields=fields)])
+            spec = guest["template"]["spec"]
+            spec["affinity"] = dict(nodeAffinity=dict(requiredDuringSchedulingIgnoredDuringExecution=required))
+            spec["tolerations"] = review["tolerations"]
+        return guest
+
     def network(self, name):
         vm = "/vms/" + name
         path = vm + "/services"
-        with self.fixture("vm", name, self.guest()) as uid:
+        with self.fixture("vm", name, self.network_guest()) as uid:
             def review():
                 return self.api(path, uid=uid)
 
@@ -199,6 +216,9 @@ class Lab(Sandbox):
             persistent = publish(name, True)
             self.api(vm + "/start", "POST", uid=uid, status=202)
             self.wait("running instance", lambda: review().get("instanceUID") and not review().get("publishReason"))
+            if self.args.placement_node:
+                instance = self.get("vmi", name)
+                require(instance["status"]["nodeName"] == self.args.placement_node, "unexpected network guest placement")
             temporary = publish(name + "-temp", False)
             for service, identity, lifetime in [(name + "-temp", temporary, "instance"), (name, persistent, "vm")]:
                 def ready():

@@ -16,6 +16,22 @@ class Milestones(unittest.TestCase):
         self.lab = Lab(options(self.args))
         self.lab.kube = Mock()
 
+    def test_network_placement_matches_only_reviewed_host(self):
+        self.lab.args.placement_node = "worker"
+        taint = dict(key="purpose", value="vm", operator="Equal", effect="NoSchedule")
+        review = dict(node="worker", expectedNodeUID="node-1", architecture="arm64", tolerations=[taint])
+        self.lab.api = Mock(return_value=review)
+        self.lab.get = Mock(return_value=dict(metadata=dict(uid="node-1")))
+        spec = self.lab.network_guest()["template"]["spec"]
+        self.assertEqual(spec["tolerations"], [taint])
+        affinity = spec["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+        self.assertEqual(affinity["nodeSelectorTerms"], [
+            dict(matchFields=[dict(key="metadata.name", operator="In", values=["worker"])])])
+        for field, value in [("architecture", "amd64"), ("node", "other"), ("expectedNodeUID", "stale")]:
+            self.lab.api.return_value = dict(review, **{field: value})
+            with self.assertRaises(RuntimeError):
+                self.lab.network_guest()
+
     def test_explicit_target_and_suite(self):
         for args in [self.args[:-2], self.args + ["--suite", "pool"],
                      self.args + ["--suite", "storage"], self.args + ["--timeout", "0"]]:
