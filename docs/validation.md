@@ -1,6 +1,37 @@
 # Cluster Desk qualification · 3 December 2026
 
-## Current preview · RC4
+## Current preview · v0.2.0-rc.1
+
+[GitHub Actions](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47050286549) built commit `f13f59b` on native AMD64 (91 seconds) and ARM64 (93 seconds). The API compatibility check and all 21 Chromium tests passed. GitHub provenance verification matched the release tag and workflow for the multi-architecture index and both offline archives.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `ghcr.io/zoom-jaredallen/cluster-desk:0.2.0-rc.1` | `435efe559c92c11c51a985458af1a4106828b256eb58e940341d85f420fb37eb` |
+| Linux ARM64 manifest | `774d76c58f7124a7af5884ad3a1bff2fadf8d643ed72ebe692239773b82f58e5` |
+| Linux AMD64 manifest | `a5e38ada55828447f9c38540bad52fd99e6a8aa2d718dc863645cf4955f20879` |
+| ARM64 offline archive | `146414ab4b1f7f154d5411fcbc2f3fa0a9394aef22d45bd29730027547fa9051` |
+| AMD64 offline archive | `ef1d20063015aa51f23d6fd51ce7eb03a5ffd53cece6fd84e8cedb24ffde255b` |
+
+Both digest-pinned Helm installs reached Ready on the mixed K3s cluster. The AMD64 service passed the two-identity namespace suite. Revoking access closed the watch after 27.6 seconds. A local read-only build showed launcher CPU and memory for all three running guests. Chromium opened a live diagnostics drawer at 375 and 1440 pixels without document overflow.
+
+### VM and storage workflows
+
+Both services passed `scripts/e2e/vm_management.py` with disposable namespace identities and immediate-binding Longhorn filesystem claims. The test verified the uploaded ISO against the PVC, created a halted installer VM with a separate blank target, rejected a second VM using that target and returned partial diagnostics when event access was denied. It changed CPU, memory and boot order, rejected a stale resource version, attached scratch storage, refused boot disk removal and detached both scratch and installation media. The original DataVolume and PVC identities survived.
+
+### Native guest boots
+
+On each architecture the media suite verified the expanded QCOW2 and original ISO byte ranges on filesystem PVCs using SHA-256. It checked the requested NoCloud hostname in the admitted VM, cross-namespace attachment denial, actual guest placement, serial login output, two independent VNC connections and shutdown. The `--first-boot-hostname` test option was added to the harness after tagging. The tested application images are the signed release artifacts.
+
+| Guest | Storage and placement | Observed result |
+| --- | --- | --- |
+| AMD64 | Local-path, reviewed node placement and first-consumer binding through the matching local build | Booted and returned two 720 × 400 frames |
+| ARM64 | Longhorn filesystem, placement by architecture | First launch failed with a QEMU KVM register error. KubeVirt retried successfully and returned two 1280 × 800 frames |
+
+During the ARM64 failure, Chromium showed the previous launch events and KVM guidance after the failed instance disappeared. Reliable cold boot on these ARM workers remains open.
+
+The ISO fixture tests device configuration and storage integrity. It does not contain an OS installer. A complete interactive installation, guest-side cloud-init behavior and SSH login remain unverified. Earlier resource measurements and offline startup results below apply to their named releases. Raw block storage still needs separate qualification.
+
+## v0.1.0 RC4
 
 Commit `9cc965f` adds a confirmed stop action during startup and crash retries. The only production change since RC3 is the VM actions component. The migration fixture also checks that placement tracks the observed instance node. The detailed storage and 30-minute resource results below use RC3. [Source changes](https://github.com/zoom-jaredallen/cluster-desk/compare/v0.1.0-rc.3...v0.1.0-rc.4)
 

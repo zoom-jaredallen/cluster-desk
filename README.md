@@ -2,7 +2,7 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and reads Kubernetes APIs as the operator. It runs in read-only mode by default.
 
-**[Preview v0.1.0-rc.4](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.1.0-rc.4)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47044157375) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v0.2.0-rc.1](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.2.0-rc.1)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47050286549) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
 ## Run locally
 
@@ -34,7 +34,7 @@ Configure `CLUSTERDESK_UPLOAD_PROXY` with the HTTPS base URL of a reachable CDI 
 
 For a filesystem claim waiting for its first consumer, open **Disks**, select the pending upload and expand **Choose a node for local storage**. Review the architecture and tolerations, then select **Bind filesystem claim**. This needs read access to the node, claim and DataVolume and permission to get and create Jobs in that namespace. A temporary Job mounts the claim read-only. It has a three-minute deadline and becomes eligible for cleanup five minutes after it finishes. Select **Upload file** when CDI reports `UploadReady`. Choose the same host for a VM using node-local storage. Removing an abandoned DataVolume can also delete its PVC and contents.
 
-For API clients, send `X-ClusterDesk-Request: 1` on POST and PATCH and JSON where specified. A browser request should originate at the application's public origin. Use `GET /api/v1/namespaces/{ns}/uploads/{name}` for readiness. CDI reports Succeeded when a disk is ready.
+For API clients, send `X-ClusterDesk-Request: 1` on POST and PATCH. Use JSON where specified. A browser request should originate at the application's public origin. Use `GET /api/v1/namespaces/{ns}/uploads/{name}` for readiness. CDI reports Succeeded when a disk is ready.
 
 ## In-cluster Helm deployment
 
@@ -43,7 +43,7 @@ From the repository root, install the verified preview by digest. The chart star
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
   --set image.repository=ghcr.io/zoom-jaredallen/cluster-desk \
-  --set image.digest=sha256:6103ea8cf87ec94a2f71d265f62b5813fd82fd6fe75eff7c66caacef8965eb6d --wait
+  --set image.digest=sha256:435efe559c92c11c51a985458af1a4106828b256eb58e940341d85f420fb37eb --wait
 ```
 
 The cluster profile accepts caller bearer tokens explicitly valid for Kubernetes. For a working Dex configuration, follow the [OIDC walkthrough](docs/oidc.md). For browser OIDC configure `CLUSTERDESK_OIDC_ISSUER`, `CLUSTERDESK_OIDC_CLIENT_ID`, `CLUSTERDESK_OIDC_CLIENT_SECRET` (if needed) and `CLUSTERDESK_PUBLIC_URL`. Register `https://YOUR_HOST/auth/callback`. Configure the API server to trust the **same issuer and ID-token audience**, with appropriate username/group mappings and RBAC bindings. Browser sessions hold their credential only on the server. One replica is the supported default. Sign-in state expires at five minutes; logout/restart clears the browser session, and API-token expiry is respected by Kubernetes.

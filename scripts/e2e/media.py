@@ -117,6 +117,8 @@ def run(box, args):
             vm = f"/api/v1/namespaces/{ns}/vms"
             create = {"name": "guest", "architecture": args.boot_arch, "cpu": 1,
                       "memoryGiB": 1, "disk": "boot", "expectedDiskUID": boot_uid}
+            if args.first_boot_hostname:
+                create["hostname"] = args.first_boot_hostname
             if placement_client:
                 placement_client.request(None, "POST", vm, {**create, "placement": args.placement}, expected=201)
             else:
@@ -136,6 +138,13 @@ def run(box, args):
             if not any(d["name"] in volumes and d.get("cdrom", {}).get("readonly") is True
                        for d in spec["domain"]["devices"]["disks"]):
                 raise RuntimeError("missing durable read-only ISO attachment")
+            if args.first_boot_hostname:
+                seeds = [v["cloudInitNoCloud"]["userData"] for v in spec["volumes"] if "cloudInitNoCloud" in v]
+                if len(seeds) != 1 or not seeds[0].startswith("#cloud-config\n"):
+                    raise RuntimeError("missing NoCloud configuration")
+                if json.loads(seeds[0].split("\n", 1)[1]).get("hostname") != args.first_boot_hostname:
+                    raise RuntimeError("incorrect NoCloud hostname")
+                print("PASS admitted VM contains the requested NoCloud hostname", flush=True)
             if args.cirros_seed:
                 # Avoid the cloud metadata timeout on an isolated network.
                 patch = [{"op": "add", "path": "/spec/template/spec/volumes/-",
@@ -188,7 +197,9 @@ if __name__ == "__main__":
     cli.add_argument("--placement-port", type=int, help="loopback local-profile app on the same test cluster")
     cli.add_argument("--boot-arch", choices=("arm64", "amd64"))
     cli.add_argument("--screenshot", type=Path, help="save the second VNC framebuffer as PNG (requires Pillow)")
-    cli.add_argument("--cirros-seed", action="store_true", help="supply local NoCloud metadata to a CirrOS guest")
+    seed = cli.add_mutually_exclusive_group()
+    seed.add_argument("--first-boot-hostname", help="check the admitted NoCloud hostname before boot")
+    seed.add_argument("--cirros-seed", action="store_true", help="supply local NoCloud metadata to a CirrOS guest")
     cli.add_argument("--serial-marker", default="login:")
     cli.add_argument("--timeout", type=int, default=300)
     args = cli.parse_args()
