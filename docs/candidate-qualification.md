@@ -2,6 +2,24 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.3 RC1 qualification on 4 December 2026
+
+Flux upgraded the mixed K3s lab from 1.2 RC1 to 1.3 RC1. Helm revision 20 ran on ARM64 with one ready replica, the verified image digest and zero restarts. Anonymous requests returned 401. All 179 pre-upgrade activity entries remained available.
+
+| Check | Result |
+| --- | --- |
+| Namespace lifecycle | Created, described, updated and removed a disposable namespace. No automatic workload grant was added. |
+| ConfigMaps and Secrets | Edited a text map and replaced synthetic Opaque Secret keys. The projected response omitted Secret values. An ARM64 Pod consumed the new reference. |
+| Container configuration | Verified a mounted ConfigMap, environment references, resource settings, a regular sidecar, HTTP readiness and a subsequent TCP liveness rollout. |
+| Helm through Flux | Installed Podinfo 6.9.1, suspended, resumed, reconciled, upgraded to 6.9.2, restored 6.9.1 and uninstalled. Checked deployed versions against Flux history. |
+| Scope | Four approved namespaces allowed management. The default namespace was denied. Server dry runs rejected an unowned ConfigMap and a namespace outside the prefix. Cluster-wide workload lists remained denied. |
+| Browser | Created, inspected and removed a ConfigMap, checked the mobile install drawer, masked Secret entry and the advanced editor. Current logs, previous logs and interactive shell output passed. |
+| Regression | Repeated all six workload lifecycles across ARM64 and AMD64. Checked 26 VM and storage permission decisions across five scopes and console links on three existing guests. |
+
+The [management suite](../scripts/e2e/platform_management.py) ran locally and through managed ingress. VM identities, generations, runtime phases and the activity PVC binding matched the baseline. Temporary workloads, namespace, repository, release and pre-upgrade snapshot were removed.
+
+**Limits.** Helm testing covered a namespaced chart and a version change with the same values. Standalone Helm releases, cluster-wide charts, hooks, CRD installation and historical data restoration are outside this workflow. Secret handling covers write-only Opaque text values. Kubernetes grants remain sensitive. Read the [operator guide](platform.md) before granting access. Earlier VM qualification limits still apply.
+
 ## 1.2 RC1 qualification on 4 December 2026
 
 Flux deployed the verified chart and image on the mixed K3s lab. Helm revision 18 ran on ARM64 with one ready replica and zero restarts. Anonymous requests returned 401. The authenticated API reported 1.2.0-rc.1. All 145 earlier activity records survived.
