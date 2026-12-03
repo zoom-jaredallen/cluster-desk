@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.0.0-rc.4
+## Current candidate · v1.1.0-rc.1
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.1.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47200382773) · [Lab results](candidate-qualification.md)
+
+Commit `8ab6e6b654e3be8b65c070e3408e96836060acf1` introduces [shared Kubernetes clients and module access reports](kubernetes-clients.md). The integrated run passed 71 Chromium cases, 14 frontend unit tests and 41 Python fixture tests. Native Linux ARM64 and AMD64 jobs and contract checks passed. Independent attestation verification matched the workflow report for the index and all four downloads. Hosted file hashes matched the verified files.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:496140018a18a33a1ac44d8fe11dae7cbc21f8f6f179cba4b6398b2a5ad83b25` |
+| amd64 | `sha256:a3226e4894eb9de3ff0ee85671072ef29e634b2ff392e0c73631c37f01c51f02` |
+| arm64 | `sha256:2d0fde1de364f946165705f33395104bfb004663f0595a1d6ea1820bf103964e` |
+| cluster-desk-1.1.0-rc.1.tgz | `65dc3c5f26bf9dd592ee21446a7f8e2e7ac9902941bef59cdcdb1c3e81254459` |
+| cluster-desk-values.yaml | `1ed83564428909eedd7d3bc83e8b72d93e56a04ff518f22846194d923d5be7d5` |
+| offline-amd64.tar.gz | `e672c8e5db62aada7f84b018ccc5dc15013f2187ef7cc19f5bb6b19a35db57da` |
+| offline-arm64.tar.gz | `bd6e313e0876bad1650b95ada12c1f898c0c1a0910c974d09125afc237a0a73c` |
+
+## Previous candidate · v1.0.0-rc.4
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.4) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47195552300) · [Lab results and remaining gates](candidate-qualification.md)
 

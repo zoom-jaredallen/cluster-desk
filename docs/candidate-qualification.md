@@ -1,6 +1,22 @@
-# 1.0 candidate qualification
+# Cluster Desk candidate qualification
 
-The candidate covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
+The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
+
+## 1.1 RC1 qualification on 4 December 2026
+
+Flux upgraded the mixed K3s lab from 1.0 RC4 to 1.1 RC1. The lab had six ARM64 nodes and one AMD64 node. Helm revision 16 ran on ARM64 with the verified image digest, a ready pod and zero restarts at verification. All 139 pre-upgrade activity records remained available. The release changed the chart and image pins without changing the lab's RBAC.
+
+| Check | Result |
+| --- | --- |
+| Native builds | Both architectures passed. The release record includes the verified image index, platform digests and downloadable file hashes. |
+| Read-only local profile | Using the lab kubeconfig, checked all five built-in module reports and read real workload, cert-manager and Flux summaries. |
+| Managed access | Verified 60 list decisions across five modules in four managed namespaces, one excluded namespace and the all-namespaces view. All 130 existing action decisions matched expectations in the five individual namespaces. |
+| Browser | Opened all five [API access drawers](kubernetes-clients.md) through ingress, including mobile layouts. Verified scope, explicit refresh and keyboard focus return. Checked serial and graphical link targets for the three existing guests without opening their console sessions. |
+| Partial inventory | The application could list Pods in each managed namespace. Deployment, StatefulSet, certificate and Flux object lists remained restricted. The drawer remained available when inventory was denied. |
+| Disposable guest | Started an AMD64 guest, observed its launcher through the workload module, checked persistent and temporary ClusterIP Services and their endpoints, withdrew them and stopped the guest. Removed the fixture. |
+| Continuity | The three existing VM identities, generations, running instance identities and activity volume matched the pre-upgrade baseline. Anonymous inventory returned HTTP 401. |
+
+The new checks report inventory access. They do not install controllers or enable workload editing. The earlier RK3588 migration limitation remains open.
 
 ## RC3 and RC4 qualification on 4 December 2026
 
