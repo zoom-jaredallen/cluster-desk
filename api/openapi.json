@@ -45,21 +45,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "modules": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "writable": {
-                      "type": "boolean"
-                    },
-                    "uploadConfigured": {
-                      "type": "boolean"
-                    }
-                  }
+                  "$ref": "#/components/schemas/Capabilities"
                 }
               }
             }
@@ -206,15 +192,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "entries": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Package"
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/Catalog"
                 }
               }
             }
@@ -316,6 +294,14 @@
               "type": "string",
               "const": "1"
             }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Check VM identity immediately before submitting the lifecycle action."
           }
         ],
         "responses": {
@@ -363,6 +349,14 @@
               "type": "string",
               "const": "1"
             }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Check VM identity immediately before submitting the lifecycle action."
           }
         ],
         "responses": {
@@ -410,7 +404,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Resource"
+                  "$ref": "#/components/schemas/UploadResource"
                 }
               }
             }
@@ -465,15 +459,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "phase": {
-                      "type": "string"
-                    },
-                    "format": {
-                      "type": "string"
-                    }
-                  }
+                  "$ref": "#/components/schemas/UploadState"
                 }
               }
             }
@@ -519,6 +505,15 @@
               "type": "string",
               "const": "1"
             }
+          },
+          {
+            "name": "X-ClusterDesk-Disk-UID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Rejects a replacement DataVolume if its UID differs from the observed upload target."
           }
         ],
         "responses": {
@@ -539,6 +534,16 @@
           },
           "default": {
             "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The DataVolume UID changed or the target does not accept a transfer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -738,6 +743,102 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/pods/{name}/logs": {
+      "get": {
+        "operationId": "podLogs",
+        "description": "Streams up to 128 KiB of pod logs over at most 45 seconds. Kubernetes checks get on pods/log for this caller.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "container",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/{package}/plan": {
+      "get": {
+        "operationId": "marketplacePlan",
+        "description": "Read a package plan and GitOps manifest for operator review.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cert-manager",
+                "flux"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackagePlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -772,8 +873,16 @@
           },
           "retryable": {
             "type": "boolean"
+          },
+          "requestId": {
+            "type": "string"
           }
-        }
+        },
+        "required": [
+          "message",
+          "code",
+          "retryable"
+        ]
       },
       "Node": {
         "type": "object",
@@ -802,7 +911,13 @@
           "memoryUsedGiB": {
             "type": "number"
           }
-        }
+        },
+        "required": [
+          "name",
+          "arch",
+          "cpuCores",
+          "memoryGiB"
+        ]
       },
       "VM": {
         "type": "object",
@@ -834,7 +949,17 @@
           "uid": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "guestArch",
+          "node",
+          "hostArch",
+          "status",
+          "diskNames",
+          "uid"
+        ]
       },
       "Disk": {
         "type": "object",
@@ -864,7 +989,15 @@
           "uid": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "phase",
+          "capacity",
+          "storageClass",
+          "uid"
+        ]
       },
       "Snapshot": {
         "type": "object",
@@ -892,8 +1025,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "boundStorage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageClassUsage"
+            },
+            "description": "Requested capacity of bound PVCs grouped by storage class. Omitted if unavailable."
           }
-        }
+        },
+        "required": [
+          "nodes",
+          "vms",
+          "disks",
+          "warnings"
+        ]
       },
       "ModuleItem": {
         "type": "object",
@@ -919,7 +1065,15 @@
               "type": "string"
             }
           }
-        }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "kind",
+          "status",
+          "detail",
+          "fields"
+        ]
       },
       "ModuleResult": {
         "type": "object",
@@ -939,7 +1093,12 @@
               "type": "string"
             }
           }
-        }
+        },
+        "required": [
+          "module",
+          "items",
+          "warnings"
+        ]
       },
       "Identity": {
         "type": "object",
@@ -959,7 +1118,14 @@
           "uploadConfigured": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "mode",
+          "authenticated",
+          "writable",
+          "loginURL",
+          "uploadConfigured"
+        ]
       },
       "VMCreate": {
         "type": "object",
@@ -981,6 +1147,9 @@
             "type": "integer"
           },
           "disk": {
+            "type": "string"
+          },
+          "expectedDiskUID": {
             "type": "string"
           }
         },
@@ -1010,6 +1179,14 @@
           },
           "storageClass": {
             "type": "string"
+          },
+          "volumeMode": {
+            "type": "string",
+            "enum": [
+              "Filesystem",
+              "Block"
+            ],
+            "description": "Uses the cluster default when omitted."
           }
         },
         "required": [
@@ -1054,7 +1231,11 @@
           "namespace": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "name",
+          "namespace"
+        ]
       },
       "Package": {
         "type": "object",
@@ -1098,16 +1279,279 @@
           "checks": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "resource": {
-                  "type": "string"
-                },
-                "state": {
-                  "type": "string"
-                }
-              }
+              "$ref": "#/components/schemas/PackageCheck"
             }
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "kubernetes": {
+            "type": "string"
+          },
+          "chartDigest": {
+            "type": "string"
+          },
+          "chartArchiveDigest": {
+            "type": "string"
+          },
+          "manifestDigest": {
+            "type": "string"
+          },
+          "valuesHash": {
+            "type": "string"
+          },
+          "published": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackageImage"
+            }
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "moduleId",
+          "name",
+          "version",
+          "description",
+          "sourceUrl",
+          "artifactUrl",
+          "artifactDigest",
+          "gitopsUrl",
+          "standaloneUrl",
+          "state",
+          "ownerGuidance",
+          "checks",
+          "publisher",
+          "license",
+          "type",
+          "effects"
+        ]
+      },
+      "PackageCheck": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "state"
+        ]
+      },
+      "PackagePlan": {
+        "type": "object",
+        "required": [
+          "package",
+          "version",
+          "owner",
+          "state",
+          "summary",
+          "digest",
+          "checks",
+          "recovery",
+          "effects",
+          "published",
+          "standaloneAvailable"
+        ],
+        "properties": {
+          "package": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "valuesHash": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackageCheck"
+            }
+          },
+          "recovery": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "published": {
+            "type": "string",
+            "format": "date"
+          },
+          "standaloneAvailable": {
+            "type": "boolean",
+            "const": false
+          }
+        }
+      },
+      "UploadResource": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "uid"
+        ]
+      },
+      "UploadState": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "uid"
+        ]
+      },
+      "PackageImage": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "architectures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "repository",
+          "digest",
+          "architectures"
+        ]
+      },
+      "Catalog": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Package"
+            }
+          }
+        },
+        "required": [
+          "entries"
+        ]
+      },
+      "Capabilities": {
+        "type": "object",
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "writable": {
+            "type": "boolean"
+          },
+          "uploadConfigured": {
+            "type": "boolean"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Enabled core feature IDs and enabled resource module IDs."
+          }
+        },
+        "required": [
+          "modules",
+          "writable",
+          "uploadConfigured"
+        ]
+      },
+      "StorageClassUsage": {
+        "type": "object",
+        "required": [
+          "class",
+          "claims",
+          "requestedGiB"
+        ],
+        "properties": {
+          "class": {
+            "type": "string"
+          },
+          "claims": {
+            "type": "integer"
+          },
+          "requestedGiB": {
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       }

@@ -31,16 +31,25 @@ type Item struct {
 // Closed projection: unrelated spec fields, annotations, Secret data and
 // condition messages never enter a result or an integration tool payload.
 type resourceObject struct {
-	Metadata struct{ Name, Namespace, CreationTimestamp string }
-	Spec     struct {
-		Replicas  *int64
-		Interval  string
-		IssuerRef struct{ Name string }
+	Metadata struct {
+		Name, Namespace, CreationTimestamp string
+		Generation                         int64
+		OwnerReferences                    []struct {
+			Name, Kind string
+			Controller bool
+		}
+	}
+	Spec struct {
+		Containers []struct{ Name string }
+		Replicas   *int64
+		Interval   string
+		IssuerRef  struct{ Name string }
 	}
 	Status struct {
-		Phase, NotAfter, RenewalTime, LastAppliedRevision string
-		ReadyReplicas, ObservedGeneration                 *int64
-		Conditions                                        []struct{ Type, Status string }
+		Phase, NotAfter, RenewalTime, LastAppliedRevision  string
+		CurrentRevision, UpdateRevision                    string
+		UpdatedReplicas, ReadyReplicas, ObservedGeneration *int64
+		Conditions                                         []struct{ Type, Status, Reason string }
 	}
 }
 type fieldFunc func(resourceObject) string
@@ -52,7 +61,41 @@ func number(n *int64) string {
 	return strconv.FormatInt(*n, 10)
 }
 
+func rollout(o resourceObject) string {
+	if o.Status.ObservedGeneration != nil && *o.Status.ObservedGeneration < o.Metadata.Generation {
+		return "Pending observation"
+	}
+	for _, c := range o.Status.Conditions {
+		if c.Type == "Progressing" && c.Status == "False" && c.Reason == "ProgressDeadlineExceeded" {
+			return "Deadline exceeded"
+		}
+	}
+	if o.Status.CurrentRevision != "" && o.Status.UpdateRevision != "" && o.Status.CurrentRevision != o.Status.UpdateRevision {
+		return "Updating"
+	}
+	if o.Spec.Replicas != nil && o.Status.UpdatedReplicas != nil && *o.Status.UpdatedReplicas < *o.Spec.Replicas {
+		return "Updating"
+	}
+	return ""
+}
+
 var fields = map[string]fieldFunc{
+	"metadata.controller": func(o resourceObject) string {
+		for _, ref := range o.Metadata.OwnerReferences {
+			if ref.Controller {
+				return ref.Kind + "/" + ref.Name
+			}
+		}
+		return ""
+	},
+	"status.rollout": rollout,
+	"spec.containerNames": func(o resourceObject) string {
+		names := make([]string, 0, len(o.Spec.Containers))
+		for _, c := range o.Spec.Containers {
+			names = append(names, c.Name)
+		}
+		return strings.Join(names, ", ")
+	},
 	"metadata.creationTimestamp": func(o resourceObject) string { return o.Metadata.CreationTimestamp },
 	"status.phase":               func(o resourceObject) string { return o.Status.Phase },
 	"condition.Ready": func(o resourceObject) string {
@@ -86,6 +129,8 @@ func summarize(res resource, o resourceObject, values map[string]string) (string
 			ready = *o.Status.ReadyReplicas
 		}
 		switch {
+		case rollout(o) != "":
+			status = rollout(o)
 		case *o.Spec.Replicas == 0:
 			status = "Scaled down"
 		case ready >= *o.Spec.Replicas:
@@ -120,7 +165,7 @@ func summarize(res resource, o resourceObject, values map[string]string) (string
 // external modules, discovery must confirm the named resource is namespaced.
 func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, name string) (Result, error) {
 	m, ok := r.modules[name]
-	if !ok {
+	if !ok || !r.Enabled(name) {
 		return Result{}, &APIError{404, "unknown module"}
 	}
 	if namespace != "" && (len(namespace) > 63 || !dnsLabel.MatchString(namespace)) {

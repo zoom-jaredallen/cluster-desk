@@ -3,7 +3,7 @@ web:
 	cd web && npm ci && npm run build
 build: web
 	go build -trimpath -o bin/clusterdesk ./cmd/clusterdesk
-test: web
+test: web contracts
 	go test -race ./...
 	cd integrations/mcp && go test -race ./...
 	cd web && npm test
@@ -13,3 +13,15 @@ lint:
 	go vet ./...
 run: build
 	./bin/clusterdesk -mode=local
+
+.PHONY: contracts module-conformance bench-pi verify-release
+contracts:
+	python3 api/generate.py --check
+module-conformance:
+	go test ./internal/modules
+	go run ./cmd/modulecheck -dir examples/modules -public-key examples/module-trust/example.pem
+bench-pi:
+	python3 scripts/bench-pod.py "$(NAMESPACE)" "$(POD)" $(BENCH_ARGS)
+verify-release: contracts module-conformance
+	helm lint deploy/chart --strict
+	helm template cluster-desk deploy/chart --set modulesConfigMap=modules --set moduleTrustConfigMap=trust >/dev/null

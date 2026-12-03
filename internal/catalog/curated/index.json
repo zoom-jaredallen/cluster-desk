@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "published": "2026-12-03",
+  "entries": [
+    {
+      "id": "cert-manager",
+      "name": "cert-manager",
+      "moduleId": "certificates",
+      "version": "v1.21.3",
+      "description": "Issue and renew TLS certificates through Kubernetes resources.",
+      "sourceUrl": "https://github.com/cert-manager/cert-manager/releases/tag/v1.21.3",
+      "artifactUrl": "https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/cert-manager.yaml",
+      "artifactDigest": "sha256:c04a51295adda2b1a775146751f973e787190778c7f35180861d9678876e5c74",
+      "gitopsUrl": "https://fluxcd.io/flux/components/helm/helmreleases/",
+      "standaloneUrl": "https://cert-manager.io/docs/installation/helm/",
+      "ownerGuidance": "Keep an existing install under its current owner. Review the release before introducing a cluster-wide webhook.",
+      "publisher": "cert-manager maintainers",
+      "license": "Apache-2.0",
+      "type": "bundle",
+      "effects": [
+        "Creates six cluster-scoped CRDs plus cluster RBAC, admission webhooks and controller workloads.",
+        "Runs a post-install startup API check Job. The chart supplies no CPU or memory requests for its controller Deployments by default.",
+        "Installs ACME solver Pods on demand. Keep CRDs and issued Secrets during maintenance."
+      ],
+      "images": [
+        {
+          "repository": "quay.io/jetstack/cert-manager-controller",
+          "digest": "sha256:9f4f96a33c7774cef24466fcd85031997531a03a8d117f151126baa8d1290dcc",
+          "architectures": [
+            "amd64",
+            "arm64"
+          ]
+        },
+        {
+          "repository": "quay.io/jetstack/cert-manager-webhook",
+          "digest": "sha256:055ac8e9de6a0ba6763794838fe38944acc650f68ebe1b01dd8be079e580f458",
+          "architectures": [
+            "amd64",
+            "arm64"
+          ]
+        },
+        {
+          "repository": "quay.io/jetstack/cert-manager-cainjector",
+          "digest": "sha256:083d0e906f8eb44e255fe4ff817ae54e49f9ed82e22f1011bb4e9e4f4b8a641f",
+          "architectures": [
+            "amd64",
+            "arm64"
+          ]
+        },
+        {
+          "repository": "quay.io/jetstack/cert-manager-startupapicheck",
+          "digest": "sha256:1c519d4afca1413d1e4ccd78bdc756184418ab55a34569a3b3de39d32f9974e1",
+          "architectures": [
+            "amd64",
+            "arm64"
+          ]
+        },
+        {
+          "repository": "quay.io/jetstack/cert-manager-acmesolver",
+          "digest": "sha256:c8c1225bb2fe8ab37a330b77f0d8c2ee6a41210fcb54fc07ca606ab9a022b8b7",
+          "architectures": [
+            "amd64",
+            "arm64"
+          ]
+        }
+      ],
+      "kubernetes": "1.33\u20131.36",
+      "chartDigest": "sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240",
+      "chartArchiveDigest": "sha256:9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17",
+      "manifestDigest": "sha256:881fd604ca532a32dd97dd38b90d0d93e693fe78ea30545228d8d8227264d39f",
+      "valuesHash": "sha256:7ceb2d06c7aea1910122165fd4977bf738dd753391b1a2dcfca42f7296138bd2"
+    },
+    {
+      "id": "flux",
+      "name": "Flux",
+      "moduleId": "gitops",
+      "version": "v2.10.1",
+      "description": "Reconcile Kubernetes configuration and Helm releases from Git.",
+      "sourceUrl": "https://github.com/fluxcd/flux2/releases/tag/v2.10.1",
+      "artifactUrl": "https://github.com/fluxcd/flux2/releases/download/v2.10.1/install.yaml",
+      "artifactDigest": "sha256:4db2fb9ce179622327d3a9a36a765bbfc0329fd50690e8d37da7dd0918b09392",
+      "gitopsUrl": "https://fluxcd.io/flux/installation/bootstrap/generic-git-server/",
+      "standaloneUrl": "https://fluxcd.io/flux/installation/",
+      "ownerGuidance": "Use the existing bootstrap source and path if present. Inspect partial installations before bootstrapping.",
+      "publisher": "Flux maintainers",
+      "license": "Apache-2.0",
+      "type": "bundle",
+      "effects": [
+        "Bootstrap writes repository content, installs cluster-scoped controllers and configures a source credential. Keep repository credentials outside Cluster Desk."
+      ]
+    }
+  ]
+}

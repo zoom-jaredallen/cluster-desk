@@ -1,45 +1,11 @@
-export type Host = {
-  name: string;
-  arch: string;
-  cpuCores: number | null;
-  memoryGiB: number | null;
-  cpuUsedCores?: number | null;
-  memoryUsedGiB?: number | null;
-};
-export type VM = {
-  uid: string;
-  name: string;
-  namespace: string;
-  guestArch: string;
-  node: string;
-  hostArch: string;
-  status: string;
-  diskNames?: string[];
-};
-export type Disk = {
-  uid: string;
-  name: string;
-  namespace: string;
-  phase: string;
-  capacity: string;
-  storageClass: string;
-  format?: "QCOW2" | "ISO";
-};
-export type Snapshot = {
-  nodes: Host[];
-  vms: VM[];
-  disks: Disk[];
-  warnings: string[];
-};
-export type ModuleItem = {
-  name: string;
-  namespace: string;
-  kind: string;
-  status: string;
-  detail: string;
-  fields?: Record<string, string>;
-};
-export type ModuleList = { items: ModuleItem[]; warnings: string[] };
+export type {
+  Node as Host,
+  VM,
+  Disk,
+  Snapshot,
+  ModuleItem,
+  ModuleResult as ModuleList,
+} from "./api/generated";
 export type Page =
   | "dashboard"
   | "vms"

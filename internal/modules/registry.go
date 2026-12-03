@@ -3,6 +3,8 @@
 package modules
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,7 +32,10 @@ type module struct {
 	resources []resource
 	custom    bool
 }
-type Registry struct{ modules map[string]module }
+type Registry struct {
+	modules  map[string]module
+	disabled map[string]bool
+}
 type APIError struct {
 	StatusCode int
 	Message    string
@@ -47,10 +52,10 @@ var (
 )
 
 func builtins() map[string]module {
-	replicas := map[string]string{"Desired": "spec.replicas", "Ready": "status.readyReplicas"}
+	replicas := map[string]string{"Desired": "spec.replicas", "Ready": "status.readyReplicas", "Owner": "metadata.controller", "Rollout": "status.rollout"}
 	gitops := map[string]string{"Ready": "condition.Ready", "Interval": "spec.interval"}
 	return map[string]module{
-		"workloads":    {resources: []resource{{"apps", "v1", "deployments", "Deployment", replicas}, {"apps", "v1", "statefulsets", "StatefulSet", replicas}, {"", "v1", "pods", "Pod", map[string]string{"Phase": "status.phase", "Ready": "condition.Ready"}}}},
+		"workloads":    {resources: []resource{{"apps", "v1", "deployments", "Deployment", replicas}, {"apps", "v1", "statefulsets", "StatefulSet", replicas}, {"", "v1", "pods", "Pod", map[string]string{"Phase": "status.phase", "Ready": "condition.Ready", "Owner": "metadata.controller", "Containers": "spec.containerNames"}}}},
 		"certificates": {resources: []resource{{"cert-manager.io", "v1", "certificates", "Certificate", map[string]string{"Issuer": "spec.issuerRef.name", "Ready": "condition.Ready", "Expires": "status.notAfter", "Renewal": "status.renewalTime"}}}},
 		"gitops":       {resources: []resource{{"kustomize.toolkit.fluxcd.io", "v1", "kustomizations", "Kustomization", map[string]string{"Ready": "condition.Ready", "Revision": "status.lastAppliedRevision"}}, {"helm.toolkit.fluxcd.io", "v2", "helmreleases", "HelmRelease", gitops}}},
 	}
@@ -59,6 +64,21 @@ func builtins() map[string]module {
 // New builds a registry from built-ins plus JSON manifests in dir; an empty
 // directory argument enables just built-ins. The resulting registry is immutable.
 func New(dir string) (*Registry, error) {
+	return loadDirectory(dir, nil)
+}
+
+// NewVerified accepts only manifests signed by the administrator-selected key.
+func NewVerified(dir, keyFile string) (*Registry, error) {
+	if dir == "" || keyFile == "" {
+		return nil, errors.New("signed modules require a directory and public key")
+	}
+	key, err := readPublicKey(keyFile)
+	if err != nil {
+		return nil, err
+	}
+	return loadDirectory(dir, key)
+}
+func loadDirectory(dir string, key ed25519.PublicKey) (*Registry, error) {
 	r := &Registry{modules: builtins()}
 	if dir == "" {
 		return r, nil
@@ -75,18 +95,18 @@ func New(dir string) (*Registry, error) {
 			return nil, errors.New("at most 32 external modules are supported")
 		}
 		p := filepath.Join(dir, entry.Name())
-		m, e := loadManifest(p)
+		m, e := loadManifest(p, key)
 		if e != nil {
 			return nil, fmt.Errorf("%s: %w", entry.Name(), e)
 		}
-		if _, exists := r.modules[m.Name]; exists {
+		if _, exists := r.modules[m.Name]; exists || slices.Contains([]string{"dashboard", "nodes", "vms", "disks", "marketplace"}, m.Name) {
 			return nil, fmt.Errorf("duplicate module name %q", m.Name)
 		}
 		r.modules[m.Name] = module{m.Resources, true}
 	}
 	return r, nil
 }
-func loadManifest(path string) (manifest, error) {
+func loadManifest(path string, key ed25519.PublicKey) (manifest, error) {
 	var m manifest
 	f, e := os.Open(path)
 	if e != nil {
@@ -100,7 +120,16 @@ func loadManifest(path string) (manifest, error) {
 	if !st.Mode().IsRegular() || st.Size() > 64<<10 {
 		return m, errors.New("manifest must be a regular JSON file under 64 KiB")
 	}
-	dec := json.NewDecoder(io.LimitReader(f, 64<<10))
+	data, err := io.ReadAll(io.LimitReader(f, (64<<10)+1))
+	if err != nil || len(data) > 64<<10 {
+		return m, errors.New("could not read bounded module manifest")
+	}
+	if key != nil {
+		if err := verifySignature(key, path+".sig", data); err != nil {
+			return m, err
+		}
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if e = dec.Decode(&m); e != nil {
 		return m, e
@@ -144,7 +173,37 @@ func loadManifest(path string) (manifest, error) {
 func (r *Registry) Names() []string {
 	names := make([]string, 0, len(r.modules))
 	for n := range r.modules {
-		names = append(names, n)
+		if r.Enabled(n) {
+			names = append(names, n)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Disable applies an administrator-selected feature profile before serving requests.
+func (r *Registry) Disable(csv string) error {
+	disabled := make(map[string]bool)
+	for _, raw := range strings.Split(csv, ",") {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if _, ok := r.modules[name]; !ok && name != "vms" && name != "disks" {
+			return fmt.Errorf("unknown feature %q", name)
+		}
+		disabled[name] = true
+	}
+	r.disabled = disabled
+	return nil
+}
+func (r *Registry) Enabled(name string) bool { return r == nil || !r.disabled[name] }
+func (r *Registry) Features() []string {
+	names := r.Names()
+	for _, name := range []string{"disks", "vms"} {
+		if r.Enabled(name) {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	return names

@@ -38,3 +38,6 @@ uploadCA:
 
 # ConfigMap containing one declarative module JSON manifest per key.
 modulesConfigMap: ""
+
+# ConfigMap containing public.pem, managed separately from module packages.
+moduleTrustConfigMap: ""

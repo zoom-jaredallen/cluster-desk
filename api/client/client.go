@@ -1,0 +1,100 @@
+// Package client is a read-only REST client for Cluster Desk v1.
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const MaxResponseBytes = 4 << 20
+
+var label = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
+
+type Client struct {
+	base, token string
+	http        *http.Client
+}
+
+// New binds a client to one origin and caller. A nil transport uses system TLS roots.
+func New(base, token string, transport http.RoundTripper) (*Client, error) {
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return nil, errors.New("Cluster Desk URL must be an HTTP(S) origin")
+	}
+	host := u.Hostname()
+	if u.Scheme != "https" && !(u.Scheme == "http" && (host == "localhost" || net.ParseIP(host).IsLoopback()) && token == "") {
+		return nil, errors.New("use HTTPS for non-loopback origins and bearer tokens")
+	}
+	return &Client{strings.TrimRight(base, "/"), token, &http.Client{Transport: transport, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+// HTTPError preserves the server's status without including response bodies or credentials.
+type HTTPError struct{ Status int }
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("Cluster Desk returned HTTP %d", e.Status) }
+
+func (c *Client) read(ctx context.Context, path string, dest any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return errors.New("could not contact Cluster Desk")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return &HTTPError{resp.StatusCode}
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > MaxResponseBytes {
+		return errors.New("inventory exceeds 4 MiB limit")
+	}
+	if err := json.Unmarshal(data, dest); err != nil {
+		return errors.New("invalid Cluster Desk JSON response")
+	}
+	return nil
+}
+
+func (c *Client) readNamespace(ctx context.Context, path, namespace string, dest any) error {
+	if len(namespace) > 63 || !label.MatchString(namespace) {
+		return errors.New("expected a single valid namespace")
+	}
+	return c.read(ctx, path+"?namespace="+url.QueryEscape(namespace), dest)
+}
+
+func (c *Client) Session(ctx context.Context) (Identity, error) {
+	var identity Identity
+	err := c.read(ctx, "/api/v1/session", &identity)
+	return identity, err
+}
+
+func (c *Client) Inventory(ctx context.Context, namespace string) (Snapshot, error) {
+	var snapshot Snapshot
+	err := c.readNamespace(ctx, "/api/v1/inventory", namespace, &snapshot)
+	return snapshot, err
+}
+func (c *Client) Module(ctx context.Context, namespace, module string) (ModuleResult, error) {
+	if len(module) > 63 || !label.MatchString(module) {
+		return ModuleResult{}, errors.New("invalid module name")
+	}
+	var result ModuleResult
+	err := c.readNamespace(ctx, "/api/v1/modules/"+module, namespace, &result)
+	return result, err
+}

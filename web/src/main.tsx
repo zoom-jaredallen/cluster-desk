@@ -35,14 +35,9 @@ import { useInventoryEvents } from "./use-inventory-events";
 import { useData } from "./use-data";
 import { pages, readLocation, validNamespace, namespaced, fmt } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
+import { PodLogs } from "./pod-logs";
 import "./style.css";
-type Session = {
-  mode: string;
-  authenticated?: boolean;
-  loginURL?: string;
-  writable?: boolean;
-  uploadConfigured?: boolean;
-};
+import type { Identity as Session, Capabilities } from "./api/generated";
 const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
 const links = [
   { page: "dashboard", icon: LayoutDashboard },
@@ -91,7 +86,7 @@ function App() {
   }, []);
   const session = useData<Session>("/api/v1/session", revision);
   const enabled = !!session.data && session.data.authenticated !== false;
-  const cap = useData<{ modules: string[] }>(
+  const cap = useData<Capabilities>(
     enabled ? "/api/v1/capabilities" : "",
     revision,
   );
@@ -107,9 +102,18 @@ function App() {
     page === "gitops" ||
     page.startsWith("module/");
   const known = new Set(cap.data?.modules ?? []);
-  const moduleMissing = optional && !!cap.data && !known.has(moduleID);
+  const featureEnabled = (id: string) =>
+    !cap.data?.features || cap.data.features.includes(id);
+  const moduleMissing =
+    (optional && !!cap.data && !known.has(moduleID)) ||
+    ((page === "vms" || page === "disks") && !featureEnabled(page));
   const pageName = pages[page] ?? moduleID;
-  const navLinks: { page: Page; icon: typeof Boxes }[] = [...links.slice(0, 4)];
+  const navLinks: { page: Page; icon: typeof Boxes }[] = links
+    .slice(0, 4)
+    .filter(
+      (l) =>
+        l.page === "dashboard" || l.page === "nodes" || featureEnabled(l.page),
+    );
   for (const id of known) {
     if (id === "workloads" || id === "certificates" || id === "gitops") {
       navLinks.push({
@@ -165,8 +169,11 @@ function App() {
     location.hash = "/" + p + namespaced(ns);
   };
   const pick = (s: Selection) => setSheet({ type: "item", value: s });
-  const writable = session.data?.writable === true,
-    canUpload = writable && session.data?.uploadConfigured === true;
+  const writable = session.data?.writable === true && !moduleMissing,
+    canUpload =
+      writable &&
+      featureEnabled("disks") &&
+      session.data?.uploadConfigured === true;
   const resource = (selected: Selection) => {
     const e = lookupSelection(selected, s, mod.data?.items || []);
     if (!e || !enabled || result.error)
@@ -181,7 +188,10 @@ function App() {
         title={d.name}
         onClose={() => setSheet(null)}
         footer={
-          e.type === "disks" && writable && e.item.phase === "Succeeded" ? (
+          e.type === "disks" &&
+          writable &&
+          featureEnabled("vms") &&
+          e.item.phase === "Succeeded" ? (
             <button
               className="primary"
               disabled={!e.item.uid}
@@ -351,6 +361,14 @@ function App() {
         ) : (
           <>
             <Pair name="Kind">{e.item.kind}</Pair>
+            {page === "workloads" && e.item.kind === "Pod" && (
+              <PodLogs
+                key={e.item.namespace + "/" + e.item.name}
+                namespace={e.item.namespace}
+                name={e.item.name}
+                containers={e.item.fields?.Containers ?? ""}
+              />
+            )}
             <Pair name="Status">
               <Status value={e.item.status} />
             </Pair>
@@ -525,20 +543,23 @@ function App() {
                                 : "Cluster module inventory"}
               </p>
             </div>
-            {enabled && page === "vms" && (
-              <button
-                className="primary"
-                disabled={!writable}
-                title={
-                  writable
-                    ? "Create a stopped virtual machine"
-                    : "Enable server writes (-allow-writes) to create VMs"
-                }
-                onClick={() => setSheet({ type: "create" })}
-              >
-                <Plus size={16} /> Create VM
-              </button>
-            )}
+            {enabled &&
+              page === "vms" &&
+              featureEnabled("disks") &&
+              !moduleMissing && (
+                <button
+                  className="primary"
+                  disabled={!writable}
+                  title={
+                    writable
+                      ? "Create a stopped virtual machine"
+                      : "Enable server writes (-allow-writes) to create VMs"
+                  }
+                  onClick={() => setSheet({ type: "create" })}
+                >
+                  <Plus size={16} /> Create VM
+                </button>
+              )}
             {enabled && page === "disks" && (
               <button
                 className="primary"
@@ -615,6 +636,7 @@ function App() {
                 />
               ) : page === "dashboard" ? (
                 <Dashboard
+                  featureEnabled={featureEnabled}
                   snapshot={s}
                   namespace={namespace}
                   go={go}

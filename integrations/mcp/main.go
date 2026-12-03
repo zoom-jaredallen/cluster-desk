@@ -5,24 +5,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
+	"flag"
+	"syscall"
+
 	"log"
-	"net"
-	"net/http"
-	"net/url"
+
+	"clusterdesk.local/clusterdesk/api/client"
 	"os"
 	"os/signal"
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const (
-	maxBody   = 4 << 20
+	maxBody   = client.MaxResponseBytes
 	maxResult = 48 << 10
 	maxItems  = 100
 )
@@ -43,23 +42,21 @@ func validName(s string) bool {
 }
 
 type backend struct {
-	base, token, namespace string
-	client                 *http.Client
+	namespace      string
+	client         *client.Client
+	cluster        string
+	requireCluster bool
 }
 
 func newBackend(base, token, namespace string) (*backend, error) {
-	u, err := url.Parse(base)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return nil, errors.New("CLUSTERDESK_URL must be an HTTP(S) origin")
-	}
-	host := u.Hostname()
-	if u.Scheme != "https" && !(u.Scheme == "http" && (host == "localhost" || net.ParseIP(host).IsLoopback()) && token == "") {
-		return nil, errors.New("use HTTPS for non-loopback origins and bearer tokens")
-	}
 	if namespace != "" && !validNamespace(namespace) {
 		return nil, errors.New("invalid CLUSTERDESK_NAMESPACE")
 	}
-	return &backend{base: strings.TrimRight(base, "/"), token: token, namespace: namespace, client: &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	api, err := client.New(base, token, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &backend{namespace: namespace, client: api, cluster: "local"}, nil
 }
 
 type listInput struct {
@@ -73,6 +70,7 @@ type namedInput struct {
 }
 
 type item struct {
+	URI          string            `json:"uri"`
 	Name         string            `json:"name"`
 	Namespace    string            `json:"namespace"`
 	Kind         string            `json:"kind,omitempty"`
@@ -90,53 +88,56 @@ type output struct {
 	Warnings  []string `json:"warnings"`
 	NextAfter string   `json:"nextAfter,omitempty"`
 }
-type apiResponse struct {
-	VMs      []item   `json:"vms"`
-	Disks    []item   `json:"disks"`
-	Items    []item   `json:"items"`
-	Warnings []string `json:"warnings"`
-}
 
 func (b *backend) fetch(ctx context.Context, kind, ns string) ([]item, []string, error) {
 	if !validNamespace(ns) || (b.namespace != "" && b.namespace != ns) {
 		return nil, nil, errors.New("invalid or disallowed namespace")
 	}
-	path := "/api/v1/inventory"
+	if b.requireCluster {
+		identity, err := b.client.Session(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		if identity.Mode != "cluster" || !identity.Authenticated {
+			return nil, nil, errors.New("remote MCP requires a caller-authenticated cluster backend")
+		}
+	}
+	var items []item
+	var warnings []string
 	if kind == "certificate" {
-		path = "/api/v1/modules/certificates"
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.base+path+"?namespace="+url.QueryEscape(ns), nil)
-	if err != nil {
-		return nil, nil, err
-	}
-	if b.token != "" {
-		req.Header.Set("Authorization", "Bearer "+b.token)
-	}
-	resp, err := b.client.Do(req)
-	if err != nil {
-		return nil, nil, fmt.Errorf("contact Cluster Desk: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("Cluster Desk returned HTTP %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(data) > maxBody {
-		return nil, nil, errors.New("inventory exceeds 4 MiB limit")
-	}
-	var snapshot apiResponse
-	if err := json.Unmarshal(data, &snapshot); err != nil {
-		return nil, nil, errors.New("invalid Cluster Desk inventory response")
-	}
-	items := snapshot.VMs
-	switch kind {
-	case "disk":
-		items = snapshot.Disks
-	case "certificate":
-		items = snapshot.Items
+		result, err := b.client.Module(ctx, ns, "certificates")
+		if err != nil {
+			return nil, nil, err
+		}
+		if result.Items != nil {
+			items = make([]item, 0, len(result.Items))
+		}
+		for _, c := range result.Items {
+			items = append(items, item{Name: c.Name, Namespace: c.Namespace, Kind: c.Kind, Status: c.Status, Fields: c.Fields})
+		}
+		warnings = result.Warnings
+	} else {
+		result, err := b.client.Inventory(ctx, ns)
+		if err != nil {
+			return nil, nil, err
+		}
+		warnings = result.Warnings
+		switch kind {
+		case "disk":
+			if result.Disks != nil {
+				items = make([]item, 0, len(result.Disks))
+			}
+			for _, d := range result.Disks {
+				items = append(items, item{Name: d.Name, Namespace: d.Namespace, Phase: d.Phase, Capacity: d.Capacity, StorageClass: d.StorageClass})
+			}
+		case "vm":
+			if result.VMs != nil {
+				items = make([]item, 0, len(result.VMs))
+			}
+			for _, v := range result.VMs {
+				items = append(items, item{Name: v.Name, Namespace: v.Namespace, GuestArch: v.GuestArch, HostArch: v.HostArch, Node: v.Node, Status: v.Status})
+			}
+		}
 	}
 	if items == nil {
 		return nil, nil, errors.New("Cluster Desk response is missing the expected resource list")
@@ -155,11 +156,12 @@ func (b *backend) fetch(ctx context.Context, kind, ns string) ([]item, []string,
 			} else {
 				v.Fields = nil
 			}
+			v.URI = "clusterdesk://" + b.cluster + "/" + ns + "/" + kind + "/" + v.Name
 			visible = append(visible, v)
 		}
 	}
 	sort.Slice(visible, func(i, j int) bool { return visible[i].Name < visible[j].Name })
-	warnings := snapshot.Warnings
+
 	if warnings == nil {
 		warnings = []string{}
 	}
@@ -223,6 +225,7 @@ func newServer(api *backend) *mcp.Server {
 		{"list_vms", "vm", "List virtual machines visible to the operator in one namespace.", false},
 		{"get_vm_placement", "vm", "Read configured guest architecture and observed host placement of one VM.", true},
 		{"get_disk_status", "disk", "Read a CDI DataVolume's phase, capacity and storage class.", true},
+		{"get_certificate_status", "certificate", "Read one certificate’s issuer, readiness and renewal status.", true},
 		{"list_certificates", "certificate", "List cert-manager certificates visible in one namespace.", false},
 	} {
 		tool := &mcp.Tool{Name: t.name, Description: t.desc, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
@@ -238,9 +241,36 @@ func newServer(api *backend) *mcp.Server {
 			})
 		}
 	}
+	server.AddResourceTemplate(&mcp.ResourceTemplate{Name: "Cluster Desk resource", URITemplate: "clusterdesk://" + api.cluster + "/{namespace}/{kind}/{name}", MIMEType: "application/json"}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		prefix := "clusterdesk://" + api.cluster + "/"
+		uri := req.Params.URI
+		parts := strings.Split(strings.TrimPrefix(uri, prefix), "/")
+		if !strings.HasPrefix(uri, prefix) || len(parts) != 3 || (parts[1] != "vm" && parts[1] != "disk" && parts[1] != "certificate") {
+			return nil, errors.New("invalid resource URI")
+		}
+		result, err := api.get(ctx, parts[1], namedInput{Namespace: parts[0], Name: parts[2]})
+		if err != nil {
+			return nil, err
+		}
+		data, err := json.Marshal(result)
+		if err != nil {
+			return nil, err
+		}
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: "application/json", Text: string(data)}}}, nil
+	})
 	return server
 }
 func main() {
+	config := flag.String("remote-config", "", "Enable Streamable HTTP over TLS using the supplied JSON configuration")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *config != "" {
+		if err := serveRemote(ctx, *config); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	base := os.Getenv("CLUSTERDESK_URL")
 	if base == "" {
 		base = "http://127.0.0.1:8077"
@@ -249,8 +279,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+	if cluster := os.Getenv("CLUSTERDESK_CLUSTER_ID"); cluster != "" {
+		if !validNamespace(cluster) {
+			log.Fatal("invalid CLUSTERDESK_CLUSTER_ID")
+		}
+		api.cluster = cluster
+	}
 	if err := newServer(api).Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
 		log.Fatal(err)
 	}

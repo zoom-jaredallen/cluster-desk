@@ -41,7 +41,7 @@ func TestStreamExactBytes(t *testing.T) {
 	}))
 	defer api.Close()
 	p := Proxy{target.URL + "/v1beta1/upload-async", target.Client()}
-	err := p.Stream(context.Background(), api.Client(), api.URL, "lab", "disk", bytes.NewReader(payload), int64(len(payload)))
+	err := p.Stream(context.Background(), api.Client(), api.URL, "lab", "disk", "", bytes.NewReader(payload), int64(len(payload)))
 	if err != nil || received != sha256.Sum256(payload) {
 		t.Fatalf("stream failed: %v", err)
 	}
@@ -111,5 +111,42 @@ func TestAttachments(t *testing.T) {
 				t.Fatalf("applied %d patches", patches)
 			}
 		})
+	}
+}
+
+func TestExplicitBlockDoesNotDependOnFilesystemProfile(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var dv object
+		if err := json.NewDecoder(r.Body).Decode(&dv); err != nil {
+			t.Error(err)
+			return
+		}
+		spec := group(group(dv, "spec"), "storage")
+		modes := entries(spec, "accessModes")
+		if spec["volumeMode"] != "Block" || len(modes) != 1 || modes[0] != "ReadWriteOnce" {
+			t.Errorf("unexpected block request %+v", spec)
+		}
+		io.WriteString(w, `{"metadata":{"uid":"block-id"}}`)
+	}))
+	defer server.Close()
+	uid, err := Start(context.Background(), server.Client(), server.URL, "lab", Create{Name: "block", CapacityGiB: 1, Format: "ISO", VolumeMode: "Block"})
+	if err != nil || uid != "block-id" {
+		t.Fatal(uid, err)
+	}
+}
+
+func TestUploadRejectsReplacedTargetBeforeTokenRequest(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Error("unexpected token request")
+		}
+		io.WriteString(w, `{"metadata":{"uid":"replacement"},"spec":{"source":{"upload":{}}},"status":{"phase":"UploadReady"}}`)
+	}))
+	defer api.Close()
+	p := Proxy{}
+	err := p.Stream(context.Background(), api.Client(), api.URL, "lab", "disk", "original", strings.NewReader("x"), 1)
+	var status *kube.Error
+	if !errors.As(err, &status) || status.Code != 409 {
+		t.Fatal(err)
 	}
 }

@@ -1,0 +1,60 @@
+# Curated marketplace preview
+
+In **Marketplace**, open a package and select **Review lifecycle**. Refresh the report to read the current conditions. Open the resource module to inspect existing objects with your Kubernetes identity. Enabling or disabling the viewer is independent of the controller lifecycle.
+
+The read-only REST operation is `GET /api/v1/catalog/{package}/plan`. Discovery and live checks use the caller’s permissions. The server exports a manifest for Git review. A separately invoked administrator tool handles standalone changes.
+
+## Trust and offline copies
+
+The binary verifies the Ed25519 signature over the exact bytes of `internal/catalog/curated/index.json` and checks the SHA-256 hashes of the GitOps plan and Helm values. The public key is a preview snapshot trust anchor generated for this build. Rotate it with a reviewed source change when publishing a new signed snapshot. Production publishing requires an independently controlled signing key. The archive used for standalone installation also has the upstream maintainer’s Helm provenance signature.
+
+The index identifies the publisher, license, release, upstream manifest and digest. The cert-manager plan additionally pins the OCI chart, the selected Helm content layer through that OCI digest, and the multi-platform indexes for all five images. The fixed values enable and retain CRDs. Review the controller RBAC, Secrets access, cluster-wide admission webhooks and startup check before installation. The Kubernetes compatibility window is 1.33–1.36. The preview limits placement to schedulable Linux ARM64 and AMD64 nodes. Check taints, storage, quotas and capacity separately.
+
+The embedded snapshot works offline. For a byte-identical mirror, mount the curated directory read-only, set `CLUSTERDESK_CATALOG_DIR` and restart. The server trusts its compiled key, validates once per process and displays the snapshot publication date. A failed signature or digest prevents catalog access. Other modules operate independently. Disconnected installations also need matching chart and image content in an accessible registry mirror.
+
+## Flux ownership
+
+On a new cluster, choose a repository, branch and cluster path. Have its owner authorize bootstrap and provide a scoped deploy credential to the Flux CLI. Follow the [upstream bootstrap procedure](https://fluxcd.io/flux/installation/bootstrap/generic-git-server/). The preview observes the default `flux-system/flux-system` GitRepository and Kustomization. For another layout, inspect the appropriate resources through the GitOps module.
+
+After both objects report Ready at the same revision, review cert-manager. A new installation requires the v1 OCIRepository and v2 HelmRelease APIs, access to the ownership inventory and compatible nodes. Save **Download GitOps manifest** on a review branch under the reconciled repository path. Include the file in the parent kustomization when it has an explicit resource list. Inspect the diff and existing release ownership before merging. The exported names are deterministic. The chart layer selector skips the provenance layer. Refresh the report to follow the HelmRelease and OCIRepository. A stale Ready condition stays in progress.
+
+For an upgrade, change the pin and values through the same owner and review CRD compatibility. To roll back, revert the desired change in Git and inspect reconciliation. Removing a HelmRelease with pruning enabled can uninstall its controllers. Inventory dependents first. Reverting a chart revision cannot restore deleted data or reverse every schema change. [Flux Helm releases](https://fluxcd.io/flux/components/helm/helmreleases/) and [cert-manager installation](https://cert-manager.io/docs/installation/helm/).
+
+## Standalone administrator profile
+
+Use the repository tools with Python 3, kubectl and Helm 3.19. The browser has no direct install endpoint. Choose the intended kubeconfig and context explicitly. Prepare the dedicated `cert-manager` namespace. The following commands use a local working directory named `bundle`.
+
+```sh
+mkdir -p bundle
+curl -fsSL https://cert-manager.io/public-keys/cert-manager-keyring-2021-09-20-1020CF3C033D4F35BAE1C19E1226061C665DF13E.gpg -o bundle/keyring.gpg
+helm pull oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 --verify --keyring bundle/keyring.gpg --destination bundle
+```
+
+For an independently reviewed in-cluster dry-run, prepare the isolated `clusterdesk-installer` namespace. Select the API destination IP and port seen by your CNI. Review the generated read-only bindings, bundled public files, network policy and fixed-name Job before submitting the JSON with kubectl. The Job checks hashes, Helm provenance, rendering and the server-connected Helm dry-run. Its two-minute deadline and zero retries bound execution. Inspect its logs and clean up the reviewed objects after use. Enforcement requires a network-policy-capable CNI and an isolated namespace without overlapping egress grants.
+
+```sh
+python3 internal/catalog/standalone/job.py --chart-dir bundle --keyring bundle/keyring.gpg \
+  --api-ip "$API_IP" --api-port "$API_PORT" --actor "$OPERATOR" > bundle/review.json
+```
+
+The opt-in apply command runs as the current kubeconfig identity. It checks platform, existing ownership and artifact provenance, renders the chart, submits Kubernetes server-side dry-runs and records the authenticated actor, chart digest, values digest, phase and release revision in a fixed ConfigMap. The caller needs the chart’s cluster-level permissions, including creating CRDs, admission webhooks and RBAC, plus management of release ConfigMaps in the dedicated namespace. Inspect rendered manifests with `helm template` using the pinned values before granting permissions. Helm tracks this profile with the ConfigMap driver.
+
+```sh
+tool=internal/catalog/standalone/lifecycle.py
+python3 "$tool" report --kubeconfig "$CONFIG" --context "$CONTEXT"
+python3 "$tool" install --kubeconfig "$CONFIG" --context "$CONTEXT" \
+  --chart-dir bundle --keyring bundle/keyring.gpg --approve-cluster-scope
+```
+
+Check a disposable self-signed Certificate for Ready after installation. The CLI waits for the Helm hook and Deployments and exercises webhook admission with a server-dry-run Issuer. For an interruption, rerun the report and inspect `HELM_DRIVER=configmap helm history cert-manager -n cert-manager` against the same cluster. A repeat install checks an existing matching release and repairs a stale marker after successful health checks. A failed, pending or missing release needs operator review. Inspect the webhook Deployment, endpoints, startup Job and Helm history. Restore the reviewed release under the same name before retrying. Preserve the marker and release records while investigating.
+
+The report counts all six cert-manager resource kinds. Stop new issuance and concurrent writers before removal. The separately approved removal checks ownership, CRD retention annotations and current dependents, then retains the namespace, CRDs, issued Secrets, marker and Helm history. Reinstalling over retained CRDs requires owner review.
+
+```sh
+python3 "$tool" remove --kubeconfig "$CONFIG" --context "$CONTEXT" \
+  --approve-cluster-scope --approve-controller-removal
+```
+
+## Validation
+
+On 3 December 2026 a disposable ARM64 K3s 1.34.13 cluster installed the verified v1.21.2 chart and issued a self-signed Certificate. Helm upgraded it to v1.21.3 with the curated values. Scaling the webhook to zero caused admission to fail. Restoring it allowed a second Certificate to become Ready. The live retention test observed external ownership and live Certificates. Reproduce that check with `CLUSTERDESK_CERT_TEST_PROXY=http://127.0.0.1:PORT go test ./internal/catalog -run TestDisposableCertificateRetention` against a disposable authenticated kubectl proxy.

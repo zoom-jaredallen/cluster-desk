@@ -16,6 +16,8 @@ func TestMixedInventory(t *testing.T) {
 		}
 		var items, next string
 		switch r.URL.Path {
+		case "/api/v1/namespaces/lab/persistentvolumeclaims":
+			items = `{"metadata":{"namespace":"lab"},"spec":{"storageClassName":"fast","resources":{"requests":{"storage":"1536Mi"}}},"status":{"phase":"Bound"}},{"metadata":{"namespace":"lab"},"status":{"phase":"Pending"}}`
 		case "/api/v1/nodes":
 			items = `{"metadata":{"name":"edge"},"status":{"nodeInfo":{"architecture":"arm64"},"allocatable":{"cpu":"3900m","memory":"8192Mi"}}}`
 			if r.URL.Query().Get("continue") == "" {
@@ -57,6 +59,9 @@ func TestMixedInventory(t *testing.T) {
 	}
 	if s.VMs[1].Node != "" || s.VMs[1].HostArch != "" {
 		t.Errorf("stale VMI joined %+v", s.VMs[1])
+	}
+	if s.BoundStorage == nil || len(*s.BoundStorage) != 1 || (*s.BoundStorage)[0].Claims != 1 || *(*s.BoundStorage)[0].RequestedGiB != 1.5 {
+		t.Fatal(s.BoundStorage)
 	}
 	if s.Disks[0].Format != "ISO" || s.Disks[0].Capacity != "20Gi" || s.Disks[0].StorageClass != "local-path" {
 		t.Errorf("unexpected disk %+v", s.Disks[0])

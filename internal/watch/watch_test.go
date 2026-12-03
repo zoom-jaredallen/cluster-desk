@@ -78,3 +78,24 @@ func TestBurstCoalesces(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDisabledFeaturesNeverOpenWatch(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path != "/api/v1/nodes" {
+			t.Errorf("unexpected watch %s", r.URL.Path)
+		}
+		w.WriteHeader(403)
+	}))
+	defer srv.Close()
+	sub := SubscribeEnabled(context.Background(), srv.Client(), srv.URL, "lab", func(id string) bool { return id == "nodes" })
+	select {
+	case <-sub.Done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("subscription did not finish")
+	}
+	if requests.Load() != 1 {
+		t.Fatal(requests.Load())
+	}
+}

@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { imageCapacityGiB } from "./image-capacity";
 import type { FormEvent } from "react";
 import { CircleCheck, FileUp } from "lucide-react";
 import { Drawer, Pair } from "./components";
 import { validNamespace } from "./model";
 import type { Disk, VM } from "./model";
 export type Format = "QCOW2" | "ISO";
-export type KnownDisk = { name: string; namespace: string; format?: Format };
+export type KnownDisk = {
+  name: string;
+  namespace: string;
+  uid?: string;
+  format?: Format;
+};
 const mutationHeaders = { "X-ClusterDesk-Request": "1" };
 const uploads = (d: KnownDisk) =>
   "/api/v1/namespaces/" + encodeURIComponent(d.namespace) + "/uploads";
@@ -71,6 +77,7 @@ function transfer(
       stop = () => xhr.abort();
     xhr.open("POST", uploadPath(d) + "/content");
     xhr.setRequestHeader("X-ClusterDesk-Request", "1");
+    if (d.uid) xhr.setRequestHeader("X-ClusterDesk-Disk-UID", d.uid);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) progress(Math.round((100 * e.loaded) / e.total));
@@ -106,7 +113,10 @@ export function UploadDrawer({
     [name, setName] = useState(resume?.name ?? ""),
     [ns, setNS] = useState(resume?.namespace ?? (namespace || "default")),
     [cap, setCap] = useState(24),
-    [sc, setSC] = useState("");
+    [sc, setSC] = useState(""),
+    [volumeMode, setVolumeMode] = useState(""),
+    [minimum, setMinimum] = useState(1);
+  const selectedFile = useRef<File | null>(null);
   const [stage, setStage] = useState(""),
     [phase, setPhase] = useState(""),
     [percent, setPercent] = useState(0),
@@ -133,7 +143,7 @@ export function UploadDrawer({
       setError("The selected file type does not match the existing disk.");
       return;
     }
-    const d = target.current || { name, namespace: ns, format },
+    const d: KnownDisk = target.current || { name, namespace: ns, format },
       controller = new AbortController();
     task.current = controller;
     setBusy(true);
@@ -141,22 +151,34 @@ export function UploadDrawer({
     try {
       if (!target.current) {
         setStage("Creating DataVolume");
-        await json(uploads(d), "POST", controller.signal, {
-          name,
-          capacityGiB: cap,
-          format,
-          storageClass: sc.trim(),
-        });
+        const created = await json<{ uid: string }>(
+          uploads(d),
+          "POST",
+          controller.signal,
+          {
+            name,
+            capacityGiB: cap,
+            format,
+            storageClass: sc.trim(),
+            ...(volumeMode ? { volumeMode } : {}),
+          },
+        );
+        d.uid = created.uid;
         target.current = d;
       }
       let sent = false;
       while (!controller.signal.aborted) {
         setStage(sent ? "Processing image" : "Waiting for upload target");
-        const result = await json<{ phase: string; format?: Format }>(
-          uploadPath(d),
-          "GET",
-          controller.signal,
-        );
+        const result = await json<{
+          uid: string;
+          phase: string;
+          format?: Format;
+        }>(uploadPath(d), "GET", controller.signal);
+        if (!result.uid || (d.uid && result.uid !== d.uid))
+          throw new Error(
+            "Disk identity changed. Reopen the disk before continuing.",
+          );
+        d.uid = result.uid;
         setPhase(result.phase);
         if (result.phase === "Succeeded") {
           setStage("Ready");
@@ -233,9 +255,11 @@ export function UploadDrawer({
               required
               type="file"
               accept=".qcow2,.iso"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const f = e.target.files?.[0] ?? null;
-                setFile(f);
+                selectedFile.current = f;
+                setFile(null);
+                setError("");
                 if (f && !target.current) {
                   setName(
                     f.name
@@ -245,13 +269,22 @@ export function UploadDrawer({
                       .slice(0, 63)
                       .replace(/^-+|-+$/g, ""),
                   );
-                  setCap(
-                    Math.max(
-                      Math.ceil(f.size / 2 ** 30),
-                      /\.iso$/i.test(f.name) ? 1 : 24,
-                    ),
-                  );
+                  try {
+                    const gib = await imageCapacityGiB(f);
+                    if (selectedFile.current !== f) return;
+                    setMinimum(gib);
+                    setCap(gib);
+                  } catch (err) {
+                    if (selectedFile.current === f)
+                      setError(
+                        err instanceof Error
+                          ? err.message
+                          : "Could not read image",
+                      );
+                    return;
+                  }
                 }
+                if (selectedFile.current === f) setFile(f);
               }}
             />
             <small>QCOW2 disk or ISO installation media</small>
@@ -282,7 +315,7 @@ export function UploadDrawer({
                 Requested capacity (GiB)
                 <input
                   type="number"
-                  min="1"
+                  min={minimum}
                   step="1"
                   required
                   disabled={!!target.current}
@@ -290,7 +323,22 @@ export function UploadDrawer({
                   value={cap}
                   onChange={(e) => setCap(Number(e.target.value))}
                 />
-                <small>Allow room for the expanded virtual disk.</small>
+                <small>
+                  Minimum {minimum} GiB for the expanded image. CDI accounts for
+                  filesystem overhead.
+                </small>
+              </label>
+              <label className="field">
+                Volume mode
+                <select
+                  disabled={!!target.current}
+                  value={volumeMode}
+                  onChange={(e) => setVolumeMode(e.target.value)}
+                >
+                  <option value="">Storage profile default</option>
+                  <option>Filesystem</option>
+                  <option value="Block">Raw block</option>
+                </select>
               </label>
               <label className="field">
                 Storage class

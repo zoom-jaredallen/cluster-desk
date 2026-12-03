@@ -43,7 +43,9 @@ type object struct {
 				Volumes      []volume
 			}
 		}
-		Storage, PVC *storageSpec
+		StorageClassName string
+		Resources        struct{ Requests map[string]string }
+		Storage, PVC     *storageSpec
 	}
 	Status struct {
 		NodeName, Phase, PrintableStatus string

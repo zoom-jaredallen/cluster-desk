@@ -1,0 +1,31 @@
+# Offline installation on K3s
+
+The tag workflow produces a signed multi-architecture container image and two attested offline archives. Each archive contains one Linux image, SPDX inventories for the image and the web dependency lockfile, the Helm chart and installation values pinned to the release commit and architecture.
+
+On a connected workstation, download the `offline-distributions` Actions artifact from the release's successful workflow run. Set the expected repository and tag independently of the archive. Verify provenance, download the attestation and save a trusted root before moving the files across the air gap.
+
+```sh
+repo=OWNER/REPO
+tag=vVERSION
+arch=arm64
+archive="offline-$arch.tar.gz"
+workflow="$repo/.github/workflows/verify.yml"
+gh attestation verify "$archive" --repo "$repo" --source-ref "refs/tags/$tag" --signer-workflow "$workflow"
+gh attestation download "$archive" --repo "$repo"
+gh attestation trusted-root > trusted-root.jsonl
+```
+
+Transfer the archive and the downloaded `sha256:….jsonl` attestation. Deliver the trusted root through your trusted administrative channel. On the disconnected workstation, set the same repository, release tag, architecture, archive and workflow variables. Point `bundle` to the downloaded JSONL attestation. Verify before extraction.
+
+```sh
+gh attestation verify "$archive" --repo "$repo" --source-ref "refs/tags/$tag" \
+  --signer-workflow "$workflow" --bundle "$bundle" --custom-trusted-root trusted-root.jsonl
+mkdir -p "cluster-desk-$tag-$arch"
+tar -xzf "$archive" -C "cluster-desk-$tag-$arch"
+cd "cluster-desk-$tag-$arch"
+gzip -dc "cluster-desk-$arch.tar.gz" | sudo k3s ctr images import -
+helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
+  --values offline-values.json --wait --timeout 3m
+```
+
+Run the image import on every eligible node. The chart uses `imagePullPolicy: Never` and an architecture selector from the bundled values. The management pod can observe both architectures. Existing KubeVirt and CDI controllers supply their own images. For an upgrade, import the new image first and retain the old one until the rollback window closes. An immutable tag per source commit lets Helm rollback select the previous release. Configure Cluster Desk's TLS and identity values for your installation before exposing the service.

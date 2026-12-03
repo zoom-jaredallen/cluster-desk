@@ -51,6 +51,9 @@ func (s *Subscription) Drain() []string {
 // Subscribe watches inventory metadata only. Empty namespace means all
 // namespaces that the caller can list cluster-wide. Caller cancels ctx to stop.
 func Subscribe(ctx context.Context, c *http.Client, base, namespace string) *Subscription {
+	return SubscribeEnabled(ctx, c, base, namespace, func(string) bool { return true })
+}
+func SubscribeEnabled(ctx context.Context, c *http.Client, base, namespace string, enabled func(string) bool) *Subscription {
 	s := newSubscription()
 	if namespace != "" && !kube.Label(namespace) {
 		close(s.Done)
@@ -61,10 +64,14 @@ func Subscribe(ctx context.Context, c *http.Client, base, namespace string) *Sub
 		scope = "/namespaces/" + namespace
 	}
 	endpoints := []struct{ key, path string }{
+		{"disks", "/api/v1" + scope + "/persistentvolumeclaims"},
 		{"nodes", "/api/v1/nodes"}, {"vms", "/apis/kubevirt.io/v1" + scope + "/virtualmachines"}, {"vms", "/apis/kubevirt.io/v1" + scope + "/virtualmachineinstances"}, {"disks", "/apis/cdi.kubevirt.io/v1beta1" + scope + "/datavolumes"},
 	}
 	var wg sync.WaitGroup
 	for _, e := range endpoints {
+		if !enabled(e.key) {
+			continue
+		}
 		wg.Add(1)
 		go func() { defer wg.Done(); s.follow(ctx, c, strings.TrimRight(base, "/")+e.path, e.key) }()
 	}

@@ -50,7 +50,7 @@ func (s *Server) registerWatch(mux *http.ServeMux) {
 		if send("retry: 10000\n: connected\n\n") != nil {
 			return
 		}
-		sub := watch.Subscribe(ctx, s.Cluster.Client(token), s.Cluster.Base, ns)
+		sub := watch.SubscribeEnabled(ctx, s.Cluster.Client(token), s.Cluster.Base, ns, s.Modules.Enabled)
 		tick := time.NewTicker(650 * time.Millisecond)
 		defer tick.Stop()
 		last := time.Now()

@@ -14,11 +14,26 @@ type Props = {
   items: ModuleItem[];
   select: (s: Selection) => void;
 };
+function readFilter(name: string) {
+  const query = location.hash.split("?")[1] || "";
+  return new URLSearchParams(query).get(name) ?? "";
+}
+function writeFilter(name: string, value: string) {
+  const [path, query] = location.hash.split("?");
+  const params = new URLSearchParams(query);
+  if (value) params.set(name, value);
+  else params.delete(name);
+  history.replaceState(
+    history.state,
+    "",
+    path + (params.size ? "?" + params : ""),
+  );
+}
 export function Catalog({ page, s, items, select }: Props) {
   const [index, setIndex] = useState(0);
-  const [q, setQ] = useState(""),
-    [host, setHost] = useState(""),
-    [status, setStatus] = useState("");
+  const [q, setQ] = useState(() => readFilter("q")),
+    [host, setHost] = useState(() => readFilter("arch")),
+    [status, setStatus] = useState(() => readFilter("status"));
   const entries: Selection[] =
     page === "vms"
       ? s.vms.map((item) => ({ type: "vms", item }))
@@ -118,6 +133,7 @@ export function Catalog({ page, s, items, select }: Props) {
               onChange={(e) => {
                 setIndex(0);
                 setQ(e.target.value);
+                writeFilter("q", e.target.value);
               }}
             />
           </label>
@@ -128,6 +144,7 @@ export function Catalog({ page, s, items, select }: Props) {
               onChange={(e) => {
                 setIndex(0);
                 setHost(e.target.value);
+                writeFilter("arch", e.target.value);
               }}
             >
               <option value="">All host architectures</option>
@@ -153,6 +170,7 @@ export function Catalog({ page, s, items, select }: Props) {
               onChange={(e) => {
                 setIndex(0);
                 setStatus(e.target.value);
+                writeFilter("status", e.target.value);
               }}
             >
               <option value="">All statuses</option>

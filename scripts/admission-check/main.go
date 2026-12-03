@@ -54,7 +54,7 @@ func run(ns, disk string) error {
 	c := conn.Client("")
 	c.Transport = dry{c.Transport}
 	name := fmt.Sprintf("clusterdesk-preview-%d", time.Now().Unix())
-	if err := storage.Start(ctx, c, conn.Base, ns, storage.Create{Name: name, Format: "QCOW2", CapacityGiB: 4}); err != nil {
+	if _, err := storage.Start(ctx, c, conn.Base, ns, storage.Create{Name: name, Format: "QCOW2", CapacityGiB: 4}); err != nil {
 		return err
 	}
 	fmt.Println("Upload DataVolume admitted (server dry-run)")

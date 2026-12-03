@@ -8,11 +8,12 @@ import (
 )
 
 type VMCreate struct {
-	Name         string `json:"name"`
-	Architecture string `json:"architecture"`
-	CPU          int    `json:"cpu"`
-	MemoryGiB    int    `json:"memoryGiB"`
-	Disk         string `json:"disk"`
+	ExpectedDiskUID string `json:"expectedDiskUID,omitempty"`
+	Name            string `json:"name"`
+	Architecture    string `json:"architecture"`
+	CPU             int    `json:"cpu"`
+	MemoryGiB       int    `json:"memoryGiB"`
+	Disk            string `json:"disk"`
 }
 
 func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate) error {
@@ -22,6 +23,9 @@ func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate)
 	dv, err := get(ctx, c, base, ns, in.Disk)
 	if err != nil {
 		return err
+	}
+	if in.ExpectedDiskUID != "" && dv.Metadata.UID != in.ExpectedDiskUID {
+		return kube.E(409, "Boot disk was replaced; select it again")
 	}
 	if dv.Status.Phase != "Succeeded" {
 		return kube.E(409, "The boot volume is not ready")

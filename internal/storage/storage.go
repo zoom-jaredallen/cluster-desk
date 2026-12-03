@@ -15,6 +15,7 @@ import (
 
 type Create struct {
 	Name         string `json:"name"`
+	VolumeMode   string `json:"volumeMode,omitempty"`
 	CapacityGiB  int    `json:"capacityGiB"`
 	StorageClass string `json:"storageClass"`
 	Format       string `json:"format"`
@@ -26,6 +27,7 @@ type Attachment struct {
 	Format          string `json:"format"`
 }
 type Status struct {
+	UID    string `json:"uid"`
 	Phase  string `json:"phase"`
 	Format string `json:"format,omitempty"`
 }
@@ -43,16 +45,29 @@ func path(base, ns string) string {
 	return base + "/apis/cdi.kubevirt.io/v1beta1/namespaces/" + ns + "/datavolumes"
 }
 func validFormat(s string) bool { return s == "QCOW2" || s == "ISO" }
-func Start(ctx context.Context, c *http.Client, base, ns string, in Create) error {
+func Start(ctx context.Context, c *http.Client, base, ns string, in Create) (string, error) {
+	if in.VolumeMode != "" && in.VolumeMode != "Filesystem" && in.VolumeMode != "Block" {
+		return "", kube.E(400, "Invalid volume mode")
+	}
 	if !kube.Label(in.Name) || in.CapacityGiB < 1 || in.CapacityGiB > 65536 || !validFormat(in.Format) || (in.StorageClass != "" && !kube.Name(in.StorageClass)) {
-		return kube.E(400, "Invalid disk name, format, class or capacity (1–65536 GiB)")
+		return "", kube.E(400, "Invalid disk name, format, class or capacity (1–65536 GiB)")
 	}
 	storage := object{"resources": object{"requests": object{"storage": fmt.Sprintf("%dGi", in.CapacityGiB)}}}
+	if in.VolumeMode != "" {
+		storage["volumeMode"] = in.VolumeMode
+		// A StorageProfile may only advertise filesystem defaults. CDI requires
+		// an explicit compatible access mode for a raw block request in that case.
+		if in.VolumeMode == "Block" {
+			storage["accessModes"] = []string{"ReadWriteOnce"}
+		}
+	}
 	if in.StorageClass != "" {
 		storage["storageClassName"] = in.StorageClass
 	}
 	obj := object{"apiVersion": "cdi.kubevirt.io/v1beta1", "kind": "DataVolume", "metadata": object{"name": in.Name, "namespace": ns, "annotations": object{"clusterdesk.local/format": in.Format}}, "spec": object{"source": object{"upload": object{}}, "storage": storage}}
-	return kube.JSON(ctx, c, "POST", path(base, ns), "application/json", obj, nil)
+	var created DV
+	err := kube.JSON(ctx, c, "POST", path(base, ns), "application/json", obj, &created)
+	return created.Metadata.UID, err
 }
 func get(ctx context.Context, c *http.Client, base, ns, name string) (DV, error) {
 	var d DV
@@ -61,7 +76,7 @@ func get(ctx context.Context, c *http.Client, base, ns, name string) (DV, error)
 }
 func State(ctx context.Context, c *http.Client, base, ns, name string) (Status, error) {
 	d, err := get(ctx, c, base, ns, name)
-	return Status{d.Status.Phase, d.Metadata.Annotations["clusterdesk.local/format"]}, err
+	return Status{d.Metadata.UID, d.Status.Phase, d.Metadata.Annotations["clusterdesk.local/format"]}, err
 }
 
 type Proxy struct {
@@ -83,13 +98,16 @@ func NewProxy(endpoint, ca string) (*Proxy, error) {
 	}
 	return &Proxy{strings.TrimRight(endpoint, "/") + "/v1beta1/upload-async", &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
-func (p *Proxy) Stream(ctx context.Context, c *http.Client, base, ns, name string, body io.Reader, n int64) error {
+func (p *Proxy) Stream(ctx context.Context, c *http.Client, base, ns, name, expectedUID string, body io.Reader, n int64) error {
 	if p == nil {
 		return kube.E(503, "Configure the CDI HTTPS upload proxy before transferring files")
 	}
 	d, err := get(ctx, c, base, ns, name)
 	if err != nil {
 		return err
+	}
+	if expectedUID != "" && d.Metadata.UID != expectedUID {
+		return kube.E(409, "Disk was replaced; reopen it before uploading")
 	}
 	if _, ok := d.Spec.Source["upload"]; !ok || d.Status.Phase != "UploadReady" {
 		return kube.E(409, "DataVolume is not ready for an upload")

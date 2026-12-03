@@ -56,8 +56,12 @@ spec:
             - secretRef:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
-          {{- if or .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap }}
+          {{- if or .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            {{- if .Values.moduleTrustConfigMap }}
+            - name: CLUSTERDESK_MODULE_PUBLIC_KEY
+              value: /etc/clusterdesk/module-trust/public.pem
+            {{- end }}
             {{- if .Values.modulesConfigMap }}
             - name: CLUSTERDESK_MODULE_DIR
               value: /etc/clusterdesk/modules
@@ -89,6 +93,11 @@ spec:
               scheme: {{ ternary "HTTPS" "HTTP" (ne .Values.tls.secretName "") }}
             periodSeconds: 30
           volumeMounts:
+            {{- if .Values.moduleTrustConfigMap }}
+            - name: module-trust
+              mountPath: /etc/clusterdesk/module-trust
+              readOnly: true
+            {{- end }}
             {{- if .Values.modulesConfigMap }}
             - name: modules
               mountPath: /etc/clusterdesk/modules
@@ -108,6 +117,11 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- if .Values.moduleTrustConfigMap }}
+        - name: module-trust
+          configMap:
+            name: {{ .Values.moduleTrustConfigMap | quote }}
+        {{- end }}
         {{- if .Values.modulesConfigMap }}
         - name: modules
           configMap:

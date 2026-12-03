@@ -39,6 +39,7 @@ export function VMActions({
           headers: {
             "Content-Type": "application/json",
             "X-ClusterDesk-Request": "1",
+            "X-ClusterDesk-VM-UID": vm.uid,
           },
           body: "{}",
         },
@@ -85,7 +86,7 @@ export function VMActions({
         </div>
       )}
       {stopped || running ? (
-        <button disabled={busy} onClick={() => void power()}>
+        <button disabled={busy || !vm.uid} onClick={() => void power()}>
           {busy ? "Submitting…" : running ? "Stop VM" : "Start VM"}
         </button>
       ) : (

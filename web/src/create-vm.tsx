@@ -31,6 +31,11 @@ export function CreateVM({
       setError("Use valid Kubernetes names for the VM and namespace.");
       return;
     }
+    const boot = ready.find((d) => d.uid === disk);
+    if (!boot?.uid) {
+      setError("Choose a current boot volume.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -43,7 +48,14 @@ export function CreateVM({
             "X-ClusterDesk-Request": "1",
           },
           credentials: "same-origin",
-          body: JSON.stringify({ name, architecture, cpu, memoryGiB, disk }),
+          body: JSON.stringify({
+            name,
+            architecture,
+            cpu,
+            memoryGiB,
+            disk: boot.name,
+            expectedDiskUID: boot.uid,
+          }),
         },
       );
       if (!r.ok) {
@@ -108,7 +120,7 @@ export function CreateVM({
             >
               <option value="">Select a ready DataVolume</option>
               {ready.map((d) => (
-                <option key={d.name} value={d.name}>
+                <option key={d.uid || d.name} value={d.uid} disabled={!d.uid}>
                   {d.name}
                   {d.format ? " · " + d.format : ""}
                 </option>

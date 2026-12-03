@@ -11,6 +11,8 @@ import (
 	"clusterdesk.local/clusterdesk/internal/modules"
 	"clusterdesk.local/clusterdesk/internal/storage"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,7 +63,7 @@ func fail(w http.ResponseWriter, err error) {
 	if code < 400 || code > 599 {
 		code = 502
 	}
-	output(w, code, map[string]any{"message": msg, "code": code, "retryable": code == 429 || code >= 500})
+	output(w, code, map[string]any{"message": msg, "code": code, "retryable": code == 429 || code >= 500, "requestId": w.Header().Get("X-Request-ID")})
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
@@ -106,37 +108,50 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /auth/logout", s.Sessions.Logout)
 	}
 	type action func(http.ResponseWriter, *http.Request, *http.Client) error
-	register := func(pattern string, write bool, a action) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			token := s.Sessions.Token(r)
-			if s.Mode != "local" && token == "" {
-				fail(w, kube.E(401, "Authenticate with a Kubernetes bearer token or sign in"))
-				return
-			}
-			if write && !s.Writes {
-				fail(w, kube.E(403, "This instance is read-only"))
-				return
-			}
-			for _, key := range []string{"ns", "name"} {
-				if val := r.PathValue(key); val != "" && ((key == "ns" && !kube.Label(val)) || (key == "name" && !kube.Name(val))) {
-					fail(w, kube.E(400, "Invalid resource path"))
+	registerFor := func(required ...string) func(string, bool, action) {
+		return func(pattern string, write bool, a action) {
+			mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+				token := s.Sessions.Token(r)
+				if s.Mode != "local" && token == "" {
+					fail(w, kube.E(401, "Authenticate with a Kubernetes bearer token or sign in"))
 					return
 				}
-			}
-			ctx := r.Context()
-			if !strings.HasSuffix(pattern, "/content") && !strings.HasSuffix(pattern, "/stream") {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
-				defer cancel()
-			}
-			if err := a(w, r.WithContext(ctx), s.Cluster.Client(token)); err != nil {
-				if errors.Is(err, context.Canceled) {
+				for _, feature := range required {
+					if !s.Modules.Enabled(feature) {
+						fail(w, kube.E(404, "Feature disabled"))
+						return
+					}
+				}
+				if write && !s.Writes {
+					fail(w, kube.E(403, "This instance is read-only"))
 					return
 				}
-				fail(w, err)
-			}
-		})
+				for _, key := range []string{"ns", "name"} {
+					if val := r.PathValue(key); val != "" && ((key == "ns" && !kube.Label(val)) || (key == "name" && !kube.Name(val))) {
+						fail(w, kube.E(400, "Invalid resource path"))
+						return
+					}
+				}
+				ctx := r.Context()
+				if !strings.HasSuffix(pattern, "/content") && !strings.HasSuffix(pattern, "/stream") && !strings.HasSuffix(pattern, "/logs") {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+					defer cancel()
+				}
+				if err := a(w, r.WithContext(ctx), s.Cluster.Client(token)); err != nil {
+					if errors.Is(err, context.Canceled) {
+						return
+					}
+					fail(w, err)
+				}
+			})
+		}
 	}
+	register := registerFor()
+	vmRoute := registerFor("vms")
+	diskRoute := registerFor("disks")
+	vmDiskRoute := registerFor("vms", "disks")
+	register("GET /api/v1/catalog/{package}/plan", false, s.catalogPlan)
 	register("GET /api/v1/catalog", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		result, err := catalog.Read(r.Context(), c, s.Cluster.Base)
 		if err == nil {
@@ -145,7 +160,17 @@ func (s *Server) Handler() http.Handler {
 		return err
 	})
 	for _, op := range []string{"start", "stop"} {
-		register("POST /api/v1/namespaces/{ns}/vms/{name}/"+op, true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/"+op, true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+			if expected := r.Header.Get("X-ClusterDesk-VM-UID"); expected != "" {
+				var current struct{ Metadata struct{ UID string } }
+				path := s.Cluster.Base + "/apis/kubevirt.io/v1/namespaces/" + r.PathValue("ns") + "/virtualmachines/" + r.PathValue("name")
+				if err := kube.JSON(r.Context(), c, "GET", path, "", nil, &current); err != nil {
+					return err
+				}
+				if current.Metadata.UID != expected {
+					return kube.E(409, "VM was replaced; reopen it before changing power")
+				}
+			}
 			uri := s.Cluster.Base + "/apis/subresources.kubevirt.io/v1/namespaces/" + r.PathValue("ns") + "/virtualmachines/" + r.PathValue("name") + "/" + op
 			if err := kube.JSON(r.Context(), c, "PUT", uri, "application/json", map[string]any{}, nil); err != nil {
 				return err
@@ -154,7 +179,7 @@ func (s *Server) Handler() http.Handler {
 			return nil
 		})
 	}
-	register("POST /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/tickets", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/tickets", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		ticket, err := consoles.Issue(r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), r.PathValue("consoleMode"))
 		if err != nil {
 			return err
@@ -162,7 +187,7 @@ func (s *Server) Handler() http.Handler {
 		output(w, 201, map[string]string{"ticket": ticket})
 		return nil
 	})
-	register("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		expected := strings.TrimRight(s.PublicURL, "/")
 		if expected == "" {
 			scheme := "http"
@@ -199,12 +224,13 @@ func (s *Server) Handler() http.Handler {
 		consoles.Serve(w, r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), r.PathValue("consoleMode"), r.URL.Query().Get("ticket"))
 		return nil
 	})
+	registerFor("workloads")("GET /api/v1/namespaces/{ns}/pods/{name}/logs", false, s.podLogs(make(chan struct{}, 8)))
 	register("GET /api/v1/capabilities", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		output(w, 200, map[string]any{"modules": s.Modules.Names(), "writable": s.Writes, "uploadConfigured": s.Proxy != nil})
+		output(w, 200, map[string]any{"modules": s.Modules.Names(), "features": s.Modules.Features(), "writable": s.Writes, "uploadConfigured": s.Proxy != nil})
 		return nil
 	})
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		snapshot, err := inventory.Read(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"))
+		snapshot, err := inventory.ReadEnabled(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
 		if err == nil {
 			output(w, 200, snapshot)
 		}
@@ -217,7 +243,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
-	register("POST /api/v1/namespaces/{ns}/vms", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		var in storage.VMCreate
 		if err := decode(w, r, &in); err != nil {
 			return err
@@ -229,7 +255,7 @@ func (s *Server) Handler() http.Handler {
 		output(w, 201, map[string]string{"name": in.Name, "namespace": ns})
 		return nil
 	})
-	register("POST /api/v1/namespaces/{ns}/uploads", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	diskRoute("POST /api/v1/namespaces/{ns}/uploads", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		var in storage.Create
 		if err := decode(w, r, &in); err != nil {
 			return err
@@ -238,20 +264,21 @@ func (s *Server) Handler() http.Handler {
 			return kube.E(503, "CDI upload proxy is not configured")
 		}
 		ns := r.PathValue("ns")
-		if err := storage.Start(r.Context(), c, s.Cluster.Base, ns, in); err != nil {
+		uid, err := storage.Start(r.Context(), c, s.Cluster.Base, ns, in)
+		if err != nil {
 			return err
 		}
-		output(w, 201, map[string]string{"name": in.Name, "namespace": ns})
+		output(w, 201, map[string]string{"name": in.Name, "namespace": ns, "uid": uid})
 		return nil
 	})
-	register("GET /api/v1/namespaces/{ns}/uploads/{name}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	diskRoute("GET /api/v1/namespaces/{ns}/uploads/{name}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		s, err := storage.State(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"))
 		if err == nil {
 			output(w, 200, s)
 		}
 		return err
 	})
-	register("POST /api/v1/namespaces/{ns}/uploads/{name}/content", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	diskRoute("POST /api/v1/namespaces/{ns}/uploads/{name}/content", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		select {
 		case slot <- struct{}{}:
 			defer func() { <-slot }()
@@ -260,13 +287,13 @@ func (s *Server) Handler() http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Hour)
 		defer cancel()
-		if err := s.Proxy.Stream(ctx, c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.Body, r.ContentLength); err != nil {
+		if err := s.Proxy.Stream(ctx, c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.Header.Get("X-ClusterDesk-Disk-UID"), r.Body, r.ContentLength); err != nil {
 			return err
 		}
 		output(w, 202, map[string]string{"status": "Accepted"})
 		return nil
 	})
-	register("POST /api/v1/namespaces/{ns}/vms/{name}/attachments", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/attachments", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		var in storage.Attachment
 		if err := decode(w, r, &in); err != nil {
 			return err
@@ -282,6 +309,9 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("/", assets(s.Files))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var id [16]byte
+		rand.Read(id[:])
+		w.Header().Set("X-Request-ID", hex.EncodeToString(id[:]))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")

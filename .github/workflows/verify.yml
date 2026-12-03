@@ -8,6 +8,29 @@ on:
 permissions:
   contents: read
 jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: python3 api/generate.py --check
+      - name: Test UI in Chromium
+        working-directory: web
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: npm ci && npm run test:browser
+  dependencies:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          show-licenses: true
   native:
     name: Native ${{ matrix.arch }}
     strategy:
@@ -33,7 +56,7 @@ jobs:
           helm lint deploy/chart --strict
           helm template cluster-desk deploy/chart --set tls.secretName=web-tls --set allowWrites=true > /dev/null
           docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .
-          docker build --platform "linux/$ARCH" -t "$IMAGE" .
+          docker build --provenance=false --platform "linux/$ARCH" -t "$IMAGE" .
           test "$(docker inspect -f '{{.Architecture}}' "$IMAGE")" = "$ARCH"
           docker run --detach --name cluster-desk-test --read-only --cap-drop ALL \
             --publish 127.0.0.1:18080:8080 \
@@ -46,29 +69,66 @@ jobs:
       - name: Print server log on failure
         if: failure()
         run: docker logs cluster-desk-test || true
+      - name: Inventory release image packages
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: docker:${{ env.IMAGE }}
+          syft-version: v1.57.2
+          format: spdx-json
+          output-file: sbom-${{ matrix.arch }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Inventory browser dependencies from the lockfile
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          path: web
+          syft-version: v1.57.2
+          format: spdx-json
+          output-file: web-${{ matrix.arch }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
       - name: Stage verified image for release
         if: startsWith(github.ref, 'refs/tags/v')
-        run: docker save "$IMAGE" | gzip -1 > "cluster-desk-$ARCH.tar.gz"
+        run: |
+          set -euo pipefail
+          tag="cluster-desk:offline-$GITHUB_SHA-$ARCH"
+          docker tag "$IMAGE" "$tag"
+          docker save "$tag" | gzip -1 > "cluster-desk-$ARCH.tar.gz"
       - name: Upload release image
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cluster-desk-${{ matrix.arch }}
-          path: cluster-desk-${{ matrix.arch }}.tar.gz
+          path: |
+            cluster-desk-${{ matrix.arch }}.tar.gz
+            sbom-${{ matrix.arch }}.spdx.json
+            web-${{ matrix.arch }}.spdx.json
           retention-days: 1
   publish:
-    needs: native
+    needs: [native, contracts]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: cluster-desk-*
           merge-multiple: true
+      - name: Assemble offline distributions
+        run: |
+          for arch in arm64 amd64; do
+            scripts/package-offline.sh "$arch" "cluster-desk-$arch.tar.gz" "sbom-$arch.spdx.json" "web-$arch.spdx.json" "offline-$arch.tar.gz"
+          done
       - name: Publish verified multi-architecture image
+        id: publish
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -80,10 +140,29 @@ jobs:
           for arch in amd64 arm64; do
             docker load --input "cluster-desk-$arch.tar.gz"
             tag="$repo:$GITHUB_SHA-$arch"
-            docker tag "cluster-desk:ci-$arch" "$tag"
+            docker tag "cluster-desk:offline-$GITHUB_SHA-$arch" "$tag"
             docker push "$tag"
             sources+=("$tag")
           done
-          docker buildx imagetools create --tag "$repo:$version" "${sources[@]}"
+          docker buildx imagetools create --metadata-file release-index.json --tag "$repo:$version" "${sources[@]}"
           docker buildx imagetools inspect "$repo:$version" --raw |
             jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]'
+          digest=$(jq -er '.["containerimage.descriptor"].digest' release-index.json)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "image=$repo" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Sign multi-architecture image provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.publish.outputs.image }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+      - name: Attest offline distributions
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: offline-*.tar.gz
+      - name: Save offline distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: offline-distributions
+          path: offline-*.tar.gz

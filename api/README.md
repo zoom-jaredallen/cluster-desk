@@ -1,0 +1,15 @@
+# Cluster Desk REST client
+
+Cluster Desk serves its OpenAPI 3.1 contract at `GET /api/openapi.json`. The web inventory and the Go read client use models generated from the component schemas in that document. To regenerate the checked-in Go and TypeScript files, run `python3 api/generate.py` with `gofmt` on your PATH. Use `python3 api/generate.py --check` to detect drift.
+
+From the repository root, run this external client against a running local Cluster Desk profile.
+
+```sh
+go run ./examples/rest-client -namespace lab -module certificates
+```
+
+For a remote origin, set `CLUSTERDESK_URL` to its HTTPS origin and supply the caller's Kubernetes-audience credential in `CLUSTERDESK_TOKEN`. Omitting `-module` reads the VM, disk and host inventory. The client prints JSON to standard output and returns a failing exit status when the application denies the read.
+
+Go consumers can import `clusterdesk.local/clusterdesk/api/client` from a checked-out module. Call `client.New(origin, token, transport)` and pass the request context and namespace to `Inventory` or `Module`. A nil transport uses the system trust store. Each read has a 25-second deadline, a 4 MiB response limit, and a typed `*client.HTTPError` on non-200 status. Partial visibility and missing optional APIs appear in the returned warnings. The server remains authoritative for Kubernetes access.
+
+The remote parity test starts the application handler and a TLS Kubernetes fixture with two separate identities. It exercises the Go client and MCP SDK over HTTPS, compares projected certificate fields, revokes one identity's access, and checks OAuth audience, issuer, expiration and scope handling. From `integrations/mcp`, run `go test -race -run TestRemoteParityAndAuthorization`.

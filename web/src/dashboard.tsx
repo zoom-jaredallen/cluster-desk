@@ -7,15 +7,17 @@ import {
   Server,
 } from "lucide-react";
 import type { Host, Snapshot, Page } from "./model";
-import { fmt, totalOrUnknown, quantityGiB } from "./model";
+import { fmt, totalOrUnknown } from "./model";
 import { Badge, Jump, Meter } from "./components";
 export function Dashboard({
   snapshot,
+  featureEnabled,
   go,
   nodeDetail,
   namespace,
 }: {
   snapshot: Snapshot;
+  featureEnabled: (id: string) => boolean;
   go: (p: Page) => void;
   nodeDetail: (h: Host) => void;
   namespace: string;
@@ -26,11 +28,11 @@ export function Dashboard({
     cores = totalOrUnknown(n.map((h) => h.cpuCores));
   const memory = totalOrUnknown(n.map((h) => h.memoryUsedGiB)),
     capacity = totalOrUnknown(n.map((h) => h.memoryGiB));
-  const requested = s.disks.length
-    ? totalOrUnknown(s.disks.map((d) => quantityGiB(d.capacity)))
-    : s.warnings.length
-      ? null
-      : 0;
+  const requested = s.boundStorage?.length
+    ? totalOrUnknown(s.boundStorage.map((row) => row.requestedGiB))
+    : s.boundStorage
+      ? 0
+      : null;
   const run = s.vms.filter((v) => v.status === "Running").length;
   return (
     <>
@@ -58,7 +60,7 @@ export function Dashboard({
             total: null,
             unit: "GiB",
             Icon: HardDrive,
-            desc: "Visible DataVolumes",
+            desc: "Bound PVCs in scope",
           },
         ].map(({ label, value, total, unit, Icon, desc }) => (
           <section className="metric" key={label}>
@@ -74,7 +76,7 @@ export function Dashboard({
               <>
                 <Meter used={value} total={total} />
                 <div className="metric-foot">
-                  {fmt(total)} {unit} capacity
+                  {fmt(total)} {unit} reported capacity
                 </div>
               </>
             ) : (
@@ -141,27 +143,70 @@ export function Dashboard({
             </h2>
           </div>
           <div className="summary-scope">{namespace || "All namespaces"}</div>
-          <Jump
-            label="Virtual machines"
-            desc={s.vms.length + " visible · " + run + " running"}
-            onClick={() => go("vms")}
-          />
-          <Jump
-            label="Disks"
-            desc={
-              s.disks.length +
-              " visible · " +
-              s.disks.filter((d) => d.phase === "Succeeded").length +
-              " succeeded"
-            }
-            onClick={() => go("disks")}
-          />
+          {featureEnabled("vms") && (
+            <Jump
+              label="Virtual machines"
+              desc={s.vms.length + " visible · " + run + " running"}
+              onClick={() => go("vms")}
+            />
+          )}
+          {featureEnabled("disks") && (
+            <Jump
+              label="Disks"
+              desc={
+                s.disks.length +
+                " visible · " +
+                s.disks.filter((d) => d.phase === "Succeeded").length +
+                " succeeded"
+              }
+              onClick={() => go("disks")}
+            />
+          )}
           <div className="summary-foot">
             <Activity size={15} />
             Current inventory snapshot
           </div>
         </section>
       </div>
+      {s.boundStorage && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>
+              <HardDrive />
+              Storage by class
+            </h2>
+            <small>Bound PVC requests</small>
+          </div>
+          {s.boundStorage.length ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Storage class</th>
+                    <th>Bound claims</th>
+                    <th>Requested</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.boundStorage.map((row) => (
+                    <tr key={row.class}>
+                      <td>{row.class || "No storage class"}</td>
+                      <td>{row.claims}</td>
+                      <td>
+                        {row.requestedGiB == null
+                          ? "Unavailable"
+                          : fmt(row.requestedGiB) + " GiB"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="empty">No bound PVCs visible in this scope.</p>
+          )}
+        </section>
+      )}
     </>
   );
 }

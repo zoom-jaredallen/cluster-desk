@@ -62,8 +62,17 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	reg, err := modules.New(os.Getenv("CLUSTERDESK_MODULE_DIR"))
+	var reg *modules.Registry
+	moduleDir := os.Getenv("CLUSTERDESK_MODULE_DIR")
+	if key := os.Getenv("CLUSTERDESK_MODULE_PUBLIC_KEY"); key != "" {
+		reg, err = modules.NewVerified(moduleDir, key)
+	} else {
+		reg, err = modules.New(moduleDir)
+	}
 	if err != nil {
+		return err
+	}
+	if err := reg.Disable(os.Getenv("CLUSTERDESK_DISABLED_MODULES")); err != nil {
 		return err
 	}
 	assets, err := fs.Sub(web.Assets, "dist")

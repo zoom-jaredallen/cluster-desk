@@ -141,7 +141,15 @@ async function fixture(
         denied ? 403 : 200,
         denied
           ? { message: "Namespace access denied" }
-          : { vms, disks, nodes, warnings: ["Node metrics unavailable"] },
+          : {
+              vms,
+              disks,
+              nodes,
+              boundStorage: [
+                { class: "longhorn", claims: 1, requestedGiB: 24 },
+              ],
+              warnings: ["Node metrics unavailable"],
+            },
       );
     if (path.endsWith("/uploads") && request.method() === "POST") {
       disks.push({
@@ -163,6 +171,7 @@ async function fixture(
       return send(200, {
         phase: disks.at(-1).phase,
         format: disks.at(-1).format,
+        uid: disks.at(-1).uid,
       });
     if (path.endsWith("/attachments")) {
       const disk = disks.find((d) => d.name === jsonBody.disk);
@@ -180,6 +189,17 @@ async function fixture(
       return route.fulfill({ status: 204 });
     }
     if (path.endsWith("/vms")) return send(201, {});
+    if (path.endsWith("/catalog/flux/plan"))
+      return send(200, {
+        state: "ready",
+        owner: "Existing Flux installation",
+        revision: "main@sha1:abc",
+        summary: "Inspect the existing bootstrap repository before making changes.",
+        digest: "sha256:fixture",
+        checks: [],
+        effects: [],
+        recovery: [],
+      });
     if (path.endsWith("/catalog"))
       return send(200, {
         entries: [
@@ -239,6 +259,9 @@ test("scope and placement use live fields and expose missing telemetry", async (
   await page.getByRole("button", { name: "example" }).waitFor();
   await page.getByRole("link", { name: "Marketplace" }).click();
   await page.getByRole("button", { name: "View package" }).click();
+  await page.getByRole("button", { name: "Review lifecycle" }).click();
+  await page.getByText("main@sha1:abc").waitFor();
+  assert.equal(await page.getByText("Download GitOps manifest").count(), 0);
   await page.getByRole("button", { name: "Open resource module" }).click();
   assert.match(page.url(), /gitops/);
 });
@@ -269,7 +292,12 @@ for (const format of ["QCOW2", "ISO"]) {
       await page
         .getByRole("button", { name: "Upload image", exact: true })
         .click();
-      const bytes = Buffer.from([0x1f, 0, 92, 0xff, 22]);
+      const bytes = Buffer.alloc(72);
+      if (format === "QCOW2") {
+        bytes.writeUInt32BE(0x514649fb);
+        bytes.writeUInt32BE(3, 4);
+        bytes.writeBigUInt64BE(2n ** 30n, 24);
+      }
       await page.locator("input[type=file]").setInputFiles({
         name: "live." + format.toLowerCase(),
         mimeType: "application/octet-stream",
@@ -387,3 +415,39 @@ for (const replaced of ["VM", "disk"])
     });
     assert.deepEqual(vms[1].diskNames, []);
   });
+
+test("large inventory is paginated and preserves selection and shareable filters", async (t) => {
+  const { page, vms } = await fixture(t);
+  for (let i = 0; i < 1000; i++) {
+    vms.push({
+      ...vms[0],
+      name: "worker-" + String(i).padStart(4, "0"),
+      uid: "uuid-" + i,
+    });
+  }
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByText("Page 1 of 21").waitFor();
+  assert.equal(await page.locator("tbody tr").count(), 50);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByText("Page 2 of 21").waitFor();
+  const search = page.getByRole("textbox", { name: "Search resources" });
+  await search.fill("worker-0999");
+  assert.equal(
+    await search.evaluate((el) => document.activeElement === el),
+    true,
+  );
+  assert.match(page.url(), /q=worker-0999/);
+  await page.reload();
+  await page.getByRole("button", { name: "worker-0999" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("heading", { name: "worker-0999" })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "worker-0999" })
+      .evaluate((el) => document.activeElement === el),
+    true,
+  );
+});

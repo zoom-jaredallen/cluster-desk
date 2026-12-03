@@ -13,11 +13,17 @@ import (
 	"time"
 )
 
+type StorageClassUsage struct {
+	Class        string   `json:"class"`
+	Claims       int      `json:"claims"`
+	RequestedGiB *float64 `json:"requestedGiB"`
+}
 type Snapshot struct {
-	Nodes    []Node   `json:"nodes"`
-	VMs      []VM     `json:"vms"`
-	Disks    []Disk   `json:"disks"`
-	Warnings []string `json:"warnings"`
+	BoundStorage *[]StorageClassUsage `json:"boundStorage,omitempty"`
+	Nodes        []Node               `json:"nodes"`
+	VMs          []VM                 `json:"vms"`
+	Disks        []Disk               `json:"disks"`
+	Warnings     []string             `json:"warnings"`
 }
 type Node struct {
 	Name          string   `json:"name"`
@@ -58,6 +64,9 @@ var dnsLabel = regexp.MustCompile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
 // Read returns authorized inventory with per-resource warnings for denied or
 // unavailable capabilities. Authentication failures fail the whole request.
 func Read(ctx context.Context, client *http.Client, base, namespace string) (Snapshot, error) {
+	return ReadEnabled(ctx, client, base, namespace, func(string) bool { return true })
+}
+func ReadEnabled(ctx context.Context, client *http.Client, base, namespace string, enabled func(string) bool) (Snapshot, error) {
 	if namespace != "" && (len(namespace) > 63 || !dnsLabel.MatchString(namespace)) {
 		return Snapshot{}, &APIError{400, "invalid namespace"}
 	}
@@ -69,18 +78,22 @@ func Read(ctx context.Context, client *http.Client, base, namespace string) (Sna
 	}
 	base = strings.TrimRight(base, "/")
 	lists := []struct {
-		name, path string
-		optional   bool
+		name, path, feature string
+		optional            bool
 	}{
-		{"Nodes", "/api/v1/nodes", false},
-		{"Node metrics", "/apis/metrics.k8s.io/v1beta1/nodes", true},
-		{"Virtual machines", "/apis/kubevirt.io/v1" + scope + "/virtualmachines", true},
-		{"Virtual machine instances", "/apis/kubevirt.io/v1" + scope + "/virtualmachineinstances", true},
-		{"DataVolumes", "/apis/cdi.kubevirt.io/v1beta1" + scope + "/datavolumes", true},
+		{"Nodes", "/api/v1/nodes", "", false},
+		{"Node metrics", "/apis/metrics.k8s.io/v1beta1/nodes", "", true},
+		{"Virtual machines", "/apis/kubevirt.io/v1" + scope + "/virtualmachines", "vms", true},
+		{"Virtual machine instances", "/apis/kubevirt.io/v1" + scope + "/virtualmachineinstances", "vms", true},
+		{"DataVolumes", "/apis/cdi.kubevirt.io/v1beta1" + scope + "/datavolumes", "disks", true},
+		{"Persistent volume claims", "/api/v1" + scope + "/persistentvolumeclaims", "disks", true},
 	}
 	results := make([]listResult, len(lists))
 	var wg sync.WaitGroup
 	for i, l := range lists {
+		if l.feature != "" && !enabled(l.feature) {
+			continue
+		}
 		wg.Add(1)
 		go func() { defer wg.Done(); results[i] = list(ctx, client, base+l.path) }()
 	}
@@ -91,6 +104,9 @@ func Read(ctx context.Context, client *http.Client, base, namespace string) (Sna
 	s := Snapshot{Nodes: []Node{}, VMs: []VM{}, Disks: []Disk{}, Warnings: []string{}}
 	available, denied := false, false
 	for i, r := range results {
+		if lists[i].feature != "" && !enabled(lists[i].feature) {
+			continue
+		}
 		label := lists[i].name
 		if r.status == http.StatusUnauthorized {
 			return Snapshot{}, &APIError{401, "Kubernetes rejected the credential"}
@@ -186,8 +202,40 @@ func Read(ctx context.Context, client *http.Client, base, namespace string) (Sna
 		}
 		s.Disks = append(s.Disks, d)
 	}
+	if results[5].status == http.StatusOK {
+		usage := boundStorage(objects(5), namespace)
+		s.BoundStorage = &usage
+	}
 	slices.SortFunc(s.Nodes, func(a, b Node) int { return strings.Compare(a.Name, b.Name) })
 	slices.SortFunc(s.VMs, func(a, b VM) int { return strings.Compare(a.Namespace+"/"+a.Name, b.Namespace+"/"+b.Name) })
 	slices.SortFunc(s.Disks, func(a, b Disk) int { return strings.Compare(a.Namespace+"/"+a.Name, b.Namespace+"/"+b.Name) })
 	return s, nil
+}
+
+func boundStorage(claims []object, ns string) []StorageClassUsage {
+	byClass := map[string]*StorageClassUsage{}
+	for _, p := range claims {
+		if p.Status.Phase != "Bound" || p.Metadata.Namespace == "" || ns != "" && p.Metadata.Namespace != ns {
+			continue
+		}
+		class := p.Spec.StorageClassName
+		row := byClass[class]
+		if row == nil {
+			row = &StorageClassUsage{Class: class, RequestedGiB: new(float64)}
+			byClass[class] = row
+		}
+		row.Claims++
+		value := quantity(p.Spec.Resources.Requests["storage"], 1<<30)
+		if value == nil {
+			row.RequestedGiB = nil
+		} else if row.RequestedGiB != nil {
+			*row.RequestedGiB += *value
+		}
+	}
+	rows := make([]StorageClassUsage, 0, len(byClass))
+	for _, row := range byClass {
+		rows = append(rows, *row)
+	}
+	slices.SortFunc(rows, func(a, b StorageClassUsage) int { return strings.Compare(a.Class, b.Class) })
+	return rows
 }

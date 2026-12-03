@@ -16,49 +16,39 @@ type Result struct {
 	Entries []Entry `json:"entries"`
 }
 type Entry struct {
-	ID             string  `json:"id"`
-	Name           string  `json:"name"`
-	ModuleID       string  `json:"moduleId"`
-	Version        string  `json:"version"`
-	Description    string  `json:"description"`
-	SourceURL      string  `json:"sourceUrl"`
-	ArtifactURL    string  `json:"artifactUrl"`
-	ArtifactDigest string  `json:"artifactDigest"`
-	GitOpsURL      string  `json:"gitopsUrl"`
-	StandaloneURL  string  `json:"standaloneUrl"`
-	State          string  `json:"state"`
-	OwnerGuidance  string  `json:"ownerGuidance"`
-	Checks         []Check `json:"checks"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	ModuleID           string   `json:"moduleId"`
+	Version            string   `json:"version"`
+	Description        string   `json:"description"`
+	SourceURL          string   `json:"sourceUrl"`
+	ArtifactURL        string   `json:"artifactUrl"`
+	ArtifactDigest     string   `json:"artifactDigest"`
+	GitOpsURL          string   `json:"gitopsUrl"`
+	StandaloneURL      string   `json:"standaloneUrl"`
+	State              string   `json:"state"`
+	OwnerGuidance      string   `json:"ownerGuidance"`
+	Publisher          string   `json:"publisher"`
+	License            string   `json:"license"`
+	Type               string   `json:"type"`
+	Effects            []string `json:"effects"`
+	Images             []Image  `json:"images,omitempty"`
+	Kubernetes         string   `json:"kubernetes,omitempty"`
+	ChartDigest        string   `json:"chartDigest,omitempty"`
+	ChartArchiveDigest string   `json:"chartArchiveDigest,omitempty"`
+	ManifestDigest     string   `json:"manifestDigest,omitempty"`
+	ValuesHash         string   `json:"valuesHash,omitempty"`
+	Published          string   `json:"published,omitempty"`
+	Checks             []Check  `json:"checks"`
 }
 type Check struct {
 	Resource string `json:"resource"`
 	State    string `json:"state"`
 }
 
-type recipe struct {
-	entry     Entry
-	resources []string // group/version/plural
-}
-
-var recipes = []recipe{
-	{Entry{ID: "cert-manager", Name: "cert-manager", ModuleID: "certificates", Version: "v1.21.3",
-		Description:    "Issue and renew TLS certificates through Kubernetes resources.",
-		SourceURL:      "https://github.com/cert-manager/cert-manager/releases/tag/v1.21.3",
-		ArtifactURL:    "https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/cert-manager.yaml",
-		ArtifactDigest: "sha256:c04a51295adda2b1a775146751f973e787190778c7f35180861d9678876e5c74",
-		GitOpsURL:      "https://fluxcd.io/flux/components/helm/helmreleases/",
-		StandaloneURL:  "https://cert-manager.io/docs/installation/helm/",
-		OwnerGuidance:  "Check the Git repository or Helm release managing cert-manager before planning changes. API discovery alone does not establish ownership or controller health."},
-		[]string{"cert-manager.io/v1/certificates"}},
-	{Entry{ID: "flux", Name: "Flux", ModuleID: "gitops", Version: "v2.10.1",
-		Description:    "Reconcile Kubernetes configuration and Helm releases from Git.",
-		SourceURL:      "https://github.com/fluxcd/flux2/releases/tag/v2.10.1",
-		ArtifactURL:    "https://github.com/fluxcd/flux2/releases/download/v2.10.1/install.yaml",
-		ArtifactDigest: "sha256:4db2fb9ce179622327d3a9a36a765bbfc0329fd50690e8d37da7dd0918b09392",
-		GitOpsURL:      "https://fluxcd.io/flux/installation/bootstrap/",
-		StandaloneURL:  "https://fluxcd.io/flux/installation/",
-		OwnerGuidance:  "Check the bootstrap repository and reconciliation owner. A partial API set can be intentional when only selected controllers are installed."},
-		[]string{"source.toolkit.fluxcd.io/v1/gitrepositories", "kustomize.toolkit.fluxcd.io/v1/kustomizations", "helm.toolkit.fluxcd.io/v2/helmreleases"}},
+var resources = map[string][]string{
+	"cert-manager": {"cert-manager.io/v1/certificates"},
+	"flux":         {"source.toolkit.fluxcd.io/v1/gitrepositories", "kustomize.toolkit.fluxcd.io/v1/kustomizations", "helm.toolkit.fluxcd.io/v2/helmreleases"},
 }
 
 type APIError struct{ StatusCode int }
@@ -140,14 +130,26 @@ func packageState(checks []Check) string {
 func Read(ctx context.Context, c *http.Client, base string) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	result := Result{Entries: make([]Entry, len(recipes))}
+	index, err := currentIndex()
+	if err != nil {
+		return Result{}, err
+	}
+	return discover(ctx, c, base, index)
+}
+
+func discover(ctx context.Context, c *http.Client, base string, index *Index) (Result, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	result := Result{Entries: make([]Entry, len(index.Entries))}
 	var wg sync.WaitGroup
 	var errOnce sync.Once
 	var firstErr error
-	for i, r := range recipes {
-		result.Entries[i] = r.entry
-		result.Entries[i].Checks = make([]Check, len(r.resources))
-		for j, res := range r.resources {
+	for i, entry := range index.Entries {
+		resList := resources[entry.ID]
+		result.Entries[i] = entry
+		result.Entries[i].Published = index.Published
+		result.Entries[i].Checks = make([]Check, len(resList))
+		for j, res := range resList {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()

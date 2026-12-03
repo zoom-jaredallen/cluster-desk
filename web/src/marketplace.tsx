@@ -1,20 +1,13 @@
 import { useState } from "react";
 import { ArrowUpRight, GitFork, Package, ShieldCheck } from "lucide-react";
-import { Drawer, Pair } from "./components";
-export type PackageInfo = {
-  id: string;
-  name: string;
-  moduleId: string;
-  version: string;
-  description: string;
-  sourceUrl: string;
-  gitopsUrl: string;
-  standaloneUrl: string;
-  state: string;
-  ownerGuidance: string;
-  checks: { resource: string; state: string }[];
-};
-export type PackageCatalog = { entries: PackageInfo[] };
+import { useData } from "./use-data";
+import { Drawer, Pair, Status } from "./components";
+import type {
+  Catalog,
+  Package as PackageInfo,
+  PackagePlan,
+} from "./api/generated";
+export type PackageCatalog = Catalog;
 const states: Record<string, string> = {
   detected: "APIs detected",
   partial: "Partially detected",
@@ -28,6 +21,94 @@ function External({ href, label }: { href: string; label: string }) {
       {label}
       <ArrowUpRight size={14} />
     </a>
+  );
+}
+function Lifecycle({ pkg }: { pkg: PackageInfo }) {
+  const [revision, setRevision] = useState(0);
+  const result = useData<PackagePlan>(
+    revision ? "/api/v1/catalog/" + encodeURIComponent(pkg.id) + "/plan" : "",
+    revision,
+  );
+  const plan = result.data;
+  function download() {
+    if (!plan?.manifest || !plan.filename) return;
+    const url = URL.createObjectURL(
+      new Blob([plan.manifest], { type: "application/yaml" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = plan.filename;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <section aria-label="Package lifecycle">
+      <h3>Package lifecycle</h3>
+      <button
+        disabled={revision > 0 && result.busy}
+        onClick={() => setRevision(revision + 1)}
+      >
+        {revision ? "Refresh lifecycle report" : "Review lifecycle"}
+      </button>
+      {revision > 0 && result.busy && (
+        <p role="status">Checking cluster resources…</p>
+      )}
+      {result.error && <p role="alert">{result.error}</p>}
+      {plan && !result.busy && (
+        <>
+          <Pair name="State">
+            <Status value={plan.state} />
+          </Pair>
+          <Pair name="Owner">{plan.owner}</Pair>
+          {plan.revision && (
+            <Pair name="Reconciliation revision">{plan.revision}</Pair>
+          )}
+          <p>{plan.summary}</p>
+          <details>
+            <summary>Compatibility and permissions</summary>
+            {plan.checks.map((c) => (
+              <p key={c.resource}>
+                <strong>{c.resource}</strong> · {c.state}
+              </p>
+            ))}
+            <ul>
+              {plan.effects.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+            <p>
+              Artifact digest{" "}
+              <code style={{ overflowWrap: "anywhere" }}>{plan.digest}</code>
+            </p>
+            {plan.valuesHash && (
+              <p>
+                Values digest{" "}
+                <code style={{ overflowWrap: "anywhere" }}>
+                  {plan.valuesHash}
+                </code>
+              </p>
+            )}
+          </details>
+          {plan.manifest && (
+            <>
+              <details>
+                <summary>Review manifest</summary>
+                <pre style={{ overflowX: "auto" }}>{plan.manifest}</pre>
+              </details>
+              <button onClick={download}>Download GitOps manifest</button>
+            </>
+          )}
+          <details>
+            <summary>Recovery and retention</summary>
+            <ul>
+              {plan.recovery.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </section>
   );
 }
 export function Marketplace({
@@ -93,6 +174,17 @@ export function Marketplace({
         >
           <p>{chosen.description}</p>
           <Pair name="Catalog version">{chosen.version}</Pair>
+          {chosen.published && (
+            <Pair name="Index published">{chosen.published}</Pair>
+          )}
+          {chosen.publisher && (
+            <Pair name="Publisher">
+              {chosen.publisher} · {chosen.license}
+            </Pair>
+          )}
+          {chosen.kubernetes && (
+            <Pair name="Kubernetes">{chosen.kubernetes}</Pair>
+          )}
           <Pair name="Cluster API detection">
             {states[chosen.state] || chosen.state}
           </Pair>
@@ -103,6 +195,7 @@ export function Marketplace({
             </Pair>
           ))}
           <p className="hint">{chosen.ownerGuidance}</p>
+          <Lifecycle key={chosen.id} pkg={chosen} />
           <h3>Upstream documentation</h3>
           <div className="console-links">
             <External href={chosen.sourceUrl} label="Project" />

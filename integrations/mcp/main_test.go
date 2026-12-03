@@ -60,7 +60,7 @@ func TestMCPTools(t *testing.T) {
 	}
 	defer clientSession.Close()
 	tools, err := clientSession.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 4 {
+	if err != nil || len(tools.Tools) != 5 {
 		t.Fatalf("tools=%v err=%v", tools, err)
 	}
 	for _, tc := range []struct {
