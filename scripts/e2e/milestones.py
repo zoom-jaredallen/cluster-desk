@@ -44,6 +44,8 @@ def options(argv=None):
     p.add_argument("--guest-busybox", type=Path, help="trusted static BusyBox executable for the guest architecture")
     p.add_argument("--pool-image", help="trusted container disk image pinned by digest")
     p.add_argument("--placement-node", help="use the reviewed node for network and pool fixtures")
+    p.add_argument("--expand-registry-copy", action="store_true",
+                   help="also clone, expand and checksum the disposable registry import")
     p.add_argument("--registry-image", help="public QCOW2 container disk pinned to a platform manifest digest")
     p.add_argument("--storage-class")
     p.add_argument("--image-url", help="public HTTPS QCOW2, small enough for a 1 GiB claim")
@@ -51,6 +53,8 @@ def options(argv=None):
     p.add_argument("--sha256", help="expected digest of the unpadded raw image")
     p.add_argument("--verifier-image", help="trusted BusyBox image pinned by digest")
     a = p.parse_args(argv)
+    if a.expand_registry_copy and "registry" not in a.suite:
+        p.error("--expand-registry-copy requires --suite registry")
     if (not re.fullmatch(r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?", a.namespace)
             or a.namespace == "default" or a.namespace.startswith("kube-")):
         p.error("supply a dedicated test namespace")
@@ -395,10 +399,11 @@ class Lab(Sandbox):
 
     def import_and_verify(self, name, source_type, url):
         storage_class = self.get("storageclass", self.args.storage_class)
-        require(storage_class and (source_type == "registry" or storage_class.get("allowVolumeExpansion"))
+        expand = source_type != "registry" or self.args.expand_registry_copy
+        require(storage_class and (not expand or storage_class.get("allowVolumeExpansion"))
                 and storage_class.get("reclaimPolicy", "Delete") == "Delete"
                 and storage_class.get("volumeBindingMode", "Immediate") == "Immediate",
-                "use an immediate Delete class with expansion enabled for the storage suite")
+                "use an immediate Delete class with expansion enabled when testing copies")
         target = name + "-copy"
         for disk in (name, target):
             require(not self.get("dv", disk) and not self.get("pvc", disk), "disk name in use")
@@ -422,7 +427,7 @@ class Lab(Sandbox):
             source = create(name, "/imports", dict(common, name=name, capacityGiB=1, source=source_type,
                                                    url=url, format="QCOW2"))
             self.verify_disk(name, source, claims[name])
-            if source_type == "registry":
+            if not expand:
                 return
             review, decision = self.disk_review(name, source, claims[name])
             copy = create(target, f"/disks/{name}/copies",
@@ -431,9 +436,27 @@ class Lab(Sandbox):
             size = review["minimumExpansionGiB"]
             require(1 < size <= 4, "unexpected expansion size")
             self.api(f"/disks/{target}/management", "PATCH", dict(decision, capacityGiB=size), status=202)
-            self.verify_disk(target, copy, claims[target], growing=True)
-            self.wait("expanded claim capacity", lambda: self.owned("pvc", target, claims[target]).get(
-                "status", {}).get("capacity", {}).get("storage") == f"{size}Gi")
+            self.verify_expansion(target, copy, claims[target], size)
+
+    def verify_expansion(self, name, uid, claim_uid, size):
+        # Some CSI drivers need an attached volume to expand. Others signal
+        # filesystem resize only after the first verifier has already exited.
+        self.verify_disk(name, uid, claim_uid, growing=True)
+        remounted = False
+
+        def expanded():
+            nonlocal remounted
+            status = self.owned("pvc", name, claim_uid).get("status", {})
+            if status.get("capacity", {}).get("storage") == f"{size}Gi":
+                return True
+            pending = any(c.get("type") == "FileSystemResizePending" and c.get("status") == "True"
+                          for c in status.get("conditions", []))
+            if pending and not remounted:
+                remounted = True
+                self.verify_disk(name, uid, claim_uid, growing=True)
+            return False
+
+        self.wait("expanded claim capacity", expanded)
 
 
 def main():

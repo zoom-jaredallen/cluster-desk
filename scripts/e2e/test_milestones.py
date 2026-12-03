@@ -10,6 +10,17 @@ from milestones import UnexpectedStatus, Lab, options, scoped_samples
 
 
 class Milestones(unittest.TestCase):
+    def test_expansion_remounts_only_for_pending_filesystem_resize(self):
+        ready = {"capacity": {"storage": "3Gi"}}
+        pending = {"conditions": [{"type": "FileSystemResizePending", "status": "True"}]}
+        for states, mounts in [([ready], 1), ([pending, ready], 2)]:
+            self.lab.owned = Mock(side_effect=[dict(status=s) for s in states])
+            self.lab.verify_disk = Mock()
+            self.lab.verify_expansion("copy", "disk-uid", "claim-uid", 3)
+            self.assertEqual(self.lab.verify_disk.call_count, mounts)
+            self.lab.verify_disk.assert_called_with("copy", "disk-uid", "claim-uid", growing=True)
+            self.lab.owned.assert_called_with("pvc", "copy", "claim-uid")
+
     def test_pool_fixture_refreshes_only_unchanged_intent_after_conflict(self):
         first = dict(name="fixture", uid="u", replicas=0, paused=False, resourceVersion="1")
         conflict = UnexpectedStatus("PATCH", "/pools/fixture", 202, 409)
@@ -124,7 +135,10 @@ class Milestones(unittest.TestCase):
         args = self.args + ["--suite", "registry", "--storage-class", "test", "--raw-bytes", "32",
                             "--sha256", "a" * 64, "--verifier-image", "example.org/check@sha256:" + "b" * 64,
                             "--registry-image", "example.org/disks/demo@sha256:" + "c" * 64]
-        options(args)
+        self.assertFalse(options(args).expand_registry_copy)
+        self.assertTrue(options(args + ["--expand-registry-copy"]).expand_registry_copy)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            options(self.args + ["--expand-registry-copy"])
         for extra in [["--registry-image", "example.org/disks/demo:latest"],
                       ["--registry-image", "user@host/image@sha256:" + "a" * 64],
                       ["--raw-bytes", "0"], ["--sha256", "unknown"]]:

@@ -1,6 +1,38 @@
-# Cluster Desk qualification · 3 December 2026
+# Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.0.0-rc.2
+## Current candidate · v1.0.0-rc.4
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.4) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47195552300) · [Lab results and remaining gates](candidate-qualification.md)
+
+Commit `7b300b964d6caaba9774f5df1536ac97a7f31e81`. The official Kubernetes Go client checks access for 26 actions. See [permission checks](permissions.md) for scope, caching and execution-time limits. The integrated run passed 70 Chromium cases, 14 frontend unit tests and 40 Python fixture tests. Native ARM64, AMD64 and contract jobs passed. Independent attestation verification matched the workflow report for the index and four downloads. Hosted file hashes matched the verified files.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:bbdf301d60b95cec59f075e3eff1ff0e50c739049bceb1e1951129f76320d6b3` |
+| amd64 | `sha256:ba9163210b04dbba3bc2ecf056a23cad9a6eda13c2eaf11d9e21efd7f63580bf` |
+| arm64 | `sha256:57e6e4367cd5bd3e1c67da93a403e1a1bb77e5988580394ad7ec78452fbf6d83` |
+| cluster-desk-1.0.0-rc.4.tgz | `4ac0bebbf350508447e3f6215a8b711b5334e47e4d7d7c373a94bd8bd6175f42` |
+| cluster-desk-values.yaml | `58db6254c434a78b553d668ad950d096c249c667823624bdb83a12e54d0530e5` |
+| offline-amd64.tar.gz | `f6462eb15c6a087f860d3315554a664940ff2ce4572e6202af30b4d873b74f25` |
+| offline-arm64.tar.gz | `a3a58a04f4512843116bf1fa2456bd10d84ada0450b7df47eeb3c8ecf7f93382` |
+
+## Previous candidate · v1.0.0-rc.3
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.3) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47193183702) · [Lab results and remaining gates](candidate-qualification.md)
+
+Commit `b38a2681f9fca916d271d27a755195adbed013a0`. The [Connect menu](connections.md) groups serial, graphical and workstation access. The integrated run passed 69 Chromium cases and 14 frontend unit tests. Native ARM64, AMD64 and contract jobs passed. Independent attestation verification matched the workflow report for the index and four downloads. Hosted file hashes matched the verified files.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:10d410aac5a28fd8a691e27908c7dd782c5f9f6426de657dea668ba5e5be224a` |
+| amd64 | `sha256:f2493abd0ed77d24deb667c4dd7e990370c65d42317adadcc863307e8dc0cf5e` |
+| arm64 | `sha256:b9a1b624c5eae28baebc1cfd05dce911f182fb154095d410ea161e3ce1a30846` |
+| cluster-desk-1.0.0-rc.3.tgz | `870d59b0d35a907422c614ff3148829324340b4a2b89c9490a14e89ea5c04c34` |
+| cluster-desk-values.yaml | `aa71629287eb7748aa395acc85cf632be42b95046718a08fd1b9fdc911a3083d` |
+| offline-amd64.tar.gz | `b3e212afaf6ef26c847b8d27b7fb5cd7db25ed775f531204aa03b47f32fb01f1` |
+| offline-arm64.tar.gz | `ed11571c5219631b66e6756b4d5d8ec7e11b52cbd4c60586fe3be3721cc2c3fb` |
+
+## Previous candidate · v1.0.0-rc.2
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.2) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47090285703) · [Lab results and remaining gates](candidate-qualification.md)
 

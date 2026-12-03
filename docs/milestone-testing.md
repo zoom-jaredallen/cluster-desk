@@ -116,9 +116,15 @@ Repeat with AMD64 and its own reference bytes. Use separate runs for different
 expected content. The verifier reads the entire source-length prefix on the
 PVC, excluding CDI padding. It checks image integrity only. Boot separately.
 
+On main after RC4, add `--expand-registry-copy` to clone the imported disk,
+expand the copy and verify its contents and final claim capacity. This needs
+an expansion-capable storage class and space for both claims. If CSI signals
+a pending filesystem resize after the verifier exits, the suite mounts the
+same disposable claim once more and repeats the checksum.
+
 ## Guest connectivity and console reconnect
 
-On main after RC2, the opt-in connectivity suite verifies a response from inside
+The opt-in connectivity suite verifies a response from inside
 a guest. Use Python with `websocket-client`, a compatible KubeVirt node,
 pod masquerade networking and working
 cluster DNS. The test publishes only a ClusterIP. It needs permissions for test

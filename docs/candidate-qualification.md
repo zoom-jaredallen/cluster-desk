@@ -2,6 +2,26 @@
 
 The candidate covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## RC3 and RC4 qualification on 4 December 2026
+
+Flux deployed both signed candidates to the mixed ARM64 and AMD64 K3s lab. The application ran on ARM64. Each rollout matched the expected chart commit and image digest, rejected anonymous inventory requests and retained the activity volume. RC3 retained 79 earlier entries. RC4 retained all 117 entries present at its upgrade. The three existing VM identities, generations and running instance identities were unchanged.
+
+The following checks used the managed Traefik login on both candidates. Writes targeted disposable resources in the lab namespace.
+
+| Check | Observed result |
+| --- | --- |
+| Guest access | Chromium opened Connect in each existing VM namespace and checked the serial and graphical link targets. These checks left guest sessions unopened. |
+| Compute and services | An AMD64 pool produced a ready replica. A separate guest exercised start, stop, persistent and temporary ClusterIP publication, endpoint discovery and withdrawal. |
+| Networks | Created and read an unattached bridge definition. A separate lab administrator removed the fixture by UID. No host bridge configuration changed. |
+| Storage | Imported a pinned AMD64 CirrOS registry disk, copied it with CDI and expanded the Longhorn copy to 3 GiB. Both PVCs matched the source SHA-256 over the first 117,440,512 raw bytes, excluding padding. |
+| Recovery | Wrote a marker, took a VM snapshot, changed the marker and restored in place. Readback found the original bytes. Snapshot deletion completed. |
+
+RC4 returned the expected result for all 26 discovery actions in four managed namespaces and one excluded namespace. Each managed namespace allowed 25 primary operations and denied bridge removal. All 26 were out of scope in the excluded namespace. Explicit refresh worked in each namespace. These checks cover authorization, including migration cancellation. They do not establish that every workload satisfies placement, admission or device requirements.
+
+The [fixture guide](milestone-testing.md) covers a test improvement on main after the tag. Longhorn can signal a pending filesystem resize after the short checksum pod exits. A second mount of the same disposable claim completed expansion and matched the source again. The fixture now handles that case and supports an optional registry copy and expansion run. The original registry comparison used a truncated expected hash in the local driver. Recomputing it from the raw source and rerunning gave `f6cf80deee39c2b007b3f2ad6b93018b220738e905186737afff8645450e414c`.
+
+The lab keeps bridge removal outside the application account because checking all consumers requires cross-namespace reads. External SSH and RDP gateways remain optional. The migration limitations below still apply.
+
 ## RC2 qualification on 3 December 2026
 
 The [published prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.2) passed native builds on both architectures. Independent verification matched the workflow attestations for the image index, both offline archives, the chart and pinned values. All four hosted file digests matched the verified local files.
@@ -45,7 +65,7 @@ The [repeatable suites](milestone-testing.md) passed storage, monitoring, networ
 
 In a disposable read-only Helm release on ARM64, installed 0.5.0-rc.1, upgraded to the verified 1.0.0-rc.1 index, then rolled back to the original chart and digest. Each revision became ready, served health checks and returned 401 for anonymous inventory. The candidate also served the dedicated readiness endpoint. Removed the test release. This rehearsal did not exercise persistent history recovery.
 
-After cleanup the lab had no test guests, pools, Services, storage claims or retained PVs. Existing VM UIDs and generations and running instance UIDs and phases matched the baseline. The existing Flux installation remained on the previous preview.
+After cleanup the lab had no test guests, pools, Services, storage claims or retained PVs. Existing VM UIDs and generations and running instance UIDs and phases matched the baseline. At that stage the Flux installation remained on the previous preview. The later RC3 and RC4 rollouts are recorded above.
 
 ## Registry readback follow-up
 
