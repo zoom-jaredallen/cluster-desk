@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.2.0-rc.1",
+    "version": "0.3.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -1415,6 +1415,246 @@
         },
         "description": "Read selected VM status, recent UID-scoped events and launcher usage. Optional resources may return warnings. Event and condition text can include infrastructure details."
       }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/networks": {
+      "get": {
+        "operationId": "getVMNetworks",
+        "description": "Read template interfaces and discover Multus attachments in this namespace. Discovery failure leaves the interface inventory available.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "VM network inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMNetworks"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateVMNetworks",
+        "description": "Add or remove one secondary bridge interface on the selected stopped VM revision. Adding requires the current name, UID and resource version of a NetworkAttachmentDefinition in the same namespace.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMNetworkChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved for next boot"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/recovery": {
+      "get": {
+        "operationId": "getVMRecovery",
+        "description": "List snapshots and Cluster Desk copy operations for this VM. Optional API or permission gaps appear per resource.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current native operation states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMRecovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "requestVMRecovery",
+        "description": "Submit a snapshot, clone or restore to a new VM in the same namespace. Restore requires the name and UID of a ready snapshot of this VM. Poll GET for completion.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the request. Completion is asynchronous."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -2652,6 +2892,316 @@
             "type": "string"
           }
         }
+      },
+      "VMInterface": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "network",
+          "binding",
+          "primary",
+          "removable"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "binding": {
+            "type": "string"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "removable": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "macAddress": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "NetworkAttachment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "uid",
+          "resourceVersion"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "VMNetworks": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resourceVersion",
+          "interfaces",
+          "attachments"
+        ],
+        "properties": {
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VMInterface"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkAttachment"
+            }
+          },
+          "readOnlyReason": {
+            "type": "string"
+          },
+          "discoveryWarning": {
+            "type": "string"
+          }
+        }
+      },
+      "VMNetworkChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resourceVersion",
+          "action",
+          "name"
+        ],
+        "properties": {
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "New interfaces require a DNS label. Use the exact existing interface name for removal."
+          },
+          "attachment": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attachmentUID": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attachmentVersion": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "action": {
+                "const": "add"
+              }
+            },
+            "required": [
+              "attachment",
+              "attachmentUID",
+              "attachmentVersion"
+            ]
+          },
+          {
+            "properties": {
+              "action": {
+                "const": "remove"
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "attachment"
+                  ]
+                },
+                {
+                  "required": [
+                    "attachmentUID"
+                  ]
+                },
+                {
+                  "required": [
+                    "attachmentVersion"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "RecoveryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "clone",
+              "restore"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+            "description": "Snapshot name for snapshot, new VM name for clone or restore."
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "snapshotUID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "name"
+        ],
+        "if": {
+          "properties": {
+            "action": {
+              "const": "restore"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "snapshot",
+            "snapshotUID"
+          ]
+        },
+        "else": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "snapshot"
+                ]
+              },
+              {
+                "required": [
+                  "snapshotUID"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "RecoveryOperation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "clone",
+              "restore"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "restorable": {
+            "type": "boolean"
+          },
+          "includedVolumes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedVolumes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "action",
+          "name",
+          "uid",
+          "phase",
+          "restorable"
+        ]
+      },
+      "VMRecovery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecoveryOperation"
+            }
+          },
+          "snapshotIssue": {
+            "type": "string"
+          },
+          "cloneIssue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operations"
+        ]
       }
     }
   }

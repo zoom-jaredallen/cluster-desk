@@ -989,3 +989,368 @@ test("a read-only operator can investigate a failed launch and export the report
     true,
   );
 });
+
+test("VM templates travel as settings only and require fresh install consent on mobile", async (t) => {
+  const { page, calls, disks } = await fixture(t);
+  disks.push(
+    { ...disks[0], name: "installer", uid: "iso", format: "ISO" },
+    {
+      ...disks[0],
+      name: "target",
+      uid: "blank",
+      blank: true,
+      format: undefined,
+    },
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(base + "/#/vms?namespace=lab");
+  const open = async () => {
+    await page.getByRole("button", { name: "Create VM" }).click();
+    await page.getByText("VM templates", { exact: true }).click();
+  };
+  await open();
+  await page.getByLabel("VM name").fill("private-name");
+  await page.getByLabel("Boot method").selectOption("install");
+  await page.getByLabel("Installer ISO").selectOption("iso");
+  await page.getByLabel("Installation target").selectOption("blank");
+  const consent = page.getByRole("checkbox", { name: /can be overwritten/ });
+  await consent.check();
+  await page.getByLabel("Virtual CPUs").fill("6");
+  await page.getByLabel("Memory (GiB)").fill("12");
+  await page.getByLabel("Template name").fill("Lab installer");
+  await page.getByRole("button", { name: "Save template" }).click();
+
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export JSON" }).click();
+  const file = await (await pending).path();
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    version: 1,
+    name: "Lab installer",
+    architecture: "arm64",
+    cpu: 6,
+    memoryGiB: 12,
+    bootMethod: "install",
+  });
+  await page.getByLabel("Target node").fill("pi5");
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await apply.click();
+  assert.equal(await page.getByLabel("Installer ISO").inputValue(), "");
+  assert.equal(await page.getByLabel("Installation target").inputValue(), "");
+  assert.equal(await page.getByLabel("Target node").inputValue(), "");
+  await page.getByLabel("Installer ISO").selectOption("iso");
+  await page.getByLabel("Installation target").selectOption("blank");
+  assert.equal(await consent.isChecked(), false);
+  assert.ok(
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Create VM" })
+      .isDisabled(),
+  );
+
+  await page.reload();
+  await open();
+  await page.getByLabel("Saved template").selectOption("Lab installer");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm delete" }).click();
+  const upload = page.getByLabel("Import template (JSON)");
+  await upload.setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"version":2}'),
+  });
+  await page.getByText(/Only version 1/).waitFor();
+  await upload.setInputFiles(file);
+  await apply.click();
+  assert.equal(await page.getByLabel("VM name").inputValue(), "");
+  assert.equal(await page.getByLabel("Virtual CPUs").inputValue(), "6");
+  assert.equal(await page.getByLabel("Memory (GiB)").inputValue(), "12");
+  assert.equal(await page.getByLabel("Boot method").inputValue(), "install");
+  assert.equal(await page.getByLabel("Installer ISO").inputValue(), "");
+  assert.ok(
+    await page
+      .locator(".vm-templates")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  );
+  assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/vms")));
+});
+
+test("VM networks preserve the default and update one secondary bridge at a time", async (t) => {
+  const { page } = await fixture(t);
+  const writes = [];
+  const primary = {
+    name: "main",
+    network: "Pod network",
+    binding: "masquerade",
+    primary: true,
+    removable: false,
+    reason: "Default network",
+  };
+  const secondary = {
+    name: "data",
+    network: "lab/blue",
+    binding: "bridge",
+    primary: false,
+    removable: true,
+  };
+  await page.route("**/vms/debian-test/networks", (route) => {
+    const request = route.request();
+    assert.equal(request.headers()["x-clusterdesk-vm-uid"], "vm-stopped");
+    if (request.method() === "GET")
+      return route.fulfill({
+        json: {
+          resourceVersion: String(42 + writes.length),
+          interfaces: writes.length === 1 ? [primary, secondary] : [primary],
+          attachments: [{ name: "blue", uid: "nad", resourceVersion: "8" }],
+        },
+      });
+    assert.equal(request.method(), "PATCH");
+    assert.equal(request.headers()["x-clusterdesk-request"], "1");
+    writes.push(request.postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "View networks" }).click();
+  await panel.getByText("Default network").waitFor();
+  assert.equal(
+    await panel.getByRole("button", { name: /Remove interface/ }).count(),
+    0,
+  );
+  await panel.getByLabel("Interface name").fill("data");
+  await panel.getByLabel("Network attachment").selectOption("blue");
+  await panel.getByRole("button", { name: "Add interface" }).click();
+  const remove = panel.getByRole("button", { name: "Remove interface data" });
+  await remove.waitFor();
+  assert.deepEqual(writes, [
+    {
+      action: "add",
+      name: "data",
+      resourceVersion: "42",
+      attachment: "blue",
+      attachmentUID: "nad",
+      attachmentVersion: "8",
+    },
+  ]);
+  page.once("dialog", (d) => d.dismiss());
+  await remove.click();
+  assert.equal(writes.length, 1);
+  page.once("dialog", (d) => d.accept());
+  await remove.click();
+  await panel.getByText(/Removed data/).waitFor();
+  assert.deepEqual(writes[1], {
+    action: "remove",
+    name: "data",
+    resourceVersion: "43",
+  });
+  await remove.waitFor({ state: "detached" });
+});
+
+test("read-only VM networks remain visible without Multus discovery", async (t) => {
+  const { page } = await fixture(t, { writable: false });
+  await page.route("**/vms/pi-vm/networks", (route) =>
+    route.fulfill({
+      json: {
+        resourceVersion: "1",
+        interfaces: [
+          {
+            name: "main",
+            network: "Pod network",
+            binding: "masquerade",
+            primary: true,
+            removable: false,
+            reason: "Default network",
+          },
+        ],
+        attachments: [],
+        discoveryWarning: "Cannot list attachments",
+      },
+    }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "View networks" }).click();
+  await panel.getByText("Default network").waitFor();
+  await panel.getByText("Cannot list attachments").waitFor();
+  assert.equal(
+    await panel.getByRole("button", { name: "Add interface" }).count(),
+    0,
+  );
+});
+
+test("VM recovery submits named copies and restores only a ready snapshot by UID", async (t) => {
+  const { page } = await fixture(t);
+  const writes = [];
+  const operations = [
+    {
+      action: "snapshot",
+      name: "before",
+      uid: "saved-id",
+      phase: "Ready",
+      restorable: true,
+      excludedVolumes: ["seed"],
+    },
+    {
+      action: "snapshot",
+      name: "later",
+      uid: "pending-id",
+      phase: "InProgress",
+      restorable: false,
+    },
+  ];
+  await page.route("**/lab/vms/debian-test/recovery", (route) => {
+    const request = route.request();
+    assert.equal(request.headers()["x-clusterdesk-vm-uid"], "vm-stopped");
+    if (request.method() === "GET")
+      return route.fulfill({ json: { operations } });
+    assert.equal(request.headers()["x-clusterdesk-request"], "1");
+    const change = request.postDataJSON();
+    writes.push(change);
+    if (change.name === "taken")
+      return route.fulfill({ status: 409, json: { message: "Target exists" } });
+    operations.unshift({
+      action: change.action,
+      name: change.name,
+      uid: "op-" + change.name,
+      phase: "Pending",
+      restorable: false,
+    });
+    return route.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByText("Snapshots and clones", { exact: true }).click();
+  const panel = page.locator(".vm-recovery");
+  await panel.getByText(/Excluded volumes.*seed/).waitFor();
+  const restore = panel.getByRole("button", { name: /Restore to new VM/ });
+  assert.equal(await restore.count(), 1);
+  await restore.click();
+  await panel.getByLabel("New VM name").fill("taken");
+  await panel.getByRole("button", { name: "Restore snapshot" }).click();
+  await panel.getByText("Target exists").waitFor();
+  await panel.getByLabel("New VM name").fill("from-before");
+  await panel.getByRole("button", { name: "Restore snapshot" }).click();
+  await panel.getByText(/Request accepted for from-before/).waitFor();
+  await panel.getByRole("button", { name: "Clone VM" }).click();
+  await panel.getByLabel("New VM name").fill("duplicate");
+  await panel.getByRole("button", { name: "Create clone" }).click();
+  await panel.getByText(/Request accepted for duplicate/).waitFor();
+  await panel.getByRole("button", { name: "Take snapshot" }).click();
+  await panel.getByLabel("Snapshot name").fill("checkpoint");
+  await panel.getByRole("button", { name: "Create snapshot" }).click();
+  await panel.getByText(/Request accepted for checkpoint/).waitFor();
+  assert.deepEqual(writes, [
+    {
+      action: "restore",
+      name: "taken",
+      snapshot: "before",
+      snapshotUID: "saved-id",
+    },
+    {
+      action: "restore",
+      name: "from-before",
+      snapshot: "before",
+      snapshotUID: "saved-id",
+    },
+    { action: "clone", name: "duplicate" },
+    { action: "snapshot", name: "checkpoint" },
+  ]);
+});
+
+test("read-only recovery shows partial access and controller failures without write actions", async (t) => {
+  const { page } = await fixture(t, { writable: false });
+  await page.route("**/lab/vms/debian-test/recovery", (r) =>
+    r.fulfill({
+      json: {
+        cloneIssue: "Listing denied in this namespace.",
+        operations: [
+          {
+            action: "snapshot",
+            name: "attempt",
+            uid: "failed",
+            phase: "Failed",
+            message: "No matching snapshot class",
+            restorable: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByText("Snapshots and clones", { exact: true }).click();
+  const panel = page.locator(".vm-recovery");
+  await panel.getByText(/Listing denied/).waitFor();
+  await panel.getByText("No matching snapshot class").waitFor();
+  assert.equal(
+    await panel
+      .getByRole("button", { name: /Clone VM|Take snapshot|Restore to new VM/ })
+      .count(),
+    0,
+  );
+});
+
+test("performance history exposes units, window controls and mobile layout", async (t) => {
+  const { page } = await fixture(t, { writable: false });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(base);
+  const charts = page.getByRole("region", { name: "Cluster performance" });
+  await charts.getByText(/1 sample/).waitFor();
+  await charts.getByLabel("History range").selectOption("60");
+  assert.equal(
+    (await charts.locator("svg[aria-hidden=true]").count()) >= 3,
+    true,
+  );
+  assert.equal(
+    await charts.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  await charts
+    .getByText("Requested storage", { exact: false })
+    .first()
+    .waitFor();
+});
+
+test("history follows observed samples and clears on scope changes", async (t) => {
+  const { page } = await fixture(t);
+  let i = 0;
+  await page.route(/\/inventory(?:\?|$)/, (r) =>
+    r.fulfill({
+      json: {
+        nodes: [
+          {
+            name: "edge",
+            arch: "arm64",
+            cpuCores: 4,
+            memoryGiB: 8,
+            cpuUsedCores: 1 + Math.sin(++i) * 0.5,
+            memoryUsedGiB: 3 + i / 18,
+          },
+        ],
+        vms: [],
+        disks: [],
+        warnings: [],
+        boundStorage: [{ class: "local", claims: 3, requestedGiB: 20 }],
+      },
+    }),
+  );
+  await page.clock.install();
+  await page.goto(base);
+  const charts = page.getByRole("region", { name: "Cluster performance" });
+  await charts.getByText(/1 sample/).waitFor();
+  for (let n = 0; n < 6; n++) {
+    await page.clock.fastForward(60000);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await charts.getByText(new RegExp(n + 2 + " samples")).waitFor();
+  }
+  assert.equal(await charts.locator("polyline").count(), 3);
+  await charts.getByRole("slider").press("Home");
+  await charts.getByText(/Selected/).waitFor();
+  await charts.getByRole("button", { name: "Latest sample" }).click();
+  if (process.env.DESK_HISTORY_SCREENSHOT)
+    await page.screenshot({ path: process.env.DESK_HISTORY_SCREENSHOT });
+  await page.goto(base + "/#/dashboard?namespace=lab");
+  await charts.getByText(/1 sample/).waitFor();
+  assert.equal(await charts.locator("polyline").count(), 0);
+});

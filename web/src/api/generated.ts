@@ -312,3 +312,64 @@ export type VMDiagnostics = {
   warnings: Array<string>;
   sampledAt: string;
 };
+
+export type VMInterface = {
+  name: string;
+  network: string;
+  binding: string;
+  primary: boolean;
+  removable: boolean;
+  model?: string;
+  macAddress?: string;
+  reason?: string;
+};
+
+export type NetworkAttachment = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+};
+
+export type VMNetworks = {
+  resourceVersion: string;
+  interfaces: Array<VMInterface>;
+  attachments: Array<NetworkAttachment>;
+  readOnlyReason?: string;
+  discoveryWarning?: string;
+};
+
+export type VMNetworkChange = {
+  resourceVersion: string;
+  action: "add" | "remove";
+  name: string;
+  attachment?: string;
+  attachmentUID?: string;
+  attachmentVersion?: string;
+};
+
+export type RecoveryRequest = {
+  action: "snapshot" | "clone" | "restore";
+  name: string;
+  snapshot?: string;
+  snapshotUID?: string;
+};
+
+export type RecoveryOperation = {
+  action: "snapshot" | "clone" | "restore";
+  name: string;
+  uid: string;
+  phase: string;
+  created?: string;
+  message?: string;
+  snapshot?: string;
+  target?: string;
+  restorable: boolean;
+  includedVolumes?: Array<string>;
+  excludedVolumes?: Array<string>;
+};
+
+export type VMRecovery = {
+  operations: Array<RecoveryOperation>;
+  snapshotIssue?: string;
+  cloneIssue?: string;
+};

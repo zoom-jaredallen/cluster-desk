@@ -1,0 +1,27 @@
+.vm-networks {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.vm-networks p {
+  margin: 10px 0;
+}
+.vm-nic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vm-nic small {
+  display: block;
+  margin-top: 4px;
+}
+.vm-networks fieldset {
+  min-width: 0;
+  margin-top: 16px;
+}
+.vm-networks legend {
+  font-weight: 600;
+  padding: 0 0 12px;
+}

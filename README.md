@@ -17,6 +17,11 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 ## What works
 
+- **[Snapshots and clones](docs/recovery.md)** — take a native KubeVirt snapshot, clone a VM or restore a ready snapshot to a separate VM.
+- **[Reusable VM templates](docs/templates.md)** — save hardware and boot presets in this browser or share versioned JSON files. Select storage and placement for each guest.
+- **[Network interfaces](docs/networks.md)** — inspect bindings and add or remove supported secondary Multus bridge interfaces on stopped guests.
+- **Performance history** — compare 5, 15 or 60 minutes of CPU, memory and requested storage on the dashboard. Inspect launcher CPU and memory in the VM drawer. The charts reuse authorized inventory and diagnostics reads. Each series retains at most 241 observations in memory. Inventory history resets on scope changes or lost access. Pod history lasts while its drawer remains open. Reloading clears both. The slider selects observations, and gaps indicate missing readings. Requested storage measures claim capacity.
+
 See the [VM management guide](docs/vm-management.md) for launch diagnostics, blank disk creation, ISO installation, first-boot configuration, stopped VM editing and disk removal.
 
 - **Dashboard, nodes and VMs.** CPU/memory from Metrics API, per-node architecture, configured guest architecture versus actual placement, and bound PVC requests grouped by storage class. Missing metrics, unavailable APIs and permission failures have explicit states. A stopped VM has no host. Resource telemetry is scoped to what your account can read. SSE invalidates inventory on observable resource changes.

@@ -166,6 +166,10 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/recovery", false, s.vmRecovery)
+	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/recovery", true, s.vmRecovery)
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/networks", false, s.vmNetworks)
+	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/networks", true, s.vmNetworks)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/settings", false, s.vmSettings)
 	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/settings", true, s.vmSettings)
 	for _, op := range []string{"start", "stop"} {

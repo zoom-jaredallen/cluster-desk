@@ -313,3 +313,64 @@ type VMDiagnostics struct {
 	Warnings   []string      `json:"warnings"`
 	SampledAt  string        `json:"sampledAt"`
 }
+
+type VMInterface struct {
+	Name       string `json:"name"`
+	Network    string `json:"network"`
+	Binding    string `json:"binding"`
+	Primary    bool   `json:"primary"`
+	Removable  bool   `json:"removable"`
+	Model      string `json:"model,omitempty"`
+	MacAddress string `json:"macAddress,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+
+type NetworkAttachment struct {
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
+type VMNetworks struct {
+	ResourceVersion  string              `json:"resourceVersion"`
+	Interfaces       []VMInterface       `json:"interfaces"`
+	Attachments      []NetworkAttachment `json:"attachments"`
+	ReadOnlyReason   string              `json:"readOnlyReason,omitempty"`
+	DiscoveryWarning string              `json:"discoveryWarning,omitempty"`
+}
+
+type VMNetworkChange struct {
+	ResourceVersion   string `json:"resourceVersion"`
+	Action            string `json:"action"`
+	Name              string `json:"name"`
+	Attachment        string `json:"attachment,omitempty"`
+	AttachmentUID     string `json:"attachmentUID,omitempty"`
+	AttachmentVersion string `json:"attachmentVersion,omitempty"`
+}
+
+type RecoveryRequest struct {
+	Action      string `json:"action"`
+	Name        string `json:"name"`
+	Snapshot    string `json:"snapshot,omitempty"`
+	SnapshotUID string `json:"snapshotUID,omitempty"`
+}
+
+type RecoveryOperation struct {
+	Action          string   `json:"action"`
+	Name            string   `json:"name"`
+	UID             string   `json:"uid"`
+	Phase           string   `json:"phase"`
+	Created         string   `json:"created,omitempty"`
+	Message         string   `json:"message,omitempty"`
+	Snapshot        string   `json:"snapshot,omitempty"`
+	Target          string   `json:"target,omitempty"`
+	Restorable      bool     `json:"restorable"`
+	IncludedVolumes []string `json:"includedVolumes,omitempty"`
+	ExcludedVolumes []string `json:"excludedVolumes,omitempty"`
+}
+
+type VMRecovery struct {
+	Operations    []RecoveryOperation `json:"operations"`
+	SnapshotIssue string              `json:"snapshotIssue,omitempty"`
+	CloneIssue    string              `json:"cloneIssue,omitempty"`
+}

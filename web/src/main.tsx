@@ -23,6 +23,10 @@ import {
 import { Badge, Drawer, Pair, Status, Warnings } from "./components";
 import { Marketplace } from "./marketplace";
 import type { PackageCatalog } from "./marketplace";
+import { Recovery } from "./recovery";
+import { VMNetworksPanel } from "./networks";
+import { useHistory } from "./history-view";
+import { totalOrUnknown } from "./model";
 import { Diagnostics } from "./diagnostics";
 import {
   BlankDiskDrawer,
@@ -184,6 +188,19 @@ function App() {
   );
   const result = store ? marketplace : optional ? mod : inv,
     s = inv.data || empty;
+  const history = useHistory(
+    enabled && inv.data && !inv.error ? "inventory/" + namespace : "",
+    inv.sampled?.getTime() ?? NaN,
+    [
+      totalOrUnknown(s.nodes.map((n) => n.cpuUsedCores)),
+      totalOrUnknown(s.nodes.map((n) => n.memoryUsedGiB)),
+      s.boundStorage?.length
+        ? totalOrUnknown(s.boundStorage.map((row) => row.requestedGiB))
+        : s.boundStorage
+          ? 0
+          : null,
+    ],
+  );
   useEffect(() => {
     if (!focusedDisk || !inv.data) return;
     const d = inv.data.disks.find(
@@ -296,6 +313,11 @@ function App() {
                 }}
               />
             )}
+            <VMNetworksPanel
+              key={e.item.uid + "/" + e.item.status}
+              vm={e.item}
+              writable={writable}
+            />
             <h3>Attached storage</h3>
             {e.item.diskNames?.length ? (
               e.item.diskNames.map((n) => {
@@ -334,6 +356,11 @@ function App() {
             ) : (
               <p className="hint">No disk references reported.</p>
             )}
+            <Recovery
+              key={"recovery/" + e.item.uid}
+              vm={e.item}
+              writable={writable}
+            />
             <Diagnostics key={e.item.uid} vm={e.item} />
           </>
         ) : e.type === "disks" ? (
@@ -709,6 +736,7 @@ function App() {
                 />
               ) : page === "dashboard" ? (
                 <Dashboard
+                  history={history}
                   vmDetail={(vm) => pick({ type: "vms", item: vm })}
                   featureEnabled={featureEnabled}
                   snapshot={s}

@@ -1,0 +1,35 @@
+.vm-recovery {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.vm-recovery summary {
+  padding: 14px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.vm-recovery .recovery-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vm-recovery article {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.vm-recovery small {
+  display: block;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.vm-recovery form {
+  padding: 0 12px 12px;
+  background: #f3f7fa;
+  border-radius: 6px;
+  display: flow-root;
+}
+.vm-recovery input {
+  min-width: 0;
+}

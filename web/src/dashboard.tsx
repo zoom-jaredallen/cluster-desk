@@ -1,3 +1,5 @@
+import { History } from "./history-view";
+import type { Sample } from "./history";
 import { Attention } from "./diagnostics";
 import {
   Activity,
@@ -11,6 +13,7 @@ import type { Host, Snapshot, Page } from "./model";
 import { fmt, totalOrUnknown } from "./model";
 import { Badge, Jump, Meter } from "./components";
 export function Dashboard({
+  history,
   snapshot,
   featureEnabled,
   go,
@@ -18,6 +21,7 @@ export function Dashboard({
   nodeDetail,
   namespace,
 }: {
+  history: Sample[];
   snapshot: Snapshot;
   featureEnabled: (id: string) => boolean;
   go: (p: Page) => void;
@@ -96,6 +100,14 @@ export function Dashboard({
       {featureEnabled("vms") && (
         <Attention vms={s.vms} open={vmDetail} all={() => go("vms")} />
       )}
+      <History
+        rows={history}
+        metrics={[
+          ["Node CPU", "cores"],
+          ["Node memory", "GiB"],
+          ["Requested storage", "GiB"],
+        ]}
+      />
       <div className="dashboard-grid">
         <section className="panel">
           <div className="panel-head">

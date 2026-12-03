@@ -1,3 +1,4 @@
+import { PodHistory } from "./history-view";
 import { useEffect, useState } from "react";
 import { Download, RefreshCw, TriangleAlert, ChevronRight } from "lucide-react";
 import type { VM, VMDiagnostics } from "./api/generated";
@@ -162,6 +163,11 @@ export function Diagnostics({ vm }: { vm: VM }) {
                   ? "Unavailable"
                   : Math.round(p.memoryMiB) + " MiB"}
               </Pair>
+              <PodHistory
+                at={d.sampledAt}
+                cpu={p.cpuCores}
+                memory={p.memoryMiB}
+              />
               {p.sampledAt && (
                 <small>Metrics sampled {stamp(p.sampledAt)}</small>
               )}

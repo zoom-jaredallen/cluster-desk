@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Drawer } from "./components";
 import type { Disk, Node, Placement, VMCreate } from "./api/generated";
+import { TemplatePanel } from "./template-panel";
 import { NodePlacement } from "./placement";
 import { validNamespace } from "./model";
 export function CreateVM({
@@ -31,6 +32,7 @@ export function CreateVM({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [placement, setPlacement] = useState<Placement | null>();
+  const [placementRevision, setPlacementRevision] = useState(0);
   const ready = disks.filter(
     (d) =>
       d.namespace === ns &&
@@ -153,6 +155,25 @@ export function CreateVM({
         </>
       }
     >
+      <TemplatePanel
+        disabled={busy}
+        settings={{
+          architecture,
+          cpu,
+          memoryGiB,
+          bootMethod: install ? "install" : "boot",
+        }}
+        onApply={(template) => {
+          setArch(template.architecture);
+          setCPU(template.cpu);
+          setRam(template.memoryGiB);
+          setInstall(template.bootMethod === "install");
+          selectDisk("");
+          setPlacement(undefined);
+          // Clear NodePlacement’s reviewed node even when architecture is unchanged.
+          setPlacementRevision((revision) => revision + 1);
+        }}
+      />
       <form id="vm-create" onSubmit={submit}>
         <fieldset disabled={busy}>
           <label className="field">
@@ -274,7 +295,7 @@ export function CreateVM({
             <small>Choose the architecture of the guest image.</small>
           </label>
           <NodePlacement
-            key={architecture}
+            key={architecture + placementRevision}
             nodes={nodes}
             architecture={architecture}
             value={placement}
@@ -309,7 +330,7 @@ export function CreateVM({
               <summary>First boot (optional)</summary>
               <p>
                 Use these settings with images that support cloud-init NoCloud.
-                Anyone who can read the VM template can see them.
+                Anyone who can read the Kubernetes VM can see them.
               </p>
               <label className="field">
                 Guest hostname

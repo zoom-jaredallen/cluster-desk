@@ -48,3 +48,15 @@ python3 -B scripts/e2e/vm_management.py --kubeconfig "$KUBECONFIG" \
   --app-namespace desk-qualification --release cluster-desk \
   --arch arm64 --storage-class my-csi-class --iso fixture.iso
 ```
+
+### Verify first boot inside a guest
+
+Use a trusted NoCloud-compatible QCOW2 with SSH and cloud-init installed. The harness generates a temporary key pair, sends only the public key to the app, and opens a local SSH client through `virtctl port-forward --stdio`. The first host key is trusted only for that disposable fixture. The test checks the hostname, native architecture and cloud-init completion inside the guest. The workstation needs OpenSSH, virtctl and permission to forward the guest port.
+
+```sh
+python3 -B scripts/e2e/first_boot.py --kubeconfig "$KUBECONFIG" \
+  --app-namespace desk-qualification --release cluster-desk \
+  --arch arm64 --storage-class my-csi-class --image guest.qcow2 --user alpine
+```
+
+For delayed binding, also supply `--placement-node` and `--placement-port` for a local write-enabled profile connected to the same test cluster. Allow enough capacity for the expanded disk. The harness deletes its namespace on exit. Check the storage class reclaim policy before running.
