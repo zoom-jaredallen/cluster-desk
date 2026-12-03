@@ -10,7 +10,7 @@ app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- define "cluster-desk.labels" -}}
 {{ include "cluster-desk.selector" . }}
 app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | quote }}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimAll "-._" | quote }}
 {{- end -}}
 
 {{- define "cluster-desk.image" -}}

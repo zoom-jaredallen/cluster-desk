@@ -21,6 +21,14 @@ if grep -Eq 'allow-writes=true|^kind: (Ingress|ClusterRoleBinding|RoleBinding)$'
   echo 'The default evaluation release must stay private and read-only' >&2
   exit 1
 fi
+# Flux Revision strategy appends SemVer build metadata to the chart version.
+flux_version="$version+0123456789ab"
+helm package deploy/chart --version "$flux_version" --destination "$out"
+helm template desk "$out/cluster-desk-$flux_version.tgz" -f "$values" >"$out/flux"
+grep -Fq "helm.sh/chart: \"cluster-desk-${version}_0123456789ab\"" "$out/flux" || {
+  echo 'Flux chart build metadata must render as a valid Kubernetes label' >&2
+  exit 1
+}
 for args in "0.0.0-wrong $repo $digest" "$version $repo sha256:bad" "$version $repo:latest $digest"; do
   read -r v r d <<<"$args"
   if bash scripts/package-chart.sh "$v" "$r" "$d" "$out/invalid" 2>/dev/null; then

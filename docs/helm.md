@@ -48,4 +48,6 @@ For shared browser access, arrange an HTTPS hostname and a trusted issuer and au
 
 Keep additional settings in a separate values file and pass it last during upgrades. Retain your pinned image and chart for rollback. Use `helm history cluster-desk -n cluster-desk` and, after a subsequent upgrade, `helm rollback cluster-desk REVISION -n cluster-desk --wait`. To remove the application, use `helm uninstall cluster-desk -n cluster-desk --wait`. This leaves the namespace and managed VMs intact.
 
+For Flux Git sources using `reconcileStrategy: Revision`, use the corrected chart on main or a subsequent release containing the label fix. The original 0.4.0-rc.1 chart cannot render the Git revision suffix as a Kubernetes label. The corrected template converts the SemVer plus sign to an underscore for labels. The image digest stays unchanged.
+
 If adopting Flux, give a single HelmRelease ownership of the same release and namespace. Carry forward the pinned image and access settings. Avoid parallel upgrades by hand once Flux reconciles it.
