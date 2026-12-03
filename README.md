@@ -47,6 +47,8 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST and PATCH. Use JSON whe
 
 ## In-cluster Helm deployment
 
+For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v0.4.0-rc.1/cluster-desk-0.4.0-rc.1.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v0.4.0-rc.1/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
+
 From the repository root, install the verified preview by digest. The chart starts read-only. Each request uses the caller’s Kubernetes identity. Configure [browser sign-in](docs/oidc.md) and TLS for shared access.
 
 ```sh

@@ -23,6 +23,7 @@ module-conformance:
 bench-pi:
 	python3 scripts/bench-pod.py "$(NAMESPACE)" "$(POD)" $(BENCH_ARGS)
 verify-release: contracts module-conformance
+	bash scripts/test-chart.sh
 	helm lint deploy/chart --strict
 	helm template cluster-desk deploy/chart --set modulesConfigMap=modules --set moduleTrustConfigMap=trust >/dev/null
 

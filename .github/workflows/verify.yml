@@ -76,6 +76,7 @@ jobs:
           version: v3.22.1
       - name: Verify chart and native image
         run: |
+          bash scripts/test-chart.sh
           helm lint deploy/chart --strict
           helm template cluster-desk deploy/chart --set tls.secretName=web-tls --set allowWrites=true > /dev/null
           docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .
@@ -200,6 +201,24 @@ jobs:
           subject-digest: ${{ steps.publish.outputs.digest }}
           push-to-registry: true
           create-storage-record: ${{ github.event.repository.owner.type == 'Organization' }}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+        with:
+          version: v3.22.1
+      - name: Package chart and pinned evaluation values
+        env:
+          IMAGE_REPO: ${{ steps.publish.outputs.image }}
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: bash scripts/package-chart.sh "${GITHUB_REF_NAME#v}" "$IMAGE_REPO" "$IMAGE_DIGEST" helm-release
+      - name: Attest Helm files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: helm-release/*
+      - name: Save Helm release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: helm-distribution
+          path: helm-release/*
+          if-no-files-found: error
       - name: Attest offline distributions
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
