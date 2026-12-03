@@ -28,14 +28,15 @@ func TestCustomRead(t *testing.T) {
 		t.Fatal(e)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/apis/backup.example.org/v1":
-			fmt.Fprint(w, `{"resources":[{"name":"backups","namespaced":true,"kind":"Backup","verbs":["get","list"]}]}`)
+			fmt.Fprint(w, `{"groupVersion":"backup.example.org/v1","resources":[{"name":"backups","namespaced":true,"kind":"Backup","verbs":["get","list"]}]}`)
 		case "/apis/backup.example.org/v1/namespaces/lab/backups":
 			if r.URL.Query().Get("limit") == "" {
 				t.Error("missing page limit")
 			}
-			fmt.Fprint(w, `{"items":[{"metadata":{"name":"daily","namespace":"lab","annotations":{"key":"private"}},"spec":{"password":"secret"},"status":{"phase":"Complete","conditions":[{"type":"Ready","status":"True","message":"private data"}]}}]}`)
+			fmt.Fprint(w, `{"apiVersion":"backup.example.org/v1","kind":"BackupList","items":[{"metadata":{"name":"daily","namespace":"lab","annotations":{"key":"private"}},"spec":{"password":"secret"},"status":{"phase":"Complete","conditions":[{"type":"Ready","status":"True","message":"private data"}]}}]}`)
 		default:
 			t.Errorf("unexpected path %v", r.URL)
 			http.NotFound(w, r)
@@ -65,7 +66,7 @@ func TestAccess(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/apis/backup.example.org/v1" {
-			fmt.Fprint(w, `{"resources":[{"name":"backups","namespaced":false,"kind":"Backup","verbs":["list"]}]}`)
+			fmt.Fprint(w, `{"groupVersion":"backup.example.org/v1","resources":[{"name":"backups","namespaced":false,"kind":"Backup","verbs":["list"]}]}`)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/apis/backup.") {
@@ -83,5 +84,48 @@ func TestAccess(t *testing.T) {
 		if !errors.As(e, &ae) || ae.StatusCode != tc.code {
 			t.Fatalf("%s: got %v want %d", tc.name, e, tc.code)
 		}
+	}
+}
+
+func TestModulePaginationAndProjection(t *testing.T) {
+	reg, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("limit") != "100" {
+			t.Error("missing limit")
+		}
+		switch r.URL.Path {
+		case "/api/v1/namespaces/lab/pods":
+			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"other","name":"hidden"}}]}`)
+		case "/apis/apps/v1/namespaces/lab/deployments":
+			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"app"},"spec":{"replicas":0},"status":{"readyReplicas":0}}]}`)
+		case "/apis/apps/v1/namespaces/lab/statefulsets":
+			w.WriteHeader(403)
+		case "/apis/cert-manager.io/v1/namespaces/lab/certificates":
+			switch r.URL.Query().Get("continue") {
+			case "":
+				fmt.Fprint(w, `{"apiVersion":"cert-manager.io/v1","kind":"CertificateList","metadata":{"continue":"a+/="},"items":[]}`)
+			case "a+/=":
+				fmt.Fprint(w, `{"apiVersion":"cert-manager.io/v1","kind":"CertificateList","items":[{"metadata":{"name":"leaf","namespace":"lab"},"spec":{"issuerRef":{"name":"issuer"}}}]}`)
+			default:
+				t.Error("bad cursor")
+				w.WriteHeader(400)
+			}
+		default:
+			t.Error(r.URL)
+			w.WriteHeader(404)
+		}
+	}))
+	defer up.Close()
+	work, err := reg.Read(t.Context(), up.Client(), up.URL, "lab", "workloads")
+	if err != nil || len(work.Items) != 1 || work.Items[0].Fields["Ready"] != "0" || len(work.Warnings) != 1 {
+		t.Fatal(work, err)
+	}
+	certs, err := reg.Read(t.Context(), up.Client(), up.URL, "lab", "certificates")
+	if err != nil || len(certs.Items) != 1 || certs.Items[0].Fields["Issuer"] != "issuer" {
+		t.Fatal(certs, err)
 	}
 }

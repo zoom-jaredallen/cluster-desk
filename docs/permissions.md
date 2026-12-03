@@ -2,6 +2,8 @@
 
 Open a VM, disk, pool or network in the namespace you want to manage. Controls that check access stay disabled until the server confirms permission. A message explains a denial or an unavailable check. After a role change, select **Check again** to request a fresh decision.
 
+For inventory reads, open [API access](kubernetes-clients.md) to check the served API versions and list permissions in the selected namespace.
+
 ## Which identity is checked?
 
 In managed mode, the authenticated ingress user must have the appropriate application role and write scope. Kubernetes then evaluates the deployment service account. Assigning the administrator role to an ingress user does not grant the service account new rights. Bind the required Kubernetes verbs only in the intended namespaces. In a direct Kubernetes session, the review uses the same credentials as the request.
@@ -14,7 +16,7 @@ Use `GET /api/v1/namespaces/{ns}/permissions/{action}`. Supply `name` for named 
 
 - The server checks application scope and module availability before asking Kubernetes. Discovery covers individual power, edit, console, disk, recovery, pool, service, bridge and migration cancellation controls. Some workflows, including bulk operations, still rely on execution-time checks.
 - A positive decision covers the primary operation. A missing API, additional reads, quotas, admission, resource changes or guest state can still block it. Bridge deletion additionally checks permission to list possible consumers across namespaces. Keep deletion separate where these reads would exceed the intended scope.
-- Each process keeps at most 1,024 decisions for 45 seconds, keyed by identity, scope, action, target and dependency. Discovery runs at most four Kubernetes reviews concurrently with a six-second request deadline. Inconclusive reviews are never cached. Mounted controls recheck periodically. Use `refresh=1` to bypass the cache. A Kubernetes forbidden error returned through the API handler clears cached decisions.
+- Each process keeps at most 1,024 decisions for 45 seconds, keyed by caller identity and the exact Kubernetes resource attributes, including namespace, verb, version, subresource and target. Discovery runs at most four Kubernetes reviews concurrently with a six-second request deadline. Inconclusive reviews are never cached. Mounted controls recheck periodically. Use `refresh=1` to bypass the cache. A Kubernetes forbidden error returned through the API handler clears cached decisions.
 - Discovery is advisory. Every operation still runs through the application's authorization checks and the Kubernetes API. Runtime and console ticket reviews do not reuse discovery decisions.
 
 See [managed ingress](managed-ingress.md) and [guest connections](connections.md) for deployment and workstation access.

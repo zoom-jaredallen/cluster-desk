@@ -51,7 +51,8 @@ func TestRemoteParityAndAuthorization(t *testing.T) {
 			w.WriteHeader(403)
 			return
 		}
-		fmt.Fprintf(w, `{"items":[{"metadata":{"name":"leaf","namespace":%q},"spec":{"issuerRef":{"name":"ca"}},"status":{"conditions":[{"type":"Ready","status":"True"}]}}]}`, sub)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"apiVersion":"cert-manager.io/v1","kind":"CertificateList","items":[{"metadata":{"name":"leaf","namespace":%q},"spec":{"issuerRef":{"name":"ca"}},"status":{"conditions":[{"type":"Ready","status":"True"}]}}]}`, sub)
 	}))
 	defer k8s.Close()
 	reg, err := modules.New("")

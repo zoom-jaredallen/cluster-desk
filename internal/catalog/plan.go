@@ -291,7 +291,7 @@ func Preview(ctx context.Context, c *http.Client, base, id string) (Plan, error)
 }
 
 func (p *Plan) fluxPreflight(r reader) (bool, error) {
-	state, err := probe(r.ctx, r.client, r.base, "source.toolkit.fluxcd.io/v1/ocirepositories")
+	state, err := probe(r.ctx, kube.NewClients(r.base, r.client), "source.toolkit.fluxcd.io/v1/ocirepositories")
 	if err != nil {
 		return false, err
 	}

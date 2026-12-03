@@ -799,3 +799,19 @@ export type PermissionDecision = {
   state: "allowed" | "scope" | "module" | "denied" | "unknown";
   reason: string;
 };
+
+export type ResourceCapability = {
+  group: string;
+  version: string;
+  resource: string;
+  kind: string;
+  verb: string;
+  state: "allowed" | "denied" | "missing" | "incompatible" | "unknown";
+  reason: string;
+};
+
+export type ModuleCapabilities = {
+  module: string;
+  namespace: string;
+  resources: Array<ResourceCapability>;
+};

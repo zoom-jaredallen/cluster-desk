@@ -2,16 +2,16 @@ package modules
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 type Result struct {
@@ -175,14 +175,19 @@ func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, na
 	defer cancel()
 	out := Result{Module: name, Items: []Item{}, Warnings: []string{}}
 	available, denied := false, false
+	clients := kube.NewClients(base, c)
 	for _, res := range m.resources {
-		root := strings.TrimRight(base, "/") + "/apis/" + res.Group + "/" + res.Version
-		if res.Group == "" {
-			root = strings.TrimRight(base, "/") + "/api/" + res.Version
-		}
-		code, err := readResource(ctx, c, root, namespace, res, m.custom, &out)
+		err := readResource(ctx, clients, namespace, res, m.custom, &out)
+		code := 200
 		if err != nil {
-			return Result{}, err
+			var status *kube.Error
+			if !errors.As(err, &status) {
+				return Result{}, &APIError{502, "Could not read " + res.Kind + " from Kubernetes"}
+			}
+			code = status.Code
+			if code == 422 {
+				return Result{}, &APIError{422, "Module requires a listable namespaced API of the declared kind"}
+			}
 		}
 		switch code {
 		case 200:
@@ -209,40 +214,17 @@ func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, na
 	return out, nil
 }
 
-func readResource(ctx context.Context, c *http.Client, root, namespace string, res resource, custom bool, out *Result) (int, error) {
+func (res resource) gvr() schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: res.Group, Version: res.Version, Resource: res.Resource}
+}
+func readResource(ctx context.Context, c *kube.Clients, namespace string, res resource, custom bool, out *Result) error {
 	if custom {
-		var d struct {
-			Resources []struct {
-				Name, Kind string
-				Namespaced bool
-				Verbs      []string
-			}
-		}
-		code, e := readJSON(ctx, c, root, &d)
-		if e != nil || code != 200 {
-			return code, e
-		}
-		allowed := false
-		for _, api := range d.Resources {
-			if api.Name != res.Resource {
-				continue
-			}
-			if !api.Namespaced || api.Kind != res.Kind || !slices.Contains(api.Verbs, "list") {
-				return 0, &APIError{422, "manifest resource does not match a listable namespaced API"}
-			}
-			allowed = true
-			break
-		}
-		if !allowed {
-			return 404, nil
+		if err := c.CheckList(ctx, res.gvr(), res.Kind); err != nil {
+			return err
 		}
 	}
-	path := root
-	if namespace != "" {
-		path += "/namespaces/" + namespace
-	}
-	path += "/" + res.Resource
-	q := url.Values{"limit": {"100"}}
+	cursor := ""
+	seen := map[string]bool{}
 	var items []Item
 	const limit = 500
 	for {
@@ -250,9 +232,8 @@ func readResource(ctx context.Context, c *http.Client, root, namespace string, r
 			Metadata struct{ Continue string }
 			Items    []resourceObject
 		}
-		code, e := readJSON(ctx, c, path+"?"+q.Encode(), &page)
-		if code != 200 || e != nil {
-			return code, e
+		if err := c.ListPage(ctx, res.gvr(), namespace, cursor, 100, &page); err != nil {
+			return err
 		}
 		for _, o := range page.Items {
 			if o.Metadata.Namespace == "" || namespace != "" && o.Metadata.Namespace != namespace {
@@ -279,27 +260,12 @@ func readResource(ctx context.Context, c *http.Client, root, namespace string, r
 			}
 			break
 		}
-		if page.Metadata.Continue == q.Get("continue") {
-			return 0, errors.New("API repeated a list cursor")
+		cursor = page.Metadata.Continue
+		if seen[cursor] || len(seen) >= 99 {
+			return errors.New("invalid or excessive pagination")
 		}
-		q.Set("continue", page.Metadata.Continue)
+		seen[cursor] = true
 	}
 	out.Items = append(out.Items, items...)
-	return 200, nil
-}
-func readJSON(ctx context.Context, c *http.Client, path string, out any) (int, error) {
-	req, e := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
-	if e != nil {
-		return 0, e
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, e := c.Do(req)
-	if e != nil {
-		return 0, e
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return resp.StatusCode, nil
-	}
-	return resp.StatusCode, json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out)
+	return nil
 }

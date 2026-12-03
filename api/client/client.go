@@ -140,3 +140,13 @@ func (c *Client) Diagnostics(ctx context.Context, namespace, name, uid string) (
 	err := c.read(ctx, "/api/v1/namespaces/"+namespace+"/vms/"+name+"/diagnostics?uid="+url.QueryEscape(uid), &report)
 	return report, err
 }
+
+// ModuleCapabilities checks inventory access in one namespace without fetching objects.
+func (c *Client) ModuleCapabilities(ctx context.Context, namespace, module string) (ModuleCapabilities, error) {
+	if len(module) > 63 || !label.MatchString(module) {
+		return ModuleCapabilities{}, errors.New("invalid module name")
+	}
+	var result ModuleCapabilities
+	err := c.readNamespace(ctx, "/api/v1/modules/"+module+"/capabilities", namespace, &result)
+	return result, err
+}

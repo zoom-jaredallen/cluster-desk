@@ -6,13 +6,15 @@ import (
 
 	auth "k8s.io/api/authorization/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
-	typed "k8s.io/client-go/kubernetes/typed/authorization/v1"
 )
 
 // Review uses the same HTTP identity as the requested operation. A failed
 // review is inconclusive. Never substitute the server's service account.
 func Review(ctx context.Context, c *http.Client, base string, a auth.ResourceAttributes) (bool, error) {
-	api, err := typed.NewForConfigAndClient(sdk(base, c))
+	return NewClients(base, c).Review(ctx, a)
+}
+func (c *Clients) Review(ctx context.Context, a auth.ResourceAttributes) (bool, error) {
+	api, err := c.AuthorizationV1()
 	if err != nil {
 		return false, err
 	}

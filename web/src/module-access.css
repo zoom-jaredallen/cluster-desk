@@ -1,0 +1,49 @@
+.access-scope {
+  font-weight: 650;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.access-list {
+  list-style: none;
+  padding: 0;
+  margin: 1.4rem 0;
+  overflow-wrap: anywhere;
+}
+.access-list li {
+  border-top: 1px solid var(--line);
+  padding: 1rem 0;
+}
+.access-list li > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.access-list code {
+  display: block;
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: normal;
+}
+.access-list li p {
+  margin: 0.55rem 0 0;
+}
+.access-list [data-state] {
+  font-size: 0.83rem;
+  font-weight: 650;
+  border-radius: 5px;
+  padding: 0.2rem 0.5rem;
+  background: #eef3f6;
+  color: #385569;
+}
+.access-list [data-state="allowed"] {
+  background: #e2f5ee;
+  color: #12614c;
+}
+.access-list [data-state="denied"],
+.access-list [data-state="incompatible"] {
+  background: #fff1d5;
+  color: #804807;
+}

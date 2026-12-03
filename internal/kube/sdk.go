@@ -22,16 +22,22 @@ import (
 // Reuse the caller's transport (including local Unix sockets and cluster TLS).
 // Never cache a client across callers or fall back to the pod's identity.
 func sdk(base string, c *http.Client) (*rest.Config, *http.Client) {
+	return sdkWithLimit(base, c, 16<<20)
+}
+func sdkWithLimit(base string, c *http.Client, limit int64) (*rest.Config, *http.Client) {
 	client := *c
 	next := client.Transport
 	if next == nil {
 		next = http.DefaultTransport
 	}
-	client.Transport = sdkTransport{next}
+	client.Transport = sdkTransport{next, limit}
 	return &rest.Config{Host: base, QPS: -1, ContentConfig: rest.ContentConfig{ContentType: "application/json", AcceptContentTypes: "application/json"}}, &client
 }
 
-type sdkTransport struct{ next http.RoundTripper }
+type sdkTransport struct {
+	next  http.RoundTripper
+	limit int64
+}
 
 func (t sdkTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	// KubeVirt action subresources can return an empty 202 and reject JSON-only Accept.
@@ -53,7 +59,7 @@ func (t sdkTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		defer res.Body.Close()
 		return nil, responseError(res)
 	}
-	res.Body = http.MaxBytesReader(nil, res.Body, 16<<20)
+	res.Body = http.MaxBytesReader(nil, res.Body, t.limit)
 	return res, nil
 }
 

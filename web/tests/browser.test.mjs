@@ -3059,3 +3059,56 @@ test("namespace and named claim permission gates expansion, distinguishes failur
   await expand.click();
   await page.getByRole("button", { name: "Request expansion" }).waitFor();
 });
+
+test("module API access is on demand, scoped and refreshable on mobile", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const checks = [];
+  await page.route("**/modules/workloads/capabilities*", (route) => {
+    const url = new URL(route.request().url());
+    checks.push(url.searchParams);
+    return route.fulfill({
+      json: {
+        module: "workloads",
+        namespace: "lab",
+        resources: [
+          {
+            group: "apps",
+            version: "v1",
+            resource: "deployments",
+            kind: "Deployment",
+            verb: "list",
+            state: "allowed",
+            reason: "",
+          },
+          {
+            group: "",
+            version: "v1",
+            resource: "pods",
+            kind: "Pod",
+            verb: "list",
+            state: checks.length === 1 ? "denied" : "allowed",
+            reason: checks.length === 1 ? "Listing pods is denied." : "",
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/#/workloads?namespace=lab");
+  const trigger = page.getByRole("button", { name: "API access", exact: true });
+  await trigger.waitFor({ timeout: 3000 });
+  assert.equal(checks.length, 0);
+  await trigger.click();
+  await page.getByText("Listing pods is denied.").waitFor();
+  assert.equal(checks[0].get("namespace"), "lab");
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await page.getByRole("button", { name: "Check again", exact: true }).click();
+  await page.getByText("Listing pods is denied.").waitFor({ state: "hidden" });
+  assert.equal(checks.at(-1).get("refresh"), "1");
+  await page.getByText("Can list", { exact: true }).nth(1).waitFor();
+});

@@ -800,3 +800,19 @@ type PermissionDecision struct {
 	State   string `json:"state"`
 	Reason  string `json:"reason"`
 }
+
+type ResourceCapability struct {
+	Group    string `json:"group"`
+	Version  string `json:"version"`
+	Resource string `json:"resource"`
+	Kind     string `json:"kind"`
+	Verb     string `json:"verb"`
+	State    string `json:"state"`
+	Reason   string `json:"reason"`
+}
+
+type ModuleCapabilities struct {
+	Module    string               `json:"module"`
+	Namespace string               `json:"namespace"`
+	Resources []ResourceCapability `json:"resources"`
+}

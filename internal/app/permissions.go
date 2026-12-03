@@ -65,10 +65,15 @@ func (s *Server) permissionScope(r *http.Request, a permissionAction) string {
 }
 
 type reviewKey struct {
-	identity                            [32]byte
-	principal                           principal
-	namespace, action, name, dependency string
+	identity   [32]byte
+	principal  principal
+	attributes auth.ResourceAttributes
 }
+
+func (s *Server) reviewKey(r *http.Request, a auth.ResourceAttributes) reviewKey {
+	return reviewKey{sha256.Sum256([]byte(s.Sessions.Token(r))), s.principal(r), a}
+}
+
 type decision struct {
 	allowed bool
 	expires time.Time
@@ -78,10 +83,11 @@ type reviews struct {
 	entries    map[reviewKey]decision
 	generation uint64
 	slots      chan struct{}
+	discovery  chan struct{}
 }
 
 func newReviews() *reviews {
-	return &reviews{entries: make(map[reviewKey]decision), slots: make(chan struct{}, 4)}
+	return &reviews{entries: make(map[reviewKey]decision), slots: make(chan struct{}, 4), discovery: make(chan struct{}, 4)}
 }
 func (c *reviews) clear() { c.mu.Lock(); defer c.mu.Unlock(); clear(c.entries); c.generation++ }
 func (c *reviews) get(k reviewKey, now time.Time) (bool, bool) {
@@ -129,12 +135,12 @@ func (s *Server) permissions(cache *reviews) func(http.ResponseWriter, *http.Req
 		if !s.Modules.Enabled(a.module) {
 			return respond("module", "The "+a.module+" module is disabled.")
 		}
-		key := reviewKey{identity: sha256.Sum256([]byte(s.Sessions.Token(r))), principal: s.principal(r), namespace: ns, action: action, name: name}
+		clients := kube.NewClients(s.Cluster.Base, c)
 		ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 		defer cancel()
 		for _, attr := range reviewAttributes(action, a, ns, name) {
-			key.dependency = attr.Group + "/" + attr.Resource
-			allowed, err := cache.check(ctx, key, r.URL.Query().Get("refresh") == "1", c, s.Cluster.Base, attr)
+			key := s.reviewKey(r, attr)
+			allowed, err := cache.check(ctx, key, r.URL.Query().Get("refresh") == "1", clients)
 			if err != nil {
 				return respond("unknown", "Kubernetes could not verify this permission.")
 			}
@@ -178,7 +184,7 @@ func reviewAttributes(action string, a permissionAction, ns, name string) []auth
 	return attrs
 }
 
-func (cache *reviews) check(ctx context.Context, k reviewKey, refresh bool, c *http.Client, base string, attr auth.ResourceAttributes) (bool, error) {
+func (cache *reviews) check(ctx context.Context, k reviewKey, refresh bool, clients *kube.Clients) (bool, error) {
 	if refresh {
 		cache.mu.Lock()
 		delete(cache.entries, k)
@@ -201,7 +207,7 @@ func (cache *reviews) check(ctx context.Context, k reviewKey, refresh bool, c *h
 	cache.mu.Lock()
 	generation := cache.generation
 	cache.mu.Unlock()
-	allowed, err := kube.Review(ctx, c, base, attr)
+	allowed, err := clients.Review(ctx, k.attributes)
 	if err == nil {
 		cache.put(k, allowed, time.Now(), generation)
 	}

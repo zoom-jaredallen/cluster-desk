@@ -3,13 +3,16 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
+
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 type Result struct {
@@ -57,46 +60,32 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("catalog discovery returned HTTP %d", e.StatusCode)
 }
 
-func probe(ctx context.Context, c *http.Client, base, resource string) (string, error) {
+func probe(ctx context.Context, clients *kube.Clients, resource string) (string, error) {
 	split := strings.LastIndexByte(resource, '/')
-	gv, plural := resource[:split], resource[split+1:]
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/apis/"+gv, nil)
+	gv, err := schema.ParseGroupVersion(resource[:split])
 	if err != nil {
 		return "", err
 	}
-	resp, err := c.Do(req)
+	list, err := clients.Discover(ctx, gv)
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
+		var status *kube.Error
+		if errors.As(err, &status) {
+			switch status.Code {
+			case 401:
+				return "", &APIError{401}
+			case 403:
+				return "forbidden", nil
+			case 404:
+				return "not-served", nil
+			}
+		}
 		return "unavailable", nil
 	}
-	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusUnauthorized:
-		return "", &APIError{http.StatusUnauthorized}
-	case http.StatusForbidden:
-		return "forbidden", nil
-	case http.StatusNotFound:
-		return "not-served", nil
-	case http.StatusOK:
-	default:
-		return "unavailable", nil
-	}
-	const maxBytes = 512 << 10
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil || len(data) > maxBytes {
-		return "unavailable", nil
-	}
-	var discovery struct {
-		GroupVersion string
-		Resources    []struct{ Name string }
-	}
-	if err := json.Unmarshal(data, &discovery); err != nil || discovery.GroupVersion != gv || discovery.Resources == nil {
-		return "unavailable", nil
-	}
-	for _, r := range discovery.Resources {
-		if r.Name == plural {
+	for _, r := range list.APIResources {
+		if r.Name == resource[split+1:] {
 			return "served", nil
 		}
 	}
@@ -141,6 +130,7 @@ func discover(ctx context.Context, c *http.Client, base string, index *Index) (R
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	result := Result{Entries: make([]Entry, len(index.Entries))}
+	clients := kube.NewClients(base, c)
 	var wg sync.WaitGroup
 	var errOnce sync.Once
 	var firstErr error
@@ -153,7 +143,7 @@ func discover(ctx context.Context, c *http.Client, base string, index *Index) (R
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				state, err := probe(ctx, c, base, res)
+				state, err := probe(ctx, clients, res)
 				if err != nil {
 					errOnce.Do(func() { firstErr = err; cancel() })
 					return

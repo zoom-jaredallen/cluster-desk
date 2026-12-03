@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
@@ -76,6 +77,7 @@ const links = [
 ] as const;
 type Sheet =
   | { type: "item"; value: Selection }
+  | { type: "access" }
   | { type: "scope" }
   | { type: "pools" }
   | { type: "create" }
@@ -770,6 +772,14 @@ function App() {
                                   : "Cluster module inventory"}
               </p>
             </div>
+            {enabled &&
+              !moduleMissing &&
+              (optional || page === "vms" || page === "disks") && (
+                <button onClick={() => setSheet({ type: "access" })}>
+                  <ShieldCheck size={16} />
+                  API access
+                </button>
+              )}
             {enabled && page === "vms" && !moduleMissing && (
               <button
                 className="pool-open"
@@ -954,6 +964,14 @@ function App() {
           choices={s.vms.map((v) => v.namespace)}
           close={() => setSheet(null)}
           refresh={() => setRev((n) => n + 1)}
+        />
+      )}
+      {enabled && !moduleMissing && sheet?.type === "access" && (
+        <ModuleAccess
+          key={moduleID + "/" + namespace}
+          module={moduleID}
+          namespace={namespace}
+          close={() => setSheet(null)}
         />
       )}
       {sheet?.type === "scope" && (

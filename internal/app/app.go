@@ -343,6 +343,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+	register("GET /api/v1/modules/{module}/capabilities", false, s.moduleCapabilities(reviews))
 	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		result, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), r.PathValue("module"))
 		if err == nil {

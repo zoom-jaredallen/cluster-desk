@@ -208,3 +208,26 @@ func (r *Registry) Features() []string {
 	slices.Sort(names)
 	return names
 }
+
+// InventoryResource describes an administrator-enabled collection. Callers
+// cannot supply arbitrary groups, resources or verbs through discovery.
+type InventoryResource struct {
+	Group, Version, Resource, Kind string
+}
+
+func (r *Registry) InventoryResources(name string) []InventoryResource {
+	if r == nil || !r.Enabled(name) {
+		return nil
+	}
+	switch name {
+	case "vms":
+		return []InventoryResource{{"kubevirt.io", "v1", "virtualmachines", "VirtualMachine"}, {"kubevirt.io", "v1", "virtualmachineinstances", "VirtualMachineInstance"}}
+	case "disks":
+		return []InventoryResource{{"", "v1", "persistentvolumeclaims", "PersistentVolumeClaim"}, {"cdi.kubevirt.io", "v1beta1", "datavolumes", "DataVolume"}}
+	}
+	var out []InventoryResource
+	for _, res := range r.modules[name].resources {
+		out = append(out, InventoryResource{res.Group, res.Version, res.Resource, res.Kind})
+	}
+	return out
+}

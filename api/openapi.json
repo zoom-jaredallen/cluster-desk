@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.0.0-rc.4",
+    "version": "1.1.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -3682,34 +3682,34 @@
             "required": true,
             "schema": {
               "type": "string",
-                "enum": [
-                  "adminEdit",
-                  "bridgeCreate",
-                  "bridgeDelete",
-                  "cancelMigration",
-                  "clone",
-                  "copy",
-                  "diskDelete",
-                  "edit",
-                  "expand",
-                  "import",
-                  "pause",
-                  "poolChange",
-                  "poolCreate",
-                  "poolDelete",
-                  "publish",
-                  "restart",
-                  "restore",
-                  "resume",
-                  "serial",
-                  "snapshot",
-                  "snapshotDelete",
-                  "start",
-                  "stop",
-                  "vmDelete",
-                  "vnc",
-                  "withdraw"
-                ]
+              "enum": [
+                "adminEdit",
+                "bridgeCreate",
+                "bridgeDelete",
+                "cancelMigration",
+                "clone",
+                "copy",
+                "diskDelete",
+                "edit",
+                "expand",
+                "import",
+                "pause",
+                "poolChange",
+                "poolCreate",
+                "poolDelete",
+                "publish",
+                "restart",
+                "restore",
+                "resume",
+                "serial",
+                "snapshot",
+                "snapshotDelete",
+                "start",
+                "stop",
+                "vmDelete",
+                "vnc",
+                "withdraw"
+              ]
             }
           },
           {
@@ -3751,6 +3751,63 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/modules/{module}/capabilities": {
+      "get": {
+        "operationId": "moduleCapabilities",
+        "parameters": [
+          {
+            "name": "module",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Bypass cached authorization decisions."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleCapabilities"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Check discovery and list access for enabled module resources. Omit namespace for all namespaces. Results are advisory and do not grant access."
       }
     }
   },
@@ -7013,6 +7070,70 @@
             "type": "string"
           }
         }
+      },
+      "ResourceCapability": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "verb": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "denied",
+              "missing",
+              "incompatible",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "version",
+          "resource",
+          "kind",
+          "verb",
+          "state",
+          "reason"
+        ]
+      },
+      "ModuleCapabilities": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResourceCapability"
+            }
+          }
+        },
+        "required": [
+          "module",
+          "namespace",
+          "resources"
+        ]
       }
     }
   }
