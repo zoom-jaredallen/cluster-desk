@@ -119,7 +119,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if s.principal(r).role == "administrator" {
 		return true
 	}
-	if r.Method == http.MethodDelete {
+	if r.Method == http.MethodDelete || strings.Contains(pattern, "/{ns}/pools") {
 		return false
 	}
 	for _, suffix := range []string{"/bridge-networks", "/services", "/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {

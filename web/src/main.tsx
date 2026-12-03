@@ -45,6 +45,7 @@ import { BindUpload } from "./placement";
 import { CreateVM } from "./create-vm";
 import { TemplateYAML } from "./template-yaml";
 import { GuestPanel } from "./guest";
+import { PoolsDrawer } from "./pools";
 import { RuntimePanel } from "./runtime";
 import { VMActions } from "./vm-actions";
 import { AttachDrawer, UploadDrawer } from "./actions";
@@ -76,6 +77,7 @@ const links = [
 type Sheet =
   | { type: "item"; value: Selection }
   | { type: "scope" }
+  | { type: "pools" }
   | { type: "create" }
   | { type: "blank" }
   | { type: "import" }
@@ -369,6 +371,7 @@ function App() {
             {["Running", "Migrating"].includes(e.item.status) && (
               <RuntimePanel
                 key={"live/" + e.item.uid}
+                admin={admin}
                 vm={e.item}
                 writable={writable}
                 notify={(msg) => {
@@ -767,6 +770,14 @@ function App() {
                                   : "Cluster module inventory"}
               </p>
             </div>
+            {enabled && page === "vms" && !moduleMissing && (
+              <button
+                className="pool-open"
+                onClick={() => setSheet({ type: "pools" })}
+              >
+                <Layers3 size={16} /> VM pools
+              </button>
+            )}
             {enabled &&
               page === "vms" &&
               featureEnabled("disks") &&
@@ -935,6 +946,16 @@ function App() {
           ) : null}
         </main>
       </div>
+      {enabled && !moduleMissing && sheet?.type === "pools" && (
+        <PoolsDrawer
+          nodes={s.nodes}
+          session={session.data}
+          namespace={namespace}
+          choices={s.vms.map((v) => v.namespace)}
+          close={() => setSheet(null)}
+          refresh={() => setRev((n) => n + 1)}
+        />
+      )}
       {sheet?.type === "scope" && (
         <Drawer
           title="Namespace scope"

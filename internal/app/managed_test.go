@@ -78,6 +78,21 @@ func TestManagedProfile(t *testing.T) {
 	if err != nil || len(reopened.list("owner", true)) != 5 {
 		t.Fatal("activity persistence", err)
 	}
+	// Exercise registered routes so policy changes stay aligned with URL templates.
+	for _, action := range []struct{ method, path string }{
+		{"POST", "imports"},
+		{"PATCH", "disks/disk/management"},
+		{"POST", "vms/demo/recovery/snap"},
+		{"DELETE", "vms/demo/recovery/snap"},
+		{"POST", "bridge-networks"},
+		{"POST", "pools"},
+		{"PATCH", "pools/demo"},
+		{"DELETE", "pools/demo"},
+		{"DELETE", "vms/demo/migration"},
+	} {
+		call(action.method, "/api/v1/namespaces/lab/"+action.path, "ops", true, 403)
+		call(action.method, "/api/v1/namespaces/other/"+action.path, "owner", true, 403)
+	}
 	if err := os.WriteFile(trust, []byte("unavailable"), 0600); err != nil {
 		t.Fatal(err)
 	}

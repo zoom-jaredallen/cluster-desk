@@ -2632,3 +2632,185 @@ test("resource checks expose thresholds and scope the Prometheus download", asyn
       path: process.env.DESK_CAPTURE + "/monitoring.png",
     });
 });
+
+const samplePool = {
+  name: "workers",
+  uid: "pool",
+  resourceVersion: "5",
+  image: "quay.io/example/guest:1.0",
+  architecture: "arm64",
+  replicas: 2,
+  current: 2,
+  ready: 1,
+  paused: false,
+  manageable: true,
+  reason: "",
+  conditions: [],
+  members: ["workers-0", "workers-1"],
+};
+test("pool review preserves the exact namespace and revision before scaling to zero", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const writes = [];
+  await page.route("**/namespaces/lab/pools", (r) =>
+    r.fulfill({ json: { available: true, items: [samplePool] } }),
+  );
+  await page.route("**/namespaces/lab/pools/workers", (r) => {
+    writes.push([r.request().method(), r.request().postDataJSON()]);
+    return r.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "VM pools" }).click();
+  await page.getByRole("button", { name: /workers/ }).click();
+  await page.getByText("workers-0", { exact: true }).waitFor();
+  if (process.env.DESK_POOL_SCREENSHOTS)
+    await page.screenshot({ path: "/tmp/pool09-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Desired replicas").fill("0");
+  await page.getByRole("button", { name: "Review scale" }).click();
+  const submit = page.getByRole("button", { name: "Scale pool" });
+  assert.equal(await submit.isDisabled(), true);
+  await page.getByLabel("Confirm pool name").fill("workers");
+  if (process.env.DESK_POOL_SCREENSHOTS)
+    await page.screenshot({ path: "/tmp/pool09-mobile.png" });
+  await submit.click();
+  await page.getByText(/Request accepted/).waitFor();
+  assert.deepEqual(writes, [
+    [
+      "PATCH",
+      {
+        uid: "pool",
+        resourceVersion: "5",
+        confirmName: "workers",
+        replicas: 0,
+      },
+    ],
+  ]);
+});
+test("pools support empty creation and unavailable APIs without blocking VM inventory", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const writes = [];
+  await page.route("**/namespaces/lab/pools", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({ json: { available: true, items: [] } });
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({ status: 201 });
+  });
+  await page.route("**/namespaces/other/pools", (r) =>
+    r.fulfill({ json: { available: false, items: [] } }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "VM pools" }).click();
+  await page.getByRole("button", { name: "New pool" }).click();
+  await page.getByLabel("Pool name").fill("workers");
+  await page.getByLabel("Container disk image").fill(samplePool.image);
+  await page
+    .getByRole("combobox", { name: "Guest architecture" })
+    .selectOption("amd64");
+  const placement = {
+    node: "intel",
+    expectedNodeUID: "node-id",
+    architecture: "amd64",
+    tolerations: [
+      {
+        key: "dedicated",
+        value: "lab",
+        effect: "NoSchedule",
+        operator: "Equal",
+      },
+    ],
+  };
+  await page.route("**/placement/nodes/intel", (r) =>
+    r.fulfill({ json: placement }),
+  );
+  await page.getByLabel(/Target node/).fill("intel");
+  await page.getByRole("button", { name: "Review node" }).click();
+  assert.equal(
+    await page.getByRole("button", { name: "Review pool" }).isDisabled(),
+    true,
+  );
+  await page.getByRole("checkbox", { name: /Use this node/ }).check();
+  await page.getByRole("button", { name: "Review pool" }).click();
+  await page.getByText("dedicated=lab · NoSchedule").waitFor();
+  assert.equal(writes.length, 0);
+  await page.getByRole("button", { name: "Create pool" }).click();
+  await page.getByText(/Request accepted/).waitFor();
+  assert.equal(writes[0].replicas, 0);
+  assert.equal(writes[0].architecture, "amd64");
+  assert.deepEqual(writes[0].placement, placement);
+  await page.getByLabel("Pool namespace").fill("other");
+  await page.getByText(/pool API is unavailable/).waitFor();
+  assert.equal(await page.getByRole("button", { name: "New pool" }).count(), 0);
+});
+test("pool inspection stays read-only for operators", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "operator");
+  await page.route("**/namespaces/lab/pools", (r) =>
+    r.fulfill({ json: { available: true, items: [samplePool] } }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "VM pools" }).click();
+  await page.getByRole("button", { name: /workers/ }).click();
+  await page.getByText("workers-1", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Review scale" }).count(),
+    0,
+  );
+});
+test("migration cancellation binds the reviewed transfer and instance", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const writes = [];
+  await page.route("**/vms/pi-vm/runtime", (r) =>
+    r.fulfill({
+      json: {
+        resourceVersion: "1",
+        instanceUID: "live",
+        instanceVersion: "2",
+        node: "pi5",
+        architecture: "arm64",
+        targets: [],
+        disks: [],
+        volumeStatus: [],
+        migration: {
+          name: "move",
+          uid: "move-id",
+          resourceVersion: "3",
+          phase: "Running",
+          mode: "PreCopy",
+          source: "pi5",
+          target: "other-arm",
+          started: "",
+          active: true,
+          cancelReason: "",
+        },
+      },
+    }),
+  );
+  await page.route("**/vms/pi-vm/migration", (r) => {
+    writes.push([r.request().method(), r.request().postDataJSON()]);
+    return r.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await page.getByText("Live operations", { exact: true }).click();
+  await page.getByRole("button", { name: "Cancel migration" }).click();
+  assert.equal(writes.length, 0);
+  await page.getByRole("button", { name: "Request cancellation" }).click();
+  await page
+    .getByText(/Cancellation requested/)
+    .first()
+    .waitFor();
+  assert.deepEqual(writes, [
+    [
+      "DELETE",
+      {
+        name: "move",
+        uid: "move-id",
+        resourceVersion: "3",
+        instanceUID: "live",
+      },
+    ],
+  ]);
+});

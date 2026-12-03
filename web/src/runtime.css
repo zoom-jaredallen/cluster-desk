@@ -49,3 +49,8 @@
   justify-content: flex-end;
   margin-top: 12px;
 }
+.runtime .transfer {
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}

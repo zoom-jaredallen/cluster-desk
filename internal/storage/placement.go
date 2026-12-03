@@ -260,3 +260,15 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 	}
 	return Binding{Job: job, State: "Pending"}, nil
 }
+
+// ReviewedScheduling returns only the affinity and exact tolerations that
+// still match the operator's node review at submission time.
+func (p Placement) ReviewedScheduling(ctx context.Context, c *http.Client, base, architecture string) (*corev1.Affinity, []corev1.Toleration, error) {
+	if p.Architecture != architecture {
+		return nil, nil, kube.E(409, "The selected node must match the guest architecture")
+	}
+	if err := p.verify(ctx, c, base); err != nil {
+		return nil, nil, err
+	}
+	return p.affinity(), p.tolerations(), nil
+}

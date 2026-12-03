@@ -1,0 +1,87 @@
+.pagehead:has(.pool-open) {
+  flex-wrap: wrap;
+}
+.pagehead:has(.pool-open) > div:first-child {
+  margin-right: auto;
+}
+.pool-panel {
+  overflow-wrap: anywhere;
+}
+.pool-panel p,
+.pool-panel li {
+  line-height: 1.55;
+}
+.pool-panel p:not(.error),
+.pool-panel small {
+  color: #425e70;
+}
+.pool-panel button,
+.pool-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.pool-panel .pool-row {
+  width: 100%;
+  padding: 15px 2px;
+  text-align: left;
+  justify-content: space-between;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.pool-row small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.pool-row svg,
+.pool-back svg {
+  flex-shrink: 0;
+}
+.pool-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0;
+}
+.drawer-body .pool-bar h3 {
+  font-size: 18px;
+  margin: 0;
+}
+.pool-panel form {
+  margin-top: 20px;
+}
+.pool-panel ul {
+  padding-left: 20px;
+}
+.pool-panel .pair {
+  align-items: baseline;
+}
+.pool-panel .pair > span {
+  flex-shrink: 0;
+}
+.pool-panel .pair > strong {
+  min-width: 0;
+}
+.pool-sizes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+@media (max-width: 480px) {
+  .pagehead:has(.pool-open) > div:first-child {
+    flex-basis: 100%;
+  }
+  .pagehead:has(.pool-open) {
+    justify-content: flex-start;
+  }
+  .pool-panel button {
+    min-height: 44px;
+  }
+  .pool-sizes {
+    display: block;
+  }
+}

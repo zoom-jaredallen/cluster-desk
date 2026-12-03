@@ -13,6 +13,8 @@ A solo operator should be able to create a guest on the right architecture, chan
 
 ## Operator guide
 
+For replicated stateless workloads, see [VM pools](vm-pools.md). For transfer status and reviewed cancellation, see [live operations](runtime.md).
+
 Open **Virtual machines → Create VM** for the [four-step wizard and instance types](templates.md). Select an existing VM to open its drawer. A stopped guest offers [hardware settings](hardware.md). Running guests offer agent details and [live operations](runtime.md). Each optional view uses the current caller's permissions.
 
 ### Review a YAML edit

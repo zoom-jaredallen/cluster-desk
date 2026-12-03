@@ -15,6 +15,7 @@ import (
 	clone "kubevirt.io/client-go/kubevirt/typed/clone/v1beta1"
 	core "kubevirt.io/client-go/kubevirt/typed/core/v1"
 	sizing "kubevirt.io/client-go/kubevirt/typed/instancetype/v1beta1"
+	pool "kubevirt.io/client-go/kubevirt/typed/pool/v1beta1"
 	snapshot "kubevirt.io/client-go/kubevirt/typed/snapshot/v1beta1"
 )
 
@@ -72,6 +73,9 @@ func InstanceTypes(base string, c *http.Client) (*sizing.InstancetypeV1beta1Clie
 	return sizing.NewForConfigAndClient(sdk(base, c))
 }
 
+func Pools(base string, c *http.Client) (*pool.PoolV1beta1Client, error) {
+	return pool.NewForConfigAndClient(sdk(base, c))
+}
 func Snapshots(base string, c *http.Client) (*snapshot.SnapshotV1beta1Client, error) {
 	return snapshot.NewForConfigAndClient(sdk(base, c))
 }

@@ -6,11 +6,13 @@ import type { BindingJob, Disk, Node, Placement } from "./api/generated";
 export function NodePlacement({
   nodes,
   architecture,
+  hint,
   value,
   onChange,
 }: {
   nodes: Node[];
   architecture?: string;
+  hint?: string;
   value: Placement | null | undefined;
   onChange: (selection: Placement | null | undefined) => void;
 }) {
@@ -70,7 +72,8 @@ export function NodePlacement({
         </datalist>
         {architecture && (
           <small>
-            For local storage, select the node that holds the boot disk.
+            {hint ??
+              "For local storage, select the node that holds the boot disk."}
           </small>
         )}
       </label>

@@ -40,3 +40,11 @@ The server repeats eligibility checks and reads both VM and instance revisions a
 See the [KubeVirt live migration guide](https://kubevirt.io/user-guide/compute/live_migration/) for cluster requirements.
 
 Live attachment requires an existing hard disk so that the added device can be removed safely. On submission the server checks the backing volume identity, required node affinity and CSI driver registration when the caller can read the relevant PersistentVolume, Node and CSINode. A namespace-only caller can still submit without those optional reads. Check storage placement separately and follow the observed attachment status. A successful submission can still fail asynchronously.
+
+## Follow or cancel a migration
+
+Open **Live operations** to see the migration name, phase, source, destination, mode and start time as KubeVirt reports them. The panel polls active transfers every five seconds while visible outside review. Use **Refresh live operations** to check again after a failed read or scheduling delay. Verify the final node and guest workload even after KubeVirt reports success.
+
+For a matching active pre-copy transfer, an administrator can review **Cancel migration** and submit **Request cancellation**. The server reads the VM, instance and migration again, checks their identities and requests deletion of the exact migration UID and revision. KubeVirt may complete the transfer before cancellation takes effect. There is no atomic lock across these objects.
+
+The action stays unavailable while the instance is unmatched, after handoff, during an existing cancellation, for detected controller or evacuation work, or when the effective configuration does not explicitly disable post-copy. Let those transfers finish or coordinate with the cluster administrator. In managed mode the login needs administrator access in the guest namespace. Kubernetes must permit get and delete on virtualmachineinstancemigrations. The REST operation is DELETE on the VM's `/migration` route. See [VM pool and migration permissions](vm-pools.md).

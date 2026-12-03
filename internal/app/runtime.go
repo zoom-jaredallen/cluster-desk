@@ -209,6 +209,9 @@ func (q *runtimeReview) busy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if latest != nil {
+		q.Migration = migrationProgress(q.instance, latest)
+	}
 	if latest != nil && (!latest.IsFinal() || !active && (state == nil || latest.UID != state.MigrationUID)) {
 		phase := string(latest.Status.Phase)
 		if phase == "" {

@@ -435,17 +435,18 @@ type LiveDisk struct {
 }
 
 type VMRuntime struct {
-	ResourceVersion string            `json:"resourceVersion"`
-	InstanceUID     string            `json:"instanceUID"`
-	InstanceVersion string            `json:"instanceVersion"`
-	Node            string            `json:"node"`
-	Architecture    string            `json:"architecture"`
-	MigrationStatus string            `json:"migrationStatus,omitempty"`
-	MigrationReason string            `json:"migrationReason,omitempty"`
-	Targets         []MigrationTarget `json:"targets"`
-	DiskReason      string            `json:"diskReason,omitempty"`
-	Disks           []LiveDisk        `json:"disks"`
-	VolumeStatus    []string          `json:"volumeStatus"`
+	ResourceVersion string             `json:"resourceVersion"`
+	InstanceUID     string             `json:"instanceUID"`
+	InstanceVersion string             `json:"instanceVersion"`
+	Node            string             `json:"node"`
+	Architecture    string             `json:"architecture"`
+	MigrationStatus string             `json:"migrationStatus,omitempty"`
+	MigrationReason string             `json:"migrationReason,omitempty"`
+	Targets         []MigrationTarget  `json:"targets"`
+	DiskReason      string             `json:"diskReason,omitempty"`
+	Disks           []LiveDisk         `json:"disks"`
+	VolumeStatus    []string           `json:"volumeStatus"`
+	Migration       *MigrationProgress `json:"migration,omitempty"`
 }
 
 type MigrationRequest struct {
@@ -724,4 +725,69 @@ type DiagnosticFinding struct {
 	Source   string `json:"source"`
 	Time     string `json:"time"`
 	NextStep string `json:"nextStep"`
+}
+
+type PoolCreate struct {
+	Name         string     `json:"name"`
+	Image        string     `json:"image"`
+	Architecture string     `json:"architecture"`
+	CPU          int        `json:"cpu"`
+	MemoryMiB    int        `json:"memoryMiB"`
+	Replicas     int        `json:"replicas"`
+	Placement    *Placement `json:"placement,omitempty"`
+}
+
+type PoolIdentity struct {
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	ConfirmName     string `json:"confirmName"`
+}
+
+type PoolChange struct {
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	ConfirmName     string `json:"confirmName"`
+	Replicas        *int   `json:"replicas,omitempty"`
+	Paused          *bool  `json:"paused,omitempty"`
+}
+
+type PoolSummary struct {
+	Name            string   `json:"name"`
+	UID             string   `json:"uid"`
+	ResourceVersion string   `json:"resourceVersion"`
+	Image           string   `json:"image"`
+	Architecture    string   `json:"architecture"`
+	Replicas        int      `json:"replicas"`
+	Ready           int      `json:"ready"`
+	Current         int      `json:"current"`
+	Paused          bool     `json:"paused"`
+	Manageable      bool     `json:"manageable"`
+	Reason          string   `json:"reason"`
+	Conditions      []string `json:"conditions"`
+	Members         []string `json:"members"`
+}
+
+type PoolList struct {
+	Available bool          `json:"available"`
+	Items     []PoolSummary `json:"items"`
+}
+
+type MigrationProgress struct {
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	Phase           string `json:"phase"`
+	Source          string `json:"source"`
+	Target          string `json:"target"`
+	Mode            string `json:"mode"`
+	Started         string `json:"started"`
+	Active          bool   `json:"active"`
+	CancelReason    string `json:"cancelReason"`
+}
+
+type CancelMigration struct {
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	InstanceUID     string `json:"instanceUID"`
 }

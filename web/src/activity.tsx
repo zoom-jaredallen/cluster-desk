@@ -5,6 +5,10 @@ import type { ActivityEntry as Entry } from "./api/generated";
 
 // Keep the original route in request details, including future module operations.
 const names: Record<string, string> = {
+  "POST pools": "Create VM pool",
+  "PATCH pools/{name}": "Change VM pool",
+  "DELETE pools/{name}": "Delete VM pool",
+  "DELETE vms/{name}/migration": "Cancel migration",
   "POST vms": "Create VM",
   "POST vms/{name}/start": "Start VM",
   "POST vms/{name}/stop": "Stop VM",

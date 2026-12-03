@@ -173,6 +173,10 @@ func (s *Server) Handler() http.Handler {
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		vmRoute(method+" /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}", method != "GET", s.snapshotReview)
 	}
+	vmRoute("GET /api/v1/namespaces/{ns}/pools", false, s.pools)
+	vmRoute("POST /api/v1/namespaces/{ns}/pools", true, s.pools)
+	vmRoute("PATCH /api/v1/namespaces/{ns}/pools/{name}", true, s.pools)
+	vmRoute("DELETE /api/v1/namespaces/{ns}/pools/{name}", true, s.pools)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/diagnostics", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		report, err := inventory.Diagnostics(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.URL.Query().Get("uid"))
 		if err == nil {
@@ -192,6 +196,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	vmDiskRoute("GET /api/v1/namespaces/{ns}/instance-types", false, s.instanceTypes)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/runtime", false, s.vmRuntime)
+	vmRoute("DELETE /api/v1/namespaces/{ns}/vms/{name}/migration", true, s.cancelMigration)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/migrate", true, s.vmRuntime)
 	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/hotplug", true, s.vmRuntime)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/guest", false, s.vmGuest)

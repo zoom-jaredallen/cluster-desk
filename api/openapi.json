@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.8.0-rc.1",
+    "version": "0.9.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -3395,6 +3395,273 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/pools": {
+      "get": {
+        "operationId": "listVMPools",
+        "description": "List namespace pools and member names. An absent beta API returns available=false.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createVMPool",
+        "description": "Create a stateless pool from an explicitly versioned container disk. Zero replicas creates no guests.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Request accepted. Refresh to verify observed state."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pools/{name}": {
+      "patch": {
+        "operationId": "changeVMPool",
+        "description": "Confirm the pool name and reviewed identity. Change either replicas or controller pause. Scaling down discards guest data.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted. Refresh to verify observed state."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteVMPool",
+        "description": "Remove a reviewed empty pool, preserving any remaining dependents.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted. Refresh to verify observed state."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolIdentity"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/migration": {
+      "delete": {
+        "operationId": "cancelMigration",
+        "description": "Request cancellation of the reviewed active pre-copy migration. KubeVirt may finish the migration first.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted. Refresh to verify observed state."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelMigration"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -5244,6 +5511,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "migration": {
+            "$ref": "#/components/schemas/MigrationProgress"
           }
         },
         "required": [
@@ -6355,6 +6625,262 @@
           "source",
           "time",
           "nextStep"
+        ],
+        "additionalProperties": false
+      },
+      "PoolCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Fully qualified container disk with an explicit tag or sha256 digest."
+          },
+          "architecture": {
+            "type": "string",
+            "enum": [
+              "arm64",
+              "amd64"
+            ]
+          },
+          "cpu": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "memoryMiB": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 16384
+          },
+          "replicas": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          }
+        },
+        "required": [
+          "name",
+          "image",
+          "architecture",
+          "cpu",
+          "memoryMiB",
+          "replicas"
+        ],
+        "additionalProperties": false
+      },
+      "PoolIdentity": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "resourceVersion",
+          "confirmName"
+        ],
+        "additionalProperties": false
+      },
+      "PoolChange": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "uid",
+          "resourceVersion",
+          "confirmName"
+        ],
+        "additionalProperties": false,
+        "minProperties": 4,
+        "maxProperties": 4
+      },
+      "PoolSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "integer"
+          },
+          "current": {
+            "type": "integer"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "manageable": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "resourceVersion",
+          "image",
+          "architecture",
+          "replicas",
+          "ready",
+          "current",
+          "paused",
+          "manageable",
+          "reason",
+          "conditions",
+          "members"
+        ],
+        "additionalProperties": false
+      },
+      "PoolList": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolSummary"
+            }
+          }
+        },
+        "required": [
+          "available",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "MigrationProgress": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "started": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "cancelReason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "resourceVersion",
+          "phase",
+          "source",
+          "target",
+          "mode",
+          "started",
+          "active",
+          "cancelReason"
+        ],
+        "additionalProperties": false
+      },
+      "CancelMigration": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "resourceVersion",
+          "instanceUID"
         ],
         "additionalProperties": false
       }

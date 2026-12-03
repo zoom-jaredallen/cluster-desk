@@ -445,6 +445,7 @@ export type VMRuntime = {
   diskReason?: string;
   disks: Array<LiveDisk>;
   volumeStatus: Array<string>;
+  migration?: MigrationProgress;
 };
 
 export type MigrationRequest = {
@@ -723,4 +724,69 @@ export type DiagnosticFinding = {
   source: string;
   time: string;
   nextStep: string;
+};
+
+export type PoolCreate = {
+  name: string;
+  image: string;
+  architecture: "arm64" | "amd64";
+  cpu: number;
+  memoryMiB: number;
+  replicas: number;
+  placement?: Placement;
+};
+
+export type PoolIdentity = {
+  uid: string;
+  resourceVersion: string;
+  confirmName: string;
+};
+
+export type PoolChange = {
+  uid: string;
+  resourceVersion: string;
+  confirmName: string;
+  replicas?: number;
+  paused?: boolean;
+};
+
+export type PoolSummary = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  image: string;
+  architecture: string;
+  replicas: number;
+  ready: number;
+  current: number;
+  paused: boolean;
+  manageable: boolean;
+  reason: string;
+  conditions: Array<string>;
+  members: Array<string>;
+};
+
+export type PoolList = {
+  available: boolean;
+  items: Array<PoolSummary>;
+};
+
+export type MigrationProgress = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  phase: string;
+  source: string;
+  target: string;
+  mode: string;
+  started: string;
+  active: boolean;
+  cancelReason: string;
+};
+
+export type CancelMigration = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  instanceUID: string;
 };
