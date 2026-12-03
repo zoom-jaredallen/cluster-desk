@@ -4,11 +4,12 @@ import shutil
 import tempfile
 
 from media import file_digest, upload
-from sandbox import Sandbox, parser
+from sandbox import Sandbox, ingress_options, parser
 
 
 def main():
     cli = parser(__doc__)
+    ingress_options(cli)
     cli.add_argument("--iso", type=Path, required=True)
     cli.add_argument("--storage-class", required=True)
     cli.add_argument("--verifier-image", default="busybox:1.36.1")

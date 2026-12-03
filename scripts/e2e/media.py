@@ -124,6 +124,10 @@ def run(box, args):
             vm += "/guest"
             uid = box.kube("-n", ns, "get", "vm/guest", "-o", "jsonpath={.metadata.uid}")
             attach = {"disk": "media", "format": "ISO", "expectedVmUID": uid, "expectedDiskUID": iso_uid}
+            with box.namespace() as other:
+                other_token = box.identity(other, rules)
+                box.request(other_token, "POST", vm + "/attachments", attach, expected=403)
+                print("PASS cross-namespace attachment denied", flush=True)
             box.request(token, "POST", vm + "/attachments", {**attach, "expectedDiskUID": "stale"}, expected=409)
             box.request(token, "POST", vm + "/attachments", attach, expected=204)
             box.request(token, "POST", vm + "/attachments", attach, expected=204)

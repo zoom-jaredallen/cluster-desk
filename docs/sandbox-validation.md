@@ -1,6 +1,6 @@
 # Sandbox validation · 3 December 2026
 
-Cluster Desk uploaded, attached and booted disks on native ARM64 and AMD64 KVM hosts. Both guests reached serial login. The Longhorn raw-block run stopped at device permissions. The filesystem runs passed.
+Cluster Desk uploaded, attached and booted disks on native ARM64 and AMD64 KVM hosts. Both guests reached serial login. The filesystem runs passed. Raw-block uploads and readback passed on isolated CSI storage. Longhorn device permissions blocked raw uploads in the mixed lab.
 
 ## Environments
 
@@ -34,7 +34,7 @@ The small ISO was generated locally with a text file and volume label ISO_SOURCE
 
 **Capacity and recovery.** Duplicate upload names returned 409. A real 2 GiB virtual QCOW2 submitted to a 1 GiB target exceeded the available 1,067,712,512 bytes. CDI rejected it and kept the disk in UploadReady. Restarting the app Deployment after transmitting 4 MiB of the Alpine ISO broke the HTTP connection. The replacement pod read UploadReady for the same DataVolume UID. Resending the entire file reached Succeeded and reproduced the installer hash above.
 
-**Raw block in the mixed lab.** Explicit ReadWriteOnce fixed the initial missing StorageProfile access mode. Longhorn then bound the 1 GiB Block PVC and filesystem scratch. The upload worker ran as UID 107 with fsGroup 107. Its block device had owner 0, group 6 and mode 0660. The worker could not open it, reported available capacity −1 and returned HTTP 400 upstream. A separate read-only fixture reproduced the permission denial on the six ARM64 nodes eligible for Longhorn. The AMD64 node lacked that CSI driver. A raw-block success on a differently configured runtime needs separate evidence. [CDI device ownership notes](https://github.com/kubevirt/containerized-data-importer/blob/main/doc/block_cri_ownership_config.md)
+**Raw block in the mixed lab.** Explicit ReadWriteOnce fixed the initial missing StorageProfile access mode. Longhorn then bound the 1 GiB Block PVC and filesystem scratch. The upload worker ran as UID 107 with fsGroup 107. Its block device had owner 0, group 6 and mode 0660. The worker could not open it, reported available capacity −1 and returned HTTP 400 upstream. A separate read-only fixture reproduced the permission denial on the six ARM64 nodes eligible for Longhorn. The AMD64 node lacked that CSI driver. An isolated guest with runtime device ownership enabled passed direct service and HTTPS ingress uploads. Read-only verifiers matched both hashes. [Isolated CSI test](raw-block.md) [CDI device ownership notes](https://github.com/kubevirt/containerized-data-importer/blob/main/doc/block_cri_ownership_config.md)
 
 ## Placement and identity
 
@@ -70,7 +70,7 @@ These samples measure a text echo on one network path per client. They exclude c
 
 Use Python 3.9+, kubectl, a dedicated write-enabled Cluster Desk release and a kubeconfig authorized to create disposable namespaces and their test resources. The harness port-forwards the chart's HTTP service on port 8080. Set the chart's upload proxy to `https://cdi-uploadproxy.cdi.svc` and mount the public CA from the CDI namespace's `cdi-uploadproxy-signer-bundle` ConfigMap using `uploadCA.configMap` and `uploadCA.key=ca-bundle.crt`.
 
-For a fresh Docker-backed ARM64 or AMD64 K3s instead, build or import a tagged application image into Docker. Supply matching CDI operator and custom resource manifests with accessible images. The bootstrap uses Docker, jq, kubectl and Helm. It prints the new kubeconfig and a removal command for its own container. Use its `desk-e2e-immediate` storage class for the media-only checks. [Bootstrap](../scripts/e2e/local-k3s.sh)
+For a fresh Docker-backed ARM64 or AMD64 K3s, build or import a tagged application image into Docker. The first local installation completed with native container snapshots. One bootstrap timed out waiting for CDI during workstation contention. A clean replay with the default snapshotter brought up CDI and the chart. A Node reader retrieved the ARM64 host inventory on this cluster without KubeVirt installed. Supply matching CDI operator and custom resource manifests with accessible images. The bootstrap uses Docker, jq, kubectl and Helm. It prints the new kubeconfig and a removal command for its own container. Use its `desk-e2e-immediate` storage class for the media-only checks. [Bootstrap](../scripts/e2e/local-k3s.sh)
 
 ```sh
 CDI_OPERATOR_FILE=./cdi-operator.yaml CDI_CR_FILE=./cdi-cr.yaml \
