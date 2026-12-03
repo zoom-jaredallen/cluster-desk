@@ -422,6 +422,7 @@ export type MigrationTarget = {
   name: string;
   uid: string;
   architecture: string;
+  warnings?: Array<string>;
   reason?: string;
 };
 

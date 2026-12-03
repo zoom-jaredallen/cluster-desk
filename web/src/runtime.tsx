@@ -320,10 +320,21 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
                   {targets.map((t) => (
                     <option key={t.uid} value={t.uid}>
                       {t.name} ({t.architecture})
+                      {t.warnings?.length ? " · Review" : ""}
                     </option>
                   ))}
                 </select>
               </label>
+              <div role="status">
+                {destination?.warnings?.length ? (
+                  <div className="notice">
+                    <strong>Before moving to {destination.name}</strong>
+                    {destination.warnings.map((warning) => (
+                      <p key={warning}>{warning}</p>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
               <p>
                 KubeVirt and the scheduler still check CPU compatibility,
                 storage, networking and capacity.

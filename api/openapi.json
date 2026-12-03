@@ -5425,6 +5425,12 @@
           "architecture": {
             "type": "string"
           },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "reason": {
             "type": "string"
           }

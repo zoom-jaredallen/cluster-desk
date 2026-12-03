@@ -420,10 +420,11 @@ type TemplatePreview struct {
 }
 
 type MigrationTarget struct {
-	Name         string `json:"name"`
-	UID          string `json:"uid"`
-	Architecture string `json:"architecture"`
-	Reason       string `json:"reason,omitempty"`
+	Name         string   `json:"name"`
+	UID          string   `json:"uid"`
+	Architecture string   `json:"architecture"`
+	Warnings     []string `json:"warnings,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
 }
 
 type LiveDisk struct {

@@ -58,6 +58,9 @@ func TestRuntime(t *testing.T) {
 		write                           string
 	}{
 		{"review", "runtime", "", "", "", "", 200, ""},
+		{"retry target", "runtime", "", rtVMI, `"nodeName":"one"`, `"nodeName":"one","migrationState":{"failed":true,"targetNode":"two"}`, 200, ""},
+		{"different target", "runtime", "", rtVMI, `"nodeName":"one"`, `"nodeName":"one","migrationState":{"failed":true,"targetNode":"elsewhere"}`, 200, ""},
+		{"kernel drift", "runtime", "", "/api/v1/nodes", `"nodeInfo":{"architecture"`, `"nodeInfo":{"kernelVersion":"6.1","architecture"`, 200, ""},
 		{"failed before handoff", "runtime", "", rtMigrations, "[]", `[{"metadata":{"name":"failed-move","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"vmiName":"guest"},"status":{"phase":"Failed","migrationState":{"failureReason":"Target unavailable"}}}]`, 200, ""},
 		{"late replacement", "migrate", rtMove, "", "", "", 409, ""},
 		{"taint", "migrate", rtMove, "/api/v1/nodes", `{"metadata":{"name":"two"`, `{"spec":{"taints":[{"key":"dedicated","effect":"NoSchedule"}]},"metadata":{"name":"two"`, 409, ""},
@@ -101,6 +104,9 @@ func TestRuntime(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := runtimeFixture(strings.Contains(tc.body, "detach"))
+			if tc.name == "kernel drift" {
+				data[tc.key] = strings.Replace(data[tc.key], `"nodeInfo":{"architecture"`, `"nodeInfo":{"kernelVersion":"6.6","architecture"`, 1)
+			}
 			if tc.key != "" {
 				if !strings.Contains(data[tc.key], tc.old) {
 					t.Fatal("fixture missing replacement")
@@ -188,6 +194,32 @@ func TestRuntime(t *testing.T) {
 			}
 			if tc.name == "failed before handoff" && !strings.Contains(w.Body.String(), "Target unavailable") {
 				t.Fatal(w.Body)
+			}
+			if tc.name == "retry target" || tc.name == "different target" || tc.name == "kernel drift" {
+				var review struct {
+					Targets []struct {
+						Reason   string
+						Warnings []string
+					}
+				}
+				if json.Unmarshal(w.Body.Bytes(), &review) != nil || len(review.Targets) != 1 || review.Targets[0].Reason != "" {
+					t.Fatal(w.Body)
+				}
+				warnings := review.Targets[0].Warnings
+				switch tc.name {
+				case "different target":
+					if len(warnings) != 0 {
+						t.Fatal(warnings)
+					}
+				case "retry target":
+					if len(warnings) != 1 || !strings.Contains(warnings[0], "failed") {
+						t.Fatal(warnings)
+					}
+				case "kernel drift":
+					if len(warnings) != 1 || !strings.Contains(warnings[0], "6.1") || !strings.Contains(warnings[0], "6.6") {
+						t.Fatal(warnings)
+					}
+				}
 			}
 			if tc.name == "review" {
 				var v struct{ Targets, Disks []json.RawMessage }

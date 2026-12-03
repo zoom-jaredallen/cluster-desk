@@ -53,6 +53,9 @@ function message(error: unknown) {
     ? error.message
     : "Check storage status before retrying.";
 }
+const registryHint =
+  "For mixed clusters, use the platform manifest digest for the guest architecture. A multi-architecture tag or index can select the importer node’s architecture.";
+
 type Target = {
   name: string;
   capacity: string;
@@ -244,6 +247,7 @@ export function ImportDrawer({
               {ns}/{target.name}
             </Pair>
             <Pair name="Source">{url}</Pair>
+            {source === "registry" && <p className="notice">{registryHint}</p>}
             <Pair name="Image format">{format}</Pair>
             <Pair name="Capacity">{target.capacity} GiB</Pair>
             <Pair name="Storage class">
@@ -302,7 +306,7 @@ export function ImportDrawer({
               />
               <small>
                 Use a trusted public source. Omit passwords, tokens and signed
-                URLs.
+                URLs. {source === "registry" && registryHint}
               </small>
             </label>
             <label className="field">

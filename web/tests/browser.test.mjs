@@ -1639,7 +1639,12 @@ test("running VM reports guest networking and confirms a same-architecture migra
         node: "pi5",
         architecture: "arm64",
         targets: [
-          { name: "other-arm", architecture: "arm64", uid: "two" },
+          {
+            name: "other-arm",
+            architecture: "arm64",
+            uid: "two",
+            warnings: ["The previous migration to this host failed."],
+          },
           {
             name: "intel",
             architecture: "amd64",
@@ -1664,6 +1669,10 @@ test("running VM reports guest networking and confirms a same-architecture migra
   await page.getByText("Live operations", { exact: true }).click();
   const select = page.getByLabel("Destination node");
   await select.selectOption("two");
+  assert.equal(
+    await page.getByText("The previous migration to this host failed.").count(),
+    1,
+  );
   assert.equal(await select.locator('option[value="three"]').count(), 0);
   await page.getByRole("button", { name: "Migrate live" }).click();
   assert.equal(writes.length, 0);
@@ -2271,6 +2280,11 @@ test("web image import reviews a public source before submitting", async (t) => 
   });
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "Import image" }).click();
+  const source = page.getByRole("combobox", { name: "Source", exact: true });
+  await source.selectOption("registry");
+  assert.equal(await page.getByText(/platform manifest digest/).count(), 1);
+  await source.selectOption("http");
+  assert.equal(await page.getByText(/platform manifest digest/).count(), 0);
   await page.getByLabel("Disk name", { exact: true }).fill("media");
   await page.getByLabel("Image format", { exact: true }).selectOption("ISO");
   await page

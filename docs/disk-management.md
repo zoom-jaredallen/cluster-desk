@@ -13,6 +13,8 @@ Use **Upload image** for a local QCOW2 or ISO. For an image reachable from the c
 
 Use trusted sources that need no credentials. The URL persists on the DataVolume. Do not include secrets anywhere in it. User information, queries and fragments are rejected. The application does not download remote content or manage registry credentials. Configure importer egress, DNS and redirect restrictions in the cluster. URL syntax checks alone cannot enforce network policy. Plain HTTP offers no server authentication or transport protection.
 
+On a mixed cluster, inspect the registry index and select the child manifest for the intended **guest** architecture. Use `docker://registry.example.org/images/guest@sha256:…` with the full child digest. Pinning the parent index still allows platform selection during import. See the [independent ARM64 and AMD64 readback](candidate-qualification.md).
+
 ## Review an existing disk
 
 Select **Manage storage**. The review checks current ownership, capacity and known consumers. Refresh the review after any change or conflict. Confirm observed completion before retrying a timed-out operation.

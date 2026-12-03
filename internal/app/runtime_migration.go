@@ -36,11 +36,13 @@ func (q *runtimeReview) targets(ctx context.Context, move client.MigrationReques
 	}
 	hosts := map[string]int{}
 	sourceOK := false
+	var sourceKernel string
 	for i := range nodes.Items {
 		node := &nodes.Items[i]
 		hosts[node.Labels[v1.LabelHostname]]++
 		if node.Name == q.Node {
 			sourceOK = sameArchitecture(node, q.Architecture)
+			sourceKernel = node.Status.NodeInfo.KernelVersion
 		}
 	}
 	if !sourceOK {
@@ -53,7 +55,14 @@ func (q *runtimeReview) targets(ctx context.Context, move client.MigrationReques
 		}
 		hostname := node.Labels[v1.LabelHostname]
 		reason := q.targetReason(node, hostname != "" && hosts[hostname] == 1)
-		q.Targets = append(q.Targets, client.MigrationTarget{Name: node.Name, UID: string(node.UID), Architecture: node.Status.NodeInfo.Architecture, Reason: reason})
+		target := client.MigrationTarget{Name: node.Name, UID: string(node.UID), Architecture: node.Status.NodeInfo.Architecture, Reason: reason}
+		if state := q.instance.Status.MigrationState; state != nil && state.Failed && state.TargetNode == node.Name {
+			target.Warnings = append(target.Warnings, "The last recorded migration for this instance failed on a move to this node name. Check the migration result and guest diagnostics before retrying.")
+		}
+		if kernel := node.Status.NodeInfo.KernelVersion; kernel != "" && sourceKernel != "" && kernel != sourceKernel {
+			target.Warnings = append(target.Warnings, "The source runs kernel "+sourceKernel+" and the destination runs "+kernel+". Verify guest CPU and KVM compatibility.")
+		}
+		q.Targets = append(q.Targets, target)
 		if move.Node == node.Name && move.NodeUID == string(node.UID) {
 			if reason != "" {
 				return nil, kube.E(409, reason)

@@ -4,6 +4,8 @@ Open a running VM and expand **Live operations**. Cluster Desk reads the current
 
 ## Move a running VM
 
+On main after RC1, **Review** beside a destination means the reported kernel versions differ or the current instance records a failed move to that node name. Select the node to see why. A node may have been replaced since the failure. These warnings leave the decision with the operator. Matching versions and architecture cannot guarantee CPU register compatibility, particularly on heterogeneous-core ARM hosts. Inspect the previous failure and verify the guest after a move.
+
 1. Review the source host and **Excluded nodes**. If KubeVirt reports that the instance cannot migrate, review its reason first. Local storage, network bindings or a VM pinned to its current node can prevent migration.
 2. Choose a **Destination node**, select **Migrate live** and confirm the move. The guest can pause briefly.
 3. Refresh and verify the migration result and host. If the request stays pending, check scheduling events and the migration resource in the VM namespace.
