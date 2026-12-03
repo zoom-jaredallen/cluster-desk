@@ -51,3 +51,26 @@ Keep additional settings in a separate values file and pass it last during upgra
 For Flux Git sources using `reconcileStrategy: Revision`, use the corrected chart on main or a subsequent release containing the label fix. The original 0.4.0-rc.1 chart cannot render the Git revision suffix as a Kubernetes label. The corrected template converts the SemVer plus sign to an underscore for labels. The image digest stays unchanged.
 
 If adopting Flux, give a single HelmRelease ownership of the same release and namespace. Carry forward the pinned image and access settings. Avoid parallel upgrades by hand once Flux reconciles it.
+
+## Optional trusted ingress viewer
+
+Starting with 0.4.0-rc.2, set `proxyViewerUser` only for a private, single-operator
+installation behind an authenticating proxy. Set `CLUSTERDESK_PUBLIC_URL` to
+the exact HTTPS origin. Configure Traefik BasicAuth on every route, set
+`headerField: X-ClusterDesk-User` and `removeHeader: true`. Traefik verifies
+the password and supplies the authenticated username. Use a sealed or externally
+managed password Secret. Browsers may cache Basic credentials until closed.
+
+**The ingress is the authentication boundary.** The app trusts the username
+header from that proxy. Require enforced NetworkPolicy, select only the trusted
+controller by namespace and pod labels, and restrict access to the nodes,
+host networking, pod forwarding and service proxying. Do not expose the backend
+directly or allow alternate routes. Use the default caller-authenticated profile
+when these assumptions do not hold.
+
+The viewer projects a rotating Kubernetes service account token. Bind only the
+inventory reads needed by that release. The chart creates no role bindings.
+All viewer reads share that identity. The backend rejects writes and the chart
+refuses `allowWrites` in this profile. Console input and uploads remain disabled.
+The default cluster profile still requires each caller’s Kubernetes identity
+and mounts no workload token.

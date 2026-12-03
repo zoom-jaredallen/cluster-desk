@@ -1,3 +1,12 @@
+{{- if .Values.proxyViewerUser }}
+{{- if or .Values.allowWrites (not .Values.networkPolicy.enabled) (ne (len .Values.networkPolicy.allowedPeers) 1) }}
+{{- fail "proxyViewerUser requires read-only mode and one trusted ingress peer" }}
+{{- end }}
+{{- $peer := first .Values.networkPolicy.allowedPeers }}
+{{- if or (not (dig "namespaceSelector" "matchLabels" "kubernetes.io/metadata.name" "" $peer)) (not (dig "podSelector" "matchLabels" (dict) $peer)) }}
+{{- fail "select the authenticating ingress by namespace name and pod labels" }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -37,7 +46,7 @@ spec:
           image: {{ include "cluster-desk.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
-            - "-mode=cluster"
+            - "-mode={{ ternary "proxy-viewer" "cluster" (ne .Values.proxyViewerUser "") }}"
             - "-listen=:8080"
             {{- if .Values.allowWrites }}
             - "-allow-writes=true"
@@ -56,8 +65,12 @@ spec:
             - secretRef:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
-          {{- if or .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
+          {{- if or .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            {{- if .Values.proxyViewerUser }}
+            - name: CLUSTERDESK_VIEWER_USER
+              value: {{ .Values.proxyViewerUser | quote }}
+            {{- end }}
             {{- if .Values.moduleTrustConfigMap }}
             - name: CLUSTERDESK_MODULE_PUBLIC_KEY
               value: /etc/clusterdesk/module-trust/public.pem
@@ -133,11 +146,24 @@ spec:
             secretName: {{ .Values.tls.secretName | quote }}
         {{- end }}
         - name: api-trust
+          {{- if .Values.proxyViewerUser }}
+          projected:
+            sources:
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+          {{- else }}
           configMap:
             name: kube-root-ca.crt
             items:
               - key: ca.crt
                 path: ca.crt
+          {{- end }}
         {{- if .Values.uploadCA.configMap }}
         - name: upload-trust
           configMap:

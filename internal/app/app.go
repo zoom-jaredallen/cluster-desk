@@ -30,14 +30,15 @@ import (
 )
 
 type Server struct {
-	Cluster   *kube.Connection
-	Mode      string
-	Writes    bool
-	PublicURL string
-	Sessions  *auth.Sessions
-	Proxy     *storage.Proxy
-	Modules   *modules.Registry
-	Files     fs.FS
+	Cluster    *kube.Connection
+	Mode       string
+	ViewerUser string
+	Writes     bool
+	PublicURL  string
+	Sessions   *auth.Sessions
+	Proxy      *storage.Proxy
+	Modules    *modules.Registry
+	Files      fs.FS
 }
 
 func output(w http.ResponseWriter, status int, v any) {
@@ -88,6 +89,11 @@ func localHost(host string) bool {
 	}
 	return net.ParseIP(strings.Trim(host, "[]")).IsLoopback()
 }
+
+// The proxy-viewer identity is checked by the outer handler before dispatch.
+func (s *Server) authenticated(token string) bool {
+	return s.Mode == "local" || s.Mode == "proxy-viewer" || token != ""
+}
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerWatch(mux)
@@ -103,7 +109,7 @@ func (s *Server) Handler() http.Handler {
 		if s.Sessions != nil {
 			login = "/auth/login"
 		}
-		output(w, 200, map[string]any{"mode": s.Mode, "authenticated": s.Mode == "local" || s.Sessions.Token(r) != "", "writable": s.Writes, "loginURL": login, "uploadConfigured": s.Proxy != nil})
+		output(w, 200, map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.Writes, "loginURL": login, "uploadConfigured": s.Proxy != nil})
 	})
 	if s.Sessions != nil {
 		mux.HandleFunc("GET /auth/login", s.Sessions.Login)
@@ -115,7 +121,7 @@ func (s *Server) Handler() http.Handler {
 		return func(pattern string, write bool, a action) {
 			mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 				token := s.Sessions.Token(r)
-				if s.Mode != "local" && token == "" {
+				if !s.authenticated(token) {
 					fail(w, kube.E(401, "Authenticate with a Kubernetes bearer token or sign in"))
 					return
 				}
@@ -398,6 +404,19 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
 			w.Header().Set("Cache-Control", "no-store")
+		}
+		if s.Mode == "proxy-viewer" && !(r.Method == http.MethodGet && r.URL.Path == "/healthz") {
+			// Only the authenticating ingress may reach this listener. It replaces
+			// the identity header and strips Basic credentials before forwarding.
+			users := r.Header.Values("X-ClusterDesk-User")
+			if s.ViewerUser == "" || len(users) != 1 || users[0] != s.ViewerUser || len(r.Header.Values("Authorization")) != 0 {
+				fail(w, kube.E(401, "Authenticated proxy identity required"))
+				return
+			}
+			if s.Writes || s.Sessions != nil || s.PublicURL != "https://"+r.Host || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+				fail(w, kube.E(403, "Read-only proxy access required"))
+				return
+			}
 		}
 		if s.Mode == "local" && !localHost(r.Host) {
 			fail(w, kube.E(403, "Local mode requires a loopback Host"))

@@ -14,6 +14,9 @@ resources:
 nodeSelector: {}
 tolerations: []
 allowWrites: false
+# Optional trusted ingress viewer. Requires enforced NetworkPolicy, a single
+# authenticating ingress peer and separately managed read-only RBAC. See docs/helm.md.
+proxyViewerUser: ""
 # Optional kubernetes.io/tls Secret for native server-side HTTPS.
 tls:
   secretName: ""

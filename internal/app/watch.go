@@ -16,7 +16,7 @@ func (s *Server) registerWatch(mux *http.ServeMux) {
 	slots := make(chan struct{}, 8)
 	mux.HandleFunc("GET /api/v1/events", func(w http.ResponseWriter, r *http.Request) {
 		token := s.Sessions.Token(r)
-		if s.Mode != "local" && token == "" {
+		if !s.authenticated(token) {
 			fail(w, kube.E(401, "authenticate to watch inventory"))
 			return
 		}

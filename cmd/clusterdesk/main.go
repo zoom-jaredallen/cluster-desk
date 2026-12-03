@@ -20,13 +20,14 @@ import (
 )
 
 func run() error {
-	mode := flag.String("mode", "local", "local (loopback kubeconfig) or cluster (caller credentials)")
+	mode := flag.String("mode", "local", "local (loopback kubeconfig), cluster (caller credentials), or proxy-viewer (trusted ingress, read-only)")
 	addr := flag.String("listen", "127.0.0.1:8077", "HTTP listen address")
 	kc := flag.String("kubeconfig", "", "local kubectl kubeconfig")
 	writes := flag.Bool("allow-writes", false, "enable disk creation, upload and stopped-VM attachment")
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	viewerUser := os.Getenv("CLUSTERDESK_VIEWER_USER")
 	var conn *kube.Connection
 	var err error
 	switch *mode {
@@ -38,6 +39,11 @@ func run() error {
 		conn, err = kube.Local(ctx, *kc)
 	case "cluster":
 		conn, err = kube.Cluster()
+	case "proxy-viewer":
+		if *writes || viewerUser == "" || os.Getenv("CLUSTERDESK_PUBLIC_URL") == "" || os.Getenv("CLUSTERDESK_OIDC_ISSUER") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_ID") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_SECRET") != "" {
+			return fmt.Errorf("proxy-viewer requires a viewer username, HTTPS public origin, writes disabled and no OIDC")
+		}
+		conn, err = kube.Viewer()
 	default:
 		return fmt.Errorf("unknown mode %q", *mode)
 	}
@@ -79,7 +85,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	s := &app.Server{Cluster: conn, Mode: *mode, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	s := &app.Server{Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
 	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"))
 }
 func main() {

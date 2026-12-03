@@ -36,3 +36,29 @@ for args in "0.0.0-wrong $repo $digest" "$version $repo sha256:bad" "$version $r
     exit 1
   fi
 done
+
+# Only the explicit trusted ingress profile may mount a rotating API token.
+if grep -q 'serviceAccountToken:' "$out/rendered"; then exit 1; fi
+cat >"$out/viewer.yaml" <<'VALUES'
+proxyViewerUser: operator
+env:
+  - name: CLUSTERDESK_PUBLIC_URL
+    value: https://desk.example
+networkPolicy:
+  allowedPeers:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress
+      podSelector:
+        matchLabels:
+          app: ingress
+VALUES
+helm template desk "$chart" -f "$out/viewer.yaml" >"$out/viewer"
+grep -q 'mode=proxy-viewer' "$out/viewer"
+grep -q 'serviceAccountToken:' "$out/viewer"
+for setting in allowWrites=true networkPolicy.enabled=false 'networkPolicy.allowedPeers[0].podSelector.matchLabels=null'; do
+  if helm template desk "$chart" -f "$out/viewer.yaml" --set "$setting" >/dev/null 2>&1; then
+    echo "Unexpected acceptance of viewer setting $setting" >&2
+    exit 1
+  fi
+done
