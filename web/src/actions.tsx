@@ -1,3 +1,4 @@
+import { NamespaceField } from "./access";
 import { useEffect, useRef, useState } from "react";
 import { StorageClassField } from "./disk-actions";
 import { imageCapacityGiB } from "./image-capacity";
@@ -101,18 +102,22 @@ function transfer(
 }
 export function UploadDrawer({
   namespace,
+  allowed,
   resume,
   onClose,
   onDone,
 }: {
   namespace: string;
+  allowed?: string[];
   resume?: KnownDisk;
   onClose: () => void;
   onDone: (d: KnownDisk) => void;
 }) {
   const [file, setFile] = useState<File | null>(null),
     [name, setName] = useState(resume?.name ?? ""),
-    [ns, setNS] = useState(resume?.namespace ?? (namespace || "default")),
+    [ns, setNS] = useState(
+      resume?.namespace ?? (namespace || allowed?.[0] || "default"),
+    ),
     [cap, setCap] = useState(24),
     [sc, setSC] = useState(""),
     [volumeMode, setVolumeMode] = useState(""),
@@ -137,7 +142,13 @@ export function UploadDrawer({
       return;
     }
     const format = ext.toUpperCase() as Format;
-    if (!name || !ns || !validNamespace(name) || !validNamespace(ns)) {
+    if (
+      (allowed && !allowed.includes(ns)) ||
+      !name ||
+      !ns ||
+      !validNamespace(name) ||
+      !validNamespace(ns)
+    ) {
       setError("Enter valid Kubernetes disk and namespace names.");
       return;
     }
@@ -309,16 +320,12 @@ export function UploadDrawer({
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <label className="field">
-            Namespace
-            <input
-              required
-              maxLength={63}
-              value={ns}
-              disabled={!!target.current}
-              onChange={(e) => setNS(e.target.value)}
-            />
-          </label>
+          <NamespaceField
+            value={ns}
+            allowed={allowed}
+            disabled={!!target.current}
+            onChange={setNS}
+          />
           {!resume && (
             <>
               <label className="field">

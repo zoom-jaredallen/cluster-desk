@@ -17,11 +17,22 @@ allowWrites: false
 # Optional trusted ingress viewer. Requires enforced NetworkPolicy, a single
 # authenticating ingress peer and separately managed read-only RBAC. See docs/helm.md.
 proxyViewerUser: ""
+# Explicit managed profile. The authenticating ingress must present this client
+# certificate, replace X-ClusterDesk-User and remove incoming Authorization.
+# Provision Kubernetes permissions separately. No role grants are implicit.
+managed:
+  enabled: false
+  clientCertificateSecret: ""
+  roles: {}
+  writeNamespaces: []
+  # Optional existing single-writer PVC for the latest 500 activity entries.
+  activityClaim: ""
 # Optional kubernetes.io/tls Secret for native server-side HTTPS.
 tls:
   secretName: ""
 service:
   port: 8080
+  annotations: {}
 
 # By default, pod ingress is denied by NetworkPolicy. For local use:
 # kubectl -n <namespace> port-forward svc/<release> 8080:8080

@@ -1718,3 +1718,419 @@ test("advanced hardware sends the reviewed topology and firmware together", asyn
     },
   ]);
 });
+
+async function access(page, role, writeNamespaces = ["lab"]) {
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: {
+        mode: "cluster",
+        authenticated: true,
+        writable: role !== "viewer",
+        uploadConfigured: true,
+        username: "operator",
+        role,
+        writeNamespaces,
+      },
+    }),
+  );
+}
+const adminReport = {
+  resourceVersion: "14",
+  instanceUID: "",
+  instanceVersion: "",
+  runStrategy: "Halted",
+  priorityClassName: "",
+  labels: { owner: "ops" },
+  annotations: {},
+  actions: [],
+  editReason: "",
+  deleteReason: "",
+  ownedDisks: ["root"],
+  retainedDisks: ["iso"],
+  cascadeReason: "",
+  deleteReview: "review-14",
+};
+async function administration(page, report = adminReport) {
+  const writes = [];
+  await page.route(
+    /\/vms\/[^/]+\/(administration|pause|resume|restart)$/,
+    (route) => {
+      const r = route.request();
+      if (r.method() === "GET") return route.fulfill({ json: report });
+      writes.push({
+        path: new URL(r.url()).pathname,
+        uid: r.headers()["x-clusterdesk-vm-uid"],
+        method: r.method(),
+        body: r.postDataJSON(),
+      });
+      return route.fulfill({ status: r.method() === "PATCH" ? 204 : 202 });
+    },
+  );
+  return writes;
+}
+
+test("write scope includes an empty namespace and excludes existing foreign VMs and disks", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "operator", ["empty-lab"]);
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await page.getByText(/read-only in lab/i).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Stop VM" }).count(), 0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  assert.deepEqual(
+    await page
+      .getByLabel("Namespace", { exact: true })
+      .locator("option")
+      .allTextContents(),
+    ["empty-lab"],
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Disks", exact: true }).click();
+  for (const name of ["Upload image", "Create blank disk"]) {
+    await page.getByRole("button", { name }).click();
+    assert.equal(
+      await page.getByLabel("Namespace", { exact: true }).inputValue(),
+      "empty-lab",
+    );
+    await page.keyboard.press("Escape");
+  }
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  assert.equal(
+    await page.getByRole("button", { name: "Attach to VM" }).count(),
+    0,
+  );
+});
+test("operator reviews running actions with the current instance identity", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "operator");
+  const writes = await administration(page, {
+    ...adminReport,
+    instanceUID: "active",
+    instanceVersion: "24",
+    actions: ["pause", "restart"],
+  });
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await page.getByRole("button", { name: "More power actions" }).click();
+  await page.getByRole("button", { name: "Pause VM", exact: true }).click();
+  assert.equal(writes.length, 0);
+  await page.getByRole("button", { name: "Confirm pause" }).click();
+  await page.getByText(/Pause requested for pi-vm/).waitFor();
+  assert.deepEqual(writes, [
+    {
+      path: "/api/v1/namespaces/lab/vms/pi-vm/pause",
+      uid: "vm-running",
+      method: "POST",
+      body: {
+        resourceVersion: "14",
+        instanceUID: "active",
+        instanceVersion: "24",
+      },
+    },
+  ]);
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  assert.equal(
+    await page.getByRole("button", { name: "Manage VM" }).count(),
+    0,
+  );
+});
+test("administrator reviews run strategy, priority and label edits on mobile", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const writes = await administration(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByRole("button", { name: "Manage VM" }).click();
+  await page.getByLabel("Run strategy", { exact: true }).selectOption("Always");
+  await page.getByLabel("Priority class", { exact: true }).fill("normal");
+  await page.getByLabel("Label value 1").fill("lab");
+  await page
+    .getByRole("button", { name: "Review changes", exact: true })
+    .click();
+  await page.getByText(/may start/i).waitFor();
+  assert.equal(writes.length, 0);
+  assert.equal(
+    await page
+      .locator(".drawer-body")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  await page.getByRole("button", { name: "Apply VM changes" }).click();
+  await page.getByText(/Administration settings saved/).waitFor();
+  assert.deepEqual(writes[0].body, {
+    resourceVersion: "14",
+    runStrategy: "Always",
+    priorityClassName: "normal",
+    labels: { owner: "lab" },
+  });
+});
+test("VM deletion defaults to retaining disks and requires exact name confirmation", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const writes = await administration(page);
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByRole("button", { name: "Manage VM" }).click();
+  await page.getByRole("button", { name: "Review deletion" }).click();
+  const del = page.getByRole("button", { name: "Delete VM", exact: true });
+  assert.equal(await del.isDisabled(), true);
+  await page.getByLabel("Confirm VM name").fill("debian-test");
+  await del.click();
+  await page.getByText(/Deletion requested/).waitFor();
+  assert.deepEqual(writes, [
+    {
+      path: "/api/v1/namespaces/lab/vms/debian-test/administration",
+      uid: "vm-stopped",
+      method: "DELETE",
+      body: {
+        resourceVersion: "14",
+        confirmName: "debian-test",
+        deleteOwnedDisks: false,
+        ownedDisks: ["root"],
+        retainedDisks: ["iso"],
+        deleteReview: "review-14",
+      },
+    },
+  ]);
+});
+test("bulk power accepts eligible VMs and keeps rejected requests visible", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].status = "Stopped";
+  const requests = [];
+  await page.route("**/vms/*/start", (route) => {
+    const uid = route.request().headers()["x-clusterdesk-vm-uid"];
+    requests.push(uid);
+    return uid === "vm-running"
+      ? route.fulfill({ status: 409, json: { message: "VM was replaced" } })
+      : route.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms");
+  await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByLabel("Bulk power action").selectOption("start");
+  await page.getByRole("button", { name: "Review selection" }).click();
+  assert.equal(requests.length, 0);
+  await page.getByRole("button", { name: "Start 2 VMs" }).click();
+  await page.getByText(/VM was replaced/).waitFor();
+  await page.getByText("Accepted", { exact: true }).waitFor();
+  assert.deepEqual(requests.sort(), ["vm-running", "vm-stopped"]);
+});
+test("activity distinguishes accepted and rejected requests and respects namespace filters", async (t) => {
+  const { page } = await fixture(t);
+  const row = {
+    time: "2026-12-03T00:00:00Z",
+    actor: "operator",
+    resource: "guest",
+    action: "POST /api/v1/namespaces/{ns}/vms/{name}/start",
+    namespace: "lab",
+    requestId: "request-1",
+    status: 202,
+  };
+  await page.route("**/api/v1/activity", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          row,
+          { ...row, status: 403, requestId: "request-2" },
+          {
+            ...row,
+            namespace: "other",
+            resource: "vms/other",
+            requestId: "request-3",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(base + "/#/activity?namespace=lab");
+  await page.getByRole("list").getByText("Accepted", { exact: true }).waitFor();
+  await page.getByRole("list").getByText("Denied", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("listitem").count(), 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Filter outcome").selectOption("Denied");
+  await page.getByText("Start VM", { exact: true }).waitFor();
+  await page.getByText("Request details").click();
+  await page.getByText("request-2", { exact: true }).waitFor();
+  await page.getByText(row.action, { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+  await page.getByLabel("Search activity").fill("request-1");
+  await page.getByText("No requests match these filters.").waitFor();
+});
+
+test("deleting owned disks needs a second acknowledgement and respects storage restrictions", async (t) => {
+  const { page } = await fixture(t);
+  const report = { ...adminReport };
+  const writes = await administration(page, report);
+  await page.goto(base + "/#/vms");
+  const open = async () => {
+    await page
+      .getByRole("button", { name: "debian-test", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Manage VM" }).click();
+    await page.getByRole("button", { name: "Review deletion" }).click();
+  };
+  report.cascadeReason = "Disk ownership could not be verified.";
+  await open();
+  await page.getByText(report.cascadeReason).waitFor();
+  const cascade = page.getByLabel("Also delete VM-owned disks");
+  assert.equal(await cascade.count(), 0);
+  await page.keyboard.press("Escape");
+  report.cascadeReason = "";
+  await open();
+  await cascade.check();
+  await page.getByLabel("Confirm VM name").fill("debian-test");
+  const del = page.getByRole("button", { name: "Delete VM", exact: true });
+  assert.equal(await del.isDisabled(), true);
+  await page.getByLabel(/permanently erase/).check();
+  await del.click();
+  await page.getByText(/Deletion requested/).waitFor();
+  assert.equal(writes[0].body.deleteOwnedDisks, true);
+});
+test("bulk review skips a replaced selection even when the name still matches", async (t) => {
+  const { page, vms, calls } = await fixture(t);
+  await page.goto(base + "/#/vms");
+  const box = page.getByLabel("Select lab/debian-test");
+  await box.check();
+  vms[1].uid = "different";
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('[aria-label="Select lab/debian-test"]')?.checked,
+  );
+  await page.getByRole("button", { name: "Review selection" }).click();
+  await page.getByText(/VM changed, disappeared/).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Start 0 VMs" }).isDisabled(),
+    true,
+  );
+  assert.equal(calls.filter((c) => c.path.endsWith("/start")).length, 0);
+});
+test("bulk resume reviews one paused instance and skips the stopped VM", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].status = "Paused";
+  const writes = await administration(page, {
+    ...adminReport,
+    instanceUID: "paused",
+    instanceVersion: "32",
+    actions: ["resume"],
+  });
+  await page.route("**/vms/debian-test/administration", (r) =>
+    r.fulfill({ json: adminReport }),
+  );
+  await page.goto(base + "/#/vms");
+  await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByLabel("Bulk power action").selectOption("resume");
+  await page.getByRole("button", { name: "Review selection" }).click();
+  await page.getByText("Unavailable for this VM.").waitFor();
+  await page.getByRole("button", { name: "Resume 1 VM", exact: true }).click();
+  await page.getByText("Accepted", { exact: true }).waitFor();
+  assert.deepEqual(writes, [
+    {
+      path: "/api/v1/namespaces/lab/vms/pi-vm/resume",
+      method: "POST",
+      uid: "vm-running",
+      body: {
+        resourceVersion: "14",
+        instanceUID: "paused",
+        instanceVersion: "32",
+      },
+    },
+  ]);
+});
+test("a rejected restart requires a fresh review", async (t) => {
+  const { page } = await fixture(t);
+  await administration(page, {
+    ...adminReport,
+    instanceUID: "active",
+    instanceVersion: "2",
+    actions: ["restart"],
+  });
+  let attempts = 0;
+  await page.route("**/vms/pi-vm/restart", (r) => {
+    attempts++;
+    return r.fulfill({ status: 409, json: { message: "Instance changed" } });
+  });
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await page.getByRole("button", { name: "More power actions" }).click();
+  await page.getByRole("button", { name: "Restart VM", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm restart" }).click();
+  await page.getByText("Instance changed").waitFor();
+  assert.equal(attempts, 1);
+  assert.equal(
+    await page.getByRole("button", { name: "Confirm restart" }).count(),
+    0,
+  );
+});
+test("metadata review shows removed labels and added annotations before submission", async (t) => {
+  const { page } = await fixture(t);
+  const writes = await administration(page);
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByRole("button", { name: "Manage VM" }).click();
+  await page.getByRole("button", { name: "Remove label 1" }).click();
+  await page.getByRole("button", { name: "Add annotation" }).click();
+  await page.getByLabel("Annotation key 1").fill("notes");
+  await page.getByLabel("Annotation value 1").fill("lab\nbackup");
+  await page
+    .getByRole("button", { name: "Review changes", exact: true })
+    .click();
+  const heading = page.getByRole("heading", {
+    name: "Changes to lab/debian-test",
+  });
+  await heading.waitFor();
+  assert.equal(
+    await heading.evaluate((el) => document.activeElement === el),
+    true,
+  );
+  await page.getByText(/→ Remove/).waitFor();
+  await page.getByRole("button", { name: "Apply VM changes" }).click();
+  await page.getByText(/Administration settings saved/).waitFor();
+  assert.deepEqual(writes[0].body, {
+    resourceVersion: "14",
+    labels: {},
+    annotations: { notes: "lab\nbackup" },
+  });
+});
+test("a viewer sees an explicit read-only scope without creation or power access", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "viewer", []);
+  await page.goto(base + "/#/vms");
+  await page.getByText("Your account has read-only access.").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Create VM" }).isDisabled(),
+    true,
+  );
+  assert.equal(await page.getByRole("checkbox").count(), 0);
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "Stop VM" }).count(), 0);
+});
+test("an operator can start a managed VM but can only read its template YAML", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "operator");
+  await page.route("**/vms/debian-test/template-yaml", (route) =>
+    route.fulfill({ json: { resourceVersion: "7", document: "domain: {}\n" } }),
+  );
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Start VM", exact: true })
+      .isEnabled(),
+    true,
+  );
+  await page.getByRole("button", { name: "View template YAML" }).click();
+  const input = page.getByLabel("Guest template YAML");
+  await input.waitFor();
+  assert.equal(await input.isEditable(), false);
+  assert.equal(
+    await page.getByRole("button", { name: "Preview changes" }).count(),
+    0,
+  );
+});

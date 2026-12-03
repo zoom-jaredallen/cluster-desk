@@ -36,7 +36,7 @@ func (t sdkTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	// KubeVirt action subresources can return an empty 202 and reject JSON-only Accept.
 	if r.Method == http.MethodPut {
 		switch path.Base(r.URL.Path) {
-		case "start", "stop", "migrate", "addvolume", "removevolume":
+		case "start", "stop", "restart", "pause", "unpause", "migrate", "addvolume", "removevolume":
 			r = r.Clone(r.Context())
 			r.Header.Set("Accept", "*/*")
 			r.Header.Set("Content-Type", "application/json")

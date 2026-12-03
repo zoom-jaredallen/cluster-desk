@@ -141,6 +141,10 @@ func readyDataDisk(d *cdi.DataVolume, p *v1.PersistentVolumeClaim) bool {
 // Include inactive VM templates and pending requests. An unmounted claim can
 // still be reserved by a stopped guest or an asynchronous attachment.
 func (q *runtimeReview) diskConsumers(ctx context.Context) (map[string]bool, error) {
+	return q.diskConsumersExcept(ctx, "")
+}
+
+func (q *runtimeReview) diskConsumersExcept(ctx context.Context, excludedVMUID string) (map[string]bool, error) {
 	used := map[string]bool{}
 	mark := func(spec *virt.VirtualMachineInstanceSpec) {
 		for _, v := range spec.Volumes {
@@ -163,8 +167,14 @@ func (q *runtimeReview) diskConsumers(ctx context.Context) (map[string]bool, err
 		if err != nil {
 			return "", err
 		}
+		if vms.Items == nil {
+			return "", kube.E(502, "Incomplete VM inventory")
+		}
 		for i := range vms.Items {
 			vm := &vms.Items[i]
+			if excludedVMUID != "" && string(vm.UID) == excludedVMUID {
+				continue
+			}
 			if vm.Spec.Template != nil {
 				mark(&vm.Spec.Template.Spec)
 			}
@@ -191,6 +201,9 @@ func (q *runtimeReview) diskConsumers(ctx context.Context) (map[string]bool, err
 		instances, err := q.core.VirtualMachineInstances(q.ns).List(ctx, opts)
 		if err != nil {
 			return "", err
+		}
+		if instances.Items == nil {
+			return "", kube.E(502, "Incomplete instance inventory")
 		}
 		for i := range instances.Items {
 			mark(&instances.Items[i].Spec)

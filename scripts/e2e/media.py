@@ -52,12 +52,14 @@ def bind_upload(client, placement, path, uid):
         raise RuntimeError("repeated binding created another Job")
 
 
-def upload(box, args, token, ns, path, name, fmt, length, expected_hash, placement_client=None):
+def upload(box, args, token, ns, path, name, fmt, length, expected_hash, placement_client=None, on_created=None):
     api = f"/api/v1/namespaces/{ns}/uploads"
     payload = {"name": name, "format": fmt, "storageClass": args.storage_class,
                "capacityGiB": max(1, math.ceil(length / (1 << 30)))}
     payload["volumeMode"] = "Block" if args.block else "Filesystem"
     created = box.request(token, "POST", api, payload, expected=201)
+    if on_created:
+        on_created(name, created["uid"])
     uid = box.kube("-n", ns, "get", "dv/" + name, "-o", "jsonpath={.metadata.uid}")
     if created.get("uid", uid) != uid:
         raise RuntimeError("application returned wrong DataVolume UID")
@@ -89,19 +91,24 @@ def verify_prefix(box, args, ns, name, length, expected_hash):
     args_field = {"volumeDevices": [{"name": "target", "devicePath": src}]} if block else {
         "volumeMounts": [{"name": "target", "mountPath": "/data", "readOnly": True}]}
     pod = "verify-" + name
-    box.create({"apiVersion": "v1", "kind": "Pod", "metadata": {"name": pod}, "spec": {
+    manifest = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": pod}, "spec": {
         "restartPolicy": "Never", "automountServiceAccountToken": False,
         "tolerations": getattr(args, "placement", {}).get("tolerations", []),
         "containers": [{"name": "digest", "image": args.verifier_image,
                         "command": ["sh", "-ec", 'head -c "$1" "$2" | sha256sum', "verify", str(length), src],
                         **args_field}],
-        "volumes": [{"name": "target", "persistentVolumeClaim": {"claimName": name, "readOnly": True}}]}}, ns)
-    box.kube("-n", ns, "wait", "--for=jsonpath={.status.phase}=Succeeded", "pod/" + pod,
-             "--timeout=" + str(args.timeout) + "s")
-    actual = box.kube("-n", ns, "logs", pod).split()[0]
-    if actual != expected_hash:
-        raise RuntimeError(f"{name} digest mismatch: {actual} vs {expected_hash}")
-    box.kube("-n", ns, "delete", "pod/" + pod, "--wait=true")
+        "volumes": [{"name": "target", "persistentVolumeClaim": {"claimName": name, "readOnly": True}}]}}
+    uid = box.kube("-n", ns, "create", "-f", "-", "-o", "jsonpath={.metadata.uid}", manifest=manifest)
+    try:
+        box.kube("-n", ns, "wait", "--for=jsonpath={.status.phase}=Succeeded", "pod/" + pod,
+                 "--timeout=" + str(args.timeout) + "s")
+        actual = box.kube("-n", ns, "logs", pod).split()[0]
+        if actual != expected_hash:
+            raise RuntimeError(f"{name} digest mismatch: {actual} vs {expected_hash}")
+    finally:
+        box.delete_owned(f"/api/v1/namespaces/{ns}/pods/{pod}", uid)
+        until(lambda: not box.kube("-n", ns, "get", "pod/" + pod, "--ignore-not-found", "-o", "name"),
+              args.timeout, "verifier pod deletion")
 
 
 def run(box, args):

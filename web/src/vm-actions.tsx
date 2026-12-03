@@ -2,19 +2,24 @@ import { useState } from "react";
 import { Monitor, SquareTerminal } from "lucide-react";
 import type { VM } from "./model";
 import { VMSettingsEditor } from "./vm-settings";
+import { VMAdministrationPanel } from "./vm-administration";
+import { available, powerVM } from "./vm-operations";
 export function VMActions({
   vm,
+  admin,
   notify,
 }: {
   vm: VM;
+  admin: boolean;
   notify: (s: string) => void;
 }) {
-  const [busy, setBusy] = useState(false),
+  const [panel, setPanel] = useState<"power" | "manage" | null>(null),
+    [busy, setBusy] = useState(false),
     [editing, setEditing] = useState(false),
     [error, setError] = useState("");
   const running = vm.status === "Running",
     stopped = vm.status === "Stopped";
-  const starting = vm.status === "Starting" || vm.status === "CrashLoopBackOff";
+
   const action = stopped ? "Start" : "Stop";
   const consoleLink = (mode: string) =>
     "/console.html?" +
@@ -29,30 +34,7 @@ export function VMActions({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
-        "/api/v1/namespaces/" +
-          encodeURIComponent(vm.namespace) +
-          "/vms/" +
-          encodeURIComponent(vm.name) +
-          "/" +
-          action.toLowerCase(),
-        {
-          method: "POST",
-          credentials: "same-origin",
-          headers: {
-            "Content-Type": "application/json",
-            "X-ClusterDesk-Request": "1",
-            "X-ClusterDesk-VM-UID": vm.uid,
-          },
-          body: "{}",
-        },
-      );
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw Error(
-          body.message || "VM action failed (" + response.status + ")",
-        );
-      }
+      await powerVM(vm, stopped ? "start" : "stop");
       notify(
         action +
           " requested for " +
@@ -94,9 +76,9 @@ export function VMActions({
           VM to cancel further startup attempts.
         </p>
       )}
-      {stopped || running || starting ? (
+      {stopped || available(vm, "stop") ? (
         <button
-          disabled={busy || !vm.uid || (stopped && editing)}
+          disabled={busy || !vm.uid || editing || !!panel}
           onClick={() => void power()}
         >
           {busy ? "Submitting…" : action + " VM"}
@@ -106,7 +88,7 @@ export function VMActions({
           Guest controls are available when the VM reaches a stable state.
         </small>
       )}
-      {stopped && !editing && (
+      {stopped && !editing && !panel && (
         <button
           className="vm-edit-button"
           disabled={busy || !vm.uid}
@@ -120,6 +102,34 @@ export function VMActions({
           key={vm.uid}
           vm={vm}
           cancel={() => setEditing(false)}
+          notify={notify}
+        />
+      )}
+      {!editing && !panel && (
+        <div className="op-buttons">
+          {(running || vm.status === "Paused") && (
+            <button
+              disabled={busy || !vm.uid}
+              onClick={() => setPanel("power")}
+            >
+              More power actions
+            </button>
+          )}
+          {admin && (
+            <button
+              disabled={busy || !vm.uid}
+              onClick={() => setPanel("manage")}
+            >
+              Manage VM
+            </button>
+          )}
+        </div>
+      )}
+      {panel && (panel === "power" || admin) && (
+        <VMAdministrationPanel
+          vm={vm}
+          mode={panel}
+          close={() => setPanel(null)}
           notify={notify}
         />
       )}

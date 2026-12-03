@@ -63,6 +63,14 @@ def generate():
             if not required and (g in {"int", "bool", "float64"} or "$ref" in field):
                 g = "*" + g
             tag = key if required else key + ",omitempty"
+            if not required and field.get("x-go-preserve-empty"):
+                # An empty map clears metadata. A nil map leaves it untouched.
+                if g.startswith("map["):
+                    tag = key + ",omitzero"
+                elif g == "string":
+                    g = "*string"
+                else:
+                    raise ValueError(f"Unsupported preserve-empty field {name}.{key}")
             go.append(f'\t{go_field(key)} {g} `json:"{tag}"`')
             ts.append(f"  {key}{optional}: {t};")
         go.extend(["}", ""])

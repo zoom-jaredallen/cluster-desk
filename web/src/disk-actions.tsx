@@ -1,3 +1,4 @@
+import { NamespaceField } from "./access";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import type {
@@ -111,14 +112,16 @@ export function StorageClassField({
 
 export function BlankDiskDrawer({
   namespace,
+  allowed,
   onClose,
   onDone,
 }: {
   namespace: string;
+  allowed?: string[];
   onClose: () => void;
   onDone: (d: UploadResource) => void;
 }) {
-  const [ns, setNS] = useState(namespace || "default"),
+  const [ns, setNS] = useState(namespace || allowed?.[0] || "default"),
     [name, setName] = useState(""),
     [capacity, setCapacity] = useState("20"),
     [mode, setMode] = useState<BlankDiskCreate["volumeMode"]>(),
@@ -128,7 +131,13 @@ export function BlankDiskDrawer({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!name || !ns || !validNamespace(ns) || !validNamespace(name)) {
+    if (
+      (allowed && !allowed.includes(ns)) ||
+      !name ||
+      !ns ||
+      !validNamespace(ns) ||
+      !validNamespace(name)
+    ) {
       setError("Enter valid Kubernetes disk and namespace names.");
       return;
     }
@@ -187,15 +196,7 @@ export function BlankDiskDrawer({
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <label className="field">
-            Namespace
-            <input
-              required
-              maxLength={63}
-              value={ns}
-              onChange={(e) => setNS(e.target.value)}
-            />
-          </label>
+          <NamespaceField value={ns} allowed={allowed} onChange={setNS} />
           <label className="field">
             Requested capacity (GiB)
             <input

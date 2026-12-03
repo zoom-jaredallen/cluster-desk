@@ -3,12 +3,16 @@ import { Cpu, Monitor, Search } from "lucide-react";
 import { Badge, Status } from "./components";
 import { arch, fmt } from "./model";
 import type { Snapshot, VM, Disk, Host, ModuleItem, Page } from "./model";
+import { BulkPower } from "./bulk-power";
+import { sameVM } from "./vm-operations";
 export type Selection =
   | { type: "vms"; item: VM }
   | { type: "disks"; item: Disk }
   | { type: "nodes"; item: Host }
   | { type: "module"; item: ModuleItem };
 type Props = {
+  canManage: (ns: string) => boolean;
+  refresh: () => void;
   page: Page;
   s: Snapshot;
   items: ModuleItem[];
@@ -29,7 +33,7 @@ function writeFilter(name: string, value: string) {
     path + (params.size ? "?" + params : ""),
   );
 }
-export function Catalog({ page, s, items, select }: Props) {
+export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
   const [index, setIndex] = useState(0);
   const [q, setQ] = useState(() => readFilter("q")),
     [host, setHost] = useState(() => readFilter("arch")),
@@ -68,6 +72,24 @@ export function Catalog({ page, s, items, select }: Props) {
     last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1),
     current = Math.min(index, last);
   const shown = filtered.slice(current * pageSize, (current + 1) * pageSize);
+  const [selection, setSelection] = useState<VM[]>([]);
+  const selectable = shown.flatMap((e) =>
+    e.type === "vms" && e.item.uid && canManage(e.item.namespace)
+      ? [e.item]
+      : [],
+  );
+  const picked = (vm: VM) => selection.some((x) => sameVM(x, vm));
+  const all = selectable.length > 0 && selectable.every(picked);
+  function toggle(vms: VM[], on: boolean) {
+    setSelection(
+      on
+        ? [...selection, ...vms.filter((v) => !picked(v))].slice(0, 50)
+        : selection.filter((x) => !vms.some((v) => sameVM(x, v))),
+    );
+  }
+  const multiselect =
+    page === "vms" &&
+    (selection.length > 0 || s.vms.some((v) => canManage(v.namespace)));
   const columns =
     page === "vms"
       ? [
@@ -180,10 +202,36 @@ export function Catalog({ page, s, items, select }: Props) {
             </select>
           )}
         </div>
+        {selection.length > 0 && (
+          <BulkPower
+            selection={selection}
+            inventory={s.vms}
+            canManage={canManage}
+            clear={() => setSelection([])}
+            refresh={refresh}
+          />
+        )}
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
+                {multiselect && (
+                  <th className="pick-cell">
+                    <input
+                      type="checkbox"
+                      aria-label="Select writable VMs on this page"
+                      checked={all}
+                      ref={(node) => {
+                        if (node)
+                          node.indeterminate = !all && selectable.some(picked);
+                      }}
+                      disabled={
+                        !selectable.length || (!all && selection.length === 50)
+                      }
+                      onChange={(e) => toggle(selectable, e.target.checked)}
+                    />
+                  </th>
+                )}
                 {columns.map((c) => (
                   <th key={c}>{c}</th>
                 ))}
@@ -200,6 +248,25 @@ export function Catalog({ page, s, items, select }: Props) {
                     e.item.name
                   }
                 >
+                  {multiselect && e.type === "vms" && (
+                    <td className="pick-cell">
+                      <input
+                        type="checkbox"
+                        aria-label={
+                          "Select " + e.item.namespace + "/" + e.item.name
+                        }
+                        checked={picked(e.item)}
+                        disabled={
+                          !e.item.uid ||
+                          !canManage(e.item.namespace) ||
+                          (!picked(e.item) && selection.length === 50)
+                        }
+                        onChange={(event) =>
+                          toggle([e.item], event.target.checked)
+                        }
+                      />
+                    </td>
+                  )}
                   <td>
                     <div className="name-cell">
                       {e.type === "vms" && <Monitor size={17} />}

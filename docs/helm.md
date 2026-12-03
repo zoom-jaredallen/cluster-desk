@@ -2,6 +2,8 @@
 
 Use a separate namespace and Helm release. One replica can manage both architectures. The Deployment survives pod replacement. Kubernetes holds VM and disk state, so the application needs no persistent volume. Browser sessions end on restart. Keep one replica while sessions are held in memory.
 
+For password-based administration with the 0.5 chart, see [managed ingress](managed-ingress.md). An optional claim persists activity across restarts.
+
 ## Install the evaluation release
 
 Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.4.0-rc.1). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.

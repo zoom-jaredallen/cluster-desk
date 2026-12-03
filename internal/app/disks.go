@@ -22,6 +22,7 @@ func (s *Server) createBlank(w http.ResponseWriter, r *http.Request, c *http.Cli
 	ns := r.PathValue("ns")
 	uid, err := storage.CreateBlank(r.Context(), c, s.Cluster.Base, ns, in)
 	if err == nil {
+		created(w, in.Name)
 		output(w, http.StatusCreated, map[string]string{"namespace": ns, "name": in.Name, "uid": uid})
 	}
 	return err

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
+  History,
   Monitor,
   HardDrive,
   Server,
@@ -53,7 +54,14 @@ import type { Snapshot, Page, Disk, ModuleList } from "./model";
 import { UploadRecovery } from "./upload-recovery";
 import { PodLogs } from "./pod-logs";
 import "./style.css";
-import type { Identity as Session, Capabilities } from "./api/generated";
+import type {
+  Capabilities,
+  Identity as Session,
+  ActivityReport,
+} from "./api/generated";
+import { Activity } from "./activity";
+import { canWrite, canAdminister } from "./access";
+import "./administration.css";
 const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
 const links = [
   { page: "dashboard", icon: LayoutDashboard },
@@ -130,6 +138,11 @@ function App() {
     revision,
   );
   const store = page === "marketplace";
+  const activityPage = page === "activity";
+  const activity = useData<ActivityReport>(
+    enabled && activityPage ? "/api/v1/activity" : "",
+    revision + sessionRevision,
+  );
   const marketplace = useData<PackageCatalog>(
     enabled && store ? "/api/v1/catalog" : "",
     revision,
@@ -153,6 +166,7 @@ function App() {
       (l) =>
         l.page === "dashboard" || l.page === "nodes" || featureEnabled(l.page),
     );
+  navLinks.push({ page: "activity", icon: History });
   for (const id of known) {
     if (id === "workloads" || id === "certificates" || id === "gitops") {
       navLinks.push({
@@ -171,12 +185,12 @@ function App() {
 
   navLinks.push({ page: "marketplace", icon: Store });
   const watchRevision = useInventoryEvents(
-    enabled && !optional && !store
+    enabled && !optional && !store && !activityPage
       ? "/api/v1/events" + namespaced(namespace)
       : "",
   );
   const inv = useData<Snapshot>(
-    enabled && !optional && !store
+    enabled && !optional && !store && !activityPage
       ? "/api/v1/inventory" + namespaced(namespace)
       : "",
     revision + watchRevision,
@@ -189,7 +203,13 @@ function App() {
       : "",
     revision,
   );
-  const result = store ? marketplace : optional ? mod : inv,
+  const result = activityPage
+      ? activity
+      : store
+        ? marketplace
+        : optional
+          ? mod
+          : inv,
     s = inv.data || empty;
   const history = useHistory(
     enabled && inv.data && !inv.error ? "inventory/" + namespace : "",
@@ -223,7 +243,9 @@ function App() {
     location.hash = "/" + p + namespaced(ns);
   };
   const pick = (s: Selection) => setSheet({ type: "item", value: s });
-  const writable = session.data?.writable === true && !moduleMissing,
+  const allowed = session.data?.writeNamespaces;
+  const admin = canAdminister(session.data);
+  const writable = canWrite(session.data, namespace) && !moduleMissing,
     canUpload =
       writable &&
       featureEnabled("disks") &&
@@ -237,6 +259,8 @@ function App() {
         </Drawer>
       );
     const d = e.item;
+    const writable =
+      "namespace" in d && canWrite(session.data, d.namespace) && !moduleMissing;
     return (
       <Drawer
         title={d.name}
@@ -259,6 +283,7 @@ function App() {
               Attach to VM
             </button>
           ) : e.type === "disks" &&
+            writable &&
             canUpload &&
             e.item.phase === "UploadReady" ? (
             <button
@@ -271,6 +296,12 @@ function App() {
         }
       >
         {"namespace" in d && <Pair name="Namespace">{d.namespace}</Pair>}
+        {"namespace" in d && session.data?.writable && !writable && (
+          <p className="hint">
+            Read-only in {d.namespace}. Choose a managed namespace to make
+            changes.
+          </p>
+        )}
         {e.type === "vms" ? (
           <>
             <Pair name="Status">
@@ -308,6 +339,8 @@ function App() {
             </Pair>
             {writable && (
               <VMActions
+                key={e.item.uid + "/" + e.item.status + "/" + admin}
+                admin={admin}
                 vm={e.item}
                 notify={(msg) => {
                   setSheet(null);
@@ -381,7 +414,7 @@ function App() {
             <TemplateYAML
               key={"yaml/" + e.item.uid}
               vm={e.item}
-              writable={writable}
+              writable={writable && admin}
               notify={(msg) => {
                 setSheet(null);
                 setNotice(msg);
@@ -408,7 +441,7 @@ function App() {
                 revision={revision}
                 key={e.item.uid + "/" + e.item.phase}
                 disk={e.item}
-                writable={writable}
+                writable={writable && admin}
                 removed={() => {
                   setSheet(null);
                   setNotice("Upload deletion requested.");
@@ -552,13 +585,18 @@ function App() {
         <nav aria-label="Main navigation">
           {navLinks.map(({ page: p, icon: Icon }, i) => (
             <div key={p}>
-              {(i === 0 || i === 1 || i === 4) && (
+              {(i === 0 ||
+                i === 1 ||
+                p === "activity" ||
+                navLinks[i - 1]?.page === "activity") && (
                 <p className="nav-group">
                   {i === 0
                     ? "Workspace"
                     : i === 1
                       ? "Infrastructure"
-                      : "Modules"}
+                      : p === "activity"
+                        ? "Operations"
+                        : "Modules"}
                 </p>
               )}
               <a
@@ -576,11 +614,13 @@ function App() {
         <div className="sidebar-foot">
           <LockKeyhole size={16} />
           <span>
-            {session.data?.mode === "local"
-              ? "Local session"
-              : "Cluster session"}
+            {session.data?.username ||
+              (session.data?.mode === "local"
+                ? "Local session"
+                : "Cluster session")}
             <small>
-              {writable ? "Write access enabled" : "Read-only inventory"}
+              {session.data?.role ||
+                (writable ? "Write access enabled" : "Read-only inventory")}
             </small>
           </span>
           {enabled && !!session.data?.loginURL && (
@@ -648,21 +688,23 @@ function App() {
               <p>
                 {page === "dashboard"
                   ? "Cluster capacity and resource inventory"
-                  : page === "vms"
-                    ? "Guest configuration and observed host placement"
-                    : page === "disks"
-                      ? "CDI DataVolumes and their referencing virtual machines"
-                      : page === "nodes"
-                        ? "Architecture, capacity and current utilization"
-                        : page === "certificates"
-                          ? "Issuance and renewal status from cert-manager"
-                          : page === "workloads"
-                            ? "Deployments, StatefulSets and Pods"
-                            : page === "gitops"
-                              ? "Flux reconciliation status"
-                              : page === "marketplace"
-                                ? "Curated add-ons and their cluster API availability"
-                                : "Cluster module inventory"}
+                  : activityPage
+                    ? "Recent requests in local time. Check resource status after acceptance. Refresh to see new activity."
+                    : page === "vms"
+                      ? "Guest configuration and observed host placement"
+                      : page === "disks"
+                        ? "CDI DataVolumes and their referencing virtual machines"
+                        : page === "nodes"
+                          ? "Architecture, capacity and current utilization"
+                          : page === "certificates"
+                            ? "Issuance and renewal status from cert-manager"
+                            : page === "workloads"
+                              ? "Deployments, StatefulSets and Pods"
+                              : page === "gitops"
+                                ? "Flux reconciliation status"
+                                : page === "marketplace"
+                                  ? "Curated add-ons and their cluster API availability"
+                                  : "Cluster module inventory"}
               </p>
             </div>
             {enabled &&
@@ -675,7 +717,11 @@ function App() {
                   title={
                     writable
                       ? "Create a stopped virtual machine"
-                      : "Enable server writes (-allow-writes) to create VMs"
+                      : allowed
+                        ? allowed.length
+                          ? "Choose a managed namespace to create a VM"
+                          : "Your account has read-only access."
+                        : "Enable server writes (-allow-writes) to create VMs"
                   }
                   onClick={() => setSheet({ type: "create" })}
                 >
@@ -696,7 +742,11 @@ function App() {
                     ? "Upload a local image"
                     : writable
                       ? "Configure the CDI upload proxy to enable uploads"
-                      : "Enable server writes (-allow-writes) to upload"
+                      : allowed
+                        ? allowed.length
+                          ? "Choose a managed namespace to upload"
+                          : "Your account has read-only access."
+                        : "Enable server writes (-allow-writes) to upload"
                 }
                 onClick={() => setSheet({ type: "upload" })}
               >
@@ -704,6 +754,34 @@ function App() {
               </button>
             )}
           </div>
+          {enabled &&
+            allowed &&
+            !allowed.length &&
+            (page === "vms" || page === "disks") && (
+              <p className="write-scope">Your account has read-only access.</p>
+            )}
+          {enabled &&
+            allowed &&
+            allowed.length > 0 &&
+            session.data?.writable &&
+            (page === "vms" || page === "disks") && (
+              <div className="write-scope">
+                <span>
+                  {namespace && !writable
+                    ? "Read-only in " + namespace + ". Manage resources in"
+                    : "Managed namespaces"}
+                </span>
+                {allowed.map((ns) => (
+                  <button
+                    className="text"
+                    key={ns}
+                    onClick={() => go(page, ns)}
+                  >
+                    {ns}
+                  </button>
+                ))}
+              </div>
+            )}
           {notice && (
             <div className="notice" role="status">
               {notice}
@@ -747,7 +825,13 @@ function App() {
                   "warnings" in result.data ? result.data.warnings || [] : []
                 }
               />
-              {store ? (
+              {activityPage ? (
+                <Activity
+                  key={namespace}
+                  items={activity.data?.items || []}
+                  namespace={namespace}
+                />
+              ) : store ? (
                 <Marketplace
                   entries={marketplace.data?.entries || []}
                   installed={known}
@@ -778,6 +862,8 @@ function App() {
                   s={s}
                   items={mod.data?.items || []}
                   select={pick}
+                  canManage={(ns) => canWrite(session.data, ns)}
+                  refresh={() => setRev((v) => v + 1)}
                 />
               )}
             </>
@@ -815,6 +901,21 @@ function App() {
                 access.
               </small>
             </label>
+            {!!allowed?.length && (
+              <div className="write-scope">
+                <span>Managed namespaces</span>
+                {allowed.map((ns) => (
+                  <button
+                    type="button"
+                    className="text"
+                    key={ns}
+                    onClick={() => setScope(ns)}
+                  >
+                    {ns}
+                  </button>
+                ))}
+              </div>
+            )}
             {!validNamespace(scope) && (
               <p className="error">Enter a valid Kubernetes namespace.</p>
             )}
@@ -823,6 +924,8 @@ function App() {
       )}
       {enabled && writable && sheet?.type === "create" && (
         <CreateVM
+          key={JSON.stringify(allowed)}
+          allowed={allowed}
           namespace={namespace}
           disks={s.disks}
           nodes={s.nodes}
@@ -840,6 +943,8 @@ function App() {
         featureEnabled("disks") &&
         sheet?.type === "blank" && (
           <BlankDiskDrawer
+            key={JSON.stringify(allowed)}
+            allowed={allowed}
             namespace={namespace}
             onClose={() => setSheet(null)}
             onDone={(d) => {
@@ -852,45 +957,53 @@ function App() {
             }}
           />
         )}
-      {enabled && canUpload && sheet?.type === "upload" && (
-        <UploadDrawer
-          namespace={namespace}
-          resume={sheet.resume}
-          onClose={() => {
-            setSheet(null);
-            setRev((v) => v + 1);
-          }}
-          onDone={(d) => {
-            setSheet(null);
-            setRev((v) => v + 1);
-            if (namespace && namespace !== d.namespace) {
-              go("disks", d.namespace);
-              return;
-            }
-            setFocusedDisk(d);
-            setNotice(d.name + " is ready.");
-          }}
-        />
-      )}
-      {enabled && writable && sheet?.type === "attach" && (
-        <AttachDrawer
-          disk={sheet.disk}
-          vms={s.vms}
-          onClose={() => setSheet(null)}
-          onDone={(v) => {
-            const diskName = sheet.disk.name;
-            setRev((r) => r + 1);
-            pick({
-              type: "vms",
-              item: {
-                ...v,
-                diskNames: [...new Set([...(v.diskNames || []), diskName])],
-              },
-            });
-            setNotice(diskName + " attached to " + v.name + ".");
-          }}
-        />
-      )}
+      {enabled &&
+        canUpload &&
+        sheet?.type === "upload" &&
+        (!sheet.resume || canWrite(session.data, sheet.resume.namespace)) && (
+          <UploadDrawer
+            key={JSON.stringify(allowed)}
+            allowed={allowed}
+            namespace={namespace}
+            resume={sheet.resume}
+            onClose={() => {
+              setSheet(null);
+              setRev((v) => v + 1);
+            }}
+            onDone={(d) => {
+              setSheet(null);
+              setRev((v) => v + 1);
+              if (namespace && namespace !== d.namespace) {
+                go("disks", d.namespace);
+                return;
+              }
+              setFocusedDisk(d);
+              setNotice(d.name + " is ready.");
+            }}
+          />
+        )}
+      {enabled &&
+        writable &&
+        sheet?.type === "attach" &&
+        canWrite(session.data, sheet.disk.namespace) && (
+          <AttachDrawer
+            disk={sheet.disk}
+            vms={s.vms}
+            onClose={() => setSheet(null)}
+            onDone={(v) => {
+              const diskName = sheet.disk.name;
+              setRev((r) => r + 1);
+              pick({
+                type: "vms",
+                item: {
+                  ...v,
+                  diskNames: [...new Set([...(v.diskNames || []), diskName])],
+                },
+              });
+              setNotice(diskName + " attached to " + v.name + ".");
+            }}
+          />
+        )}
     </div>
   );
 }

@@ -58,6 +58,19 @@ func bind(token, ns, name, mode string) binding {
 	return binding{sha256.Sum256([]byte(token)), ns, name, mode}
 }
 
+type actorKey struct{}
+
+// WithActor separates console tickets for humans sharing the managed workload identity.
+func WithActor(r *http.Request, actor string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), actorKey{}, actor))
+}
+func bindRequest(r *http.Request, token, ns, name, mode string) binding {
+	if actor, ok := r.Context().Value(actorKey{}).(string); ok {
+		return bind("managed\x00"+actor, ns, name, mode)
+	}
+	return bind(token, ns, name, mode)
+}
+
 // Issue records only a credential fingerprint and the VM/VMI identities.
 func (s *Service) Issue(r *http.Request, token, ns, name, mode string) (string, error) {
 	if !kube.Label(ns) || !kube.Name(name) || subresource(mode) == "" {
@@ -66,7 +79,7 @@ func (s *Service) Issue(r *http.Request, token, ns, name, mode string) (string, 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	c := s.conn.Client(token)
-	b := bind(token, ns, name, mode)
+	b := bindRequest(r, token, ns, name, mode)
 	if e := s.authorize(ctx, c, b); e != nil {
 		return "", e
 	}

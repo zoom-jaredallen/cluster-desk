@@ -1,6 +1,11 @@
-{{- if .Values.proxyViewerUser }}
-{{- if or .Values.allowWrites (not .Values.networkPolicy.enabled) (ne (len .Values.networkPolicy.allowedPeers) 1) }}
-{{- fail "proxyViewerUser requires read-only mode and one trusted ingress peer" }}
+{{- if .Values.managed.enabled }}
+{{- if or .Values.proxyViewerUser (not .Values.tls.secretName) (not .Values.managed.clientCertificateSecret) (not .Values.managed.roles) (not .Values.managed.writeNamespaces) }}
+{{- fail "managed mode requires exclusive proxy authentication, serving TLS, a client certificate, roles and namespaces" }}
+{{- end }}
+{{- end }}
+{{- if or .Values.proxyViewerUser .Values.managed.enabled }}
+{{- if or (and .Values.proxyViewerUser .Values.allowWrites) (not .Values.networkPolicy.enabled) (ne (len .Values.networkPolicy.allowedPeers) 1) }}
+{{- fail "proxy profiles require one trusted ingress peer and proxyViewerUser must stay read-only" }}
 {{- end }}
 {{- $peer := first .Values.networkPolicy.allowedPeers }}
 {{- if or (not (dig "namespaceSelector" "matchLabels" "kubernetes.io/metadata.name" "" $peer)) (not (dig "podSelector" "matchLabels" (dict) $peer)) }}
@@ -15,6 +20,11 @@ metadata:
     {{- include "cluster-desk.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  {{- if and .Values.managed.enabled .Values.managed.activityClaim }}
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  {{- end }}
   selector:
     matchLabels:
       {{- include "cluster-desk.selector" . | nindent 6 }}
@@ -27,6 +37,9 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
+        {{- if and .Values.managed.enabled .Values.managed.activityClaim }}
+        fsGroup: 65532
+        {{- end }}
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
@@ -46,7 +59,7 @@ spec:
           image: {{ include "cluster-desk.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
-            - "-mode={{ ternary "proxy-viewer" "cluster" (ne .Values.proxyViewerUser "") }}"
+            - "-mode={{ ternary "managed" (ternary "proxy-viewer" "cluster" (ne .Values.proxyViewerUser "")) .Values.managed.enabled }}"
             - "-listen=:8080"
             {{- if .Values.allowWrites }}
             - "-allow-writes=true"
@@ -67,6 +80,18 @@ spec:
           {{- end }}
           {{- if or .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            {{- if .Values.managed.enabled }}
+            - name: CLUSTERDESK_INGRESS_CERT
+              value: /etc/clusterdesk/ingress/tls.crt
+            - name: CLUSTERDESK_ROLES
+              value: {{ .Values.managed.roles | toJson | quote }}
+            - name: CLUSTERDESK_WRITE_NAMESPACES
+              value: {{ .Values.managed.writeNamespaces | toJson | quote }}
+            {{- if .Values.managed.activityClaim }}
+            - name: CLUSTERDESK_ACTIVITY_FILE
+              value: /var/lib/clusterdesk/activity.json
+            {{- end }}
+            {{- end }}
             {{- if .Values.proxyViewerUser }}
             - name: CLUSTERDESK_VIEWER_USER
               value: {{ .Values.proxyViewerUser | quote }}
@@ -106,6 +131,15 @@ spec:
               scheme: {{ ternary "HTTPS" "HTTP" (ne .Values.tls.secretName "") }}
             periodSeconds: 30
           volumeMounts:
+            {{- if .Values.managed.enabled }}
+            - name: ingress-client
+              mountPath: /etc/clusterdesk/ingress
+              readOnly: true
+            {{- if .Values.managed.activityClaim }}
+            - name: activity
+              mountPath: /var/lib/clusterdesk
+            {{- end }}
+            {{- end }}
             {{- if .Values.moduleTrustConfigMap }}
             - name: module-trust
               mountPath: /etc/clusterdesk/module-trust
@@ -130,6 +164,19 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- if .Values.managed.enabled }}
+        - name: ingress-client
+          secret:
+            secretName: {{ .Values.managed.clientCertificateSecret | quote }}
+            items:
+              - key: tls.crt
+                path: tls.crt
+        {{- if .Values.managed.activityClaim }}
+        - name: activity
+          persistentVolumeClaim:
+            claimName: {{ .Values.managed.activityClaim | quote }}
+        {{- end }}
+        {{- end }}
         {{- if .Values.moduleTrustConfigMap }}
         - name: module-trust
           configMap:
@@ -146,7 +193,7 @@ spec:
             secretName: {{ .Values.tls.secretName | quote }}
         {{- end }}
         - name: api-trust
-          {{- if .Values.proxyViewerUser }}
+          {{- if or .Values.proxyViewerUser .Values.managed.enabled }}
           projected:
             sources:
               - configMap:

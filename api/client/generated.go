@@ -65,11 +65,14 @@ type ModuleResult struct {
 }
 
 type Identity struct {
-	Mode             string `json:"mode"`
-	Authenticated    bool   `json:"authenticated"`
-	Writable         bool   `json:"writable"`
-	LoginURL         string `json:"loginURL"`
-	UploadConfigured bool   `json:"uploadConfigured"`
+	Mode             string   `json:"mode"`
+	Authenticated    bool     `json:"authenticated"`
+	Writable         bool     `json:"writable"`
+	LoginURL         string   `json:"loginURL"`
+	UploadConfigured bool     `json:"uploadConfigured"`
+	Username         string   `json:"username,omitempty"`
+	Role             string   `json:"role,omitempty"`
+	WriteNamespaces  []string `json:"writeNamespaces,omitempty"`
 }
 
 type VMCreate struct {
@@ -502,4 +505,58 @@ type GuestDetails struct {
 	Timezone     string           `json:"timezone,omitempty"`
 	Warning      string           `json:"warning,omitempty"`
 	Interfaces   []GuestInterface `json:"interfaces"`
+}
+
+type VMAdministration struct {
+	ResourceVersion   string            `json:"resourceVersion"`
+	InstanceUID       string            `json:"instanceUID"`
+	InstanceVersion   string            `json:"instanceVersion"`
+	RunStrategy       string            `json:"runStrategy"`
+	PriorityClassName string            `json:"priorityClassName"`
+	Labels            map[string]string `json:"labels"`
+	Annotations       map[string]string `json:"annotations"`
+	Actions           []string          `json:"actions"`
+	EditReason        string            `json:"editReason"`
+	DeleteReason      string            `json:"deleteReason"`
+	OwnedDisks        []string          `json:"ownedDisks"`
+	RetainedDisks     []string          `json:"retainedDisks"`
+	DeleteReview      string            `json:"deleteReview"`
+	CascadeReason     string            `json:"cascadeReason"`
+}
+
+type VMActionRequest struct {
+	ResourceVersion string `json:"resourceVersion"`
+	InstanceUID     string `json:"instanceUID"`
+	InstanceVersion string `json:"instanceVersion"`
+}
+
+type VMAdministrationChange struct {
+	ResourceVersion   string            `json:"resourceVersion"`
+	RunStrategy       string            `json:"runStrategy,omitempty"`
+	PriorityClassName *string           `json:"priorityClassName,omitempty"`
+	Labels            map[string]string `json:"labels,omitzero"`
+	Annotations       map[string]string `json:"annotations,omitzero"`
+}
+
+type VMDeleteRequest struct {
+	ResourceVersion  string   `json:"resourceVersion"`
+	ConfirmName      string   `json:"confirmName"`
+	OwnedDisks       []string `json:"ownedDisks"`
+	RetainedDisks    []string `json:"retainedDisks"`
+	DeleteReview     string   `json:"deleteReview"`
+	DeleteOwnedDisks *bool    `json:"deleteOwnedDisks,omitempty"`
+}
+
+type ActivityEntry struct {
+	Time      string `json:"time"`
+	Actor     string `json:"actor"`
+	Namespace string `json:"namespace"`
+	Resource  string `json:"resource"`
+	Action    string `json:"action"`
+	RequestId string `json:"requestId"`
+	Status    int    `json:"status"`
+}
+
+type ActivityReport struct {
+	Items []ActivityEntry `json:"items"`
 }

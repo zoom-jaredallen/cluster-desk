@@ -69,6 +69,9 @@ export type Identity = {
   writable: boolean;
   loginURL: string;
   uploadConfigured: boolean;
+  username?: string;
+  role?: "viewer" | "operator" | "administrator";
+  writeNamespaces?: Array<string>;
 };
 
 export type VMCreate = {
@@ -501,4 +504,58 @@ export type GuestDetails = {
   timezone?: string;
   warning?: string;
   interfaces: Array<GuestInterface>;
+};
+
+export type VMAdministration = {
+  resourceVersion: string;
+  instanceUID: string;
+  instanceVersion: string;
+  runStrategy: string;
+  priorityClassName: string;
+  labels: Record<string, string>;
+  annotations: Record<string, string>;
+  actions: Array<string>;
+  editReason: string;
+  deleteReason: string;
+  ownedDisks: Array<string>;
+  retainedDisks: Array<string>;
+  deleteReview: string;
+  cascadeReason: string;
+};
+
+export type VMActionRequest = {
+  resourceVersion: string;
+  instanceUID: string;
+  instanceVersion: string;
+};
+
+export type VMAdministrationChange = {
+  resourceVersion: string;
+  runStrategy?: "Halted" | "Manual" | "Always" | "RerunOnFailure" | "Once";
+  priorityClassName?: string;
+  labels?: Record<string, string>;
+  annotations?: Record<string, string>;
+};
+
+export type VMDeleteRequest = {
+  resourceVersion: string;
+  confirmName: string;
+  ownedDisks: Array<string>;
+  retainedDisks: Array<string>;
+  deleteReview: string;
+  deleteOwnedDisks?: boolean;
+};
+
+export type ActivityEntry = {
+  time: string;
+  actor: string;
+  namespace: string;
+  resource: string;
+  action: string;
+  requestId: string;
+  status: number;
+};
+
+export type ActivityReport = {
+  items: Array<ActivityEntry>;
 };

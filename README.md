@@ -1,8 +1,10 @@
 # Cluster Desk
 
-A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and reads Kubernetes APIs as the operator. It runs in read-only mode by default.
+A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and accesses Kubernetes using the configured identity. It runs in read-only mode by default.
 
 **[Preview v0.4.0-rc.1](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.4.0-rc.1)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47063882948) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+
+See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history.
 
 See [advanced VM management](docs/advanced-vms.md) for the creation wizard, instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.
 
@@ -37,13 +39,13 @@ See the [VM management guide](docs/vm-management.md) for launch diagnostics, bla
 
 ## Writes and CDI connectivity
 
-Launch with `-allow-writes` to enable VM lifecycle, console tickets, uploads and attachments. Each request executes under the operator's Kubernetes permissions. Leave this flag off for a dashboard-only installation.
+Launch with `-allow-writes` to enable VM lifecycle, console tickets, uploads and attachments. Kubernetes checks the configured identity. Managed ingress also checks the signed-in role and namespace. Leave this flag off for a dashboard-only installation.
 
 Configure `CLUSTERDESK_UPLOAD_PROXY` with the HTTPS base URL of a reachable CDI upload proxy and `CLUSTERDESK_UPLOAD_CA` with its CA bundle when it uses a private CA. The service adds the CDI upload path. A local app may require a reachable ingress hostname with a matching certificate. An in-cluster example is `https://cdi-uploadproxy.cdi.svc` where the signer bundle is mounted from a ConfigMap. The server verifies TLS and never follows upload redirects. Configure ingress body limits, timeouts and streaming for your disk sizes. A single transfer is allowed per instance. A browser interruption may require starting a new transfer.
 
 For a filesystem claim waiting for its first consumer, open **Disks**, select the pending upload and expand **Choose a node for local storage**. Review the architecture and tolerations, then select **Bind filesystem claim**. This needs read access to the node, claim and DataVolume and permission to get and create Jobs in that namespace. A temporary Job mounts the claim read-only. It has a three-minute deadline and becomes eligible for cleanup five minutes after it finishes. Select **Upload file** when CDI reports `UploadReady`. Choose the same host for a VM using node-local storage. Removing an abandoned DataVolume can also delete its PVC and contents.
 
-For API clients, send `X-ClusterDesk-Request: 1` on POST and PATCH. Use JSON where specified. A browser request should originate at the application's public origin. Use `GET /api/v1/namespaces/{ns}/uploads/{name}` for readiness. CDI reports Succeeded when a disk is ready.
+For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use JSON where specified. A browser request should originate at the application's public origin. Use `GET /api/v1/namespaces/{ns}/uploads/{name}` for readiness. CDI reports Succeeded when a disk is ready.
 
 ## In-cluster Helm deployment
 

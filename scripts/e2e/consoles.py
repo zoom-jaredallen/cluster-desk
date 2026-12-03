@@ -72,8 +72,8 @@ def frame(conn, pixels, w, h, incremental):
         raise RuntimeError("incomplete initial framebuffer")
 
 
-def probe(box, token, vm, marker, timeout, screenshot=None):
-    ws = console_socket(box, token, vm, "serial", timeout)
+def probe(box, token, vm, marker, timeout, screenshot=None, *, connect=console_socket):
+    ws = connect(box, token, vm, "serial", timeout)
     try:
         deadline = time.monotonic() + timeout
         buf = bytearray()
@@ -93,7 +93,7 @@ def probe(box, token, vm, marker, timeout, screenshot=None):
         ws.close()
 
     for attempt in range(2):
-        ws = console_socket(box, token, vm, "vnc", timeout)
+        ws = connect(box, token, vm, "vnc", timeout)
         try:
             conn = RFBStream(ws)
             width, height = handshake(conn)

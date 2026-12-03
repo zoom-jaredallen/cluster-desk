@@ -21,7 +21,7 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, token, ns, name,
 		http.Error(w, "expected WebSocket upgrade", 400)
 		return
 	}
-	t, e := s.consume(key, bind(token, ns, name, mode))
+	t, e := s.consume(key, bindRequest(r, token, ns, name, mode))
 	if e != nil {
 		reject(w, e)
 		return
@@ -72,9 +72,9 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, token, ns, name,
 	})
 }
 func (s *Service) connect(ctx context.Context, token string, b binding) (*websocket.Conn, error) {
-	tr, ok := s.conn.Transport.(*http.Transport)
-	if !ok {
-		return nil, errors.New("console requires configurable Kubernetes HTTP transport")
+	tr, headers, e := s.conn.ConsoleTransport(token)
+	if e != nil {
+		return nil, e
 	}
 	u, e := url.Parse(s.conn.Base)
 	if e != nil {
@@ -90,10 +90,6 @@ func (s *Service) connect(ctx context.Context, token string, b binding) (*websoc
 	}
 	u.Path = strings.TrimRight(u.Path, "/") + "/apis/subresources.kubevirt.io/v1/namespaces/" + b.namespace + "/virtualmachineinstances/" + b.name + "/" + subresource(b.mode)
 	d := websocket.Dialer{NetDialContext: tr.DialContext, TLSClientConfig: tr.TLSClientConfig, Proxy: tr.Proxy, HandshakeTimeout: 8 * time.Second, Subprotocols: []string{upstreamProtocol}}
-	headers := http.Header{}
-	if token != "" {
-		headers.Set("Authorization", "Bearer "+token)
-	}
 	conn, resp, e := d.DialContext(ctx, u.String(), headers)
 	if e != nil {
 		if resp != nil {

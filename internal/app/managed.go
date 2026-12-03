@@ -1,0 +1,138 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+)
+
+// Managed trusts only the explicitly pinned ingress client, which authenticates
+// the browser, replaces the username header and removes Basic credentials.
+type Managed struct {
+	peerFile   string
+	roles      map[string]string
+	namespaces []string
+}
+type principal struct{ actor, role string }
+type principalKey struct{}
+
+func NewManaged(peerFile, roles, namespaces string) (*Managed, error) {
+	m := &Managed{peerFile: peerFile}
+	if peerFile == "" || json.Unmarshal([]byte(roles), &m.roles) != nil || len(m.roles) == 0 ||
+		json.Unmarshal([]byte(namespaces), &m.namespaces) != nil || len(m.namespaces) == 0 {
+		return nil, errors.New("managed mode requires a pinned ingress client certificate, roles and namespaces")
+	}
+	for name, role := range m.roles {
+		if !kube.Label(name) || !slices.Contains([]string{"viewer", "operator", "administrator"}, role) {
+			return nil, errors.New("invalid managed username or role")
+		}
+	}
+	for _, ns := range m.namespaces {
+		if !kube.Label(ns) {
+			return nil, errors.New("invalid managed namespace")
+		}
+	}
+	return m, nil
+}
+
+func (m *Managed) identify(r *http.Request) (principal, bool) {
+	users := r.Header.Values("X-ClusterDesk-User")
+	if m == nil || len(users) != 1 || len(r.Header.Values("Authorization")) != 0 || r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+		return principal{}, false
+	}
+	role, ok := m.roles[users[0]]
+	if !ok {
+		return principal{}, false
+	}
+	// The TLS handshake proves possession. Pin the exact leaf, re-reading the
+	// public certificate on each request so a rotated leaf stops matching.
+	raw, err := os.ReadFile(m.peerFile)
+	if err != nil {
+		return principal{}, false
+	}
+	block, _ := pem.Decode(raw)
+	leaf := r.TLS.PeerCertificates[0]
+	now := time.Now()
+	if block == nil || block.Type != "CERTIFICATE" || !bytes.Equal(block.Bytes, leaf.Raw) || now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+		return principal{}, false
+	}
+	return principal{users[0], role}, true
+}
+
+func (s *Server) principal(r *http.Request) principal {
+	if p, ok := r.Context().Value(principalKey{}).(principal); ok {
+		return p
+	}
+	switch s.Mode {
+	case "local":
+		return principal{actor: "local"}
+	case "proxy-viewer":
+		return principal{actor: s.ViewerUser, role: "viewer"}
+	}
+	// Only a short opaque attribution is retained for caller-token sessions.
+	sum := sha256.Sum256([]byte(s.Sessions.Token(r)))
+	return principal{actor: fmt.Sprintf("caller-%x", sum[:12])}
+}
+func (s *Server) managedRequest(w http.ResponseWriter, r *http.Request) *http.Request {
+	p, ok := s.Managed.identify(r)
+	if !ok || s.Sessions != nil {
+		fail(w, kube.E(401, "Authenticated ingress required"))
+		return nil
+	}
+	if strings.TrimSuffix(s.PublicURL, "/") != "https://"+r.Host {
+		fail(w, kube.E(403, "Unexpected origin"))
+		return nil
+	}
+	return r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
+}
+func (s *Server) writable(r *http.Request) bool {
+	if !s.Writes || s.Mode == "proxy-viewer" {
+		return false
+	}
+	if s.Mode != "managed" {
+		return true
+	}
+	role := s.principal(r).role
+	return role == "operator" || role == "administrator"
+}
+func (s *Server) permitWrite(r *http.Request, pattern string) bool {
+	if !s.writable(r) {
+		return false
+	}
+	if s.Mode != "managed" {
+		return true
+	}
+	if !slices.Contains(s.Managed.namespaces, r.PathValue("ns")) {
+		return false
+	}
+	if s.principal(r).role == "administrator" {
+		return true
+	}
+	return r.Method != http.MethodDelete && !strings.HasSuffix(pattern, "/administration") && !strings.HasSuffix(pattern, "/template-yaml")
+}
+func (s *Server) session(w http.ResponseWriter, r *http.Request) {
+	login := ""
+	if s.Sessions != nil {
+		login = "/auth/login"
+	}
+	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil}
+	if s.Mode == "managed" || s.Mode == "proxy-viewer" {
+		p := s.principal(r)
+		v["role"], v["username"], v["writeNamespaces"] = p.role, p.actor, []string{}
+		if s.writable(r) {
+			v["writeNamespaces"] = s.Managed.namespaces
+		}
+	}
+	output(w, 200, v)
+}

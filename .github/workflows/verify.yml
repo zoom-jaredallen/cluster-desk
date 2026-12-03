@@ -24,7 +24,7 @@ jobs:
           package-manager-cache: false
       - run: python3 api/generate.py --check
       - name: Check lab regression suite configuration
-        run: python3 -B -m unittest discover -s scripts/e2e -p test_qualification.py
+        run: python3 -B -m unittest discover -s scripts/e2e -p 'test_*.py'
       - name: Test standalone marketplace recovery and retention
         run: python3 -B -m unittest discover -s internal/catalog/standalone
       - name: Install pinned OpenAPI compatibility checker

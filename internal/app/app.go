@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -30,15 +31,18 @@ import (
 )
 
 type Server struct {
-	Cluster    *kube.Connection
-	Mode       string
-	ViewerUser string
-	Writes     bool
-	PublicURL  string
-	Sessions   *auth.Sessions
-	Proxy      *storage.Proxy
-	Modules    *modules.Registry
-	Files      fs.FS
+	SignerNamespace string
+	Cluster         *kube.Connection
+	Mode            string
+	ViewerUser      string
+	Managed         *Managed
+	Activity        *Activity
+	Writes          bool
+	PublicURL       string
+	Sessions        *auth.Sessions
+	Proxy           *storage.Proxy
+	Modules         *modules.Registry
+	Files           fs.FS
 }
 
 func output(w http.ResponseWriter, status int, v any) {
@@ -92,9 +96,12 @@ func localHost(host string) bool {
 
 // The proxy-viewer identity is checked by the outer handler before dispatch.
 func (s *Server) authenticated(token string) bool {
-	return s.Mode == "local" || s.Mode == "proxy-viewer" || token != ""
+	return s.Mode == "local" || s.Mode == "proxy-viewer" || s.Mode == "managed" || token != ""
 }
 func (s *Server) Handler() http.Handler {
+	if s.Activity == nil {
+		s.Activity = &Activity{}
+	}
 	mux := http.NewServeMux()
 	s.registerWatch(mux)
 	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
@@ -104,19 +111,13 @@ func (s *Server) Handler() http.Handler {
 	slot := make(chan struct{}, 1)
 	consoles := console.New(s.Cluster)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
-	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
-		login := ""
-		if s.Sessions != nil {
-			login = "/auth/login"
-		}
-		output(w, 200, map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.Writes, "loginURL": login, "uploadConfigured": s.Proxy != nil})
-	})
+	mux.HandleFunc("GET /api/v1/session", s.session)
 	if s.Sessions != nil {
 		mux.HandleFunc("GET /auth/login", s.Sessions.Login)
 		mux.HandleFunc("GET /auth/callback", s.Sessions.Callback)
 		mux.HandleFunc("POST /auth/logout", s.Sessions.Logout)
 	}
-	type action func(http.ResponseWriter, *http.Request, *http.Client) error
+	type action = func(http.ResponseWriter, *http.Request, *http.Client) error
 	registerFor := func(required ...string) func(string, bool, action) {
 		return func(pattern string, write bool, a action) {
 			mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -131,8 +132,13 @@ func (s *Server) Handler() http.Handler {
 						return
 					}
 				}
-				if write && !s.Writes {
-					fail(w, kube.E(403, "This instance is read-only"))
+				if write {
+					recorder := &activityWriter{ResponseWriter: w}
+					defer s.audit(recorder, r, pattern)
+					w = recorder
+				}
+				if write && !s.permitWrite(r, pattern) {
+					fail(w, kube.E(403, "This operation is not permitted for the current role or namespace"))
 					return
 				}
 				for _, key := range []string{"ns", "name"} {
@@ -157,7 +163,13 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	register := registerFor()
+	register("GET /api/v1/activity", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		p := s.principal(r)
+		output(w, 200, map[string]any{"items": s.Activity.list(p.actor, s.Mode == "managed" && p.role == "administrator")})
+		return nil
+	})
 	vmRoute := registerFor("vms")
+	s.registerAdministration(vmRoute)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/diagnostics", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		report, err := inventory.Diagnostics(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.URL.Query().Get("uid"))
 		if err == nil {
@@ -265,7 +277,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	registerFor("workloads")("GET /api/v1/namespaces/{ns}/pods/{name}/logs", false, s.podLogs(make(chan struct{}, 8)))
 	register("GET /api/v1/capabilities", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		output(w, 200, map[string]any{"modules": s.Modules.Names(), "features": s.Modules.Features(), "writable": s.Writes, "uploadConfigured": s.Proxy != nil})
+		output(w, 200, map[string]any{"modules": s.Modules.Names(), "features": s.Modules.Features(), "writable": s.writable(r), "uploadConfigured": s.Proxy != nil})
 		return nil
 	})
 	vmRoute("GET /api/v1/namespaces/{ns}/vms", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
@@ -323,6 +335,7 @@ func (s *Server) Handler() http.Handler {
 		if err := storage.CreateVM(r.Context(), c, s.Cluster.Base, ns, in); err != nil {
 			return err
 		}
+		created(w, in.Name)
 		output(w, 201, map[string]string{"name": in.Name, "namespace": ns})
 		return nil
 	})
@@ -339,6 +352,7 @@ func (s *Server) Handler() http.Handler {
 		if err != nil {
 			return err
 		}
+		created(w, in.Name)
 		output(w, 201, map[string]string{"name": in.Name, "namespace": ns, "uid": uid})
 		return nil
 	})
@@ -371,7 +385,16 @@ func (s *Server) Handler() http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Hour)
 		defer cancel()
-		if err := s.Proxy.Stream(ctx, c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.Header.Get("X-ClusterDesk-Disk-UID"), r.Body, r.ContentLength); err != nil {
+		proxy := s.Proxy
+		if s.SignerNamespace != "" {
+			var err error
+			proxy, err = proxy.WithSigner(ctx, c, s.Cluster.Base, s.SignerNamespace)
+			if err != nil {
+				return err
+			}
+			defer proxy.Client.CloseIdleConnections()
+		}
+		if err := proxy.Stream(ctx, c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.Header.Get("X-ClusterDesk-Disk-UID"), r.Body, r.ContentLength); err != nil {
 			return err
 		}
 		output(w, 202, map[string]string{"status": "Accepted"})
@@ -404,6 +427,13 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
 			w.Header().Set("Cache-Control", "no-store")
+		}
+		if s.Mode == "managed" && !(r.Method == http.MethodGet && r.URL.Path == "/healthz") {
+			r = s.managedRequest(w, r)
+			if r == nil {
+				return
+			}
+			r = console.WithActor(r, s.principal(r).actor)
 		}
 		if s.Mode == "proxy-viewer" && !(r.Method == http.MethodGet && r.URL.Path == "/healthz") {
 			// Only the authenticating ingress may reach this listener. It replaces
@@ -455,7 +485,7 @@ func ValidatePublic(raw string) error {
 	}
 	return nil
 }
-func Listen(ctx context.Context, h http.Handler, addr, cert, key string) error {
+func Listen(ctx context.Context, h http.Handler, addr, cert, key string, requestClient bool) error {
 	if (cert == "") != (key == "") {
 		return errors.New("both TLS certificate and key are required")
 	}
@@ -472,7 +502,16 @@ func Listen(ctx context.Context, h http.Handler, addr, cert, key string) error {
 		srv.Shutdown(shutdown)
 	}()
 	if cert != "" {
-		err = srv.ServeTLS(ln, cert, key)
+		// Reload projected server certificates on handshake. Health probes do
+		// not present client certificates. Managed routes check the pinned leaf.
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			pair, err := tls.LoadX509KeyPair(cert, key)
+			return &pair, err
+		}}
+		if requestClient {
+			srv.TLSConfig.ClientAuth = tls.RequestClientCert
+		}
+		err = srv.ServeTLS(ln, "", "")
 	} else {
 		err = srv.Serve(ln)
 	}

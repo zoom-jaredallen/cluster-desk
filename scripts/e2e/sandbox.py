@@ -26,6 +26,13 @@ def ingress_options(cli):
     cli.add_argument("--ingress-ca", type=pathlib.Path, help="PEM CA for a private HTTPS ingress")
 
 
+class UnexpectedStatus(RuntimeError):
+    def __init__(self, method, path, expected, status, body):
+        self.status = status
+        detail = f": {body[:500]!r}" if body else ""
+        super().__init__(f"{method} {path}: expected {expected}, got {status}{detail}")
+
+
 class Sandbox:
     def __init__(self, args):
         if not args.kubeconfig.is_file():
@@ -49,6 +56,15 @@ class Sandbox:
                               input=json.dumps(manifest) if manifest is not None else None,
                               text=True, stdout=subprocess.PIPE)
         return proc.stdout.strip()
+
+    def delete_owned(self, resource_path, uid):
+        """Use an atomic Kubernetes UID precondition for cleanup in shared namespaces."""
+        if not uid:
+            raise ValueError("cleanup requires a resource UID")
+        self.kube("delete", "--raw=" + resource_path, "-f", "-", manifest={
+            "apiVersion": "v1", "kind": "DeleteOptions", "preconditions": {"uid": uid},
+            "propagationPolicy": "Foreground",
+        })
 
     def create(self, manifest, ns=None):
         args = ["-n", ns] if ns else []
@@ -85,7 +101,7 @@ class Sandbox:
                 proc.terminate()
                 self.port = None
 
-    def request(self, token, method, path, data=None, expected=200, timeout=30, headers=None):
+    def request(self, token, method, path, data=None, expected=200, timeout=30, headers=None, include_error_body=True):
         if self.ingress:
             host, port, context = self.ingress
             conn = http.client.HTTPSConnection(host, port, context=context, timeout=timeout, blocksize=256*1024)
@@ -105,7 +121,7 @@ class Sandbox:
             resp = conn.getresponse()
             body = resp.read()
             if resp.status != expected:
-                raise RuntimeError(f"{method} {path}: expected {expected}, got {resp.status}: {body[:500]!r}")
+                raise UnexpectedStatus(method, path, expected, resp.status, body if include_error_body else None)
             return json.loads(body) if body else None
         finally:
             conn.close()

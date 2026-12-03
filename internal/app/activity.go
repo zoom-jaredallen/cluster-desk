@@ -1,0 +1,156 @@
+package app
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+)
+
+const activityLimit = 500
+
+type ActivityEntry struct {
+	Time      time.Time `json:"time"`
+	Actor     string    `json:"actor"`
+	Namespace string    `json:"namespace"`
+	Resource  string    `json:"resource"`
+	Action    string    `json:"action"`
+	Status    int       `json:"status"`
+	RequestID string    `json:"requestId"`
+}
+type Activity struct {
+	mu    sync.Mutex
+	path  string
+	items []ActivityEntry
+}
+
+func OpenActivity(path string) (*Activity, error) {
+	a := &Activity{path: path}
+	if path == "" {
+		return a, nil
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return a, a.save()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = json.Unmarshal(b, &a.items); err != nil {
+		return nil, err
+	}
+	if len(a.items) > activityLimit {
+		a.items = a.items[:activityLimit]
+	}
+	return a, nil
+}
+func (a *Activity) save() error {
+	if a.path == "" {
+		return nil
+	}
+	f, err := os.CreateTemp(filepath.Dir(a.path), ".activity-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(a.items)
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), a.path)
+}
+func (a *Activity) list(actor string, all bool) []ActivityEntry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	items := []ActivityEntry{}
+	for _, e := range a.items {
+		if all || e.Actor == actor {
+			items = append(items, e)
+		}
+	}
+	return items
+}
+func (a *Activity) record(e ActivityEntry) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.items = slices.Insert(a.items, 0, e)
+	if len(a.items) > activityLimit {
+		a.items = a.items[:activityLimit]
+	}
+	if err := a.save(); err != nil {
+		log.Printf("activity persistence failed: %v", err)
+	}
+	b, _ := json.Marshal(e)
+	log.Printf("activity %s", b)
+}
+
+// Capture the HTTP decision, including protocol upgrades. Store the registered
+// route and resource identifiers only. Never record bodies, URLs or headers.
+type activityWriter struct {
+	http.ResponseWriter
+	status   int
+	resource string
+}
+
+func (w *activityWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *activityWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+func (w *activityWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = 200
+	}
+	return w.ResponseWriter.Write(b)
+}
+func (w *activityWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	c, b, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err == nil {
+		w.status = http.StatusSwitchingProtocols
+	}
+	return c, b, err
+}
+func created(w http.ResponseWriter, name string) {
+	if recorder, ok := w.(*activityWriter); ok {
+		recorder.resource = name
+	}
+}
+
+func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
+	code := w.status
+	if code == 0 {
+		code = 200
+		if r.Context().Err() != nil {
+			code = 499
+		}
+	}
+	ns, name := r.PathValue("ns"), r.PathValue("name")
+	if name == "" {
+		name = w.resource
+	}
+	if !kube.Label(ns) {
+		ns = ""
+	}
+	if !kube.Name(name) {
+		name = ""
+	}
+	s.Activity.record(ActivityEntry{Time: time.Now().UTC(), Actor: s.principal(r).actor, Namespace: ns, Resource: name, Action: pattern, Status: code, RequestID: w.Header().Get("X-Request-ID")})
+}

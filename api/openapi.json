@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.4.0-rc.2",
+    "version": "0.5.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -2128,6 +2128,420 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/administration": {
+      "get": {
+        "operationId": "getVMAdministration",
+        "description": "Review VM and instance revisions, available power actions, editable metadata and disk retention. Empty reasons permit review. Kubernetes authorizes each submission.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current VM administration choices and storage review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMAdministration"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateVMAdministration",
+        "description": "Edit a stopped VM. Each supplied metadata map replaces only editable keys. Omit unchanged fields. An empty priority class clears the selection. Some run strategies start the VM immediately.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMAdministrationChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "VM administration settings saved"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteVM",
+        "description": "Delete a reviewed stopped VM with UID and revision preconditions. Confirm its name and echo both disk lists and deleteReview. Retain dependents by default. Explicit cascade requires verified exclusive ownership.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Kubernetes accepted VM deletion. Monitor VM and disk status."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/restart": {
+      "post": {
+        "operationId": "restartVM",
+        "description": "Request restart for the reviewed VM and instance revisions. The action is asynchronous and KubeVirt addresses it by name.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the asynchronous request"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/pause": {
+      "post": {
+        "operationId": "pauseVM",
+        "description": "Request pause for the reviewed VM and instance revisions. The action is asynchronous and KubeVirt addresses it by name.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the asynchronous request"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/resume": {
+      "post": {
+        "operationId": "resumeVM",
+        "description": "Request resume for the reviewed VM and instance revisions. The action is asynchronous and KubeVirt addresses it by name.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the asynchronous request"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity": {
+      "get": {
+        "operationId": "activity",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -2420,6 +2834,23 @@
           },
           "uploadConfigured": {
             "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "operator",
+              "administrator"
+            ]
+          },
+          "writeNamespaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -2445,11 +2876,11 @@
           },
           "cpu": {
             "type": "integer",
-            "description": "Use 1\u2013128 virtual CPUs for manual sizing or 0 with instanceType."
+            "description": "Use 1–128 virtual CPUs for manual sizing or 0 with instanceType."
           },
           "memoryGiB": {
             "type": "integer",
-            "description": "Use 1\u20131024 whole GiB for manual sizing or 0 with instanceType."
+            "description": "Use 1–1024 whole GiB for manual sizing or 0 with instanceType."
           },
           "disk": {
             "type": "string"
@@ -4188,6 +4619,232 @@
             }
           }
         }
+      },
+      "VMAdministration": {
+        "type": "object",
+        "properties": {
+          "resourceVersion": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "instanceVersion": {
+            "type": "string"
+          },
+          "runStrategy": {
+            "type": "string"
+          },
+          "priorityClassName": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "editReason": {
+            "type": "string"
+          },
+          "deleteReason": {
+            "type": "string"
+          },
+          "ownedDisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retainedDisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deleteReview": {
+            "type": "string"
+          },
+          "cascadeReason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceVersion",
+          "instanceUID",
+          "instanceVersion",
+          "runStrategy",
+          "priorityClassName",
+          "labels",
+          "annotations",
+          "actions",
+          "editReason",
+          "deleteReason",
+          "ownedDisks",
+          "retainedDisks",
+          "deleteReview",
+          "cascadeReason"
+        ]
+      },
+      "VMActionRequest": {
+        "type": "object",
+        "properties": {
+          "resourceVersion": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "instanceVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceVersion",
+          "instanceUID",
+          "instanceVersion"
+        ],
+        "additionalProperties": false
+      },
+      "VMAdministrationChange": {
+        "type": "object",
+        "properties": {
+          "resourceVersion": {
+            "type": "string"
+          },
+          "runStrategy": {
+            "type": "string",
+            "enum": [
+              "Halted",
+              "Manual",
+              "Always",
+              "RerunOnFailure",
+              "Once"
+            ]
+          },
+          "priorityClassName": {
+            "x-go-preserve-empty": true,
+            "type": "string"
+          },
+          "labels": {
+            "x-go-preserve-empty": true,
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "annotations": {
+            "x-go-preserve-empty": true,
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "resourceVersion"
+        ],
+        "additionalProperties": false,
+        "minProperties": 2
+      },
+      "VMDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "resourceVersion": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          },
+          "ownedDisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retainedDisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deleteReview": {
+            "type": "string"
+          },
+          "deleteOwnedDisks": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "resourceVersion",
+          "confirmName",
+          "ownedDisks",
+          "retainedDisks",
+          "deleteReview"
+        ],
+        "additionalProperties": false
+      },
+      "ActivityEntry": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time",
+          "actor",
+          "namespace",
+          "resource",
+          "action",
+          "requestId",
+          "status"
+        ]
+      },
+      "ActivityReport": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
       }
     }
   }

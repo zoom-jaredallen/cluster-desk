@@ -1,3 +1,4 @@
+import { NamespaceField } from "./access";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Drawer, Pair } from "./components";
@@ -28,18 +29,20 @@ function defaultArchitecture(nodes: Node[]) {
 
 export function CreateVM({
   namespace,
+  allowed,
   disks,
   nodes,
   onDone,
   onClose,
 }: {
   namespace: string;
+  allowed?: string[];
   disks: Disk[];
   nodes: Node[];
   onDone: (name: string, ns: string) => void;
   onClose: () => void;
 }) {
-  const [ns, setNS] = useState(namespace || "default"),
+  const [ns, setNS] = useState(namespace || allowed?.[0] || "default"),
     [name, setName] = useState(""),
     [architecture, setArch] = useState<VMCreate["architecture"]>(() =>
       defaultArchitecture(nodes),
@@ -123,7 +126,13 @@ export function CreateVM({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!validNamespace(ns) || !ns || !validNamespace(name) || !name) {
+    if (
+      (allowed && !allowed.includes(ns)) ||
+      !validNamespace(ns) ||
+      !ns ||
+      !validNamespace(name) ||
+      !name
+    ) {
       setError("Use valid Kubernetes names for the VM and namespace.");
       return;
     }
@@ -310,21 +319,17 @@ export function CreateVM({
                 placeholder="e.g. ubuntu-lab"
               />
             </label>
-            <label className="field">
-              Namespace
-              <input
-                value={ns}
-                onChange={(e) => {
-                  setNS(e.target.value);
-                  resetPlacement();
-                  refresh();
-                  selectDisk("");
-                }}
-                required
-                maxLength={63}
-                disabled={!!namespace}
-              />
-            </label>
+            <NamespaceField
+              value={ns}
+              allowed={allowed}
+              disabled={!!namespace}
+              onChange={(value) => {
+                setNS(value);
+                resetPlacement();
+                refresh();
+                selectDisk("");
+              }}
+            />
             <label className="field">
               Boot method
               <select
