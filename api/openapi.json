@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.3.0-rc.3",
+    "version": "0.4.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -1655,6 +1655,479 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/template-yaml": {
+      "get": {
+        "operationId": "readTemplateYAML",
+        "description": "Read guest template YAML without volume sources.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDocument"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "applyTemplateYAML",
+        "description": "Recheck admission and apply a reviewed edit to the same stopped VM revision. Requires the review returned by POST.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved for next boot"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "previewTemplateYAML",
+        "description": "Validate a stopped guest edit with server dry run and review the admitted differences.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/runtime": {
+      "get": {
+        "operationId": "getVMRuntime",
+        "description": "Review live migration targets, recent migration status and persistent hotplug choices for a running instance. Reasons explain unavailable checks. Admission and scheduling can still reject a request.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runtime checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMRuntime"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/migrate": {
+      "post": {
+        "operationId": "migrateVM",
+        "description": "Request live migration to a reviewed same-architecture node. Rechecks VM and instance revisions, node identity and placement constraints.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the asynchronous request"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/hotplug": {
+      "post": {
+        "operationId": "hotplugVMVolume",
+        "description": "Request persistent SCSI attachment or removal of a ready secondary DataVolume. Rechecks VM, instance, disk and claim identities. Detach requires unmounted=true after stopping guest I/O.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HotplugRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the asynchronous request"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/instance-types": {
+      "get": {
+        "operationId": "listInstanceTypes",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible namespace and cluster instance types. Check warnings for unavailable scopes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceTypeList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/guest": {
+      "get": {
+        "operationId": "getVMGuest",
+        "description": "Read guest details for a running instance owned by the selected VM. Optional guest agent data may be unavailable. Requires get on the instance and optionally on virtualmachineinstances/guestosinfo.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Guest details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -1971,10 +2444,12 @@
             ]
           },
           "cpu": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Use 1\u2013128 virtual CPUs for manual sizing or 0 with instanceType."
           },
           "memoryGiB": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Use 1\u20131024 whole GiB for manual sizing or 0 with instanceType."
           },
           "disk": {
             "type": "string"
@@ -2003,6 +2478,9 @@
             "type": "string",
             "maxLength": 8192,
             "description": "One OpenSSH public key without options, for the default user of a compatible disk image. The key is visible in the VM template. Comments are discarded."
+          },
+          "instanceType": {
+            "$ref": "#/components/schemas/InstanceTypeRef"
           }
         },
         "required": [
@@ -2012,7 +2490,7 @@
           "memoryGiB",
           "disk"
         ],
-        "description": "Creates a stopped VM. Supply a ready boot DataVolume, or an uploaded ISO with a separate installation target. Both installation volumes must be in this namespace and both UIDs are required. Installation checks current VM, VMI and pod references but cannot reserve the target or confirm it is empty."
+        "description": "Creates a stopped VM. Supply a ready boot DataVolume, or an uploaded ISO with a separate installation target. Both installation volumes must be in this namespace and both UIDs are required. Installation checks current VM, VMI and pod references but cannot reserve the target or confirm it is empty. With instanceType, set cpu and memoryGiB to zero. The server checks the selected scope, name, UID and revision before creating a VM with a KubeVirt instance type reference."
       },
       "UploadCreate": {
         "type": "object",
@@ -2571,7 +3049,8 @@
           "cpu": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 128
+            "maximum": 128,
+            "description": "Cores for a single socket and one thread per core. Use either cpu or topology."
           },
           "memoryMiB": {
             "type": "integer",
@@ -2592,6 +3071,53 @@
           },
           "memoryReason": {
             "type": "string"
+          },
+          "topology": {
+            "$ref": "#/components/schemas/CPUTopology"
+          },
+          "memoryFields": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "guest",
+                "request",
+                "limit"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            "description": "Configured memory quantities in MiB. Send only existing fields. Use either memoryFields or memoryMiB."
+          },
+          "firmware": {
+            "type": "string",
+            "enum": [
+              "default",
+              "custom",
+              "bios",
+              "uefi",
+              "uefi-secure"
+            ]
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "firmwareOptions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "bios",
+                "uefi",
+                "uefi-secure"
+              ]
+            }
+          },
+          "firmwareReason": {
+            "type": "string"
           }
         }
       },
@@ -2610,7 +3136,8 @@
           "cpu": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 128
+            "maximum": 128,
+            "description": "Cores for a single socket and one thread per core. Use either cpu or topology."
           },
           "memoryMiB": {
             "type": "integer",
@@ -2625,6 +3152,34 @@
               "minimum": 0,
               "maximum": 4294967295
             }
+          },
+          "topology": {
+            "$ref": "#/components/schemas/CPUTopology"
+          },
+          "memoryFields": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "guest",
+                "request",
+                "limit"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            "description": "Configured memory quantities in MiB. Send only existing fields. Use either memoryFields or memoryMiB."
+          },
+          "firmware": {
+            "type": "string",
+            "enum": [
+              "bios",
+              "uefi",
+              "uefi-secure"
+            ]
           }
         }
       },
@@ -3187,6 +3742,452 @@
         "required": [
           "operations"
         ]
+      },
+      "TemplateDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "resourceVersion"
+        ]
+      },
+      "TemplateEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "review": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "resourceVersion"
+        ]
+      },
+      "TemplateDifference": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "before",
+          "after"
+        ]
+      },
+      "TemplatePreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "review": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateDifference"
+            }
+          }
+        },
+        "required": [
+          "review",
+          "changes"
+        ]
+      },
+      "MigrationTarget": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "architecture"
+        ],
+        "additionalProperties": false
+      },
+      "LiveDisk": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "claimUID": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "attach",
+              "detach"
+            ]
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "claimUID",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "VMRuntime": {
+        "type": "object",
+        "properties": {
+          "resourceVersion": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "instanceVersion": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "migrationStatus": {
+            "type": "string"
+          },
+          "migrationReason": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationTarget"
+            }
+          },
+          "diskReason": {
+            "type": "string"
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveDisk"
+            }
+          },
+          "volumeStatus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "resourceVersion",
+          "instanceUID",
+          "instanceVersion",
+          "node",
+          "architecture",
+          "targets",
+          "disks",
+          "volumeStatus"
+        ],
+        "additionalProperties": false
+      },
+      "MigrationRequest": {
+        "type": "object",
+        "properties": {
+          "resourceVersion": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "instanceVersion": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "nodeUID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceVersion",
+          "instanceUID",
+          "instanceVersion",
+          "node",
+          "nodeUID"
+        ],
+        "additionalProperties": false
+      },
+      "HotplugRequest": {
+        "type": "object",
+        "properties": {
+          "resourceVersion": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "instanceVersion": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "attach",
+              "detach"
+            ]
+          },
+          "disk": {
+            "type": "string"
+          },
+          "diskUID": {
+            "type": "string"
+          },
+          "claimUID": {
+            "type": "string"
+          },
+          "unmounted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resourceVersion",
+          "instanceUID",
+          "instanceVersion",
+          "action",
+          "disk",
+          "diskUID",
+          "claimUID"
+        ],
+        "additionalProperties": false
+      },
+      "InstanceTypeRef": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "namespace",
+              "cluster"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "name",
+          "uid",
+          "resourceVersion"
+        ]
+      },
+      "InstanceType": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "namespace",
+              "cluster"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "cpu": {
+            "type": "integer"
+          },
+          "memory": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string",
+            "description": "Required kubernetes.io/arch node selector, when specified by this type."
+          }
+        },
+        "required": [
+          "scope",
+          "name",
+          "uid",
+          "resourceVersion",
+          "cpu",
+          "memory"
+        ]
+      },
+      "InstanceTypeList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstanceType"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "warnings"
+        ]
+      },
+      "CPUTopology": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cores",
+          "sockets",
+          "threads"
+        ],
+        "properties": {
+          "cores": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "sockets": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "threads": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          }
+        },
+        "description": "Up to 128 total vCPUs. ARM64 supports one thread per core in this editor."
+      },
+      "GuestInterface": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "addresses"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "GuestDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agent",
+          "interfaces"
+        ],
+        "properties": {
+          "agent": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "disconnected",
+              "unknown"
+            ]
+          },
+          "agentVersion": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "kernel": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "warning": {
+            "type": "string"
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestInterface"
+            }
+          }
+        }
       }
     }
   }

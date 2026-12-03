@@ -73,17 +73,18 @@ type Identity struct {
 }
 
 type VMCreate struct {
-	Name              string     `json:"name"`
-	Architecture      string     `json:"architecture"`
-	CPU               int        `json:"cpu"`
-	MemoryGiB         int        `json:"memoryGiB"`
-	Disk              string     `json:"disk"`
-	ExpectedDiskUID   string     `json:"expectedDiskUID,omitempty"`
-	Placement         *Placement `json:"placement,omitempty"`
-	InstallTarget     string     `json:"installTarget,omitempty"`
-	ExpectedTargetUID string     `json:"expectedTargetUID,omitempty"`
-	Hostname          string     `json:"hostname,omitempty"`
-	SshPublicKey      string     `json:"sshPublicKey,omitempty"`
+	Name              string           `json:"name"`
+	Architecture      string           `json:"architecture"`
+	CPU               int              `json:"cpu"`
+	MemoryGiB         int              `json:"memoryGiB"`
+	Disk              string           `json:"disk"`
+	ExpectedDiskUID   string           `json:"expectedDiskUID,omitempty"`
+	Placement         *Placement       `json:"placement,omitempty"`
+	InstallTarget     string           `json:"installTarget,omitempty"`
+	ExpectedTargetUID string           `json:"expectedTargetUID,omitempty"`
+	Hostname          string           `json:"hostname,omitempty"`
+	SshPublicKey      string           `json:"sshPublicKey,omitempty"`
+	InstanceType      *InstanceTypeRef `json:"instanceType,omitempty"`
 }
 
 type UploadCreate struct {
@@ -236,6 +237,12 @@ type VMSettings struct {
 	BootOrder       map[string]int `json:"bootOrder"`
 	CPUReason       string         `json:"cpuReason,omitempty"`
 	MemoryReason    string         `json:"memoryReason,omitempty"`
+	Topology        *CPUTopology   `json:"topology,omitempty"`
+	MemoryFields    map[string]int `json:"memoryFields,omitempty"`
+	Firmware        string         `json:"firmware,omitempty"`
+	Architecture    string         `json:"architecture,omitempty"`
+	FirmwareOptions []string       `json:"firmwareOptions,omitempty"`
+	FirmwareReason  string         `json:"firmwareReason,omitempty"`
 }
 
 type VMSettingsChange struct {
@@ -243,6 +250,9 @@ type VMSettingsChange struct {
 	CPU             *int           `json:"cpu,omitempty"`
 	MemoryMiB       *int           `json:"memoryMiB,omitempty"`
 	BootOrder       map[string]int `json:"bootOrder,omitempty"`
+	Topology        *CPUTopology   `json:"topology,omitempty"`
+	MemoryFields    map[string]int `json:"memoryFields,omitempty"`
+	Firmware        string         `json:"firmware,omitempty"`
 }
 
 type StorageClassInfo struct {
@@ -373,4 +383,123 @@ type VMRecovery struct {
 	Operations    []RecoveryOperation `json:"operations"`
 	SnapshotIssue string              `json:"snapshotIssue,omitempty"`
 	CloneIssue    string              `json:"cloneIssue,omitempty"`
+}
+
+type TemplateDocument struct {
+	Document        string `json:"document"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
+type TemplateEdit struct {
+	Document        string `json:"document"`
+	ResourceVersion string `json:"resourceVersion"`
+	Review          string `json:"review,omitempty"`
+}
+
+type TemplateDifference struct {
+	Path   string `json:"path"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+type TemplatePreview struct {
+	Review  string               `json:"review"`
+	Changes []TemplateDifference `json:"changes"`
+}
+
+type MigrationTarget struct {
+	Name         string `json:"name"`
+	UID          string `json:"uid"`
+	Architecture string `json:"architecture"`
+	Reason       string `json:"reason,omitempty"`
+}
+
+type LiveDisk struct {
+	Name     string `json:"name"`
+	UID      string `json:"uid"`
+	ClaimUID string `json:"claimUID"`
+	Action   string `json:"action"`
+	Target   string `json:"target,omitempty"`
+}
+
+type VMRuntime struct {
+	ResourceVersion string            `json:"resourceVersion"`
+	InstanceUID     string            `json:"instanceUID"`
+	InstanceVersion string            `json:"instanceVersion"`
+	Node            string            `json:"node"`
+	Architecture    string            `json:"architecture"`
+	MigrationStatus string            `json:"migrationStatus,omitempty"`
+	MigrationReason string            `json:"migrationReason,omitempty"`
+	Targets         []MigrationTarget `json:"targets"`
+	DiskReason      string            `json:"diskReason,omitempty"`
+	Disks           []LiveDisk        `json:"disks"`
+	VolumeStatus    []string          `json:"volumeStatus"`
+}
+
+type MigrationRequest struct {
+	ResourceVersion string `json:"resourceVersion"`
+	InstanceUID     string `json:"instanceUID"`
+	InstanceVersion string `json:"instanceVersion"`
+	Node            string `json:"node"`
+	NodeUID         string `json:"nodeUID"`
+}
+
+type HotplugRequest struct {
+	ResourceVersion string `json:"resourceVersion"`
+	InstanceUID     string `json:"instanceUID"`
+	InstanceVersion string `json:"instanceVersion"`
+	Action          string `json:"action"`
+	Disk            string `json:"disk"`
+	DiskUID         string `json:"diskUID"`
+	ClaimUID        string `json:"claimUID"`
+	Unmounted       *bool  `json:"unmounted,omitempty"`
+}
+
+type InstanceTypeRef struct {
+	Scope           string `json:"scope"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
+type InstanceType struct {
+	Scope           string `json:"scope"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	CPU             int    `json:"cpu"`
+	Memory          string `json:"memory"`
+	Architecture    string `json:"architecture,omitempty"`
+}
+
+type InstanceTypeList struct {
+	Items    []InstanceType `json:"items"`
+	Warnings []string       `json:"warnings"`
+}
+
+type CPUTopology struct {
+	Cores   int `json:"cores"`
+	Sockets int `json:"sockets"`
+	Threads int `json:"threads"`
+}
+
+type GuestInterface struct {
+	Name      string   `json:"name,omitempty"`
+	Device    string   `json:"device,omitempty"`
+	Mac       string   `json:"mac,omitempty"`
+	Addresses []string `json:"addresses"`
+	Source    string   `json:"source,omitempty"`
+	State     string   `json:"state,omitempty"`
+}
+
+type GuestDetails struct {
+	Agent        string           `json:"agent"`
+	AgentVersion string           `json:"agentVersion,omitempty"`
+	Os           string           `json:"os,omitempty"`
+	Kernel       string           `json:"kernel,omitempty"`
+	Machine      string           `json:"machine,omitempty"`
+	Hostname     string           `json:"hostname,omitempty"`
+	Timezone     string           `json:"timezone,omitempty"`
+	Warning      string           `json:"warning,omitempty"`
+	Interfaces   []GuestInterface `json:"interfaces"`
 }

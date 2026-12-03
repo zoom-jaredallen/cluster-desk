@@ -1,12 +1,20 @@
 import type { VMCreate } from "./api/generated";
 
-export type TemplateSettings = Pick<
-  VMCreate,
-  "architecture" | "cpu" | "memoryGiB"
-> & {
+type Common = Pick<VMCreate, "architecture"> & {
   bootMethod: "boot" | "install";
 };
-export type VMTemplate = TemplateSettings & { version: 1; name: string };
+export type TemplateSettings = Common &
+  (
+    | { version: 1; cpu: number; memoryGiB: number }
+    | {
+        version: 2;
+        instanceType: Pick<
+          NonNullable<VMCreate["instanceType"]>,
+          "scope" | "name"
+        >;
+      }
+  );
+export type VMTemplate = TemplateSettings & { name: string };
 
 const storageKey = "clusterdesk.vm-templates.v1";
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -16,8 +24,9 @@ export function validateTemplate(value: unknown): VMTemplate {
     throw Error("Expected one VM template.");
   const { version, name, architecture, cpu, memoryGiB, bootMethod } =
     value as Record<string, unknown>;
-  if (version !== 1) throw Error("Only version 1 VM templates are supported.");
-  if (Object.keys(value).length !== 6)
+  if (version !== 1 && version !== 2)
+    throw Error("Only version 1 and 2 VM templates are supported.");
+  if (Object.keys(value).length !== (version === 1 ? 6 : 5))
     throw Error("The template contains missing or unexpected fields.");
   if (
     typeof name !== "string" ||
@@ -28,6 +37,38 @@ export function validateTemplate(value: unknown): VMTemplate {
     throw Error("Use a template name of 1–64 visible characters.");
   if (architecture !== "amd64" && architecture !== "arm64")
     throw Error("Choose AMD64 or ARM64.");
+  if (bootMethod !== "boot" && bootMethod !== "install")
+    throw Error("Choose a supported boot method.");
+  if (version === 2) {
+    const type = (value as Record<string, unknown>).instanceType;
+    if (
+      !type ||
+      typeof type !== "object" ||
+      Array.isArray(type) ||
+      Object.keys(type).length !== 2
+    )
+      throw Error("A template needs only the instance type name and scope.");
+    const { name: typeName, scope } = type as Record<string, unknown>;
+    if (
+      (scope !== "namespace" && scope !== "cluster") ||
+      typeof typeName !== "string" ||
+      typeName.length > 253 ||
+      !typeName
+        .split(".")
+        .every(
+          (part) =>
+            part.length <= 63 && /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(part),
+        )
+    )
+      throw Error("Choose a valid instance type name and scope.");
+    return {
+      version,
+      name: name.trim(),
+      architecture,
+      bootMethod,
+      instanceType: { scope, name: typeName },
+    };
+  }
   if (typeof cpu !== "number" || !Number.isInteger(cpu) || cpu < 1 || cpu > 128)
     throw Error("Choose 1–128 whole virtual CPUs.");
   if (
@@ -37,8 +78,6 @@ export function validateTemplate(value: unknown): VMTemplate {
     memoryGiB > 1024
   )
     throw Error("Choose 1–1024 whole GiB of memory.");
-  if (bootMethod !== "boot" && bootMethod !== "install")
-    throw Error("Choose a supported boot method.");
   return {
     version,
     name: name.trim(),

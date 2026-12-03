@@ -71,13 +71,83 @@ export function VMSettingsEditor(props: Props) {
   );
 }
 
+const firmwareLabels = {
+  default: "Cluster default",
+  custom: "Custom firmware",
+  bios: "BIOS",
+  uefi: "UEFI without Secure Boot",
+  "uefi-secure": "UEFI with Secure Boot",
+};
+const memoryLabels: Record<string, string> = {
+  guest: "Guest memory",
+  request: "Memory request",
+  limit: "Memory limit",
+};
+function Quantity({
+  label,
+  value,
+  set,
+  max,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  set: (value: string) => void;
+  max: number;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="field">
+      {label}
+      <input
+        type="number"
+        min={1}
+        max={max}
+        required
+        disabled={disabled}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      />
+    </label>
+  );
+}
+
 function SettingsForm({
   vm,
   cancel,
   notify,
   initial,
 }: Props & { initial: VMSettings }) {
-  const [cpu, setCPU] = useState(String(initial.cpu ?? ""));
+  const [cpu, setCPU] = useState(
+    String(initial.topology?.cores ?? initial.cpu ?? ""),
+  );
+  const [sockets, setSockets] = useState(
+    String(initial.topology?.sockets ?? 1),
+  );
+  const [threads, setThreads] = useState(
+    String(initial.topology?.threads ?? 1),
+  );
+  const total = Number(sockets) * Number(cpu) * Number(threads);
+  const invalidCPU =
+    !!initial.topology &&
+    (!Number.isInteger(total) || total < 1 || total > 128);
+  const [firmware, setFirmware] = useState<string>(
+    initial.firmware ?? "default",
+  );
+  const [separate, setSeparate] = useState(initial.memoryMiB === undefined);
+  const [fields, setFields] = useState(() =>
+    Object.fromEntries(
+      Object.entries(initial.memoryFields ?? {}).map(([key, n]) => [
+        key,
+        String(n),
+      ]),
+    ),
+  );
+  const invalidMemory =
+    separate &&
+    fields.limit !== undefined &&
+    Math.max(Number(fields.guest ?? 0), Number(fields.request ?? 0)) >
+      Number(fields.limit);
   const [memory, setMemory] = useState(String(initial.memoryMiB ?? ""));
   const [order, setOrder] = useState(initial.bootOrder);
   const [busy, setBusy] = useState(false);
@@ -92,19 +162,51 @@ function SettingsForm({
     ]),
   ).sort((a, b) => a - b);
   const change: VMSettingsChange = { resourceVersion: initial.resourceVersion };
-  if (initial.cpu !== undefined && Number(cpu) !== initial.cpu)
+  const topology = {
+    cores: Number(cpu),
+    sockets: Number(sockets),
+    threads: Number(threads),
+  };
+  if (
+    initial.topology &&
+    (topology.cores !== initial.topology.cores ||
+      topology.sockets !== initial.topology.sockets ||
+      topology.threads !== initial.topology.threads)
+  )
+    change.topology = topology;
+  else if (
+    !initial.topology &&
+    initial.cpu !== undefined &&
+    Number(cpu) !== initial.cpu
+  )
     change.cpu = Number(cpu);
-  if (initial.memoryMiB !== undefined && Number(memory) !== initial.memoryMiB)
+  if (separate) {
+    const edits = Object.fromEntries(
+      Object.entries(fields)
+        .filter(([key, n]) => Number(n) !== initial.memoryFields?.[key])
+        .map(([key, n]) => [key, Number(n)]),
+    );
+    if (Object.keys(edits).length) change.memoryFields = edits;
+  } else if (
+    initial.memoryMiB !== undefined &&
+    Number(memory) !== initial.memoryMiB
+  )
     change.memoryMiB = Number(memory);
+  const selectedMode = initial.firmwareOptions?.find(
+    (mode) => mode === firmware,
+  );
+  if (selectedMode && selectedMode !== initial.firmware)
+    change.firmware = selectedMode;
   if (devices.some((key) => order[key] !== initial.bootOrder[key]))
     change.bootOrder = order;
-  const changed =
-    change.cpu !== undefined ||
-    change.memoryMiB !== undefined ||
-    !!change.bootOrder;
+  const disabled =
+    duplicate ||
+    invalidCPU ||
+    (invalidMemory && !!change.memoryFields) ||
+    Object.keys(change).length === 1;
 
   async function save() {
-    if (busy || duplicate || !changed) return;
+    if (busy || disabled) return;
     setBusy(true);
     setError("");
     try {
@@ -125,43 +227,143 @@ function SettingsForm({
       }}
     >
       <fieldset disabled={busy}>
+        <h4>CPU{initial.architecture && " · " + initial.architecture}</h4>
         <div className="vm-resources">
-          {initial.cpu === undefined ? (
-            <small>{initial.cpuReason}</small>
-          ) : (
-            <label className="field">
-              CPU cores
-              <input
-                type="number"
-                min={1}
-                max={128}
-                required
-                value={cpu}
-                onChange={(e) => setCPU(e.target.value)}
-              />
-            </label>
+          {initial.topology && (
+            <Quantity
+              label="Sockets"
+              value={sockets}
+              set={setSockets}
+              max={128}
+            />
           )}
-          {initial.memoryMiB === undefined ? (
-            <small>{initial.memoryReason}</small>
+          {initial.cpu !== undefined || initial.topology ? (
+            <Quantity label="CPU cores" value={cpu} set={setCPU} max={128} />
           ) : (
-            <label className="field">
-              Memory (MiB)
-              <input
-                aria-label="Memory (MiB)"
-                type="number"
-                min={1}
-                max={1048576}
-                required
-                value={memory}
-                onChange={(e) => setMemory(e.target.value)}
-              />
-              <small>
-                Updates matching guest memory, requests and limits where
-                configured.
-              </small>
-            </label>
+            <small>{initial.cpuReason}</small>
+          )}
+          {initial.topology && (
+            <Quantity
+              label="Threads per core"
+              value={threads}
+              set={setThreads}
+              max={128}
+              disabled={initial.architecture === "arm64"}
+            />
           )}
         </div>
+        {initial.topology &&
+          (invalidCPU ? (
+            <p className="error" role="alert">
+              Choose 1–128 total vCPUs.
+            </p>
+          ) : (
+            <p>
+              {total} vCPU{total === 1 ? "" : "s"} · sockets × cores per socket
+              × threads per core
+            </p>
+          ))}
+        <h4>Memory</h4>
+        {initial.memoryMiB !== undefined && Object.keys(fields).length > 1 && (
+          <label className="vm-separate">
+            <input
+              type="checkbox"
+              checked={separate}
+              onChange={(e) => {
+                setSeparate(e.target.checked);
+                if (e.target.checked)
+                  setFields(
+                    Object.fromEntries(
+                      Object.keys(fields).map((key) => [key, memory]),
+                    ),
+                  );
+              }}
+            />
+            Edit memory values separately
+          </label>
+        )}
+        {separate ? (
+          Object.keys(fields).length ? (
+            <>
+              <div className="vm-resources">
+                {Object.entries(fields).map(([key, n]) => (
+                  <Quantity
+                    key={key}
+                    label={memoryLabels[key] + " (MiB)"}
+                    value={n}
+                    set={(value) => setFields({ ...fields, [key]: value })}
+                    max={1048576}
+                  />
+                ))}
+              </div>
+              <p>
+                Guest memory is visible inside the VM. Kubernetes uses the
+                request for scheduling. Allow room for virtualization overhead
+                when setting a limit.
+              </p>
+              {invalidMemory && (
+                <p role="alert" className="error">
+                  The limit must cover the request and guest memory.
+                </p>
+              )}
+            </>
+          ) : (
+            <small>{initial.memoryReason}</small>
+          )
+        ) : (
+          <>
+            <Quantity
+              label="Memory (MiB)"
+              value={memory}
+              set={setMemory}
+              max={1048576}
+            />
+            <p>
+              {Object.keys(fields).length
+                ? "Updates " +
+                  Object.keys(fields)
+                    .map((key) => memoryLabels[key].toLowerCase())
+                    .join(", ") +
+                  "."
+                : "Updates matching guest memory, requests and limits where configured."}
+            </p>
+          </>
+        )}
+        {initial.firmware && (
+          <>
+            <h4>Firmware</h4>
+            {initial.firmwareOptions?.some(
+              (mode) => mode !== initial.firmware,
+            ) ? (
+              <label className="field">
+                Boot firmware
+                <select
+                  value={firmware}
+                  onChange={(e) => setFirmware(e.target.value)}
+                >
+                  {[
+                    ...new Set([initial.firmware, ...initial.firmwareOptions]),
+                  ].map((mode) => (
+                    <option key={mode} value={mode}>
+                      {firmwareLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p>{firmwareLabels[initial.firmware]}</p>
+            )}
+            {initial.firmwareReason && <small>{initial.firmwareReason}</small>}
+            {change.firmware && (
+              <p role="status">
+                Changing firmware can prevent an installed guest from booting.
+                Check that the boot disk supports this mode.{" "}
+                {change.firmware === "uefi-secure" &&
+                  "Secure Boot requires signed boot software and enables System Management Mode (SMM) if absent."}
+              </p>
+            )}
+          </>
+        )}
         {devices.length > 0 && (
           <>
             <h3>Boot order</h3>
@@ -208,7 +410,7 @@ function SettingsForm({
           <button type="button" onClick={cancel}>
             Cancel edits
           </button>
-          <button className="primary" disabled={duplicate || !changed}>
+          <button className="primary" disabled={disabled}>
             {busy ? "Saving…" : "Save settings"}
           </button>
         </div>

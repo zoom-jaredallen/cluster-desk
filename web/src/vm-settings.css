@@ -40,3 +40,15 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+.vm-settings h4 {
+  margin: 16px 0 10px;
+}
+.vm-separate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.vm-separate input {
+  width: auto;
+}

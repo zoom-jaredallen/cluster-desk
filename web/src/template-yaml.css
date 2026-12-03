@@ -1,0 +1,64 @@
+.template-yaml {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.template-yaml p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.template-yaml button svg {
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.template-yaml textarea {
+  display: block;
+  width: 100%;
+  min-height: clamp(210px, 38vh, 460px);
+  resize: vertical;
+  margin: 7px 0;
+  padding: 12px;
+  border: 1px solid #9fb5c4;
+  border-radius: 6px;
+  background: #f7fafc;
+  color: #15374d;
+  font:
+    13px/1.55 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+.template-yaml textarea:focus-visible {
+  outline: 3px solid #189cc6;
+  outline-offset: 2px;
+}
+.yaml-actions {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.yaml-change {
+  margin: 12px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.yaml-change pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #fff3ed;
+  color: #713a22;
+  border-left: 3px solid #bd653c;
+  padding: 9px;
+  margin: 6px 0;
+}
+.yaml-change pre + pre {
+  background: #eaf7f4;
+  color: #165c50;
+  border-color: #248370;
+}
+.template-yaml p.error {
+  color: #a7352b;
+}

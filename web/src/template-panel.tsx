@@ -43,7 +43,7 @@ export function TemplatePanel({
 }: {
   settings: TemplateSettings;
   disabled: boolean;
-  onApply: (settings: TemplateSettings) => void;
+  onApply: (settings: VMTemplate) => void;
 }) {
   const [{ list, error }, setLibrary] = useState(load);
   const [name, setName] = useState("");
@@ -102,8 +102,13 @@ export function TemplatePanel({
             {template && (
               <>
                 <p>
-                  {template.architecture.toUpperCase()} · {template.cpu} vCPU ·{" "}
-                  {template.memoryGiB} GiB ·{" "}
+                  {template.architecture.toUpperCase()} ·{" "}
+                  {template.version === 1
+                    ? template.cpu + " vCPU · " + template.memoryGiB + " GiB"
+                    : template.instanceType.scope +
+                      " type · " +
+                      template.instanceType.name}{" "}
+                  ·{" "}
                   {template.bootMethod === "install"
                     ? "Install from ISO"
                     : "Boot disk or live ISO"}
@@ -145,7 +150,7 @@ export function TemplatePanel({
                         onClick={() => {
                           onApply(template);
                           report(
-                            "Template applied. Review the settings and select media below.",
+                            "Template applied. Review compute and choose media again.",
                           );
                         }}
                       >
@@ -167,12 +172,15 @@ export function TemplatePanel({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            save({ version: 1, name, ...settings });
+            save({ ...settings, name });
           }}
         >
           <p>
-            Save the architecture, CPU, memory and boot method from the form
-            below.
+            Save the architecture, boot method and{" "}
+            {settings.version === 1
+              ? "manual CPU and memory settings"
+              : "instance type name and scope"}
+            .
           </p>
           <label className="field">
             Template name

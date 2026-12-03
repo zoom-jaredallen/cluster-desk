@@ -102,3 +102,29 @@ test("saves locally, rejects duplicates and removes only the chosen template", (
   assert.throws(() => saveTemplate(storage, preset));
   assert.equal(raw, "invalid data");
 });
+
+test("version 2 saves a portable type name and scope, never a live identity or manual sizing", () => {
+  const shared = {
+    version: 2,
+    name: "Shared",
+    architecture: "amd64",
+    bootMethod: "boot",
+    instanceType: { scope: "namespace", name: "general.small" },
+  };
+  assert.deepEqual(validateTemplate(shared), shared);
+  for (const change of [
+    { cpu: 1 },
+    { namespace: "lab" },
+    { instanceType: null },
+    ...[
+      { uid: "old" },
+      { resourceVersion: "9" },
+      { scope: "global" },
+      { name: "other/type" },
+      { name: "bad..type" },
+    ].map((fields) => ({
+      instanceType: { ...shared.instanceType, ...fields },
+    })),
+  ])
+    assert.throws(() => validateTemplate({ ...shared, ...change }));
+});

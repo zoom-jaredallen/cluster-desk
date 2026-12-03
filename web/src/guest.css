@@ -1,0 +1,24 @@
+.guest-details {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.guest-details summary {
+  padding: 14px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.guest-details h4 {
+  margin: 16px 0 6px;
+}
+.guest-interface {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  line-height: 1.5;
+}
+.guest-interface small {
+  color: var(--muted);
+}
+.guest-details button svg {
+  vertical-align: middle;
+}

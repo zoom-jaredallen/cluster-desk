@@ -123,6 +123,8 @@ async function fixture(
       csrf: request.headers()["x-clusterdesk-request"],
       bytes: request.postDataBuffer(),
     });
+    if (path.endsWith("/instance-types"))
+      return send(200, { items: [], warnings: [] });
     if (path.endsWith("/storage-classes")) return send(200, { items: [] });
     if (path.endsWith("/diagnostics"))
       return send(200, {
@@ -243,7 +245,19 @@ async function fixture(
       });
     throw Error("Unexpected fixture route " + path);
   });
-  return { page, calls, vms, disks };
+  return { page, calls, vms, disks, nodes };
+}
+async function nextVM(page) {
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Next", exact: true })
+    .click();
+}
+async function backVM(page) {
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Back", exact: true })
+    .click();
 }
 for (const status of ["Starting", "CrashLoopBackOff"]) {
   test(`operator can cancel or confirm stopping a VM in ${status}`, async (t) => {
@@ -370,7 +384,10 @@ for (const format of ["QCOW2", "ISO"]) {
       await page.getByRole("link", { name: "Virtual machines" }).click();
       await page.getByRole("button", { name: "Create VM" }).click();
       await page.getByLabel("VM name").fill("new-guest");
+      await nextVM(page);
+      await nextVM(page);
       await page.getByLabel("Boot volume").selectOption("disk-uploaded");
+      await nextVM(page);
       await page
         .getByRole("dialog")
         .getByRole("button", { name: "Create VM" })
@@ -645,17 +662,17 @@ test("named placement reviews exact tolerations before binding or creating a VM"
   await page.getByRole("link", { name: "Virtual machines" }).click();
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("placed");
-  await page.getByLabel("Boot volume").selectOption("disk-root");
+  await nextVM(page);
   await target.fill(placement.node);
   await review.click();
   await page
     .getByText(/Choose a node matching the guest architecture/)
     .waitFor();
-  const create = page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Create VM" });
+  const create = page.getByRole("dialog").getByRole("button", { name: "Next" });
   assert.ok(await create.isDisabled());
+  await backVM(page);
   await page.getByLabel("Guest architecture").selectOption("amd64");
+  await nextVM(page);
   await target.fill(placement.node);
   await review.click();
   await accept.check();
@@ -664,7 +681,13 @@ test("named placement reviews exact tolerations before binding or creating a VM"
   await target.fill(placement.node);
   await review.click();
   await accept.check();
-  await create.click();
+  await nextVM(page);
+  await page.getByLabel("Boot volume").selectOption("disk-root");
+  await nextVM(page);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create VM" })
+    .click();
   await page.getByText("placed created in lab.").waitFor();
   assert.deepEqual(
     calls.find((c) => c.path.endsWith("/vms") && c.method === "POST").body
@@ -881,6 +904,8 @@ test("installing from ISO requires a separate reviewed target in this namespace"
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("installed");
   await page.getByLabel("Boot method").selectOption("install");
+  await nextVM(page);
+  await nextVM(page);
   await page.getByLabel("Installer ISO").selectOption("iso");
   const target = page.getByLabel("Installation target");
   assert.deepEqual(
@@ -890,12 +915,14 @@ test("installing from ISO requires a separate reviewed target in this namespace"
     ["", "blank"],
   );
   await target.selectOption("blank");
-  const create = page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Create VM" });
+  const create = page.getByRole("dialog").getByRole("button", { name: "Next" });
   assert.ok(await create.isDisabled());
   await page.getByRole("checkbox", { name: /can be overwritten/ }).check();
-  await create.click();
+  await nextVM(page);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create VM" })
+    .click();
   await page.getByText("installed created in lab.").waitFor();
   assert.deepEqual(
     calls.find((c) => c.path.endsWith("/vms") && c.method === "POST").body,
@@ -917,6 +944,8 @@ test("first boot sends only the hostname and public key for a disk image", async
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("configured");
+  await nextVM(page);
+  await nextVM(page);
   await page.getByLabel("Boot volume").selectOption("disk-root");
   await page.getByText("First boot (optional)").click();
   await page.getByLabel("Guest hostname").fill("guest-1");
@@ -927,9 +956,14 @@ test("first boot sends only the hostname and public key for a disk image", async
     .getByRole("dialog")
     .getByRole("button", { name: "Create VM" });
   await field.fill("-----BEGIN PRIVATE KEY-----");
-  await create.click();
+  await nextVM(page);
+  await page
+    .getByRole("alert")
+    .filter({ hasText: /OpenSSH/ })
+    .waitFor();
   assert.ok(!calls.some((c) => c.path.endsWith("/vms") && c.method === "POST"));
   await field.fill(key + " comment");
+  await nextVM(page);
   await create.click();
   await page.getByText("configured created in lab.").waitFor();
   const body = calls.find(
@@ -1011,10 +1045,7 @@ test("VM templates travel as settings only and require fresh install consent on 
   await open();
   await page.getByLabel("VM name").fill("private-name");
   await page.getByLabel("Boot method").selectOption("install");
-  await page.getByLabel("Installer ISO").selectOption("iso");
-  await page.getByLabel("Installation target").selectOption("blank");
-  const consent = page.getByRole("checkbox", { name: /can be overwritten/ });
-  await consent.check();
+  await nextVM(page);
   await page.getByLabel("Virtual CPUs").fill("6");
   await page.getByLabel("Memory (GiB)").fill("12");
   await page.getByLabel("Template name").fill("Lab installer");
@@ -1031,19 +1062,27 @@ test("VM templates travel as settings only and require fresh install consent on 
     memoryGiB: 12,
     bootMethod: "install",
   });
+  await nextVM(page);
+  await page.getByLabel("Installer ISO").selectOption("iso");
+  await page.getByLabel("Installation target").selectOption("blank");
+  const consent = page.getByRole("checkbox", { name: /can be overwritten/ });
+  await consent.check();
+  await backVM(page);
   await page.getByLabel("Target node").fill("pi5");
   const apply = page.getByRole("button", { name: "Apply", exact: true });
   await apply.click();
+  await nextVM(page);
+  assert.equal(await page.getByLabel("Target node").inputValue(), "");
+  await nextVM(page);
   assert.equal(await page.getByLabel("Installer ISO").inputValue(), "");
   assert.equal(await page.getByLabel("Installation target").inputValue(), "");
-  assert.equal(await page.getByLabel("Target node").inputValue(), "");
   await page.getByLabel("Installer ISO").selectOption("iso");
   await page.getByLabel("Installation target").selectOption("blank");
   assert.equal(await consent.isChecked(), false);
   assert.ok(
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Create VM" })
+      .getByRole("button", { name: "Next" })
       .isDisabled(),
   );
 
@@ -1058,13 +1097,16 @@ test("VM templates travel as settings only and require fresh install consent on 
     mimeType: "application/json",
     buffer: Buffer.from('{"version":2}'),
   });
-  await page.getByText(/Only version 1/).waitFor();
+  await page.getByText(/missing or unexpected/).waitFor();
   await upload.setInputFiles(file);
   await apply.click();
   assert.equal(await page.getByLabel("VM name").inputValue(), "");
+  assert.equal(await page.getByLabel("Boot method").inputValue(), "install");
+  await page.getByLabel("VM name").fill("fresh");
+  await nextVM(page);
   assert.equal(await page.getByLabel("Virtual CPUs").inputValue(), "6");
   assert.equal(await page.getByLabel("Memory (GiB)").inputValue(), "12");
-  assert.equal(await page.getByLabel("Boot method").inputValue(), "install");
+  await nextVM(page);
   assert.equal(await page.getByLabel("Installer ISO").inputValue(), "");
   assert.ok(
     await page
@@ -1363,4 +1405,279 @@ test("history follows observed samples and clears on scope changes", async (t) =
   await page.goto(base + "/#/dashboard?namespace=lab");
   await charts.getByText(/1 sample/).waitFor();
   assert.equal(await charts.locator("polyline").count(), 0);
+});
+
+test("wizard reviews a scoped live instance type and saves only its portable name", async (t) => {
+  const { page, calls } = await fixture(t);
+  const type = {
+    name: "small",
+    scope: "cluster",
+    uid: "live",
+    resourceVersion: "12",
+    cpu: 3,
+    memory: "1536Mi",
+  };
+  await page.route("**/instance-types", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          type,
+          { ...type, scope: "namespace", uid: "other", architecture: "amd64" },
+        ],
+        warnings: [],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByLabel("VM name").fill("typed");
+  await nextVM(page);
+  const size = page.getByLabel("Compute profile");
+  await size.selectOption("cluster/small");
+  assert.ok(await size.locator('option[value="namespace/small"]').isDisabled());
+  assert.equal(await page.getByLabel("Virtual CPUs").count(), 0);
+  await page.getByText("VM templates", { exact: true }).click();
+  await page.getByLabel("Template name").fill("Reusable");
+  await page.getByRole("button", { name: "Save template" }).click();
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export JSON" }).click();
+  assert.deepEqual(
+    JSON.parse(await readFile(await (await pending).path(), "utf8")),
+    {
+      version: 2,
+      name: "Reusable",
+      architecture: "arm64",
+      bootMethod: "boot",
+      instanceType: { scope: "cluster", name: "small" },
+    },
+  );
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await nextVM(page);
+  assert.equal(await size.inputValue(), "cluster/small");
+  await nextVM(page);
+  await page.getByLabel("Boot volume").selectOption("disk-root");
+  await nextVM(page);
+  const review = page.locator(".vm-review");
+  await review.getByText(/1536Mi/).waitFor();
+  await review.getByText(/Reusable/).waitFor();
+  assert.ok(
+    await page
+      .locator(".drawer-body")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  );
+  assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/vms")));
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create VM" })
+    .click();
+  await page.getByText("typed created in lab.").waitFor();
+  assert.deepEqual(
+    calls.find((c) => c.method === "POST" && c.path.endsWith("/vms")).body,
+    {
+      name: "typed",
+      architecture: "arm64",
+      disk: "root",
+      expectedDiskUID: "disk-root",
+      cpu: 0,
+      memoryGiB: 0,
+      instanceType: {
+        name: "small",
+        scope: "cluster",
+        uid: "live",
+        resourceVersion: "12",
+      },
+    },
+  );
+});
+
+test("an unavailable template type requires an explicit replacement on an AMD64 cluster", async (t) => {
+  const { page, nodes } = await fixture(t);
+  nodes[0].arch = "amd64";
+  await page.route("**/instance-types", (route) =>
+    route.fulfill({
+      json: { items: [], warnings: ["Cluster types unavailable"] },
+    }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  assert.equal(
+    await page.getByLabel("Guest architecture").inputValue(),
+    "amd64",
+  );
+  await page.getByLabel("VM name").fill("fresh");
+  await page.getByText("VM templates", { exact: true }).click();
+  await page.getByLabel("Import template (JSON)").setInputFiles({
+    name: "shared.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 2,
+        name: "Portable",
+        architecture: "amd64",
+        bootMethod: "boot",
+        instanceType: { scope: "cluster", name: "gone" },
+      }),
+    ),
+  });
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await nextVM(page);
+  await page.getByText("Cluster types unavailable").waitFor();
+  await page.getByText(/cluster\/gone is unavailable/).waitFor();
+  assert.ok(
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Next" })
+      .isDisabled(),
+  );
+  await page.getByLabel("Compute profile").selectOption("");
+  await nextVM(page);
+  await page.getByLabel("Boot volume").waitFor();
+});
+test("template YAML requires an admission preview and invalidates it after edits", async (t) => {
+  const { page } = await fixture(t);
+  const changes = [];
+  await page.route("**/vms/debian-test/template-yaml", (route) => {
+    const r = route.request();
+    assert.equal(r.headers()["x-clusterdesk-vm-uid"], "vm-stopped");
+    if (r.method() === "GET")
+      return route.fulfill({
+        json: { resourceVersion: "7", document: "domain: {}\n" },
+      });
+    const body = r.postDataJSON();
+    assert.equal(body.resourceVersion, "7");
+    if (r.method() === "POST")
+      return route.fulfill({
+        json: {
+          review: "verified",
+          changes: [{ path: "/domain/cpu/cores", before: "1", after: "2" }],
+        },
+      });
+    changes.push(body);
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByRole("button", { name: "View template YAML" }).click();
+  const input = page.getByLabel("Guest template YAML");
+  const preview = page.getByRole("button", { name: "Preview changes" });
+  const apply = page.getByRole("button", { name: "Apply reviewed changes" });
+  await input.fill("domain: {cpu: {cores: 2}}");
+  await preview.click();
+  await page.getByText("/domain/cpu/cores").waitFor();
+  await input.fill("domain: {cpu: {cores: 2}}\n");
+  assert.equal(await apply.count(), 0);
+  await preview.click();
+  await apply.click();
+  await page.getByText(/Template saved for debian-test/).waitFor();
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].review, "verified");
+});
+test("running VM reports guest networking and confirms a same-architecture migration", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const writes = [];
+  await page.route("**/vms/pi-vm/guest", (r) =>
+    r.fulfill({
+      json: {
+        agent: "connected",
+        os: "Alpine guest",
+        interfaces: [{ name: "pod", addresses: ["192.0.2.7"] }],
+      },
+    }),
+  );
+  await page.route("**/vms/pi-vm/runtime", (r) =>
+    r.fulfill({
+      json: {
+        resourceVersion: "5",
+        instanceUID: "live",
+        instanceVersion: "9",
+        node: "pi5",
+        architecture: "arm64",
+        targets: [
+          { name: "other-arm", architecture: "arm64", uid: "two" },
+          {
+            name: "intel",
+            architecture: "amd64",
+            uid: "three",
+            reason: "Incompatible architecture",
+          },
+        ],
+        disks: [],
+        volumeStatus: [],
+      },
+    }),
+  );
+  await page.route("**/vms/pi-vm/migrate", (r) => {
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await page.getByText("Guest details", { exact: true }).click();
+  await page.getByText("Alpine guest").waitFor();
+  await page.getByText(/192\.0\.2\.7/).waitFor();
+  await page.getByText("Live operations", { exact: true }).click();
+  const select = page.getByLabel("Destination node");
+  await select.selectOption("two");
+  assert.equal(await select.locator('option[value="three"]').count(), 0);
+  await page.getByRole("button", { name: "Migrate live" }).click();
+  assert.equal(writes.length, 0);
+  await page.getByRole("button", { name: "Confirm migration" }).click();
+  await page.waitForFunction(
+    () => !document.querySelector(".runtime .primary"),
+  );
+  assert.deepEqual(writes, [
+    {
+      resourceVersion: "5",
+      instanceUID: "live",
+      instanceVersion: "9",
+      node: "other-arm",
+      nodeUID: "two",
+    },
+  ]);
+});
+test("reviewed hot removal requires guest unmount acknowledgement", async (t) => {
+  const { page } = await fixture(t);
+  const writes = [];
+  await page.route("**/vms/pi-vm/runtime", (r) =>
+    r.fulfill({
+      json: {
+        resourceVersion: "5",
+        instanceUID: "live",
+        instanceVersion: "9",
+        node: "pi5",
+        architecture: "arm64",
+        targets: [],
+        disks: [
+          {
+            name: "scratch",
+            uid: "data",
+            claimUID: "pvc",
+            action: "detach",
+            target: "sdb",
+          },
+        ],
+        volumeStatus: [],
+      },
+    }),
+  );
+  await page.route("**/vms/pi-vm/hotplug", (r) => {
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await page.getByText("Live operations", { exact: true }).click();
+  await page.locator(".runtime select").selectOption("data");
+  await page.getByRole("button", { name: "Detach live" }).click();
+  const confirm = page.getByRole("button", { name: "Confirm detach" });
+  assert.equal(await confirm.isDisabled(), true);
+  await page.locator('.runtime input[type="checkbox"]').check();
+  await confirm.click();
+  await page.waitForFunction(
+    () => !document.querySelector(".runtime .primary"),
+  );
+  assert.equal(writes[0].unmounted, true);
+  assert.equal(writes[0].claimUID, "pvc");
 });

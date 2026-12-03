@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"clusterdesk.local/clusterdesk/api/client"
 )
 
 const testPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"
@@ -222,5 +224,93 @@ func TestLiveISORemainsReadOnlyWithoutInstallPermissions(t *testing.T) {
 	disks := entries(group(group(guest, "domain"), "devices"), "disks")
 	if len(disks) != 1 || group(disks[0].(object), "cdrom")["readonly"] != true || len(entries(guest, "volumes")) != 1 {
 		t.Fatal(vm)
+	}
+}
+
+func TestCreateVMInstanceType(t *testing.T) {
+	const root = "/apis/instancetype.kubevirt.io/v1beta1/"
+	for _, tc := range []struct {
+		label, scope, kind, uid, version, arch string
+		cpu, want                              int
+	}{
+		{"local", "namespace", "VirtualMachineInstancetype", "uid", "3", "amd64", 0, 201},
+		{"shared", "cluster", "VirtualMachineClusterInstancetype", "uid", "3", "amd64", 0, 201},
+		{"replaced", "namespace", "", "old", "3", "amd64", 0, 409},
+		{"changed", "namespace", "", "uid", "2", "amd64", 0, 409},
+		{"wrong architecture", "cluster", "", "uid", "3", "arm64", 0, 409},
+		{"mixed", "cluster", "", "uid", "3", "amd64", 1, 400},
+		{"unknown scope", "other", "", "uid", "3", "amd64", 0, 400},
+		{"missing revision", "namespace", "", "uid", "", "amd64", 0, 400},
+		{"denied", "cluster", "", "uid", "3", "amd64", 0, 403},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			var posted object
+			path, namespace := root+"namespaces/lab/virtualmachineinstancetypes/small", "lab"
+			if tc.scope == "cluster" {
+				path, namespace = root+"virtualmachineclusterinstancetypes/small", ""
+			}
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "GET " + guestVolumesPath + "/source":
+					io.WriteString(w, vmSource)
+				case "GET " + path:
+					if tc.label == "denied" {
+						w.WriteHeader(403)
+						return
+					}
+					io.WriteString(w, `{"metadata":{"namespace":"`+namespace+`","name":"small","uid":"uid","resourceVersion":"3"},"spec":{"nodeSelector":{"kubernetes.io/arch":"amd64"},"cpu":{"guest":2},"memory":{"guest":"512Mi"}}}`)
+				case "POST /apis/kubevirt.io/v1/namespaces/lab/virtualmachines":
+					if err := json.NewDecoder(r.Body).Decode(&posted); err != nil {
+						t.Error(err)
+					}
+					w.WriteHeader(201)
+					json.NewEncoder(w).Encode(posted)
+				default:
+					t.Errorf("unexpected %s", r.URL)
+					w.WriteHeader(500)
+				}
+			}))
+			defer api.Close()
+			in := guestRequest()
+			in.CPU, in.MemoryGiB, in.Architecture = tc.cpu, 0, tc.arch
+			in.InstanceType = &client.InstanceTypeRef{Scope: tc.scope, Name: "small", UID: tc.uid, ResourceVersion: tc.version}
+			err := CreateVM(t.Context(), api.Client(), api.URL, "lab", in)
+			if tc.want != 201 {
+				if !hasCode(err, tc.want) || posted != nil {
+					t.Fatalf("want %d, got %v, posted %v", tc.want, err, posted)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			spec := group(posted, "spec")
+			guest := group(group(spec, "template"), "spec")
+			domain := group(guest, "domain")
+			if !reflect.DeepEqual(spec["instancetype"], object{"kind": tc.kind, "name": "small"}) || spec["runStrategy"] != "Halted" {
+				t.Fatal(spec)
+			}
+			if domain["cpu"] != nil || domain["memory"] != nil || group(domain, "resources")["requests"] != nil || guest["nodeSelector"] != nil {
+				t.Fatal(guest)
+			}
+			terms := entries(group(group(group(guest, "affinity"), "nodeAffinity"), "requiredDuringSchedulingIgnoredDuringExecution"), "nodeSelectorTerms")
+			want := []any{object{"matchExpressions": []any{object{"key": "kubernetes.io/arch", "operator": "In", "values": []any{"amd64"}}}}}
+			if !reflect.DeepEqual(terms, want) {
+				t.Fatal(terms)
+			}
+		})
+	}
+}
+
+func TestInstanceTypePreservesReviewedPlacement(t *testing.T) {
+	in := guestRequest()
+	in.CPU, in.MemoryGiB = 0, 0
+	in.InstanceType = &client.InstanceTypeRef{Scope: "namespace", Name: "small"}
+	in.Placement = &Placement{Node: "worker-a"}
+	guest := in.virtualMachine("lab", false, "").Spec.Template.Spec
+	terms := guest.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+	if len(terms) != 1 || len(terms[0].MatchExpressions) != 1 || len(terms[0].MatchFields) != 1 || terms[0].MatchFields[0].Values[0] != "worker-a" || terms[0].MatchExpressions[0].Values[0] != "amd64" {
+		t.Fatal(terms)
 	}
 }

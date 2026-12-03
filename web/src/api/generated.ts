@@ -83,6 +83,7 @@ export type VMCreate = {
   expectedTargetUID?: string;
   hostname?: string;
   sshPublicKey?: string;
+  instanceType?: InstanceTypeRef;
 };
 
 export type UploadCreate = {
@@ -235,6 +236,12 @@ export type VMSettings = {
   bootOrder: Record<string, number>;
   cpuReason?: string;
   memoryReason?: string;
+  topology?: CPUTopology;
+  memoryFields?: Record<string, number>;
+  firmware?: "default" | "custom" | "bios" | "uefi" | "uefi-secure";
+  architecture?: string;
+  firmwareOptions?: Array<"bios" | "uefi" | "uefi-secure">;
+  firmwareReason?: string;
 };
 
 export type VMSettingsChange = {
@@ -242,6 +249,9 @@ export type VMSettingsChange = {
   cpu?: number;
   memoryMiB?: number;
   bootOrder?: Record<string, number>;
+  topology?: CPUTopology;
+  memoryFields?: Record<string, number>;
+  firmware?: "bios" | "uefi" | "uefi-secure";
 };
 
 export type StorageClassInfo = {
@@ -372,4 +382,123 @@ export type VMRecovery = {
   operations: Array<RecoveryOperation>;
   snapshotIssue?: string;
   cloneIssue?: string;
+};
+
+export type TemplateDocument = {
+  document: string;
+  resourceVersion: string;
+};
+
+export type TemplateEdit = {
+  document: string;
+  resourceVersion: string;
+  review?: string;
+};
+
+export type TemplateDifference = {
+  path: string;
+  before: string;
+  after: string;
+};
+
+export type TemplatePreview = {
+  review: string;
+  changes: Array<TemplateDifference>;
+};
+
+export type MigrationTarget = {
+  name: string;
+  uid: string;
+  architecture: string;
+  reason?: string;
+};
+
+export type LiveDisk = {
+  name: string;
+  uid: string;
+  claimUID: string;
+  action: "attach" | "detach";
+  target?: string;
+};
+
+export type VMRuntime = {
+  resourceVersion: string;
+  instanceUID: string;
+  instanceVersion: string;
+  node: string;
+  architecture: string;
+  migrationStatus?: string;
+  migrationReason?: string;
+  targets: Array<MigrationTarget>;
+  diskReason?: string;
+  disks: Array<LiveDisk>;
+  volumeStatus: Array<string>;
+};
+
+export type MigrationRequest = {
+  resourceVersion: string;
+  instanceUID: string;
+  instanceVersion: string;
+  node: string;
+  nodeUID: string;
+};
+
+export type HotplugRequest = {
+  resourceVersion: string;
+  instanceUID: string;
+  instanceVersion: string;
+  action: "attach" | "detach";
+  disk: string;
+  diskUID: string;
+  claimUID: string;
+  unmounted?: boolean;
+};
+
+export type InstanceTypeRef = {
+  scope: "namespace" | "cluster";
+  name: string;
+  uid: string;
+  resourceVersion: string;
+};
+
+export type InstanceType = {
+  scope: "namespace" | "cluster";
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  cpu: number;
+  memory: string;
+  architecture?: string;
+};
+
+export type InstanceTypeList = {
+  items: Array<InstanceType>;
+  warnings: Array<string>;
+};
+
+export type CPUTopology = {
+  cores: number;
+  sockets: number;
+  threads: number;
+};
+
+export type GuestInterface = {
+  name?: string;
+  device?: string;
+  mac?: string;
+  addresses: Array<string>;
+  source?: string;
+  state?: string;
+};
+
+export type GuestDetails = {
+  agent: "connected" | "disconnected" | "unknown";
+  agentVersion?: string;
+  os?: string;
+  kernel?: string;
+  machine?: string;
+  hostname?: string;
+  timezone?: string;
+  warning?: string;
+  interfaces: Array<GuestInterface>;
 };

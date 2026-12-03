@@ -152,20 +152,33 @@ def run(box, args):
                          {"op": "add", "path": "/spec/template/spec/domain/devices/disks/-",
                           "value": {"name": "seed", "disk": {"bus": "virtio"}}}]
                 box.kube("-n", ns, "patch", "vm/guest", "--type=json", "-p", json.dumps(patch))
-            box.request(token, "POST", vm + "/start", expected=202)
-            until(lambda: box.kube("-n", ns, "get", "vmi/guest", "--ignore-not-found", "-o", "name"), args.timeout, "VMI creation")
-            box.kube("-n", ns, "wait", "--for=condition=Ready", "vmi/guest", "--timeout=" + str(args.timeout) + "s")
-            instance = json.loads(box.kube("-n", ns, "get", "vmi/guest", "-o", "json"))
-            node = instance["status"]["nodeName"]
-            if placement_client and node != args.placement_node:
-                raise RuntimeError("guest scheduled on the wrong host")
-            host = box.kube("get", "node/" + node, "-o", "jsonpath={.status.nodeInfo.architecture}")
-            if host != args.boot_arch or instance["spec"]["architecture"] != host:
-                raise RuntimeError("guest and host architecture mismatch")
+            headers = {"X-ClusterDesk-VM-UID": uid}
+            seen = set()
+            for cycle in range(args.boot_cycles):
+                if cycle:
+                    box.request(token, "POST", vm + "/stop", headers=headers, expected=202)
+                    box.kube("-n", ns, "wait", "--for=delete", "vmi/guest", "--timeout=" + str(args.timeout) + "s")
+                    until(lambda: box.kube("-n", ns, "get", "vm/guest", "-o", "jsonpath={.status.printableStatus}") == "Stopped",
+                          args.timeout, "stopped VM")
+                box.request(token, "POST", vm + "/start", headers=headers, expected=202)
+                until(lambda: box.kube("-n", ns, "get", "vmi/guest", "--ignore-not-found", "-o", "name"), args.timeout, "VMI creation")
+                box.kube("-n", ns, "wait", "--for=condition=Ready", "vmi/guest", "--timeout=" + str(args.timeout) + "s")
+                instance = json.loads(box.kube("-n", ns, "get", "vmi/guest", "-o", "json"))
+                node = instance["status"]["nodeName"]
+                if placement_client and node != args.placement_node:
+                    raise RuntimeError("guest scheduled on the wrong host")
+                host = box.kube("get", "node/" + node, "-o", "jsonpath={.status.nodeInfo.architecture}")
+                if host != args.boot_arch or instance["spec"]["architecture"] != host:
+                    raise RuntimeError("guest and host architecture mismatch")
+                instance_uid = instance["metadata"]["uid"]
+                if instance_uid in seen:
+                    raise RuntimeError("boot reused an earlier instance identity")
+                seen.add(instance_uid)
+                print("PASS stopped-VM attachment and running VMI on " + host, flush=True)
+                from consoles import probe
+                probe(box, token, vm, args.serial_marker, args.timeout, args.screenshot)
+                print(f"PASS native boot and console cycle {cycle+1}/{args.boot_cycles}", flush=True)
             refs.append("vmi/guest")
-            print("PASS stopped-VM attachment and running VMI on " + host, flush=True)
-            from consoles import probe
-            probe(box, token, vm, args.serial_marker, args.timeout, args.screenshot)
 
         if args.helm_rollback:
             from rollback import exercise
@@ -178,7 +191,7 @@ def run(box, args):
         if args.boot_arch:
             # The original forwarded pod can disappear during a Helm rollout.
             with box.forward():
-                box.request(token, "POST", vm + "/stop", expected=202)
+                box.request(token, "POST", vm + "/stop", headers=headers, expected=202)
             box.kube("-n", ns, "wait", "--for=delete", "vmi/guest", "--timeout=" + str(args.timeout) + "s")
 
 
@@ -195,6 +208,7 @@ if __name__ == "__main__":
     cli.add_argument("--keep", action="store_true", help="retain the printed fixture namespace for inspection")
     cli.add_argument("--placement-node", help="exercise reviewed placement and delayed binding on this host")
     cli.add_argument("--placement-port", type=int, help="loopback local-profile app on the same test cluster")
+    cli.add_argument("--boot-cycles", type=int, default=1, help="Cold boots with fresh instance, serial and VNC checks")
     cli.add_argument("--boot-arch", choices=("arm64", "amd64"))
     cli.add_argument("--screenshot", type=Path, help="save the second VNC framebuffer as PNG (requires Pillow)")
     seed = cli.add_mutually_exclusive_group()
@@ -203,6 +217,8 @@ if __name__ == "__main__":
     cli.add_argument("--serial-marker", default="login:")
     cli.add_argument("--timeout", type=int, default=300)
     args = cli.parse_args()
+    if args.boot_cycles < 1 or (args.boot_cycles > 1 and not args.boot_arch):
+        cli.error("provide a positive cycle count and --boot-arch for repeated boots")
     if bool(args.placement_node) != bool(args.placement_port):
         cli.error("provide both --placement-node and --placement-port")
     if args.placement_node and (args.ingress_url or args.block):

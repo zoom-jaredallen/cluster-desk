@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"golang.org/x/crypto/ssh"
 	corev1 "k8s.io/api/core/v1"
@@ -18,17 +19,18 @@ import (
 )
 
 type VMCreate struct {
-	Placement         *Placement `json:"placement,omitempty"`
-	ExpectedDiskUID   string     `json:"expectedDiskUID,omitempty"`
-	Name              string     `json:"name"`
-	Architecture      string     `json:"architecture"`
-	CPU               int        `json:"cpu"`
-	MemoryGiB         int        `json:"memoryGiB"`
-	Disk              string     `json:"disk"`
-	InstallTarget     string     `json:"installTarget,omitempty"`
-	ExpectedTargetUID string     `json:"expectedTargetUID,omitempty"`
-	Hostname          string     `json:"hostname,omitempty"`
-	SSHPublicKey      string     `json:"sshPublicKey,omitempty"`
+	InstanceType      *client.InstanceTypeRef `json:"instanceType,omitempty"`
+	Placement         *Placement              `json:"placement,omitempty"`
+	ExpectedDiskUID   string                  `json:"expectedDiskUID,omitempty"`
+	Name              string                  `json:"name"`
+	Architecture      string                  `json:"architecture"`
+	CPU               int                     `json:"cpu"`
+	MemoryGiB         int                     `json:"memoryGiB"`
+	Disk              string                  `json:"disk"`
+	InstallTarget     string                  `json:"installTarget,omitempty"`
+	ExpectedTargetUID string                  `json:"expectedTargetUID,omitempty"`
+	Hostname          string                  `json:"hostname,omitempty"`
+	SSHPublicKey      string                  `json:"sshPublicKey,omitempty"`
 }
 
 // JSON is a YAML subset. Serialize only the two supported cloud-config fields,
@@ -148,8 +150,11 @@ func checkConsumers(ctx context.Context, c *http.Client, list, name, claim strin
 }
 
 func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate) error {
-	if !kube.Label(ns) || !kube.Label(in.Name) || !kube.Name(in.Disk) || (in.Architecture != "arm64" && in.Architecture != "amd64") || in.CPU < 1 || in.CPU > 128 || in.MemoryGiB < 1 || in.MemoryGiB > 1024 {
-		return kube.E(400, "Invalid namespace, VM name, architecture, resources or boot disk")
+	if !kube.Label(ns) || !kube.Label(in.Name) || !kube.Name(in.Disk) || (in.Architecture != "arm64" && in.Architecture != "amd64") {
+		return kube.E(400, "Invalid namespace, VM name, architecture or boot disk")
+	}
+	if err := in.validateSizing(); err != nil {
+		return err
 	}
 	install := in.InstallTarget != ""
 	if (install || in.ExpectedTargetUID != "") && (!kube.Name(in.InstallTarget) || in.InstallTarget == in.Disk || in.ExpectedTargetUID == "" || in.ExpectedDiskUID == "" || in.ExpectedTargetUID == in.ExpectedDiskUID) {
@@ -190,6 +195,11 @@ func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate)
 			return err
 		}
 	}
+	if in.InstanceType != nil {
+		if err := in.verifyInstanceType(ctx, c, base, ns); err != nil {
+			return err
+		}
+	}
 	client, err := kube.Core(base, c)
 	if err != nil {
 		return err
@@ -203,10 +213,6 @@ func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.
 		Architecture: in.Architecture,
 		NodeSelector: map[string]string{corev1.LabelArchStable: in.Architecture},
 		Domain: virtv1.DomainSpec{
-			CPU: &virtv1.CPU{Cores: uint32(in.CPU)},
-			Resources: virtv1.ResourceRequirements{Requests: corev1.ResourceList{
-				corev1.ResourceMemory: *resource.NewQuantity(int64(in.MemoryGiB)<<30, resource.BinarySI),
-			}},
 			Devices: virtv1.Devices{Interfaces: []virtv1.Interface{*virtv1.DefaultMasqueradeNetworkInterface()}},
 		},
 		Networks: []virtv1.Network{*virtv1.DefaultPodNetwork()},
@@ -214,6 +220,32 @@ func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.
 	if p := in.Placement; p != nil {
 		guest.Affinity = p.affinity()
 		guest.Tolerations = p.tolerations()
+	}
+
+	var matcher *virtv1.InstancetypeMatcher
+	if ref := in.InstanceType; ref != nil {
+		kind := "VirtualMachineInstancetype"
+		if ref.Scope == "cluster" {
+			kind = "VirtualMachineClusterInstancetype"
+		}
+		matcher = &virtv1.InstancetypeMatcher{Name: ref.Name, Kind: kind}
+		// Leave nodeSelector available to the type. Constrain the architecture
+		// in the same required affinity term as any explicitly reviewed node.
+		guest.NodeSelector = nil
+		if guest.Affinity == nil {
+			guest.Affinity = &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+				RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{
+					NodeSelectorTerms: []corev1.NodeSelectorTerm{{}},
+				},
+			}}
+		}
+		term := &guest.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms[0]
+		term.MatchExpressions = []corev1.NodeSelectorRequirement{{
+			Key: corev1.LabelArchStable, Operator: corev1.NodeSelectorOpIn, Values: []string{in.Architecture},
+		}}
+	} else {
+		guest.Domain.CPU = &virtv1.CPU{Cores: uint32(in.CPU)}
+		guest.Domain.Resources.Requests = corev1.ResourceList{corev1.ResourceMemory: *resource.NewQuantity(int64(in.MemoryGiB)<<30, resource.BinarySI)}
 	}
 
 	attach := func(name string, device virtv1.DiskDevice, order *uint, source virtv1.VolumeSource) {
@@ -241,8 +273,9 @@ func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.
 	return &virtv1.VirtualMachine{
 		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: ns},
 		Spec: virtv1.VirtualMachineSpec{
-			RunStrategy: new(virtv1.RunStrategyHalted),
-			Template:    &virtv1.VirtualMachineInstanceTemplateSpec{Spec: guest},
+			RunStrategy:  new(virtv1.RunStrategyHalted),
+			Instancetype: matcher,
+			Template:     &virtv1.VirtualMachineInstanceTemplateSpec{Spec: guest},
 		},
 	}
 }

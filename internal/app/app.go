@@ -169,6 +169,14 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+	vmDiskRoute("GET /api/v1/namespaces/{ns}/instance-types", false, s.instanceTypes)
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/runtime", false, s.vmRuntime)
+	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/migrate", true, s.vmRuntime)
+	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/hotplug", true, s.vmRuntime)
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/guest", false, s.vmGuest)
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/template-yaml", false, s.templateYAML)
+	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/template-yaml", true, s.templateYAML)
+	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/template-yaml", true, s.templateYAML)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/recovery", false, s.vmRecovery)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/recovery", true, s.vmRecovery)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/networks", false, s.vmNetworks)

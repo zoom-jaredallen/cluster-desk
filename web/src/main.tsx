@@ -40,6 +40,9 @@ import { lookupSelection } from "./catalog";
 import type { Selection } from "./catalog";
 import { BindUpload } from "./placement";
 import { CreateVM } from "./create-vm";
+import { TemplateYAML } from "./template-yaml";
+import { GuestPanel } from "./guest";
+import { RuntimePanel } from "./runtime";
 import { VMActions } from "./vm-actions";
 import { AttachDrawer, UploadDrawer } from "./actions";
 import type { KnownDisk } from "./actions";
@@ -313,6 +316,20 @@ function App() {
                 }}
               />
             )}
+            {e.item.status === "Running" && (
+              <GuestPanel key={"guest/" + e.item.uid} vm={e.item} />
+            )}
+            {["Running", "Migrating"].includes(e.item.status) && (
+              <RuntimePanel
+                key={"live/" + e.item.uid}
+                vm={e.item}
+                writable={writable}
+                notify={(msg) => {
+                  setNotice(msg);
+                  setRev((v) => v + 1);
+                }}
+              />
+            )}
             <VMNetworksPanel
               key={e.item.uid + "/" + e.item.status}
               vm={e.item}
@@ -360,6 +377,16 @@ function App() {
               key={"recovery/" + e.item.uid}
               vm={e.item}
               writable={writable}
+            />
+            <TemplateYAML
+              key={"yaml/" + e.item.uid}
+              vm={e.item}
+              writable={writable}
+              notify={(msg) => {
+                setSheet(null);
+                setNotice(msg);
+                setRev((v) => v + 1);
+              }}
             />
             <Diagnostics key={e.item.uid} vm={e.item} />
           </>

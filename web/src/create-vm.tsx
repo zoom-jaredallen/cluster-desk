@@ -1,10 +1,31 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Drawer } from "./components";
-import type { Disk, Node, Placement, VMCreate } from "./api/generated";
+import { Drawer, Pair } from "./components";
+import type {
+  Disk,
+  Node,
+  Placement,
+  VMCreate,
+  InstanceTypeRef,
+} from "./api/generated";
 import { TemplatePanel } from "./template-panel";
 import { NodePlacement } from "./placement";
 import { validNamespace } from "./model";
+import { useInstanceTypes } from "./create-vm-types";
+import "./create-vm.css";
+
+const steps = ["Basics", "Compute", "Media", "Review"];
+type TypeName = Pick<InstanceTypeRef, "name" | "scope">;
+function typeKey(type: TypeName) {
+  return type.scope + "/" + type.name;
+}
+function defaultArchitecture(nodes: Node[]) {
+  const known = nodes.filter((n) => n.arch === "amd64" || n.arch === "arm64");
+  return known.length && known.every((n) => n.arch === "amd64")
+    ? "amd64"
+    : "arm64";
+}
+
 export function CreateVM({
   namespace,
   disks,
@@ -20,7 +41,9 @@ export function CreateVM({
 }) {
   const [ns, setNS] = useState(namespace || "default"),
     [name, setName] = useState(""),
-    [architecture, setArch] = useState<VMCreate["architecture"]>("arm64"),
+    [architecture, setArch] = useState<VMCreate["architecture"]>(() =>
+      defaultArchitecture(nodes),
+    ),
     [cpu, setCPU] = useState(2),
     [memoryGiB, setRam] = useState(2),
     [install, setInstall] = useState(false),
@@ -33,6 +56,44 @@ export function CreateVM({
     [error, setError] = useState("");
   const [placement, setPlacement] = useState<Placement | null>();
   const [placementRevision, setPlacementRevision] = useState(0);
+  const [step, setStep] = useState(0);
+  const [source, setSource] = useState("");
+  const [profile, setProfile] = useState<TypeName>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.closest(".drawer-body")?.scrollTo(0, 0);
+  }, [step]);
+  function go(next: number) {
+    setError("");
+    setStep(next);
+  }
+  function resetPlacement() {
+    setPlacement(undefined);
+    setPlacementRevision((v) => v + 1);
+  }
+  const { list, refresh } = useInstanceTypes(
+    step > 0 && validNamespace(ns) ? ns : "",
+  );
+  const types = list?.items ?? [];
+  const chosen = profile && types.find((t) => typeKey(t) === typeKey(profile));
+  const compatible =
+    !!chosen && (!chosen.architecture || chosen.architecture === architecture);
+  const matches = nodes.filter((n) => n.arch === architecture).length;
+  const sizes = chosen
+    ? chosen.cpu + " vCPU · " + chosen.memory
+    : cpu + " vCPU · " + memoryGiB + " GiB";
+  const method = install ? "install" : "boot";
+  const computeReady =
+    placement !== null &&
+    (profile
+      ? compatible
+      : Number.isInteger(cpu) &&
+        cpu >= 1 &&
+        cpu <= 128 &&
+        Number.isInteger(memoryGiB) &&
+        memoryGiB >= 1 &&
+        memoryGiB <= 1024);
   const ready = disks.filter(
     (d) =>
       d.namespace === ns &&
@@ -61,11 +122,20 @@ export function CreateVM({
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (placement === null) return;
+    if (busy) return;
     if (!validNamespace(ns) || !ns || !validNamespace(name) || !name) {
       setError("Use valid Kubernetes names for the VM and namespace.");
       return;
     }
+    if (step === 0) {
+      refresh();
+      return go(1);
+    }
+    if (!computeReady) {
+      setError("Review compute sizing and node placement.");
+      return;
+    }
+    if (step === 1) return go(2);
     if (!boot?.uid) {
       setError("Choose a current boot volume.");
       return;
@@ -89,6 +159,15 @@ export function CreateVM({
       );
       return;
     }
+    if (step === 2) return go(3);
+    const instanceType = chosen
+      ? {
+          scope: chosen.scope,
+          name: chosen.name,
+          uid: chosen.uid,
+          resourceVersion: chosen.resourceVersion,
+        }
+      : undefined;
     setBusy(true);
     setError("");
     try {
@@ -104,8 +183,9 @@ export function CreateVM({
           body: JSON.stringify({
             name,
             architecture,
-            cpu,
-            memoryGiB,
+            cpu: instanceType ? 0 : cpu,
+            memoryGiB: instanceType ? 0 : memoryGiB,
+            instanceType,
             disk: boot.name,
             expectedDiskUID: boot.uid,
             placement,
@@ -140,236 +220,416 @@ export function CreateVM({
           <button disabled={busy} onClick={onClose}>
             Cancel
           </button>
+          {step > 0 && (
+            <button disabled={busy} onClick={() => go(step - 1)}>
+              Back
+            </button>
+          )}
           <button
             className="primary"
+            type="submit"
+            form="vm-create"
             disabled={
               busy ||
-              !boot ||
-              placement === null ||
-              (install && (!target || !confirmed))
+              (step > 0 && !computeReady) ||
+              (step >= 2 && (!boot || (install && (!target || !confirmed))))
             }
-            form="vm-create"
           >
-            {busy ? "Creating…" : "Create VM"}
+            {busy ? "Creating…" : step === 3 ? "Create VM" : "Next"}
           </button>
         </>
       }
     >
-      <TemplatePanel
-        disabled={busy}
-        settings={{
-          architecture,
-          cpu,
-          memoryGiB,
-          bootMethod: install ? "install" : "boot",
-        }}
-        onApply={(template) => {
-          setArch(template.architecture);
-          setCPU(template.cpu);
-          setRam(template.memoryGiB);
-          setInstall(template.bootMethod === "install");
-          selectDisk("");
-          setPlacement(undefined);
-          // Clear NodePlacement’s reviewed node even when architecture is unchanged.
-          setPlacementRevision((revision) => revision + 1);
-        }}
-      />
-      <form id="vm-create" onSubmit={submit}>
-        <fieldset disabled={busy}>
-          <label className="field">
-            VM name
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={63}
-              placeholder="e.g. ubuntu-lab"
-            />
-          </label>
-          <label className="field">
-            Namespace
-            <input
-              value={ns}
-              onChange={(e) => {
-                setNS(e.target.value);
-                selectDisk("");
-              }}
-              required
-              maxLength={63}
-              disabled={!!namespace}
-            />
-          </label>
-          <label className="field">
-            Boot method
-            <select
-              value={install ? "install" : "boot"}
-              onChange={(e) => {
-                setInstall(e.target.value === "install");
-                selectDisk("");
-              }}
+      <div className="vm-wizard">
+        <ol className="vm-steps" aria-label="Creation progress">
+          {steps.map((label, index) => (
+            <li
+              key={label}
+              aria-current={step === index ? "step" : undefined}
+              className={index < step ? "done" : undefined}
             >
-              <option value="boot">Boot an existing disk or live ISO</option>
-              <option value="install">Install from an uploaded ISO</option>
-            </select>
-          </label>
-          <label className="field">
-            {install ? "Installer ISO" : "Boot volume"}
-            <select
-              value={disk}
-              required
-              onChange={(e) => selectDisk(e.target.value)}
-            >
-              <option value="">Select a ready DataVolume</option>
-              {ready.map((d) => (
-                <option key={d.uid || d.name} value={d.uid} disabled={!d.uid}>
-                  {d.name}
-                  {d.format ? " · " + d.format : ""}
-                </option>
-              ))}
-            </select>
-            <small>
-              {install
-                ? "Upload an ISO in this namespace first. The VM boots it as a read-only CD-ROM."
-                : boot?.format === "ISO"
-                  ? "Live boot uses only the read-only ISO. To install onto a disk, change the boot method."
-                  : "Choose a ready, bootable disk in this namespace. Make sure no other VM writes to it."}
-            </small>
-          </label>
-          {install && (
-            <>
-              <label className="field">
-                Installation target
-                <select
-                  required
-                  value={targetUID}
-                  onChange={(e) => {
-                    setTargetUID(e.target.value);
-                    setConfirmed(false);
-                    setError("");
-                  }}
-                >
-                  <option value="">Select a separate disk</option>
-                  {targets.map((d) => (
-                    <option key={d.uid} value={d.uid}>
-                      {d.name} · {d.capacity}
-                      {d.phase === "WaitForFirstConsumer"
-                        ? " · binds on first use"
-                        : ""}
-                    </option>
-                  ))}
-                </select>
-                <small>
-                  {targets.length
-                    ? "These disks were created blank and may now contain data."
-                    : "Create a blank disk in this namespace under Disks, then return here."}
-                </small>
-              </label>
-              {target && (
-                <p>
-                  <label>
-                    <input
-                      type="checkbox"
-                      required
-                      checked={confirmed}
-                      onChange={(e) => setConfirmed(e.target.checked)}
-                    />{" "}
-                    I confirm that {target.name} can be overwritten by the
-                    installer.
-                  </label>
-                </p>
-              )}
-            </>
-          )}
-          <label className="field">
-            Guest architecture
-            <select
-              value={architecture}
-              onChange={(e) => {
-                setArch(e.target.value === "amd64" ? "amd64" : "arm64");
-                setPlacement(undefined);
-              }}
-            >
-              <option value="arm64">ARM64</option>
-              <option value="amd64">AMD64</option>
-            </select>
-            <small>Choose the architecture of the guest image.</small>
-          </label>
-          <NodePlacement
-            key={architecture + placementRevision}
-            nodes={nodes}
-            architecture={architecture}
-            value={placement}
-            onChange={setPlacement}
+              {label}
+            </li>
+          ))}
+        </ol>
+        <h3 tabIndex={-1} ref={heading}>
+          Step {step + 1} of 4 ·{" "}
+          {
+            [
+              "Identify the guest",
+              "Size and place the guest",
+              "Choose boot media",
+              "Review virtual machine",
+            ][step]
+          }
+        </h3>
+        <div hidden={step === 3}>
+          <TemplatePanel
+            disabled={busy}
+            settings={
+              profile
+                ? {
+                    version: 2,
+                    architecture,
+                    instanceType: profile,
+                    bootMethod: method,
+                  }
+                : {
+                    version: 1,
+                    architecture,
+                    cpu,
+                    memoryGiB,
+                    bootMethod: method,
+                  }
+            }
+            onApply={(template) => {
+              setSource(template.name);
+              setArch(template.architecture);
+              if (template.version === 1) {
+                setCPU(template.cpu);
+                setRam(template.memoryGiB);
+                setProfile(undefined);
+              } else setProfile(template.instanceType);
+              setInstall(template.bootMethod === "install");
+              selectDisk("");
+              resetPlacement();
+              refresh();
+              go(0);
+            }}
           />
-          <label className="field">
-            Virtual CPUs
-            <input
-              required
-              type="number"
-              max={128}
-              value={cpu}
-              min={1}
-              step={1}
-              onChange={(e) => setCPU(Number(e.target.value))}
-            />
-          </label>
-          <label className="field">
-            Memory (GiB)
-            <input
-              required
-              type="number"
-              max={1024}
-              value={memoryGiB}
-              min={1}
-              step={1}
-              onChange={(e) => setRam(Number(e.target.value))}
-            />
-          </label>
-          {firstBoot && (
-            <details>
-              <summary>First boot (optional)</summary>
-              <p>
-                Use these settings with images that support cloud-init NoCloud.
-                Anyone who can read the Kubernetes VM can see them.
+        </div>
+        <form id="vm-create" onSubmit={submit}>
+          <fieldset disabled={busy || step !== 0} hidden={step !== 0}>
+            <label className="field">
+              VM name
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                maxLength={63}
+                placeholder="e.g. ubuntu-lab"
+              />
+            </label>
+            <label className="field">
+              Namespace
+              <input
+                value={ns}
+                onChange={(e) => {
+                  setNS(e.target.value);
+                  resetPlacement();
+                  refresh();
+                  selectDisk("");
+                }}
+                required
+                maxLength={63}
+                disabled={!!namespace}
+              />
+            </label>
+            <label className="field">
+              Boot method
+              <select
+                value={install ? "install" : "boot"}
+                onChange={(e) => {
+                  setInstall(e.target.value === "install");
+                  selectDisk("");
+                }}
+              >
+                <option value="boot">Boot an existing disk or live ISO</option>
+                <option value="install">Install from an uploaded ISO</option>
+              </select>
+            </label>
+            <label className="field">
+              Guest architecture
+              <select
+                value={architecture}
+                onChange={(e) => {
+                  setArch(e.target.value === "amd64" ? "amd64" : "arm64");
+                  resetPlacement();
+                }}
+              >
+                <option value="arm64">ARM64</option>
+                <option value="amd64">AMD64</option>
+              </select>
+              <small>
+                Match the guest image. Cluster Desk cannot detect the
+                architecture of a disk or ISO.
+              </small>
+            </label>
+            <p role="status" className="notice">
+              {matches
+                ? matches +
+                  " visible " +
+                  architecture.toUpperCase() +
+                  " " +
+                  (matches === 1 ? "node" : "nodes") +
+                  ". Scheduling also depends on capacity, storage and node rules."
+                : nodes.length
+                  ? "No visible node matches this architecture. The VM may stay pending until a matching node is available."
+                  : "Node inventory is unavailable or empty. Verify that a matching worker is available."}
+            </p>
+          </fieldset>
+          <fieldset disabled={busy || step !== 1} hidden={step !== 1}>
+            <label className="field">
+              Compute profile
+              <select
+                value={profile ? typeKey(profile) : ""}
+                onChange={(e) => {
+                  const type = types.find((t) => typeKey(t) === e.target.value);
+                  setProfile(
+                    type ? { scope: type.scope, name: type.name } : undefined,
+                  );
+                }}
+              >
+                <option value="">Manual CPU and memory</option>
+                {profile && !chosen && (
+                  <option value={typeKey(profile)} disabled>
+                    {typeKey(profile)} · {list ? "unavailable" : "checking"}
+                  </option>
+                )}
+                {types.map((t) => (
+                  <option
+                    key={typeKey(t)}
+                    value={typeKey(t)}
+                    disabled={
+                      !!t.architecture && t.architecture !== architecture
+                    }
+                  >
+                    {t.scope === "namespace" ? "Namespace" : "Cluster"} ·{" "}
+                    {t.name} · {t.cpu} vCPU · {t.memory}
+                    {t.architecture ? " · " + t.architecture.toUpperCase() : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="vm-discovery">
+              <span role="status">
+                {!list
+                  ? "Loading KubeVirt instance types…"
+                  : types.length
+                    ? types.length +
+                      " visible instance " +
+                      (types.length === 1 ? "type" : "types")
+                    : "No visible instance types"}
+              </span>
+              <button type="button" onClick={refresh} disabled={!list}>
+                Refresh types
+              </button>
+            </div>
+            {list?.warnings.map((w) => (
+              <p key={w} className="notice">
+                {w}
               </p>
-              <label className="field">
-                Guest hostname
-                <input
-                  value={hostname}
-                  maxLength={63}
-                  placeholder="e.g. lab-01"
-                  onChange={(e) => setHostname(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                SSH public key
-                <input
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={8192}
-                  value={key}
-                  placeholder="ssh-ed25519 …"
-                  onChange={(e) => setKey(e.target.value)}
-                />
-                <small>
-                  Use one public key for the image’s default user. Never enter a
-                  private key.
-                </small>
-              </label>
-            </details>
+            ))}
+            {profile ? (
+              compatible ? (
+                <p className="notice">
+                  {profile.scope === "namespace"
+                    ? "Namespace " + ns
+                    : "Cluster"}{" "}
+                  · {profile.name} · {sizes}. KubeVirt applies the full instance
+                  type, including any placement or device requirements.
+                </p>
+              ) : (
+                list && (
+                  <p role="alert" className="error">
+                    {typeKey(profile)} is unavailable for this architecture.
+                    Select another profile or use manual sizing.
+                  </p>
+                )
+              )
+            ) : (
+              <div className="vm-sizing">
+                <label className="field">
+                  Virtual CPUs
+                  <input
+                    required
+                    type="number"
+                    max={128}
+                    value={cpu}
+                    min={1}
+                    step={1}
+                    onChange={(e) => setCPU(Number(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  Memory (GiB)
+                  <input
+                    required
+                    type="number"
+                    max={1024}
+                    value={memoryGiB}
+                    min={1}
+                    step={1}
+                    onChange={(e) => setRam(Number(e.target.value))}
+                  />
+                </label>
+              </div>
+            )}
+            <NodePlacement
+              key={architecture + placementRevision}
+              nodes={nodes}
+              architecture={architecture}
+              value={placement}
+              onChange={setPlacement}
+            />
+          </fieldset>
+          <fieldset disabled={busy || step !== 2} hidden={step !== 2}>
+            <label className="field">
+              {install ? "Installer ISO" : "Boot volume"}
+              <select
+                value={disk}
+                required
+                onChange={(e) => selectDisk(e.target.value)}
+              >
+                <option value="">Select a ready DataVolume</option>
+                {ready.map((d) => (
+                  <option key={d.uid || d.name} value={d.uid} disabled={!d.uid}>
+                    {d.name}
+                    {d.format ? " · " + d.format : ""}
+                  </option>
+                ))}
+              </select>
+              <small>
+                {install
+                  ? "Upload an ISO in this namespace first. The VM boots it as a read-only CD-ROM."
+                  : boot?.format === "ISO"
+                    ? "Live boot uses only the read-only ISO. To install onto a disk, change the boot method."
+                    : "Choose a ready, bootable disk in this namespace. Make sure no other VM writes to it."}
+              </small>
+            </label>
+            {install && (
+              <>
+                <label className="field">
+                  Installation target
+                  <select
+                    required
+                    value={targetUID}
+                    onChange={(e) => {
+                      setTargetUID(e.target.value);
+                      setConfirmed(false);
+                      setError("");
+                    }}
+                  >
+                    <option value="">Select a separate disk</option>
+                    {targets.map((d) => (
+                      <option key={d.uid} value={d.uid}>
+                        {d.name} · {d.capacity}
+                        {d.phase === "WaitForFirstConsumer"
+                          ? " · binds on first use"
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <small>
+                    {targets.length
+                      ? "These disks were created blank and may now contain data."
+                      : "Create a blank disk in this namespace under Disks, then return here."}
+                  </small>
+                </label>
+                {target && (
+                  <p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        required
+                        checked={confirmed}
+                        onChange={(e) => setConfirmed(e.target.checked)}
+                      />{" "}
+                      I confirm that {target.name} can be overwritten by the
+                      installer.
+                    </label>
+                  </p>
+                )}
+              </>
+            )}
+            {firstBoot && (
+              <details>
+                <summary>First boot (optional)</summary>
+                <p>
+                  Use these settings with images that support cloud-init
+                  NoCloud. Anyone who can read the Kubernetes VM can see them.
+                </p>
+                <label className="field">
+                  Guest hostname
+                  <input
+                    value={hostname}
+                    maxLength={63}
+                    placeholder="e.g. lab-01"
+                    onChange={(e) => setHostname(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  SSH public key
+                  <input
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={8192}
+                    value={key}
+                    placeholder="ssh-ed25519 …"
+                    onChange={(e) => setKey(e.target.value)}
+                  />
+                  <small>
+                    Use one public key for the image’s default user. Never enter
+                    a private key.
+                  </small>
+                </label>
+              </details>
+            )}
+          </fieldset>
+          {step === 3 && (
+            <div className="vm-review">
+              <Pair name="Virtual machine">
+                {ns}/{name}
+              </Pair>
+              {source && <Pair name="Started from template">{source}</Pair>}
+              <Pair name="Guest">{architecture.toUpperCase()}</Pair>
+              <Pair name="Compute profile">
+                {chosen
+                  ? (chosen.scope === "namespace" ? "Namespace" : "Cluster") +
+                    " · " +
+                    chosen.name
+                  : "Manual"}
+              </Pair>
+              <Pair name="CPU and memory">{sizes}</Pair>
+              <Pair name="Placement">{placement?.node || "Automatic"}</Pair>
+              {placement?.tolerations.map((t) => (
+                <Pair key={t.key} name="Toleration">
+                  {t.key}={t.value} · {t.effect}
+                </Pair>
+              ))}
+              <Pair name={install ? "Installer ISO" : "Boot volume"}>
+                {boot?.name || "Unavailable"}
+                {boot?.format === "ISO" ? " · read-only" : ""}
+              </Pair>
+              {install && (
+                <Pair name="Overwrite target">
+                  {target?.name || "Unavailable"}
+                </Pair>
+              )}
+              {firstBoot && hostname && (
+                <Pair name="Guest hostname">{hostname}</Pair>
+              )}
+              {firstBoot && key.trim() && (
+                <Pair name="SSH public key">Provided</Pair>
+              )}
+              <Pair name="Network">Default pod network</Pair>
+              {(!boot || (install && !target)) && (
+                <p role="alert">Go back and select current media.</p>
+              )}
+              <p className="notice">
+                The VM is created in the stopped state.
+                {install &&
+                  " Start it and open the console to install. After installation, stop the VM and put the target disk first in the boot order or detach the ISO."}
+              </p>
+            </div>
           )}
-          <p className="notice">
-            The VM is created in the stopped state.
-            {install &&
-              " Start it and open the console to install. After installation, stop the VM and put the target disk first in the boot order or detach the ISO."}
+        </form>
+        {error && (
+          <p className="error" role="alert">
+            {error}
           </p>
-        </fieldset>
-      </form>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+        )}
+      </div>
     </Drawer>
   );
 }

@@ -4,6 +4,8 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **[Preview v0.3.0-rc.3](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.3.0-rc.3)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47058766622) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
+See [advanced VM management](docs/advanced-vms.md) for the creation wizard, instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.
+
 ## Run locally
 
 Install Go 1.26 or newer, Node 24 LTS with npm, and kubectl. From this directory:

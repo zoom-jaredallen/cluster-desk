@@ -1,0 +1,60 @@
+.vm-wizard {
+  overflow-wrap: anywhere;
+}
+.vm-wizard fieldset {
+  min-width: 0;
+}
+.vm-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.vm-steps li {
+  border-top: 4px solid var(--line);
+  padding-top: 6px;
+}
+.vm-steps .done {
+  border-color: #54aec1;
+}
+.vm-steps [aria-current] {
+  color: var(--nav);
+  font-weight: 700;
+  border-color: var(--accent);
+}
+.vm-wizard h3 {
+  margin-bottom: 16px;
+}
+.vm-sizing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.vm-discovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: -6px 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.vm-review .pair strong {
+  min-width: 0;
+}
+.vm-wizard summary {
+  cursor: pointer;
+}
+@media (max-width: 480px) {
+  .drawer:has(.vm-wizard) footer {
+    flex-wrap: wrap;
+  }
+  .drawer:has(.vm-wizard) :is(button, select, input:not([type="checkbox"])) {
+    min-height: 44px;
+  }
+}

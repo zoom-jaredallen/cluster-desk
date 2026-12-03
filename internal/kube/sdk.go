@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
+	"path"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -14,6 +14,7 @@ import (
 	upload "kubevirt.io/client-go/containerizeddataimporter/typed/upload/v1beta1"
 	clone "kubevirt.io/client-go/kubevirt/typed/clone/v1beta1"
 	core "kubevirt.io/client-go/kubevirt/typed/core/v1"
+	sizing "kubevirt.io/client-go/kubevirt/typed/instancetype/v1beta1"
 	snapshot "kubevirt.io/client-go/kubevirt/typed/snapshot/v1beta1"
 )
 
@@ -32,11 +33,14 @@ func sdk(base string, c *http.Client) (*rest.Config, *http.Client) {
 type sdkTransport struct{ next http.RoundTripper }
 
 func (t sdkTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	// KubeVirt power actions return an empty 202 and reject JSON-only Accept.
-	if r.Method == http.MethodPut && (strings.HasSuffix(r.URL.Path, "/start") || strings.HasSuffix(r.URL.Path, "/stop")) {
-		r = r.Clone(r.Context())
-		r.Header.Set("Accept", "*/*")
-		r.Header.Set("Content-Type", "application/json")
+	// KubeVirt action subresources can return an empty 202 and reject JSON-only Accept.
+	if r.Method == http.MethodPut {
+		switch path.Base(r.URL.Path) {
+		case "start", "stop", "migrate", "addvolume", "removevolume":
+			r = r.Clone(r.Context())
+			r.Header.Set("Accept", "*/*")
+			r.Header.Set("Content-Type", "application/json")
+		}
 	}
 	res, err := t.next.RoundTrip(r)
 	if err != nil {
@@ -64,6 +68,10 @@ func SDKError(err error) error {
 func Core(base string, c *http.Client) (*core.KubevirtV1Client, error) {
 	return core.NewForConfigAndClient(sdk(base, c))
 }
+func InstanceTypes(base string, c *http.Client) (*sizing.InstancetypeV1beta1Client, error) {
+	return sizing.NewForConfigAndClient(sdk(base, c))
+}
+
 func Snapshots(base string, c *http.Client) (*snapshot.SnapshotV1beta1Client, error) {
 	return snapshot.NewForConfigAndClient(sdk(base, c))
 }

@@ -4,7 +4,10 @@ The Go server uses [kubevirt.io/client-go v1.9.1](https://github.com/kubevirt/cl
 
 | Operation | Implementation |
 | --- | --- |
-| Create, start and stop VMs | Generated KubeVirt core v1 client |
+| Create, start, stop, migrate and hotplug | Generated KubeVirt core v1 client |
+| Native sizing profiles | Generated namespace and cluster instance type v1beta1 clients |
+| Guest information | Typed VMI and guest OS subresource reads |
+| Template YAML | SDK REST client with strict admission preview and revision-checked JSON Patch |
 | Settings, networks and disk attachments | Read selected fields through the SDK REST client and send targeted patches through the typed VM client. This preserves unfamiliar fields on newer clusters. |
 | Console identity and stopped-instance checks | Typed VM and VMI reads. Console authorization and WebSocket forwarding stay in Cluster Desk. |
 | Snapshot, clone and restore to a new VM | Generated snapshot and clone v1beta1 clients with paginated lists |

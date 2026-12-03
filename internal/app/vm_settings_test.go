@@ -30,6 +30,9 @@ func TestVMSettings(t *testing.T) {
 		{"running instance", update, "", "", 200, 409},
 		{"cannot check instance", update, "", "", 403, 403},
 		{"auto start", update, "Manual", "Always", 404, 409},
+		{"pending snapshot", update, `"printableStatus"`, `"snapshotInProgress":"save","printableStatus"`, 404, 409},
+		{"pending restore", update, `"printableStatus"`, `"restoreInProgress":"copy","printableStatus"`, 404, 409},
+		{"pending disk", update, `"printableStatus"`, `"volumeRequests":[{}],"printableStatus"`, 404, 409},
 		{"pending start", update, `"printableStatus"`, `"stateChangeRequests":[{"action":"Start"}],"printableStatus"`, 404, 409},
 		{"deleting", update, `"uid"`, `"deletionTimestamp":"now","uid"`, 404, 409},
 		{"not stopped", update, "Stopped", "Starting", 404, 409},
@@ -92,7 +95,7 @@ func TestVMSettings(t *testing.T) {
 			if tc.name == "read" {
 				var got, want any
 				json.Unmarshal(w.Body.Bytes(), &got)
-				json.Unmarshal([]byte(`{"resourceVersion":"82","cpu":2,"memoryMiB":2048,"bootOrder":{"disk/boot":2,"disk/installer":1,"interface/boot":0}}`), &want)
+				json.Unmarshal([]byte(`{"resourceVersion":"82","cpu":2,"memoryMiB":2048,"memoryFields":{"request":2048},"firmware":"default","firmwareReason":"Firmware changes require an explicit AMD64 or ARM64 guest architecture.","bootOrder":{"disk/boot":2,"disk/installer":1,"interface/boot":0}}`), &want)
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("settings: %v", got)
 				}
@@ -123,7 +126,7 @@ func TestSettingsUpdateMatchingMemoryFieldsTogether(t *testing.T) {
 	domain.Memory.Guest = "2Gi"
 	domain.Resources.Requests = map[string]string{"memory": "2048Mi"}
 	domain.Resources.Limits = map[string]string{"memory": "2147483648"}
-	settings, devices, err := domain.settings("82", false)
+	settings, devices, err := domain.settings("82", "amd64", false)
 	if err != nil || settings.MemoryMiB == nil || *settings.MemoryMiB != 2048 {
 		t.Fatalf("settings = %+v, error = %v", settings, err)
 	}
@@ -145,7 +148,7 @@ func TestSettingsUpdateMatchingMemoryFieldsTogether(t *testing.T) {
 func TestManagedComputeStillAllowsBootChanges(t *testing.T) {
 	var domain settingsDomain
 	domain.Devices.Disks = []bootDevice{{Name: "boot", BootOrder: 1}}
-	settings, devices, err := domain.settings("82", true)
+	settings, devices, err := domain.settings("82", "amd64", true)
 	if err != nil || settings.CPU != nil || settings.MemoryMiB != nil || settings.CPUReason == "" || settings.MemoryReason == "" {
 		t.Fatalf("settings = %+v, error = %v", settings, err)
 	}
@@ -155,5 +158,121 @@ func TestManagedComputeStillAllowsBootChanges(t *testing.T) {
 	}
 	if len(patch) != 3 || patch[2] != (settingsOp{"remove", "/spec/template/spec/domain/devices/disks/0/bootOrder", nil}) {
 		t.Fatalf("patch = %+v", patch)
+	}
+}
+
+func TestHardwareChanges(t *testing.T) {
+	const base = `"architecture":"amd64","domain":{"firmware":{"serial":"keep","bootloader":{"bios":{}}},"memory":{"guest":"3Gi"},"cpu":{"cores":2,"sockets":2,"model":"host-model"},"resources":{"requests":{"memory":"2Gi"},"limits":{"memory":"4Gi"}}`
+	const topology = `"topology":{"sockets":4,"cores":2,"threads":2}`
+	for _, tc := range []struct {
+		name, replace, with, change string
+		want                        int
+		paths                       string
+	}{
+		{"ARM UEFI", "amd64", "arm64", `"firmware":"uefi"`, 204, "firmware/bootloader/bios firmware/bootloader/efi"},
+		{"no firmware", `"firmware":{"serial":"keep","bootloader":{"bios":{}}},`, "", `"firmware":"uefi-secure"`, 204, "firmware firmware/bootloader firmware/bootloader/efi features"},
+		{"existing features", `"firmware":`, `"features":{"future":true},"firmware":`, `"firmware":"uefi-secure"`, 204, "firmware/bootloader/bios firmware/bootloader/efi features/smm"},
+		{"unconfigured memory", `"memory":{"guest":"3Gi"},`, "", `"memoryFields":{"guest":1024}`, 400, ""},
+		{"managed firmware", `"runStrategy"`, `"instancetype":{"name":"managed"},"runStrategy"`, `"firmware":"uefi"`, 422, ""},
+		{"hotplug CPU", `"cores":2`, `"cores":2,"maxSockets":8`, topology, 422, ""},
+		{"hotplug memory", `"guest":"3Gi"`, `"guest":"3Gi","maxGuest":"4Gi"`, `"memoryFields":{"guest":1024}`, 422, ""},
+		{"advanced", "", "", topology + `,"firmware":"uefi","memoryFields":{"request":2560}`, 204, "cpu/sockets cpu/threads resources/requests/memory firmware/bootloader/bios firmware/bootloader/efi"},
+		{"secure", "", "", `"firmware":"uefi-secure"`, 204, "firmware/bootloader/bios firmware/bootloader/efi features"},
+		{"existing EFI", `"bios":{}`, `"efi":{"secureBoot":false,"future":1}`, `"firmware":"uefi-secure"`, 204, "firmware/bootloader/efi/secureBoot features"},
+		{"unknown BIOS", `"bios":{}`, `"bios":{"future":1}`, `"firmware":"uefi"`, 422, ""},
+		{"persistent", `"bios":{}`, `"efi":{"persistent":true}`, `"firmware":"bios"`, 422, ""},
+		{"disabled SMM", `"firmware":`, `"features":{"smm":{"enabled":false}},"firmware":`, `"firmware":"uefi-secure"`, 422, ""},
+		{"architecture", "amd64", "arm64", `"firmware":"bios"`, 422, ""},
+		{"unknown architecture", "amd64", "unknown", `"firmware":"uefi"`, 422, ""},
+		{"arm threads", "amd64", "arm64", topology, 400, ""},
+		{"oversized", "", "", `"topology":{"sockets":128,"cores":2,"threads":1}`, 400, ""},
+		{"partial", "", "", `"topology":{"cores":1}`, 400, ""},
+		{"mixed", "", "", topology + `,"cpu":2`, 400, ""},
+		{"managed", `"runStrategy"`, `"preference":{"name":"managed"},"runStrategy"`, topology, 422, ""},
+		{"limit", "", "", `"memoryFields":{"limit":1024}`, 400, ""},
+		{"unknown memory", "", "", `"memoryFields":{"other":2048}`, 400, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			vm := strings.Replace(editableGuest, `"domain":{"cpu":{"cores":2,"model":"host-model"},"resources":{"requests":{"memory":"2Gi"}}`, base, 1)
+			vm = strings.Replace(vm, tc.replace, tc.with, 1)
+			var ops []settingsOp
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case r.Method == "PATCH":
+					if err := json.NewDecoder(r.Body).Decode(&ops); err != nil {
+						t.Error(err)
+					}
+					w.Write([]byte("{}"))
+				case strings.Contains(r.URL.Path, "virtualmachineinstances"):
+					w.WriteHeader(404)
+				default:
+					w.Write([]byte(vm))
+				}
+			}))
+			defer upstream.Close()
+			s := Server{Mode: "cluster", Writes: true, Cluster: &kube.Connection{Base: upstream.URL, Transport: http.DefaultTransport}}
+			r := httptest.NewRequest("PATCH", "/api/v1/namespaces/lab/vms/guest/settings", strings.NewReader(`{"resourceVersion":"82",`+tc.change+"}"))
+			r.Header.Set("Authorization", "Bearer caller")
+			r.Header.Set("X-ClusterDesk-Request", "1")
+			r.Header.Set("X-ClusterDesk-VM-UID", "original")
+			w := httptest.NewRecorder()
+			s.Handler().ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("status %d, body %s", w.Code, w.Body.String())
+			}
+			if tc.want != 204 {
+				if ops != nil {
+					t.Fatalf("unexpected patch %+v", ops)
+				}
+				return
+			}
+			if len(ops) < 3 || ops[0] != (settingsOp{"test", "/metadata/uid", "original"}) || ops[1] != (settingsOp{"test", "/metadata/resourceVersion", "82"}) {
+				t.Fatalf("missing identity guard %+v", ops)
+			}
+			if tc.name == "advanced" {
+				want := []settingsOp{
+					{"add", domainPath + "cpu/sockets", float64(4)},
+					{"add", domainPath + "cpu/threads", float64(2)},
+					{"add", domainPath + "resources/requests/memory", "2560Mi"},
+					{"remove", domainPath + "firmware/bootloader/bios", nil},
+					{"add", domainPath + "firmware/bootloader/efi", map[string]any{"secureBoot": false}},
+				}
+				if !reflect.DeepEqual(ops[2:], want) {
+					t.Fatalf("unexpected changes %+v", ops)
+				}
+			}
+			var paths []string
+			for _, op := range ops[2:] {
+				paths = append(paths, strings.TrimPrefix(op.Path, domainPath))
+			}
+			if strings.Join(paths, " ") != tc.paths {
+				t.Fatalf("patch %+v", ops)
+			}
+		})
+	}
+}
+
+func TestHardwareReadProjectsSupportedFields(t *testing.T) {
+	var domain settingsDomain
+	if err := json.Unmarshal([]byte(`{"cpu":{"sockets":2},"memory":{"guest":"2Gi"},"resources":{"requests":{"memory":"1Gi"}},"firmware":{"bootloader":{"efi":{"secureBoot":false,"persistent":true}}}}`), &domain); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := domain.settings("1", "amd64", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CPU != nil || got.Topology == nil || *got.Topology != (client.CPUTopology{Cores: 1, Sockets: 2, Threads: 1}) {
+		t.Fatalf("unexpected topology %+v", got)
+	}
+	if got.MemoryMiB != nil || !reflect.DeepEqual(got.MemoryFields, map[string]int{"guest": 2048, "request": 1024}) {
+		t.Fatalf("unexpected memory %+v", got)
+	}
+	if got.Firmware != "uefi" || !reflect.DeepEqual(got.FirmwareOptions, []string{"uefi", "uefi-secure"}) {
+		t.Fatalf("unexpected firmware %+v", got)
+	}
+	arm, _, err := domain.settings("1", "arm64", false)
+	if err != nil || !reflect.DeepEqual(arm.FirmwareOptions, []string{"uefi"}) || arm.FirmwareReason == "" {
+		t.Fatalf("ARM firmware %+v, %v", arm, err)
 	}
 }

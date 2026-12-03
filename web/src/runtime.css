@@ -1,0 +1,51 @@
+.runtime {
+  margin-top: 16px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.runtime summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.runtime[open] > summary {
+  margin-bottom: 12px;
+}
+.runtime p,
+.runtime li {
+  margin: 8px 0;
+  line-height: 1.5;
+}
+.runtime .field {
+  margin: 12px 0 8px;
+}
+.runtime select {
+  width: 100%;
+  min-width: 0;
+}
+.runtime-confirm {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.runtime-confirm p {
+  margin-top: 0;
+}
+.runtime-confirm label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.runtime-confirm input {
+  width: auto;
+  flex: none;
+}
+.runtime-confirm > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
