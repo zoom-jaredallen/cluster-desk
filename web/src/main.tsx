@@ -1,0 +1,728 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  LayoutDashboard,
+  Monitor,
+  HardDrive,
+  Server,
+  Boxes,
+  ShieldCheck,
+  GitFork,
+  Store,
+  Layers3,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Box,
+  ChevronDown,
+  Upload,
+  ArrowUpRight,
+  LockKeyhole,
+  X,
+} from "lucide-react";
+import { Badge, Drawer, Pair, Status, Warnings } from "./components";
+import { Marketplace } from "./marketplace";
+import type { PackageCatalog } from "./marketplace";
+import { Dashboard } from "./dashboard";
+import { Catalog } from "./catalog";
+import { lookupSelection } from "./catalog";
+import type { Selection } from "./catalog";
+import { CreateVM } from "./create-vm";
+import { VMActions } from "./vm-actions";
+import { AttachDrawer, UploadDrawer } from "./actions";
+import type { KnownDisk } from "./actions";
+import { useInventoryEvents } from "./use-inventory-events";
+import { useData } from "./use-data";
+import { pages, readLocation, validNamespace, namespaced, fmt } from "./model";
+import type { Snapshot, Page, Disk, ModuleList } from "./model";
+import "./style.css";
+type Session = {
+  mode: string;
+  authenticated?: boolean;
+  loginURL?: string;
+  writable?: boolean;
+  uploadConfigured?: boolean;
+};
+const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
+const links = [
+  { page: "dashboard", icon: LayoutDashboard },
+  { page: "vms", icon: Monitor },
+  { page: "disks", icon: HardDrive },
+  { page: "nodes", icon: Server },
+  { page: "workloads", icon: Boxes },
+  { page: "certificates", icon: ShieldCheck },
+] as const;
+type Sheet =
+  | { type: "item"; value: Selection }
+  | { type: "scope" }
+  | { type: "create" }
+  | { type: "upload"; resume?: KnownDisk }
+  | { type: "attach"; disk: Disk };
+function App() {
+  const [route, setRoute] = useState(() => readLocation(location.hash)),
+    [revision, setRev] = useState(0),
+    [sheet, setSheet] = useState<Sheet | null>(null),
+    [menu, setMenu] = useState(false),
+    [scope, setScope] = useState(route.namespace);
+  const [notice, setNotice] = useState(""),
+    [focusedDisk, setFocusedDisk] = useState<KnownDisk | null>(null);
+  const top = useRef<HTMLHeadingElement>(null);
+  const { page, namespace } = route;
+  useEffect(() => {
+    const change = () => {
+      setRoute(readLocation(location.hash));
+      setSheet(null);
+      setMenu(false);
+      setNotice("");
+      setFocusedDisk(null);
+    };
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  useEffect(() => {
+    document.title = (pages[page] ?? page.slice(7)) + " · Cluster Desk";
+  }, [page]);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+  const session = useData<Session>("/api/v1/session", revision);
+  const enabled = !!session.data && session.data.authenticated !== false;
+  const cap = useData<{ modules: string[] }>(
+    enabled ? "/api/v1/capabilities" : "",
+    revision,
+  );
+  const store = page === "marketplace";
+  const marketplace = useData<PackageCatalog>(
+    enabled && store ? "/api/v1/catalog" : "",
+    revision,
+  );
+  const moduleID = page.startsWith("module/") ? page.slice(7) : page;
+  const optional =
+    page === "workloads" ||
+    page === "certificates" ||
+    page === "gitops" ||
+    page.startsWith("module/");
+  const known = new Set(cap.data?.modules ?? []);
+  const moduleMissing = optional && !!cap.data && !known.has(moduleID);
+  const pageName = pages[page] ?? moduleID;
+  const navLinks: { page: Page; icon: typeof Boxes }[] = [...links.slice(0, 4)];
+  for (const id of known) {
+    if (id === "workloads" || id === "certificates" || id === "gitops") {
+      navLinks.push({
+        page: id,
+        icon:
+          id === "workloads"
+            ? Boxes
+            : id === "certificates"
+              ? ShieldCheck
+              : GitFork,
+      });
+    } else if (/^[a-z][a-z0-9-]{0,62}$/.test(id)) {
+      navLinks.push({ page: ("module/" + id) as Page, icon: Layers3 });
+    }
+  }
+
+  navLinks.push({ page: "marketplace", icon: Store });
+  const watchRevision = useInventoryEvents(
+    enabled && !optional && !store
+      ? "/api/v1/events" + namespaced(namespace)
+      : "",
+  );
+  const inv = useData<Snapshot>(
+    enabled && !optional && !store
+      ? "/api/v1/inventory" + namespaced(namespace)
+      : "",
+    revision + watchRevision,
+  );
+  const mod = useData<ModuleList>(
+    enabled && optional && known.has(moduleID)
+      ? "/api/v1/modules/" +
+          encodeURIComponent(moduleID) +
+          namespaced(namespace)
+      : "",
+    revision,
+  );
+  const result = store ? marketplace : optional ? mod : inv,
+    s = inv.data || empty;
+  useEffect(() => {
+    if (!focusedDisk || !inv.data) return;
+    const d = inv.data.disks.find(
+      (x) =>
+        x.namespace === focusedDisk.namespace && x.name === focusedDisk.name,
+    );
+    if (d) {
+      setFocusedDisk(null);
+      setSheet({ type: "item", value: { type: "disks", item: d } });
+    }
+  }, [focusedDisk, inv.data]);
+  const go = (p: Page, ns = namespace) => {
+    setMenu(false);
+    setSheet(null);
+    location.hash = "/" + p + namespaced(ns);
+  };
+  const pick = (s: Selection) => setSheet({ type: "item", value: s });
+  const writable = session.data?.writable === true,
+    canUpload = writable && session.data?.uploadConfigured === true;
+  const resource = (selected: Selection) => {
+    const e = lookupSelection(selected, s, mod.data?.items || []);
+    if (!e || !enabled || result.error)
+      return (
+        <Drawer title="Resource unavailable" onClose={() => setSheet(null)}>
+          <p>The resource is no longer visible in this scope.</p>
+        </Drawer>
+      );
+    const d = e.item;
+    return (
+      <Drawer
+        title={d.name}
+        onClose={() => setSheet(null)}
+        footer={
+          e.type === "disks" && writable && e.item.phase === "Succeeded" ? (
+            <button
+              className="primary"
+              disabled={!e.item.uid}
+              title={
+                e.item.uid
+                  ? undefined
+                  : "Disk identity unavailable. Refresh before attaching."
+              }
+              onClick={() => setSheet({ type: "attach", disk: e.item })}
+            >
+              Attach to VM
+            </button>
+          ) : e.type === "disks" &&
+            canUpload &&
+            e.item.phase === "UploadReady" ? (
+            <button
+              className="primary"
+              onClick={() => setSheet({ type: "upload", resume: e.item })}
+            >
+              Upload file
+            </button>
+          ) : undefined
+        }
+      >
+        {"namespace" in d && <Pair name="Namespace">{d.namespace}</Pair>}
+        {e.type === "vms" ? (
+          <>
+            <Pair name="Status">
+              <Status value={e.item.status} />
+            </Pair>
+            <h3>Placement</h3>
+            <Pair name="Guest architecture">
+              <Badge value={e.item.guestArch} />
+            </Pair>
+            <Pair name="Host architecture">
+              {e.item.hostArch ? (
+                <Badge value={e.item.hostArch} />
+              ) : e.item.node ? (
+                "Unknown"
+              ) : (
+                "Unassigned"
+              )}
+            </Pair>
+            <Pair name="Host node">
+              {s.nodes.some((n) => n.name === e.item.node) ? (
+                <button
+                  className="text"
+                  onClick={() =>
+                    pick({
+                      type: "nodes",
+                      item: s.nodes.find((n) => n.name === e.item.node)!,
+                    })
+                  }
+                >
+                  {e.item.node}
+                </button>
+              ) : (
+                e.item.node || "Unassigned"
+              )}
+            </Pair>
+            {writable && (
+              <VMActions
+                vm={e.item}
+                notify={(msg) => {
+                  setSheet(null);
+                  setNotice(msg);
+                  setRev((v) => v + 1);
+                }}
+              />
+            )}
+            <h3>Attached storage</h3>
+            {e.item.diskNames?.length ? (
+              e.item.diskNames.map((n) => {
+                const volume = s.disks.find(
+                  (d) => d.name === n && d.namespace === e.item.namespace,
+                );
+                return (
+                  <Pair
+                    key={n}
+                    name={volume ? "DataVolume" : "Volume reference"}
+                  >
+                    {volume ? (
+                      <button
+                        className="text"
+                        onClick={() => pick({ type: "disks", item: volume })}
+                      >
+                        {n} <ArrowUpRight size={13} />
+                      </button>
+                    ) : (
+                      n
+                    )}
+                  </Pair>
+                );
+              })
+            ) : (
+              <p className="hint">No disk references reported.</p>
+            )}
+          </>
+        ) : e.type === "disks" ? (
+          <>
+            <Pair name="Phase">
+              <Status value={e.item.phase} />
+            </Pair>
+            <Pair name="Requested capacity">
+              {e.item.capacity || "Unavailable"}
+            </Pair>
+            <Pair name="Storage class">
+              {e.item.storageClass || "Default / unspecified"}
+            </Pair>
+            {e.item.format && <Pair name="Image format">{e.item.format}</Pair>}
+            <h3>Referencing VMs</h3>
+            {s.vms.filter(
+              (v) =>
+                v.namespace === e.item.namespace &&
+                v.diskNames?.includes(e.item.name),
+            ).length ? (
+              s.vms
+                .filter(
+                  (v) =>
+                    v.namespace === e.item.namespace &&
+                    v.diskNames?.includes(e.item.name),
+                )
+                .map((v) => (
+                  <button
+                    className="jump"
+                    key={v.name}
+                    onClick={() => pick({ type: "vms", item: v })}
+                  >
+                    {v.name}
+                    <ArrowUpRight size={15} />
+                  </button>
+                ))
+            ) : (
+              <p className="hint">No visible VM references this disk.</p>
+            )}
+          </>
+        ) : e.type === "nodes" ? (
+          <>
+            <Pair name="Architecture">
+              <Badge value={e.item.arch} />
+            </Pair>
+            <Pair name="CPU capacity">{fmt(e.item.cpuCores)}</Pair>
+            <Pair name="Memory capacity (GiB)">{fmt(e.item.memoryGiB)}</Pair>
+            <Pair name="CPU usage (cores)">{fmt(e.item.cpuUsedCores)}</Pair>
+            <Pair name="Memory usage (GiB)">{fmt(e.item.memoryUsedGiB)}</Pair>
+            <h3>Visible VMs on this host</h3>
+            {s.vms.some((v) => v.node === e.item.name) ? (
+              s.vms
+                .filter((v) => v.node === e.item.name)
+                .map((v) => (
+                  <button
+                    className="jump"
+                    key={v.namespace + "/" + v.name}
+                    onClick={() => pick({ type: "vms", item: v })}
+                  >
+                    <span>
+                      {v.name}
+                      <small>{v.namespace}</small>
+                    </span>
+                    <ArrowUpRight size={14} />
+                  </button>
+                ))
+            ) : (
+              <p className="hint">No visible VMs in this scope.</p>
+            )}
+          </>
+        ) : (
+          <>
+            <Pair name="Kind">{e.item.kind}</Pair>
+            <Pair name="Status">
+              <Status value={e.item.status} />
+            </Pair>
+            {e.item.fields && Object.keys(e.item.fields).length ? (
+              Object.entries(e.item.fields).map(([label, value]) => (
+                <Pair key={label} name={label}>
+                  {value || "—"}
+                </Pair>
+              ))
+            ) : (
+              <p className="hint">{e.item.detail}</p>
+            )}
+          </>
+        )}
+      </Drawer>
+    );
+  };
+  const login = session.data?.authenticated === false,
+    error = session.error || (optional ? cap.error : undefined) || result.error;
+  const loading =
+    (session.busy && !session.data) ||
+    (enabled &&
+      ((optional && cap.busy && !cap.data) || (result.busy && !result.data)));
+  return (
+    <div className="layout">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          top.current?.focus();
+        }}
+      >
+        Skip to main content
+      </a>
+      {menu && (
+        <button
+          className="scrim"
+          aria-label="Close navigation"
+          onClick={() => setMenu(false)}
+        />
+      )}
+      <aside className={"sidebar " + (menu ? "open" : "")}>
+        <div className="brand">
+          <svg width="28" height="32" viewBox="0 0 28 32" aria-hidden="true">
+            <path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z" />
+            <path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z" />
+            <path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z" />
+          </svg>
+          Cluster Desk
+          <button
+            className="menu-close"
+            aria-label="Close navigation"
+            onClick={() => setMenu(false)}
+          >
+            <X />
+          </button>
+        </div>
+        <nav aria-label="Main navigation">
+          {navLinks.map(({ page: p, icon: Icon }, i) => (
+            <div key={p}>
+              {(i === 0 || i === 1 || i === 4) && (
+                <p className="nav-group">
+                  {i === 0
+                    ? "Workspace"
+                    : i === 1
+                      ? "Infrastructure"
+                      : "Modules"}
+                </p>
+              )}
+              <a
+                className={page === p ? "current" : ""}
+                href={"#/" + p + namespaced(namespace)}
+                aria-current={page === p ? "page" : undefined}
+                onClick={() => setMenu(false)}
+              >
+                <Icon />
+                {pages[p] ?? p.slice(7)}
+              </a>
+            </div>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <LockKeyhole size={16} />
+          <span>
+            {session.data?.mode === "local"
+              ? "Local session"
+              : "Cluster session"}
+            <small>
+              {writable ? "Write access enabled" : "Read-only inventory"}
+            </small>
+          </span>
+          {enabled && !!session.data?.loginURL && (
+            <button
+              aria-label="Sign out"
+              className="logout"
+              onClick={async () => {
+                try {
+                  const r = await fetch("/auth/logout", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "X-ClusterDesk-Request": "1" },
+                  });
+                  if (!r.ok) throw Error();
+                  location.reload();
+                } catch {
+                  setNotice(
+                    "Sign out failed. Retry before leaving this device.",
+                  );
+                }
+              }}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+      </aside>
+      <div className="workspace">
+        <header className="topbar">
+          <button
+            className="mobile-menu icon-button"
+            aria-label="Open navigation"
+            onClick={() => setMenu(true)}
+          >
+            <PanelLeft />
+          </button>
+          <span className="cluster">
+            <Box size={16} /> Kubernetes
+          </span>
+          <span className="slash">/</span>
+          <button
+            className="scope"
+            onClick={() => {
+              setScope(namespace);
+              setSheet({ type: "scope" });
+            }}
+          >
+            {namespace || "All namespaces"}
+            <ChevronDown size={14} />
+          </button>
+          <button
+            className="refresh"
+            disabled={result.busy || session.busy}
+            onClick={() => setRev((v) => v + 1)}
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+        </header>
+        <main id="main">
+          <div className="pagehead">
+            <div>
+              <h1 ref={top} tabIndex={-1}>
+                {pageName}
+              </h1>
+              <p>
+                {page === "dashboard"
+                  ? "Cluster capacity and resource inventory"
+                  : page === "vms"
+                    ? "Guest configuration and observed host placement"
+                    : page === "disks"
+                      ? "CDI DataVolumes and their referencing virtual machines"
+                      : page === "nodes"
+                        ? "Architecture, capacity and current utilization"
+                        : page === "certificates"
+                          ? "Issuance and renewal status from cert-manager"
+                          : page === "workloads"
+                            ? "Deployments, StatefulSets and Pods"
+                            : page === "gitops"
+                              ? "Flux reconciliation status"
+                              : page === "marketplace"
+                                ? "Curated add-ons and their cluster API availability"
+                                : "Cluster module inventory"}
+              </p>
+            </div>
+            {enabled && page === "vms" && (
+              <button
+                className="primary"
+                disabled={!writable}
+                title={
+                  writable
+                    ? "Create a stopped virtual machine"
+                    : "Enable server writes (-allow-writes) to create VMs"
+                }
+                onClick={() => setSheet({ type: "create" })}
+              >
+                <Plus size={16} /> Create VM
+              </button>
+            )}
+            {enabled && page === "disks" && (
+              <button
+                className="primary"
+                disabled={!canUpload}
+                title={
+                  canUpload
+                    ? "Upload a local image"
+                    : writable
+                      ? "Configure the CDI upload proxy to enable uploads"
+                      : "Enable server writes (-allow-writes) to upload"
+                }
+                onClick={() => setSheet({ type: "upload" })}
+              >
+                <Upload size={16} /> Upload image
+              </button>
+            )}
+          </div>
+          {notice && (
+            <div className="notice" role="status">
+              {notice}
+            </div>
+          )}
+          {login ? (
+            <section className="panel empty">
+              <h2>Sign in to your cluster</h2>
+              {session.data?.loginURL === "/auth/login" ? (
+                <a className="primary" href="/auth/login">
+                  Sign in
+                </a>
+              ) : (
+                <p>
+                  Configure browser sign-in for this deployment, or use the
+                  authenticated local server.
+                </p>
+              )}
+            </section>
+          ) : error ? (
+            <div className="error" role="alert">
+              <b>
+                Unable to load{" "}
+                {session.error ? "session" : pageName.toLowerCase()}
+              </b>
+              <p>{error}</p>
+              <button onClick={() => setRev((v) => v + 1)}>Retry</button>
+            </div>
+          ) : moduleMissing ? (
+            <div className="panel empty">
+              This module is unavailable in this installation.
+            </div>
+          ) : loading ? (
+            <div className="panel empty" role="status">
+              Loading inventory…
+            </div>
+          ) : enabled && result.data ? (
+            <>
+              <Warnings
+                items={
+                  "warnings" in result.data ? result.data.warnings || [] : []
+                }
+              />
+              {store ? (
+                <Marketplace
+                  entries={marketplace.data?.entries || []}
+                  installed={known}
+                  openModule={(id) =>
+                    go(
+                      id === "workloads" ||
+                        id === "certificates" ||
+                        id === "gitops"
+                        ? id
+                        : (("module/" + id) as Page),
+                    )
+                  }
+                />
+              ) : page === "dashboard" ? (
+                <Dashboard
+                  snapshot={s}
+                  namespace={namespace}
+                  go={go}
+                  nodeDetail={(h) => pick({ type: "nodes", item: h })}
+                />
+              ) : (
+                <Catalog
+                  key={page + namespace}
+                  page={page}
+                  s={s}
+                  items={mod.data?.items || []}
+                  select={pick}
+                />
+              )}
+            </>
+          ) : null}
+        </main>
+      </div>
+      {sheet?.type === "scope" && (
+        <Drawer
+          title="Namespace scope"
+          onClose={() => setSheet(null)}
+          footer={
+            <button className="primary" type="submit" form="scopeform">
+              Apply scope
+            </button>
+          }
+        >
+          <form
+            id="scopeform"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (validNamespace(scope)) go(page, scope);
+            }}
+          >
+            <label className="field">
+              Namespace
+              <input
+                autoFocus
+                value={scope}
+                maxLength={63}
+                onChange={(e) => setScope(e.target.value)}
+                placeholder="All namespaces"
+              />
+              <small>
+                Leave blank for all namespaces, or enter a namespace you can
+                access.
+              </small>
+            </label>
+            {!validNamespace(scope) && (
+              <p className="error">Enter a valid Kubernetes namespace.</p>
+            )}
+          </form>
+        </Drawer>
+      )}
+      {enabled && writable && sheet?.type === "create" && (
+        <CreateVM
+          namespace={namespace}
+          disks={s.disks}
+          onClose={() => setSheet(null)}
+          onDone={(name, ns) => {
+            setSheet(null);
+            setNotice(name + " created in " + ns + ".");
+            setRev((v) => v + 1);
+          }}
+        />
+      )}
+      {sheet?.type === "item" && resource(sheet.value)}
+      {enabled && canUpload && sheet?.type === "upload" && (
+        <UploadDrawer
+          namespace={namespace}
+          resume={sheet.resume}
+          onClose={() => {
+            setSheet(null);
+            setRev((v) => v + 1);
+          }}
+          onDone={(d) => {
+            setSheet(null);
+            setRev((v) => v + 1);
+            if (namespace && namespace !== d.namespace) {
+              go("disks", d.namespace);
+              return;
+            }
+            setFocusedDisk(d);
+            setNotice(d.name + " is ready.");
+          }}
+        />
+      )}
+      {enabled && writable && sheet?.type === "attach" && (
+        <AttachDrawer
+          disk={sheet.disk}
+          vms={s.vms}
+          onClose={() => setSheet(null)}
+          onDone={(v) => {
+            const diskName = sheet.disk.name;
+            setRev((r) => r + 1);
+            pick({
+              type: "vms",
+              item: {
+                ...v,
+                diskNames: [...new Set([...(v.diskNames || []), diskName])],
+              },
+            });
+            setNotice(diskName + " attached to " + v.name + ".");
+          }}
+        />
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

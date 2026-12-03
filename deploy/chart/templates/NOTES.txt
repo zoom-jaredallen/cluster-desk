@@ -1,0 +1,10 @@
+Cluster Desk renders cluster data using the permissions of each caller.
+
+Forward the application locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "cluster-desk.name" . }} 18080:{{ .Values.service.port }}
+
+{{- if .Values.tls.secretName }}
+Open the HTTPS endpoint using the hostname and certificate in your TLS Secret.
+{{- else }}
+Open http://127.0.0.1:18080. To serve remote clients, configure a verified HTTPS listener.
+{{- end }}

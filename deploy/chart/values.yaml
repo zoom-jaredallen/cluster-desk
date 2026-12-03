@@ -1,0 +1,40 @@
+image:
+  # Set to your registry for an installed deployment or import the local image.
+  repository: cluster-desk
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+resources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+nodeSelector: {}
+tolerations: []
+allowWrites: false
+# Optional kubernetes.io/tls Secret for native server-side HTTPS.
+tls:
+  secretName: ""
+service:
+  port: 8080
+
+# By default, pod ingress is denied by NetworkPolicy. For local use:
+# kubectl -n <namespace> port-forward svc/<release> 8080:8080
+# Permit ingress-controller peers explicitly when adding an HTTPS route.
+networkPolicy:
+  enabled: true
+  allowedPeers: []
+
+# Reference a Secret with keys matching the env vars documented in README.
+# For example, CLUSTERDESK_OIDC_CLIENT_SECRET. Do not place secrets in values.
+envSecretName: ""
+env: []
+# Optional ConfigMap from the CDI namespace copied into this release namespace.
+uploadCA:
+  configMap: ""
+  key: ca-bundle.crt
+
+# ConfigMap containing one declarative module JSON manifest per key.
+modulesConfigMap: ""

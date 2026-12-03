@@ -1,0 +1,167 @@
+import {
+  Activity,
+  Cpu,
+  MemoryStick,
+  HardDrive,
+  Layers,
+  Server,
+} from "lucide-react";
+import type { Host, Snapshot, Page } from "./model";
+import { fmt, totalOrUnknown, quantityGiB } from "./model";
+import { Badge, Jump, Meter } from "./components";
+export function Dashboard({
+  snapshot,
+  go,
+  nodeDetail,
+  namespace,
+}: {
+  snapshot: Snapshot;
+  go: (p: Page) => void;
+  nodeDetail: (h: Host) => void;
+  namespace: string;
+}) {
+  const s = snapshot,
+    n = s.nodes;
+  const cpu = totalOrUnknown(n.map((h) => h.cpuUsedCores)),
+    cores = totalOrUnknown(n.map((h) => h.cpuCores));
+  const memory = totalOrUnknown(n.map((h) => h.memoryUsedGiB)),
+    capacity = totalOrUnknown(n.map((h) => h.memoryGiB));
+  const requested = s.disks.length
+    ? totalOrUnknown(s.disks.map((d) => quantityGiB(d.capacity)))
+    : s.warnings.length
+      ? null
+      : 0;
+  const run = s.vms.filter((v) => v.status === "Running").length;
+  return (
+    <>
+      <div className="metrics">
+        {[
+          {
+            label: "CPU in use",
+            value: cpu,
+            total: cores,
+            unit: "cores",
+            Icon: Cpu,
+            desc: "Cluster nodes",
+          },
+          {
+            label: "Memory in use",
+            value: memory,
+            total: capacity,
+            unit: "GiB",
+            Icon: MemoryStick,
+            desc: "Cluster nodes",
+          },
+          {
+            label: "Storage requested",
+            value: requested,
+            total: null,
+            unit: "GiB",
+            Icon: HardDrive,
+            desc: "Visible DataVolumes",
+          },
+        ].map(({ label, value, total, unit, Icon, desc }) => (
+          <section className="metric" key={label}>
+            <div className="metric-label">
+              <Icon size={18} />
+              {label}
+            </div>
+            <div className={"metric-value " + (value == null ? "missing" : "")}>
+              {fmt(value)}
+              {value != null && <small>{unit}</small>}
+            </div>
+            {total != null && value != null ? (
+              <>
+                <Meter used={value} total={total} />
+                <div className="metric-foot">
+                  {fmt(total)} {unit} capacity
+                </div>
+              </>
+            ) : (
+              <div className="metric-foot">{desc}</div>
+            )}
+          </section>
+        ))}
+      </div>
+      <div className="dashboard-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>
+              <Server /> Host utilization
+            </h2>
+            <button className="text" onClick={() => go("nodes")}>
+              View all
+            </button>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Host node</th>
+                  <th>Architecture</th>
+                  <th>CPU</th>
+                  <th>Memory</th>
+                </tr>
+              </thead>
+              <tbody>
+                {n.slice(0, 10).map((h) => (
+                  <tr key={h.name}>
+                    <td>
+                      <button
+                        className="resource-name"
+                        onClick={() => nodeDetail(h)}
+                      >
+                        {h.name}
+                      </button>
+                    </td>
+                    <td>
+                      <Badge value={h.arch} />
+                    </td>
+                    <td>
+                      {h.cpuUsedCores == null
+                        ? "—"
+                        : fmt(h.cpuUsedCores) + " cores"}
+                    </td>
+                    <td>
+                      {h.memoryUsedGiB == null
+                        ? "—"
+                        : fmt(h.memoryUsedGiB) + " GiB"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!n.length && <p className="empty">No visible host nodes.</p>}
+        </section>
+        <section className="panel summary-panel">
+          <div className="panel-head">
+            <h2>
+              <Layers /> Resources
+            </h2>
+          </div>
+          <div className="summary-scope">{namespace || "All namespaces"}</div>
+          <Jump
+            label="Virtual machines"
+            desc={s.vms.length + " visible · " + run + " running"}
+            onClick={() => go("vms")}
+          />
+          <Jump
+            label="Disks"
+            desc={
+              s.disks.length +
+              " visible · " +
+              s.disks.filter((d) => d.phase === "Succeeded").length +
+              " succeeded"
+            }
+            onClick={() => go("disks")}
+          />
+          <div className="summary-foot">
+            <Activity size={15} />
+            Current inventory snapshot
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

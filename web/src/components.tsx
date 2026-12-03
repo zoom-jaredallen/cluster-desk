@@ -1,0 +1,159 @@
+import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
+import { X, AlertTriangle, ChevronRight, Cpu } from "lucide-react";
+import { arch } from "./model";
+export function Drawer({
+  title,
+  onClose,
+  children,
+  footer,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => d?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="drawer"
+      aria-labelledby="drawer-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (
+          e.target === ref.current &&
+          e.clientX < ref.current.getBoundingClientRect().left
+        )
+          onClose();
+      }}
+    >
+      <header>
+        <h2 id="drawer-title">{title}</h2>
+        <button
+          className="icon-button"
+          aria-label="Close drawer"
+          onClick={onClose}
+        >
+          <X />
+        </button>
+      </header>
+      <section className="drawer-body">{children}</section>
+      {footer && <footer>{footer}</footer>}
+    </dialog>
+  );
+}
+export function Badge({ value }: { value: string }) {
+  return (
+    <span
+      className={
+        "badge " +
+        (value?.toLowerCase() === "amd64"
+          ? "violet"
+          : value?.toLowerCase() === "arm64"
+            ? "teal"
+            : "")
+      }
+    >
+      <Cpu size={13} />
+      {arch(value)}
+    </span>
+  );
+}
+export function Status({ value }: { value: string }) {
+  const status = value || "Unknown";
+  const color = /^(running|succeeded|ready|available|active|true|bound)$/i.test(
+    status,
+  )
+    ? "green"
+    : /fail|crash|error|degrad|invalid|unhealthy/i.test(status)
+      ? "red"
+      : /pending|progress|starting|provision|waiting|upload|processing/i.test(
+            status,
+          )
+        ? "amber"
+        : "neutral";
+  return (
+    <span className={"status " + color}>
+      <i />
+      {status}
+    </span>
+  );
+}
+export function Pair({
+  name,
+  children,
+}: {
+  name: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="pair">
+      <span>{name}</span>
+      <strong>{children}</strong>
+    </div>
+  );
+}
+export function Warnings({ items }: { items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <details className="warnings">
+      <summary>
+        <AlertTriangle size={16} />
+        Some cluster data is unavailable <span>{items.length}</span>
+      </summary>
+      <ul>
+        {items.map((w, i) => (
+          <li key={i}>{w}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+export function Jump({
+  label,
+  desc,
+  onClick,
+}: {
+  label: string;
+  desc: string;
+  onClick: () => void;
+}) {
+  return (
+    <button className="jump" onClick={onClick}>
+      <span>
+        <b>{label}</b>
+        <small>{desc}</small>
+      </span>
+      <ChevronRight size={15} />
+    </button>
+  );
+}
+export function Meter({
+  used,
+  total,
+}: {
+  used: number | null | undefined;
+  total: number | null | undefined;
+}) {
+  return (
+    <div aria-hidden className="meter">
+      <i
+        style={{
+          width:
+            typeof used === "number" && typeof total === "number" && total > 0
+              ? Math.min(100, Math.max(0, (100 * used) / total)) + "%"
+              : "0",
+        }}
+      />
+    </div>
+  );
+}

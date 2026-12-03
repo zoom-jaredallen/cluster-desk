@@ -1,0 +1,324 @@
+import { useState } from "react";
+import { Cpu, Monitor, Search } from "lucide-react";
+import { Badge, Status } from "./components";
+import { arch, fmt } from "./model";
+import type { Snapshot, VM, Disk, Host, ModuleItem, Page } from "./model";
+export type Selection =
+  | { type: "vms"; item: VM }
+  | { type: "disks"; item: Disk }
+  | { type: "nodes"; item: Host }
+  | { type: "module"; item: ModuleItem };
+type Props = {
+  page: Page;
+  s: Snapshot;
+  items: ModuleItem[];
+  select: (s: Selection) => void;
+};
+export function Catalog({ page, s, items, select }: Props) {
+  const [index, setIndex] = useState(0);
+  const [q, setQ] = useState(""),
+    [host, setHost] = useState(""),
+    [status, setStatus] = useState("");
+  const entries: Selection[] =
+    page === "vms"
+      ? s.vms.map((item) => ({ type: "vms", item }))
+      : page === "disks"
+        ? s.disks.map((item) => ({ type: "disks", item }))
+        : page === "nodes"
+          ? s.nodes.map((item) => ({ type: "nodes", item }))
+          : items.map((item) => ({ type: "module", item }));
+  const getStatus = (e: Selection) =>
+    e.type === "vms"
+      ? e.item.status
+      : e.type === "disks"
+        ? e.item.phase
+        : e.type === "module"
+          ? e.item.status
+          : "";
+  const states = [...new Set(entries.map(getStatus).filter(Boolean))].sort();
+  const filtered = entries.filter(
+    (e) =>
+      (!status || status === getStatus(e)) &&
+      (!host ||
+        (e.type === "vms" &&
+          (e.item.hostArch || (!e.item.node ? "Unassigned" : "Unknown")) ===
+            host)) &&
+      [
+        e.item.name,
+        "namespace" in e.item ? e.item.namespace : "",
+        e.type === "vms" ? e.item.node : "",
+      ].some((t) => t?.toLowerCase().includes(q.trim().toLowerCase())),
+  );
+  const pageSize = 50,
+    last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1),
+    current = Math.min(index, last);
+  const shown = filtered.slice(current * pageSize, (current + 1) * pageSize);
+  const columns =
+    page === "vms"
+      ? [
+          "Virtual machine",
+          "Status",
+          "Host architecture",
+          "Host node",
+          "Guest architecture",
+        ]
+      : page === "nodes"
+        ? ["Node", "Architecture", "CPU capacity", "Memory capacity"]
+        : page === "disks"
+          ? ["DataVolume", "Phase", "Capacity", "Storage class"]
+          : ["Resource", "Kind", "Status", "Detail"];
+  const running = s.vms.filter((v) => v.status === "Running"),
+    arm = running.filter((v) => v.hostArch?.toLowerCase() === "arm64").length,
+    amd = running.filter((v) => v.hostArch?.toLowerCase() === "amd64").length,
+    other = running.length - arm - amd;
+  return (
+    <>
+      {page === "vms" && (
+        <section className="placement panel">
+          <div>
+            <h2>
+              <Cpu /> Running VM placement
+            </h2>
+            <small>{running.length} running in this scope</small>
+          </div>
+          <div>
+            <div className="legend">
+              <span>
+                <i />
+                ARM64 <b>{arm}</b>
+              </span>
+              <span>
+                <i />
+                AMD64 <b>{amd}</b>
+              </span>
+              {other > 0 && (
+                <span>
+                  Other / unknown <b>{other}</b>
+                </span>
+              )}
+            </div>
+            <div className="placement-bar">
+              {arm > 0 && <i style={{ flex: arm }} />}
+              {amd > 0 && <i className="amd" style={{ flex: amd }} />}
+              {other > 0 && <i className="other" style={{ flex: other }} />}
+            </div>
+          </div>
+        </section>
+      )}
+      <section className="panel">
+        <div className="toolbar">
+          <label className="search">
+            <Search size={16} />
+            <input
+              aria-label="Search resources"
+              value={q}
+              placeholder={
+                page === "vms" ? "Search VMs or nodes…" : "Search resources…"
+              }
+              onChange={(e) => {
+                setIndex(0);
+                setQ(e.target.value);
+              }}
+            />
+          </label>
+          {page === "vms" && (
+            <select
+              aria-label="Host architecture filter"
+              value={host}
+              onChange={(e) => {
+                setIndex(0);
+                setHost(e.target.value);
+              }}
+            >
+              <option value="">All host architectures</option>
+              {[
+                ...new Set(
+                  s.vms.map(
+                    (v) => v.hostArch || (!v.node ? "Unassigned" : "Unknown"),
+                  ),
+                ),
+              ]
+                .sort()
+                .map((a) => (
+                  <option key={a} value={a}>
+                    {a === "Unassigned" || a === "Unknown" ? a : arch(a)}
+                  </option>
+                ))}
+            </select>
+          )}
+          {states.length > 0 && (
+            <select
+              aria-label="Filter status"
+              value={status}
+              onChange={(e) => {
+                setIndex(0);
+                setStatus(e.target.value);
+              }}
+            >
+              <option value="">All statuses</option>
+              {states.map((st) => (
+                <option key={st}>{st}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {columns.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((e) => (
+                <tr
+                  key={
+                    ("namespace" in e.item ? e.item.namespace : "") +
+                    "/" +
+                    ("kind" in e.item ? e.item.kind : "") +
+                    "/" +
+                    e.item.name
+                  }
+                >
+                  <td>
+                    <div className="name-cell">
+                      {e.type === "vms" && <Monitor size={17} />}
+                      <div>
+                        <button
+                          className="resource-name"
+                          onClick={() => select(e)}
+                        >
+                          {e.item.name}
+                        </button>
+                        {"namespace" in e.item && (
+                          <small>{e.item.namespace}</small>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                  {e.type === "vms" ? (
+                    <>
+                      <td>
+                        <Status value={e.item.status} />
+                      </td>
+                      <td>
+                        {e.item.hostArch ? (
+                          <Badge value={e.item.hostArch} />
+                        ) : !e.item.node ? (
+                          "Unassigned"
+                        ) : (
+                          "Unknown"
+                        )}
+                      </td>
+                      <td className="mono">{e.item.node || "—"}</td>
+                      <td>{arch(e.item.guestArch)}</td>
+                    </>
+                  ) : e.type === "nodes" ? (
+                    <>
+                      <td>
+                        <Badge value={e.item.arch} />
+                      </td>
+                      <td>{fmt(e.item.cpuCores)}</td>
+                      <td>
+                        {e.item.memoryGiB == null
+                          ? "Unavailable"
+                          : fmt(e.item.memoryGiB) + " GiB"}
+                      </td>
+                    </>
+                  ) : e.type === "disks" ? (
+                    <>
+                      <td>
+                        <Status value={e.item.phase} />
+                      </td>
+                      <td>{e.item.capacity || "—"}</td>
+                      <td>{e.item.storageClass || "—"}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td>{e.item.kind}</td>
+                      <td>
+                        <Status value={e.item.status} />
+                      </td>
+                      <td>{e.item.detail || "—"}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {filtered.length === 0 && (
+          <p className="empty">
+            {entries.length
+              ? "No resources match these filters."
+              : "No resources visible in this scope."}
+          </p>
+        )}
+        <footer className="table-foot">
+          <span>
+            {filtered.length} of {entries.length} visible resources
+          </span>
+          {last > 0 && (
+            <div className="pager">
+              <button disabled={!current} onClick={() => setIndex(current - 1)}>
+                Previous
+              </button>
+              <span>
+                Page {current + 1} of {last + 1}
+              </span>
+              <button
+                disabled={current === last}
+                onClick={() => setIndex(current + 1)}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </footer>
+      </section>
+    </>
+  );
+}
+
+/** Resolve drawer identities against the latest authorized inventory after a refresh. */
+export function lookupSelection(
+  selected: Selection,
+  s: Snapshot,
+  items: ModuleItem[],
+): Selection | undefined {
+  switch (selected.type) {
+    case "nodes": {
+      const item = s.nodes.find((n) => n.name === selected.item.name);
+      return item && { type: "nodes", item };
+    }
+    case "vms": {
+      const item = s.vms.find(
+        (v) =>
+          v.uid === selected.item.uid &&
+          v.name === selected.item.name &&
+          v.namespace === selected.item.namespace,
+      );
+      return item && { type: "vms", item };
+    }
+    case "disks": {
+      const item = s.disks.find(
+        (d) =>
+          d.uid === selected.item.uid &&
+          d.name === selected.item.name &&
+          d.namespace === selected.item.namespace,
+      );
+      return item && { type: "disks", item };
+    }
+    case "module": {
+      const item = items.find(
+        (i) =>
+          i.name === selected.item.name &&
+          i.namespace === selected.item.namespace &&
+          i.kind === selected.item.kind,
+      );
+      return item && { type: "module", item };
+    }
+  }
+}

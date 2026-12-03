@@ -1,0 +1,80 @@
+package watch
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestBootstrapExpiredVersionAndDeniedWatches(t *testing.T) {
+	var lists atomic.Int32
+	ended := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes" {
+			http.Error(w, "no access", 403)
+			return
+		}
+		if r.URL.Query().Get("watch") != "true" {
+			if r.URL.Query().Get("limit") != "1" {
+				t.Error("unbounded bootstrap")
+			}
+			fmt.Fprintf(w, `{"metadata":{"resourceVersion":"%d"},"items":[]}`, lists.Add(1))
+			return
+		}
+		if r.URL.Query().Get("resourceVersion") == "1" {
+			fmt.Fprintln(w, `{"type":"ERROR","object":{"code":410}}`)
+			return
+		}
+		if r.URL.Query().Get("resourceVersion") != "2" {
+			t.Error("wrong resource version")
+		}
+		fmt.Fprintln(w, `{"type":"MODIFIED","object":{"metadata":{"resourceVersion":"3","name":"secret-name"},"spec":{"value":"private"}}}`)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		close(ended)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := Subscribe(ctx, srv.Client(), srv.URL, "lab")
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case <-s.Updates:
+			for _, r := range s.Drain() {
+				if r != "disks" {
+					t.Fatalf("leaked unauthorized resource: %q", r)
+				}
+			}
+			if lists.Load() >= 2 {
+				cancel()
+				select {
+				case <-ended:
+				case <-deadline:
+					t.Fatal("watch remained open after cancellation")
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("no refresh after expired watch")
+		}
+	}
+}
+func TestBurstCoalesces(t *testing.T) {
+	s := newSubscription()
+	for i := 0; i < 1000; i++ {
+		s.invalidate("nodes")
+		s.invalidate("vms")
+	}
+	if len(s.Updates) != 1 {
+		t.Fatal("pending notifications unbounded")
+	}
+	if got := s.Drain(); !slices.Equal(got, []string{"nodes", "vms"}) {
+		t.Fatal(got)
+	}
+}

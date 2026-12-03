@@ -1,0 +1,13 @@
+.git
+.github
+.DS_Store
+**/node_modules
+web/dist
+bin
+out
+artifacts
+docs
+deploy
+.env
+.env.*
+*.kubeconfig

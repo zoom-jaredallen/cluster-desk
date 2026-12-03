@@ -1,0 +1,353 @@
+// Package app exposes the application operations to same-origin browsers and API clients.
+package app
+
+import (
+	"clusterdesk.local/clusterdesk/api"
+	"clusterdesk.local/clusterdesk/internal/auth"
+	"clusterdesk.local/clusterdesk/internal/catalog"
+	"clusterdesk.local/clusterdesk/internal/console"
+	"clusterdesk.local/clusterdesk/internal/inventory"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
+	"clusterdesk.local/clusterdesk/internal/storage"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+type Server struct {
+	Cluster   *kube.Connection
+	Mode      string
+	Writes    bool
+	PublicURL string
+	Sessions  *auth.Sessions
+	Proxy     *storage.Proxy
+	Modules   *modules.Registry
+	Files     fs.FS
+}
+
+func output(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func fail(w http.ResponseWriter, err error) {
+	code, msg := 502, "Cluster request failed"
+	var k *kube.Error
+	var i *inventory.APIError
+	var m *modules.APIError
+	var cat *catalog.APIError
+	switch {
+	case errors.As(err, &k):
+		code, msg = k.Code, k.Message
+	case errors.As(err, &cat):
+		code, msg = cat.StatusCode, cat.Error()
+	case errors.As(err, &m):
+		code, msg = m.StatusCode, m.Message
+	case errors.As(err, &i):
+		code, msg = i.StatusCode, i.Message
+	case errors.Is(err, context.DeadlineExceeded):
+		code, msg = 504, "Cluster request timed out"
+	}
+	if code < 400 || code > 599 {
+		code = 502
+	}
+	output(w, code, map[string]any{"message": msg, "code": code, "retryable": code == 429 || code >= 500})
+}
+func decode(w http.ResponseWriter, r *http.Request, out any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	d.DisallowUnknownFields()
+	if err := d.Decode(out); err != nil {
+		return kube.E(400, "Invalid request body")
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return kube.E(400, "Expected one JSON object")
+	}
+	return nil
+}
+func localHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if host == "localhost" {
+		return true
+	}
+	return net.ParseIP(strings.Trim(host, "[]")).IsLoopback()
+}
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	s.registerWatch(mux)
+	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(api.OpenAPI)
+	})
+	slot := make(chan struct{}, 1)
+	consoles := console.New(s.Cluster)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
+		login := ""
+		if s.Sessions != nil {
+			login = "/auth/login"
+		}
+		output(w, 200, map[string]any{"mode": s.Mode, "authenticated": s.Mode == "local" || s.Sessions.Token(r) != "", "writable": s.Writes, "loginURL": login, "uploadConfigured": s.Proxy != nil})
+	})
+	if s.Sessions != nil {
+		mux.HandleFunc("GET /auth/login", s.Sessions.Login)
+		mux.HandleFunc("GET /auth/callback", s.Sessions.Callback)
+		mux.HandleFunc("POST /auth/logout", s.Sessions.Logout)
+	}
+	type action func(http.ResponseWriter, *http.Request, *http.Client) error
+	register := func(pattern string, write bool, a action) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			token := s.Sessions.Token(r)
+			if s.Mode != "local" && token == "" {
+				fail(w, kube.E(401, "Authenticate with a Kubernetes bearer token or sign in"))
+				return
+			}
+			if write && !s.Writes {
+				fail(w, kube.E(403, "This instance is read-only"))
+				return
+			}
+			for _, key := range []string{"ns", "name"} {
+				if val := r.PathValue(key); val != "" && ((key == "ns" && !kube.Label(val)) || (key == "name" && !kube.Name(val))) {
+					fail(w, kube.E(400, "Invalid resource path"))
+					return
+				}
+			}
+			ctx := r.Context()
+			if !strings.HasSuffix(pattern, "/content") && !strings.HasSuffix(pattern, "/stream") {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+				defer cancel()
+			}
+			if err := a(w, r.WithContext(ctx), s.Cluster.Client(token)); err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
+				fail(w, err)
+			}
+		})
+	}
+	register("GET /api/v1/catalog", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		result, err := catalog.Read(r.Context(), c, s.Cluster.Base)
+		if err == nil {
+			output(w, 200, result)
+		}
+		return err
+	})
+	for _, op := range []string{"start", "stop"} {
+		register("POST /api/v1/namespaces/{ns}/vms/{name}/"+op, true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+			uri := s.Cluster.Base + "/apis/subresources.kubevirt.io/v1/namespaces/" + r.PathValue("ns") + "/virtualmachines/" + r.PathValue("name") + "/" + op
+			if err := kube.JSON(r.Context(), c, "PUT", uri, "application/json", map[string]any{}, nil); err != nil {
+				return err
+			}
+			w.WriteHeader(202)
+			return nil
+		})
+	}
+	register("POST /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/tickets", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		ticket, err := consoles.Issue(r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), r.PathValue("consoleMode"))
+		if err != nil {
+			return err
+		}
+		output(w, 201, map[string]string{"ticket": ticket})
+		return nil
+	})
+	register("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		expected := strings.TrimRight(s.PublicURL, "/")
+		if expected == "" {
+			scheme := "http"
+			if r.TLS != nil {
+				scheme = "https"
+			}
+			expected = scheme + "://" + r.Host
+		}
+		if r.Header.Get("Origin") != expected {
+			return kube.E(403, "Console origin denied")
+		}
+		if s.Mode == "cluster" && r.Header.Get("Authorization") == "" {
+			token := s.Sessions.Token(r)
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			originalRequest := r
+			go func() {
+				tick := time.NewTicker(time.Second)
+				defer tick.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-tick.C:
+						if s.Sessions.Token(originalRequest) != token {
+							cancel()
+							return
+						}
+					}
+				}
+			}()
+			r = r.WithContext(ctx)
+		}
+		consoles.Serve(w, r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), r.PathValue("consoleMode"), r.URL.Query().Get("ticket"))
+		return nil
+	})
+	register("GET /api/v1/capabilities", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		output(w, 200, map[string]any{"modules": s.Modules.Names(), "writable": s.Writes, "uploadConfigured": s.Proxy != nil})
+		return nil
+	})
+	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		snapshot, err := inventory.Read(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"))
+		if err == nil {
+			output(w, 200, snapshot)
+		}
+		return err
+	})
+	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		result, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), r.PathValue("module"))
+		if err == nil {
+			output(w, 200, result)
+		}
+		return err
+	})
+	register("POST /api/v1/namespaces/{ns}/vms", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		var in storage.VMCreate
+		if err := decode(w, r, &in); err != nil {
+			return err
+		}
+		ns := r.PathValue("ns")
+		if err := storage.CreateVM(r.Context(), c, s.Cluster.Base, ns, in); err != nil {
+			return err
+		}
+		output(w, 201, map[string]string{"name": in.Name, "namespace": ns})
+		return nil
+	})
+	register("POST /api/v1/namespaces/{ns}/uploads", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		var in storage.Create
+		if err := decode(w, r, &in); err != nil {
+			return err
+		}
+		if s.Proxy == nil {
+			return kube.E(503, "CDI upload proxy is not configured")
+		}
+		ns := r.PathValue("ns")
+		if err := storage.Start(r.Context(), c, s.Cluster.Base, ns, in); err != nil {
+			return err
+		}
+		output(w, 201, map[string]string{"name": in.Name, "namespace": ns})
+		return nil
+	})
+	register("GET /api/v1/namespaces/{ns}/uploads/{name}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		s, err := storage.State(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"))
+		if err == nil {
+			output(w, 200, s)
+		}
+		return err
+	})
+	register("POST /api/v1/namespaces/{ns}/uploads/{name}/content", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		select {
+		case slot <- struct{}{}:
+			defer func() { <-slot }()
+		default:
+			return kube.E(429, "Another transfer is active")
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Hour)
+		defer cancel()
+		if err := s.Proxy.Stream(ctx, c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.Body, r.ContentLength); err != nil {
+			return err
+		}
+		output(w, 202, map[string]string{"status": "Accepted"})
+		return nil
+	})
+	register("POST /api/v1/namespaces/{ns}/vms/{name}/attachments", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		var in storage.Attachment
+		if err := decode(w, r, &in); err != nil {
+			return err
+		}
+		if err := storage.Attach(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), in); err != nil {
+			return err
+		}
+		w.WriteHeader(204)
+		return nil
+	})
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, kube.E(404, "Unknown API operation")) })
+	if s.Files != nil {
+		mux.Handle("/", assets(s.Files))
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		if s.Mode == "local" && !localHost(r.Host) {
+			fail(w, kube.E(403, "Local mode requires a loopback Host"))
+			return
+		}
+		safeNavigation := r.Method == http.MethodGet && (r.URL.Path == "/auth/callback" || (r.URL.Path == "/" && r.Header.Get("Sec-Fetch-Mode") == "navigate"))
+		if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !safeNavigation {
+			fail(w, kube.E(403, "Cross-site request denied"))
+			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" {
+			origin := r.Header.Get("Origin")
+			expected := strings.TrimRight(s.PublicURL, "/")
+			if expected == "" {
+				scheme := "http"
+				if r.TLS != nil {
+					scheme = "https"
+				}
+				expected = scheme + "://" + r.Host
+			}
+			if origin != "" && origin != expected || r.Header.Get("X-ClusterDesk-Request") != "1" {
+				fail(w, kube.E(403, "Origin or CSRF check failed"))
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+func ValidatePublic(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return errors.New("public URL must be an HTTPS origin")
+	}
+	return nil
+}
+func Listen(ctx context.Context, h http.Handler, addr, cert, key string) error {
+	if (cert == "") != (key == "") {
+		return errors.New("both TLS certificate and key are required")
+	}
+	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 64 << 10}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	log.Printf("Cluster Desk listening at %s", ln.Addr())
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdown)
+	}()
+	if cert != "" {
+		err = srv.ServeTLS(ln, cert, key)
+	} else {
+		err = srv.Serve(ln)
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}

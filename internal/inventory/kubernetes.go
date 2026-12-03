@@ -1,0 +1,116 @@
+package inventory
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+)
+
+type ownerReference struct {
+	UID, APIVersion, Kind string
+	Controller            bool
+}
+type volume struct {
+	DataVolume            struct{ Name string }
+	PersistentVolumeClaim struct{ ClaimName string }
+}
+type storageSpec struct {
+	StorageClassName string
+	Resources        struct{ Requests map[string]string }
+}
+
+// Decode only the fields the UI may return, never the whole object to a generic
+// map. Kubernetes may include unrelated template details and annotations.
+type object struct {
+	Metadata struct {
+		Name, Namespace, UID string
+		OwnerReferences      []ownerReference
+		Annotations          struct {
+			Format string `json:"clusterdesk.local/format"`
+		}
+	}
+	Spec struct {
+		Architecture string
+		Template     struct {
+			Spec struct {
+				Architecture string
+				Volumes      []volume
+			}
+		}
+		Storage, PVC *storageSpec
+	}
+	Status struct {
+		NodeName, Phase, PrintableStatus string
+		NodeInfo                         struct{ Architecture string }
+		Capacity, Allocatable            map[string]string
+	}
+	Usage map[string]string
+}
+type listResult struct {
+	status int
+	items  []object
+	err    error
+}
+
+func list(ctx context.Context, c *http.Client, endpoint string) listResult {
+	items := []object{}
+	params := url.Values{"limit": {"100"}}
+	for page := 0; page < 100; page++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+params.Encode(), nil)
+		if err != nil {
+			return listResult{err: err}
+		}
+		req.Header.Set("Accept", "application/json")
+		resp, err := c.Do(req)
+		if err != nil {
+			return listResult{err: err}
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return listResult{status: resp.StatusCode}
+		}
+		var result struct {
+			Metadata struct{ Continue string }
+			Items    []object
+		}
+		err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&result)
+		resp.Body.Close()
+		if err != nil {
+			return listResult{err: err}
+		}
+		items = append(items, result.Items...)
+		if result.Metadata.Continue == "" {
+			return listResult{status: http.StatusOK, items: items}
+		}
+		if result.Metadata.Continue == params.Get("continue") {
+			return listResult{err: errors.New("API returned a repeated list cursor")}
+		}
+		params.Set("continue", result.Metadata.Continue)
+	}
+	return listResult{err: errors.New("inventory list exceeds 100 pages; select a smaller namespace")}
+}
+
+var quantityRE = regexp.MustCompile(`^([+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(n|u|m|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei)?$`)
+var units = map[string]float64{"": 1, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15, "E": 1e18, "Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50, "Ei": 1 << 60}
+
+func quantity(q string, divisor float64) *float64 {
+	m := quantityRE.FindStringSubmatch(q)
+	if m == nil {
+		return nil
+	}
+	n, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return nil
+	}
+	result := n * units[m[2]] / divisor
+	if math.IsInf(result, 0) || math.IsNaN(result) {
+		return nil
+	}
+	return &result
+}

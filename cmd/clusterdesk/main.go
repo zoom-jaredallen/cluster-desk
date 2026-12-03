@@ -1,0 +1,80 @@
+package main
+
+import (
+	"clusterdesk.local/clusterdesk/internal/app"
+	"clusterdesk.local/clusterdesk/internal/auth"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
+	"clusterdesk.local/clusterdesk/internal/storage"
+	"clusterdesk.local/clusterdesk/web"
+	"context"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+func run() error {
+	mode := flag.String("mode", "local", "local (loopback kubeconfig) or cluster (caller credentials)")
+	addr := flag.String("listen", "127.0.0.1:8077", "HTTP listen address")
+	kc := flag.String("kubeconfig", "", "local kubectl kubeconfig")
+	writes := flag.Bool("allow-writes", false, "enable disk creation, upload and stopped-VM attachment")
+	flag.Parse()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	var conn *kube.Connection
+	var err error
+	switch *mode {
+	case "local":
+		host, _, e := net.SplitHostPort(*addr)
+		if e != nil || !net.ParseIP(host).IsLoopback() {
+			return fmt.Errorf("local mode requires a numeric loopback bind address")
+		}
+		conn, err = kube.Local(ctx, *kc)
+	case "cluster":
+		conn, err = kube.Cluster()
+	default:
+		return fmt.Errorf("unknown mode %q", *mode)
+	}
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	public := os.Getenv("CLUSTERDESK_PUBLIC_URL")
+	if err := app.ValidatePublic(public); err != nil {
+		return err
+	}
+	var sessions *auth.Sessions
+	if *mode == "cluster" {
+		startup, stop := context.WithTimeout(ctx, 15*time.Second)
+		sessions, err = auth.FromEnv(startup)
+		stop()
+		if err != nil {
+			return err
+		}
+	}
+	proxy, err := storage.NewProxy(os.Getenv("CLUSTERDESK_UPLOAD_PROXY"), os.Getenv("CLUSTERDESK_UPLOAD_CA"))
+	if err != nil {
+		return err
+	}
+	reg, err := modules.New(os.Getenv("CLUSTERDESK_MODULE_DIR"))
+	if err != nil {
+		return err
+	}
+	assets, err := fs.Sub(web.Assets, "dist")
+	if err != nil {
+		return err
+	}
+	s := &app.Server{Cluster: conn, Mode: *mode, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"))
+}
+func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}

@@ -1,0 +1,389 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { resolve, extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+const directory = fileURLToPath(new URL("../dist/", import.meta.url));
+let browser, server, base;
+before(async () => {
+  const defaultMac =
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  browser = await chromium.launch({
+    executablePath:
+      process.env.CHROME_BIN ||
+      (existsSync(defaultMac) ? defaultMac : undefined),
+    headless: true,
+  });
+  server = createServer(async (req, res) => {
+    const pathname = new URL(req.url, "http://localhost").pathname;
+    const file = resolve(
+      directory,
+      "." + (pathname === "/" ? "/index.html" : pathname),
+    );
+    if (!file.startsWith(directory)) {
+      res.writeHead(404).end();
+      return;
+    }
+    try {
+      const bytes = await readFile(file);
+      res.setHeader(
+        "Content-Type",
+        { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" }[
+          extname(file)
+        ] || "application/octet-stream",
+      );
+      res.end(bytes);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = "http://127.0.0.1:" + server.address().port;
+});
+after(async () => {
+  await browser?.close();
+  if (server) await new Promise((resolve) => server.close(resolve));
+});
+async function fixture(
+  t,
+  {
+    writable = true,
+    denied = false,
+    loggedIn = true,
+    diskUID = "disk-root",
+    vmUID = "vm-stopped",
+  } = {},
+) {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  t.after(() => assert.deepEqual(errors, []));
+  const calls = [];
+  const vms = [
+    {
+      namespace: "lab",
+      name: "pi-vm",
+      uid: "vm-running",
+      guestArch: "arm64",
+      hostArch: "arm64",
+      node: "pi5",
+      status: "Running",
+      diskNames: ["root"],
+    },
+    {
+      namespace: "lab",
+      name: "debian-test",
+      uid: vmUID,
+      guestArch: "amd64",
+      hostArch: "",
+      node: "",
+      status: "Stopped",
+      diskNames: [],
+    },
+  ];
+  const disks = [
+    {
+      namespace: "lab",
+      name: "root",
+      uid: diskUID,
+      phase: "Succeeded",
+      capacity: "24Gi",
+      storageClass: "longhorn",
+      format: "QCOW2",
+    },
+  ];
+  const nodes = [
+    {
+      name: "pi5",
+      arch: "arm64",
+      cpuCores: 4,
+      memoryGiB: 4,
+      cpuUsedCores: null,
+      memoryUsedGiB: null,
+    },
+  ];
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname,
+      send = (status, json) => route.fulfill({ status, json });
+    const jsonBody = request
+      .headers()
+      ["content-type"]?.startsWith("application/json")
+      ? request.postDataJSON()
+      : null;
+    calls.push({
+      path,
+      method: request.method(),
+      body: jsonBody,
+      csrf: request.headers()["x-clusterdesk-request"],
+      bytes: request.postDataBuffer(),
+    });
+    if (path.endsWith("/session"))
+      return send(200, {
+        mode: "cluster",
+        authenticated: loggedIn,
+        writable,
+        uploadConfigured: true,
+        loginURL: "/auth/login",
+      });
+    if (path.endsWith("/capabilities"))
+      return send(200, {
+        modules: ["certificates", "workloads", "gitops", "custom-widget"],
+      });
+    if (path.endsWith("/events")) return route.fulfill({ status: 204 });
+    if (path.endsWith("/inventory"))
+      return send(
+        denied ? 403 : 200,
+        denied
+          ? { message: "Namespace access denied" }
+          : { vms, disks, nodes, warnings: ["Node metrics unavailable"] },
+      );
+    if (path.endsWith("/uploads") && request.method() === "POST") {
+      disks.push({
+        namespace: "lab",
+        name: jsonBody.name,
+        uid: "disk-uploaded",
+        format: jsonBody.format,
+        phase: "UploadReady",
+        capacity: "24Gi",
+        storageClass: "longhorn",
+      });
+      return send(201, { namespace: "lab", name: jsonBody.name });
+    }
+    if (path.endsWith("/content")) {
+      disks.at(-1).phase = "Succeeded";
+      return send(202, { status: "Accepted" });
+    }
+    if (path.includes("/uploads/"))
+      return send(200, {
+        phase: disks.at(-1).phase,
+        format: disks.at(-1).format,
+      });
+    if (path.endsWith("/attachments")) {
+      const disk = disks.find((d) => d.name === jsonBody.disk);
+      if (
+        !vms[1].uid ||
+        !disk?.uid ||
+        jsonBody.expectedVmUID !== vms[1].uid ||
+        jsonBody.expectedDiskUID !== disk.uid
+      )
+        return send(409, {
+          message:
+            "The selected resource was replaced. Refresh and select it again.",
+        });
+      vms[1].diskNames.push(jsonBody.disk);
+      return route.fulfill({ status: 204 });
+    }
+    if (path.endsWith("/vms")) return send(201, {});
+    if (path.endsWith("/catalog"))
+      return send(200, {
+        entries: [
+          {
+            id: "flux",
+            name: "Flux",
+            moduleId: "gitops",
+            version: "v1",
+            sourceUrl: "https://fluxcd.io",
+            state: "detected",
+            checks: [{ resource: "GitRepository", state: "served" }],
+          },
+        ],
+      });
+    if (path.includes("/modules/"))
+      return send(200, {
+        items: [
+          {
+            namespace: "lab",
+            name: "example",
+            kind: "Widget",
+            status: "Ready",
+            detail: "sample projection",
+          },
+        ],
+        warnings: [],
+      });
+    throw Error("Unexpected fixture route " + path);
+  });
+  return { page, calls, vms, disks };
+}
+test("scope and placement use live fields and expose missing telemetry", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(base);
+  await page.getByRole("button", { name: "pi5" }).waitFor();
+  assert.equal(await page.getByText("Unavailable", { exact: true }).count(), 2);
+  await page.getByRole("link", { name: "Virtual machines" }).click();
+  await page.getByLabel("Host architecture filter").selectOption("arm64");
+  assert.equal(await page.locator("tbody tr").count(), 1);
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "root" }).click();
+  assert.match(await panel.innerText(), /24Gi/);
+  await panel.getByRole("button", { name: "pi-vm" }).click();
+  assert.match(
+    await panel
+      .getByRole("link", { name: "Graphical console" })
+      .getAttribute("href"),
+    /mode=vnc/,
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "All namespaces" }).click();
+  await page.getByRole("textbox", { name: "Namespace" }).fill("lab");
+  await page.getByRole("button", { name: "Apply scope" }).click();
+  assert.match(page.url(), /namespace=lab/);
+  await page.goto(base + "/#/module/custom-widget");
+  await page.getByRole("button", { name: "example" }).waitFor();
+  await page.getByRole("link", { name: "Marketplace" }).click();
+  await page.getByRole("button", { name: "View package" }).click();
+  await page.getByRole("button", { name: "Open resource module" }).click();
+  assert.match(page.url(), /gitops/);
+});
+test("login and permission failures preserve server decisions", async (t) => {
+  const loggedOut = await fixture(t, { loggedIn: false });
+  await loggedOut.page.goto(base);
+  await loggedOut.page.getByRole("link", { name: "Sign in" }).waitFor();
+  assert.ok(!loggedOut.calls.some((c) => c.path.endsWith("/inventory")));
+  const blocked = await fixture(t, { denied: true, writable: false });
+  await blocked.page.goto(base + "/#/disks");
+  await blocked.page
+    .getByText("403 Forbidden · Namespace access denied")
+    .waitFor();
+  assert.equal(
+    await blocked.page
+      .getByRole("button", { name: "Upload image" })
+      .isDisabled(),
+    true,
+  );
+});
+for (const format of ["QCOW2", "ISO"]) {
+  test(
+    format +
+      " streams original bytes, waits for CDI and attaches to stopped VM",
+    async (t) => {
+      const { page, calls } = await fixture(t);
+      await page.goto(base + "/#/disks?namespace=lab");
+      await page
+        .getByRole("button", { name: "Upload image", exact: true })
+        .click();
+      const bytes = Buffer.from([0x1f, 0, 92, 0xff, 22]);
+      await page.locator("input[type=file]").setInputFiles({
+        name: "live." + format.toLowerCase(),
+        mimeType: "application/octet-stream",
+        buffer: bytes,
+      });
+      await page.getByRole("button", { name: "Start upload" }).click();
+      await page.getByRole("button", { name: "View ready disk" }).click();
+      await page.getByRole("button", { name: "Attach to VM" }).click();
+      await page
+        .getByLabel("Stopped VM")
+        .selectOption({ label: "debian-test" });
+      await page.getByRole("button", { name: "Attach to VM" }).click();
+      await page.getByRole("heading", { name: "debian-test" }).waitFor();
+      assert.deepEqual(
+        calls.find((c) => c.path.endsWith("/content")).bytes,
+        bytes,
+      );
+      assert.deepEqual(
+        calls.find((c) => c.path.endsWith("/attachments")).body,
+        {
+          disk: "live",
+          format,
+          expectedVmUID: "vm-stopped",
+          expectedDiskUID: "disk-uploaded",
+        },
+      );
+      assert.ok(
+        calls.filter((c) => c.method === "POST").every((c) => c.csrf === "1"),
+      );
+      await page.keyboard.press("Escape");
+      await page.getByRole("link", { name: "Virtual machines" }).click();
+      await page.getByRole("button", { name: "Create VM" }).click();
+      await page.getByLabel("VM name").fill("new-guest");
+      await page.getByLabel("Boot volume").selectOption("live");
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Create VM" })
+        .click();
+      await page
+        .getByRole("status")
+        .getByText("new-guest created in lab.")
+        .waitFor();
+      assert.deepEqual(
+        calls.find((c) => c.path.endsWith("/vms") && c.method === "POST").body,
+        {
+          name: "new-guest",
+          disk: "live",
+          architecture: "arm64",
+          cpu: 2,
+          memoryGiB: 2,
+        },
+      );
+    },
+  );
+}
+test("mobile navigation reaches host list without document overflow", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("link", { name: "Host nodes" }).click();
+  await page.getByRole("button", { name: "pi5" }).waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+});
+
+test("attachment requires stable disk and VM identities", async (t) => {
+  const noDisk = await fixture(t, { diskUID: "" });
+  await noDisk.page.goto(base + "/#/disks?namespace=lab");
+  await noDisk.page.getByRole("button", { name: "root", exact: true }).click();
+  assert.equal(
+    await noDisk.page
+      .getByRole("button", { name: "Attach to VM" })
+      .isDisabled(),
+    true,
+  );
+  const noVM = await fixture(t, { vmUID: "" });
+  await noVM.page.goto(base + "/#/disks?namespace=lab");
+  await noVM.page.getByRole("button", { name: "root", exact: true }).click();
+  await noVM.page.getByRole("button", { name: "Attach to VM" }).click();
+  assert.equal(
+    await noVM.page
+      .getByLabel("Stopped VM")
+      .locator("option:not([disabled])")
+      .count(),
+    1,
+  );
+  assert.equal(
+    await noVM.page.getByRole("button", { name: "Attach to VM" }).isDisabled(),
+    true,
+  );
+});
+for (const replaced of ["VM", "disk"])
+  test("a replaced " + replaced + " prevents stale attachment", async (t) => {
+    const { page, calls, vms, disks } = await fixture(t);
+    await page.goto(base + "/#/disks?namespace=lab");
+    await page.getByRole("button", { name: "root", exact: true }).click();
+    await page.getByRole("button", { name: "Attach to VM" }).click();
+    await page.getByLabel("Stopped VM").selectOption({ label: "debian-test" });
+    (replaced === "VM" ? vms[1] : disks[0]).uid = "replacement";
+    await page.getByRole("button", { name: "Attach to VM" }).click();
+    await page
+      .getByRole("alert")
+      .getByText(/selected resource was replaced/)
+      .waitFor();
+    assert.deepEqual(calls.at(-1).body, {
+      disk: "root",
+      format: "QCOW2",
+      expectedVmUID: "vm-stopped",
+      expectedDiskUID: "disk-root",
+    });
+    assert.deepEqual(vms[1].diskNames, []);
+  });

@@ -1,0 +1,89 @@
+name: Verify and package
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+      IMAGE: cluster-desk:ci-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+        with:
+          version: v3.22.1
+      - name: Verify chart and native image
+        run: |
+          helm lint deploy/chart --strict
+          helm template cluster-desk deploy/chart --set tls.secretName=web-tls --set allowWrites=true > /dev/null
+          docker buildx build --output type=cacheonly --platform "linux/$ARCH" --target test .
+          docker build --platform "linux/$ARCH" -t "$IMAGE" .
+          test "$(docker inspect -f '{{.Architecture}}' "$IMAGE")" = "$ARCH"
+          docker run --detach --name cluster-desk-test --read-only --cap-drop ALL \
+            --publish 127.0.0.1:18080:8080 \
+            --env KUBERNETES_SERVICE_HOST=127.0.0.1 --env KUBERNETES_SERVICE_PORT=443 \
+            --mount type=bind,src=/etc/ssl/certs/ca-certificates.crt,dst=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt,readonly \
+            "$IMAGE"
+          curl --fail --silent --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:18080/healthz
+          curl --fail --silent http://127.0.0.1:18080/ | grep -i '<!doctype html>'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/v1/inventory)" = 401
+      - name: Print server log on failure
+        if: failure()
+        run: docker logs cluster-desk-test || true
+      - name: Stage verified image for release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: docker save "$IMAGE" | gzip -1 > "cluster-desk-$ARCH.tar.gz"
+      - name: Upload release image
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cluster-desk-${{ matrix.arch }}
+          path: cluster-desk-${{ matrix.arch }}.tar.gz
+          retention-days: 1
+  publish:
+    needs: native
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: cluster-desk-*
+          merge-multiple: true
+      - name: Publish verified multi-architecture image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          sources=()
+          for arch in amd64 arm64; do
+            docker load --input "cluster-desk-$arch.tar.gz"
+            tag="$repo:$GITHUB_SHA-$arch"
+            docker tag "cluster-desk:ci-$arch" "$tag"
+            docker push "$tag"
+            sources+=("$tag")
+          done
+          docker buildx imagetools create --tag "$repo:$version" "${sources[@]}"
+          docker buildx imagetools inspect "$repo:$version" --raw |
+            jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]'

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cluster-desk.name" . }}
+  labels:
+    {{- include "cluster-desk.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "cluster-desk.selector" . | nindent 4 }}
+  ports:
+    - name: {{ ternary "https" "http" (ne .Values.tls.secretName "") }}
+      port: {{ .Values.service.port }}
+      targetPort: web

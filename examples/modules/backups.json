@@ -1,0 +1,16 @@
+{
+  "apiVersion": "clusterdesk.local/v1",
+  "name": "velero-backups",
+  "resources": [
+    {
+      "group": "velero.io",
+      "version": "v1",
+      "resource": "backups",
+      "kind": "Backup",
+      "columns": {
+        "Created": "metadata.creationTimestamp",
+        "Phase": "status.phase"
+      }
+    }
+  ]
+}

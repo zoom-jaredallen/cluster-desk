@@ -1,0 +1,134 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cluster-desk.name" . }}
+  labels:
+    {{- include "cluster-desk.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "cluster-desk.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cluster-desk.selector" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "cluster-desk.name" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: cluster-desk
+          image: {{ include "cluster-desk.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - "-mode=cluster"
+            - "-listen=:8080"
+            {{- if .Values.allowWrites }}
+            - "-allow-writes=true"
+            {{- end }}
+          ports:
+            - name: web
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.envSecretName }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.envSecretName | quote }}
+          {{- end }}
+          {{- if or .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap }}
+          env:
+            {{- if .Values.modulesConfigMap }}
+            - name: CLUSTERDESK_MODULE_DIR
+              value: /etc/clusterdesk/modules
+            {{- end }}
+            {{- if .Values.tls.secretName }}
+            - name: CLUSTERDESK_TLS_CERT
+              value: /etc/clusterdesk/tls/tls.crt
+            - name: CLUSTERDESK_TLS_KEY
+              value: /etc/clusterdesk/tls/tls.key
+            {{- end }}
+            {{- with .Values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if .Values.uploadCA.configMap }}
+            - name: CLUSTERDESK_UPLOAD_CA
+              value: /etc/clusterdesk/upload/ca.crt
+            {{- end }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: web
+              scheme: {{ ternary "HTTPS" "HTTP" (ne .Values.tls.secretName "") }}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: web
+              scheme: {{ ternary "HTTPS" "HTTP" (ne .Values.tls.secretName "") }}
+            periodSeconds: 30
+          volumeMounts:
+            {{- if .Values.modulesConfigMap }}
+            - name: modules
+              mountPath: /etc/clusterdesk/modules
+              readOnly: true
+            {{- end }}
+            {{- if .Values.tls.secretName }}
+            - name: serving-tls
+              mountPath: /etc/clusterdesk/tls
+              readOnly: true
+            {{- end }}
+            - name: api-trust
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            {{- if .Values.uploadCA.configMap }}
+            - name: upload-trust
+              mountPath: /etc/clusterdesk/upload
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- if .Values.modulesConfigMap }}
+        - name: modules
+          configMap:
+            name: {{ .Values.modulesConfigMap | quote }}
+        {{- end }}
+        {{- if .Values.tls.secretName }}
+        - name: serving-tls
+          secret:
+            secretName: {{ .Values.tls.secretName | quote }}
+        {{- end }}
+        - name: api-trust
+          configMap:
+            name: kube-root-ca.crt
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- if .Values.uploadCA.configMap }}
+        - name: upload-trust
+          configMap:
+            name: {{ .Values.uploadCA.configMap | quote }}
+            items:
+              - key: {{ .Values.uploadCA.key | quote }}
+                path: ca.crt
+        {{- end }}

@@ -1,0 +1,22 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cluster-desk.name" . }}
+  labels:
+    {{- include "cluster-desk.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "cluster-desk.selector" . | nindent 6 }}
+  policyTypes: ["Ingress"]
+  {{- if .Values.networkPolicy.allowedPeers }}
+  ingress:
+    - from: {{- toYaml .Values.networkPolicy.allowedPeers | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 8080
+  {{- else }}
+  ingress: []
+  {{- end }}
+{{- end }}
