@@ -30,15 +30,18 @@ type VM struct {
 }
 
 type Disk struct {
-	Name         string `json:"name"`
-	Namespace    string `json:"namespace"`
-	Phase        string `json:"phase"`
-	Capacity     string `json:"capacity"`
-	StorageClass string `json:"storageClass"`
-	Format       string `json:"format,omitempty"`
-	UID          string `json:"uid"`
-	Blank        *bool  `json:"blank,omitempty"`
-	VolumeMode   string `json:"volumeMode,omitempty"`
+	Name             string `json:"name"`
+	Namespace        string `json:"namespace"`
+	Phase            string `json:"phase"`
+	Capacity         string `json:"capacity"`
+	StorageClass     string `json:"storageClass"`
+	Format           string `json:"format,omitempty"`
+	UID              string `json:"uid"`
+	Blank            *bool  `json:"blank,omitempty"`
+	VolumeMode       string `json:"volumeMode,omitempty"`
+	ImageSource      string `json:"imageSource,omitempty"`
+	TransferProgress string `json:"transferProgress,omitempty"`
+	ClaimRequest     string `json:"claimRequest,omitempty"`
 }
 
 type Snapshot struct {
@@ -578,4 +581,58 @@ type SnapshotReview struct {
 	Policy          string   `json:"policy"`
 	Restores        []string `json:"restores"`
 	CurrentDisks    []string `json:"currentDisks"`
+}
+
+type DiskImport struct {
+	Name         string `json:"name"`
+	CapacityGiB  int    `json:"capacityGiB"`
+	StorageClass string `json:"storageClass,omitempty"`
+	VolumeMode   string `json:"volumeMode,omitempty"`
+	Source       string `json:"source"`
+	Url          string `json:"url"`
+	Format       string `json:"format"`
+}
+
+type DiskCopy struct {
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	ClaimUid        string `json:"claimUid"`
+	ClaimVersion    string `json:"claimVersion"`
+	Name            string `json:"name"`
+	CapacityGiB     int    `json:"capacityGiB"`
+	StorageClass    string `json:"storageClass,omitempty"`
+	VolumeMode      string `json:"volumeMode,omitempty"`
+}
+
+type DiskExpansion struct {
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	ClaimUid        string `json:"claimUid"`
+	ClaimVersion    string `json:"claimVersion"`
+	CapacityGiB     int    `json:"capacityGiB"`
+}
+
+type DiskRemoval struct {
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	ClaimUid        string `json:"claimUid"`
+	ClaimVersion    string `json:"claimVersion"`
+	ConfirmName     string `json:"confirmName"`
+}
+
+type DiskManagement struct {
+	UID                 string `json:"uid"`
+	ResourceVersion     string `json:"resourceVersion"`
+	ClaimUid            string `json:"claimUid"`
+	ClaimVersion        string `json:"claimVersion"`
+	RequestedGiB        int    `json:"requestedGiB"`
+	MinimumExpansionGiB int    `json:"minimumExpansionGiB"`
+	CopyReason          string `json:"copyReason,omitempty"`
+	ExpandReason        string `json:"expandReason,omitempty"`
+	DeleteReason        string `json:"deleteReason,omitempty"`
+	Guidance            string `json:"guidance,omitempty"`
+	ClassName           string `json:"className,omitempty"`
+	VolumeMode          string `json:"volumeMode,omitempty"`
+	Requested           string `json:"requested,omitempty"`
+	Allocated           string `json:"allocated,omitempty"`
 }

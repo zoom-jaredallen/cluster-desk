@@ -68,10 +68,17 @@ func checkPlacement(t *testing.T, spec object) {
 	}
 }
 func TestBindingUsesOneBoundedReadOnlyJob(t *testing.T) {
-	for _, concurrent := range []bool{false, true} {
+	for _, tc := range []struct {
+		concurrent bool
+		disk       string
+	}{
+		{false, placementDisk}, {true, placementDisk},
+		{false, strings.Replace(strings.Replace(placementDisk, `"upload":{}`, `"http":{"url":"https://images.example/test.iso"}`, 1), `"annotations":{`, `"annotations":{"clusterdesk.local/image":"true",`, 1)},
+	} {
+		concurrent := tc.concurrent
 		var lock sync.Mutex
 		var job object
-		api := placementAPI(t, placementNode, placementDisk, placementClaim, func(w http.ResponseWriter, r *http.Request) {
+		api := placementAPI(t, placementNode, tc.disk, placementClaim, func(w http.ResponseWriter, r *http.Request) {
 			lock.Lock()
 			defer lock.Unlock()
 			if r.Method == "GET" && strings.HasPrefix(r.URL.Path, jobsPath+"/") {

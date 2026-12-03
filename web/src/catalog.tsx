@@ -316,8 +316,19 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
                     <>
                       <td>
                         <Status value={e.item.phase} />
+                        {e.item.phase !== "Succeeded" &&
+                          e.item.transferProgress &&
+                          " · " + e.item.transferProgress}
                       </td>
-                      <td>{e.item.capacity || "—"}</td>
+                      <td
+                        title={
+                          e.item.claimRequest
+                            ? "PVC request"
+                            : "Original DataVolume request"
+                        }
+                      >
+                        {e.item.claimRequest || e.item.capacity || "—"}
+                      </td>
                       <td>{e.item.storageClass || "—"}</td>
                     </>
                   ) : (

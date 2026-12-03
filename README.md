@@ -4,6 +4,8 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **[Preview v0.5.0-rc.1](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.5.0-rc.1)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47076126869) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
+On main, see [disk management](docs/disk-management.md) for imports, copies and expansion, and [snapshot recovery](docs/recovery.md) for reviewed rollback.
+
 See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history.
 
 See [advanced VM management](docs/advanced-vms.md) for the creation wizard, instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.

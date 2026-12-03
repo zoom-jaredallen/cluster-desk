@@ -119,7 +119,15 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if s.principal(r).role == "administrator" {
 		return true
 	}
-	return r.Method != http.MethodDelete && !strings.HasSuffix(pattern, "/recovery/{snapshot}") && !strings.HasSuffix(pattern, "/administration") && !strings.HasSuffix(pattern, "/template-yaml")
+	if r.Method == http.MethodDelete {
+		return false
+	}
+	for _, suffix := range []string{"/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {
+		if strings.HasSuffix(pattern, suffix) {
+			return false
+		}
+	}
+	return true
 }
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	login := ""

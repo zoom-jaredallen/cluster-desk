@@ -145,8 +145,14 @@ func (q *runtimeReview) diskConsumers(ctx context.Context) (map[string]bool, err
 }
 
 func (q *runtimeReview) diskConsumersExcept(ctx context.Context, excludedVMUID string) (map[string]bool, error) {
+	return q.scanDiskConsumers(ctx, excludedVMUID, nil)
+}
+
+// Offline copies and expansion may reference a stopped template. Running guests,
+// pending attachments and active pods must still block changes.
+func (q *runtimeReview) scanDiskConsumers(ctx context.Context, excludedVMUID string, stopped map[string]bool) (map[string]bool, error) {
 	used := map[string]bool{}
-	mark := func(spec *virt.VirtualMachineInstanceSpec) {
+	mark := func(used map[string]bool, spec *virt.VirtualMachineInstanceSpec) {
 		for _, v := range spec.Volumes {
 			if v.DataVolume != nil {
 				used[v.DataVolume.Name] = true
@@ -175,11 +181,15 @@ func (q *runtimeReview) diskConsumersExcept(ctx context.Context, excludedVMUID s
 			if excludedVMUID != "" && string(vm.UID) == excludedVMUID {
 				continue
 			}
+			target := used
+			if stopped != nil && vm.Status.PrintableStatus == "Stopped" && !vm.Status.Created && !vm.Status.Ready && len(vm.Status.StateChangeRequests) == 0 && len(vm.Status.VolumeRequests) == 0 && vm.Status.SnapshotInProgress == nil && vm.Status.RestoreInProgress == nil {
+				target = stopped
+			}
 			if vm.Spec.Template != nil {
-				mark(&vm.Spec.Template.Spec)
+				mark(target, &vm.Spec.Template.Spec)
 			}
 			for _, t := range vm.Spec.DataVolumeTemplates {
-				used[t.Name] = true
+				target[t.Name] = true
 			}
 			for _, r := range vm.Status.VolumeRequests {
 				if a := r.AddVolumeOptions; a != nil && a.VolumeSource != nil {
@@ -206,7 +216,7 @@ func (q *runtimeReview) diskConsumersExcept(ctx context.Context, excludedVMUID s
 			return "", kube.E(502, "Incomplete instance inventory")
 		}
 		for i := range instances.Items {
-			mark(&instances.Items[i].Spec)
+			mark(used, &instances.Items[i].Spec)
 		}
 		return instances.Continue, nil
 	})

@@ -16,10 +16,12 @@ func TestReviewedSnapshot(t *testing.T) {
 		name, method, block string
 		want                int
 	}{
+		{"replaced during review", "POST", "race", 409}, {"detached template", "POST", "detached", 409},
+		{"changed claim", "POST", "changedClaim", 409}, {"captured claim", "POST", "sameClaim", 202},
 		{"review", "GET", "", 200}, {"rollback", "POST", "", 202}, {"remove", "DELETE", "", 202}, {"wrong confirmation", "DELETE", "confirmation", 409}, {"stale", "POST", "stale", 409}, {"replaced snapshot", "DELETE", "replaced", 409}, {"partial", "POST", "partial", 409}, {"active restore", "DELETE", "busy", 409}, {"copy in progress", "DELETE", "clone", 409}, {"running", "POST", "running", 409}, {"cannot establish consumers", "DELETE", "denied", 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			writes := 0
+			writes, reads := 0, 0
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.Method != "GET" {
@@ -46,6 +48,12 @@ func TestReviewedSnapshot(t *testing.T) {
 				switch r.URL.Path {
 				case recoveryVMs + "guest":
 					result = `{"metadata":{"name":"guest","uid":"original","resourceVersion":"11"},"spec":{"runStrategy":"Halted","template":{"spec":{"domain":{}}}},"status":{"printableStatus":"Stopped"}}`
+					if strings.HasSuffix(tc.block, "Claim") {
+						result = strings.Replace(result, `"domain":{}`, `"domain":{},"volumes":[{"name":"root","persistentVolumeClaim":{"claimName":"disk"}}]`, 1)
+					}
+					if tc.block == "detached" {
+						result = strings.Replace(result, `"runStrategy"`, `"dataVolumeTemplates":[{"metadata":{"name":"old"}}],"runStrategy"`, 1)
+					}
 					if tc.block == "running" {
 						result = strings.Replace(result, "Stopped", "Running", 1)
 					}
@@ -53,6 +61,20 @@ func TestReviewedSnapshot(t *testing.T) {
 					result = strings.Replace(savedSnapshot, `"uid":"snap-id"`, `"uid":"snap-id","resourceVersion":"22"`, 1)
 					if tc.block != "partial" {
 						result = strings.Replace(result, `"excludedVolumes":["seed"]`, `"includedVolumes":[]`, 1)
+					}
+					if strings.HasSuffix(tc.block, "Claim") {
+						result = strings.Replace(result, `"snapshotVolumes":{"includedVolumes":[]}`, `"virtualMachineSnapshotContentName":"content","snapshotVolumes":{"includedVolumes":["root"]}`, 1)
+					}
+					reads++
+					if reads > 1 && tc.block == "race" {
+						result = strings.Replace(result, "snap-id", "different", 1)
+					}
+				case "/apis/snapshot.kubevirt.io/v1beta1/namespaces/lab/virtualmachinesnapshotcontents/content":
+					result = `{"spec":{"virtualMachineSnapshotName":"saved","volumeBackups":[{"volumeName":"root","persistentVolumeClaim":{"metadata":{"name":"disk","uid":"old"}}}]}}`
+				case "/api/v1/namespaces/lab/persistentvolumeclaims/disk":
+					result = `{"metadata":{"uid":"old"}}`
+					if tc.block == "changedClaim" {
+						result = `{"metadata":{"uid":"new"}}`
 					}
 				case restores:
 					result = `{"items":[]}`

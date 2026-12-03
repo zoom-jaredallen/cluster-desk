@@ -21,7 +21,7 @@ func transferGuidance(detail string) string {
 	}
 	return ""
 }
-func uploadGuidance(d *cdi.DataVolume) string {
+func TransferGuidance(d *cdi.DataVolume) string {
 	if d.Status.Phase == cdi.Succeeded {
 		return ""
 	}

@@ -146,7 +146,7 @@ export function BindUpload({
   const [job, setJob] = useState<BindingJob>();
   if (
     !disk.uid ||
-    !disk.format ||
+    (!disk.format && !disk.imageSource) ||
     !["Pending", "WaitForFirstConsumer"].includes(disk.phase)
   )
     return null;
@@ -205,8 +205,7 @@ export function BindUpload({
       </fieldset>
       {job && (
         <p role="status">
-          Job {job.job} · {job.state}. Resume the upload when the disk reaches
-          UploadReady.
+          Job {job.job} · {job.state}. Wait for CDI to update the disk phase.
         </p>
       )}
       {error && (

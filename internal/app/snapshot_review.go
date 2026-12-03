@@ -119,6 +119,7 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 	if v.RollbackReason == "" {
 		v.RollbackReason = rollbackCoverage(q, snap, &v)
 		if v.RollbackReason == "" && len(v.CurrentDisks) > 0 {
+			v.RollbackReason = verifySnapshotClaims(r, q, snap)
 			used, e := q.diskConsumersExcept(ctx, q.uid)
 			if e != nil {
 				v.RollbackReason = "Cannot verify disk consumers. Restore to a new VM instead."
@@ -161,6 +162,13 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 		if a.report.EditReason != "" || q.vm.ResourceVersion != v.VmVersion {
 			return kube.E(409, "The VM changed during review. Refresh before restoring.")
 		}
+		latest, e := snaps.Get(ctx, name, meta.GetOptions{})
+		if e != nil {
+			return kube.SDKError(e)
+		}
+		if latest.UID != snap.UID || latest.ResourceVersion != snap.ResourceVersion || !restorable(latest, q.name, q.uid) {
+			return kube.E(409, "The snapshot changed during review. Refresh before restoring.")
+		}
 		readiness, volumes := snapshot.VirtualMachineRestoreFailImmediate, snapshot.VolumeRestorePolicyRandomizeNames
 		_, err = restores.Create(ctx, &snapshot.VirtualMachineRestore{ObjectMeta: meta.ObjectMeta{GenerateName: "desk-restore-", Namespace: q.ns, Annotations: map[string]string{sourceVMUID: q.uid, "clusterdesk.local/source-snapshot-uid": v.SnapshotUID}}, Spec: snapshot.VirtualMachineRestoreSpec{Target: recoveryRef("kubevirt.io", "VirtualMachine", q.name), VirtualMachineSnapshotName: name, TargetReadinessPolicy: &readiness, VolumeRestorePolicy: &volumes}}, meta.CreateOptions{})
 	}
@@ -201,6 +209,59 @@ func rollbackCoverage(q *runtimeReview, snap *snapshot.VirtualMachineSnapshot, v
 		v.CurrentDisks = append(v.CurrentDisks, claim)
 		if claim == "" || volumes == nil || !slices.Contains(volumes.IncludedVolumes, vol.Name) {
 			return "Snapshot coverage is incomplete for the current disks. Restore to a new VM instead."
+		}
+	}
+	for _, t := range q.vm.Spec.DataVolumeTemplates {
+		if !slices.Contains(v.CurrentDisks, t.Name) {
+			return "A detached disk template may be lost. Restore to a new VM instead."
+		}
+	}
+	return ""
+}
+
+// Volume aliases can be reused. Verify the actual claim captured behind
+// each alias, including its UID, before replacing the guest configuration.
+func verifySnapshotClaims(r *http.Request, q *runtimeReview, snap *snapshot.VirtualMachineSnapshot) string {
+	const blocked = "Cannot match every current disk to its captured claim identity. Check snapshot content permissions or restore to a new VM."
+	ref := snap.Status.VirtualMachineSnapshotContentName
+	if ref == nil || !kube.Name(*ref) {
+		return blocked
+	}
+	var content struct {
+		Spec struct {
+			VirtualMachineSnapshotName string
+			VolumeBackups              []struct {
+				VolumeName            string
+				PersistentVolumeClaim struct{ Metadata meta.ObjectMeta }
+			}
+		}
+	}
+	if kube.JSON(r.Context(), q.http, "GET", q.base+"/apis/snapshot.kubevirt.io/v1beta1/namespaces/"+q.ns+"/virtualmachinesnapshotcontents/"+*ref, "", nil, &content) != nil || content.Spec.VirtualMachineSnapshotName != snap.Name {
+		return blocked
+	}
+	captured := map[string]meta.ObjectMeta{}
+	for _, backup := range content.Spec.VolumeBackups {
+		if _, duplicate := captured[backup.VolumeName]; duplicate {
+			return blocked
+		}
+		captured[backup.VolumeName] = backup.PersistentVolumeClaim.Metadata
+	}
+	for _, vol := range q.vm.Spec.Template.Spec.Volumes {
+		var name string
+		if vol.DataVolume != nil {
+			name = vol.DataVolume.Name
+		} else if vol.PersistentVolumeClaim != nil {
+			name = vol.PersistentVolumeClaim.ClaimName
+		} else {
+			continue
+		}
+		old := captured[vol.Name]
+		if !kube.Name(name) || old.Name != name || old.UID == "" {
+			return blocked
+		}
+		var current struct{ Metadata meta.ObjectMeta }
+		if kube.JSON(r.Context(), q.http, "GET", q.base+"/api/v1/namespaces/"+q.ns+"/persistentvolumeclaims/"+name, "", nil, &current) != nil || current.Metadata.UID != old.UID || current.Metadata.DeletionTimestamp != nil {
+			return blocked
 		}
 	}
 	return ""

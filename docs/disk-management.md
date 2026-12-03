@@ -1,0 +1,39 @@
+# Manage disks and images
+
+**Disks** lists CDI DataVolumes. Capacity shows the current PVC request when inventory can match the same-name claim and its controlling DataVolume. Otherwise it shows the original DataVolume request. Open a disk to distinguish these values. CDI filesystem overhead and driver allocation can make them differ.
+
+## Bring in an image
+
+Use **Upload image** for a local QCOW2 or ISO. For an image reachable from the cluster, use **Import image**.
+
+1. Select a web server or container registry. Enter a direct HTTP(S) URL or a CDI-compatible registry disk such as `docker://registry.example.org/guests/linux:v1`. Prefer HTTPS and immutable registry digests.
+2. Choose the image format, destination namespace, new disk name, capacity and storage class. Size a compressed image for its expanded contents. ISO media attaches as read-only installation media.
+3. Review the source and destination before submitting. CDI performs the transfer. The disk drawer shows its phase and numeric progress when available. Wait for **Succeeded** before attaching.
+4. For delayed binding, select a compatible node for a managed pending filesystem claim where supported. A temporary read-only Job triggers provisioning. An immediate-binding class simplifies imports and copies, particularly for raw block.
+
+Use trusted sources that need no credentials. The URL persists on the DataVolume. Do not include secrets anywhere in it. User information, queries and fragments are rejected. The application does not download remote content or manage registry credentials. Configure importer egress, DNS and redirect restrictions in the cluster. URL syntax checks alone cannot enforce network policy. Plain HTTP offers no server authentication or transport protection.
+
+## Review an existing disk
+
+Select **Manage storage**. The review checks current ownership, capacity and known consumers. Refresh the review after any change or conflict. Confirm observed completion before retrying a timed-out operation.
+
+| Action | Requirements and effects |
+| --- | --- |
+| Copy disk | Stop guests using the source. Choose a new name in the same namespace. Allocate at least the larger of the source claim request and capacity, rounded up to GiB. CDI selects the supported clone method. Keep the source offline and unchanged until the copy succeeds. Check the resulting contents. |
+| Expand claim | Use an independent, offline, bound disk on a class that allows expansion. Request a larger total PVC size in GiB. Check allocated capacity and remount if filesystem resize is pending. Guest partitions and filesystems may need separate growth. Shrinking is unsupported. |
+| Delete disk | Back up data and detach the disk even from stopped VMs. Type the exact name. Deletion requires an independent completed or failed DataVolume and its exclusively owned same-name claim. Foreground garbage collection can remove the PVC and other dependents. The reclaim policy determines backing volume retention. Check external consumers too. |
+
+The API checks both object identities and versions and rechecks namespace consumers. Expansion tests the PVC identity and revision in the patch. Deletion sets DataVolume UID and revision preconditions. Kubernetes cannot make the entire review atomic across resources. CDI resolves clone sources by name. Coordinate changes with other operators and controllers. External consumers, cross-namespace references and future requests can be invisible. Manage unusual ownership, incomplete imports without a claim, external controllers and unsupported storage layouts directly with the responsible administrator.
+
+## Access and API
+
+Under `/api/v1/namespaces/{ns}`, use `POST /imports`, `GET /disks/{name}/management?uid=…`, `POST /disks/{name}/copies`, or `PATCH` and `DELETE` on the management path. Send the review identities unchanged and include `X-ClusterDesk-Request: 1` for writes. See the [request schemas](../api/openapi.json).
+
+In the managed profile, operators can copy and administrators can additionally import, expand and delete within the configured namespaces. Kubernetes also checks the following permissions.
+
+- Read and list DataVolumes and PVCs. List VMs, instances and pods to check consumers. Read storage classes to verify expansion.
+- Create DataVolumes for imports and copies. CDI may also require create on `datavolumes/source` in the source namespace for clone authorization.
+- Patch PVCs only where expansion is needed. Grant DataVolume delete only where removal is intended. The app never issues a standalone PVC delete.
+- For optional delayed placement, allow node reads and binding Job creation and inspection.
+
+Grant these permissions separately from cluster-wide inventory reads. The chart does not add write grants automatically. Snapshot-based guest recovery is covered in the [recovery guide](recovery.md).

@@ -206,8 +206,11 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 	if string(dv.UID) != in.ExpectedDiskUID {
 		return Binding{}, kube.E(409, "The disk was replaced. Review it again.")
 	}
-	if dv.Spec.Source == nil || dv.Spec.Source.Upload == nil || !validFormat(dv.Annotations["clusterdesk.local/format"]) {
-		return Binding{}, kube.E(409, "Choose a Cluster Desk upload")
+	src := dv.Spec.Source
+	upload := src != nil && src.Upload != nil && validFormat(dv.Annotations["clusterdesk.local/format"])
+	image := src != nil && dv.Annotations["clusterdesk.local/image"] == "true" && (src.HTTP != nil || src.Registry != nil || src.PVC != nil)
+	if !upload && !image {
+		return Binding{}, kube.E(409, "Choose a Cluster Desk upload, import or copy")
 	}
 	if err := in.Placement.verify(ctx, c, base); err != nil {
 		return Binding{}, err
@@ -229,7 +232,7 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 	}
 	owner := ownerRef{APIVersion: "cdi.kubevirt.io/v1beta1", Kind: "DataVolume", Name: name, UID: string(dv.UID), Controller: true}
 	if pvc.Metadata.UID == "" || pvc.Metadata.DeletionTimestamp != "" || !slices.Contains(pvc.Metadata.OwnerReferences, owner) || pvc.Spec.VolumeMode != "Filesystem" {
-		return Binding{}, kube.E(409, "Choose a filesystem claim controlled by this upload")
+		return Binding{}, kube.E(409, "Choose a filesystem claim controlled by this DataVolume")
 	}
 	if selected := pvc.Metadata.Annotations["volume.kubernetes.io/selected-node"]; selected != "" && selected != in.Placement.Node {
 		return Binding{}, kube.E(409, "The claim already selected a different node")
@@ -245,7 +248,7 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 		return existing, err
 	}
 	if (dv.Status.Phase != cdicore.WaitForFirstConsumer && dv.Status.Phase != cdicore.Pending) || pvc.Status.Phase != "Pending" || pvc.Spec.VolumeName != "" {
-		return Binding{}, kube.E(409, "Only a pending upload with an unbound claim can request a first consumer")
+		return Binding{}, kube.E(409, "Only a pending DataVolume with an unbound claim can request a first consumer")
 	}
 	body := bindingSpec(ns, job, claim, identity, owner, in.Placement)
 	err = kube.JSON(ctx, c, "POST", url, "application/json", body, nil)

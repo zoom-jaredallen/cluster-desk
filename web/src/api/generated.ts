@@ -38,6 +38,9 @@ export type Disk = {
   uid: string;
   blank?: boolean;
   volumeMode?: string;
+  imageSource?: string;
+  transferProgress?: string;
+  claimRequest?: string;
 };
 
 export type Snapshot = {
@@ -577,4 +580,58 @@ export type SnapshotReview = {
   policy: string;
   restores: Array<string>;
   currentDisks: Array<string>;
+};
+
+export type DiskImport = {
+  name: string;
+  capacityGiB: number;
+  storageClass?: string;
+  volumeMode?: "Filesystem" | "Block";
+  source: "http" | "registry";
+  url: string;
+  format: "QCOW2" | "ISO";
+};
+
+export type DiskCopy = {
+  uid: string;
+  resourceVersion: string;
+  claimUid: string;
+  claimVersion: string;
+  name: string;
+  capacityGiB: number;
+  storageClass?: string;
+  volumeMode?: "Filesystem" | "Block";
+};
+
+export type DiskExpansion = {
+  uid: string;
+  resourceVersion: string;
+  claimUid: string;
+  claimVersion: string;
+  capacityGiB: number;
+};
+
+export type DiskRemoval = {
+  uid: string;
+  resourceVersion: string;
+  claimUid: string;
+  claimVersion: string;
+  confirmName: string;
+};
+
+export type DiskManagement = {
+  uid: string;
+  resourceVersion: string;
+  claimUid: string;
+  claimVersion: string;
+  requestedGiB: number;
+  minimumExpansionGiB: number;
+  copyReason?: string;
+  expandReason?: string;
+  deleteReason?: string;
+  guidance?: string;
+  className?: string;
+  volumeMode?: string;
+  requested?: string;
+  allocated?: string;
 };

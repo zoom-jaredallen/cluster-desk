@@ -1,0 +1,34 @@
+.disk-manage {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.disk-manage .disk-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.disk-manage .disk-buttons button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.disk-manage .disk-subject {
+  font-weight: 600;
+  margin-top: 0;
+}
+.disk-manage .remove-disk {
+  color: #a12632;
+}
+.disk-manage button.remove-disk[type="submit"]:enabled {
+  color: white;
+  background: #a12632;
+  border-color: #a12632;
+}
+.disk-manage .field small {
+  color: var(--muted);
+  font-size: 12px;
+}

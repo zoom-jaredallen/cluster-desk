@@ -47,12 +47,12 @@ type object struct {
 		StorageClassName string
 		Resources        struct{ Requests map[string]string }
 		Storage, PVC     *storageSpec
-		Source           struct{ Blank *struct{} }
+		Source           struct{ Blank, HTTP, Registry, PVC *struct{} }
 	}
 	Status struct {
-		NodeName, Phase, PrintableStatus string
-		NodeInfo                         struct{ Architecture string }
-		Capacity, Allocatable            map[string]string
+		NodeName, Phase, PrintableStatus, Progress string
+		NodeInfo                                   struct{ Architecture string }
+		Capacity, Allocatable                      map[string]string
 	}
 	Usage map[string]string
 }

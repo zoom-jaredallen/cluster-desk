@@ -45,15 +45,18 @@ type VM struct {
 	DiskNames []string `json:"diskNames"`
 }
 type Disk struct {
-	Blank        bool   `json:"blank,omitempty"`
-	VolumeMode   string `json:"volumeMode,omitempty"`
-	UID          string `json:"uid"`
-	Name         string `json:"name"`
-	Namespace    string `json:"namespace"`
-	Phase        string `json:"phase"`
-	Capacity     string `json:"capacity"`
-	StorageClass string `json:"storageClass"`
-	Format       string `json:"format,omitempty"`
+	ImageSource      string `json:"imageSource,omitempty"`
+	TransferProgress string `json:"transferProgress,omitempty"`
+	ClaimRequest     string `json:"claimRequest,omitempty"`
+	Blank            bool   `json:"blank,omitempty"`
+	VolumeMode       string `json:"volumeMode,omitempty"`
+	UID              string `json:"uid"`
+	Name             string `json:"name"`
+	Namespace        string `json:"namespace"`
+	Phase            string `json:"phase"`
+	Capacity         string `json:"capacity"`
+	StorageClass     string `json:"storageClass"`
+	Format           string `json:"format,omitempty"`
 }
 type APIError struct {
 	StatusCode int
@@ -155,6 +158,7 @@ func ReadEnabled(ctx context.Context, client *http.Client, base, namespace strin
 	s.VMs = projectVMs(objects(2), objects(3), nodeByName)
 	s.Disks = projectDisks(objects(4))
 	if results[5].status == http.StatusOK {
+		attachClaims(s.Disks, objects(5))
 		usage := boundStorage(objects(5), namespace)
 		s.BoundStorage = &usage
 	}
@@ -233,6 +237,27 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 
 	return rows
 }
+
+// A DataVolume's original requested capacity can differ from a resized PVC.
+func attachClaims(disks []Disk, claims []object) {
+	byUID := map[string]*Disk{}
+	for i := range disks {
+		if disks[i].UID != "" {
+			byUID[disks[i].UID] = &disks[i]
+		}
+	}
+	for _, p := range claims {
+		for _, o := range p.Metadata.OwnerReferences {
+			d := byUID[o.UID]
+			if d != nil && o.Controller && o.Kind == "DataVolume" && d.Namespace == p.Metadata.Namespace && d.Name == p.Metadata.Name {
+				d.ClaimRequest = p.Spec.Resources.Requests["storage"]
+			}
+		}
+	}
+}
+
+var transferPercent = regexp.MustCompile(`^([0-9]{1,2}|100)(\.[0-9]{1,4})?%$`)
+
 func projectDisks(diskObjects []object) []Disk {
 	rows := make([]Disk, 0, len(diskObjects))
 	for _, o := range diskObjects {
@@ -241,6 +266,17 @@ func projectDisks(diskObjects []object) []Disk {
 			storage = o.Spec.PVC
 		}
 		d := Disk{Blank: o.Spec.Source.Blank != nil, UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
+		switch {
+		case o.Spec.Source.HTTP != nil:
+			d.ImageSource = "Web image"
+		case o.Spec.Source.Registry != nil:
+			d.ImageSource = "Registry image"
+		case o.Spec.Source.PVC != nil:
+			d.ImageSource = "Claim copy"
+		}
+		if transferPercent.MatchString(o.Status.Progress) {
+			d.TransferProgress = o.Status.Progress
+		}
 		switch f := strings.ToUpper(o.Metadata.Annotations.Format); f {
 		case "QCOW2", "ISO":
 			d.Format = f

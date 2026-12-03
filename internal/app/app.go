@@ -404,6 +404,11 @@ func (s *Server) Handler() http.Handler {
 		return nil
 	})
 	diskRoute("GET /api/v1/storage-classes", false, s.storageClasses)
+	diskRoute("POST /api/v1/namespaces/{ns}/imports", true, s.importDisk)
+	diskRoute("GET /api/v1/namespaces/{ns}/disks/{name}/management", false, s.manageDisk)
+	diskRoute("PATCH /api/v1/namespaces/{ns}/disks/{name}/management", true, s.manageDisk)
+	diskRoute("DELETE /api/v1/namespaces/{ns}/disks/{name}/management", true, s.manageDisk)
+	diskRoute("POST /api/v1/namespaces/{ns}/disks/{name}/copies", true, s.manageDisk)
 	diskRoute("POST /api/v1/namespaces/{ns}/disks", true, s.createBlank)
 	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/detachments", true, s.detachDisk)
 	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/attachments", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {

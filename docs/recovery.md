@@ -30,7 +30,7 @@ The [KubeVirt restore controller](https://kubevirt.io/user-guide/storage/snapsho
 
 First verify that every copy has mounted its own storage. A successful clone status alone is insufficient. Review the content policy, acknowledge the impact and type the snapshot name. The application checks native clone and restore requests, refuses unfinished dependencies and binds deletion to the snapshot UID and revision. CSI retention is controlled separately by the storage provider.
 
-The review requires get/list on snapshots and restores, list on clones, VM and instance reads and pod inventory for disk checks. Bind create on virtualmachinerestores and delete on virtualmachinesnapshots only in the intended namespaces. The review endpoint is GET /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}. POST requests rollback and DELETE removes the snapshot.
+The review requires get/list on snapshots and restores, list on clones, VM and instance reads and pod inventory for disk checks. Disk rollback also requires get on snapshot contents and PVCs to match captured claim identities. A changed claim or detached template requires recovery to a separate VM. Bind create on virtualmachinerestores and delete on virtualmachinesnapshots only in the intended namespaces. The review endpoint is GET /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}. POST requests rollback and DELETE removes the snapshot.
 
 ## Understand status and conflicts
 

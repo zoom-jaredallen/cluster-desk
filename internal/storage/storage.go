@@ -87,7 +87,7 @@ func State(ctx context.Context, c *http.Client, base, ns, name string) (Status, 
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{UID: string(d.UID), Phase: string(d.Status.Phase), Format: d.Annotations["clusterdesk.local/format"], Guidance: uploadGuidance(d), CanDiscard: discardable(d)}, nil
+	return Status{UID: string(d.UID), Phase: string(d.Status.Phase), Format: d.Annotations["clusterdesk.local/format"], Guidance: TransferGuidance(d), CanDiscard: discardable(d)}, nil
 }
 
 type Proxy struct {

@@ -35,6 +35,7 @@ import {
   DetachDisk,
   canAttachDisk,
 } from "./disk-actions";
+import { ImportDrawer, ManageDisk } from "./disk-management";
 import { Dashboard } from "./dashboard";
 import { Catalog } from "./catalog";
 import { lookupSelection } from "./catalog";
@@ -76,6 +77,7 @@ type Sheet =
   | { type: "scope" }
   | { type: "create" }
   | { type: "blank" }
+  | { type: "import" }
   | { type: "upload"; resume?: KnownDisk }
   | { type: "attach"; disk: Disk };
 function App() {
@@ -430,26 +432,50 @@ function App() {
             <Pair name="Phase">
               <Status value={e.item.phase} />
             </Pair>
-            <Pair name="Requested capacity">
+            {e.item.imageSource && (
+              <Pair name="Source">{e.item.imageSource}</Pair>
+            )}
+            {e.item.transferProgress && e.item.phase !== "Succeeded" && (
+              <Pair name="Transfer progress">{e.item.transferProgress}</Pair>
+            )}
+            <Pair name="Original request">
               {e.item.capacity || "Unavailable"}
             </Pair>
             <Pair name="Storage class">
               {e.item.storageClass || "Default / unspecified"}
             </Pair>
             {e.item.format && <Pair name="Image format">{e.item.format}</Pair>}
-            {e.item.phase !== "Succeeded" && e.item.format && (
-              <UploadRecovery
-                revision={revision}
-                key={e.item.uid + "/" + e.item.phase}
+            {e.item.claimRequest && (
+              <Pair name="PVC request">{e.item.claimRequest}</Pair>
+            )}
+            {writable && (
+              <ManageDisk
+                key={e.item.uid}
                 disk={e.item}
-                writable={writable && admin}
-                removed={() => {
+                admin={admin}
+                done={(msg, disk) => {
                   setSheet(null);
-                  setNotice("Upload deletion requested.");
+                  setNotice(msg);
                   setRev((v) => v + 1);
+                  if (disk) setFocusedDisk(disk);
                 }}
               />
             )}
+            {e.item.phase !== "Succeeded" &&
+              e.item.format &&
+              !e.item.imageSource && (
+                <UploadRecovery
+                  revision={revision}
+                  key={e.item.uid + "/" + e.item.phase}
+                  disk={e.item}
+                  writable={writable && admin}
+                  removed={() => {
+                    setSheet(null);
+                    setNotice("Upload deletion requested.");
+                    setRev((v) => v + 1);
+                  }}
+                />
+              )}
             {writable && (
               <BindUpload
                 key={e.item.uid}
@@ -734,6 +760,11 @@ function App() {
                 <Plus size={16} /> Create blank disk
               </button>
             )}
+            {enabled && page === "disks" && writable && admin && (
+              <button onClick={() => setSheet({ type: "import" })}>
+                Import image
+              </button>
+            )}
             {enabled && page === "disks" && (
               <button
                 className="primary"
@@ -939,6 +970,28 @@ function App() {
         />
       )}
       {sheet?.type === "item" && resource(sheet.value)}
+      {enabled &&
+        writable &&
+        admin &&
+        featureEnabled("disks") &&
+        sheet?.type === "import" && (
+          <ImportDrawer
+            key={JSON.stringify(allowed)}
+            namespace={namespace}
+            allowed={allowed}
+            onClose={() => setSheet(null)}
+            done={(msg, disk) => {
+              setSheet(null);
+              setRev((v) => v + 1);
+              if (disk) {
+                if (namespace && namespace !== disk.namespace)
+                  go("disks", disk.namespace);
+                setFocusedDisk(disk);
+              }
+              setNotice(msg);
+            }}
+          />
+        )}
       {enabled &&
         writable &&
         featureEnabled("disks") &&

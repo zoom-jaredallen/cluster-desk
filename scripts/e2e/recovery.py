@@ -18,6 +18,8 @@ def run(args):
                  verbs=["list", "get", "create", "delete"]),
             dict(apiGroups=["snapshot.kubevirt.io"], resources=["virtualmachinerestores"], verbs=["list", "create"]),
             dict(apiGroups=[""], resources=["pods"], verbs=["list"]),
+            dict(apiGroups=[""], resources=["persistentvolumeclaims"], verbs=["get"]),
+            dict(apiGroups=["snapshot.kubevirt.io"], resources=["virtualmachinesnapshotcontents"], verbs=["get"]),
             dict(apiGroups=["clone.kubevirt.io"], resources=["virtualmachineclones"],
                  verbs=["list", "create"]),
         ])

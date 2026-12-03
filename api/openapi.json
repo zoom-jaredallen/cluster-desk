@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.5.0-rc.1",
+    "version": "0.6.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -2751,6 +2751,294 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/imports": {
+      "post": {
+        "operationId": "importDisk",
+        "description": "Import a public web image or versioned docker registry disk through CDI. Do not include credentials.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Request accepted. Check observed storage status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResource"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskImport"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/disks/{name}/management": {
+      "get": {
+        "operationId": "reviewDisk",
+        "description": "Inspect claim capacity, transfer state and action eligibility for the selected DataVolume.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "uid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskManagement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "expandDisk",
+        "description": "Increase the reviewed PVC request in GiB. Guest filesystem expansion is separate.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted. Check observed storage status."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskExpansion"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeDisk",
+        "description": "Remove an independent unused DataVolume and let Kubernetes collect its owned claim.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted. Check observed storage status."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskRemoval"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/disks/{name}/copies": {
+      "post": {
+        "operationId": "copyDisk",
+        "description": "Request an independent same-namespace CDI copy from the reviewed offline PVC.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Request accepted. Check observed storage status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResource"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskCopy"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -2913,6 +3201,15 @@
             "description": "The DataVolume was provisioned from a blank source. The disk may now contain data."
           },
           "volumeMode": {
+            "type": "string"
+          },
+          "imageSource": {
+            "type": "string"
+          },
+          "transferProgress": {
+            "type": "string"
+          },
+          "claimRequest": {
             "type": "string"
           }
         },
@@ -5126,6 +5423,214 @@
           "restores",
           "currentDisks"
         ]
+      },
+      "DiskImport": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "capacityGiB": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65536
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "volumeMode": {
+            "type": "string",
+            "enum": [
+              "Filesystem",
+              "Block"
+            ],
+            "description": "Uses the cluster default when omitted."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "http",
+              "registry"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "QCOW2",
+              "ISO"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "capacityGiB",
+          "source",
+          "url",
+          "format"
+        ],
+        "additionalProperties": false
+      },
+      "DiskCopy": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "claimUid": {
+            "type": "string"
+          },
+          "claimVersion": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "capacityGiB": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65536
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "volumeMode": {
+            "type": "string",
+            "enum": [
+              "Filesystem",
+              "Block"
+            ],
+            "description": "Uses the cluster default when omitted."
+          }
+        },
+        "required": [
+          "uid",
+          "resourceVersion",
+          "claimUid",
+          "claimVersion",
+          "name",
+          "capacityGiB"
+        ],
+        "additionalProperties": false
+      },
+      "DiskExpansion": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "claimUid": {
+            "type": "string"
+          },
+          "claimVersion": {
+            "type": "string"
+          },
+          "capacityGiB": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65536
+          }
+        },
+        "required": [
+          "uid",
+          "resourceVersion",
+          "claimUid",
+          "claimVersion",
+          "capacityGiB"
+        ],
+        "additionalProperties": false
+      },
+      "DiskRemoval": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "claimUid": {
+            "type": "string"
+          },
+          "claimVersion": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "resourceVersion",
+          "claimUid",
+          "claimVersion",
+          "confirmName"
+        ],
+        "additionalProperties": false
+      },
+      "DiskManagement": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "claimUid": {
+            "type": "string"
+          },
+          "claimVersion": {
+            "type": "string"
+          },
+          "requestedGiB": {
+            "type": "integer"
+          },
+          "minimumExpansionGiB": {
+            "type": "integer"
+          },
+          "copyReason": {
+            "type": "string"
+          },
+          "expandReason": {
+            "type": "string"
+          },
+          "deleteReason": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          },
+          "volumeMode": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "string"
+          },
+          "allocated": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "resourceVersion",
+          "claimUid",
+          "claimVersion",
+          "requestedGiB",
+          "minimumExpansionGiB"
+        ],
+        "additionalProperties": false
       }
     }
   }

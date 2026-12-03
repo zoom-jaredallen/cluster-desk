@@ -2214,3 +2214,95 @@ test("snapshot review binds rollback and removal to separate confirmations", asy
     ]);
   }
 });
+
+test("web image import reviews a public source before submitting", async (t) => {
+  const { page } = await fixture(t);
+  let submitted;
+  await page.route("**/namespaces/lab/imports", (r) => {
+    submitted = r.request().postDataJSON();
+    return r.fulfill({
+      status: 201,
+      json: { name: "media", namespace: "lab", uid: "new" },
+    });
+  });
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "Import image" }).click();
+  await page.getByLabel("Disk name", { exact: true }).fill("media");
+  await page.getByLabel("Image format", { exact: true }).selectOption("ISO");
+  await page
+    .getByLabel("Source URL", { exact: true })
+    .fill("https://images.example.org/installer.iso");
+  await page.getByRole("button", { name: "Review import" }).click();
+  assert.equal(submitted, undefined);
+  await page.getByRole("button", { name: "Start import" }).click();
+  await page.getByText(/Import requested/).waitFor();
+  assert.equal(submitted.url, "https://images.example.org/installer.iso");
+  assert.equal(submitted.source, "http");
+  assert.equal(submitted.format, "ISO");
+});
+const storageReview = {
+  uid: "disk-root",
+  resourceVersion: "17",
+  claimUid: "claim",
+  claimVersion: "8",
+  requestedGiB: 24,
+  minimumExpansionGiB: 25,
+  requested: "24Gi",
+  allocated: "24Gi",
+  className: "longhorn",
+  volumeMode: "Filesystem",
+};
+for (const [op, button, method] of [
+  ["Copy disk", "Create copy", "POST"],
+  ["Expand claim", "Request expansion", "PATCH"],
+  ["Delete disk", "Delete permanently", "DELETE"],
+]) {
+  test("reviewed storage " + op, async (t) => {
+    const { page } = await fixture(t);
+    let submitted;
+    await page.route("**/disks/root/**", (r) => {
+      if (r.request().method() === "GET")
+        return r.fulfill({ json: storageReview });
+      assert.equal(r.request().method(), method);
+      submitted = r.request().postDataJSON();
+      return r.fulfill({
+        status: 409,
+        json: { message: "Storage changed. Refresh." },
+      });
+    });
+    await page.goto(base + "/#/disks?namespace=lab");
+    await page.getByRole("button", { name: "root", exact: true }).click();
+    await page.getByRole("button", { name: "Manage storage" }).click();
+    await page.getByRole("button", { name: op, exact: true }).click();
+    if (method === "POST")
+      await page.getByLabel("Disk name", { exact: true }).fill("copy");
+    if (method === "DELETE") {
+      assert.equal(
+        await page.getByRole("button", { name: button }).isDisabled(),
+        true,
+      );
+      await page.getByLabel("Confirm disk name").fill("root");
+    }
+    assert.equal(submitted, undefined);
+    await page.getByRole("button", { name: button }).click();
+    await page.getByText("Storage changed. Refresh.").waitFor();
+    assert.equal(submitted.claimVersion, "8");
+    assert.equal(submitted.uid, "disk-root");
+    if (method === "PATCH") assert.equal(submitted.capacityGiB, 25);
+    if (method === "POST") assert.equal(submitted.name, "copy");
+    if (method === "DELETE") assert.equal(submitted.confirmName, "root");
+  });
+}
+test("managed operator sees copy without administration controls", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "operator");
+  await page.route("**/disks/root/management**", (r) =>
+    r.fulfill({ json: storageReview }),
+  );
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  await page.getByRole("button", { name: "Manage storage" }).click();
+  await page.getByRole("button", { name: "Copy disk" }).waitFor();
+  for (const name of ["Expand claim", "Delete disk", "Import image"])
+    assert.equal(await page.getByRole("button", { name }).count(), 0);
+});
