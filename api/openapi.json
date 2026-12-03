@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.3.0-rc.1",
+    "version": "0.3.0-rc.2",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -1592,7 +1592,7 @@
       },
       "post": {
         "operationId": "requestVMRecovery",
-        "description": "Submit a snapshot, clone or restore to a new VM in the same namespace. Restore requires the name and UID of a ready snapshot of this VM. Poll GET for completion.",
+        "description": "Submit a snapshot, clone or restore to a new VM in the same namespace. Use the name and UID of a ready snapshot for clone and restore. Direct clone is limited to diskless VMs. Poll GET for completion.",
         "parameters": [
           {
             "name": "ns",
@@ -3095,6 +3095,7 @@
           "action",
           "name"
         ],
+        "description": "For clone and restore, pass the name and UID of a ready retained snapshot. Only diskless VMs accept a direct clone without a snapshot. Snapshot creation accepts neither reference field.",
         "if": {
           "properties": {
             "action": {
@@ -3107,22 +3108,6 @@
             "snapshot",
             "snapshotUID"
           ]
-        },
-        "else": {
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "snapshot"
-                ]
-              },
-              {
-                "required": [
-                  "snapshotUID"
-                ]
-              }
-            ]
-          }
         }
       },
       "RecoveryOperation": {

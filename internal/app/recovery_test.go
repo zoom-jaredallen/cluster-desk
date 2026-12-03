@@ -44,7 +44,7 @@ func serveRecovery(t *testing.T, uid, body string, writes bool, upstream http.Ha
 
 func TestRecoverySubmit(t *testing.T) {
 	const restore = `{"action":"restore","name":"copy","snapshot":"saved","snapshotUID":"snap-id"}`
-	const clone = `{"action":"clone","name":"copy"}`
+	clone := strings.Replace(restore, "restore", "clone", 1)
 	for _, tc := range []struct {
 		name, body, uid, replace, with string
 		target, want                   int
@@ -68,7 +68,7 @@ func TestRecoverySubmit(t *testing.T) {
 		{"bad name", strings.Replace(clone, "copy", "../copy", 1), "original", "", "", 404, 400},
 		{"bad action", strings.Replace(clone, "clone", "delete", 1), "original", "", "", 404, 400},
 		{"missing snapshot identity", `{"action":"restore","name":"copy","snapshot":"saved"}`, "original", "", "", 404, 400},
-		{"ambiguous source", strings.Replace(restore, "restore", "clone", 1), "original", "", "", 404, 400},
+		{"temporary source forbidden", `{"action":"clone","name":"copy"}`, "original", "", "", 404, 409},
 		{"arbitrary patches", `{"action":"clone","name":"copy","patches":[]}`, "original", "", "", 404, 400},
 		{"denied create", clone, "original", "", "", 404, 403},
 	} {
@@ -104,7 +104,7 @@ func TestRecoverySubmit(t *testing.T) {
 						t.Error("operation lacks source identity")
 					}
 					source := obj.Spec.Source
-					if tc.name == "restore" {
+					if tc.name != "snapshot" {
 						if source.Kind != "VirtualMachineSnapshot" || source.APIGroup != "snapshot.kubevirt.io" || source.Name != "saved" {
 							t.Errorf("snapshot source: %+v", source)
 						}
@@ -178,5 +178,33 @@ func TestRecoveryPendingAndPagination(t *testing.T) {
 	})
 	if w.Code != 200 || pages != 2 || !strings.Contains(w.Body.String(), `"phase":"Pending"`) || !strings.Contains(w.Body.String(), `"restorable":false`) {
 		t.Fatal(w.Code, w.Body)
+	}
+}
+
+func TestDisklessDirectClone(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET " + recoveryVMs + "guest":
+			w.Write([]byte(`{"metadata":{"uid":"original"},"spec":{"template":{"spec":{"domain":{"devices":{}}}}}}`))
+		case "GET " + recoveryVMs + "copy":
+			w.WriteHeader(404)
+		case "POST " + recoveryClones:
+			w.WriteHeader(201)
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer upstream.Close()
+	h := (&Server{Mode: "cluster", Writes: true, Cluster: &kube.Connection{Base: upstream.URL, Transport: upstream.Client().Transport}}).Handler()
+	r := httptest.NewRequest("POST", "/api/v1/namespaces/lab/vms/guest/recovery", strings.NewReader(`{"action":"clone","name":"copy"}`))
+	r.Header.Set("Authorization", "Bearer caller")
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-ClusterDesk-Request", "1")
+	r.Header.Set("X-ClusterDesk-VM-UID", "original")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 202 {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }

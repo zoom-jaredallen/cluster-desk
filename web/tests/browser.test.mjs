@@ -1234,6 +1234,11 @@ test("VM recovery submits named copies and restores only a ready snapshot by UID
   await panel.getByText(/Request accepted for from-before/).waitFor();
   await panel.getByRole("button", { name: "Clone VM" }).click();
   await panel.getByLabel("New VM name").fill("duplicate");
+  assert.equal(
+    await panel.getByRole("button", { name: "Create clone" }).isDisabled(),
+    true,
+  );
+  await panel.getByLabel("Source snapshot").selectOption("saved-id");
   await panel.getByRole("button", { name: "Create clone" }).click();
   await panel.getByText(/Request accepted for duplicate/).waitFor();
   await panel.getByRole("button", { name: "Take snapshot" }).click();
@@ -1253,7 +1258,12 @@ test("VM recovery submits named copies and restores only a ready snapshot by UID
       snapshot: "before",
       snapshotUID: "saved-id",
     },
-    { action: "clone", name: "duplicate" },
+    {
+      action: "clone",
+      name: "duplicate",
+      snapshot: "before",
+      snapshotUID: "saved-id",
+    },
     { action: "snapshot", name: "checkpoint" },
   ]);
 });

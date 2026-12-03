@@ -69,7 +69,9 @@ def run(args):
             op = next((o for o in report["operations"] if o["action"] == action and o["name"] == name), None)
             if not op:
                 return None
-            check(op["phase"] not in ("Failed", "Unavailable", "Deleting"), str(op))
+            # KubeVirt can report Succeeded before readyToUse becomes true.
+            # Keep polling without enabling restore during that interval.
+            check(op["phase"] not in ("Failed", "Deleting"), str(op))
             return op if (op["restorable"] if action == "snapshot" else op["phase"] == "Succeeded") else None
 
         box.request(token, "GET", path, expected=409, headers={"X-ClusterDesk-VM-UID": "stale"})
@@ -86,7 +88,9 @@ def run(args):
         patch = [{"op": "replace", "path": "/spec/template/spec/domain/cpu/cores", "value": 2}]
         box.kube("-n", ns, "patch", "vm/guest", "--type=json", "-p", json.dumps(patch))
         submit("restore", "recovered", expected=409, snapshot="before", snapshotUID="stale")
-        submit("clone", "current")
+        submit("snapshot", "after")
+        latest = until(lambda: complete("snapshot", "after"), args.timeout, "current snapshot readiness")
+        submit("clone", "current", snapshot="after", snapshotUID=latest["uid"])
         until(lambda: complete("clone", "current"), args.timeout, "clone")
         submit("restore", "current", expected=409, snapshot="before", snapshotUID=saved["uid"])
         submit("restore", "recovered", snapshot="before", snapshotUID=saved["uid"])

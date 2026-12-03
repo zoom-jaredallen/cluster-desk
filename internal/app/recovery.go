@@ -73,7 +73,7 @@ func (o recoveryResource) operation(snapshot bool, vm, uid string) (client.Recov
 		if op.Restorable {
 			op.Phase = "Ready"
 		} else if op.Phase == "Succeeded" {
-			op.Phase = "Unavailable"
+			op.Phase = "Not ready"
 		}
 	} else {
 		if m.Annotations[sourceVMUID] != uid {
@@ -83,6 +83,9 @@ func (o recoveryResource) operation(snapshot bool, vm, uid string) (client.Recov
 		op.Target = o.Spec.Target.Name
 		if o.Spec.Source.Kind == "VirtualMachineSnapshot" {
 			op.Action = "restore"
+			if m.Annotations["clusterdesk.local/copy-action"] == "clone" {
+				op.Action = "clone"
+			}
 			op.Snapshot = o.Spec.Source.Name
 		}
 	}
@@ -155,6 +158,14 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 	ctx := r.Context()
 	var current struct {
 		Metadata struct{ UID, DeletionTimestamp string }
+		Spec     struct {
+			Template *struct {
+				Spec struct {
+					Volumes []struct{}
+					Domain  struct{ Devices struct{ Disks []struct{} } }
+				}
+			}
+		}
 	}
 	if err := kube.JSON(ctx, c, "GET", vms+vm, "", nil, &current); err != nil {
 		return err
@@ -184,8 +195,8 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 	if !kube.Label(req.Name) {
 		return kube.E(400, "Use a lowercase DNS label of up to 63 characters")
 	}
-	if req.Action != "restore" && (req.Snapshot != "" || req.SnapshotUID != "") {
-		return kube.E(400, "Only restore accepts a snapshot reference")
+	if req.Action == "snapshot" && (req.Snapshot != "" || req.SnapshotUID != "") {
+		return kube.E(400, "A new snapshot cannot reference another snapshot")
 	}
 	annotations := map[string]string{sourceVMUID: uid}
 	spec := map[string]any{"source": recoveryRef("kubevirt.io", "VirtualMachine", vm)}
@@ -196,7 +207,14 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 		if req.Name == vm {
 			return kube.E(400, "Choose a different VM name")
 		}
-		if req.Action == "restore" {
+		// Keep direct clone support for diskless clients. A temporary clone
+		// snapshot can disappear before asynchronous CSI restore finishes.
+		if req.Action == "clone" && req.Snapshot == "" && req.SnapshotUID == "" {
+			t := current.Spec.Template
+			if t == nil || len(t.Spec.Volumes) > 0 || len(t.Spec.Domain.Devices.Disks) > 0 {
+				return kube.E(409, "Take a snapshot first and supply its name and UID. Keep it until you verify the copied disks.")
+			}
+		} else {
 			if !kube.Name(req.Snapshot) || req.SnapshotUID == "" {
 				return kube.E(400, "Select a snapshot with a known UID")
 			}
@@ -209,6 +227,7 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 			}
 			spec["source"] = recoveryRef("snapshot.kubevirt.io", "VirtualMachineSnapshot", req.Snapshot)
 			annotations["clusterdesk.local/source-snapshot-uid"] = req.SnapshotUID
+			annotations["clusterdesk.local/copy-action"] = req.Action
 		}
 		// The native clone controller resolves references by name. Reject existing
 		// targets and use one clone object name per destination to avoid duplicates.

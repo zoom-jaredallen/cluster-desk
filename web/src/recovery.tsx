@@ -124,6 +124,12 @@ function RecoveryPanel({ vm, writable }: Props) {
     }
   }
   const snapshot = choice?.action === "snapshot";
+  const ready =
+    report?.operations.filter((o) => o.action === "snapshot" && o.restorable) ??
+    [];
+  const source = ready.find(
+    (o) => o.uid === choice?.snapshotUID && o.name === choice.snapshot,
+  );
   const sameTarget = !snapshot && name === vm.name;
   return (
     <>
@@ -137,7 +143,7 @@ function RecoveryPanel({ vm, writable }: Props) {
               Take snapshot
             </button>
             <button
-              disabled={!!report.cloneIssue}
+              disabled={!!report.cloneIssue || !!report.snapshotIssue}
               onClick={() => select({ action: "clone" })}
             >
               Clone VM
@@ -163,10 +169,37 @@ function RecoveryPanel({ vm, writable }: Props) {
             void submit();
           }}
         >
+          {choice.action === "clone" && (
+            <label className="field">
+              Source snapshot
+              <select
+                required
+                disabled={saving}
+                value={source?.uid ?? ""}
+                onChange={(e) => {
+                  const selected = ready.find((o) => o.uid === e.target.value);
+                  choose({
+                    action: "clone",
+                    snapshot: selected?.name,
+                    snapshotUID: selected?.uid,
+                  });
+                }}
+              >
+                <option value="">Select a ready snapshot</option>
+                {ready.map((o) => (
+                  <option key={o.uid} value={o.uid}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <p>
             {snapshot
               ? "Capture the VM configuration and supported volumes. Check which disks were included before restoring."
-              : `Create a separate VM in ${vm.namespace} from ${choice.snapshot ? "snapshot " + choice.snapshot : vm.name}. Review guest identity and networking before running both copies.`}
+              : source
+                ? `Create a separate VM in ${vm.namespace} from ${source.name}. Keep this snapshot until you verify the new disks. Review guest identity and networking before running both copies.`
+                : "For a current copy, cancel and take a fresh snapshot first. Select it once it is ready."}
           </p>
           <label className="field">
             {snapshot ? "Snapshot name" : "New VM name"}
@@ -181,6 +214,11 @@ function RecoveryPanel({ vm, writable }: Props) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
+          {!!source?.excludedVolumes?.length && (
+            <p role="alert">
+              Excluded from this copy · {source.excludedVolumes.join(", ")}
+            </p>
+          )}
           {sameTarget && <p>Choose a different VM name.</p>}
           {error && (
             <p className="error" role="alert">
@@ -191,7 +229,13 @@ function RecoveryPanel({ vm, writable }: Props) {
             <button
               type="submit"
               className="primary"
-              disabled={saving || !name || sameTarget || !report}
+              disabled={
+                saving ||
+                !name ||
+                sameTarget ||
+                !report ||
+                (!snapshot && !source)
+              }
             >
               {saving ? "Submitting…" : submitLabels[choice.action]}
             </button>
@@ -215,7 +259,12 @@ function RecoveryPanel({ vm, writable }: Props) {
             <Status value={op.phase} />
           </div>
           {op.created && <small>{new Date(op.created).toLocaleString()}</small>}
-          {op.snapshot && <small>From snapshot {op.snapshot}</small>}
+          {op.snapshot && (
+            <small>
+              From snapshot {op.snapshot}. Verify the copied disks before
+              removing this snapshot.
+            </small>
+          )}
           {op.message && <small>{op.message}</small>}
           {!!op.includedVolumes?.length && (
             <small>Included volumes · {op.includedVolumes.join(", ")}</small>

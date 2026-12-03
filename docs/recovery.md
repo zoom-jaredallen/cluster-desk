@@ -11,10 +11,10 @@ Open **Virtual machines**, select a VM and expand **Snapshots and clones**. The 
 
 ## Create a separate VM
 
-- To copy current state, select **Clone VM**, enter an unused VM name and select **Create clone**.
+- To copy current state, take a fresh snapshot and wait for readiness. Select **Clone VM**, choose the source snapshot, enter an unused VM name and select **Create clone**.
 - To use an earlier point in time, choose **Restore to new VM** beside a ready snapshot, enter an unused VM name and select **Restore snapshot**. Keep the original VM available so the drawer can verify its identity.
 
-Both paths submit a [KubeVirt clone](https://kubevirt.io/user-guide/storage/clone_api/) in the source namespace. Restore uses the selected snapshot as its source. Cluster Desk never requests an in-place rollback. Use lowercase letters, digits and internal hyphens for new names, up to 63 characters.
+Both paths submit a [KubeVirt clone](https://kubevirt.io/user-guide/storage/clone_api/) in the source namespace. Both use an explicitly retained snapshot. Keep it until the new disks mount and their contents have been verified. A controller can delete a temporary snapshot while a storage backend is still restoring its data. The lab reproduced this failure with Longhorn backup-backed snapshots. Cluster Desk never requests an in-place rollback. Use lowercase letters, digits and internal hyphens for new names, up to 63 characters.
 
 An accepted request can still fail. Wait for **Succeeded**, then inspect the new VM and its storage in inventory. Check guest hostnames, addresses, credentials, external configuration references and service selectors before running both VMs. Allow storage capacity for new claims.
 
@@ -50,3 +50,7 @@ python3 -B scripts/e2e/recovery.py --kubeconfig "$KUBECONFIG" \
 The default fixture stays halted and has no disks. It verifies the source identity, stale selections, an occupied target and a CPU configuration change that distinguishes a current clone from a historical restore. Add `--storage-class my-csi-class` for an immediate-binding, snapshot-capable filesystem class. This also checks disk inclusion and separate claim identities. Verify application data recovery independently.
 
 With CSI storage the harness writes a marker before the snapshot, changes it afterwards and mounts each resulting claim in a disposable verifier pod. It expects the original marker on the restored claim and the updated marker on the live clone. Use a filesystem storage class with automatic reclamation for disposable tests, or arrange cleanup of retained volumes.
+
+### Migration from the first 0.3 candidate
+
+Avoid direct VM clones with the 0.3 RC1 image on backup-backed storage. The lab observed successful KubeVirt clone status followed by a faulted Longhorn destination. The backup was missing when the replicas tried to restore. From RC2, API callers cloning a VM with disks must first obtain a ready snapshot and send both `snapshot` and `snapshotUID`. An old direct request for a disk-backed VM returns HTTP 409 with guidance. Diskless direct requests remain supported. The interface always uses named snapshots for copies.

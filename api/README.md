@@ -1,5 +1,21 @@
 # Cluster Desk REST client
 
+## Cluster Desk and KubeVirt
+
+The browser and external clients use the Cluster Desk contract described below. The Go server calls the [official KubeVirt APIs](https://kubevirt.io/api-reference/) through the Kubernetes API server. It uses HTTP, JSON and WebSockets directly. The generated client in this directory targets Cluster Desk. The application has no runtime dependency on the [KubeVirt Go SDK](https://github.com/kubevirt/client-go). Some test harnesses use virtctl.
+
+| Operation | Upstream interface |
+| --- | --- |
+| VM and instance inventory, VM templates and edits | `kubevirt.io/v1` |
+| Start, stop, serial and VNC | `subresources.kubevirt.io/v1` |
+| Snapshot and clone, including restore to a new VM | `snapshot.kubevirt.io/v1beta1` and `clone.kubevirt.io/v1beta1` |
+| DataVolumes and uploads | CDI DataVolume and upload token APIs, then the CDI upload proxy |
+| Secondary network discovery | Multus NetworkAttachmentDefinitions |
+
+The local OpenAPI compatibility check covers callers of Cluster Desk. Upstream compatibility also depends on the installed Kubernetes resources, admission rules and controllers. See [lab validation](../docs/validation.md) for tested configurations.
+
+## Calling Cluster Desk
+
 Cluster Desk serves its OpenAPI 3.1 contract at `GET /api/openapi.json`. The web inventory and the Go read client use models generated from the component schemas in that document. To regenerate the checked-in Go and TypeScript files, run `python3 api/generate.py` with `gofmt` on your PATH. Use `python3 api/generate.py --check` to detect drift.
 
 From the repository root, run this external client against a running local Cluster Desk profile.
