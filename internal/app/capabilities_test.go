@@ -22,6 +22,8 @@ func TestModuleAccess(t *testing.T) {
 		case "/prefix/apis/apps/v1":
 			discovery.Add(1)
 			fmt.Fprint(w, `{"groupVersion":"apps/v1","resources":[{"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list"]}]}`)
+		case "/prefix/apis/batch/v1":
+			w.WriteHeader(404)
 		case "/prefix/api/v1":
 			fmt.Fprint(w, `{"groupVersion":"v1","resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]}]}`)
 		case "/prefix/apis/authorization.k8s.io/v1/selfsubjectaccessreviews":

@@ -2,6 +2,8 @@
 
 Open a VM, disk, pool or network in the namespace you want to manage. Controls that check access stay disabled until the server confirms permission. A message explains a denial or an unavailable check. After a role change, select **Check again** to request a fresh decision.
 
+See [workload permissions](workloads.md#access) for container administration, terminal and log grants.
+
 For inventory reads, open [API access](kubernetes-clients.md) to check the served API versions and list permissions in the selected namespace.
 
 ## Which identity is checked?

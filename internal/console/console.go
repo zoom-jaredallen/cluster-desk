@@ -1,4 +1,4 @@
-// Package console relays native KubeVirt WebSocket console sessions. Only
+// Package console relays authenticated VM and Pod terminal sessions. Only
 // upstream connections use the caller's Kubernetes credential.
 package console
 
@@ -31,9 +31,9 @@ type binding struct {
 	namespace, name, mode string
 }
 type ticket struct {
-	binding binding
-	vm, vmi string
-	expires time.Time
+	binding          binding
+	target, instance string
+	expires          time.Time
 }
 type Service struct {
 	conn    *kube.Connection
@@ -88,6 +88,9 @@ func (s *Service) Issue(r *http.Request, token, ns, name, mode string) (string, 
 	if e != nil {
 		return "", e
 	}
+	return s.issue(b, vm, vmi)
+}
+func (s *Service) issue(b binding, vm, vmi string) (string, error) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -116,6 +119,9 @@ func (s *Service) consume(key string, b binding) (ticket, error) {
 	return t, nil
 }
 func (s *Service) authorize(ctx context.Context, c *http.Client, b binding) error {
+	if strings.HasPrefix(b.mode, podPrefix) {
+		return s.podAccess(ctx, c, b)
+	}
 	allowed, err := kube.Review(ctx, c, s.conn.Base, auth.ResourceAttributes{Group: "subresources.kubevirt.io", Version: "v1", Resource: "virtualmachineinstances", Subresource: subresource(b.mode), Namespace: b.namespace, Name: b.name, Verb: "get"})
 	if err != nil {
 		return err
@@ -126,6 +132,9 @@ func (s *Service) authorize(ctx context.Context, c *http.Client, b binding) erro
 	return nil
 }
 func (s *Service) identity(ctx context.Context, c *http.Client, b binding) (string, string, error) {
+	if strings.HasPrefix(b.mode, podPrefix) {
+		return s.podIdentity(ctx, c, b)
+	}
 	core, err := kube.Core(s.conn.Base, c)
 	if err != nil {
 		return "", "", err
@@ -152,8 +161,8 @@ func (s *Service) verify(ctx context.Context, c *http.Client, t ticket) error {
 	if e != nil {
 		return e
 	}
-	if vm != t.vm || vmi != t.vmi {
-		return kube.E(409, "VM or instance was replaced; reopen its console")
+	if vm != t.target || vmi != t.instance {
+		return kube.E(409, "Target changed. Reopen the session.")
 	}
 	return nil
 }

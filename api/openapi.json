@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.1.0-rc.1",
+    "version": "1.2.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -876,6 +876,16 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "previous",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -3809,6 +3819,319 @@
         },
         "description": "Check discovery and list access for enabled module resources. Omit namespace for all namespaces. Results are advisory and do not grant access."
       }
+    },
+    "/api/v1/namespaces/{ns}/workloads/{kind}": {
+      "get": {
+        "operationId": "reviewWorkloadCreation",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createWorkload",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/workloads/{kind}/{name}": {
+      "get": {
+        "operationId": "reviewWorkload",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/workloads/{kind}/{name}/actions": {
+      "post": {
+        "operationId": "changeWorkload",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pods/{name}/terminal/tickets": {
+      "post": {
+        "operationId": "issuePodTerminal",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodTerminalTicket"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PodTerminalRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pods/{name}/terminal/stream": {
+      "get": {
+        "operationId": "streamPodTerminal",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ticket",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "container",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workload-placement/nodes/{name}": {
+      "get": {
+        "operationId": "reviewWorkloadNode",
+        "description": "Read one ready KubeVirt node and the exact NoSchedule tolerations to review. Submit this object unchanged for named placement.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Placement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -4065,6 +4388,9 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "uid": {
+            "type": "string"
           }
         },
         "required": [
@@ -7133,6 +7459,224 @@
           "module",
           "namespace",
           "resources"
+        ]
+      },
+      "WorkloadCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "cpuMilli": {
+            "type": "integer"
+          },
+          "memoryMiB": {
+            "type": "integer"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          }
+        },
+        "required": [
+          "name",
+          "image"
+        ]
+      },
+      "WorkloadChange": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "container": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "revisionUID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "resourceVersion",
+          "confirmName",
+          "action"
+        ]
+      },
+      "WorkloadContainer": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "image"
+        ]
+      },
+      "WorkloadRevision": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "images": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "revision",
+          "images"
+        ]
+      },
+      "WorkloadReview": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkloadContainer"
+            }
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkloadRevision"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "uid",
+          "resourceVersion",
+          "replicas",
+          "schedule",
+          "architecture",
+          "reason",
+          "actions",
+          "containers",
+          "revisions"
+        ]
+      },
+      "WorkloadResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uid"
+        ]
+      },
+      "PodTerminalRequest": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "container"
+        ]
+      },
+      "PodTerminalTicket": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket"
         ]
       }
     }

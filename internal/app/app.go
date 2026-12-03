@@ -2,6 +2,7 @@
 package app
 
 import (
+	"clusterdesk.local/clusterdesk/api/client"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -262,44 +263,81 @@ func (s *Server) Handler() http.Handler {
 		output(w, 201, map[string]string{"ticket": ticket})
 		return nil
 	})
-	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		expected := strings.TrimRight(s.PublicURL, "/")
-		if expected == "" {
-			scheme := "http"
-			if r.TLS != nil {
-				scheme = "https"
+	stream := func(service *console.Service, pod bool) func(http.ResponseWriter, *http.Request, *http.Client) error {
+		return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+			expected := strings.TrimRight(s.PublicURL, "/")
+			if expected == "" {
+				scheme := "http"
+				if r.TLS != nil {
+					scheme = "https"
+				}
+				expected = scheme + "://" + r.Host
 			}
-			expected = scheme + "://" + r.Host
-		}
-		if r.Header.Get("Origin") != expected {
-			return kube.E(403, "Console origin denied")
-		}
-		if s.Mode == "cluster" && r.Header.Get("Authorization") == "" {
-			token := s.Sessions.Token(r)
-			ctx, cancel := context.WithCancel(r.Context())
-			defer cancel()
-			originalRequest := r
-			go func() {
-				tick := time.NewTicker(time.Second)
-				defer tick.Stop()
-				for {
-					select {
-					case <-ctx.Done():
-						return
-					case <-tick.C:
-						if s.Sessions.Token(originalRequest) != token {
-							cancel()
+			if r.Header.Get("Origin") != expected {
+				return kube.E(403, "Console origin denied")
+			}
+			if s.Mode == "cluster" && r.Header.Get("Authorization") == "" {
+				token := s.Sessions.Token(r)
+				ctx, cancel := context.WithCancel(r.Context())
+				defer cancel()
+				originalRequest := r
+				go func() {
+					tick := time.NewTicker(time.Second)
+					defer tick.Stop()
+					for {
+						select {
+						case <-ctx.Done():
 							return
+						case <-tick.C:
+							if s.Sessions.Token(originalRequest) != token {
+								cancel()
+								return
+							}
 						}
 					}
-				}
-			}()
-			r = r.WithContext(ctx)
+				}()
+				r = r.WithContext(ctx)
+			}
+			mode := r.PathValue("consoleMode")
+			if pod {
+				mode = "pod/" + r.URL.Query().Get("container")
+			}
+			service.Serve(w, r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), mode, r.URL.Query().Get("ticket"))
+			return nil
 		}
-		consoles.Serve(w, r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), r.PathValue("consoleMode"), r.URL.Query().Get("ticket"))
+	}
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, stream(consoles, false))
+	work := registerFor("workloads")
+	terminals := console.New(s.Cluster)
+	work("POST /api/v1/namespaces/{ns}/pods/{name}/terminal/tickets", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		var in client.PodTerminalRequest
+		if err := decode(w, r, &in); err != nil {
+			return err
+		}
+		if s.Mode == "local" {
+			return kube.E(403, "The local kubectl proxy blocks Pod exec. Use an in-cluster installation.")
+		}
+		key, err := terminals.IssuePod(r, s.Sessions.Token(r), r.PathValue("ns"), r.PathValue("name"), in.UID, in.Container)
+		if err != nil {
+			return err
+		}
+		output(w, 201, client.PodTerminalTicket{Ticket: key})
 		return nil
 	})
-	registerFor("workloads")("GET /api/v1/namespaces/{ns}/pods/{name}/logs", false, s.podLogs(make(chan struct{}, 8)))
+	work("GET /api/v1/namespaces/{ns}/pods/{name}/terminal/stream", true, stream(terminals, true))
+	work("GET /api/v1/workload-placement/nodes/{name}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		result, err := storage.ReviewWorkloadNode(r.Context(), c, s.Cluster.Base, r.PathValue("name"))
+		if err == nil {
+			output(w, 200, result)
+		}
+		return err
+	})
+	const workloads = "/api/v1/namespaces/{ns}/workloads/{kind}"
+	work("GET "+workloads, false, s.workloads)
+	work("POST "+workloads, true, s.workloads)
+	work("GET "+workloads+"/{name}", false, s.workloads)
+	work("POST "+workloads+"/{name}/actions", true, s.workloads)
+	work("GET /api/v1/namespaces/{ns}/pods/{name}/logs", false, s.podLogs(make(chan struct{}, 8)))
 	register("GET /api/v1/capabilities", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		output(w, 200, map[string]any{"modules": s.Modules.Names(), "features": s.Modules.Features(), "writable": s.writable(r), "uploadConfigured": s.Proxy != nil})
 		return nil
@@ -345,6 +383,26 @@ func (s *Server) Handler() http.Handler {
 	})
 	register("GET /api/v1/modules/{module}/capabilities", false, s.moduleCapabilities(reviews))
 	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		if s.Mode == "managed" && r.PathValue("module") == "workloads" && r.URL.Query().Get("namespace") == "" {
+			result := modules.Result{Module: "workloads", Items: []modules.Item{}, Warnings: []string{}}
+			for _, ns := range s.Managed.namespaces {
+				part, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, ns, "workloads")
+				if err != nil {
+					var e *modules.APIError
+					if errors.As(err, &e) && e.StatusCode == 403 {
+						result.Warnings = append(result.Warnings, ns+" access denied")
+						continue
+					}
+					return err
+				}
+				result.Items = append(result.Items, part.Items...)
+				for _, warning := range part.Warnings {
+					result.Warnings = append(result.Warnings, ns+" · "+warning)
+				}
+			}
+			output(w, 200, result)
+			return nil
+		}
 		result, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), r.PathValue("module"))
 		if err == nil {
 			output(w, 200, result)

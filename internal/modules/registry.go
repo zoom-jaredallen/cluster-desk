@@ -55,7 +55,7 @@ func builtins() map[string]module {
 	replicas := map[string]string{"Desired": "spec.replicas", "Ready": "status.readyReplicas", "Owner": "metadata.controller", "Rollout": "status.rollout"}
 	gitops := map[string]string{"Ready": "condition.Ready", "Interval": "spec.interval"}
 	return map[string]module{
-		"workloads":    {resources: []resource{{"apps", "v1", "deployments", "Deployment", replicas}, {"apps", "v1", "statefulsets", "StatefulSet", replicas}, {"", "v1", "pods", "Pod", map[string]string{"Phase": "status.phase", "Ready": "condition.Ready", "Owner": "metadata.controller", "Containers": "spec.containerNames"}}}},
+		"workloads":    {resources: []resource{{"apps", "v1", "deployments", "Deployment", replicas}, {"apps", "v1", "statefulsets", "StatefulSet", replicas}, {"apps", "v1", "daemonsets", "DaemonSet", nil}, {"batch", "v1", "jobs", "Job", nil}, {"batch", "v1", "cronjobs", "CronJob", nil}, {"", "v1", "pods", "Pod", map[string]string{"Phase": "status.phase", "Ready": "condition.Ready", "Owner": "metadata.controller", "Containers": "spec.containerNames"}}}},
 		"certificates": {resources: []resource{{"cert-manager.io", "v1", "certificates", "Certificate", map[string]string{"Issuer": "spec.issuerRef.name", "Ready": "condition.Ready", "Expires": "status.notAfter", "Renewal": "status.renewalTime"}}}},
 		"gitops":       {resources: []resource{{"kustomize.toolkit.fluxcd.io", "v1", "kustomizations", "Kustomization", map[string]string{"Ready": "condition.Ready", "Revision": "status.lastAppliedRevision"}}, {"helm.toolkit.fluxcd.io", "v2", "helmreleases", "HelmRelease", gitops}}},
 	}

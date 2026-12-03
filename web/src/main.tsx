@@ -56,6 +56,7 @@ import { useData } from "./use-data";
 import { pages, readLocation, validNamespace, namespaced, fmt } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
 import { UploadRecovery } from "./upload-recovery";
+import { CreateWorkload, WorkloadActions } from "./workloads";
 import { PodLogs } from "./pod-logs";
 import "./style.css";
 import type {
@@ -77,6 +78,7 @@ const links = [
 ] as const;
 type Sheet =
   | { type: "item"; value: Selection }
+  | { type: "workload" }
   | { type: "access" }
   | { type: "scope" }
   | { type: "pools" }
@@ -221,6 +223,13 @@ function App() {
       : "",
     revision,
   );
+  useEffect(() => {
+    if (!enabled || page !== "workloads" || sheet) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setRev((v) => v + 1);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [enabled, page, sheet]);
   const result = activityPage
       ? activity
       : store
@@ -268,6 +277,11 @@ function App() {
       writable &&
       featureEnabled("disks") &&
       session.data?.uploadConfigured === true;
+  const workloadDone = (message: string) => {
+    setSheet(null);
+    setNotice(message);
+    setRev((v) => v + 1);
+  };
   const resource = (selected: Selection) => {
     const e = lookupSelection(selected, s, mod.data?.items || []);
     if (!e || !enabled || result.error)
@@ -575,14 +589,24 @@ function App() {
         ) : (
           <>
             <Pair name="Kind">{e.item.kind}</Pair>
-            {page === "workloads" && e.item.kind === "Pod" && (
-              <PodLogs
-                key={e.item.namespace + "/" + e.item.name}
-                namespace={e.item.namespace}
-                name={e.item.name}
-                containers={e.item.fields?.Containers ?? ""}
+            {page === "workloads" && admin && writable && (
+              <WorkloadActions
+                local={session.data?.mode === "local"}
+                key={e.item.uid}
+                item={e.item}
+                done={workloadDone}
               />
             )}
+            {page === "workloads" &&
+              e.item.kind === "Pod" &&
+              (!allowed || (admin && writable)) && (
+                <PodLogs
+                  key={e.item.namespace + "/" + e.item.name}
+                  namespace={e.item.namespace}
+                  name={e.item.name}
+                  containers={e.item.fields?.Containers ?? ""}
+                />
+              )}
             <Pair name="Status">
               <Status value={e.item.status} />
             </Pair>
@@ -764,7 +788,9 @@ function App() {
                           : page === "certificates"
                             ? "Issuance and renewal status from cert-manager"
                             : page === "workloads"
-                              ? "Deployments, StatefulSets and Pods"
+                              ? allowed && !namespace
+                                ? "Workloads across managed namespaces"
+                                : "Pods, controllers and scheduled jobs"
                               : page === "gitops"
                                 ? "Flux reconciliation status"
                                 : page === "marketplace"
@@ -780,6 +806,15 @@ function App() {
                   API access
                 </button>
               )}
+            {enabled && page === "workloads" && writable && admin && (
+              <button
+                className="primary"
+                onClick={() => setSheet({ type: "workload" })}
+              >
+                <Plus size={16} />
+                Create workload
+              </button>
+            )}
             {enabled && page === "vms" && !moduleMissing && (
               <button
                 className="pool-open"
@@ -968,12 +1003,25 @@ function App() {
       )}
       {enabled && !moduleMissing && sheet?.type === "access" && (
         <ModuleAccess
+          managed={page === "workloads" ? allowed : undefined}
           key={moduleID + "/" + namespace}
           module={moduleID}
           namespace={namespace}
           close={() => setSheet(null)}
         />
       )}
+      {enabled &&
+        page === "workloads" &&
+        writable &&
+        admin &&
+        sheet?.type === "workload" && (
+          <CreateWorkload
+            namespace={namespace}
+            allowed={allowed}
+            close={() => setSheet(null)}
+            done={workloadDone}
+          />
+        )}
       {sheet?.type === "scope" && (
         <Drawer
           title="Namespace scope"

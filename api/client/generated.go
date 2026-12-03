@@ -61,6 +61,7 @@ type ModuleItem struct {
 	Status    string            `json:"status"`
 	Detail    string            `json:"detail"`
 	Fields    map[string]string `json:"fields"`
+	UID       string            `json:"uid,omitempty"`
 }
 
 type ModuleResult struct {
@@ -815,4 +816,69 @@ type ModuleCapabilities struct {
 	Module    string               `json:"module"`
 	Namespace string               `json:"namespace"`
 	Resources []ResourceCapability `json:"resources"`
+}
+
+type WorkloadCreate struct {
+	Name         string     `json:"name"`
+	Image        string     `json:"image"`
+	Architecture string     `json:"architecture,omitempty"`
+	Replicas     *int       `json:"replicas,omitempty"`
+	Schedule     string     `json:"schedule,omitempty"`
+	ServiceName  string     `json:"serviceName,omitempty"`
+	Port         *int       `json:"port,omitempty"`
+	CPUMilli     *int       `json:"cpuMilli,omitempty"`
+	MemoryMiB    *int       `json:"memoryMiB,omitempty"`
+	Args         []string   `json:"args,omitempty"`
+	Placement    *Placement `json:"placement,omitempty"`
+}
+
+type WorkloadChange struct {
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	ConfirmName     string `json:"confirmName"`
+	Action          string `json:"action"`
+	Replicas        *int   `json:"replicas,omitempty"`
+	Container       string `json:"container,omitempty"`
+	Image           string `json:"image,omitempty"`
+	Schedule        string `json:"schedule,omitempty"`
+	RevisionUID     string `json:"revisionUID,omitempty"`
+}
+
+type WorkloadContainer struct {
+	Name  string `json:"name"`
+	Image string `json:"image"`
+}
+
+type WorkloadRevision struct {
+	UID      string `json:"uid"`
+	Revision string `json:"revision"`
+	Images   string `json:"images"`
+}
+
+type WorkloadReview struct {
+	Kind            string              `json:"kind"`
+	Name            string              `json:"name"`
+	UID             string              `json:"uid"`
+	ResourceVersion string              `json:"resourceVersion"`
+	Replicas        int                 `json:"replicas"`
+	Schedule        string              `json:"schedule"`
+	Architecture    string              `json:"architecture"`
+	Reason          string              `json:"reason"`
+	Actions         []string            `json:"actions"`
+	Containers      []WorkloadContainer `json:"containers"`
+	Revisions       []WorkloadRevision  `json:"revisions"`
+}
+
+type WorkloadResult struct {
+	Name string `json:"name"`
+	UID  string `json:"uid"`
+}
+
+type PodTerminalRequest struct {
+	UID       string `json:"uid"`
+	Container string `json:"container"`
+}
+
+type PodTerminalTicket struct {
+	Ticket string `json:"ticket"`
 }

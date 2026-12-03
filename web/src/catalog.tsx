@@ -38,6 +38,7 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
   const [q, setQ] = useState(() => readFilter("q")),
     [host, setHost] = useState(() => readFilter("arch")),
     [status, setStatus] = useState(() => readFilter("status"));
+  const [kind, setKind] = useState(() => readFilter("kind"));
   const entries: Selection[] =
     page === "vms"
       ? s.vms.map((item) => ({ type: "vms", item }))
@@ -57,6 +58,9 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
   const states = [...new Set(entries.map(getStatus).filter(Boolean))].sort();
   const filtered = entries.filter(
     (e) =>
+      (page !== "workloads" ||
+        !kind ||
+        (e.type === "module" && e.item.kind === kind)) &&
       (!status || status === getStatus(e)) &&
       (!host ||
         (e.type === "vms" &&
@@ -159,6 +163,29 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
               }}
             />
           </label>
+          {page === "workloads" && (
+            <select
+              aria-label="Workload type filter"
+              value={kind}
+              onChange={(e) => {
+                setIndex(0);
+                setKind(e.target.value);
+                writeFilter("kind", e.target.value);
+              }}
+            >
+              <option value="">All workload types</option>
+              {[
+                "Deployment",
+                "StatefulSet",
+                "DaemonSet",
+                "Job",
+                "CronJob",
+                "Pod",
+              ].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          )}
           {page === "vms" && (
             <select
               aria-label="Host architecture filter"
@@ -412,7 +439,8 @@ export function lookupSelection(
         (i) =>
           i.name === selected.item.name &&
           i.namespace === selected.item.namespace &&
-          i.kind === selected.item.kind,
+          i.kind === selected.item.kind &&
+          (!selected.item.uid || i.uid === selected.item.uid),
       );
       return item && { type: "module", item };
     }

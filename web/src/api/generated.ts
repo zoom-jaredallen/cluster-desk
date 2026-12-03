@@ -60,6 +60,7 @@ export type ModuleItem = {
   status: string;
   detail: string;
   fields: Record<string, string>;
+  uid?: string;
 };
 
 export type ModuleResult = {
@@ -814,4 +815,69 @@ export type ModuleCapabilities = {
   module: string;
   namespace: string;
   resources: Array<ResourceCapability>;
+};
+
+export type WorkloadCreate = {
+  name: string;
+  image: string;
+  architecture?: string;
+  replicas?: number;
+  schedule?: string;
+  serviceName?: string;
+  port?: number;
+  cpuMilli?: number;
+  memoryMiB?: number;
+  args?: Array<string>;
+  placement?: Placement;
+};
+
+export type WorkloadChange = {
+  uid: string;
+  resourceVersion: string;
+  confirmName: string;
+  action: string;
+  replicas?: number;
+  container?: string;
+  image?: string;
+  schedule?: string;
+  revisionUID?: string;
+};
+
+export type WorkloadContainer = {
+  name: string;
+  image: string;
+};
+
+export type WorkloadRevision = {
+  uid: string;
+  revision: string;
+  images: string;
+};
+
+export type WorkloadReview = {
+  kind: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  replicas: number;
+  schedule: string;
+  architecture: string;
+  reason: string;
+  actions: Array<string>;
+  containers: Array<WorkloadContainer>;
+  revisions: Array<WorkloadRevision>;
+};
+
+export type WorkloadResult = {
+  name: string;
+  uid: string;
+};
+
+export type PodTerminalRequest = {
+  uid: string;
+  container: string;
+};
+
+export type PodTerminalTicket = {
+  ticket: string;
 };

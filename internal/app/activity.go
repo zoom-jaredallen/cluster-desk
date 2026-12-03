@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -110,6 +111,7 @@ type activityWriter struct {
 	http.ResponseWriter
 	status   int
 	resource string
+	action   string
 }
 
 func (w *activityWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -155,6 +157,12 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	}
 	if !kube.Name(name) {
 		name = ""
+	}
+	if _, ok := workloadTypes[r.PathValue("kind")]; ok && strings.Contains(pattern, "/workloads/") {
+		pattern = strings.Replace(pattern, "{kind}", r.PathValue("kind"), 1)
+		if action := w.action; action != "" {
+			pattern += "/" + action
+		}
 	}
 	s.Activity.record(ActivityEntry{Time: time.Now().UTC(), Actor: s.principal(r).actor, Namespace: ns, Resource: name, Action: pattern, Status: code, RequestID: w.Header().Get("X-Request-ID")})
 }

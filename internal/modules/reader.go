@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,6 +21,7 @@ type Result struct {
 	Warnings []string `json:"warnings"`
 }
 type Item struct {
+	UID       string            `json:"uid,omitempty"`
 	Name      string            `json:"name"`
 	Namespace string            `json:"namespace"`
 	Kind      string            `json:"kind"`
@@ -32,24 +34,28 @@ type Item struct {
 // condition messages never enter a result or an integration tool payload.
 type resourceObject struct {
 	Metadata struct {
-		Name, Namespace, CreationTimestamp string
-		Generation                         int64
-		OwnerReferences                    []struct {
+		Name, Namespace, CreationTimestamp, UID string
+		Generation                              int64
+		OwnerReferences                         []struct {
 			Name, Kind string
 			Controller bool
 		}
 	}
 	Spec struct {
-		Containers []struct{ Name string }
-		Replicas   *int64
-		Interval   string
-		IssuerRef  struct{ Name string }
+		Containers         []struct{ Name, Image string }
+		Suspend, Paused    bool
+		Schedule, NodeName string
+		Replicas           *int64
+		Interval           string
+		IssuerRef          struct{ Name string }
 	}
 	Status struct {
-		Phase, NotAfter, RenewalTime, LastAppliedRevision  string
-		CurrentRevision, UpdateRevision                    string
-		UpdatedReplicas, ReadyReplicas, ObservedGeneration *int64
-		Conditions                                         []struct{ Type, Status, Reason string }
+		DesiredNumberScheduled, NumberReady, Succeeded, Failed int64
+		Active                                                 json.RawMessage // Job count or CronJob object references.
+		Phase, NotAfter, RenewalTime, LastAppliedRevision      string
+		CurrentRevision, UpdateRevision                        string
+		UpdatedReplicas, ReadyReplicas, ObservedGeneration     *int64
+		Conditions                                             []struct{ Type, Status, Reason string }
 	}
 }
 type fieldFunc func(resourceObject) string
@@ -121,14 +127,49 @@ var fields = map[string]fieldFunc{
 
 func summarize(res resource, o resourceObject, values map[string]string) (string, string) {
 	status := "Unknown"
-	if o.Status.Phase != "" {
+	if res.Group == "apps" && res.Resource == "daemonsets" {
+		values["Ready"] = fmt.Sprintf("%d / %d", o.Status.NumberReady, o.Status.DesiredNumberScheduled)
+		status = "Progressing"
+		if o.Status.NumberReady == o.Status.DesiredNumberScheduled {
+			status = "Ready"
+		}
+	} else if res.Group == "batch" && res.Resource == "cronjobs" {
+		values["Schedule"] = o.Spec.Schedule
+		status = "Scheduled"
+		if o.Spec.Suspend {
+			status = "Suspended"
+		}
+	} else if res.Group == "batch" && res.Resource == "jobs" {
+		values["Succeeded"] = fmt.Sprint(o.Status.Succeeded)
+		var active int64
+		_ = json.Unmarshal(o.Status.Active, &active)
+		values["Active"] = fmt.Sprint(active)
+		values["Failed"] = fmt.Sprint(o.Status.Failed)
+		status = "Pending"
+		if active > 0 {
+			status = "Running"
+		}
+		if o.Spec.Suspend {
+			status = "Suspended"
+		}
+		for _, c := range o.Status.Conditions {
+			if c.Status == "True" && (c.Type == "Complete" || c.Type == "Failed") {
+				status = c.Type
+			}
+		}
+	} else if o.Status.Phase != "" {
 		status = o.Status.Phase
+		if res.Group == "" && res.Resource == "pods" {
+			values["Node"] = o.Spec.NodeName
+		}
 	} else if res.Group == "apps" && o.Spec.Replicas != nil {
 		ready := int64(0)
 		if o.Status.ReadyReplicas != nil {
 			ready = *o.Status.ReadyReplicas
 		}
 		switch {
+		case o.Spec.Paused:
+			status = "Paused"
 		case rollout(o) != "":
 			status = rollout(o)
 		case *o.Spec.Replicas == 0:
@@ -249,7 +290,7 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 				fs[title] = v
 			}
 			status, detail := summarize(res, o, fs)
-			items = append(items, Item{Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Kind: res.Kind, Status: status, Detail: detail, Fields: fs})
+			items = append(items, Item{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Kind: res.Kind, Status: status, Detail: detail, Fields: fs})
 			if len(items) == limit {
 				break
 			}

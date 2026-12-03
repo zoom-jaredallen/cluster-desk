@@ -13,9 +13,12 @@ import (
 const logLimit = 128 << 10
 
 // A GET on the pod log subresource is authorized independently by Kubernetes.
-// Never use the app's own service account or return an upstream error body here.
+// Managed requests use the scoped service account. Keep upstream error bodies private.
 func (s *Server) podLogs(slots chan struct{}) func(http.ResponseWriter, *http.Request, *http.Client) error {
 	return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		if s.Mode == "managed" && !s.permitWrite(r, "GET /api/v1/namespaces/{ns}/workloads/logs") {
+			return kube.E(403, "Managed Pod logs require namespace administration access.")
+		}
 		select {
 		case slots <- struct{}{}:
 			defer func() { <-slots }()
@@ -25,6 +28,10 @@ func (s *Server) podLogs(slots chan struct{}) func(http.ResponseWriter, *http.Re
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
 		q := url.Values{"follow": {"true"}, "tailLines": {"100"}, "timestamps": {"true"}, "limitBytes": {"131072"}}
+		if r.URL.Query().Get("previous") == "1" {
+			q.Set("previous", "true")
+			q.Set("follow", "false")
+		}
 		if container := r.URL.Query().Get("container"); container != "" {
 			if !kube.Label(container) {
 				return kube.E(400, "Invalid container name")

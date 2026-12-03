@@ -16,7 +16,7 @@ export function PodLogs({
   const [active, setActive] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  async function read() {
+  async function read(previous = false) {
     request.current?.abort();
     const ctl = new AbortController();
     request.current = ctl;
@@ -31,7 +31,12 @@ export function PodLogs({
         encodeURIComponent(name) +
         "/logs";
       const response = await fetch(
-        path + "?" + new URLSearchParams({ container }),
+        path +
+          "?" +
+          new URLSearchParams({
+            container,
+            ...(previous ? { previous: "1" } : {}),
+          }),
         { signal: ctl.signal, cache: "no-store" },
       );
       if (!response.ok) {
@@ -44,7 +49,9 @@ export function PodLogs({
       const reader = response.body
         .pipeThrough(new TextDecoderStream())
         .getReader();
-      setStatus("Following for up to 45 seconds");
+      setStatus(
+        previous ? "Reading previous logs" : "Following for up to 45 seconds",
+      );
       for (;;) {
         const { done, value } = await reader.read();
         if (done || ctl.signal.aborted) break;
@@ -87,6 +94,9 @@ export function PodLogs({
       <button className="secondary" onClick={active ? stop : () => void read()}>
         {active ? "Stop following" : "View logs"}
       </button>
+      {!active && (
+        <button onClick={() => void read(true)}>Previous logs</button>
+      )}
       {status && (
         <p role="status" className="hint">
           {status}

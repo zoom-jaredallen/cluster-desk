@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -102,6 +103,8 @@ func TestModulePaginationAndProjection(t *testing.T) {
 			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"other","name":"hidden"}}]}`)
 		case "/apis/apps/v1/namespaces/lab/deployments":
 			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"app"},"spec":{"replicas":0},"status":{"readyReplicas":0}}]}`)
+		case "/apis/apps/v1/namespaces/lab/daemonsets", "/apis/batch/v1/namespaces/lab/jobs", "/apis/batch/v1/namespaces/lab/cronjobs":
+			fmt.Fprint(w, `{"apiVersion":"v1","kind":"List","items":[]}`)
 		case "/apis/apps/v1/namespaces/lab/statefulsets":
 			w.WriteHeader(403)
 		case "/apis/cert-manager.io/v1/namespaces/lab/certificates":
@@ -127,5 +130,19 @@ func TestModulePaginationAndProjection(t *testing.T) {
 	certs, err := reg.Read(t.Context(), up.Client(), up.URL, "lab", "certificates")
 	if err != nil || len(certs.Items) != 1 || certs.Items[0].Fields["Issuer"] != "issuer" {
 		t.Fatal(certs, err)
+	}
+}
+
+func TestBatchActiveProjection(t *testing.T) {
+	for _, tc := range []struct{ kind, active, state string }{{"jobs", "2", "Running"}, {"cronjobs", `[{"name":"child"}]`, "Scheduled"}} {
+		var obj resourceObject
+		if err := json.Unmarshal([]byte(`{"status":{"active":`+tc.active+`}}`), &obj); err != nil {
+			t.Fatal(err)
+		}
+		values := map[string]string{}
+		state, _ := summarize(resource{Group: "batch", Resource: tc.kind}, obj, values)
+		if state != tc.state || tc.kind == "jobs" && values["Active"] != "2" {
+			t.Fatal(state, values)
+		}
 	}
 }

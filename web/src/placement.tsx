@@ -4,12 +4,14 @@ import type { BindingJob, Disk, Node, Placement } from "./api/generated";
 // An empty selection leaves VM placement to the scheduler. A named selection
 // stays incomplete until the operator reviews the current node and its taints.
 export function NodePlacement({
+  workload = false,
   nodes,
   architecture,
   hint,
   value,
   onChange,
 }: {
+  workload?: boolean;
   nodes: Node[];
   architecture?: string;
   hint?: string;
@@ -28,7 +30,9 @@ export function NodePlacement({
     setBusy(true);
     try {
       const response = await fetch(
-        "/api/v1/placement/nodes/" + encodeURIComponent(name.trim()),
+        (workload
+          ? "/api/v1/workload-placement/nodes/"
+          : "/api/v1/placement/nodes/") + encodeURIComponent(name.trim()),
         { cache: "no-store" },
       );
       if (response.status === 401)
@@ -91,8 +95,8 @@ export function NodePlacement({
             !busy &&
             (architecture && node.architecture !== architecture ? (
               <p role="alert">
-                This node runs {node.architecture}. Choose a node matching the
-                guest architecture.
+                This node runs {node.architecture}. Choose a node matching the{" "}
+                {workload ? "selected" : "guest"} architecture.
               </p>
             ) : (
               <>
@@ -189,8 +193,9 @@ export function BindUpload({
     <details>
       <summary>Choose a node for local storage</summary>
       <p>
-        A temporary Job requests the filesystem or block claim read-only to trigger
-        provisioning. Local storage may tie this disk to the chosen node.
+        A temporary Job requests the filesystem or block claim read-only to
+        trigger provisioning. Local storage may tie this disk to the chosen
+        node.
       </p>
       <fieldset disabled={busy}>
         <NodePlacement

@@ -14,13 +14,16 @@ const labels: Record<ResourceCapability["state"], string> = {
 };
 export function ModuleAccess({
   module,
-  namespace,
+  namespace: initial,
+  managed,
   close,
 }: {
+  managed?: string[];
   module: string;
   namespace: string;
   close: () => void;
 }) {
+  const [namespace, scope] = useState(initial || managed?.[0] || "");
   const [revision, refresh] = useState(0);
   const query = new URLSearchParams();
   if (namespace) query.set("namespace", namespace);
@@ -41,6 +44,20 @@ export function ModuleAccess({
         </button>
       }
     >
+      {managed && !initial && (
+        <label className="field">
+          Check namespace
+          <select value={namespace} onChange={(e) => scope(e.target.value)}>
+            {managed.map((ns) => (
+              <option key={ns}>{ns}</option>
+            ))}
+            <option value="">Cluster-wide list</option>
+          </select>
+          <small>
+            Inventory combines separate reads in managed namespaces.
+          </small>
+        </label>
+      )}
       <p className="access-scope">{namespace || "All namespaces"}</p>
       <p>
         These checks show which resources you can list here. Changes and console

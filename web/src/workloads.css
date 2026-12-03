@@ -1,0 +1,68 @@
+.work-form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-block: 1rem;
+}
+.work-form label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.work-form :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+  padding: 0.6rem;
+  border: 1px solid #a9bfcc;
+  border-radius: 5px;
+  color: inherit;
+  background: white;
+}
+.work-form small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.work-form h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.3rem 0 0;
+}
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 1rem;
+}
+.work-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.work-danger {
+  color: #a32d2d;
+}
+.work-confirm {
+  border-left: 3px solid var(--accent);
+  padding: 1rem;
+  background: #f2f7fa;
+}
+.pod-terminal {
+  min-width: 0;
+  background: #102536;
+  padding: 8px;
+  height: 320px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.work-form .pair {
+  display: grid;
+  grid-template-columns: minmax(5rem, 28%) minmax(0, 1fr);
+  align-items: start;
+}
+.work-form .pair strong {
+  text-align: right;
+}

@@ -3112,3 +3112,54 @@ test("module API access is on demand, scoped and refreshable on mobile", async (
   assert.equal(checks.at(-1).get("refresh"), "1");
   await page.getByText("Can list", { exact: true }).nth(1).waitFor();
 });
+
+test("workload scaling sends the reviewed version and requires fresh review on conflict", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const item = {
+    namespace: "lab",
+    kind: "Deployment",
+    name: "sample",
+    uid: "original",
+    status: "Ready",
+    detail: "",
+    fields: {},
+  };
+  await page.route("**/api/v1/modules/workloads*", (r) =>
+    r.fulfill({ json: { module: "workloads", warnings: [], items: [item] } }),
+  );
+  let writes = [],
+    reads = 0;
+  await page.route("**/workloads/deployments/sample", (r) =>
+    r.fulfill({
+      json: {
+        ...item,
+        resourceVersion: String(++reads),
+        actions: ["scale"],
+        containers: [{ name: "main", image: "nginx" }],
+        replicas: 1,
+        revisions: [],
+      },
+    }),
+  );
+  await page.route("**/workloads/deployments/sample/actions", (r) => {
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({ status: 409, json: { message: "Workload changed" } });
+  });
+  await page.goto(base + "/#/workloads?namespace=lab");
+  await page.getByRole("button", { name: "sample" }).click();
+  await page.getByRole("button", { name: "Scale", exact: true }).click();
+  await page.getByLabel(/Desired replicas/).fill("0");
+  await page.getByRole("button", { name: "Confirm scale" }).click();
+  await page.getByText("Workload changed").waitFor();
+  assert.deepEqual(writes, [
+    {
+      action: "scale",
+      uid: "original",
+      resourceVersion: "1",
+      confirmName: "sample",
+      replicas: 0,
+    },
+  ]);
+  assert.equal(reads, 2);
+});

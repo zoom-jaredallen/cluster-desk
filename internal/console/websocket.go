@@ -54,7 +54,7 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, token, ns, name,
 		reject(w, e)
 		return
 	}
-	if vm != t.vm || vmi != t.vmi {
+	if vm != t.target || vmi != t.instance {
 		reject(w, kube.E(409, "console target changed"))
 		return
 	}
@@ -65,7 +65,7 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, token, ns, name,
 		return
 	}
 	defer browser.Close()
-	relay(ctx, browser, upstream, func() error {
+	relay(ctx, browser, upstream, strings.HasPrefix(mode, podPrefix), func() error {
 		check, done := context.WithTimeout(ctx, 8*time.Second)
 		defer done()
 		return s.verify(check, c, t)
@@ -88,8 +88,16 @@ func (s *Service) connect(ctx context.Context, token string, b binding) (*websoc
 	default:
 		return nil, errors.New("unsupported Kubernetes transport")
 	}
-	u.Path = strings.TrimRight(u.Path, "/") + "/apis/subresources.kubevirt.io/v1/namespaces/" + b.namespace + "/virtualmachineinstances/" + b.name + "/" + subresource(b.mode)
-	d := websocket.Dialer{NetDialContext: tr.DialContext, TLSClientConfig: tr.TLSClientConfig, Proxy: tr.Proxy, HandshakeTimeout: 8 * time.Second, Subprotocols: []string{upstreamProtocol}}
+	base := strings.TrimRight(u.Path, "/")
+	protocol := upstreamProtocol
+	if strings.HasPrefix(b.mode, podPrefix) {
+		protocol = podProtocol
+		u.Path = base + "/api/v1/namespaces/" + b.namespace + "/pods/" + b.name + "/exec"
+		u.RawQuery = url.Values{"container": {strings.TrimPrefix(b.mode, podPrefix)}, "command": {"/bin/sh"}, "stdin": {"true"}, "stdout": {"true"}, "tty": {"true"}}.Encode()
+	} else {
+		u.Path = base + "/apis/subresources.kubevirt.io/v1/namespaces/" + b.namespace + "/virtualmachineinstances/" + b.name + "/" + subresource(b.mode)
+	}
+	d := websocket.Dialer{NetDialContext: tr.DialContext, TLSClientConfig: tr.TLSClientConfig, Proxy: tr.Proxy, HandshakeTimeout: 8 * time.Second, Subprotocols: []string{protocol}}
 	conn, resp, e := d.DialContext(ctx, u.String(), headers)
 	if e != nil {
 		if resp != nil {
@@ -100,24 +108,38 @@ func (s *Service) connect(ctx context.Context, token string, b binding) (*websoc
 		}
 		return nil, errors.New("opening Kubernetes console failed")
 	}
-	if conn.Subprotocol() != upstreamProtocol {
+	if conn.Subprotocol() != protocol {
 		conn.Close()
 		return nil, errors.New("unexpected Kubernetes console protocol")
 	}
 	return conn, nil
 }
-func relay(ctx context.Context, client, upstream *websocket.Conn, recheck func() error) {
+func relay(ctx context.Context, client, upstream *websocket.Conn, pod bool, recheck func() error) {
 	var last atomic.Int64
 	last.Store(time.Now().UnixNano())
 	ended := make(chan struct{}, 2)
 	copyFrames := func(dst, src *websocket.Conn) {
 		defer func() { ended <- struct{}{} }()
 		src.SetReadLimit(16 << 20)
+		if pod && src == client {
+			src.SetReadLimit(64 << 10)
+		}
 		buf := make([]byte, 32<<10)
 		for {
 			typ, input, e := src.NextReader()
 			if e != nil || typ != websocket.BinaryMessage {
 				return
+			}
+			if pod && src == client {
+				frame, err := io.ReadAll(input)
+				if err != nil || len(frame) < 2 || (frame[0] != 0 && frame[0] != 4) {
+					return
+				}
+				if dst.SetWriteDeadline(time.Now().Add(15*time.Second)) != nil || dst.WriteMessage(websocket.BinaryMessage, frame) != nil {
+					return
+				}
+				last.Store(time.Now().UnixNano())
+				continue
 			}
 			last.Store(time.Now().UnixNano())
 			_ = dst.SetWriteDeadline(time.Now().Add(15 * time.Second))

@@ -29,4 +29,4 @@ Only enabled, registered resources participate. VM and disk reports describe the
 
 Discovery targets individual group versions, honors cancellation and shares a response only within the request. The marketplace uses the same discovery path. Module reports run on demand with a 12-second deadline and at most four simultaneous reports per process. Discovery responses are limited to 512 KiB and inventory pages to 8 MiB. Readers request 100 objects per page and stop at 500 displayed objects per resource. No background informer, database, new service account grant or additional deployment is required.
 
-This release establishes the shared infrastructure. Workload mutations, Secret administration and Helm installation remain separate milestones.
+[Container administration](workloads.md) uses the shared clients for namespace operations and access checks. Secret administration and Helm installation remain separate milestones.

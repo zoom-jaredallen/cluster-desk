@@ -23,7 +23,7 @@ func run() error {
 	mode := flag.String("mode", "local", "local (loopback kubeconfig), cluster (caller credentials), proxy-viewer (trusted ingress, read-only), or managed (mutual TLS ingress)")
 	addr := flag.String("listen", "127.0.0.1:8077", "HTTP listen address")
 	kc := flag.String("kubeconfig", "", "local kubectl kubeconfig")
-	writes := flag.Bool("allow-writes", false, "enable disk creation, upload and stopped-VM attachment")
+	writes := flag.Bool("allow-writes", false, "enable authorized management operations including workload changes and terminals")
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

@@ -39,6 +39,14 @@ type Binding struct {
 // ReviewNode uses named reads so a caller can review a permitted host even
 // when cluster-wide node listing is unavailable.
 func ReviewNode(ctx context.Context, c *http.Client, base, name string) (Placement, error) {
+	return reviewNode(ctx, c, base, name, true)
+}
+
+// ReviewWorkloadNode does not require virtualization on a container host.
+func ReviewWorkloadNode(ctx context.Context, c *http.Client, base, name string) (Placement, error) {
+	return reviewNode(ctx, c, base, name, false)
+}
+func reviewNode(ctx context.Context, c *http.Client, base, name string, guest bool) (Placement, error) {
 	if !kube.Name(name) {
 		return Placement{}, kube.E(400, "Choose a valid node name")
 	}
@@ -72,7 +80,7 @@ func ReviewNode(ctx context.Context, c *http.Client, base, name string) (Placeme
 	if node.Status.NodeInfo.OperatingSystem != "linux" || (arch != "amd64" && arch != "arm64") || node.Metadata.Labels[corev1.LabelArchStable] != arch {
 		return Placement{}, kube.E(409, "Choose a Linux ARM64 or AMD64 node with a matching architecture label")
 	}
-	if node.Metadata.Labels["kubevirt.io/schedulable"] != "true" {
+	if guest && node.Metadata.Labels["kubevirt.io/schedulable"] != "true" {
 		return Placement{}, kube.E(409, "KubeVirt must mark the selected node schedulable")
 	}
 	p := Placement{Node: name, ExpectedNodeUID: node.Metadata.UID, Architecture: arch, Tolerations: []Toleration{}}
@@ -92,10 +100,19 @@ func ReviewNode(ctx context.Context, c *http.Client, base, name string) (Placeme
 }
 
 func (p Placement) verify(ctx context.Context, c *http.Client, base string) error {
+	return p.verifyNode(ctx, c, base, true)
+}
+func (p Placement) WorkloadScheduling(ctx context.Context, c *http.Client, base string) (*corev1.Affinity, []corev1.Toleration, error) {
+	if err := p.verifyNode(ctx, c, base, false); err != nil {
+		return nil, nil, err
+	}
+	return p.affinity(), p.tolerations(), nil
+}
+func (p Placement) verifyNode(ctx context.Context, c *http.Client, base string, guest bool) error {
 	if p.ExpectedNodeUID == "" || p.Tolerations == nil {
 		return kube.E(400, "Review the node identity and all tolerations")
 	}
-	live, err := ReviewNode(ctx, c, base, p.Node)
+	live, err := reviewNode(ctx, c, base, p.Node, guest)
 	if err != nil {
 		return err
 	}

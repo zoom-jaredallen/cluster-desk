@@ -6,6 +6,7 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **Release status.** See the [qualification report](docs/candidate-qualification.md) before promotion. Live migration failed on RK3588 hosts during this series.
 
+- [Manage container workloads, rollouts, schedules, Pod logs and terminals](docs/workloads.md).
 - [Manage disks and images](docs/disk-management.md) and [restore snapshots](docs/recovery.md).
 - [Manage guest networking and publish Services](docs/networks.md).
 - [Investigate launch failures and collect metrics](docs/monitoring.md).
