@@ -1,6 +1,52 @@
 # Cluster Desk qualification · 3 December 2026
 
-## Current preview · v0.3.0-rc.2
+## Current preview · v0.3.0-rc.3
+
+[Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47058766622) built commit `a2972ab` with the [official KubeVirt and CDI clients](kubevirt-sdk.md). The ARM64 job took 136 seconds and AMD64 took 163 seconds. Both ran the Go race tests in the server and MCP modules. The contract and Chromium checks passed. GitHub provenance matched the tag and workflow for the image index and both offline archives.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture image index | `187a4f35763692858a587816e3adf7f3769c17712823c868d1163f8f844085af` |
+| Linux ARM64 manifest | `32772602af8d1ca9eb242b4d00a85b6ec2c1913b25fd9316d704685fef8e4072` |
+| Linux AMD64 manifest | `22953d9276165123fb0822b5c2027b25f9140ccf6d4a5af2eefc8db4949b6e61` |
+| ARM64 offline archive | `e6f085a63e8b3e1ea0a382991682f1a94b0c444cc99e7ae11aa70cb7b5ab9b5e` |
+| AMD64 offline archive | `60afc8730d61528151346aabdbd5986de34ab3433e1a1b061cd2d180fa2283c9` |
+
+### Mixed K3s lab
+
+One Helm deployment per architecture ran the verified index by digest against KubeVirt v1.9.1 and CDI v1.66.1. Each test created temporary namespaces. Local read-only mode also retrieved recovery reports for all three existing VMs through the kubectl Unix socket.
+
+| Check on both services | Observed result |
+| --- | --- |
+| [Namespace permissions](../scripts/e2e/rbac.py) | Anonymous and cross-namespace requests failed as expected. Revoking a role binding closed the watch and blocked reconnect. |
+| [Unfinished uploads](../scripts/e2e/discard.py) | A stale UID returned 409. The current UID allowed removal of the test DataVolume on local-path storage. |
+| [VM management](../scripts/e2e/vm_management.py) | ISO checksum matched. Blank disks, installer configuration, CPU, memory, boot order, stale edits, attachment and detachment passed. PVC identities survived detachment. |
+| [Networking](../scripts/e2e/networks.py) | Added and removed a secondary interface on a halted VM. Protected the default network and rejected stale references. This checks configuration only. |
+| [Recovery](../scripts/e2e/recovery.py) | Longhorn snapshots produced independent clone and restore PVCs. Mounted each disk and verified its expected before or after marker, distinct identity and associated VM settings. |
+| [Native guests](../scripts/e2e/media.py) | QCOW2 and ISO upload, checksum, attach, start, serial output, two VNC connections and shutdown all passed. KubeVirt reported matching guest and node architectures. |
+
+The ARM64 guest used Longhorn. The AMD64 guest used local-path storage and the matching loopback helper for delayed binding and placement on the tainted node. Both signed services handled upload streaming, attachment, power and consoles. The installer configuration test also created VMs through each signed service.
+
+SHA-256 matched the source over the image length on each filesystem PVC. This excludes provisioned padding.
+
+| Payload | Bytes checked | SHA-256 |
+| --- | ---: | --- |
+| Expanded ARM64 disk | 117440512 | `b9778d19cafa38f17fbb4ff8364b8b934017d8828b7217e54a2ed3aba236be13` |
+| Expanded AMD64 disk | 117440512 | `809dc3e0e993cd8ec736e28d55b8356ccc4ee9051cad9ad1be66fad9a79470f1` |
+| ISO on both | 921600 | `12328859318cecbc05dd7d2062a7b5d367330d1593cf077d97d3249fb93677bd` |
+
+### Resource observations and limits
+
+The [pod sampler](../scripts/bench-pod.py) read kubelet statistics roughly every ten seconds for five minutes during the tests. Neither application pod restarted.
+
+| Application pod | Samples | Highest sampled RSS | Highest sampled working set |
+| --- | ---: | ---: | ---: |
+| ARM64 | 29 | 10.30 MiB | 11.11 MiB |
+| AMD64 | 31 | 16.36 MiB | 18.34 MiB |
+
+These observations cover the management pods only. Sampling can miss short spikes and the two services handled different placement work. Keep headroom for concurrent users and larger inventories. This run did not repeat raw block storage, full guest OS installation, Raspberry Pi 4 performance or other KubeVirt and CDI versions.
+
+## v0.3.0-rc.2
 
 [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47054534050) built commit `2713b36` in 94 seconds on ARM64 and 101 seconds on AMD64. The OpenAPI checks and 28 Chromium tests passed. A separate local check opened live diagnostics, network and recovery controls at 375 and 1440 pixels. For the [SDK footprint experiment](kubevirt-sdk.md), all four builds ran on Linux AMD64.
 

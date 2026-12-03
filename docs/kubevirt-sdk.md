@@ -17,6 +17,17 @@ The [adapter](../internal/kube/sdk.go) builds each client around the caller's ex
 
 Pin the SDK and the KubeVirt API revision together. This version uses CDI API types v1.64.0 and Kubernetes client-go v0.34.3. Keep the kube-openapi replacement aligned in the root and MCP modules because Go ignores replacements in dependencies. Run both modules' tests and repeat the [mixed architecture checks](validation.md) when changing versions. Availability still depends on installed CRDs, controllers, storage and caller permissions.
 
+## Release footprint
+
+Measured from the stripped Linux executables inside both sets of offline images.
+
+| Architecture | rc.2 | rc.3 with generated clients |
+| --- | ---: | ---: |
+| ARM64 | 9.06 MiB | 26.25 MiB |
+| AMD64 | 9.68 MiB | 27.95 MiB |
+
+Executable size measures disk space. See the [qualification record](validation.md) for memory observations during real requests.
+
 ## Client choices
 
 | Choice | What it supplies | What stays in the application |

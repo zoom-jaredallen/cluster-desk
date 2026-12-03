@@ -2,7 +2,7 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and reads Kubernetes APIs as the operator. It runs in read-only mode by default.
 
-**[Preview v0.3.0-rc.2](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.3.0-rc.2)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47054534050) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v0.3.0-rc.3](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.3.0-rc.3)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47058766622) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
 ## Run locally
 
@@ -22,7 +22,7 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 - **[Network interfaces](docs/networks.md)** — inspect bindings and add or remove supported secondary Multus bridge interfaces on stopped guests.
 - **Performance history** — compare 5, 15 or 60 minutes of CPU, memory and requested storage on the dashboard. Inspect launcher CPU and memory in the VM drawer. The charts reuse authorized inventory and diagnostics reads. Each series retains at most 241 observations in memory. Inventory history resets on scope changes or lost access. Pod history lasts while its drawer remains open. Reloading clears both. The slider selects observations, and gaps indicate missing readings. Requested storage measures claim capacity.
 
-See the [KubeVirt integration and SDK measurements](docs/kubevirt-sdk.md) for the upstream client choices.
+The server uses the [official KubeVirt and CDI Go clients](docs/kubevirt-sdk.md) for VM and disk operations. Inventory reads and streaming paths remain lightweight.
 
 See the [VM management guide](docs/vm-management.md) for launch diagnostics, blank disk creation, ISO installation, first-boot configuration, stopped VM editing and disk removal.
 
@@ -50,7 +50,7 @@ From the repository root, install the verified preview by digest. The chart star
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
   --set image.repository=ghcr.io/zoom-jaredallen/cluster-desk \
-  --set image.digest=sha256:ecea51903efdc5c567e1086016c0feac70fe890e48a4a1f2a6cb52768070adb6 --wait
+  --set image.digest=sha256:187a4f35763692858a587816e3adf7f3769c17712823c868d1163f8f844085af --wait
 ```
 
 The cluster profile accepts caller bearer tokens explicitly valid for Kubernetes. For a working Dex configuration, follow the [OIDC walkthrough](docs/oidc.md). For browser OIDC configure `CLUSTERDESK_OIDC_ISSUER`, `CLUSTERDESK_OIDC_CLIENT_ID`, `CLUSTERDESK_OIDC_CLIENT_SECRET` (if needed) and `CLUSTERDESK_PUBLIC_URL`. Register `https://YOUR_HOST/auth/callback`. Configure the API server to trust the **same issuer and ID-token audience**, with appropriate username/group mappings and RBAC bindings. Browser sessions hold their credential only on the server. One replica is the supported default. Sign-in state expires at five minutes; logout/restart clears the browser session, and API-token expiry is respected by Kubernetes.

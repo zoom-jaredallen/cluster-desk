@@ -2,11 +2,11 @@
 
 The tag workflow produces a signed multi-architecture container image and two attested offline archives. Each archive contains one Linux image, SPDX inventories for the image and the web dependency lockfile, the Helm chart and installation values pinned to the release commit and architecture.
 
-On a connected workstation, download the archive for your node from the [0.3 preview release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.3.0-rc.2). Tagged workflows also save both files in the `offline-distributions` Actions artifact. Set the expected repository and tag independently of the archive. Verify provenance, download the attestation and save a trusted root before moving the files across the air gap.
+On a connected workstation, download the archive for your node from the [0.3 preview release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.3.0-rc.3). Tagged workflows also save both files in the `offline-distributions` Actions artifact. Set the expected repository and tag independently of the archive. Verify provenance, download the attestation and save a trusted root before moving the files across the air gap.
 
 ```sh
 repo=zoom-jaredallen/cluster-desk
-tag=v0.3.0-rc.2
+tag=v0.3.0-rc.3
 arch=arm64
 archive="offline-$arch.tar.gz"
 workflow="$repo/.github/workflows/verify.yml"
@@ -32,4 +32,4 @@ Run the image import on every eligible node. The chart uses `imagePullPolicy: Ne
 
 ## Optional Linux tools
 
-Bundles produced after rc.2 include `tools.tar.gz`. Once the outer bundle is verified, extract the inner archive for the native `clusterdesk-mcp` and `modulecheck` executables. The integration runs as a separate process. See the bundled MCP guide and module schema.
+The rc.3 bundles include `tools.tar.gz`. Once the outer bundle is verified, extract the inner archive for the native `clusterdesk-mcp` and `modulecheck` executables. The integration runs as a separate process. See the bundled MCP guide and module schema.
