@@ -134,14 +134,38 @@ export function Diagnostics({ vm }: { vm: VM }) {
       {!d && busy && <p>Reading guest status…</p>}
       {d && (
         <>
-          {hint && (
+          {hint && (!d.findings?.length || d.failures > 0 || d.retryAt) && (
             <div className="diagnostic-tip">
               {d.failures > 0 && (
                 <strong>Consecutive launch failures · {d.failures}</strong>
               )}
-              {hint}
+              {!d.findings?.length && hint}
+              {d.lastFailedInstanceUID && (
+                <small>Last failed instance · {d.lastFailedInstanceUID}</small>
+              )}
               {d.retryAt && <small>Retry after {stamp(d.retryAt)}</small>}
             </div>
+          )}
+          {!!d.findings?.length && (
+            <section aria-label="Diagnostic findings">
+              <h4>What to check</h4>
+              <p>
+                Recent warnings can outlive a failure. Match the source and time
+                to the affected launch.
+              </p>
+              {d.findings.map((f) => (
+                <article
+                  className="event-warning"
+                  key={f.code + "/" + f.source}
+                >
+                  <strong>{f.title}</strong>
+                  <small>
+                    {f.source} · {stamp(f.time)}
+                  </small>
+                  {f.nextStep}
+                </article>
+              ))}
+            </section>
           )}
           {d.guestOS && <Pair name="Guest OS">{d.guestOS}</Pair>}
           {d.addresses.length > 0 && (

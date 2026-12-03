@@ -988,6 +988,16 @@ test("a read-only operator can investigate a failed launch and export the report
   vms[0].status = "CrashLoopBackOff";
   await page.setViewportSize({ width: 375, height: 812 });
   const report = {
+    lastFailedInstanceUID: "failed-instance",
+    findings: [
+      {
+        code: "kvm-register",
+        title: "CPU register initialization failed",
+        source: "Previous launch",
+        time: "2026-01-01T02:00:00Z",
+        nextStep: "Check KVM on the affected host.",
+      },
+    ],
     ...vms[0],
     failures: 2,
     addresses: [],
@@ -1014,7 +1024,17 @@ test("a read-only operator can investigate a failed launch and export the report
     .getByText(/Previous launch/)
     .first()
     .waitFor();
+  await page.getByText("CPU register initialization failed").waitFor();
+  await page.getByText(/failed-instance/).waitFor();
   await page.getByText(/Check KVM/).waitFor();
+  await page
+    .getByText("CPU register initialization failed")
+    .scrollIntoViewIfNeeded();
+  if (process.env.DESK_CAPTURE)
+    await page.screenshot({
+      animations: "disabled",
+      path: process.env.DESK_CAPTURE + "/diagnostics.png",
+    });
   await page.locator(".diagnostics .warnings summary").click();
   await page
     .getByText("Launcher metrics unavailable", { exact: true })
@@ -2593,4 +2613,22 @@ test("bridge management hides mutations for operators and unavailable APIs", asy
   available = false;
   await page.getByRole("button", { name: "Refresh definitions" }).click();
   await page.getByText(/Multus definition API is unavailable/).waitFor();
+});
+
+test("resource checks expose thresholds and scope the Prometheus download", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(base + "/#/dashboard?namespace=lab");
+  await page.getByText("Resource checks", { exact: false }).first().click();
+  await page.getByLabel("Highlight CPU or memory at").selectOption("90");
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Download Prometheus samples" })
+      .getAttribute("href"),
+    "/api/v1/metrics?namespace=lab",
+  );
+  if (process.env.DESK_CAPTURE)
+    await page.screenshot({
+      animations: "disabled",
+      path: process.env.DESK_CAPTURE + "/monitoring.png",
+    });
 });

@@ -1,3 +1,4 @@
+import { Monitoring } from "./monitoring";
 import { History } from "./history-view";
 import type { Sample } from "./history";
 import { Attention } from "./diagnostics";
@@ -100,6 +101,12 @@ export function Dashboard({
       {featureEnabled("vms") && (
         <Attention vms={s.vms} open={vmDetail} all={() => go("vms")} />
       )}
+      <Monitoring
+        snapshot={s}
+        namespace={namespace}
+        open={nodeDetail}
+        disks={() => go("disks")}
+      />
       <History
         rows={history}
         metrics={[

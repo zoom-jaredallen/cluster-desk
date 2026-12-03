@@ -21,9 +21,10 @@ type diagnosticObject struct {
 	}
 	Spec   struct{ NodeName string }
 	Status struct {
-		PrintableStatus, NodeName, Phase string
-		GuestOSInfo                      struct{ PrettyName, Name, Version string }
-		Interfaces                       []struct {
+		PrintableStatus, NodeName, Phase         string
+		ContainerStatuses, InitContainerStatuses []containerState
+		GuestOSInfo                              struct{ PrettyName, Name, Version string }
+		Interfaces                               []struct {
 			IPAddress   string
 			IPAddresses []string
 		}
@@ -191,6 +192,9 @@ func (d diagnosticReader) instance(vmi diagnosticObject) {
 		if pod.Phase == "Running" || pod.Phase == "" {
 			d.usage(&pod)
 		}
+		for _, state := range append(p.Status.InitContainerStatuses, p.Status.ContainerStatuses...) {
+			state.observe(report, p.Metadata.Name)
+		}
 		report.Launchers = append(report.Launchers, pod)
 		report.Conditions = append(report.Conditions, p.conditions(pod.Name)...)
 		d.events(p.Metadata.UID, pod.Name)
@@ -214,6 +218,7 @@ func Diagnostics(ctx context.Context, c *http.Client, base, ns, name, uid string
 	report.Conditions = append(report.Conditions, vm.conditions("VM")...)
 	failure := vm.Status.StartFailure
 	report.Failures = failure.ConsecutiveFailCount
+	report.LastFailedInstanceUID = failure.LastFailedVMIUID
 	report.RetryAt = failure.RetryAfterTimestamp
 	// Bound the combined optional reads so a slow metrics API cannot hold the drawer open indefinitely.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -229,6 +234,7 @@ func Diagnostics(ctx context.Context, c *http.Client, base, ns, name, uid string
 	}
 	slices.SortStableFunc(report.Events, func(a, b client.VMEvent) int { return strings.Compare(b.Time, a.Time) })
 	report.Events = report.Events[:min(30, len(report.Events))]
+	diagnose(&report)
 	report.SampledAt = time.Now().UTC().Format(time.RFC3339)
 	return report, nil
 }

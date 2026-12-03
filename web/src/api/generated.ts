@@ -327,6 +327,8 @@ export type VMDiagnostics = {
   launchers: Array<Launcher>;
   warnings: Array<string>;
   sampledAt: string;
+  findings?: Array<DiagnosticFinding>;
+  lastFailedInstanceUID?: string;
 };
 
 export type VMInterface = {
@@ -713,4 +715,12 @@ export type BridgeRemoval = {
   resourceVersion: string;
   confirmName: string;
   acknowledge: boolean;
+};
+
+export type DiagnosticFinding = {
+  code: string;
+  title: string;
+  source: string;
+  time: string;
+  nextStep: string;
 };

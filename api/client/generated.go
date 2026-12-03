@@ -314,20 +314,22 @@ type Launcher struct {
 }
 
 type VMDiagnostics struct {
-	Namespace  string        `json:"namespace"`
-	Name       string        `json:"name"`
-	UID        string        `json:"uid"`
-	Status     string        `json:"status"`
-	Node       string        `json:"node"`
-	GuestOS    string        `json:"guestOS"`
-	Addresses  []string      `json:"addresses"`
-	Failures   int           `json:"failures"`
-	RetryAt    string        `json:"retryAt"`
-	Conditions []VMCondition `json:"conditions"`
-	Events     []VMEvent     `json:"events"`
-	Launchers  []Launcher    `json:"launchers"`
-	Warnings   []string      `json:"warnings"`
-	SampledAt  string        `json:"sampledAt"`
+	Namespace             string              `json:"namespace"`
+	Name                  string              `json:"name"`
+	UID                   string              `json:"uid"`
+	Status                string              `json:"status"`
+	Node                  string              `json:"node"`
+	GuestOS               string              `json:"guestOS"`
+	Addresses             []string            `json:"addresses"`
+	Failures              int                 `json:"failures"`
+	RetryAt               string              `json:"retryAt"`
+	Conditions            []VMCondition       `json:"conditions"`
+	Events                []VMEvent           `json:"events"`
+	Launchers             []Launcher          `json:"launchers"`
+	Warnings              []string            `json:"warnings"`
+	SampledAt             string              `json:"sampledAt"`
+	Findings              []DiagnosticFinding `json:"findings,omitempty"`
+	LastFailedInstanceUID string              `json:"lastFailedInstanceUID,omitempty"`
 }
 
 type VMInterface struct {
@@ -714,4 +716,12 @@ type BridgeRemoval struct {
 	ResourceVersion string `json:"resourceVersion"`
 	ConfirmName     string `json:"confirmName"`
 	Acknowledge     bool   `json:"acknowledge"`
+}
+
+type DiagnosticFinding struct {
+	Code     string `json:"code"`
+	Title    string `json:"title"`
+	Source   string `json:"source"`
+	Time     string `json:"time"`
+	NextStep string `json:"nextStep"`
 }

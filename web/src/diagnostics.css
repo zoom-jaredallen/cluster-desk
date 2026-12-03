@@ -55,13 +55,13 @@
   font-weight: 600;
 }
 .diagnostics article {
-  margin: 0 0 14px 4px;
-  border-left: 3px solid var(--line);
-  padding-left: 12px;
+  margin: 0 0 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
   white-space: pre-wrap;
 }
-.diagnostics .event-warning {
-  border-color: #c77b10;
+.diagnostics .event-warning strong {
+  color: #844306;
 }
 .diagnostics .launcher,
 .diagnostic-tip {
@@ -77,4 +77,44 @@
 .diagnostic-tip strong {
   display: block;
   margin-bottom: 4px;
+}
+.resource-watch {
+  margin-bottom: 20px;
+}
+.resource-watch summary {
+  cursor: pointer;
+  padding: 16px 18px;
+  font-weight: 600;
+}
+.resource-watch summary span {
+  display: inline-block;
+  margin-inline-start: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.resource-watch > div {
+  padding: 0 18px 18px;
+}
+.resource-watch select {
+  width: auto;
+  margin-left: 6px;
+}
+.resource-watch .watch-row {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 12px 0;
+}
+.resource-watch a {
+  display: inline-block;
+  margin-top: 12px;
+  color: #00648a;
+  text-decoration: underline;
 }

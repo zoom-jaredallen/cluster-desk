@@ -303,6 +303,22 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+	scrapes := make(chan struct{}, 2)
+	register("GET /api/v1/metrics", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		select {
+		case scrapes <- struct{}{}:
+			defer func() { <-scrapes }()
+		default:
+			return kube.E(429, "Another inventory scrape is running")
+		}
+		data, err := inventory.ReadEnabled(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		_, err = io.WriteString(w, inventory.Metrics(data))
+		return err
+	})
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		snapshot, err := inventory.ReadEnabled(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
 		if err == nil {

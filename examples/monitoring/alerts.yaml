@@ -1,0 +1,31 @@
+groups:
+  - name: cluster-desk
+    rules:
+      - alert: ClusterDeskInventoryPartial
+        expr: clusterdesk_inventory_warnings > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Cluster Desk inventory has missing or incomplete sources
+      - alert: ClusterDeskGuestUnhealthy
+        expr: clusterdesk_vm_status{status=~".*(Error|Failed|BackOff|Unschedulable|Invalid).*"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Inspect {{ $labels.namespace }}/{{ $labels.vm }} in VM diagnostics'
+      - alert: ClusterDeskHighNodeMemory
+        expr: clusterdesk_node_memory_used_bytes / clusterdesk_node_memory_capacity_bytes > 0.90
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Sustained high memory usage on {{ $labels.node }}'
+      - alert: ClusterDeskDiskFailure
+        expr: clusterdesk_disk_phase{phase=~"Failed|Error|Lost"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Check storage events for {{ $labels.namespace }}/{{ $labels.disk }}'
