@@ -1,6 +1,6 @@
 # Connect to a running guest
 
-On main after RC2, select **Virtual machines → a running VM → Guest access → Connect**.
+Select **Virtual machines → a running VM → Guest access → Connect**.
 The controls appear for users with write access in that namespace. The browser
 consoles work before guest networking is available. They load only when opened.
 

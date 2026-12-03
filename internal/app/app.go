@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Activity == nil {
 		s.Activity = &Activity{}
 	}
+	reviews := newReviews()
 	mux := http.NewServeMux()
 	s.registerWatch(mux)
 	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +159,10 @@ func (s *Server) Handler() http.Handler {
 					defer cancel()
 				}
 				if err := a(w, r.WithContext(ctx), s.Cluster.Client(token)); err != nil {
+					var denied *kube.Error
+					if errors.As(err, &denied) && denied.Code == http.StatusForbidden {
+						reviews.clear()
+					}
 					if errors.Is(err, context.Canceled) {
 						return
 					}
@@ -167,6 +172,7 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	register := registerFor()
+	register("GET /api/v1/namespaces/{ns}/permissions/{action}", false, s.permissions(reviews))
 	register("GET /api/v1/activity", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		p := s.principal(r)
 		output(w, 200, map[string]any{"items": s.Activity.list(p.actor, s.Mode == "managed" && p.role == "administrator")})

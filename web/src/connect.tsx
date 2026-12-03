@@ -1,3 +1,4 @@
+import { ConsoleLink } from "./permission-button";
 import { useId, useRef, useState } from "react";
 import {
   ChevronDown,
@@ -160,16 +161,31 @@ export function Connect({ vm }: { vm: VM }) {
         <ChevronDown size={16} />
       </button>
       <div id={id} hidden={!open} className="connect-list">
-        <a href={url("vnc")} target="_blank" rel="noreferrer">
-          <Monitor />
-          Graphical console
-          <ExternalLink />
-        </a>
-        <a href={url("serial")} target="_blank" rel="noreferrer">
-          <SquareTerminal />
-          Serial console
-          <ExternalLink />
-        </a>
+        {open && (
+          <>
+            {" "}
+            <ConsoleLink
+              mode="vnc"
+              namespace={vm.namespace}
+              name={vm.name}
+              href={url("vnc")}
+            >
+              <Monitor />
+              Graphical console
+              <ExternalLink />
+            </ConsoleLink>
+            <ConsoleLink
+              mode="serial"
+              namespace={vm.namespace}
+              name={vm.name}
+              href={url("serial")}
+            >
+              <SquareTerminal />
+              Serial console
+              <ExternalLink />
+            </ConsoleLink>
+          </>
+        )}{" "}
         <button onClick={() => show("native")}>
           <AppWindow />
           Native viewer and virtctl

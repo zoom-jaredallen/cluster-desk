@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.0.0-rc.3",
+    "version": "1.0.0-rc.4",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -3662,6 +3662,96 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/permissions/{action}": {
+      "get": {
+        "operationId": "reviewPermission",
+        "description": "Advisory check of the primary Kubernetes permission for the current identity. Resource state, dependent reads and admission can still prevent the operation.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+                "enum": [
+                  "adminEdit",
+                  "bridgeCreate",
+                  "bridgeDelete",
+                  "cancelMigration",
+                  "clone",
+                  "copy",
+                  "diskDelete",
+                  "edit",
+                  "expand",
+                  "import",
+                  "pause",
+                  "poolChange",
+                  "poolCreate",
+                  "poolDelete",
+                  "publish",
+                  "restart",
+                  "restore",
+                  "resume",
+                  "serial",
+                  "snapshot",
+                  "snapshotDelete",
+                  "start",
+                  "stop",
+                  "vmDelete",
+                  "vnc",
+                  "withdraw"
+                ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDecision"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -6897,6 +6987,32 @@
           "instanceUID"
         ],
         "additionalProperties": false
+      },
+      "PermissionDecision": {
+        "type": "object",
+        "required": [
+          "allowed",
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "scope",
+              "module",
+              "denied",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       }
     }
   }

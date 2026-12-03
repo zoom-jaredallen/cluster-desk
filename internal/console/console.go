@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	auth "k8s.io/api/authorization/v1"
 	"net/http"
 	"strings"
 	"sync"
@@ -115,12 +116,11 @@ func (s *Service) consume(key string, b binding) (ticket, error) {
 	return t, nil
 }
 func (s *Service) authorize(ctx context.Context, c *http.Client, b binding) error {
-	review := map[string]any{"apiVersion": "authorization.k8s.io/v1", "kind": "SelfSubjectAccessReview", "spec": map[string]any{"resourceAttributes": map[string]string{"group": "subresources.kubevirt.io", "version": "v1", "resource": "virtualmachineinstances", "subresource": subresource(b.mode), "namespace": b.namespace, "name": b.name, "verb": "get"}}}
-	var response struct{ Status struct{ Allowed bool } }
-	if e := kube.JSON(ctx, c, http.MethodPost, s.conn.Base+"/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", "application/json", review, &response); e != nil {
-		return e
+	allowed, err := kube.Review(ctx, c, s.conn.Base, auth.ResourceAttributes{Group: "subresources.kubevirt.io", Version: "v1", Resource: "virtualmachineinstances", Subresource: subresource(b.mode), Namespace: b.namespace, Name: b.name, Verb: "get"})
+	if err != nil {
+		return err
 	}
-	if !response.Status.Allowed {
+	if !allowed {
 		return kube.E(403, "console access denied")
 	}
 	return nil

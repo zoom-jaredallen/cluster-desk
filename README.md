@@ -12,7 +12,7 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 - [Manage stateless VM pools](docs/vm-pools.md) and [review live migrations](docs/runtime.md).
 - [Operate and roll back the application](docs/operations.md) and [repeat the lab checks](docs/milestone-testing.md).
 
-See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history.
+See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history. See [permission checks](docs/permissions.md) for disabled controls and Kubernetes access reviews.
 
 See [advanced VM management](docs/advanced-vms.md) for the creation wizard, instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.
 

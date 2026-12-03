@@ -111,6 +111,8 @@ async function fixture(
     const request = route.request(),
       path = new URL(request.url()).pathname,
       send = (status, json) => route.fulfill({ status, json });
+    if (path.includes("/permissions/"))
+      return send(200, { allowed: true, state: "allowed", reason: "" });
     const jsonBody = request
       .headers()
       ["content-type"]?.startsWith("application/json")
@@ -2178,12 +2180,9 @@ test("an operator can start a managed VM but can only read its template YAML", a
   );
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
-  assert.equal(
-    await page
-      .getByRole("button", { name: "Start VM", exact: true })
-      .isEnabled(),
-    true,
-  );
+  await page
+    .getByRole("button", { name: "Start VM", exact: true })
+    .click({ trial: true });
   await page.getByRole("button", { name: "View template YAML" }).click();
   const input = page.getByLabel("Guest template YAML");
   await input.waitFor();
@@ -3015,4 +3014,48 @@ test("console denial offers a fresh connection and no guest input", async (t) =>
   await page.getByRole("button", { name: "Reconnect" }).click();
   await page.getByText("Console access denied").waitFor();
   assert.equal(requests, 2);
+});
+
+test("namespace and named claim permission gates expansion, distinguishes failure and refreshes", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 375, height: 740 });
+  let requests = 0;
+  await page.route("**/disks/root/management**", (r) =>
+    r.fulfill({ json: storageReview }),
+  );
+  await page.route("**/lab/permissions/expand**", (r) => {
+    const u = new URL(r.request().url());
+    assert.equal(u.searchParams.get("name"), "root");
+    if (++requests > 1 && requests <= 3)
+      assert.equal(u.searchParams.get("refresh"), "1");
+    if (requests === 1)
+      return r.fulfill({
+        json: {
+          allowed: false,
+          state: "denied",
+          reason: "Kubernetes denies patch on persistentvolumeclaims in lab.",
+        },
+      });
+    if (requests === 2) return r.fulfill({ status: 503 });
+    return r.fulfill({ json: { allowed: true, state: "allowed", reason: "" } });
+  });
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  await page.getByRole("button", { name: "Manage storage" }).click();
+  const expand = page.getByRole("button", { name: "Expand claim" });
+  await page.getByText(/Kubernetes denies patch/).waitFor();
+  assert.ok(await expand.isDisabled());
+  assert.ok(await page.getByRole("button", { name: "Copy disk" }).isEnabled());
+  if (process.env.DESK_SCREENSHOTS) {
+    await expand.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: process.env.DESK_SCREENSHOTS + "/denied.png",
+    });
+  }
+  await page.getByRole("button", { name: "Check again" }).click();
+  await page.getByText(/Could not verify permission/).waitFor();
+  assert.ok(await expand.isDisabled());
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expand.click();
+  await page.getByRole("button", { name: "Request expansion" }).waitFor();
 });

@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import {
   useEffect,
   useLayoutEffect,
@@ -237,7 +238,10 @@ function Review({
           <button disabled={busy} onClick={() => setAction(undefined)}>
             Back
           </button>
-          <button
+          <PermissionButton
+            namespace={vm.namespace}
+            resourceName={vm.name}
+            permission={action}
             className="primary"
             disabled={busy}
             onClick={() =>
@@ -251,15 +255,21 @@ function Review({
             }
           >
             Confirm {action}
-          </button>
+          </PermissionButton>
         </div>
       </>
     ) : choices.length ? (
       <div className="op-buttons">
         {choices.map((a) => (
-          <button key={a} onClick={() => setAction(a)}>
+          <PermissionButton
+            namespace={vm.namespace}
+            resourceName={vm.name}
+            permission={a}
+            key={a}
+            onClick={() => setAction(a)}
+          >
             {title(a)} VM
-          </button>
+          </PermissionButton>
         ))}
       </div>
     ) : (
@@ -322,7 +332,10 @@ function Review({
           <button disabled={busy} onClick={() => setStage("edit")}>
             Back
           </button>
-          <button
+          <PermissionButton
+            namespace={vm.namespace}
+            resourceName={vm.name}
+            permission="adminEdit"
             className="primary"
             disabled={busy}
             onClick={() =>
@@ -333,7 +346,7 @@ function Review({
             }
           >
             Apply VM changes
-          </button>
+          </PermissionButton>
         </div>
       </>
     );
@@ -408,7 +421,10 @@ function Review({
           >
             Back
           </button>
-          <button
+          <PermissionButton
+            namespace={vm.namespace}
+            resourceName={vm.name}
+            permission="vmDelete"
             className="destroy"
             disabled={busy || name !== vm.name || (cascade && !ack)}
             onClick={() =>
@@ -429,7 +445,7 @@ function Review({
             }
           >
             Delete VM
-          </button>
+          </PermissionButton>
         </div>
       </>
     );
@@ -475,13 +491,16 @@ function Review({
               Each key must be unique and have no surrounding spaces.
             </p>
           )}
-          <button
+          <PermissionButton
+            namespace={vm.namespace}
+            resourceName={vm.name}
+            permission="adminEdit"
             className="primary"
             disabled={bad || !changes.length}
             onClick={() => setStage("review")}
           >
             Review changes
-          </button>
+          </PermissionButton>
         </>
       )}
       <div className="deletion">
@@ -494,13 +513,16 @@ function Review({
               Review disk ownership and choose what to keep. Unsaved edits will
               be ignored.
             </p>
-            <button
+            <PermissionButton
+              namespace={vm.namespace}
+              resourceName={vm.name}
+              permission="vmDelete"
               disabled={!r.deleteReview}
               onClick={() => setStage("delete")}
             >
               <Trash2 size={15} />
               Review deletion
-            </button>
+            </PermissionButton>
           </>
         )}
       </div>

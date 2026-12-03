@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { SnapshotActions } from "./snapshot-review";
 import { useEffect, useState } from "react";
 import type { RecoveryRequest, VM, VMRecovery } from "./api/generated";
@@ -137,18 +138,22 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
       <div className="recovery-controls">
         {writable && report && !choice && (
           <>
-            <button
+            <PermissionButton
+              namespace={vm.namespace}
+              permission="snapshot"
               disabled={!!report.snapshotIssue}
               onClick={() => select({ action: "snapshot" })}
             >
               Take snapshot
-            </button>
-            <button
+            </PermissionButton>
+            <PermissionButton
+              namespace={vm.namespace}
+              permission="clone"
               disabled={!!report.cloneIssue || !!report.snapshotIssue}
               onClick={() => select({ action: "clone" })}
             >
               Clone VM
-            </button>
+            </PermissionButton>
           </>
         )}
         <button className="text" onClick={() => refresh((v) => v + 1)}>
@@ -227,7 +232,9 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
             </p>
           )}
           <div className="recovery-controls">
-            <button
+            <PermissionButton
+              namespace={vm.namespace}
+              permission={choice.action === "snapshot" ? "snapshot" : "clone"}
               type="submit"
               className="primary"
               disabled={
@@ -239,7 +246,7 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
               }
             >
               {saving ? "Submitting…" : submitLabels[choice.action]}
-            </button>
+            </PermissionButton>
             <button type="button" disabled={saving} onClick={() => select()}>
               Cancel
             </button>
@@ -274,7 +281,9 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
             <p>Excluded volumes · {op.excludedVolumes.join(", ")}</p>
           )}
           {writable && !choice && op.restorable && !report.cloneIssue && (
-            <button
+            <PermissionButton
+              permission="clone"
+              namespace={vm.namespace}
               aria-label={`Restore to new VM from ${op.name}`}
               onClick={() =>
                 select({
@@ -285,7 +294,7 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
               }
             >
               Restore to new VM
-            </button>
+            </PermissionButton>
           )}
           {op.action === "snapshot" && (
             <SnapshotActions

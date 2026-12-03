@@ -288,8 +288,21 @@ class Lab(Sandbox):
 
     def change_pool(self, name, uid, method="PATCH", **fields):
         item = self.pool_review(name, uid)
-        data = dict(uid=uid, resourceVersion=item["resourceVersion"], confirmName=name, **fields)
-        self.api("/pools/" + name, method, data, status=202)
+        # The pool controller can update status between review and PATCH.
+        # Only this disposable fixture may retry, with the same UID and intent.
+        for attempt in range(3):
+            data = dict(uid=uid, resourceVersion=item["resourceVersion"], confirmName=name, **fields)
+            try:
+                self.api("/pools/" + name, method, data, status=202)
+                return
+            except UnexpectedStatus as exc:
+                if method != "PATCH" or exc.status != 409 or attempt == 2:
+                    raise
+                fresh = self.pool_review(name, uid)
+                if (fresh["resourceVersion"] == item["resourceVersion"] or
+                        any(fresh[k] != item[k] for k in ("replicas", "paused"))):
+                    raise
+                item = fresh
 
     def cleanup_pool(self, name, uid):
         if self.pool_review(name, uid)["replicas"]:

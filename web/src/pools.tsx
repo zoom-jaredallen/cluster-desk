@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { Badge, Drawer, Pair, Status } from "./components";
@@ -232,7 +233,16 @@ export function PoolsDrawer({
                   </small>
                 </label>
               )}
-              <button
+              <PermissionButton
+                namespace={ns}
+                permission={
+                  review.kind === "create"
+                    ? "poolCreate"
+                    : review.kind === "remove"
+                      ? "poolDelete"
+                      : "poolChange"
+                }
+                resourceName={review.kind === "create" ? "" : review.pool.name}
                 className="primary"
                 disabled={
                   !write ||
@@ -242,7 +252,7 @@ export function PoolsDrawer({
                 onClick={() => void submit()}
               >
                 {busy ? "Submitting…" : labels[review.kind]}
-              </button>
+              </PermissionButton>
             </>
           ) : view === "list" ? (
             <>
@@ -251,7 +261,9 @@ export function PoolsDrawer({
                 every 10 seconds while this drawer is open.
               </p>
               {write ? (
-                <button
+                <PermissionButton
+                  namespace={ns}
+                  permission="poolCreate"
                   className="primary"
                   onClick={() => {
                     setView("create");
@@ -260,7 +272,7 @@ export function PoolsDrawer({
                   }}
                 >
                   <Plus size={15} /> New pool
-                </button>
+                </PermissionButton>
               ) : (
                 <p>
                   Pool changes require administrator access in this namespace.
@@ -351,7 +363,10 @@ export function PoolsDrawer({
                   <p>
                     Pausing stops controller updates. Running guests continue.
                   </p>
-                  <button
+                  <PermissionButton
+                    namespace={ns}
+                    permission="poolChange"
+                    resourceName={pool.name}
                     onClick={() =>
                       setReview({
                         kind: pool.paused ? "resume" : "pause",
@@ -360,7 +375,7 @@ export function PoolsDrawer({
                     }
                   >
                     {pool.paused ? "Review resume" : "Review pause"}
-                  </button>
+                  </PermissionButton>
                   {!pool.paused && (
                     <form
                       onSubmit={(e) => {
@@ -383,14 +398,17 @@ export function PoolsDrawer({
                           onChange={(e) => setCount(e.target.value)}
                         />
                       </label>
-                      <button
+                      <PermissionButton
+                        namespace={ns}
+                        permission="poolChange"
+                        resourceName={pool.name}
                         type="submit"
                         disabled={
                           count === "" || Number(count) === pool.replicas
                         }
                       >
                         Review scale
-                      </button>
+                      </PermissionButton>
                     </form>
                   )}
                   <h3>Remove pool</h3>
@@ -403,9 +421,14 @@ export function PoolsDrawer({
                       removing this pool.
                     </p>
                   ) : (
-                    <button onClick={() => setReview({ kind: "remove", pool })}>
+                    <PermissionButton
+                      namespace={ns}
+                      permission="poolDelete"
+                      resourceName={pool.name}
+                      onClick={() => setReview({ kind: "remove", pool })}
+                    >
                       Review deletion
-                    </button>
+                    </PermissionButton>
                   )}
                 </>
               )}

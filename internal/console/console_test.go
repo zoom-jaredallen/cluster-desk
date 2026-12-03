@@ -23,6 +23,7 @@ func TestTicketBridge(t *testing.T) {
 		}
 		switch {
 		case r.URL.Path == "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews":
+			w.Header().Set("Content-Type", "application/json")
 			var review struct {
 				Spec struct {
 					ResourceAttributes struct{ Group, Verb, Resource, Subresource, Name, Namespace string }

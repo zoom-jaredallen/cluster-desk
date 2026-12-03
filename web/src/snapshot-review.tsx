@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { useState } from "react";
 import type { SnapshotReview, SnapshotDecision, VM } from "./api/generated";
 
@@ -131,18 +132,23 @@ export function SnapshotActions({
                 <p>Removal unavailable. {review.deleteReason}</p>
               )}
               <div className="recovery-controls">
-                <button
+                <PermissionButton
+                  namespace={vm.namespace}
+                  permission="restore"
                   disabled={busy || !!review.rollbackReason}
                   onClick={() => reset("POST")}
                 >
                   Roll back VM
-                </button>
-                <button
+                </PermissionButton>
+                <PermissionButton
+                  namespace={vm.namespace}
+                  permission="snapshotDelete"
+                  resourceName={name}
                   disabled={busy || !!review.deleteReason}
                   onClick={() => reset("DELETE")}
                 >
                   Delete snapshot
-                </button>
+                </PermissionButton>
               </div>
             </>
           )}
@@ -191,12 +197,15 @@ export function SnapshotActions({
                 />
               </label>
               <div className="recovery-controls">
-                <button
+                <PermissionButton
+                  namespace={vm.namespace}
+                  permission={remove ? "snapshotDelete" : "restore"}
+                  resourceName={name}
                   className="snapshot-confirm"
                   disabled={busy || !acknowledge || confirmName !== expected}
                 >
                   {remove ? "Confirm deletion" : "Confirm rollback"}
-                </button>
+                </PermissionButton>
                 <button type="button" disabled={busy} onClick={() => reset()}>
                   Cancel
                 </button>

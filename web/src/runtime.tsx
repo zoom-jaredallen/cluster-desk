@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { useEffect, useState } from "react";
 import type {
   VM,
@@ -268,22 +269,28 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
                           >
                             Keep migrating
                           </button>
-                          <button
+                          <PermissionButton
+                            namespace={vm.namespace}
+                            permission="cancelMigration"
+                            resourceName={review.migration.name}
                             className="primary"
                             disabled={busy}
                             onClick={() => void cancelTransfer()}
                           >
                             Request cancellation
-                          </button>
+                          </PermissionButton>
                         </div>
                       </div>
                     ) : (
-                      <button
+                      <PermissionButton
+                        namespace={vm.namespace}
+                        permission="cancelMigration"
+                        resourceName={review.migration.name}
                         disabled={busy}
                         onClick={() => setCancelling(true)}
                       >
                         Cancel migration
-                      </button>
+                      </PermissionButton>
                     ))
                   )}
                 </>

@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Plus, RefreshCw } from "lucide-react";
 import type {
@@ -154,9 +155,15 @@ function ServiceRow({
         <p className="hint">{row.removalReason}</p>
       ) : (
         withdraw && (
-          <button aria-label={`Withdraw ${row.name}`} onClick={withdraw}>
+          <PermissionButton
+            namespace={vm.namespace}
+            permission="withdraw"
+            resourceName={row.name}
+            aria-label={`Withdraw ${row.name}`}
+            onClick={withdraw}
+          >
             Withdraw
-          </button>
+          </PermissionButton>
         )
       )}
     </article>
@@ -411,12 +418,15 @@ function Review({
         <button type="button" disabled={busy} onClick={back}>
           {remove ? "Cancel" : "Back"}
         </button>
-        <button
+        <PermissionButton
+          namespace={vm.namespace}
+          permission={remove ? "withdraw" : "publish"}
+          resourceName={change.name}
           className={remove ? "service-remove" : "primary"}
           disabled={!ready || busy}
         >
           {remove ? "Withdraw Service" : "Publish Service"}
-        </button>
+        </PermissionButton>
       </div>
     </form>
   );
@@ -498,7 +508,7 @@ export function ServiceAccess({ vm, writable }: { vm: VM; writable: boolean }) {
       }}
     >
       <h3>Service access</h3>
-      {stage === "list" && (
+      <div hidden={stage !== "list"}>
         <div className="service-buttons">
           <button
             ref={refreshButton}
@@ -509,7 +519,9 @@ export function ServiceAccess({ vm, writable }: { vm: VM; writable: boolean }) {
             {data || error ? "Refresh access" : "View service access"}
           </button>
           {writable && data && !data.publishReason && (
-            <button
+            <PermissionButton
+              namespace={vm.namespace}
+              permission="publish"
               ref={publishButton}
               className="primary"
               disabled={busy}
@@ -520,10 +532,10 @@ export function ServiceAccess({ vm, writable }: { vm: VM; writable: boolean }) {
             >
               <Plus size={15} aria-hidden />
               Publish a port
-            </button>
+            </PermissionButton>
           )}
         </div>
-      )}
+      </div>
       {busy && <p role="status">Updating service access…</p>}
       {error && (
         <p className="error" role="alert">

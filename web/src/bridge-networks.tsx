@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { useRef, useState } from "react";
 import type {
   BridgeInventory,
@@ -157,17 +158,26 @@ export function BridgeNetworks({
                     </small>
                   </div>
                   {admin && item.managed && (
-                    <button
+                    <PermissionButton
+                      namespace={namespace}
+                      permission="bridgeDelete"
+                      resourceName={item.name}
                       aria-label={"Remove " + item.name}
                       onClick={() => choose(item)}
                     >
                       Remove
-                    </button>
+                    </PermissionButton>
                   )}
                 </div>
               ))}
               {admin && (
-                <button onClick={() => choose("create")}>Define bridge</button>
+                <PermissionButton
+                  namespace={namespace}
+                  permission="bridgeCreate"
+                  onClick={() => choose("create")}
+                >
+                  Define bridge
+                </PermissionButton>
               )}
             </>
           )}
@@ -266,12 +276,15 @@ export function BridgeNetworks({
                 />
               </label>
               <div className="bridge-actions">
-                <button
+                <PermissionButton
+                  namespace={namespace}
+                  permission={removal ? "bridgeDelete" : "bridgeCreate"}
+                  resourceName={removal?.name}
                   className={removal ? "bridge-remove" : "primary"}
                   disabled={busy || !acknowledge || confirmation !== expected}
                 >
                   {removal ? "Remove definition" : "Create definition"}
-                </button>
+                </PermissionButton>
                 {!removal && (
                   <button
                     type="button"

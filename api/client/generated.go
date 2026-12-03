@@ -794,3 +794,9 @@ type CancelMigration struct {
 	ResourceVersion string `json:"resourceVersion"`
 	InstanceUID     string `json:"instanceUID"`
 }
+
+type PermissionDecision struct {
+	Allowed bool   `json:"allowed"`
+	State   string `json:"state"`
+	Reason  string `json:"reason"`
+}

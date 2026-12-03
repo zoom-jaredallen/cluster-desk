@@ -88,18 +88,20 @@ func (o *bridgeConsumer) blocks(local, ns, name string, depth int) bool {
 	}
 	return template.blocks(local, ns, name, depth-1)
 }
+
+var bridgeLists = []struct {
+	path  string
+	depth int
+}{
+	{"/apis/kubevirt.io/v1/virtualmachines", 1}, {"/apis/kubevirt.io/v1/virtualmachineinstances", 0},
+	{"/api/v1/pods", 0}, {"/apis/apps/v1/deployments", 1}, {"/apis/apps/v1/daemonsets", 1},
+	{"/apis/apps/v1/statefulsets", 1}, {"/apis/apps/v1/replicasets", 1}, {"/api/v1/replicationcontrollers", 1},
+	{"/apis/batch/v1/jobs", 1}, {"/apis/batch/v1/cronjobs", 2},
+	{"/apis/kubevirt.io/v1/virtualmachineinstancereplicasets", 1}, {"/apis/pool.kubevirt.io/v1beta1/virtualmachinepools", 2},
+}
+
 func (q *runtimeReview) checkBridgeConsumers(ctx context.Context, name string) error {
-	lists := []struct {
-		path  string
-		depth int
-	}{
-		{"/apis/kubevirt.io/v1/virtualmachines", 1}, {"/apis/kubevirt.io/v1/virtualmachineinstances", 0},
-		{"/api/v1/pods", 0}, {"/apis/apps/v1/deployments", 1}, {"/apis/apps/v1/daemonsets", 1},
-		{"/apis/apps/v1/statefulsets", 1}, {"/apis/apps/v1/replicasets", 1}, {"/api/v1/replicationcontrollers", 1},
-		{"/apis/batch/v1/jobs", 1}, {"/apis/batch/v1/cronjobs", 2},
-		{"/apis/kubevirt.io/v1/virtualmachineinstancereplicasets", 1}, {"/apis/pool.kubevirt.io/v1beta1/virtualmachinepools", 2},
-	}
-	for _, list := range lists {
+	for _, list := range bridgeLists {
 		blocked := false
 		err := corePages(ctx, q, list.path, func(o *bridgeConsumer) {
 			scope := o.Metadata.Namespace

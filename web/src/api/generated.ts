@@ -793,3 +793,9 @@ export type CancelMigration = {
   resourceVersion: string;
   instanceUID: string;
 };
+
+export type PermissionDecision = {
+  allowed: boolean;
+  state: "allowed" | "scope" | "module" | "denied" | "unknown";
+  reason: string;
+};

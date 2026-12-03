@@ -1,0 +1,19 @@
+.permission-note {
+  display: block;
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #526879;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+.permission-note button.text {
+  min-height: 32px;
+  padding: 2px 4px;
+  text-decoration: underline;
+}
+.drawer footer:has(.permission-note) {
+  flex-wrap: wrap;
+}

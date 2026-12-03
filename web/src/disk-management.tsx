@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Copy, Expand, Trash2, RefreshCw, HardDrive } from "lucide-react";
@@ -229,14 +230,16 @@ export function ImportDrawer({
           >
             {review ? "Back" : "Cancel"}
           </button>
-          <button
+          <PermissionButton
+            namespace={ns}
+            permission="import"
             className="primary"
             disabled={busy}
             type="submit"
             form="remote-import"
           >
             {busy ? "Requesting…" : review ? "Start import" : "Review import"}
-          </button>
+          </PermissionButton>
         </>
       }
     >
@@ -506,30 +509,38 @@ function StorageReview({
       {!action ? (
         <>
           <div className="disk-buttons">
-            <button
+            <PermissionButton
+              namespace={disk.namespace}
+              permission="copy"
               disabled={!valid || !!r.copyReason}
               onClick={() => select("copy")}
             >
               <Copy size={15} />
               Copy disk
-            </button>
+            </PermissionButton>
             {admin && (
               <>
-                <button
+                <PermissionButton
+                  namespace={disk.namespace}
+                  permission="expand"
+                  resourceName={disk.name}
                   disabled={!valid || !!r.expandReason}
                   onClick={() => select("expand")}
                 >
                   <Expand size={15} />
                   Expand claim
-                </button>
-                <button
+                </PermissionButton>
+                <PermissionButton
+                  namespace={disk.namespace}
+                  permission="diskDelete"
+                  resourceName={disk.name}
                   className="remove-disk"
                   disabled={!valid || !!r.deleteReason}
                   onClick={() => select("delete")}
                 >
                   <Trash2 size={15} />
                   Delete disk
-                </button>
+                </PermissionButton>
               </>
             )}
           </div>
@@ -607,7 +618,10 @@ function StorageReview({
               <button type="button" onClick={() => select()}>
                 Cancel
               </button>
-              <button
+              <PermissionButton
+                namespace={disk.namespace}
+                permission={action === "delete" ? "diskDelete" : action}
+                resourceName={disk.name}
                 type="submit"
                 className={action === "delete" ? "remove-disk" : "primary"}
                 disabled={action === "delete" && confirm !== disk.name}
@@ -619,7 +633,7 @@ function StorageReview({
                     : action === "expand"
                       ? "Request expansion"
                       : "Delete permanently"}
-              </button>
+              </PermissionButton>
             </div>
           </fieldset>
           {error && (

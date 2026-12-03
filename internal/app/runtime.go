@@ -251,18 +251,13 @@ func (q *runtimeReview) busy(ctx context.Context) error {
 }
 
 func (q *runtimeReview) allowed(ctx context.Context, sub string) error {
-	review := auth.SelfSubjectAccessReview{
-		TypeMeta: meta.TypeMeta{APIVersion: "authorization.k8s.io/v1", Kind: "SelfSubjectAccessReview"},
-		Spec: auth.SelfSubjectAccessReviewSpec{ResourceAttributes: &auth.ResourceAttributes{
-			Namespace: q.ns, Verb: "update", Group: "subresources.kubevirt.io", Version: "v1",
-			Resource: "virtualmachines", Subresource: sub, Name: q.name,
-		}},
-	}
-	var result auth.SelfSubjectAccessReview
-	if err := kube.JSON(ctx, q.http, "POST", q.base+"/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", "application/json", review, &result); err != nil {
+	allowed, err := kube.Review(ctx, q.http, q.base, auth.ResourceAttributes{
+		Namespace: q.ns, Verb: "update", Group: "subresources.kubevirt.io", Version: "v1", Resource: "virtualmachines", Subresource: sub, Name: q.name,
+	})
+	if err != nil {
 		return err
 	}
-	if !result.Status.Allowed || result.Status.Denied {
+	if !allowed {
 		return kube.E(403, "You need update permission on virtualmachines/"+sub+" for this VM.")
 	}
 	return nil

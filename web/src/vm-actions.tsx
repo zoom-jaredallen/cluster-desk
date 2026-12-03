@@ -1,3 +1,4 @@
+import { PermissionButton } from "./permission-button";
 import { useState } from "react";
 import { Connect } from "./connect";
 import type { VM } from "./model";
@@ -51,25 +52,31 @@ export function VMActions({
         </p>
       )}
       {stopped || available(vm, "stop") ? (
-        <button
+        <PermissionButton
+          namespace={vm.namespace}
+          resourceName={vm.name}
+          permission={stopped ? "start" : "stop"}
           disabled={busy || !vm.uid || editing || !!panel}
           onClick={() => void power()}
         >
           {busy ? "Submitting…" : action + " VM"}
-        </button>
+        </PermissionButton>
       ) : (
         <small>
           Guest controls are available when the VM reaches a stable state.
         </small>
       )}
       {stopped && !editing && !panel && (
-        <button
+        <PermissionButton
+          namespace={vm.namespace}
+          resourceName={vm.name}
+          permission="edit"
           className="vm-edit-button"
           disabled={busy || !vm.uid}
           onClick={() => setEditing(true)}
         >
           Edit VM settings
-        </button>
+        </PermissionButton>
       )}
       {stopped && editing && (
         <VMSettingsEditor

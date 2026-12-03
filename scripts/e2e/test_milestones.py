@@ -6,10 +6,24 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from milestones import Lab, options, scoped_samples
+from milestones import UnexpectedStatus, Lab, options, scoped_samples
 
 
 class Milestones(unittest.TestCase):
+    def test_pool_fixture_refreshes_only_unchanged_intent_after_conflict(self):
+        first = dict(name="fixture", uid="u", replicas=0, paused=False, resourceVersion="1")
+        conflict = UnexpectedStatus("PATCH", "/pools/fixture", 202, 409)
+        for changed in ({}, {"uid": "new"}, {"replicas": 2}):
+            self.lab.api = Mock(side_effect=[dict(items=[first]), conflict,
+                                            dict(items=[dict(first, resourceVersion="2", **changed)]), None])
+            if changed:
+                with self.assertRaises(RuntimeError):
+                    self.lab.change_pool("fixture", "u", replicas=1)
+                self.assertEqual(self.lab.api.call_count, 3)
+            else:
+                self.lab.change_pool("fixture", "u", replicas=1)
+                self.assertEqual(self.lab.api.call_args.args[2]["resourceVersion"], "2")
+
     def setUp(self):
         self.args = ["--binary", "/bin/sh", "--kubeconfig", str(Path(__file__).resolve()),
                      "--namespace", "desk-test", "--arch", "arm64", "--suite", "network"]
