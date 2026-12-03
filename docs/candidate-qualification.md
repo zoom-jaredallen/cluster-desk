@@ -2,6 +2,24 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.2 RC1 qualification on 4 December 2026
+
+Flux deployed the verified chart and image on the mixed K3s lab. Helm revision 18 ran on ARM64 with one ready replica and zero restarts. Anonymous requests returned 401. The authenticated API reported 1.2.0-rc.1. All 145 earlier activity records survived.
+
+| Check | Result |
+| --- | --- |
+| AMD64 Deployment | Scaled to two and zero, paused and resumed, changed the image reference, restored a retained template and requested a restart |
+| ARM64 Pods and controllers | Standalone Pod ran, StatefulSet became ready and scaled down, single-node DaemonSet became ready and accepted a restart |
+| ARM64 batch | Suspended and resumed Job and CronJob, edited schedule and observed successful completion of an immediate Job |
+| Browser through ingress | Reviewed a digest on mobile, created a Pod, streamed logs, opened a terminal, verified shell output and disconnected |
+| Previous logs | Retrieved the expected marker from an earlier container instance through the managed API |
+| Scope | All six kinds available in four approved namespaces, creation unavailable in default, all six cluster-wide lists denied, combined namespace inventory working |
+| VM regression | Checked 26 permission decisions in five namespaces and console link availability on three guests. VM identities and generations, instance identities and phases, and the activity volume binding matched the baseline |
+
+The [workload suite](../scripts/e2e/workloads.py) ran locally and through managed ingress. Temporary fixtures and the pre-upgrade activity snapshot were removed. The tag workflow passed on retry after a mobile reload timeout. A subsequent test-only change waits for the document and checks application controls separately.
+
+**Limits.** This run used disposable workloads. The Deployment image references shared the same BusyBox digest, so rollback verified template restoration only. No production workload upgrade, persistent StatefulSet recovery, scheduled clock trigger, sustained load or guest console input was exercised. The [workload guide](workloads.md) lists supported fields and terminal restrictions. Earlier VM qualification limits still apply.
+
 ## 1.1 RC1 qualification on 4 December 2026
 
 Flux upgraded the mixed K3s lab from 1.0 RC4 to 1.1 RC1. The lab had six ARM64 nodes and one AMD64 node. Helm revision 16 ran on ARM64 with the verified image digest, a ready pod and zero restarts at verification. All 139 pre-upgrade activity records remained available. The release changed the chart and image pins without changing the lab's RBAC.
