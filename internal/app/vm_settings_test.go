@@ -50,6 +50,7 @@ func TestVMSettings(t *testing.T) {
 				if r.Header.Get("Authorization") != "Bearer caller" {
 					t.Error("caller credential missing")
 				}
+				w.Header().Set("Content-Type", "application/json")
 				switch r.Method + " " + r.URL.Path {
 				case "GET " + prefix + "virtualmachines/guest":
 					w.Write([]byte(strings.Replace(editableGuest, tc.replace, tc.with, 1)))
@@ -66,6 +67,7 @@ func TestVMSettings(t *testing.T) {
 					if tc.name == "patch denied" || tc.name == "patch conflict" {
 						w.WriteHeader(tc.want)
 					}
+					w.Write([]byte(`{"kind":"VirtualMachine","apiVersion":"kubevirt.io/v1"}`))
 				default:
 					t.Errorf("unexpected upstream request %s %s", r.Method, r.URL)
 				}

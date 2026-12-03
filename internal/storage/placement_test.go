@@ -31,6 +31,7 @@ func placementAPI(t *testing.T, node, disk, claim string, write http.HandlerFunc
 			}
 			io.WriteString(w, node)
 		case "GET /apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes/disk":
+			w.Header().Set("Content-Type", "application/json")
 			io.WriteString(w, disk)
 		case "GET /api/v1/namespaces/lab/persistentvolumeclaims/claim":
 			io.WriteString(w, claim)
@@ -142,7 +143,7 @@ func TestBindingRejectsDriftAndUnownedClaims(t *testing.T) {
 		{"not ready", strings.Replace(placementNode, "True", "False", 1), placementDisk, placementClaim, 409},
 		{"cordoned", strings.Replace(placementNode, `"taints"`, `"unschedulable":true,"taints"`, 1), placementDisk, placementClaim, 409},
 		{"replaced disk", placementNode, strings.Replace(placementDisk, "disk-1", "disk-2", 1), placementClaim, 409},
-		{"deleting disk", placementNode, strings.Replace(placementDisk, `"uid"`, `"deletionTimestamp":"now","uid"`, 1), placementClaim, 409},
+		{"deleting disk", placementNode, strings.Replace(placementDisk, `"uid"`, `"deletionTimestamp":"2026-01-01T00:00:00Z","uid"`, 1), placementClaim, 409},
 		{"complete upload", placementNode, strings.Replace(placementDisk, "WaitForFirstConsumer", "Succeeded", 1), placementClaim, 409},
 		{"wrong owner", placementNode, placementDisk, strings.Replace(placementClaim, "disk-1", "disk-2", 1), 409},
 		{"noncontrolling owner", placementNode, placementDisk, strings.Replace(placementClaim, "true", "false", 1), 409},
@@ -170,7 +171,9 @@ func TestVMPlacementRequiresMatchingGuestAndExactTaints(t *testing.T) {
 			return
 		}
 		checkPlacement(t, group(group(group(vm, "spec"), "template"), "spec"))
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(201)
+		json.NewEncoder(w).Encode(vm)
 	})
 	p := reviewedPlacement()
 	in := VMCreate{Name: "guest", CPU: 1, MemoryGiB: 2, Architecture: "amd64", Disk: "disk", ExpectedDiskUID: "disk-1", Placement: &p}

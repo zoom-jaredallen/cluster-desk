@@ -11,6 +11,8 @@ import (
 	"sort"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	corev1 "k8s.io/api/core/v1"
+	cdicore "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 )
 
 type Toleration struct {
@@ -67,7 +69,7 @@ func ReviewNode(ctx context.Context, c *http.Client, base, name string) (Placeme
 	if node.Metadata.Name != name || node.Metadata.UID == "" || node.Metadata.DeletionTimestamp != "" || node.Spec.Unschedulable || !ready {
 		return Placement{}, kube.E(409, "Select a ready, schedulable node")
 	}
-	if node.Status.NodeInfo.OperatingSystem != "linux" || (arch != "amd64" && arch != "arm64") || node.Metadata.Labels["kubernetes.io/arch"] != arch {
+	if node.Status.NodeInfo.OperatingSystem != "linux" || (arch != "amd64" && arch != "arm64") || node.Metadata.Labels[corev1.LabelArchStable] != arch {
 		return Placement{}, kube.E(409, "Choose a Linux ARM64 or AMD64 node with a matching architecture label")
 	}
 	if node.Metadata.Labels["kubevirt.io/schedulable"] != "true" {
@@ -103,13 +105,22 @@ func (p Placement) verify(ctx context.Context, c *http.Client, base string) erro
 	return nil
 }
 
-func (p Placement) apply(spec object) {
-	// Preserve scheduler admission and volume topology checks. nodeName would bypass them.
-	field := object{"key": "metadata.name", "operator": "In", "values": []string{p.Node}}
-	terms := []object{{"matchFields": []object{field}}}
-	spec["affinity"] = object{"nodeAffinity": object{"requiredDuringSchedulingIgnoredDuringExecution": object{"nodeSelectorTerms": terms}}}
-	spec["nodeSelector"] = object{"kubernetes.io/arch": p.Architecture}
-	spec["tolerations"] = p.Tolerations
+// Use affinity for both binding Jobs and guests so the scheduler still checks volume topology.
+func (p Placement) affinity() *corev1.Affinity {
+	field := corev1.NodeSelectorRequirement{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: []string{p.Node}}
+	return &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+		RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{
+			NodeSelectorTerms: []corev1.NodeSelectorTerm{{MatchFields: []corev1.NodeSelectorRequirement{field}}},
+		},
+	}}
+}
+
+func (p Placement) tolerations() []corev1.Toleration {
+	out := make([]corev1.Toleration, len(p.Tolerations))
+	for i, t := range p.Tolerations {
+		out[i] = corev1.Toleration{Key: t.Key, Value: t.Value, Effect: corev1.TaintEffect(t.Effect), Operator: corev1.TolerationOperator(t.Operator)}
+	}
+	return out
 }
 
 type ownerRef struct {
@@ -142,11 +153,13 @@ func bindingSpec(ns, job, claim, identity string, owner ownerRef, p Placement) o
 		"volumeMounts":    []object{{"name": "target", "mountPath": "/data", "readOnly": true}},
 	}
 	pod := object{
+		"affinity":      p.affinity(),
+		"nodeSelector":  map[string]string{corev1.LabelArchStable: p.Architecture},
+		"tolerations":   p.tolerations(),
 		"restartPolicy": "Never", "automountServiceAccountToken": false, "enableServiceLinks": false,
 		"securityContext": object{"runAsNonRoot": true, "runAsUser": 65532, "runAsGroup": 65532, "seccompProfile": object{"type": "RuntimeDefault"}},
 		"containers":      []object{container}, "volumes": []object{{"name": "target", "persistentVolumeClaim": object{"claimName": claim, "readOnly": true}}},
 	}
-	p.apply(pod)
 	return object{"apiVersion": "batch/v1", "kind": "Job",
 		"metadata": object{"name": job, "namespace": ns, "ownerReferences": []ownerRef{owner}, "annotations": object{bindingKey: identity}},
 		"spec":     object{"activeDeadlineSeconds": 180, "backoffLimit": 0, "ttlSecondsAfterFinished": 300, "template": object{"spec": pod}},
@@ -187,13 +200,13 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 	if err != nil {
 		return Binding{}, err
 	}
-	if dv.Metadata.DeletionTimestamp != "" {
+	if dv.DeletionTimestamp != nil {
 		return Binding{}, kube.E(409, "The upload is being deleted")
 	}
-	if dv.Metadata.UID != in.ExpectedDiskUID {
+	if string(dv.UID) != in.ExpectedDiskUID {
 		return Binding{}, kube.E(409, "The disk was replaced. Review it again.")
 	}
-	if _, ok := dv.Spec.Source["upload"]; !ok || !validFormat(dv.Metadata.Annotations["clusterdesk.local/format"]) {
+	if dv.Spec.Source == nil || dv.Spec.Source.Upload == nil || !validFormat(dv.Annotations["clusterdesk.local/format"]) {
 		return Binding{}, kube.E(409, "Choose a Cluster Desk upload")
 	}
 	if err := in.Placement.verify(ctx, c, base); err != nil {
@@ -214,7 +227,7 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 	if err := kube.JSON(ctx, c, "GET", base+"/api/v1/namespaces/"+ns+"/persistentvolumeclaims/"+claim, "", nil, &pvc); err != nil {
 		return Binding{}, err
 	}
-	owner := ownerRef{APIVersion: "cdi.kubevirt.io/v1beta1", Kind: "DataVolume", Name: name, UID: dv.Metadata.UID, Controller: true}
+	owner := ownerRef{APIVersion: "cdi.kubevirt.io/v1beta1", Kind: "DataVolume", Name: name, UID: string(dv.UID), Controller: true}
 	if pvc.Metadata.UID == "" || pvc.Metadata.DeletionTimestamp != "" || !slices.Contains(pvc.Metadata.OwnerReferences, owner) || pvc.Spec.VolumeMode != "Filesystem" {
 		return Binding{}, kube.E(409, "Choose a filesystem claim controlled by this upload")
 	}
@@ -222,7 +235,7 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 		return Binding{}, kube.E(409, "The claim already selected a different node")
 	}
 	owner.Controller = false
-	digest := sha256.Sum256([]byte(dv.Metadata.UID))
+	digest := sha256.Sum256([]byte(dv.UID))
 	job := fmt.Sprintf("clusterdesk-bind-%x", digest[:16])
 	raw, _ := json.Marshal(in)
 	identity := fmt.Sprintf("%x", sha256.Sum256(append(raw, pvc.Metadata.UID...)))
@@ -231,7 +244,7 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 	if !hasCode(err, 404) {
 		return existing, err
 	}
-	if (dv.Status.Phase != "WaitForFirstConsumer" && dv.Status.Phase != "Pending") || pvc.Status.Phase != "Pending" || pvc.Spec.VolumeName != "" {
+	if (dv.Status.Phase != cdicore.WaitForFirstConsumer && dv.Status.Phase != cdicore.Pending) || pvc.Status.Phase != "Pending" || pvc.Spec.VolumeName != "" {
 		return Binding{}, kube.E(409, "Only a pending upload with an unbound claim can request a first consumer")
 	}
 	body := bindingSpec(ns, job, claim, identity, owner, in.Placement)

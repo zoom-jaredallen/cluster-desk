@@ -37,8 +37,10 @@ func TestTicketBridge(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"status":{"allowed":true}}`)
 		case r.URL.Path == "/apis/kubevirt.io/v1/namespaces/lab/virtualmachines/guest":
+			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"metadata":{"uid":"vm1"}}`)
 		case r.URL.Path == "/apis/kubevirt.io/v1/namespaces/lab/virtualmachineinstances/guest":
+			w.Header().Set("Content-Type", "application/json")
 			uid := "vmi1"
 			if replaced.Load() {
 				uid = "vmi2"

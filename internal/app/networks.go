@@ -12,6 +12,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 // Keep unknown device fields visible to the removal guard. Never serialize the
@@ -68,14 +69,14 @@ func discoverAttachments(ctx context.Context, c *http.Client, uri, ns string, ou
 	sort.Slice(out.Attachments, func(i, j int) bool { return out.Attachments[i].Name < out.Attachments[j].Name })
 }
 
-func (vm *networkVM) checkStopped(ctx context.Context, c *http.Client, instance string) error {
+func (vm *networkVM) checkStopped(ctx context.Context, c *http.Client, base, ns, name string) error {
 	spec, status := vm.Spec, vm.Status
 	halted := spec.RunStrategy == "Manual" || spec.RunStrategy == "Halted" || spec.RunStrategy == "" && spec.Running != nil && !*spec.Running
 	busy := len(status.StateChangeRequests) > 0 || status.RestoreInProgress != nil || status.SnapshotInProgress != nil
 	if !halted || busy || vm.Metadata.DeletionTimestamp != "" || status.PrintableStatus != "Stopped" || status.Created || status.Ready {
 		return kube.E(409, "Stop the VM and wait for pending operations to finish. Use a Halted or Manual run strategy.")
 	}
-	err := kube.JSON(ctx, c, "GET", instance, "", nil, nil)
+	err := kube.CheckInstance(ctx, c, base, ns, name)
 	if err == nil {
 		return kube.E(409, "Wait for the VM instance to stop.")
 	}
@@ -229,11 +230,10 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 		}
 	}
 	ns, name := r.PathValue("ns"), r.PathValue("name")
-	base := s.Cluster.Base + "/apis/kubevirt.io/v1/namespaces/" + ns
-	uri := base + "/virtualmachines/" + name
+
 	definitions := s.Cluster.Base + "/apis/k8s.cni.cncf.io/v1/namespaces/" + ns + "/network-attachment-definitions"
 	var vm networkVM
-	if err := kube.JSON(r.Context(), c, "GET", uri, "", nil, &vm); err != nil {
+	if err := kube.ReadVM(r.Context(), c, s.Cluster.Base, ns, name, &vm); err != nil {
 		return err
 	}
 	version := vm.Metadata.ResourceVersion
@@ -242,7 +242,7 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 	}
 	out, indices := vm.inventory(ns)
 	if out.ReadOnlyReason == "" && s.Writes {
-		if err := vm.checkStopped(r.Context(), c, base+"/virtualmachineinstances/"+name); err != nil {
+		if err := vm.checkStopped(r.Context(), c, s.Cluster.Base, ns, name); err != nil {
 			if r.Method == http.MethodPatch {
 				return err
 			}
@@ -301,7 +301,7 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 			settingsOp{"remove", fmt.Sprint(interfaces, i), nil},
 		)
 	}
-	if err := kube.JSON(r.Context(), c, "PATCH", uri, "application/json-patch+json", patch, nil); err != nil {
+	if err := kube.PatchVM(r.Context(), c, s.Cluster.Base, ns, name, types.JSONPatchType, patch); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

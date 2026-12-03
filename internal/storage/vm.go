@@ -4,13 +4,17 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"golang.org/x/crypto/ssh"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	virtv1 "kubevirt.io/api/core/v1"
+	cdicore "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 )
 
 type VMCreate struct {
@@ -74,10 +78,11 @@ func (in VMCreate) checkInstallTarget(ctx context.Context, c *http.Client, base,
 	if err != nil {
 		return err
 	}
-	if dv.Metadata.UID != uid || dv.Metadata.DeletionTimestamp != "" {
+	if string(dv.UID) != uid || dv.DeletionTimestamp != nil {
 		return kube.E(409, "Installation target changed. Select it again.")
 	}
-	if group(dv.Spec.Source, "blank") == nil || dv.Metadata.Annotations["clusterdesk.local/format"] == "ISO" || (dv.Status.Phase != "Succeeded" && dv.Status.Phase != "WaitForFirstConsumer") {
+	ready := dv.Status.Phase == cdicore.Succeeded || dv.Status.Phase == cdicore.WaitForFirstConsumer
+	if !ready || dv.Spec.Source == nil || dv.Spec.Source.Blank == nil || dv.Annotations["clusterdesk.local/format"] == "ISO" {
 		return kube.E(409, "Select a disk created blank that is ready or waiting for its first consumer")
 	}
 	claim := cmp.Or(dv.Status.ClaimName, name)
@@ -93,7 +98,8 @@ func (in VMCreate) checkInstallTarget(ctx context.Context, c *http.Client, base,
 	return nil
 }
 
-// Read only the reference fields from VM templates, VMIs and pods.
+// VM templates, VMIs and pods share the same volume references. Decode only
+// those fields on each page to avoid retaining entire guest and pod specs.
 type volumeRefs struct {
 	Volumes []struct {
 		DataVolume            struct{ Name string }
@@ -157,13 +163,13 @@ func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate)
 	if err != nil {
 		return err
 	}
-	if dv.Metadata.DeletionTimestamp != "" || (in.ExpectedDiskUID != "" && dv.Metadata.UID != in.ExpectedDiskUID) {
+	if dv.DeletionTimestamp != nil || (in.ExpectedDiskUID != "" && string(dv.UID) != in.ExpectedDiskUID) {
 		return kube.E(409, "Boot disk changed. Select it again.")
 	}
-	if dv.Status.Phase != "Succeeded" {
+	if dv.Status.Phase != cdicore.Succeeded {
 		return kube.E(409, "The boot volume is not ready")
 	}
-	iso := dv.Metadata.Annotations["clusterdesk.local/format"] == "ISO"
+	iso := dv.Annotations["clusterdesk.local/format"] == "ISO"
 	if install && !iso {
 		return kube.E(409, "Select an ISO as the installer")
 	}
@@ -171,37 +177,6 @@ func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate)
 		return kube.E(400, "First-boot settings require a cloud-init compatible disk image")
 	}
 
-	sourceName := "boot"
-	if install {
-		sourceName = "installer"
-	}
-	source := object{"name": sourceName, "bootOrder": 1}
-	if iso {
-		source["cdrom"] = object{"bus": "scsi", "readonly": true}
-	} else {
-		source["disk"] = object{"bus": "virtio"}
-	}
-	disks := []object{source}
-	volumes := []object{{"name": sourceName, "dataVolume": object{"name": in.Disk}}}
-	if install {
-		disks = append(disks, object{"name": "boot", "bootOrder": 2, "disk": object{"bus": "virtio"}})
-		volumes = append(volumes, object{"name": "boot", "dataVolume": object{"name": in.InstallTarget}})
-	}
-	if userData != "" {
-		disks = append(disks, object{"name": "cloudinit", "disk": object{"bus": "virtio"}})
-		volumes = append(volumes, object{"name": "cloudinit", "cloudInitNoCloud": object{"userData": userData}})
-	}
-	virt := object{
-		"architecture": in.Architecture,
-		"nodeSelector": object{"kubernetes.io/arch": in.Architecture},
-		"domain": object{
-			"cpu":       object{"cores": in.CPU},
-			"resources": object{"requests": object{"memory": fmt.Sprintf("%dGi", in.MemoryGiB)}},
-			"devices":   object{"disks": disks, "interfaces": []object{{"name": "default", "masquerade": object{}}}},
-		},
-		"networks": []object{{"name": "default", "pod": object{}}},
-		"volumes":  volumes,
-	}
 	if p := in.Placement; p != nil {
 		if p.Architecture != in.Architecture {
 			return kube.E(409, "The selected node must match the guest architecture")
@@ -209,13 +184,65 @@ func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate)
 		if err := p.verify(ctx, c, base); err != nil {
 			return err
 		}
-		p.apply(virt)
 	}
 	if install {
 		if err := in.checkInstallTarget(ctx, c, base, ns, cmp.Or(dv.Status.ClaimName, in.Disk)); err != nil {
 			return err
 		}
 	}
-	obj := object{"apiVersion": "kubevirt.io/v1", "kind": "VirtualMachine", "metadata": object{"name": in.Name, "namespace": ns}, "spec": object{"runStrategy": "Halted", "template": object{"spec": virt}}}
-	return kube.JSON(ctx, c, "POST", base+"/apis/kubevirt.io/v1/namespaces/"+ns+"/virtualmachines", "application/json", obj, nil)
+	client, err := kube.Core(base, c)
+	if err != nil {
+		return err
+	}
+	_, err = client.VirtualMachines(ns).Create(ctx, in.virtualMachine(ns, iso, userData), metav1.CreateOptions{})
+	return kube.SDKError(err)
+}
+
+func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.VirtualMachine {
+	guest := virtv1.VirtualMachineInstanceSpec{
+		Architecture: in.Architecture,
+		NodeSelector: map[string]string{corev1.LabelArchStable: in.Architecture},
+		Domain: virtv1.DomainSpec{
+			CPU: &virtv1.CPU{Cores: uint32(in.CPU)},
+			Resources: virtv1.ResourceRequirements{Requests: corev1.ResourceList{
+				corev1.ResourceMemory: *resource.NewQuantity(int64(in.MemoryGiB)<<30, resource.BinarySI),
+			}},
+			Devices: virtv1.Devices{Interfaces: []virtv1.Interface{*virtv1.DefaultMasqueradeNetworkInterface()}},
+		},
+		Networks: []virtv1.Network{*virtv1.DefaultPodNetwork()},
+	}
+	if p := in.Placement; p != nil {
+		guest.Affinity = p.affinity()
+		guest.Tolerations = p.tolerations()
+	}
+
+	attach := func(name string, device virtv1.DiskDevice, order *uint, source virtv1.VolumeSource) {
+		guest.Domain.Devices.Disks = append(guest.Domain.Devices.Disks, virtv1.Disk{Name: name, DiskDevice: device, BootOrder: order})
+		guest.Volumes = append(guest.Volumes, virtv1.Volume{Name: name, VolumeSource: source})
+	}
+	dataVolume := func(name string) virtv1.VolumeSource {
+		return virtv1.VolumeSource{DataVolume: &virtv1.DataVolumeSource{Name: name}}
+	}
+	disk := virtv1.DiskDevice{Disk: &virtv1.DiskTarget{Bus: virtv1.DiskBusVirtio}}
+	source, device := "boot", disk
+	if iso {
+		device = virtv1.DiskDevice{CDRom: &virtv1.CDRomTarget{Bus: virtv1.DiskBusSCSI, ReadOnly: new(true)}}
+	}
+	if in.InstallTarget != "" {
+		source = "installer"
+	}
+	attach(source, device, new(uint(1)), dataVolume(in.Disk))
+	if in.InstallTarget != "" {
+		attach("boot", disk, new(uint(2)), dataVolume(in.InstallTarget))
+	}
+	if userData != "" {
+		attach("cloudinit", disk, nil, virtv1.VolumeSource{CloudInitNoCloud: &virtv1.CloudInitNoCloudSource{UserData: userData}})
+	}
+	return &virtv1.VirtualMachine{
+		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: ns},
+		Spec: virtv1.VirtualMachineSpec{
+			RunStrategy: new(virtv1.RunStrategyHalted),
+			Template:    &virtv1.VirtualMachineInstanceTemplateSpec{Spec: guest},
+		},
+	}
 }

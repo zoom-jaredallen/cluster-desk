@@ -60,6 +60,7 @@ func TestVMNetworks(t *testing.T) {
 				if r.Header.Get("Authorization") != "Bearer caller" {
 					t.Error("missing caller")
 				}
+				w.Header().Set("Content-Type", "application/json")
 				switch r.Method + " " + r.URL.Path {
 				case "GET " + vmBase + "virtualmachines/guest":
 					io.WriteString(w, func() string {
@@ -100,6 +101,7 @@ func TestVMNetworks(t *testing.T) {
 					if tc.name == "denied patch" {
 						w.WriteHeader(403)
 					}
+					w.Write([]byte(`{"kind":"VirtualMachine","apiVersion":"kubevirt.io/v1"}`))
 				default:
 					t.Errorf("unexpected %s %s", r.Method, r.URL)
 				}

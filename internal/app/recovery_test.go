@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,11 +14,18 @@ import (
 const recoveryVMs = "/apis/kubevirt.io/v1/namespaces/lab/virtualmachines/"
 const recoverySnapshots = "/apis/snapshot.kubevirt.io/v1beta1/namespaces/lab/virtualmachinesnapshots"
 const recoveryClones = "/apis/clone.kubevirt.io/v1beta1/namespaces/lab/virtualmachineclones"
-const savedSnapshot = `{"metadata":{"name":"saved","uid":"snap-id"},"spec":{"source":{"apiGroup":"kubevirt.io","kind":"VirtualMachine","name":"guest"}},"status":{"phase":"Succeeded","sourceUID":"original","readyToUse":true,"snapshotVolumes":{"excludedVolumes":["seed"]}}}`
+const savedSnapshot = `{"apiVersion":"snapshot.kubevirt.io/v1beta1","kind":"VirtualMachineSnapshot","metadata":{"name":"saved","uid":"snap-id","annotations":{"clusterdesk.local/source-vm-uid":"original"},"creationTimestamp":"2026-04-01T05:06:07Z"},"spec":{"source":{"apiGroup":"kubevirt.io","kind":"VirtualMachine","name":"guest"}},"status":{"phase":"Succeeded","sourceUID":"original","readyToUse":true,"snapshotVolumes":{"excludedVolumes":["seed"]}}}`
+
+func recoveryFailure(w http.ResponseWriter, code int) {
+	reason := map[int]string{403: "Forbidden", 404: "NotFound"}[code]
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]any{"apiVersion": "v1", "kind": "Status", "status": "Failure", "reason": reason, "message": "upstream " + reason, "code": code})
+}
 
 func serveRecovery(t *testing.T, uid, body string, writes bool, upstream http.HandlerFunc) *httptest.ResponseRecorder {
 	t.Helper()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		if r.Header.Get("Authorization") != "Bearer caller" {
 			t.Error("missing caller identity")
 		}
@@ -59,12 +67,14 @@ func TestRecoverySubmit(t *testing.T) {
 		{"cannot check target", restore, "original", "", "", 403, 403},
 		{"same target", strings.Replace(restore, "copy", "guest", 1), "original", "", "", 404, 400},
 		{"stale snapshot", restore, "original", "snap-id", "new", 404, 409},
-		{"other VM identity", restore, "original", "original", "different", 404, 409},
+		{"other VM identity", restore, "original", `"sourceUID":"original"`, `"sourceUID":"different"`, 404, 409},
 		{"other source", restore, "original", "guest", "other", 404, 409},
 		{"temporary clone snapshot", restore, "original", `"uid":"snap-id"`, `"uid":"snap-id","ownerReferences":[{"apiVersion":"clone.kubevirt.io/v1beta1","kind":"VirtualMachineClone","controller":true}]`, 404, 409},
 		{"not ready", restore, "original", "true", "false", 404, 409},
+		{"missing observed identity", restore, "original", `"sourceUID":"original"`, `"sourceUID":null`, 404, 409},
+		{"snapshot error", restore, "original", `"readyToUse":true`, `"readyToUse":true,"error":{"message":"failed"}`, 404, 409},
 		{"failed", restore, "original", "Succeeded", "Failed", 404, 409},
-		{"deleting", restore, "original", `"uid"`, `"deletionTimestamp":"now","uid"`, 404, 409},
+		{"deleting", restore, "original", `"uid"`, `"deletionTimestamp":"2026-04-02T05:06:07Z","uid"`, 404, 409},
 		{"bad name", strings.Replace(clone, "copy", "../copy", 1), "original", "", "", 404, 400},
 		{"bad action", strings.Replace(clone, "clone", "delete", 1), "original", "", "", 404, 400},
 		{"missing snapshot identity", `{"action":"restore","name":"copy","snapshot":"saved"}`, "original", "", "", 404, 400},
@@ -77,14 +87,17 @@ func TestRecoverySubmit(t *testing.T) {
 			w := serveRecovery(t, tc.uid, tc.body, tc.name != "read only", func(w http.ResponseWriter, r *http.Request) {
 				switch r.Method + " " + r.URL.Path {
 				case "GET " + recoveryVMs + "copy":
-					w.WriteHeader(tc.target)
-					w.Write([]byte("{}"))
+					if tc.target != 200 {
+						recoveryFailure(w, tc.target)
+						return
+					}
+					w.Write([]byte(`{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","metadata":{"name":"copy","uid":"occupied"}}`))
 				case "GET " + recoverySnapshots + "/saved":
 					w.Write([]byte(strings.Replace(savedSnapshot, tc.replace, tc.with, 1)))
 				case "POST " + recoverySnapshots, "POST " + recoveryClones:
 					posts++
 					if tc.name == "denied create" {
-						w.WriteHeader(403)
+						recoveryFailure(w, 403)
 						return
 					}
 					var obj struct {
@@ -97,7 +110,12 @@ func TestRecoverySubmit(t *testing.T) {
 							Source, Target struct{ APIGroup, Kind, Name string }
 						}
 					}
-					if err := json.NewDecoder(r.Body).Decode(&obj); err != nil {
+					data, err := io.ReadAll(r.Body)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if err := json.Unmarshal(data, &obj); err != nil {
 						t.Error(err)
 					}
 					if obj.Metadata.Annotations["clusterdesk.local/source-vm-uid"] != "original" {
@@ -105,6 +123,9 @@ func TestRecoverySubmit(t *testing.T) {
 					}
 					source := obj.Spec.Source
 					if tc.name != "snapshot" {
+						if obj.Metadata.Annotations["clusterdesk.local/source-snapshot-uid"] != "snap-id" || obj.Metadata.Annotations["clusterdesk.local/copy-action"] != tc.name {
+							t.Errorf("copy annotations: %+v", obj.Metadata.Annotations)
+						}
 						if source.Kind != "VirtualMachineSnapshot" || source.APIGroup != "snapshot.kubevirt.io" || source.Name != "saved" {
 							t.Errorf("snapshot source: %+v", source)
 						}
@@ -119,14 +140,31 @@ func TestRecoverySubmit(t *testing.T) {
 						t.Errorf("copy: %+v", obj)
 					}
 					w.WriteHeader(201)
+					w.Write(data)
 				default:
 					t.Errorf("unexpected %s %s", r.Method, r.URL)
 				}
 			})
+			if tc.want == http.StatusForbidden && tc.name != "read only" && !strings.Contains(w.Body.String(), "upstream Forbidden") {
+				t.Errorf("lost upstream error: %s", w.Body)
+			}
 			if w.Code != tc.want || (posts == 1) != (tc.want == 202 || tc.name == "denied create") || posts > 1 {
 				t.Fatalf("status %d, %d writes, %s", w.Code, posts, w.Body)
 			}
 		})
+	}
+}
+
+func TestRecoveryRejectsMalformedCreateResponse(t *testing.T) {
+	w := serveRecovery(t, "original", `{"action":"snapshot","name":"saved"}`, true, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != recoverySnapshots {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		w.WriteHeader(201)
+		w.Write([]byte(`{"kind":`))
+	})
+	if w.Code != 502 {
+		t.Fatalf("malformed create returned %d %s", w.Code, w.Body)
 	}
 }
 
@@ -135,61 +173,82 @@ func TestRecoveryList(t *testing.T) {
 		w := serveRecovery(t, "original", "", false, func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case recoverySnapshots:
-				w.Write([]byte(`{"items":[` + savedSnapshot + "," + strings.Replace(strings.Replace(savedSnapshot, "original", "old-id", 1), "saved", "unrelated", 1) + `]}`))
+				w.Write([]byte(`{"apiVersion":"snapshot.kubevirt.io/v1beta1","kind":"VirtualMachineSnapshotList","items":[` + savedSnapshot + "," + strings.Replace(strings.Replace(savedSnapshot, `"sourceUID":"original"`, `"sourceUID":"old-id"`, 1), "saved", "unrelated", 1) + `]}`))
 			case recoveryClones:
-				w.WriteHeader(code)
-				w.Write([]byte(`{"items":[{"metadata":{"name":"copy","uid":"op","annotations":{"clusterdesk.local/source-vm-uid":"original"}},"spec":{"source":{"kind":"VirtualMachineSnapshot","name":"saved"},"target":{"name":"copy"}},"status":{"phase":"Failed","conditions":[{"type":"Ready","status":"False","reason":"Storage failed"}]}}]}`))
+				if code != 200 {
+					recoveryFailure(w, code)
+					return
+				}
+				w.Write([]byte(`{"apiVersion":"clone.kubevirt.io/v1beta1","kind":"VirtualMachineCloneList","items":[{"metadata":{"name":"copy","uid":"op","annotations":{"clusterdesk.local/source-vm-uid":"original"}},"spec":{"source":{"kind":"VirtualMachineSnapshot","name":"saved"},"target":{"name":"copy"}},"status":{"phase":"Failed","conditions":[{"type":"Ready","status":"False","reason":"Storage failed"}]}}]}`))
 			default:
 				t.Errorf("unexpected %s", r.URL)
 			}
 		})
 		body := w.Body.String()
-		if w.Code != 200 || !strings.Contains(body, `"restorable":true`) || !strings.Contains(body, "seed") || strings.Contains(body, "unrelated") {
+		if w.Code != 200 || !strings.Contains(body, `"restorable":true`) || !strings.Contains(body, `"created":"2026-04-01T05:06:07Z"`) || !strings.Contains(body, "seed") || strings.Contains(body, "unrelated") {
 			t.Fatalf("snapshot listing %d %s", w.Code, body)
 		}
 		if code == 200 && (!strings.Contains(body, "Storage failed") || !strings.Contains(body, `"action":"restore"`)) {
 			t.Fatal(body)
 		}
-		if code != 200 && !strings.Contains(body, "cloneIssue") {
+		if code == 403 && !strings.Contains(body, "Listing denied in this namespace.") || code == 404 && !strings.Contains(body, "The KubeVirt v1beta1 API is unavailable.") {
 			t.Fatal(body)
 		}
 	}
 }
 
 func TestRecoveryPendingAndPagination(t *testing.T) {
-	pages := 0
+	pages, clonePages := 0, 0
 	w := serveRecovery(t, "original", "", false, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("limit") != "100" {
+			t.Errorf("missing limit: %s", r.URL)
+		}
 		switch r.URL.Path {
 		case recoverySnapshots:
 			pages++
 			if pages == 1 {
-				w.Write([]byte(`{"metadata":{"continue":"next+/="},"items":[]}`))
+				w.Write([]byte(`{"apiVersion":"snapshot.kubevirt.io/v1beta1","kind":"VirtualMachineSnapshotList","metadata":{"continue":"next+/="},"items":[]}`))
 				return
 			}
 			if pages != 2 || r.URL.Query().Get("continue") != "next+/=" {
 				t.Errorf("unexpected page %d %s", pages, r.URL)
 			}
-			w.Write([]byte(`{"items":[{"metadata":{"name":"waiting","uid":"pending","annotations":{"clusterdesk.local/source-vm-uid":"original"}},"spec":{"source":{"apiGroup":"kubevirt.io","kind":"VirtualMachine","name":"guest"}}}]}`))
+			w.Write([]byte(`{"apiVersion":"snapshot.kubevirt.io/v1beta1","kind":"VirtualMachineSnapshotList","items":[{"metadata":{"name":"waiting","uid":"pending","annotations":{"clusterdesk.local/source-vm-uid":"original"}},"spec":{"source":{"apiGroup":"kubevirt.io","kind":"VirtualMachine","name":"guest"}}}]}`))
 		case recoveryClones:
-			w.Write([]byte(`{"items":[]}`))
+			clonePages++
+			if clonePages == 1 {
+				w.Write([]byte(`{"apiVersion":"clone.kubevirt.io/v1beta1","kind":"VirtualMachineCloneList","metadata":{"continue":"clone+token"},"items":[]}`))
+				return
+			}
+			if clonePages != 2 || r.URL.Query().Get("continue") != "clone+token" {
+				t.Errorf("unexpected clone page %d %s", clonePages, r.URL)
+			}
+			w.Write([]byte(`{"apiVersion":"clone.kubevirt.io/v1beta1","kind":"VirtualMachineCloneList","items":[{"metadata":{"name":"pending-copy","annotations":{"clusterdesk.local/source-vm-uid":"original"}},"spec":{"source":{"kind":"VirtualMachine","name":"guest"}}}]}`))
 		default:
 			t.Errorf("unexpected %s", r.URL)
 		}
 	})
-	if w.Code != 200 || pages != 2 || !strings.Contains(w.Body.String(), `"phase":"Pending"`) || !strings.Contains(w.Body.String(), `"restorable":false`) {
+	if w.Code != 200 || pages != 2 || clonePages != 2 || !strings.Contains(w.Body.String(), "pending-copy") || !strings.Contains(w.Body.String(), `"phase":"Pending"`) || !strings.Contains(w.Body.String(), `"restorable":false`) {
 		t.Fatal(w.Code, w.Body)
 	}
 }
 
 func TestDisklessDirectClone(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET " + recoveryVMs + "guest":
-			w.Write([]byte(`{"metadata":{"uid":"original"},"spec":{"template":{"spec":{"domain":{"devices":{}}}}}}`))
+			w.Write([]byte(`{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","metadata":{"name":"guest","uid":"original"},"spec":{"template":{"spec":{"domain":{"devices":{}}}}}}`))
 		case "GET " + recoveryVMs + "copy":
-			w.WriteHeader(404)
+			recoveryFailure(w, 404)
 		case "POST " + recoveryClones:
+			data, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Error(err)
+				return
+			}
 			w.WriteHeader(201)
+			w.Write(data)
 		default:
 			t.Errorf("unexpected %s", r.URL.Path)
 			w.WriteHeader(404)

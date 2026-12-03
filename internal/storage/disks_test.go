@@ -14,6 +14,7 @@ import (
 func TestBlankDisk(t *testing.T) {
 	posts := 0
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		if r.Method != "POST" || r.URL.Path != "/apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes" {
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
 			return
@@ -58,6 +59,16 @@ func TestBlankDisk(t *testing.T) {
 	}
 }
 
+func TestLargestDiskPreservesBinaryCapacity(t *testing.T) {
+	storage, err := requestedStorage("data", 65536, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := storage.Resources.Requests.Storage().Value(); got != 64<<40 {
+		t.Fatalf("expected 64 TiB, got %d bytes", got)
+	}
+}
+
 func TestDetachOnlySecondaryDataVolume(t *testing.T) {
 	const vm = `{"metadata":{"uid":"vm","resourceVersion":"9"},"spec":{"runStrategy":"Halted","template":{"spec":{"volumes":[{"name":"os","dataVolume":{"name":"boot"}},{"name":"alias","dataVolume":{"name":"data"}}],"domain":{"devices":{"disks":[{"name":"os","bootOrder":1},{"name":"alias","disk":{}}]}}}}}}`
 	for _, tc := range []struct {
@@ -67,7 +78,7 @@ func TestDetachOnlySecondaryDataVolume(t *testing.T) {
 		{"starting", `"spec":{"runStrategy"`, `"status":{"printableStatus":"Starting"},"spec":{"runStrategy"`, 404, 0, 409},
 		{"pending start", `"spec":{"runStrategy"`, `"status":{"stateChangeRequests":[{"action":"Start"}]},"spec":{"runStrategy"`, 404, 0, 409},
 		{"duplicate alias", `"name":"os","dataVolume"`, `"name":"alias","dataVolume"`, 404, 0, 409},
-		{"success", "", "", 404, 204, 0},
+		{"success", "", "", 404, 200, 0},
 		{"concurrent edit", "", "", 404, 409, 409},
 		{"live instance", "", "", 200, 0, 409},
 		{"cannot read VMI", "", "", 403, 0, 403},
@@ -84,6 +95,7 @@ func TestDetachOnlySecondaryDataVolume(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			patches := 0
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
 				switch r.Method + " " + r.URL.Path {
 				case "GET /apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes/data":
 					fmt.Fprint(w, `{"metadata":{"uid":"dv"}}`)
@@ -105,6 +117,7 @@ func TestDetachOnlySecondaryDataVolume(t *testing.T) {
 					}
 					if tc.patch != 0 {
 						w.WriteHeader(tc.patch)
+						fmt.Fprint(w, "{}")
 					}
 				default:
 					t.Errorf("unexpected %s %s", r.Method, r.URL)
@@ -138,9 +151,11 @@ func TestDeferredBlankAttachment(t *testing.T) {
 		{"upload", "Succeeded", false}} {
 		patches := 0
 		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
 			switch {
 			case r.Method == "PATCH":
 				patches++
+				fmt.Fprint(w, "{}")
 			case strings.Contains(r.URL.Path, "/datavolumes/"):
 				fmt.Fprintf(w, `{"metadata":{"uid":"dv"},"spec":{"source":{"%s":{}}},"status":{"phase":"%s"}}`, tc.source, tc.phase)
 			case strings.Contains(r.URL.Path, "/virtualmachineinstances/"):

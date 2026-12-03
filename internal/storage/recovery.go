@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	cdi "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 )
 
 // Only return known diagnostics. CDI condition text may include source URLs.
@@ -19,11 +21,11 @@ func transferGuidance(detail string) string {
 	}
 	return ""
 }
-func uploadGuidance(d DV) string {
-	if d.Status.Phase == "Succeeded" {
+func uploadGuidance(d *cdi.DataVolume) string {
+	if d.Status.Phase == cdi.Succeeded {
 		return ""
 	}
-	if d.Status.Phase == "WaitForFirstConsumer" {
+	if d.Status.Phase == cdi.WaitForFirstConsumer {
 		return "This storage class waits for a consumer to select a compatible node. Check PVC topology or choose an immediate-binding class."
 	}
 	for _, condition := range d.Status.Conditions {
@@ -39,12 +41,12 @@ func uploadGuidance(d DV) string {
 	}
 	return ""
 }
-func discardable(d DV) bool {
-	if _, ok := d.Spec.Source["upload"]; !ok || !validFormat(d.Metadata.Annotations["clusterdesk.local/format"]) {
+func discardable(d *cdi.DataVolume) bool {
+	if d.Spec.Source == nil || d.Spec.Source.Upload == nil || !validFormat(d.Annotations["clusterdesk.local/format"]) {
 		return false
 	}
 	switch d.Status.Phase {
-	case "Pending", "WaitForFirstConsumer", "Failed", "UploadReady":
+	case cdi.Pending, cdi.WaitForFirstConsumer, cdi.Failed, cdi.UploadReady:
 		return true
 	}
 	return false
@@ -56,13 +58,19 @@ func Discard(ctx context.Context, c *http.Client, base, ns, name, uid string) er
 	if uid == "" {
 		return kube.E(400, "Disk identity is required")
 	}
-	d, err := get(ctx, c, base, ns, name)
+	client, err := kube.CDI(base, c)
 	if err != nil {
 		return err
 	}
-	if d.Metadata.UID != uid || d.Metadata.ResourceVersion == "" || !discardable(d) {
+	volumes := client.DataVolumes(ns)
+	d, err := volumes.Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return kube.SDKError(err)
+	}
+	if string(d.UID) != uid || d.ResourceVersion == "" || !discardable(d) {
 		return kube.E(409, "This upload changed or is no longer eligible for removal")
 	}
-	options := object{"apiVersion": "v1", "kind": "DeleteOptions", "preconditions": object{"uid": uid, "resourceVersion": d.Metadata.ResourceVersion}}
-	return kube.JSON(ctx, c, "DELETE", path(base, ns)+"/"+name, "application/json", options, nil)
+	return kube.SDKError(volumes.Delete(ctx, name, metav1.DeleteOptions{
+		Preconditions: &metav1.Preconditions{UID: &d.UID, ResourceVersion: &d.ResourceVersion},
+	}))
 }

@@ -2,7 +2,6 @@
 package storage
 
 import (
-	"clusterdesk.local/clusterdesk/internal/kube"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +10,12 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	cdi "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
+	upload "kubevirt.io/containerized-data-importer-api/pkg/apis/upload/v1beta1"
 )
 
 type Create struct {
@@ -34,24 +39,7 @@ type Status struct {
 	Format     string `json:"format,omitempty"`
 }
 type object = map[string]any
-type DV struct {
-	Metadata struct {
-		OwnerReferences   []ownerRef
-		Annotations       map[string]string
-		ResourceVersion   string
-		DeletionTimestamp string
-		UID               string
-	}
-	Status struct {
-		Phase, ClaimName string
-		Conditions       []struct{ Type, Status, Reason, Message string }
-	}
-	Spec struct{ Source map[string]any }
-}
 
-func path(base, ns string) string {
-	return base + "/apis/cdi.kubevirt.io/v1beta1/namespaces/" + ns + "/datavolumes"
-}
 func validFormat(s string) bool { return s == "QCOW2" || s == "ISO" }
 func Start(ctx context.Context, c *http.Client, base, ns string, in Create) (string, error) {
 	if !validFormat(in.Format) {
@@ -61,19 +49,45 @@ func Start(ctx context.Context, c *http.Client, base, ns string, in Create) (str
 	if err != nil {
 		return "", err
 	}
-	obj := object{"apiVersion": "cdi.kubevirt.io/v1beta1", "kind": "DataVolume", "metadata": object{"name": in.Name, "namespace": ns, "annotations": object{"clusterdesk.local/format": in.Format}}, "spec": object{"source": object{"upload": object{}}, "storage": storage}}
-	var created DV
-	err = kube.JSON(ctx, c, "POST", path(base, ns), "application/json", obj, &created)
-	return created.Metadata.UID, err
+	return createVolume(ctx, c, base, &cdi.DataVolume{
+		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: ns, Annotations: map[string]string{"clusterdesk.local/format": in.Format}},
+		Spec: cdi.DataVolumeSpec{
+			Source:  &cdi.DataVolumeSource{Upload: &cdi.DataVolumeSourceUpload{}},
+			Storage: storage,
+		},
+	})
 }
-func get(ctx context.Context, c *http.Client, base, ns, name string) (DV, error) {
-	var d DV
-	err := kube.JSON(ctx, c, "GET", path(base, ns)+"/"+name, "", nil, &d)
-	return d, err
+
+func createVolume(ctx context.Context, c *http.Client, base string, dv *cdi.DataVolume) (string, error) {
+	client, err := kube.CDI(base, c)
+	if err != nil {
+		return "", err
+	}
+	created, err := client.DataVolumes(dv.Namespace).Create(ctx, dv, metav1.CreateOptions{})
+	if err != nil {
+		return "", kube.SDKError(err)
+	}
+	if created.UID == "" {
+		return "", kube.E(502, "CDI returned no disk identity. Check inventory before retrying.")
+	}
+	return string(created.UID), nil
 }
+
+func get(ctx context.Context, c *http.Client, base, ns, name string) (*cdi.DataVolume, error) {
+	client, err := kube.CDI(base, c)
+	if err != nil {
+		return nil, err
+	}
+	d, err := client.DataVolumes(ns).Get(ctx, name, metav1.GetOptions{})
+	return d, kube.SDKError(err)
+}
+
 func State(ctx context.Context, c *http.Client, base, ns, name string) (Status, error) {
 	d, err := get(ctx, c, base, ns, name)
-	return Status{UID: d.Metadata.UID, Phase: d.Status.Phase, Format: d.Metadata.Annotations["clusterdesk.local/format"], Guidance: uploadGuidance(d), CanDiscard: discardable(d)}, err
+	if err != nil {
+		return Status{}, err
+	}
+	return Status{UID: string(d.UID), Phase: string(d.Status.Phase), Format: d.Annotations["clusterdesk.local/format"], Guidance: uploadGuidance(d), CanDiscard: discardable(d)}, nil
 }
 
 type Proxy struct {
@@ -103,20 +117,26 @@ func (p *Proxy) Stream(ctx context.Context, c *http.Client, base, ns, name, expe
 	if err != nil {
 		return err
 	}
-	if expectedUID != "" && d.Metadata.UID != expectedUID {
+	if expectedUID != "" && string(d.UID) != expectedUID {
 		return kube.E(409, "Disk was replaced; reopen it before uploading")
 	}
-	if _, ok := d.Spec.Source["upload"]; !ok || d.Status.Phase != "UploadReady" {
+	if d.Spec.Source == nil || d.Spec.Source.Upload == nil || d.Status.Phase != cdi.UploadReady {
 		return kube.E(409, "DataVolume is not ready for an upload")
 	}
 	claim := d.Status.ClaimName
 	if claim == "" {
 		claim = name
 	}
-	var reply struct{ Status struct{ Token string } }
-	err = kube.JSON(ctx, c, "POST", base+"/apis/upload.cdi.kubevirt.io/v1beta1/namespaces/"+ns+"/uploadtokenrequests", "application/json", object{"apiVersion": "upload.cdi.kubevirt.io/v1beta1", "kind": "UploadTokenRequest", "metadata": object{"name": name, "namespace": ns}, "spec": object{"pvcName": claim}}, &reply)
+	client, err := kube.Upload(base, c)
 	if err != nil {
 		return err
+	}
+	reply, err := client.UploadTokenRequests(ns).Create(ctx, &upload.UploadTokenRequest{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+		Spec:       upload.UploadTokenRequestSpec{PvcName: claim},
+	}, metav1.CreateOptions{})
+	if err != nil {
+		return kube.SDKError(err)
 	}
 	if reply.Status.Token == "" {
 		return kube.E(502, "CDI returned an empty upload token")
@@ -162,26 +182,25 @@ func Attach(ctx context.Context, c *http.Client, base, ns, vm string, in Attachm
 	if err != nil {
 		return err
 	}
-	if dv.Metadata.UID != in.ExpectedDiskUID {
+	if string(dv.UID) != in.ExpectedDiskUID {
 		return kube.E(409, "Disk was replaced; reopen it before attaching")
 	}
-	blank := group(dv.Spec.Source, "blank") != nil
+	blank := dv.Spec.Source != nil && dv.Spec.Source.Blank != nil
 	// Existing callers used QCOW2 to request a VirtIO device for ready disks
 	// without an image annotation, including externally created blank volumes.
-	legacyDisk := blank && in.Format == "QCOW2" && dv.Status.Phase == "Succeeded"
-	if dv.Metadata.DeletionTimestamp != "" || (!legacyDisk && blank != (in.Format == "Blank")) {
+	legacyDisk := blank && in.Format == "QCOW2" && dv.Status.Phase == cdi.Succeeded
+	if dv.DeletionTimestamp != nil || (!legacyDisk && blank != (in.Format == "Blank")) {
 		return kube.E(409, "The disk source changed or is being deleted. Review it again.")
 	}
-	if dv.Status.Phase != "Succeeded" && !(blank && dv.Status.Phase == "WaitForFirstConsumer") {
+	if dv.Status.Phase != cdi.Succeeded && !(blank && dv.Status.Phase == cdi.WaitForFirstConsumer) {
 		return kube.E(409, "Wait until the disk is ready")
 	}
-	if known := dv.Metadata.Annotations["clusterdesk.local/format"]; known != "" && known != in.Format {
+	if known := dv.Annotations["clusterdesk.local/format"]; known != "" && known != in.Format {
 		return kube.E(409, "The requested format conflicts with the stored format")
 	}
-	api := base + "/apis/kubevirt.io/v1/namespaces/" + ns
-	uri := api + "/virtualmachines/" + vm
+
 	var obj object
-	if err := kube.JSON(ctx, c, "GET", uri, "", nil, &obj); err != nil {
+	if err := kube.ReadVM(ctx, c, base, ns, vm, &obj); err != nil {
 		return err
 	}
 	if group(obj, "metadata")["uid"] != in.ExpectedVMUID {
@@ -232,7 +251,7 @@ func Attach(ctx context.Context, c *http.Client, base, ns, vm string, in Attachm
 	if foundVolume && foundDevice {
 		return nil
 	}
-	if err := requireStopped(ctx, c, api, vm, obj); err != nil {
+	if err := requireStopped(ctx, c, base, ns, vm, obj); err != nil {
 		return err
 	}
 	if !foundVolume {
@@ -250,5 +269,5 @@ func Attach(ctx context.Context, c *http.Client, base, ns, vm string, in Attachm
 		return kube.E(502, "VM resource version is missing")
 	}
 	patch := object{"metadata": object{"resourceVersion": meta["resourceVersion"]}, "spec": object{"template": object{"spec": object{"volumes": vols, "domain": object{"devices": object{"disks": devices}}}}}}
-	return kube.JSON(ctx, c, "PATCH", uri, "application/merge-patch+json", patch, nil)
+	return kube.PatchVM(ctx, c, base, ns, vm, types.MergePatchType, patch)
 }

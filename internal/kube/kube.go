@@ -168,15 +168,19 @@ func JSON(ctx context.Context, c *http.Client, method, url, media string, body, 
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		var s struct{ Message string }
-		_ = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&s)
-		if s.Message == "" {
-			s.Message = http.StatusText(res.StatusCode)
-		}
-		return E(res.StatusCode, s.Message)
+		return responseError(res)
 	}
 	if out != nil {
 		return json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out)
 	}
 	return nil
+}
+
+func responseError(res *http.Response) error {
+	var s struct{ Message string }
+	_ = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&s)
+	if s.Message == "" {
+		s.Message = http.StatusText(res.StatusCode)
+	}
+	return E(res.StatusCode, s.Message)
 }

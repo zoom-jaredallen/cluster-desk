@@ -2,14 +2,6 @@
 package app
 
 import (
-	"clusterdesk.local/clusterdesk/api"
-	"clusterdesk.local/clusterdesk/internal/auth"
-	"clusterdesk.local/clusterdesk/internal/catalog"
-	"clusterdesk.local/clusterdesk/internal/console"
-	"clusterdesk.local/clusterdesk/internal/inventory"
-	"clusterdesk.local/clusterdesk/internal/kube"
-	"clusterdesk.local/clusterdesk/internal/modules"
-	"clusterdesk.local/clusterdesk/internal/storage"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -24,6 +16,17 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"clusterdesk.local/clusterdesk/api"
+	"clusterdesk.local/clusterdesk/internal/auth"
+	"clusterdesk.local/clusterdesk/internal/catalog"
+	"clusterdesk.local/clusterdesk/internal/console"
+	"clusterdesk.local/clusterdesk/internal/inventory"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
+	"clusterdesk.local/clusterdesk/internal/storage"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	virt "kubevirt.io/api/core/v1"
 )
 
 type Server struct {
@@ -174,19 +177,28 @@ func (s *Server) Handler() http.Handler {
 	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/settings", true, s.vmSettings)
 	for _, op := range []string{"start", "stop"} {
 		vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/"+op, true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+			core, err := kube.Core(s.Cluster.Base, c)
+			if err != nil {
+				return err
+			}
+			vms := core.VirtualMachines(r.PathValue("ns"))
+			name := r.PathValue("name")
 			if expected := r.Header.Get("X-ClusterDesk-VM-UID"); expected != "" {
-				var current struct{ Metadata struct{ UID string } }
-				path := s.Cluster.Base + "/apis/kubevirt.io/v1/namespaces/" + r.PathValue("ns") + "/virtualmachines/" + r.PathValue("name")
-				if err := kube.JSON(r.Context(), c, "GET", path, "", nil, &current); err != nil {
-					return err
+				current, err := vms.Get(r.Context(), name, metav1.GetOptions{})
+				if err != nil {
+					return kube.SDKError(err)
 				}
-				if current.Metadata.UID != expected {
+				if string(current.UID) != expected {
 					return kube.E(409, "VM was replaced; reopen it before changing power")
 				}
 			}
-			uri := s.Cluster.Base + "/apis/subresources.kubevirt.io/v1/namespaces/" + r.PathValue("ns") + "/virtualmachines/" + r.PathValue("name") + "/" + op
-			if err := kube.JSON(r.Context(), c, "PUT", uri, "application/json", map[string]any{}, nil); err != nil {
-				return err
+			if op == "start" {
+				err = vms.Start(r.Context(), name, &virt.StartOptions{})
+			} else {
+				err = vms.Stop(r.Context(), name, &virt.StopOptions{})
+			}
+			if err != nil {
+				return kube.SDKError(err)
 			}
 			w.WriteHeader(202)
 			return nil

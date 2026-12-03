@@ -1,10 +1,23 @@
-# Choosing how Cluster Desk calls KubeVirt
+# How Cluster Desk uses the KubeVirt Go client
 
-Cluster Desk uses the [official KubeVirt REST and streaming APIs](https://kubevirt.io/api-reference/). The Go server currently builds the upstream requests itself. Its generated Go and TypeScript models describe the separate [Cluster Desk API](../api/README.md).
+The Go server uses [kubevirt.io/client-go v1.9.1](https://github.com/kubevirt/client-go/tree/v1.9.1) and its matching API types. The browser, external REST clients and MCP integration still use the [Cluster Desk contract](../api/README.md).
 
-## Recommendation
+| Operation | Implementation |
+| --- | --- |
+| Create, start and stop VMs | Generated KubeVirt core v1 client |
+| Settings, networks and disk attachments | Read selected fields through the SDK REST client and send targeted patches through the typed VM client. This preserves unfamiliar fields on newer clusters. |
+| Console identity and stopped-instance checks | Typed VM and VMI reads. Console authorization and WebSocket forwarding stay in Cluster Desk. |
+| Snapshot, clone and restore to a new VM | Generated snapshot and clone v1beta1 clients with paginated lists |
+| Blank disks, upload preparation, status and discard | Generated CDI DataVolume and UploadTokenRequest clients. Image bytes stream directly through the existing proxy path. |
+| Inventory, diagnostics, consumer scans and watches | Field projections and streaming HTTP keep broad reads small and support optional modules. |
 
-Keep the current caller-specific HTTP transport and streaming paths. For the next complex feature, try the official types in a small adapter. A good candidate is VM migration, where resource fields, conditions and status transitions matter. Compare the resulting implementation and tests with a direct request. Adopt a typed client where it removes enough repeated work to justify the measured cost.
+The [adapter](../internal/kube/sdk.go) builds each client around the caller's existing transport. Local mode uses the kubectl Unix socket. Cluster mode forwards the caller's identity. No extra service account permissions are needed. JSON responses are bounded to 16 MiB, error bodies to 64 KiB. Power actions accept an empty response. A missing DataVolume UID fails creation reporting so the caller can check inventory before retrying.
+
+## Upgrading
+
+Pin the SDK and the KubeVirt API revision together. This version uses CDI API types v1.64.0 and Kubernetes client-go v0.34.3. Keep the kube-openapi replacement aligned in the root and MCP modules because Go ignores replacements in dependencies. Run both modules' tests and repeat the [mixed architecture checks](validation.md) when changing versions. Availability still depends on installed CRDs, controllers, storage and caller permissions.
+
+## Client choices
 
 | Choice | What it supplies | What stays in the application |
 | --- | --- | --- |
@@ -17,9 +30,9 @@ The [typed client constructor](https://github.com/kubevirt/client-go/blob/v1.9.1
 
 Typed models help catch mistakes against a pinned version. A cluster may serve a different version or have a feature disabled. Continue to discover optional APIs and handle denied operations. Keep narrow projections for large inventories. For edits, preserve unknown fields with targeted patches and UID and resource-version checks. Re-encoding an entire VM through an older model can drop fields.
 
-## Measured cost
+## Historical size experiment before migration
 
-These are additive build experiments on Cluster Desk commit `8871c5b`, on Linux AMD64 with Go 1.26.11. The SDK version was [v1.9.1](https://github.com/kubevirt/client-go/blob/v1.9.1/go.mod), matching the lab KubeVirt version. The production dependency list is unchanged.
+These are additive build experiments on Cluster Desk commit `8871c5b`, on Linux AMD64 with Go 1.26.11. The SDK version was [v1.9.1](https://github.com/kubevirt/client-go/blob/v1.9.1/go.mod), matching the lab KubeVirt version. These numbers describe the experiment before adoption.
 
 | Build | Stripped binary | Gzip binary | Median idle RSS | Linked dependency modules |
 | --- | ---: | ---: | ---: | ---: |

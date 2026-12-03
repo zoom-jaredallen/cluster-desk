@@ -12,6 +12,7 @@ import (
 )
 
 const testPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"
+const guestVolumesPath = "/apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes"
 const vmSource = `{"metadata":{"uid":"a","annotations":{"clusterdesk.local/format":"QCOW2"}},"spec":{"source":{"upload":{}}},"status":{"phase":"Succeeded"}}`
 const vmTarget = `{"metadata":{"uid":"b"},"spec":{"source":{"blank":{}}},"status":{"phase":"Succeeded","claimName":"actual-claim"}}`
 
@@ -20,10 +21,11 @@ func makeGuest(t *testing.T, in VMCreate, source, target string, lists map[strin
 	var posted object
 	const virt = "/apis/kubevirt.io/v1/namespaces/lab/"
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
-		case "GET " + path("", "lab") + "/source":
+		case "GET " + guestVolumesPath + "/source":
 			io.WriteString(w, source)
-		case "GET " + path("", "lab") + "/target":
+		case "GET " + guestVolumesPath + "/target":
 			io.WriteString(w, target)
 		case "GET " + virt + "virtualmachines", "GET " + virt + "virtualmachineinstances", "GET /api/v1/namespaces/lab/pods":
 			body := lists[strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, virt), "/api/v1/namespaces/lab/")+r.URL.Query().Get("continue")]
@@ -40,6 +42,7 @@ func makeGuest(t *testing.T, in VMCreate, source, target string, lists map[strin
 				t.Error(err)
 			}
 			w.WriteHeader(201)
+			json.NewEncoder(w).Encode(posted)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
 			w.WriteHeader(500)
@@ -52,6 +55,54 @@ func makeGuest(t *testing.T, in VMCreate, source, target string, lists map[strin
 
 func guestRequest() VMCreate {
 	return VMCreate{Name: "guest", Architecture: "amd64", CPU: 2, MemoryGiB: 4, Disk: "source", ExpectedDiskUID: "a"}
+}
+
+func TestCreateVMTemplate(t *testing.T) {
+	in := guestRequest()
+	in.Architecture = "arm64"
+	vm, err := makeGuest(t, in, vmSource, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, spec := group(vm, "metadata"), group(vm, "spec")
+	if vm["apiVersion"] != "kubevirt.io/v1" || vm["kind"] != "VirtualMachine" || meta["namespace"] != "lab" || meta["name"] != "guest" || spec["runStrategy"] != "Halted" || spec["running"] != nil {
+		t.Fatal(vm)
+	}
+	guest := group(group(spec, "template"), "spec")
+	if guest["architecture"] != "arm64" || group(guest, "nodeSelector")["kubernetes.io/arch"] != "arm64" || guest["affinity"] != nil || guest["tolerations"] != nil {
+		t.Fatal(guest)
+	}
+	domain := group(guest, "domain")
+	if group(domain, "cpu")["cores"] != float64(2) || group(group(domain, "resources"), "requests")["memory"] != "4Gi" {
+		t.Fatal(domain)
+	}
+	devices := group(domain, "devices")
+	if !reflect.DeepEqual(entries(devices, "interfaces"), []any{object{"name": "default", "masquerade": object{}}}) ||
+		!reflect.DeepEqual(entries(guest, "networks"), []any{object{"name": "default", "pod": object{}}}) ||
+		!reflect.DeepEqual(entries(devices, "disks"), []any{object{"name": "boot", "bootOrder": float64(1), "disk": object{"bus": "virtio"}}}) ||
+		!reflect.DeepEqual(entries(guest, "volumes"), []any{object{"name": "boot", "dataVolume": object{"name": "source"}}}) {
+		t.Fatal(guest)
+	}
+}
+
+func TestCreateVMConflict(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET " + guestVolumesPath + "/source":
+			io.WriteString(w, vmSource)
+		case "POST /apis/kubevirt.io/v1/namespaces/lab/virtualmachines":
+			w.WriteHeader(http.StatusConflict)
+			io.WriteString(w, `{"apiVersion":"v1","kind":"Status","status":"Failure","reason":"AlreadyExists","message":"guest already exists","code":409}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(500)
+		}
+	}))
+	defer api.Close()
+	if err := CreateVM(context.Background(), api.Client(), api.URL, "lab", guestRequest()); !hasCode(err, http.StatusConflict) {
+		t.Fatal(err)
+	}
 }
 
 func TestInstallBootOrder(t *testing.T) {
@@ -140,8 +191,9 @@ func TestRejectConflictingInstall(t *testing.T) {
 		{"stale ISO", iso, vmTarget, "old", "target", "b", "", nil, 409},
 		{"stale target", iso, vmTarget, "a", "target", "old", "", nil, 409},
 		{"wrong media", vmSource, vmTarget, "a", "target", "b", "", nil, 409},
+		{"missing source", iso, strings.Replace(vmTarget, `"source":{"blank":{}}`, `"sourceRef":{"name":"image"}`, 1), "a", "target", "b", "", nil, 409},
 		{"nonblank origin", iso, strings.Replace(vmTarget, "blank", "upload", 1), "a", "target", "b", "", nil, 409},
-		{"deleting", iso, strings.Replace(vmTarget, `"uid"`, `"deletionTimestamp":"now","uid"`, 1), "a", "target", "b", "", nil, 409},
+		{"deleting", iso, strings.Replace(vmTarget, `"uid"`, `"deletionTimestamp":"2026-01-01T00:00:00Z","uid"`, 1), "a", "target", "b", "", nil, 409},
 		{"not ready", iso, strings.Replace(vmTarget, "Succeeded", "Pending", 1), "a", "target", "b", "", nil, 409},
 		{"first boot on ISO", iso, vmTarget, "a", "target", "b", "host", nil, 400},
 		{"VM uses disk", iso, vmTarget, "a", "target", "b", "", map[string]string{"virtualmachines": `{"items":[{"spec":{"template":{"spec":{"volumes":[{"dataVolume":{"name":"target"}}]}}}}]}`}, 409},

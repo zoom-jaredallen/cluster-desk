@@ -3,7 +3,6 @@
 package console
 
 import (
-	"clusterdesk.local/clusterdesk/internal/kube"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,6 +12,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	virt "kubevirt.io/api/core/v1"
 )
 
 const (
@@ -110,30 +113,21 @@ func (s *Service) authorize(ctx context.Context, c *http.Client, b binding) erro
 	return nil
 }
 func (s *Service) identity(ctx context.Context, c *http.Client, b binding) (string, string, error) {
-	base := s.conn.Base + "/apis/kubevirt.io/v1/namespaces/" + b.namespace
-	var vm struct{ Metadata struct{ UID string } }
-	if e := kube.JSON(ctx, c, http.MethodGet, base+"/virtualmachines/"+b.name, "", nil, &vm); e != nil {
-		return "", "", e
+	core, err := kube.Core(s.conn.Base, c)
+	if err != nil {
+		return "", "", err
 	}
-	var vmi struct {
-		Metadata struct {
-			UID             string
-			OwnerReferences []struct {
-				Kind, UID, APIVersion string
-				Controller            bool
-			}
-		}
-		Status struct{ Phase string }
+	vm, err := core.VirtualMachines(b.namespace).Get(ctx, b.name, metav1.GetOptions{})
+	if err != nil {
+		return "", "", kube.SDKError(err)
 	}
-	if e := kube.JSON(ctx, c, http.MethodGet, base+"/virtualmachineinstances/"+b.name, "", nil, &vmi); e != nil {
-		return "", "", e
+	vmi, err := core.VirtualMachineInstances(b.namespace).Get(ctx, b.name, metav1.GetOptions{})
+	if err != nil {
+		return "", "", kube.SDKError(err)
 	}
-	if vm.Metadata.UID != "" && vmi.Metadata.UID != "" && vmi.Status.Phase == "Running" {
-		for _, o := range vmi.Metadata.OwnerReferences {
-			if o.Kind == "VirtualMachine" && strings.HasPrefix(o.APIVersion, "kubevirt.io/") && o.Controller && o.UID == vm.Metadata.UID {
-				return vm.Metadata.UID, vmi.Metadata.UID, nil
-			}
-		}
+	owner := metav1.GetControllerOf(vmi)
+	if vm.UID != "" && vmi.UID != "" && vmi.Status.Phase == virt.Running && owner != nil && owner.Kind == "VirtualMachine" && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.UID == vm.UID {
+		return string(vm.UID), string(vmi.UID), nil
 	}
 	return "", "", kube.E(409, "VM has no matching running instance")
 }

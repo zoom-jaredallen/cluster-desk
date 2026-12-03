@@ -27,16 +27,21 @@ func TestStreamExactBytes(t *testing.T) {
 	}))
 	defer target.Close()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case "GET":
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes/disk":
 			io.WriteString(w, `{"status":{"phase":"UploadReady","claimName":"pvc-a"},"spec":{"source":{"upload":{}}}}`)
-		case "POST":
+		case "POST /apis/upload.cdi.kubevirt.io/v1beta1/namespaces/lab/uploadtokenrequests":
 			var token map[string]any
 			json.NewDecoder(r.Body).Decode(&token)
-			if group(token, "spec")["pvcName"] != "pvc-a" {
-				t.Error("wrong PVC")
+			meta := group(token, "metadata")
+			if token["apiVersion"] != "upload.cdi.kubevirt.io/v1beta1" || token["kind"] != "UploadTokenRequest" || meta["name"] != "disk" || meta["namespace"] != "lab" || group(token, "spec")["pvcName"] != "pvc-a" {
+				t.Error("unexpected upload token request", token)
 			}
-			io.WriteString(w, `{"status":{"token":"volume-only"}}`)
+			io.WriteString(w, `{"apiVersion":"upload.cdi.kubevirt.io/v1beta1","kind":"UploadTokenRequest","status":{"token":"volume-only"}}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer api.Close()
@@ -54,6 +59,7 @@ func TestAttachments(t *testing.T) {
 			patches := 0
 			running := false
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case strings.Contains(r.URL.Path, "/datavolumes/"):
 					json.NewEncoder(w).Encode(object{"metadata": object{"uid": "dv1", "annotations": object{"clusterdesk.local/format": format}}, "status": object{"phase": "Succeeded"}})
@@ -118,10 +124,15 @@ func TestExplicitVolumeModesWorkWithoutStorageProfileDefaults(t *testing.T) {
 	for _, mode := range []string{"Block", "Filesystem"} {
 		t.Run(mode, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
 				var dv object
 				if err := json.NewDecoder(r.Body).Decode(&dv); err != nil {
 					t.Error(err)
 					return
+				}
+				meta := group(dv, "metadata")
+				if dv["apiVersion"] != "cdi.kubevirt.io/v1beta1" || dv["kind"] != "DataVolume" || meta["name"] != "disk" || meta["namespace"] != "lab" || group(meta, "annotations")["clusterdesk.local/format"] != "ISO" || group(group(group(dv, "spec"), "source"), "upload") == nil {
+					t.Errorf("unexpected upload volume %+v", dv)
 				}
 				spec := group(group(dv, "spec"), "storage")
 				modes := entries(spec, "accessModes")
@@ -141,6 +152,7 @@ func TestExplicitVolumeModesWorkWithoutStorageProfileDefaults(t *testing.T) {
 
 func TestUploadRejectsReplacedTargetBeforeTokenRequest(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		if r.Method != "GET" {
 			t.Error("unexpected token request")
 		}
@@ -152,5 +164,17 @@ func TestUploadRejectsReplacedTargetBeforeTokenRequest(t *testing.T) {
 	var status *kube.Error
 	if !errors.As(err, &status) || status.Code != 409 {
 		t.Fatal(err)
+	}
+}
+
+func TestUploadCreationRequiresReturnedUID(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"apiVersion":"cdi.kubevirt.io/v1beta1","kind":"DataVolume","metadata":{"name":"disk"}}`)
+	}))
+	defer api.Close()
+	uid, err := Start(context.Background(), api.Client(), api.URL, "lab", Create{Name: "disk", CapacityGiB: 1, Format: "QCOW2"})
+	if uid != "" || !hasCode(err, 502) {
+		t.Fatalf("creation without UID returned %q, %v", uid, err)
 	}
 }

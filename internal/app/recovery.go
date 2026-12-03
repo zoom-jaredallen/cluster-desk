@@ -1,146 +1,138 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	clone "kubevirt.io/api/clone/v1beta1"
+	virt "kubevirt.io/api/core/v1"
+	snapshot "kubevirt.io/api/snapshot/v1beta1"
 )
 
-const (
-	snapshotVersion = "snapshot.kubevirt.io/v1beta1"
-	cloneVersion    = "clone.kubevirt.io/v1beta1"
-	sourceVMUID     = "clusterdesk.local/source-vm-uid"
-)
+const sourceVMUID = "clusterdesk.local/source-vm-uid"
 
-// These annotations associate pending operations with a drawer. Only KubeVirt's
+// The annotation associates pending operations with a drawer. Only KubeVirt's
 // observed source UID can qualify a snapshot for restore.
-type recoveryResource struct {
-	Metadata struct {
-		Name, UID, CreationTimestamp, DeletionTimestamp string
-		OwnerReferences                                 []struct{ APIVersion, Kind string }
-		Annotations                                     map[string]string
-	}
-	Spec struct {
-		Source, Target struct{ APIGroup, Kind, Name string }
-	}
-	Status struct {
-		Phase, SourceUID string
-		ReadyToUse       bool
-		SnapshotVolumes  struct{ IncludedVolumes, ExcludedVolumes []string }
-		Error            *struct{ Message string }
-		Conditions       []struct{ Type, Status, Reason, Message string }
-	}
-}
-
-func (o recoveryResource) belongsTo(vm, uid string) bool {
+func snapshotBelongsTo(o *snapshot.VirtualMachineSnapshot, vm, uid string) bool {
 	// A clone controller can remove its temporary snapshot as soon as copying finishes.
-	for _, owner := range o.Metadata.OwnerReferences {
-		if owner.Kind == "VirtualMachineClone" && strings.HasPrefix(owner.APIVersion, "clone.kubevirt.io/") {
+	for _, owner := range o.OwnerReferences {
+		if owner.Kind == clone.VirtualMachineCloneKind.Kind && strings.HasPrefix(owner.APIVersion, clone.SchemeGroupVersion.Group+"/") {
 			return false
 		}
 	}
 	src := o.Spec.Source
-	if src.APIGroup != "kubevirt.io" || src.Kind != "VirtualMachine" || src.Name != vm {
+	kind := virt.VirtualMachineGroupVersionKind
+	if src.APIGroup == nil || *src.APIGroup != kind.Group || src.Kind != kind.Kind || src.Name != vm {
 		return false
 	}
-	if o.Status.SourceUID != "" {
-		return o.Status.SourceUID == uid
+	if s := o.Status; s != nil && s.SourceUID != nil && *s.SourceUID != "" {
+		return string(*s.SourceUID) == uid
 	}
-	return o.Metadata.Annotations[sourceVMUID] == uid
+	return o.Annotations[sourceVMUID] == uid
 }
 
-func (o recoveryResource) restorable(vm, uid string) bool {
-	return o.belongsTo(vm, uid) && o.Status.SourceUID == uid && o.Metadata.UID != "" && o.Metadata.DeletionTimestamp == "" && o.Status.ReadyToUse && o.Status.Phase == "Succeeded" && o.Status.Error == nil
+func restorable(o *snapshot.VirtualMachineSnapshot, vm, uid string) bool {
+	s := o.Status
+	return s != nil && s.SourceUID != nil && string(*s.SourceUID) == uid &&
+		o.UID != "" && o.DeletionTimestamp == nil && s.ReadyToUse != nil && *s.ReadyToUse &&
+		s.Phase == snapshot.Succeeded && s.Error == nil && snapshotBelongsTo(o, vm, uid)
 }
 
-func (o recoveryResource) operation(snapshot bool, vm, uid string) (client.RecoveryOperation, bool) {
-	m, s := o.Metadata, o.Status
-	op := client.RecoveryOperation{Name: m.Name, UID: m.UID, Created: m.CreationTimestamp, Phase: s.Phase}
-	if snapshot {
-		if !o.belongsTo(vm, uid) {
-			return op, false
-		}
-		op.Action = "snapshot"
-		op.Restorable = o.restorable(vm, uid)
-		op.IncludedVolumes = s.SnapshotVolumes.IncludedVolumes
-		op.ExcludedVolumes = s.SnapshotVolumes.ExcludedVolumes
-		if op.Restorable {
-			op.Phase = "Ready"
-		} else if op.Phase == "Succeeded" {
-			op.Phase = "Not ready"
-		}
-	} else {
-		if m.Annotations[sourceVMUID] != uid {
-			return op, false
-		}
-		op.Action = "clone"
-		op.Target = o.Spec.Target.Name
-		if o.Spec.Source.Kind == "VirtualMachineSnapshot" {
-			op.Action = "restore"
-			if m.Annotations["clusterdesk.local/copy-action"] == "clone" {
-				op.Action = "clone"
-			}
-			op.Snapshot = o.Spec.Source.Name
-		}
+func recoveryOperation(m *metav1.ObjectMeta, action, phase string) client.RecoveryOperation {
+	op := client.RecoveryOperation{Action: action, Name: m.Name, UID: string(m.UID), Phase: phase}
+	if !m.CreationTimestamp.IsZero() {
+		op.Created = m.CreationTimestamp.UTC().Format(time.RFC3339)
 	}
 	if op.Phase == "" {
 		op.Phase = "Pending"
 	}
-	var details []string
-	for _, condition := range s.Conditions {
-		detail := strings.TrimSpace(condition.Reason + " " + condition.Message)
-		if detail != "" {
-			details = append(details, detail)
-		}
-	}
-	op.Message = strings.Join(details, " · ")
-	if s.Error != nil {
-		op.Message = s.Error.Message
-	}
-	if m.DeletionTimestamp != "" {
+	if m.DeletionTimestamp != nil {
 		op.Phase = "Deleting"
 	}
-	return op, true
+	return op
 }
 
-func readRecovery(ctx context.Context, c *http.Client, endpoint, vm, uid string, snapshot bool, out *[]client.RecoveryOperation) (string, error) {
-	cursor := ""
+func addRecoveryCondition(op *client.RecoveryOperation, reason, message string) {
+	if detail := strings.TrimSpace(reason + " " + message); detail != "" {
+		if op.Message != "" {
+			op.Message += " · "
+		}
+		op.Message += detail
+	}
+}
+
+func snapshotOperation(o *snapshot.VirtualMachineSnapshot, vm, uid string) client.RecoveryOperation {
+	s := o.Status
+	if s == nil {
+		return recoveryOperation(&o.ObjectMeta, "snapshot", "")
+	}
+	ready := restorable(o, vm, uid)
+	phase := string(s.Phase)
+	if ready {
+		phase = "Ready"
+	} else if s.Phase == snapshot.Succeeded {
+		phase = "Not ready"
+	}
+	op := recoveryOperation(&o.ObjectMeta, "snapshot", phase)
+	op.Restorable = ready
+	if v := s.SnapshotVolumes; v != nil {
+		op.IncludedVolumes = v.IncludedVolumes
+		op.ExcludedVolumes = v.ExcludedVolumes
+	}
+	for _, condition := range s.Conditions {
+		addRecoveryCondition(&op, condition.Reason, condition.Message)
+	}
+	if s.Error != nil && s.Error.Message != nil {
+		op.Message = *s.Error.Message
+	}
+	return op
+}
+
+func cloneOperation(o *clone.VirtualMachineClone) client.RecoveryOperation {
+	op := recoveryOperation(&o.ObjectMeta, "clone", string(o.Status.Phase))
+	if target := o.Spec.Target; target != nil {
+		op.Target = target.Name
+	}
+	if source := o.Spec.Source; source != nil && source.Kind == "VirtualMachineSnapshot" {
+		if o.Annotations["clusterdesk.local/copy-action"] != "clone" {
+			op.Action = "restore"
+		}
+		op.Snapshot = source.Name
+	}
+	for _, condition := range o.Status.Conditions {
+		addRecoveryCondition(&op, condition.Reason, condition.Message)
+	}
+	return op
+}
+
+func readRecovery(page func(metav1.ListOptions) (string, error)) (string, error) {
+	opts := metav1.ListOptions{Limit: 100}
 	for {
-		var page struct {
-			Metadata struct{ Continue string }
-			Items    []recoveryResource
-		}
-		uri := endpoint + "?limit=100"
-		if cursor != "" {
-			uri += "&continue=" + url.QueryEscape(cursor)
-		}
-		if err := kube.JSON(ctx, c, "GET", uri, "", nil, &page); err != nil {
-			var e *kube.Error
-			if errors.As(err, &e) {
-				switch e.Code {
-				case 403:
+		next, err := page(opts)
+		if err != nil {
+			err = kube.SDKError(err)
+			var upstream *kube.Error
+			if errors.As(err, &upstream) {
+				switch upstream.Code {
+				case http.StatusForbidden:
 					return "Listing denied in this namespace.", nil
-				case 404:
+				case http.StatusNotFound:
 					return "The KubeVirt v1beta1 API is unavailable.", nil
 				}
 			}
 			return "", err
 		}
-		for _, o := range page.Items {
-			if op, ok := o.operation(snapshot, vm, uid); ok {
-				*out = append(*out, op)
-			}
-		}
-		cursor = page.Metadata.Continue
-		if cursor == "" {
+		if next == "" {
 			return "", nil
 		}
+		opts.Continue = next
 	}
 }
 
@@ -150,37 +142,61 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 		return kube.E(400, "Select a VM with a known UID")
 	}
 	vm := r.PathValue("name")
-	ns := "/namespaces/" + r.PathValue("ns") + "/"
-	base := s.Cluster.Base + "/apis/"
-	vms := base + "kubevirt.io/v1" + ns + "virtualmachines/"
-	snapshots := base + snapshotVersion + ns + "virtualmachinesnapshots"
-	clones := base + cloneVersion + ns + "virtualmachineclones"
+	ns := r.PathValue("ns")
 	ctx := r.Context()
-	var current struct {
-		Metadata struct{ UID, DeletionTimestamp string }
-		Spec     struct {
-			Template *struct {
-				Spec struct {
-					Volumes []struct{}
-					Domain  struct{ Devices struct{ Disks []struct{} } }
-				}
-			}
-		}
-	}
-	if err := kube.JSON(ctx, c, "GET", vms+vm, "", nil, &current); err != nil {
+	core, err := kube.Core(s.Cluster.Base, c)
+	if err != nil {
 		return err
 	}
-	if current.Metadata.UID != uid || current.Metadata.DeletionTimestamp != "" {
+	vms := core.VirtualMachines(ns)
+	current, err := vms.Get(ctx, vm, metav1.GetOptions{})
+	if err != nil {
+		return kube.SDKError(err)
+	}
+	if string(current.UID) != uid || current.DeletionTimestamp != nil {
 		return kube.E(409, "The VM changed or is being deleted. Refresh inventory.")
 	}
+	snapshotClient, err := kube.Snapshots(s.Cluster.Base, c)
+	if err != nil {
+		return err
+	}
+	snapshots := snapshotClient.VirtualMachineSnapshots(ns)
+	cloneClient, err := kube.Clones(s.Cluster.Base, c)
+	if err != nil {
+		return err
+	}
+	clones := cloneClient.VirtualMachineClones(ns)
 	if r.Method == http.MethodGet {
 		report := client.VMRecovery{Operations: []client.RecoveryOperation{}}
-		var err error
-		report.SnapshotIssue, err = readRecovery(ctx, c, snapshots, vm, uid, true, &report.Operations)
+		report.SnapshotIssue, err = readRecovery(func(opts metav1.ListOptions) (string, error) {
+			page, err := snapshots.List(ctx, opts)
+			if err != nil {
+				return "", err
+			}
+			for i := range page.Items {
+				o := &page.Items[i]
+				if snapshotBelongsTo(o, vm, uid) {
+					report.Operations = append(report.Operations, snapshotOperation(o, vm, uid))
+				}
+			}
+			return page.Continue, nil
+		})
 		if err != nil {
 			return err
 		}
-		report.CloneIssue, err = readRecovery(ctx, c, clones, vm, uid, false, &report.Operations)
+		report.CloneIssue, err = readRecovery(func(opts metav1.ListOptions) (string, error) {
+			page, err := clones.List(ctx, opts)
+			if err != nil {
+				return "", err
+			}
+			for i := range page.Items {
+				o := &page.Items[i]
+				if o.Annotations[sourceVMUID] == uid {
+					report.Operations = append(report.Operations, cloneOperation(o))
+				}
+			}
+			return page.Continue, nil
+		})
 		if err != nil {
 			return err
 		}
@@ -199,10 +215,15 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 		return kube.E(400, "A new snapshot cannot reference another snapshot")
 	}
 	annotations := map[string]string{sourceVMUID: uid}
-	spec := map[string]any{"source": recoveryRef("kubevirt.io", "VirtualMachine", vm)}
-	endpoint, version, kind := snapshots, snapshotVersion, "VirtualMachineSnapshot"
+	metadata := metav1.ObjectMeta{Name: req.Name, Namespace: ns, Annotations: annotations}
+	kind := virt.VirtualMachineGroupVersionKind
+	source := recoveryRef(kind.Group, kind.Kind, vm)
 	switch req.Action {
 	case "snapshot":
+		_, err = snapshots.Create(ctx, &snapshot.VirtualMachineSnapshot{
+			ObjectMeta: metadata,
+			Spec:       snapshot.VirtualMachineSnapshotSpec{Source: source},
+		}, metav1.CreateOptions{})
 	case "clone", "restore":
 		if req.Name == vm {
 			return kube.E(400, "Choose a different VM name")
@@ -218,40 +239,43 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 			if !kube.Name(req.Snapshot) || req.SnapshotUID == "" {
 				return kube.E(400, "Select a snapshot with a known UID")
 			}
-			var snap recoveryResource
-			if err := kube.JSON(ctx, c, "GET", snapshots+"/"+req.Snapshot, "", nil, &snap); err != nil {
-				return err
+			snap, getErr := snapshots.Get(ctx, req.Snapshot, metav1.GetOptions{})
+			if getErr != nil {
+				return kube.SDKError(getErr)
 			}
-			if snap.Metadata.UID != req.SnapshotUID || !snap.restorable(vm, uid) {
+			if string(snap.UID) != req.SnapshotUID || !restorable(snap, vm, uid) {
 				return kube.E(409, "Select a ready snapshot of this VM and check its identity again")
 			}
-			spec["source"] = recoveryRef("snapshot.kubevirt.io", "VirtualMachineSnapshot", req.Snapshot)
+			source = recoveryRef(snapshot.SchemeGroupVersion.Group, "VirtualMachineSnapshot", req.Snapshot)
 			annotations["clusterdesk.local/source-snapshot-uid"] = req.SnapshotUID
 			annotations["clusterdesk.local/copy-action"] = req.Action
 		}
 		// The native clone controller resolves references by name. Reject existing
 		// targets and use one clone object name per destination to avoid duplicates.
-		err := kube.JSON(ctx, c, "GET", vms+req.Name, "", nil, nil)
-		if err == nil {
+		_, getErr := vms.Get(ctx, req.Name, metav1.GetOptions{})
+		if getErr == nil {
 			return kube.E(409, "That VM already exists. Choose an unused name.")
 		}
+		getErr = kube.SDKError(getErr)
 		var upstream *kube.Error
-		if !errors.As(err, &upstream) || upstream.Code != 404 {
-			return err
+		if !errors.As(getErr, &upstream) || upstream.Code != http.StatusNotFound {
+			return getErr
 		}
-		endpoint, version, kind = clones, cloneVersion, "VirtualMachineClone"
-		spec["target"] = recoveryRef("kubevirt.io", "VirtualMachine", req.Name)
+		target := recoveryRef(kind.Group, kind.Kind, req.Name)
+		_, err = clones.Create(ctx, &clone.VirtualMachineClone{
+			ObjectMeta: metadata,
+			Spec:       clone.VirtualMachineCloneSpec{Source: &source, Target: &target},
+		}, metav1.CreateOptions{})
 	default:
 		return kube.E(400, "Choose snapshot, clone or restore")
 	}
-	obj := map[string]any{"apiVersion": version, "kind": kind, "metadata": map[string]any{"name": req.Name, "annotations": annotations}, "spec": spec}
-	if err := kube.JSON(ctx, c, "POST", endpoint, "application/json", obj, nil); err != nil {
-		return err
+	if err != nil {
+		return kube.SDKError(err)
 	}
 	w.WriteHeader(http.StatusAccepted)
 	return nil
 }
 
-func recoveryRef(group, kind, name string) map[string]string {
-	return map[string]string{"apiGroup": group, "kind": kind, "name": name}
+func recoveryRef(group, kind, name string) corev1.TypedLocalObjectReference {
+	return corev1.TypedLocalObjectReference{APIGroup: &group, Kind: kind, Name: name}
 }

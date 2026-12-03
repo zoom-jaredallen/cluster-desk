@@ -38,6 +38,7 @@ func TestUploadRelayVolume(t *testing.T) {
 	}))
 	defer endpoint.Close()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/datavolumes/disk"):
 			io.WriteString(w, `{"metadata":{"uid":"disk-id"},"spec":{"source":{"upload":{}}},"status":{"phase":"UploadReady"}}`)

@@ -10,6 +10,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 // Only project fields needed for validation. Never round-trip the VM through
@@ -69,11 +70,11 @@ func (s *Server) vmSettings(w http.ResponseWriter, r *http.Request, c *http.Clie
 			return kube.E(400, "A VM resource version is required")
 		}
 	}
-	base := s.Cluster.Base + "/apis/kubevirt.io/v1/namespaces/" + r.PathValue("ns")
+	ns := r.PathValue("ns")
 	name := r.PathValue("name")
-	uri := base + "/virtualmachines/" + name
+
 	var vm settingsVM
-	if err := kube.JSON(r.Context(), c, "GET", uri, "", nil, &vm); err != nil {
+	if err := kube.ReadVM(r.Context(), c, s.Cluster.Base, ns, name, &vm); err != nil {
 		return err
 	}
 	version := vm.Metadata.ResourceVersion
@@ -85,7 +86,7 @@ func (s *Server) vmSettings(w http.ResponseWriter, r *http.Request, c *http.Clie
 	if !halted || vm.Metadata.DeletionTimestamp != "" || status.PrintableStatus != "Stopped" || status.Created || status.Ready || len(status.StateChangeRequests) > 0 {
 		return kube.E(409, "Wait for the VM to stop and clear pending actions. Use a Halted or Manual run strategy.")
 	}
-	err := kube.JSON(r.Context(), c, "GET", base+"/virtualmachineinstances/"+name, "", nil, nil)
+	err := kube.CheckInstance(r.Context(), c, s.Cluster.Base, ns, name)
 	if err == nil {
 		return kube.E(409, "Wait for the VM instance to stop")
 	}
@@ -110,7 +111,7 @@ func (s *Server) vmSettings(w http.ResponseWriter, r *http.Request, c *http.Clie
 	if err != nil {
 		return err
 	}
-	if err := kube.JSON(r.Context(), c, "PATCH", uri, "application/json-patch+json", patch, nil); err != nil {
+	if err := kube.PatchVM(r.Context(), c, s.Cluster.Base, ns, name, types.JSONPatchType, patch); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -8,6 +8,11 @@ import (
 	"strings"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	cdi "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 )
 
 type BlankCreate struct {
@@ -17,21 +22,26 @@ type BlankCreate struct {
 	VolumeMode   string `json:"volumeMode,omitempty"`
 }
 
-func requestedStorage(name string, capacityGiB int, storageClass, volumeMode string) (object, error) {
+func requestedStorage(name string, capacityGiB int, storageClass, volumeMode string) (*cdi.StorageSpec, error) {
 	if !kube.Label(name) || capacityGiB < 1 || capacityGiB > 65536 || (storageClass != "" && !kube.Name(storageClass)) {
 		return nil, kube.E(400, "Choose a valid disk name, storage class and capacity (1–65536 GiB)")
 	}
-	storage := object{"resources": object{"requests": object{"storage": fmt.Sprintf("%dGi", capacityGiB)}}}
+	storage := &cdi.StorageSpec{
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: *resource.NewQuantity(int64(capacityGiB)<<30, resource.BinarySI)},
+		},
+	}
 	if volumeMode != "" {
-		if volumeMode != "Filesystem" && volumeMode != "Block" {
+		mode := corev1.PersistentVolumeMode(volumeMode)
+		if mode != corev1.PersistentVolumeFilesystem && mode != corev1.PersistentVolumeBlock {
 			return nil, kube.E(400, "Invalid volume mode")
 		}
 		// With an explicit mode, request one writer even on profiles without defaults.
-		storage["volumeMode"] = volumeMode
-		storage["accessModes"] = []string{"ReadWriteOnce"}
+		storage.VolumeMode = &mode
+		storage.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}
 	}
 	if storageClass != "" {
-		storage["storageClassName"] = storageClass
+		storage.StorageClassName = &storageClass
 	}
 	return storage, nil
 }
@@ -41,19 +51,13 @@ func CreateBlank(ctx context.Context, c *http.Client, base, ns string, in BlankC
 	if err != nil {
 		return "", err
 	}
-	obj := object{
-		"apiVersion": "cdi.kubevirt.io/v1beta1", "kind": "DataVolume",
-		"metadata": object{"name": in.Name, "namespace": ns},
-		"spec":     object{"source": object{"blank": object{}}, "storage": storage},
-	}
-	var created DV
-	if err := kube.JSON(ctx, c, "POST", path(base, ns), "application/json", obj, &created); err != nil {
-		return "", err
-	}
-	if created.Metadata.UID == "" {
-		return "", kube.E(502, "CDI returned no disk identity. Check inventory before retrying.")
-	}
-	return created.Metadata.UID, nil
+	return createVolume(ctx, c, base, &cdi.DataVolume{
+		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: ns},
+		Spec: cdi.DataVolumeSpec{
+			Source:  &cdi.DataVolumeSource{Blank: &cdi.DataVolumeBlankImage{}},
+			Storage: storage,
+		},
+	})
 }
 
 type StorageClassInfo struct {
@@ -99,7 +103,7 @@ type Detachment struct {
 	ExpectedDiskUID string `json:"expectedDiskUID"`
 }
 
-func requireStopped(ctx context.Context, c *http.Client, api, vm string, obj object) error {
+func requireStopped(ctx context.Context, c *http.Client, base, ns, vm string, obj object) error {
 	spec := group(obj, "spec")
 	halted := spec["runStrategy"] == "Halted" || spec["runStrategy"] == "Manual" || (spec["runStrategy"] == nil && spec["running"] == false)
 	status := group(obj, "status")
@@ -109,7 +113,7 @@ func requireStopped(ctx context.Context, c *http.Client, api, vm string, obj obj
 	if !halted || group(obj, "metadata")["deletionTimestamp"] != nil || len(entries(status, "stateChangeRequests")) != 0 || len(entries(status, "volumeRequests")) != 0 {
 		return kube.E(409, "Stop the VM with a Halted or Manual run strategy before changing storage")
 	}
-	err := kube.JSON(ctx, c, "GET", api+"/virtualmachineinstances/"+vm, "", nil, nil)
+	err := kube.CheckInstance(ctx, c, base, ns, vm)
 	if hasCode(err, 404) {
 		return nil
 	}
@@ -130,18 +134,17 @@ func Detach(ctx context.Context, c *http.Client, base, ns, vm string, in Detachm
 	if err != nil {
 		return err
 	}
-	if dv.Metadata.UID != in.ExpectedDiskUID || dv.Metadata.DeletionTimestamp != "" {
+	if string(dv.UID) != in.ExpectedDiskUID || dv.DeletionTimestamp != nil {
 		return kube.E(409, "The disk changed. Review it again.")
 	}
-	for _, owner := range dv.Metadata.OwnerReferences {
+	for _, owner := range dv.OwnerReferences {
 		if owner.Kind == "VirtualMachine" {
 			return kube.E(409, "This DataVolume is managed by a VM. Review its ownership before changing the VM.")
 		}
 	}
-	api := base + "/apis/kubevirt.io/v1/namespaces/" + ns
-	uri := api + "/virtualmachines/" + vm
+
 	var obj object
-	if err := kube.JSON(ctx, c, "GET", uri, "", nil, &obj); err != nil {
+	if err := kube.ReadVM(ctx, c, base, ns, vm, &obj); err != nil {
 		return err
 	}
 	meta := group(obj, "metadata")
@@ -153,7 +156,7 @@ func Detach(ctx context.Context, c *http.Client, base, ns, vm string, in Detachm
 	if err != nil {
 		return err
 	}
-	if err := requireStopped(ctx, c, api, vm, obj); err != nil {
+	if err := requireStopped(ctx, c, base, ns, vm, obj); err != nil {
 		return err
 	}
 	patch := []object{
@@ -162,7 +165,7 @@ func Detach(ctx context.Context, c *http.Client, base, ns, vm string, in Detachm
 		{"op": "remove", "path": fmt.Sprintf("/spec/template/spec/domain/devices/disks/%d", di)},
 		{"op": "remove", "path": fmt.Sprintf("/spec/template/spec/volumes/%d", vi)},
 	}
-	return kube.JSON(ctx, c, "PATCH", uri, "application/json-patch+json", patch, nil)
+	return kube.PatchVM(ctx, c, base, ns, vm, types.JSONPatchType, patch)
 }
 
 func secondaryDisk(spec object, name string) (int, int, error) {

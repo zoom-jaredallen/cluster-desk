@@ -2,7 +2,7 @@
 
 ## Cluster Desk and KubeVirt
 
-The browser and external clients use the Cluster Desk contract described below. The Go server calls the [official KubeVirt APIs](https://kubevirt.io/api-reference/) through the Kubernetes API server. It uses HTTP, JSON and WebSockets directly. The generated client in this directory targets Cluster Desk. The application has no runtime dependency on the [KubeVirt Go SDK](https://github.com/kubevirt/client-go). Some test harnesses use virtctl.
+The browser and external clients use the Cluster Desk contract described below. The Go server uses the [official KubeVirt Go client](https://github.com/kubevirt/client-go/tree/v1.9.1) for VM and CDI operations. See the [integration guide](../docs/kubevirt-sdk.md) for the streaming and inventory paths. The generated client in this directory targets Cluster Desk.
 
 | Operation | Upstream interface |
 | --- | --- |
