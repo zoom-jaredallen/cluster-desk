@@ -132,9 +132,54 @@ export function UploadDrawer({
   const target = useRef<KnownDisk | undefined>(resume),
     task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
+  async function readStatus(d: KnownDisk, signal: AbortSignal) {
+    const result = await json<{
+      uid: string;
+      phase: string;
+      guidance?: string;
+      format?: Format;
+    }>(uploadPath(d), "GET", signal);
+    if (
+      !d.uid ||
+      result.uid !== d.uid ||
+      (d.format && result.format && d.format !== result.format)
+    )
+      throw new Error(
+        "Disk identity changed. Reopen the disk before continuing.",
+      );
+    setPhase(result.phase);
+    setGuidance(result.guidance || "");
+    return result;
+  }
+  async function checkStatus() {
+    if (!target.current || busy) return;
+    const controller = new AbortController();
+    task.current = controller;
+    setBusy(true);
+    setError("");
+    setPhase("");
+    setGuidance("");
+    try {
+      const result = await readStatus(target.current, controller.signal);
+      setStage(result.phase === "Succeeded" ? "Ready" : "Status checked");
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setStage("Interrupted");
+        setError(
+          err instanceof Error ? err.message : "Could not check the disk.",
+        );
+      }
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  const recovering =
+    !!target.current && (stage === "Interrupted" || stage === "Status checked");
+  const retryable =
+    recovering && stage === "Status checked" && phase === "UploadReady";
   async function start(e: FormEvent) {
     e.preventDefault();
-    if (!file || busy) return;
+    if (!file || busy || (recovering && !retryable) || stage === "Ready") return;
     setError("");
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (ext !== "qcow2" && ext !== "iso") {
@@ -180,23 +225,15 @@ export function UploadDrawer({
         );
         d.uid = created.uid;
         target.current = d;
+        if (!d.uid)
+          throw new Error(
+            "Creation returned no disk identity. Reopen the disk from inventory.",
+          );
       }
       let sent = false;
       while (!controller.signal.aborted) {
         setStage(sent ? "Processing image" : "Waiting for upload target");
-        const result = await json<{
-          uid: string;
-          phase: string;
-          guidance?: string;
-          format?: Format;
-        }>(uploadPath(d), "GET", controller.signal);
-        if (!result.uid || (d.uid && result.uid !== d.uid))
-          throw new Error(
-            "Disk identity changed. Reopen the disk before continuing.",
-          );
-        d.uid = result.uid;
-        setPhase(result.phase);
-        setGuidance(result.guidance || "");
+        const result = await readStatus(d, controller.signal);
         if (result.phase === "Succeeded") {
           setStage("Ready");
           break;
@@ -246,11 +283,16 @@ export function UploadDrawer({
       footer={
         <>
           <button onClick={close}>{busy ? "Close" : "Cancel"}</button>
+          {recovering && target.current?.uid && (
+            <button disabled={busy} onClick={() => void checkStatus()}>
+              Check disk status
+            </button>
+          )}
           {stage === "Ready" ? (
             <button className="primary" onClick={() => onDone(target.current!)}>
               View ready disk
             </button>
-          ) : (
+          ) : !recovering || retryable ? (
             <button
               disabled={busy || !file}
               className="primary"
@@ -259,11 +301,13 @@ export function UploadDrawer({
             >
               {busy
                 ? "Upload in progress"
-                : error
-                  ? "Retry upload"
-                  : "Start upload"}
+                : retryable
+                  ? "Retry entire file"
+                  : error
+                    ? "Retry upload"
+                    : "Start upload"}
             </button>
-          )}
+          ) : null}
         </>
       }
     >
@@ -377,7 +421,26 @@ export function UploadDrawer({
               <small>{percent}% transferred</small>
             </>
           )}
-          {phase && <Pair name="CDI phase">{phase}</Pair>}
+          {phase && (
+            <Pair
+              name={
+                stage === "Interrupted"
+                  ? "Last observed CDI phase"
+                  : "CDI phase"
+              }
+            >
+              {phase}
+            </Pair>
+          )}
+          {recovering && target.current?.uid && (
+            <p>
+              {retryable
+                ? "CDI is ready. The retry starts from the beginning and uses the same disk."
+                : phase === "Failed"
+                  ? "Inspect the disk events before removing the unfinished upload."
+                  : "Check disk status to see whether CDI finished. This sends no file data."}
+            </p>
+          )}
           {guidance && <p>{guidance}</p>}
           {!guidance && phase === "WaitForFirstConsumer" && (
             <p>

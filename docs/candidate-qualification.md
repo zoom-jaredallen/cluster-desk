@@ -34,10 +34,16 @@ The [registry suite](milestone-testing.md) on main imported both platform manife
 | ARM64 | `fbd1aa3148e2364ca438ff918dfc2a71ce548156e7e0a8de7319e5aed115d5a4` | `79ff78f8cdc19a98cea928277a7777caaee368a0b143b8d44b8f568fd0d8bb8c` |
 | AMD64 | `e2a45211b1f4a73e40b5356e503786c6dc7b5fb003b5d1d4ffa0a450a3dfdefe` | `f6cf80deee39c2b007b3f2ad6b93018b220738e905186737afff8645450e414c` |
 
+## Rotation, recovery and interrupted upload
+
+The signed RC1 chart passed the [managed recovery rehearsal](operations.md) on Longhorn. Both projected certificates changed on the same pod. The replacement ingress certificate worked and the old one was rejected. The first activity record survived a restart. A separate claim restored from the snapshot contained the first request ID, excluded the later one and accepted another record. The test simulated the ingress peer over loopback. It did not rotate production certificates or exercise off-cluster disaster recovery.
+
+Through the existing Traefik deployment on 0.5, a client disconnected after 8 MiB of a padded 1 GiB ISO. CDI reported UploadReady. A full retry to the same DataVolume succeeded. A read-only pod matched all 1073741824 bytes against SHA-256 `ffe340e65f8dac75f858c4039575ce54883422ba2372365cd42ea4d3244999f4`. The final marker ensured the check included the tail. The test disk was removed. Browser tests separately cover checking completion, retrying and refusing a replaced disk.
+
 ## Before a stable release
 
 - Reproduce reliable cold boots, restarts and workload continuity on compatible ARM64 hosts. Test migration and cancellation with two matched hosts per architecture. Do not infer CPU compatibility from the architecture label alone.
-- Exercise delayed block binding on a supporting CSI driver, large interrupted uploads, guest connectivity and storage recovery on the intended infrastructure.
-- Repeat ingress access, certificate rotation, activity backup and recovery, console reconnection and sustained small-host measurements against the intended release. See [operations](operations.md), [performance](performance.md) and the [repeatable lab suites](milestone-testing.md).
+- Exercise delayed block binding on a supporting CSI driver, interrupted uploads through the candidate ingress, guest connectivity and storage recovery on the intended infrastructure.
+- Repeat ingress access, issuer-driven certificate renewal, independent backup recovery, console reconnection and sustained small-host measurements against the intended release. See [operations](operations.md), [performance](performance.md) and the [repeatable lab suites](milestone-testing.md).
 
 Keep existing workloads on their reviewed configuration until the applicable checks pass. Roll back application releases independently of guest and disk recovery.

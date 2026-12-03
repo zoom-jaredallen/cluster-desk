@@ -53,3 +53,20 @@ Keep both unauthenticated probe paths private to the backend network. Apply norm
 ## Stable release decisions
 
 Record the actual Kubernetes, KubeVirt, CDI, ingress, CSI, kernel and hardware versions tested. Include native boot and restart repetitions, storage restore readback, upload size and interruption behavior, console reconnection, namespace permissions, resource use under sustained load, certificate renewal, history recovery and rollback. Mark unsupported combinations and unresolved failures explicitly. Passing CI and signed artifacts alone cannot establish host reliability or a deployment's recovery objectives.
+
+## Repeat the managed recovery rehearsal
+
+Use a dedicated test namespace with no concurrent writers. Verify the release first. Supply the matching evaluation chart and digest-pinned values, a CSI filesystem class and a matching snapshot class with Delete policies. The workstation needs Python, OpenSSL, Helm and kubectl. The test identity must be able to manage this temporary release, its TLS fixtures, claims and snapshot, scale its Deployment and forward a local port.
+
+```sh
+python3 -B scripts/e2e/operations.py \
+  --kubeconfig "$TEST_KUBECONFIG" --namespace "$TEST_NAMESPACE" \
+  --chart "$CHART" --values "$PINNED_VALUES" \
+  --storage-class "$TEST_STORAGE_CLASS" --snapshot-class "$TEST_SNAPSHOT_CLASS"
+```
+
+The release has one viewer, no management grants and no public route. The runner generates short-lived certificates and acts as the ingress over loopback. It checks both projections, rejection of the retired client and continued service. The simulated ingress private key stays on the workstation. This checks the application side of rotation. Test the actual ingress controller and certificate issuer separately.
+
+Denied writes to a nonexistent test guest provide identifiable activity records. The runner stops the writer before the snapshot, restarts it, adds a second record, then switches to a separate restored claim. It checks the original request ID, absence of the later ID and a new write. This exercises point-in-time recovery on one storage backend. Keep independent backups.
+
+Cleanup removes the named test release and requests UID-guarded deletion of its standalone fixtures. Allow CSI finalizers to finish. After an interruption compare the printed identities with the actual objects before cleaning up. Never delete the whole namespace as a shortcut.

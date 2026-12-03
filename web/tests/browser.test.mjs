@@ -172,7 +172,11 @@ async function fixture(
         capacity: "24Gi",
         storageClass: "longhorn",
       });
-      return send(201, { namespace: "lab", name: jsonBody.name });
+      return send(201, {
+        namespace: "lab",
+        name: jsonBody.name,
+        uid: "disk-uploaded",
+      });
     }
     if (path.endsWith("/content")) {
       disks.at(-1).phase = "Succeeded";
@@ -2828,3 +2832,76 @@ test("migration cancellation binds the reviewed transfer and instance", async (t
     ],
   ]);
 });
+
+for (const outcome of ["completed", "ready for retry", "replaced"]) {
+  test(
+    "interrupted upload checks identity before retry when " + outcome,
+    async (t) => {
+      const { page, calls } = await fixture(t);
+      await page.setViewportSize({ width: 390, height: 844 });
+      let transfers = 0;
+      await page.route("**/uploads/live", (r) =>
+        r.fulfill({
+          json: {
+            uid:
+              transfers && outcome === "replaced"
+                ? "replacement"
+                : "disk-uploaded",
+            phase:
+              transfers > 1 || (transfers && outcome === "completed")
+                ? "Succeeded"
+                : "UploadReady",
+            format: "ISO",
+          },
+        }),
+      );
+      await page.route("**/uploads/live/content", (r) => {
+        transfers++;
+        assert.equal(
+          r.request().headers()["x-clusterdesk-disk-uid"],
+          "disk-uploaded",
+        );
+        return transfers === 1 ? r.abort("failed") : r.fulfill({ status: 202 });
+      });
+      await page.goto(base + "/#/disks?namespace=lab");
+      await page
+        .getByRole("button", { name: "Upload image", exact: true })
+        .click();
+      await page.locator("input[type=file]").setInputFiles({
+        name: "live.iso",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.alloc(72),
+      });
+      await page.getByRole("button", { name: "Start upload" }).click();
+      await page.getByText("Interrupted", { exact: true }).waitFor();
+      const check = page.getByRole("button", { name: "Check disk status" });
+      assert.equal(await check.count(), 1);
+      await check.click();
+      if (outcome === "replaced") {
+        await page.getByText(/Disk identity changed/).waitFor();
+        assert.equal(
+          await page.getByRole("button", { name: "Retry entire file" }).count(),
+          0,
+        );
+      } else {
+        if (outcome === "ready for retry") {
+          await page.getByText(/starts from the beginning/).waitFor();
+          await page.setViewportSize({ width: 320, height: 844 });
+          const footer = page.locator(".drawer footer");
+          assert.ok(
+            await footer.evaluate((el) => el.scrollWidth <= el.clientWidth),
+          );
+          assert.equal(transfers, 1);
+          await page.getByRole("button", { name: "Retry entire file" }).click();
+        }
+        await page.getByRole("button", { name: "View ready disk" }).waitFor();
+      }
+      assert.equal(transfers, outcome === "ready for retry" ? 2 : 1);
+      assert.equal(
+        calls.filter((c) => c.path.endsWith("/uploads") && c.method === "POST")
+          .length,
+        1,
+      );
+    },
+  );
+}

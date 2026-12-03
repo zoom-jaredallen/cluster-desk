@@ -52,7 +52,7 @@ def bind_upload(client, placement, path, uid):
         raise RuntimeError("repeated binding created another Job")
 
 
-def upload(box, args, token, ns, path, name, fmt, length, expected_hash, placement_client=None, on_created=None):
+def upload(box, args, token, ns, path, name, fmt, length, expected_hash, placement_client=None, on_created=None, before_transfer=None):
     api = f"/api/v1/namespaces/{ns}/uploads"
     payload = {"name": name, "format": fmt, "storageClass": args.storage_class,
                "capacityGiB": max(1, math.ceil(length / (1 << 30)))}
@@ -71,6 +71,16 @@ def upload(box, args, token, ns, path, name, fmt, length, expected_hash, placeme
         bind_upload(placement_client, args.placement, state + "/bind", uid)
     until(lambda: box.request(token, "GET", state)["phase"] == "UploadReady", args.timeout,
           name + " UploadReady")
+    if before_transfer:
+        before_transfer(state, uid)
+
+        def can_retry():
+            current = box.request(token, "GET", state)
+            if current.get("uid") != uid or current["phase"] in ("Failed", "Succeeded"):
+                raise RuntimeError("interrupted target changed or reached a terminal phase")
+            return current["phase"] == "UploadReady"
+
+        until(can_retry, args.timeout, "same disk ready for a complete retry")
     with path.open("rb") as image:
         box.request(token, "POST", state + "/content", image, expected=202, timeout=args.timeout,
                     headers={"X-ClusterDesk-Disk-UID": uid})

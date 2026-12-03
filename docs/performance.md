@@ -78,3 +78,7 @@ python3 -B scripts/e2e/large_upload.py --kubeconfig /path/to/kubeconfig --app-na
 To exercise an ingress instead, pass the trusted HTTPS origin and optional CA as described in the [ingress test](raw-block.md).
 
 For a local relay-only control, set `CLUSTERDESK_RELAY_BYTES=8589934592` and run `go test -run TestUploadRelayVolume ./internal/app`. Its receiver discards the TLS stream. Remove the dedicated benchmark namespace after collecting the results.
+
+### Interrupted transfer rehearsal
+
+For the disposable caller-profile environment above, add `--size-gib 1 --interrupt-after-mib 8` to the large upload command. This disconnects once after the prefix, waits for the same DataVolume to report UploadReady, then sends the complete file and checks the PVC digest. Choose a positive offset smaller than the padded image. Omit both switches for the original uninterrupted 8 GiB run. A retry transfers the entire file again. Allow time for CDI to release the previous request.

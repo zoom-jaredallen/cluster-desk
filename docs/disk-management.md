@@ -15,6 +15,10 @@ Use trusted sources that need no credentials. The URL persists on the DataVolume
 
 On a mixed cluster, inspect the registry index and select the child manifest for the intended **guest** architecture. Use `docker://registry.example.org/images/guest@sha256:…` with the full child digest. Pinning the parent index still allows platform selection during import. See the [independent ARM64 and AMD64 readback](candidate-qualification.md).
 
+## Recover an interrupted local upload
+
+Select **Check disk status** in the upload drawer. This only reads CDI state. If processing finished, open the ready disk. If CDI is still working, check again later. When CDI reports UploadReady, **Retry entire file** starts at byte zero against the same DataVolume. A changed identity requires a fresh selection. If you closed the drawer, reopen the disk in **Disks** and select **Upload file** once it is ready to receive data.
+
 ## Review an existing disk
 
 Select **Manage storage**. The review checks current ownership, capacity and known consumers. Refresh the review after any change or conflict. Confirm observed completion before retrying a timed-out operation.

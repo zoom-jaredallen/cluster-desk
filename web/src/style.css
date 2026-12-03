@@ -927,3 +927,12 @@ fieldset {
   overflow-wrap: anywhere;
   font: 0.8rem/1.5 ui-monospace, monospace;
 }
+
+@media (max-width: 440px) {
+  .drawer:has(#upload-form) footer {
+    flex-wrap: wrap;
+  }
+  .drawer:has(#upload-form) footer button:nth-child(3) {
+    flex-basis: 100%;
+  }
+}

@@ -101,12 +101,14 @@ class Sandbox:
                 proc.terminate()
                 self.port = None
 
-    def request(self, token, method, path, data=None, expected=200, timeout=30, headers=None, include_error_body=True):
+    def connection(self, timeout):
         if self.ingress:
             host, port, context = self.ingress
-            conn = http.client.HTTPSConnection(host, port, context=context, timeout=timeout, blocksize=256*1024)
-        else:
-            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout, blocksize=256*1024)
+            return http.client.HTTPSConnection(host, port, context=context, timeout=timeout, blocksize=256*1024)
+        return http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout, blocksize=256*1024)
+
+    def request(self, token, method, path, data=None, expected=200, timeout=30, headers=None, include_error_body=True):
+        conn = self.connection(timeout)
         headers = {"X-ClusterDesk-Request": "1", **(headers or {})}
         if token:
             headers["Authorization"] = "Bearer " + token
