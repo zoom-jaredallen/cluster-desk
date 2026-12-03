@@ -8,6 +8,29 @@ import re
 from sandbox import Sandbox, ingress_options, parser, until
 
 
+def ready_instance(box, ns, timeout):
+    observed = set()
+
+    def poll():
+        raw = box.kube("-n", ns, "get", "vmi/guest", "--ignore-not-found", "-o", "json")
+        if not raw:
+            return None
+        instance = json.loads(raw)
+        uid = instance["metadata"]["uid"]
+        status = instance.get("status", {})
+        if uid not in observed:
+            if observed:
+                print("WARNING replacement VMI during boot, observed attempts", len(observed) + 1, flush=True)
+            observed.add(uid)
+        if status.get("phase") == "Running" and any(
+            c.get("type") == "Ready" and c.get("status") == "True" for c in status.get("conditions", [])
+        ):
+            return instance
+        return None
+
+    return until(poll, timeout, "a running, ready VMI")
+
+
 def file_digest(path):
     digest = hashlib.sha256()
     with path.open("rb") as src:
@@ -161,9 +184,7 @@ def run(box, args):
                     until(lambda: box.kube("-n", ns, "get", "vm/guest", "-o", "jsonpath={.status.printableStatus}") == "Stopped",
                           args.timeout, "stopped VM")
                 box.request(token, "POST", vm + "/start", headers=headers, expected=202)
-                until(lambda: box.kube("-n", ns, "get", "vmi/guest", "--ignore-not-found", "-o", "name"), args.timeout, "VMI creation")
-                box.kube("-n", ns, "wait", "--for=condition=Ready", "vmi/guest", "--timeout=" + str(args.timeout) + "s")
-                instance = json.loads(box.kube("-n", ns, "get", "vmi/guest", "-o", "json"))
+                instance = ready_instance(box, ns, args.timeout)
                 node = instance["status"]["nodeName"]
                 if placement_client and node != args.placement_node:
                     raise RuntimeError("guest scheduled on the wrong host")

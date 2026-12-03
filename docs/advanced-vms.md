@@ -35,3 +35,16 @@ python3 -B scripts/e2e/advanced.py --kubeconfig "$KUBECONFIG" \
 ```
 
 Migration requires a second eligible worker and uses the loopback caller for node discovery. Omit that flag on single-host architectures. For an AMD64 worker with delayed binding, supply `--arch amd64 --node "$NODE"`. The fixture has a blank boot device, no guest filesystem activity and no agent. It checks hardware admission, guarded edits and the VM controller's observed disk and migration state. Use the [media harness](../scripts/e2e/media.py) with `--boot-arch` and `--boot-cycles 3` to verify actual guest boot, unique instance identities, serial output and VNC reconnect on each cycle. See [raw block testing](raw-block.md) and [ISO installation](installer-validation.md) for separate storage and OS checks.
+
+### Run the suite
+
+The [qualification runner](../scripts/e2e/qualify.py) chains namespace isolation, networks, snapshot recovery, guarded upload deletion, VM settings, advanced operations and repeated native boots. It returns a nonzero exit status and names failed checks. Install the Python WebSocket dependency for the console probe. Pass a cloud-init capable QCOW2 with a serial login prompt. The digest covers the expanded raw image. Use the same cluster for the local profile, kubeconfig and service release.
+
+```sh
+python3 -B scripts/e2e/qualify.py --kubeconfig "$KUBECONFIG" \
+  --local-port "$LOCAL_PORT" --app-namespace "$APP_NS" --release "$RELEASE" \
+  --arch arm64 --storage-class "$STORAGE_CLASS" --qcow2 "$QCOW2" \
+  --raw-sha256 "$RAW_SHA256" --iso "$ISO" --boot-cycles 3
+```
+
+A replacement VMI during startup produces a warning. Record retries separately even when the final guest reaches its login prompt. Add `--migrate` for a second compatible host. To require an exact destination, run the advanced fixture separately with `--migrate --destination "$NODE"`. A soft source preference is available through `--prefer-node`. For delayed binding use `--guest-storage-class local-path --node "$NODE"` and omit migration. Keep the primary snapshot class immediate-binding. Run each architecture separately. Public CI checks the suite configuration. Actual lab execution remains local so the GitHub runners need no cluster credentials.

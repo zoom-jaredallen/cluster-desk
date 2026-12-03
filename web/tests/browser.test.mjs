@@ -1681,3 +1681,40 @@ test("reviewed hot removal requires guest unmount acknowledgement", async (t) =>
   assert.equal(writes[0].unmounted, true);
   assert.equal(writes[0].claimUID, "pvc");
 });
+
+test("advanced hardware sends the reviewed topology and firmware together", async (t) => {
+  const { page } = await fixture(t);
+  const writes = [];
+  await page.route("**/vms/debian-test/settings", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({
+        json: {
+          resourceVersion: "8",
+          architecture: "amd64",
+          cpu: 1,
+          topology: { cores: 1, sockets: 1, threads: 1 },
+          memoryMiB: 1024,
+          firmware: "bios",
+          firmwareOptions: ["bios", "uefi", "uefi-secure"],
+          bootOrder: {},
+        },
+      });
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByRole("button", { name: "Edit VM settings" }).click();
+  await page.getByLabel("Sockets").fill("2");
+  await page.getByLabel("Threads per core").fill("2");
+  await page.getByLabel("Boot firmware").selectOption("uefi");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await page.getByText(/Settings saved for debian-test/).waitFor();
+  assert.deepEqual(writes, [
+    {
+      resourceVersion: "8",
+      topology: { cores: 1, sockets: 2, threads: 2 },
+      firmware: "uefi",
+    },
+  ]);
+});
