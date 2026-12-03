@@ -16,6 +16,12 @@ from urllib.parse import urlsplit
 from sandbox import Sandbox
 
 
+class UnexpectedStatus(RuntimeError):
+    def __init__(self, method, path, expected, actual):
+        super().__init__(f"{method} {path} expected {expected}, got {actual}")
+        self.status = actual
+
+
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
@@ -27,8 +33,14 @@ def options(argv=None):
     p.add_argument("--kubeconfig", type=Path, required=True)
     p.add_argument("--namespace", required=True, help="existing disposable namespace")
     p.add_argument("--arch", required=True, choices=["amd64", "arm64"])
-    p.add_argument("--suite", action="append", required=True, choices=["network", "monitoring", "pool", "storage", "registry"])
+    p.add_argument("--suite", action="append", required=True, choices=["network", "monitoring", "pool", "storage", "registry", "connectivity"])
     p.add_argument("--timeout", type=int, default=300, help="seconds per readiness wait")
+    p.add_argument("--cancel-migration", action="store_true",
+                   help="request cancellation of this test move only when the app permits pre-copy cancellation")
+    p.add_argument("--migration-target", action="append", default=[],
+                   help="opt in to one connectivity guest migration to the first eligible named host")
+    p.add_argument("--guest-image", help="digest-pinned CirrOS container disk for the connectivity test")
+    p.add_argument("--guest-busybox", type=Path, help="trusted static BusyBox executable for the guest architecture")
     p.add_argument("--pool-image", help="trusted container disk image pinned by digest")
     p.add_argument("--placement-node", help="use the reviewed node for network and pool fixtures")
     p.add_argument("--registry-image", help="public QCOW2 container disk pinned to a platform manifest digest")
@@ -46,6 +58,14 @@ def options(argv=None):
     if not 1 <= a.timeout <= 3600:
         p.error("--timeout must be between 1 and 3600 seconds")
     digest = r"[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}"
+    if a.cancel_migration and not a.migration_target:
+        p.error("--cancel-migration requires --migration-target")
+    if a.migration_target and ("connectivity" not in a.suite or a.placement_node):
+        p.error("use --migration-target with connectivity and automatic source placement")
+    if "connectivity" in a.suite and (
+            not re.fullmatch(digest, a.guest_image or "") or not re.fullmatch(digest, a.verifier_image or "")
+            or not a.guest_busybox or not a.guest_busybox.is_file() or a.guest_busybox.stat().st_size > 8 << 20):
+        p.error("connectivity needs pinned --guest-image and --verifier-image plus a small static --guest-busybox")
     if "pool" in a.suite and not re.fullmatch(digest, a.pool_image or ""):
         p.error("pool needs --pool-image pinned by digest")
     if a.placement_node and not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", a.placement_node):
@@ -156,7 +176,8 @@ class Lab(Sandbox):
         try:
             conn.request(method, prefix + path, json.dumps(data) if data is not None else None, headers)
             response = conn.getresponse()
-            require(response.status == status, f"{method} {path} expected {status}, got {response.status}")
+            if response.status != status:
+                raise UnexpectedStatus(method, path, status, response.status)
             body = response.read()
             if path.startswith("/metrics?"):
                 require(response.headers.get_content_type() == "text/plain", "expected Prometheus text")
@@ -199,6 +220,20 @@ class Lab(Sandbox):
             spec["affinity"] = dict(nodeAffinity=dict(requiredDuringSchedulingIgnoredDuringExecution=required))
             spec["tolerations"] = review["tolerations"]
         return guest
+
+    def try_cancel(self, vm, uid, cancel):
+        try:
+            self.api(vm + "/migration", "DELETE", cancel, uid, 202)
+            return True
+        except UnexpectedStatus as exc:
+            if exc.status != 409:
+                raise
+            # A phase or revision changed. Read the review again before any retry.
+            return False
+
+    def connectivity(self, name):
+        import connectivity
+        connectivity.run(self, name)
 
     def network(self, name):
         vm = "/vms/" + name

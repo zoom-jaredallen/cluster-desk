@@ -115,3 +115,57 @@ python3 -B scripts/e2e/milestones.py --binary "$DESK" \
 Repeat with AMD64 and its own reference bytes. Use separate runs for different
 expected content. The verifier reads the entire source-length prefix on the
 PVC, excluding CDI padding. It checks image integrity only. Boot separately.
+
+## Guest connectivity and console reconnect
+
+On main after RC2, the opt-in connectivity suite verifies a response from inside
+a guest. Use Python with `websocket-client`, a compatible KubeVirt node,
+pod masquerade networking and working
+cluster DNS. The test publishes only a ClusterIP. It needs permissions for test
+VMs, serial consoles, Services, EndpointSlices, ConfigMaps and verifier pods.
+
+Choose a CirrOS child manifest from the [registry readback table](candidate-qualification.md).
+Set `GUEST_IMAGE` to the complete digest-pinned container reference. The
+tested CirrOS build lacks an HTTP server. Supply a trusted static BusyBox
+executable for the **guest** architecture. For example, extract it without
+starting a container on a connected Docker workstation. Use a new temporary
+directory for each architecture.
+
+```sh
+arch=arm64
+tools=busybox@sha256:3c6ae8008e2c2eedd141725c30b20d9c36b026eb796688f88205845ef17aa213
+dir=$(mktemp -d)
+docker pull --platform "linux/$arch" "$tools"
+id=$(docker create --platform "linux/$arch" "$tools" /bin/true)
+docker cp "$id:/bin/busybox" "$dir/busybox"
+docker rm "$id"
+python3 -B scripts/e2e/milestones.py --binary "$DESK" \
+  --kubeconfig "$TEST_KUBECONFIG" --namespace "$TEST_NAMESPACE" \
+  --arch "$arch" --suite connectivity --guest-image "$GUEST_IMAGE" \
+  --guest-busybox "$dir/busybox" --verifier-image "$BUSYBOX"
+```
+
+`BUSYBOX` is a digest-pinned verifier container suitable for the cluster's
+pod architectures. The runner compresses the guest executable into a temporary
+ConfigMap. CirrOS mounts it as the third VirtIO disk and serves a unique marker
+containing the Linux boot ID. Two independently opened serial connections must
+agree. A separate pod must read the same value three times over HTTP. Cleanup
+uses fixture UIDs and waits for the instance-owned Service to disappear.
+
+Use `--placement-node NAME` for a fixed host, including reviewed NoSchedule
+tolerations. Alternatively, opt into one live migration by appending
+`--migration-target NAME` once per acceptable destination in preference order.
+Review CPU, kernel, storage and capacity compatibility first. This permits the
+runner to submit the move automatically, including when advisory warnings
+exist. Only eligible named destinations of the guest architecture qualify.
+The source must use automatic placement. On completion the test checks the
+instance identity, destination, serial marker and HTTP response again. A failed
+move still fails the suite even when the original guest responds. Before and
+after probes cannot measure interruption duration or prove uninterrupted service.
+
+Add `--cancel-migration` to exercise cancellation on that disposable transfer.
+The suite checks the instance, migration UID and destination, then uses the
+app's normal pre-copy eligibility checks. A conflict requires a fresh review.
+Success requires an accepted request, KubeVirt confirmation, the original
+host and matching serial and HTTP results. A missed cancellation window
+fails the test. Never rely on the request being fast enough to prevent a move.
