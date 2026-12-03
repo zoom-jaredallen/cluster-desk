@@ -14,9 +14,23 @@ Open **Virtual machines**, select a VM and expand **Snapshots and clones**. The 
 - To copy current state, take a fresh snapshot and wait for readiness. Select **Clone VM**, choose the source snapshot, enter an unused VM name and select **Create clone**.
 - To use an earlier point in time, choose **Restore to new VM** beside a ready snapshot, enter an unused VM name and select **Restore snapshot**. Keep the original VM available so the drawer can verify its identity.
 
-Both paths submit a [KubeVirt clone](https://kubevirt.io/user-guide/storage/clone_api/) in the source namespace. Both use an explicitly retained snapshot. Keep it until the new disks mount and their contents have been verified. A controller can delete a temporary snapshot while a storage backend is still restoring its data. The lab reproduced this failure with Longhorn backup-backed snapshots. Cluster Desk never requests an in-place rollback. Use lowercase letters, digits and internal hyphens for new names, up to 63 characters.
+Both paths submit a [KubeVirt clone](https://kubevirt.io/user-guide/storage/clone_api/) in the source namespace. Both use an explicitly retained snapshot. Keep it until the new disks mount and their contents have been verified. A controller can delete a temporary snapshot while a storage backend is still restoring its data. The lab reproduced this failure with Longhorn backup-backed snapshots. Use this path when the original guest must remain unchanged. Use lowercase letters, digits and internal hyphens for new names, up to 63 characters.
 
 An accepted request can still fail. Wait for **Succeeded**, then inspect the new VM and its storage in inventory. Check guest hostnames, addresses, credentials, external configuration references and service selectors before running both VMs. Allow storage capacity for new claims.
+
+## Roll back the original VM
+
+Use **Review snapshot** beside the recovery point. Review current disk names, native restore requests and the snapshot deletion policy. Refresh the review to see progress. Prefer recovery to a separate guest when validating a backup.
+
+For a rollback, stop the VM and wait for the instance to disappear. Use Halted or Manual. Confirm a separate backup, type the VM name and submit. The server checks the source identity, revisions, current disk coverage, other consumers, active restores and controller ownership. Missing evidence can block this action. Managed installations require the administrator role.
+
+The [KubeVirt restore controller](https://kubevirt.io/user-guide/storage/snapshot_restore_api/) replaces guest configuration and restores volumes with randomized names. Old DataVolumes can be removed. The request uses FailImmediate if the target is no longer ready. The controller resolves names asynchronously. Avoid concurrent GitOps edits, renames, storage changes and deletion. Verify the resulting claims and guest contents before relying on the restore.
+
+## Remove a snapshot
+
+First verify that every copy has mounted its own storage. A successful clone status alone is insufficient. Review the content policy, acknowledge the impact and type the snapshot name. The application checks native clone and restore requests, refuses unfinished dependencies and binds deletion to the snapshot UID and revision. CSI retention is controlled separately by the storage provider.
+
+The review requires get/list on snapshots and restores, list on clones, VM and instance reads and pod inventory for disk checks. Bind create on virtualmachinerestores and delete on virtualmachinesnapshots only in the intended namespaces. The review endpoint is GET /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}. POST requests rollback and DELETE removes the snapshot.
 
 ## Understand status and conflicts
 

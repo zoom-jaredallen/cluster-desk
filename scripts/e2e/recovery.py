@@ -13,9 +13,11 @@ def run(args):
     box = Sandbox(args)
     with box.forward(), box.namespace() as ns:
         token = box.identity(ns, [
-            dict(apiGroups=["kubevirt.io"], resources=["virtualmachines"], verbs=["get"]),
+            dict(apiGroups=["kubevirt.io"], resources=["virtualmachines", "virtualmachineinstances"], verbs=["get", "list"]),
             dict(apiGroups=["snapshot.kubevirt.io"], resources=["virtualmachinesnapshots"],
-                 verbs=["list", "get", "create"]),
+                 verbs=["list", "get", "create", "delete"]),
+            dict(apiGroups=["snapshot.kubevirt.io"], resources=["virtualmachinerestores"], verbs=["list", "create"]),
+            dict(apiGroups=[""], resources=["pods"], verbs=["list"]),
             dict(apiGroups=["clone.kubevirt.io"], resources=["virtualmachineclones"],
                  verbs=["list", "create"]),
         ])
@@ -113,6 +115,35 @@ def run(args):
             print("PASS expected marker contents and distinct PVC identities for source and both copies", flush=True)
         else:
             print("Diskless fixture. PVC snapshots were not tested.", flush=True)
+
+        review_path = path + "/before"
+
+        def review():
+            return box.request(token, "GET", review_path, headers=headers)
+
+        def decide(method, confirm):
+            state = review()
+            check(state["snapshotUID"] == saved["uid"], "Snapshot replaced")
+            body = {k: state[k] for k in ("vmVersion", "snapshotUID", "snapshotVersion")}
+            body.update(confirmName=confirm, acknowledge=True)
+            box.request(token, method, review_path, body, expected=202, headers=headers)
+
+        decide("POST", "guest")
+        until(lambda: any(row.endswith(" · Complete") and " → guest · " in row for row in review()["restores"]),
+              args.timeout, "native rollback")
+        original = get("vm/guest")
+        check(original["metadata"]["uid"] == uid, "Original VM replaced")
+        template = original["spec"]["template"]["spec"]
+        check(template["domain"]["cpu"]["cores"] == 1, "Historical CPU setting missing")
+        if args.storage_class:
+            root = next(v for v in template["volumes"] if v["name"] == "root")
+            claim = root.get("persistentVolumeClaim", {}).get("claimName") or root["dataVolume"]["name"]
+            check(get("pvc/" + claim)["metadata"]["uid"] not in claims, "Expected a fresh restored claim")
+            marker(claim, "before")
+        decide("DELETE", "before")
+        until(lambda: not box.kube("-n", ns, "get", "virtualmachinesnapshot/before",
+                                   "--ignore-not-found", "-o", "name"), args.timeout, "snapshot removal")
+        print("PASS original VM rollback and reviewed snapshot deletion", flush=True)
 
 
 if __name__ == "__main__":

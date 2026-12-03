@@ -2134,3 +2134,83 @@ test("an operator can start a managed VM but can only read its template YAML", a
     0,
   );
 });
+
+test("snapshot review binds rollback and removal to separate confirmations", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const writes = [];
+  const path = "**/lab/vms/debian-test/recovery";
+  await page.route(path, (r) =>
+    r.fulfill({
+      json: {
+        operations: [
+          {
+            action: "snapshot",
+            name: "before",
+            uid: "snap",
+            phase: "Ready",
+            restorable: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(path + "/before", (r) => {
+    const req = r.request();
+    if (req.method() === "GET")
+      return r.fulfill({
+        json: {
+          vmVersion: "1",
+          snapshotUID: "snap",
+          snapshotVersion: "4",
+          policy: "Delete",
+          restores: [],
+          currentDisks: ["boot"],
+        },
+      });
+    writes.push([req.method(), req.postDataJSON()]);
+    return r.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByText("Snapshots and clones", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review snapshot before" })
+    .click({ timeout: 2500 });
+  for (const [i, label, confirm] of [
+    [0, "Roll back VM", "debian-test"],
+    [1, "Delete snapshot", "before"],
+  ]) {
+    if (i)
+      await page
+        .getByRole("button", { name: "Review snapshot before" })
+        .click();
+    await page.getByRole("button", { name: label, exact: true }).click();
+    const submit = page.getByRole("button", {
+      name: i ? "Confirm deletion" : "Confirm rollback",
+    });
+    assert.ok(await submit.isDisabled());
+    await page.getByLabel("Type " + confirm, { exact: true }).fill(confirm);
+    await page.getByLabel(/I have verified/).check();
+    if (process.env.DESK_CAPTURE && i === 0)
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 850 });
+        await submit.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: process.env.DESK_CAPTURE + "/review-" + width + ".png",
+        });
+      }
+    await submit.click();
+    await page.getByText(/Request accepted\. Refresh/).waitFor();
+    assert.deepEqual(writes[i], [
+      i ? "DELETE" : "POST",
+      {
+        vmVersion: "1",
+        snapshotUID: "snap",
+        snapshotVersion: "4",
+        confirmName: confirm,
+        acknowledge: true,
+      },
+    ]);
+  }
+});

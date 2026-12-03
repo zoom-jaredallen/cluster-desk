@@ -559,3 +559,22 @@ export type ActivityEntry = {
 export type ActivityReport = {
   items: Array<ActivityEntry>;
 };
+
+export type SnapshotDecision = {
+  vmVersion: string;
+  snapshotUID: string;
+  snapshotVersion: string;
+  confirmName: string;
+  acknowledge: boolean;
+};
+
+export type SnapshotReview = {
+  vmVersion: string;
+  snapshotUID: string;
+  snapshotVersion: string;
+  rollbackReason?: string;
+  deleteReason?: string;
+  policy: string;
+  restores: Array<string>;
+  currentDisks: Array<string>;
+};

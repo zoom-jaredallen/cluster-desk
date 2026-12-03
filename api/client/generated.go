@@ -560,3 +560,22 @@ type ActivityEntry struct {
 type ActivityReport struct {
 	Items []ActivityEntry `json:"items"`
 }
+
+type SnapshotDecision struct {
+	VmVersion       string `json:"vmVersion"`
+	SnapshotUID     string `json:"snapshotUID"`
+	SnapshotVersion string `json:"snapshotVersion"`
+	ConfirmName     string `json:"confirmName"`
+	Acknowledge     bool   `json:"acknowledge"`
+}
+
+type SnapshotReview struct {
+	VmVersion       string   `json:"vmVersion"`
+	SnapshotUID     string   `json:"snapshotUID"`
+	SnapshotVersion string   `json:"snapshotVersion"`
+	RollbackReason  string   `json:"rollbackReason,omitempty"`
+	DeleteReason    string   `json:"deleteReason,omitempty"`
+	Policy          string   `json:"policy"`
+	Restores        []string `json:"restores"`
+	CurrentDisks    []string `json:"currentDisks"`
+}

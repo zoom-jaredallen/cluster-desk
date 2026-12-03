@@ -170,6 +170,9 @@ func (s *Server) Handler() http.Handler {
 	})
 	vmRoute := registerFor("vms")
 	s.registerAdministration(vmRoute)
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		vmRoute(method+" /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}", method != "GET", s.snapshotReview)
+	}
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/diagnostics", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		report, err := inventory.Diagnostics(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.URL.Query().Get("uid"))
 		if err == nil {

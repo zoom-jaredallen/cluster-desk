@@ -1,9 +1,10 @@
+import { SnapshotActions } from "./snapshot-review";
 import { useEffect, useState } from "react";
 import type { RecoveryRequest, VM, VMRecovery } from "./api/generated";
 import { Status } from "./components";
 import "./recovery.css";
 
-type Props = { vm: VM; writable: boolean };
+type Props = { vm: VM; writable: boolean; admin: boolean };
 type Selection = Omit<RecoveryRequest, "name">;
 const titles = { snapshot: "Snapshot", clone: "Clone", restore: "Restore" };
 const submitLabels = {
@@ -42,7 +43,7 @@ async function request(
   return response;
 }
 
-export function Recovery({ vm, writable }: Props) {
+export function Recovery({ vm, writable, admin }: Props) {
   const [open, setOpen] = useState(false);
   if (!vm.uid) return null;
   return (
@@ -51,12 +52,12 @@ export function Recovery({ vm, writable }: Props) {
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary>Snapshots and clones</summary>
-      {open && <RecoveryPanel vm={vm} writable={writable} />}
+      {open && <RecoveryPanel vm={vm} writable={writable} admin={admin} />}
     </details>
   );
 }
 
-function RecoveryPanel({ vm, writable }: Props) {
+function RecoveryPanel({ vm, writable, admin }: Props) {
   const url = `/api/v1/namespaces/${encodeURIComponent(vm.namespace)}/vms/${encodeURIComponent(vm.name)}/recovery`;
   const [report, setReport] = useState<VMRecovery>();
   const [revision, refresh] = useState(0);
@@ -285,6 +286,16 @@ function RecoveryPanel({ vm, writable }: Props) {
             >
               Restore to new VM
             </button>
+          )}
+          {op.action === "snapshot" && (
+            <SnapshotActions
+              url={url}
+              vm={vm}
+              name={op.name}
+              uid={op.uid}
+              admin={admin && writable}
+              refresh={() => refresh((v) => v + 1)}
+            />
           )}
         </article>
       ))}

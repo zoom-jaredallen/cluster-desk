@@ -2542,6 +2542,215 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}": {
+      "get": {
+        "operationId": "reviewSnapshot",
+        "description": "Check current revisions, coverage, storage consumers and native restores.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current native operation states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "rollbackVM",
+        "description": "Restore this stopped VM from a complete snapshot with new volume names. Confirm the VM name and acknowledge possible data loss.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the request. Completion is asynchronous."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSnapshot",
+        "description": "Delete the reviewed snapshot. Confirm its name and acknowledge that all restored disks have been verified.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "KubeVirt accepted the request. Completion is asynchronous."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -4844,6 +5053,78 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "SnapshotDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "vmVersion": {
+            "type": "string"
+          },
+          "snapshotUID": {
+            "type": "string"
+          },
+          "snapshotVersion": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          },
+          "acknowledge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "vmVersion",
+          "snapshotUID",
+          "snapshotVersion",
+          "confirmName",
+          "acknowledge"
+        ]
+      },
+      "SnapshotReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "vmVersion": {
+            "type": "string"
+          },
+          "snapshotUID": {
+            "type": "string"
+          },
+          "snapshotVersion": {
+            "type": "string"
+          },
+          "rollbackReason": {
+            "type": "string"
+          },
+          "deleteReason": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "restores": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "currentDisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "vmVersion",
+          "snapshotUID",
+          "snapshotVersion",
+          "policy",
+          "restores",
+          "currentDisks"
         ]
       }
     }

@@ -33,3 +33,28 @@
 .vm-recovery input {
   min-width: 0;
 }
+.snapshot-review {
+  margin-top: 12px;
+}
+.snapshot-review form {
+  margin-top: 12px;
+  border-inline-start: 3px solid #ac461d;
+}
+.snapshot-review h4 {
+  margin: 14px 0 6px;
+}
+.snapshot-consent {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  line-height: 1.5;
+}
+.snapshot-consent input {
+  width: auto;
+  flex: none;
+}
+.snapshot-review .snapshot-confirm:not(:disabled) {
+  background: #9d3025;
+  color: white;
+  border-color: #9d3025;
+}

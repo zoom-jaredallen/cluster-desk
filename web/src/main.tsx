@@ -407,6 +407,7 @@ function App() {
               <p className="hint">No disk references reported.</p>
             )}
             <Recovery
+              admin={admin}
               key={"recovery/" + e.item.uid}
               vm={e.item}
               writable={writable}
