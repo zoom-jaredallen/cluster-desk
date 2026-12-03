@@ -9,7 +9,7 @@ Use **Upload image** for a local QCOW2 or ISO. For an image reachable from the c
 1. Select a web server or container registry. Enter a direct HTTP(S) URL or a CDI-compatible registry disk such as `docker://registry.example.org/guests/linux:v1`. Prefer HTTPS and immutable registry digests.
 2. Choose the image format, destination namespace, new disk name, capacity and storage class. Size a compressed image for its expanded contents. ISO media attaches as read-only installation media.
 3. Review the source and destination before submitting. CDI performs the transfer. The disk drawer shows its phase and numeric progress when available. Wait for **Succeeded** before attaching.
-4. For delayed binding, select a compatible node for a managed pending filesystem claim where supported. A temporary read-only Job triggers provisioning. An immediate-binding class simplifies imports and copies, particularly for raw block.
+4. For delayed binding, select a compatible node for a managed pending filesystem or block claim where supported. A temporary Job requests a read-only mount or device and exits without accessing the data. The CSI driver and container runtime must support the selected mode. Check Job events if provisioning stalls. An immediate-binding class simplifies imports and copies, particularly for raw block.
 
 Use trusted sources that need no credentials. The URL persists on the DataVolume. Do not include secrets anywhere in it. User information, queries and fragments are rejected. The application does not download remote content or manage registry credentials. Configure importer egress, DNS and redirect restrictions in the cluster. URL syntax checks alone cannot enforce network policy. Plain HTTP offers no server authentication or transport protection.
 

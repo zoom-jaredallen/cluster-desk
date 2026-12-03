@@ -70,15 +70,15 @@ func checkPlacement(t *testing.T, spec object) {
 func TestBindingUsesOneBoundedReadOnlyJob(t *testing.T) {
 	for _, tc := range []struct {
 		concurrent bool
-		disk       string
+		disk, mode string
 	}{
-		{false, placementDisk}, {true, placementDisk},
-		{false, strings.Replace(strings.Replace(placementDisk, `"upload":{}`, `"http":{"url":"https://images.example/test.iso"}`, 1), `"annotations":{`, `"annotations":{"clusterdesk.local/image":"true",`, 1)},
+		{false, placementDisk, "Filesystem"}, {true, placementDisk, "Filesystem"},
+		{false, strings.Replace(strings.Replace(placementDisk, `"upload":{}`, `"http":{"url":"https://images.example/test.iso"}`, 1), `"annotations":{`, `"annotations":{"clusterdesk.local/image":"true",`, 1), "Block"},
 	} {
 		concurrent := tc.concurrent
 		var lock sync.Mutex
 		var job object
-		api := placementAPI(t, placementNode, tc.disk, placementClaim, func(w http.ResponseWriter, r *http.Request) {
+		api := placementAPI(t, placementNode, tc.disk, strings.Replace(placementClaim, "Filesystem", tc.mode, 1), func(w http.ResponseWriter, r *http.Request) {
 			lock.Lock()
 			defer lock.Unlock()
 			if r.Method == "GET" && strings.HasPrefix(r.URL.Path, jobsPath+"/") {
@@ -112,9 +112,15 @@ func TestBindingUsesOneBoundedReadOnlyJob(t *testing.T) {
 				t.Error("invalid pod profile", pod)
 			}
 			container := entries(pod, "containers")[0].(object)
-			mount := entries(container, "volumeMounts")[0].(object)
+			if tc.mode == "Block" {
+				if container["volumeMounts"] != nil || !reflect.DeepEqual(container["volumeDevices"], []any{object{"name": "target", "devicePath": "/dev/target"}}) {
+					t.Error("unexpected raw device mapping", container)
+				}
+			} else if container["volumeDevices"] != nil || entries(container, "volumeMounts")[0].(object)["readOnly"] != true {
+				t.Error("unexpected filesystem mapping", container)
+			}
 			claim := group(entries(pod, "volumes")[0].(object), "persistentVolumeClaim")
-			if container["image"] != bindingImage || !reflect.DeepEqual(container["command"], []any{"/bin/true"}) || mount["readOnly"] != true || claim["readOnly"] != true || claim["claimName"] != "claim" {
+			if container["image"] != bindingImage || !reflect.DeepEqual(container["command"], []any{"/bin/true"}) || claim["readOnly"] != true || claim["claimName"] != "claim" {
 				t.Error("unexpected consumer", pod)
 			}
 			if concurrent {
@@ -154,7 +160,7 @@ func TestBindingRejectsDriftAndUnownedClaims(t *testing.T) {
 		{"complete upload", placementNode, strings.Replace(placementDisk, "WaitForFirstConsumer", "Succeeded", 1), placementClaim, 409},
 		{"wrong owner", placementNode, placementDisk, strings.Replace(placementClaim, "disk-1", "disk-2", 1), 409},
 		{"noncontrolling owner", placementNode, placementDisk, strings.Replace(placementClaim, "true", "false", 1), 409},
-		{"block", placementNode, placementDisk, strings.Replace(placementClaim, "Filesystem", "Block", 1), 409},
+		{"unknown mode", placementNode, placementDisk, strings.Replace(placementClaim, "Filesystem", "Unknown", 1), 409},
 		{"already bound", placementNode, placementDisk, strings.Replace(placementClaim, "Pending", "Bound", 1), 409},
 	} {
 		t.Run(tc.label, func(t *testing.T) {

@@ -23,6 +23,8 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - run: python3 api/generate.py --check
+      - name: Exercise the release verifier
+        run: python3 -B scripts/test_verify_release.py
       - name: Check lab regression suite configuration
         run: python3 -B -m unittest discover -s scripts/e2e -p 'test_*.py'
       - name: Test standalone marketplace recovery and retention
@@ -88,6 +90,7 @@ jobs:
             --mount type=bind,src=/etc/ssl/certs/ca-certificates.crt,dst=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt,readonly \
             "$IMAGE"
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:18080/healthz
+          curl --fail --silent --show-error http://127.0.0.1:18080/readyz
           curl --fail --silent http://127.0.0.1:18080/ | grep -i '<!doctype html>'
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/v1/inventory)" = 401
       - name: Print server log on failure
@@ -228,3 +231,27 @@ jobs:
         with:
           name: offline-distributions
           path: offline-*.tar.gz
+      - name: Verify release provenance, chart pins and both offline platforms
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # New attestations can take a moment to become visible.
+          mkdir verify
+          cp helm-release/* offline-*.tar.gz verify/
+          for attempt in 1 2 3; do
+            if python3 -B scripts/verify_release.py --repo "$GITHUB_REPOSITORY" \
+              --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" --directory verify \
+              > release-verification.json; then
+              cat release-verification.json
+              exit 0
+            fi
+            if [[ $attempt -lt 3 ]]; then sleep 15; fi
+          done
+          exit 1
+      - name: Save release verification evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-verification
+          path: release-verification.json
+          if-no-files-found: error

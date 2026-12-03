@@ -89,3 +89,13 @@ for setting in tls.secretName= managed.clientCertificateSecret= managed.roles=nu
     exit 1
   fi
 done
+
+for profile in rendered viewer managed; do
+  grep -A4 'readinessProbe:' "$out/$profile" | grep -Fq 'path: /readyz'
+  grep -A4 'livenessProbe:' "$out/$profile" | grep -Fq 'path: /healthz'
+  grep -A4 'startupProbe:' "$out/$profile" | grep -Fq 'path: /healthz'
+  grep -Fq 'terminationGracePeriodSeconds: 30' "$out/$profile"
+done
+grep -A4 'readinessProbe:' "$out/managed" | grep -Fq 'scheme: HTTPS'
+helm template desk "$chart" --set legacyReadinessProbe=true >"$out/legacy"
+grep -A4 'readinessProbe:' "$out/legacy" | grep -Fq 'path: /healthz'

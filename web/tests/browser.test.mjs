@@ -655,7 +655,7 @@ test("named placement reviews exact tolerations before binding or creating a VM"
   const target = page.getByLabel(/Target node/);
   const review = page.getByRole("button", { name: "Review node" });
   const accept = page.getByRole("checkbox", { name: /Use this node/ });
-  const bind = page.getByRole("button", { name: "Bind filesystem claim" });
+  const bind = page.getByRole("button", { name: "Bind pending claim" });
   await target.fill("denied");
   await review.click();
   await page.getByText("Node access denied").waitFor();

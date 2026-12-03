@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.9.0-rc.1",
+    "version": "1.0.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -986,7 +986,7 @@
     "/api/v1/namespaces/{ns}/uploads/{name}/bind": {
       "post": {
         "operationId": "bindUpload",
-        "description": "Schedule a temporary read-only first consumer for an unfinished filesystem upload. The caller needs permission to read the selected node, DataVolume, claim and Job and to create Jobs in this namespace.",
+        "description": "Schedule a temporary read-only first consumer for a pending filesystem or block upload, import or copy. The caller needs permission to read the selected node, DataVolume, claim and Job and to create Jobs in this namespace.",
         "parameters": [
           {
             "name": "ns",

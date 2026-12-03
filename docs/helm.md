@@ -4,6 +4,8 @@ Use a separate namespace and Helm release. One replica can manage both architect
 
 For password-based administration with the 0.5 chart, see [managed ingress](managed-ingress.md). An optional claim persists activity across restarts.
 
+Review the [operations guide](operations.md) before an upgrade. It covers readiness, signed release verification, persistent history and rollback.
+
 ## Install the evaluation release
 
 Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.5.0-rc.1). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.

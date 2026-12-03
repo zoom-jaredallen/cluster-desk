@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"clusterdesk.local/clusterdesk/api/client"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -33,5 +34,23 @@ func TestTerminationEvidenceOmitsRawText(t *testing.T) {
 	state.observe(&report, "launcher")
 	if len(report.Findings) != 1 || report.Findings[0].Code != "kvm-register" || len(report.Conditions) != 1 || strings.Contains(report.Conditions[0].Message, "private marker") {
 		t.Fatalf("unexpected report %+v", report)
+	}
+}
+
+func TestMigrationEvidenceSurvivesEventExpiry(t *testing.T) {
+	var v diagnosticObject
+	if err := json.Unmarshal([]byte(`{"status":{"migrationState":{"failed":true,"targetNode":"worker","endTimestamp":"2026-12-03T10:26:40Z","failureReason":"private marker Failed to put registers after init"}}}`), &v); err != nil {
+		t.Fatal(err)
+	}
+	var report client.VMDiagnostics
+	v.observeMigration(&report)
+	if len(report.Findings) != 1 || report.Findings[0].Code != "kvm-register" || report.Findings[0].Source != "Last migration" || report.Findings[0].Time != "2026-12-03T10:26:40Z" || len(report.Conditions) != 1 || !strings.Contains(report.Conditions[0].Message, "worker") || strings.Contains(report.Conditions[0].Message, "private marker") {
+		t.Fatalf("unexpected evidence %+v", report)
+	}
+	v.Status.MigrationState.Failed = false
+	var healthy client.VMDiagnostics
+	v.observeMigration(&healthy)
+	if len(healthy.Findings)+len(healthy.Conditions) != 0 {
+		t.Fatal("reported a successful transfer as failed")
 	}
 }

@@ -9,6 +9,8 @@
 
 ## Implementation status · 3 December 2026
 
+The 1.0 candidate adds [storage and recovery](disk-management.md), [network management](networks.md), [diagnostics and metrics](monitoring.md), [stateless pools](vm-pools.md) and [operational checks](operations.md). See [qualification and remaining release gates](candidate-qualification.md).
+
 The 0.5 preview adds [VM administration](vm-administration.md), bulk power actions, activity history and an optional [managed ingress profile](managed-ingress.md).
 
 The public preview implements M0–M6 with the qualification limits below. Checked items in section 7 have implementation and test evidence. Open items include partially qualified work. The original estimates describe the design process.

@@ -36,6 +36,7 @@ spec:
       serviceAccountName: {{ include "cluster-desk.name" . }}
       automountServiceAccountToken: false
       enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
       securityContext:
         {{- if and .Values.managed.enabled .Values.managed.activityClaim }}
         fsGroup: 65532
@@ -118,17 +119,28 @@ spec:
               value: /etc/clusterdesk/upload/ca.crt
             {{- end }}
           {{- end }}
-          readinessProbe:
+          startupProbe:
             httpGet:
               path: /healthz
               port: web
               scheme: {{ ternary "HTTPS" "HTTP" (ne .Values.tls.secretName "") }}
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 20
+          readinessProbe:
+            httpGet:
+              path: {{ ternary "/healthz" "/readyz" (default false .Values.legacyReadinessProbe) }}
+              port: web
+              scheme: {{ ternary "HTTPS" "HTTP" (ne .Values.tls.secretName "") }}
+            timeoutSeconds: 3
             periodSeconds: 10
+            failureThreshold: 2
           livenessProbe:
             httpGet:
               path: /healthz
               port: web
               scheme: {{ ternary "HTTPS" "HTTP" (ne .Values.tls.secretName "") }}
+            timeoutSeconds: 3
             periodSeconds: 30
           volumeMounts:
             {{- if .Values.managed.enabled }}

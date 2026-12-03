@@ -4,7 +4,11 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **[Preview v0.5.0-rc.1](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.5.0-rc.1)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47076126869) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
-On main, see [disk management](docs/disk-management.md) for imports, copies and expansion, and [snapshot recovery](docs/recovery.md) for reviewed rollback.
+- [Manage disks and images](docs/disk-management.md) and [restore snapshots](docs/recovery.md).
+- [Manage guest networking and publish Services](docs/networks.md).
+- [Investigate launch failures and collect metrics](docs/monitoring.md).
+- [Manage stateless VM pools](docs/vm-pools.md) and [review live migrations](docs/runtime.md).
+- [Operate and roll back the application](docs/operations.md) and [repeat the lab checks](docs/milestone-testing.md).
 
 See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history.
 
@@ -45,7 +49,7 @@ Launch with `-allow-writes` to enable VM lifecycle, console tickets, uploads and
 
 Configure `CLUSTERDESK_UPLOAD_PROXY` with the HTTPS base URL of a reachable CDI upload proxy and `CLUSTERDESK_UPLOAD_CA` with its CA bundle when it uses a private CA. The service adds the CDI upload path. A local app may require a reachable ingress hostname with a matching certificate. An in-cluster example is `https://cdi-uploadproxy.cdi.svc` where the signer bundle is mounted from a ConfigMap. The server verifies TLS and never follows upload redirects. Configure ingress body limits, timeouts and streaming for your disk sizes. A single transfer is allowed per instance. A browser interruption may require starting a new transfer.
 
-For a filesystem claim waiting for its first consumer, open **Disks**, select the pending upload and expand **Choose a node for local storage**. Review the architecture and tolerations, then select **Bind filesystem claim**. This needs read access to the node, claim and DataVolume and permission to get and create Jobs in that namespace. A temporary Job mounts the claim read-only. It has a three-minute deadline and becomes eligible for cleanup five minutes after it finishes. Select **Upload file** when CDI reports `UploadReady`. Choose the same host for a VM using node-local storage. Removing an abandoned DataVolume can also delete its PVC and contents.
+For a filesystem or block claim waiting for its first consumer, open **Disks**, select the pending upload, import or copy and expand **Choose a node for local storage**. Review the architecture and tolerations, then select **Bind pending claim**. This needs read access to the node, claim and DataVolume and permission to get and create Jobs in that namespace. A temporary Job requests the claim read-only and exits without reading the data. It has a three-minute deadline and becomes eligible for cleanup five minutes after it finishes. Select **Upload file** when CDI reports `UploadReady`. Choose the same host for a VM using node-local storage. Removing an abandoned DataVolume can also delete its PVC and contents.
 
 For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use JSON where specified. A browser request should originate at the application's public origin. Use `GET /api/v1/namespaces/{ns}/uploads/{name}` for readiness. CDI reports Succeeded when a disk is ready.
 

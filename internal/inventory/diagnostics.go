@@ -28,6 +28,10 @@ type diagnosticObject struct {
 			IPAddress   string
 			IPAddresses []string
 		}
+		MigrationState struct {
+			Failed                                  bool
+			FailureReason, TargetNode, EndTimestamp string
+		}
 		StartFailure struct {
 			ConsecutiveFailCount                  int
 			LastFailedVMIUID, RetryAfterTimestamp string
@@ -162,6 +166,21 @@ func (d diagnosticReader) usage(pod *client.Launcher) {
 	pod.SampledAt = metrics.Timestamp
 }
 
+// KubeVirt keeps the last migration result on the running instance even
+// after warning events expire. Do not mistake a target failure for a failed VM.
+func (o diagnosticObject) observeMigration(report *client.VMDiagnostics) {
+	m := o.Status.MigrationState
+	if !m.Failed {
+		return
+	}
+	msg := "The last migration failed."
+	if m.TargetNode != "" {
+		msg = "The last migration to " + m.TargetNode + " failed."
+	}
+	report.Conditions = append(report.Conditions, client.VMCondition{Source: "Last migration", Type: "MigrationSucceeded", Status: "False", Reason: "MigrationFailed", Time: m.EndTimestamp, Message: boundedMessage(msg + " Check the current host and Live operations before retrying.")})
+	identify(report, "Last migration", m.EndTimestamp, m.FailureReason)
+}
+
 func (d diagnosticReader) instance(vmi diagnosticObject) {
 	report := d.report
 	report.Node = vmi.Status.NodeName
@@ -178,6 +197,7 @@ func (d diagnosticReader) instance(vmi diagnosticObject) {
 		}
 	}
 	report.Conditions = append(report.Conditions, vmi.conditions("Instance")...)
+	vmi.observeMigration(report)
 	d.events(vmi.Metadata.UID, "Instance")
 	var pods struct{ Items []diagnosticObject }
 	path := "/api/v1/namespaces/" + d.ns + "/pods?limit=10&labelSelector=" + url.QueryEscape("kubevirt.io/created-by="+vmi.Metadata.UID)

@@ -189,7 +189,7 @@ export function BindUpload({
     <details>
       <summary>Choose a node for local storage</summary>
       <p>
-        A temporary Job mounts the pending filesystem claim read-only to trigger
+        A temporary Job requests the filesystem or block claim read-only to trigger
         provisioning. Local storage may tie this disk to the chosen node.
       </p>
       <fieldset disabled={busy}>
@@ -203,7 +203,7 @@ export function BindUpload({
           }}
         />
         <button type="button" disabled={!placement} onClick={() => void bind()}>
-          Bind filesystem claim
+          Bind pending claim
         </button>
       </fieldset>
       {job && (

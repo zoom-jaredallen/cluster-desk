@@ -145,12 +145,16 @@ type bindingJob struct {
 const bindingImage = "busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
 const bindingKey = "clusterdesk.local/binding"
 
-func bindingSpec(ns, job, claim, identity string, owner ownerRef, p Placement) object {
+func bindingSpec(ns, job, claim, identity, mode string, owner ownerRef, p Placement) object {
 	container := object{
 		"name": "bind", "image": bindingImage, "command": []string{"/bin/true"},
 		"securityContext": object{"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": object{"drop": []string{"ALL"}}},
 		"resources":       object{"requests": object{"cpu": "1m", "memory": "4Mi"}, "limits": object{"cpu": "100m", "memory": "16Mi"}},
-		"volumeMounts":    []object{{"name": "target", "mountPath": "/data", "readOnly": true}},
+	}
+	if mode == "Block" {
+		container["volumeDevices"] = []object{{"name": "target", "devicePath": "/dev/target"}}
+	} else {
+		container["volumeMounts"] = []object{{"name": "target", "mountPath": "/data", "readOnly": true}}
 	}
 	pod := object{
 		"affinity":      p.affinity(),
@@ -231,8 +235,8 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 		return Binding{}, err
 	}
 	owner := ownerRef{APIVersion: "cdi.kubevirt.io/v1beta1", Kind: "DataVolume", Name: name, UID: string(dv.UID), Controller: true}
-	if pvc.Metadata.UID == "" || pvc.Metadata.DeletionTimestamp != "" || !slices.Contains(pvc.Metadata.OwnerReferences, owner) || pvc.Spec.VolumeMode != "Filesystem" {
-		return Binding{}, kube.E(409, "Choose a filesystem claim controlled by this DataVolume")
+	if pvc.Metadata.UID == "" || pvc.Metadata.DeletionTimestamp != "" || !slices.Contains(pvc.Metadata.OwnerReferences, owner) || (pvc.Spec.VolumeMode != "Filesystem" && pvc.Spec.VolumeMode != "Block") {
+		return Binding{}, kube.E(409, "Choose a filesystem or block claim controlled by this DataVolume")
 	}
 	if selected := pvc.Metadata.Annotations["volume.kubernetes.io/selected-node"]; selected != "" && selected != in.Placement.Node {
 		return Binding{}, kube.E(409, "The claim already selected a different node")
@@ -250,7 +254,7 @@ func BindUpload(ctx context.Context, c *http.Client, base, ns, name string, in B
 	if (dv.Status.Phase != cdicore.WaitForFirstConsumer && dv.Status.Phase != cdicore.Pending) || pvc.Status.Phase != "Pending" || pvc.Spec.VolumeName != "" {
 		return Binding{}, kube.E(409, "Only a pending DataVolume with an unbound claim can request a first consumer")
 	}
-	body := bindingSpec(ns, job, claim, identity, owner, in.Placement)
+	body := bindingSpec(ns, job, claim, identity, pvc.Spec.VolumeMode, owner, in.Placement)
 	err = kube.JSON(ctx, c, "POST", url, "application/json", body, nil)
 	if hasCode(err, 409) {
 		return existingBinding(ctx, c, url, job, identity, owner)

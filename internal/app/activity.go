@@ -28,9 +28,11 @@ type ActivityEntry struct {
 	RequestID string    `json:"requestId"`
 }
 type Activity struct {
-	mu    sync.Mutex
-	path  string
-	items []ActivityEntry
+	mu      sync.Mutex
+	path    string
+	items   []ActivityEntry
+	dirty   bool
+	checked time.Time
 }
 
 func OpenActivity(path string) (*Activity, error) {
@@ -93,7 +95,9 @@ func (a *Activity) record(e ActivityEntry) {
 	if len(a.items) > activityLimit {
 		a.items = a.items[:activityLimit]
 	}
-	if err := a.save(); err != nil {
+	err := a.save()
+	a.dirty = err != nil
+	if err != nil {
 		log.Printf("activity persistence failed: %v", err)
 	}
 	b, _ := json.Marshal(e)

@@ -37,7 +37,8 @@ func run() error {
 		if e != nil || !net.ParseIP(host).IsLoopback() {
 			return fmt.Errorf("local mode requires a numeric loopback bind address")
 		}
-		conn, err = kube.Local(ctx, *kc)
+		// Keep the local proxy alive for outstanding requests until Listen drains.
+		conn, err = kube.Local(context.WithoutCancel(ctx), *kc)
 	case "cluster":
 		conn, err = kube.Cluster()
 	case "managed":

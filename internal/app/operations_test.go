@@ -1,0 +1,173 @@
+package app
+
+import (
+	"context"
+	"encoding/pem"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestLocalReadinessChecks(t *testing.T) {
+	dir := t.TempDir()
+	token, peer, history := filepath.Join(dir, "projected"), filepath.Join(dir, "peer"), filepath.Join(dir, "history")
+	cert := httptest.NewTLSServer(http.NotFoundHandler())
+	defer cert.Close()
+	leaf := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate().Raw})
+	write := func(path string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := OpenActivity(history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Server{Mode: "managed", Managed: &Managed{peerFile: peer}, Activity: a, identityFile: token}
+	h := s.Handler()
+	probe := func(path string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != want || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s got %d %q", path, w.Code, w.Body.String())
+		}
+		if want == 503 && w.Body.String() != "unavailable\n" {
+			t.Fatal("probe must not expose configuration")
+		}
+	}
+	probe("/healthz", 200)
+	probe("/readyz", 503)
+	write(peer, leaf)
+	write(token, nil)
+	probe("/readyz", 503)
+	write(token, []byte("test projection"))
+	probe("/readyz", 200)
+	write(peer, []byte("rotating"))
+	probe("/readyz", 503)
+	probe("/healthz", 200)
+	write(peer, leaf)
+	probe("/readyz", 200)
+	if err := os.Rename(dir, dir+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	a.record(ActivityEntry{Actor: "test", Status: 202})
+	if err := os.Rename(dir+"-moved", dir); err != nil {
+		t.Fatal(err)
+	}
+	probe("/readyz", 200)
+	restored, err := OpenActivity(history)
+	if err != nil || len(restored.items) != 1 {
+		t.Fatalf("activity did not recover: %v", err)
+	}
+	if err := os.Remove(history); err != nil {
+		t.Fatal(err)
+	}
+	probe("/readyz", 503)
+	probe("/healthz", 200)
+}
+
+func TestDrainWaitsForWriteAndCancelsStreams(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	started, release, stream, closed := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			close(stream)
+			<-r.Context().Done()
+			close(closed)
+			return
+		}
+		close(started)
+		<-release
+		w.WriteHeader(202)
+	})
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, ln, handler, "", "", false) }()
+	url := "http://" + ln.Addr().String()
+	results := make(chan int, 2)
+	call := func(method, path string) {
+		req, _ := http.NewRequest(method, url+path, nil)
+		res, e := http.DefaultClient.Do(req)
+		if e != nil {
+			results <- 0
+			return
+		}
+		res.Body.Close()
+		results <- res.StatusCode
+	}
+	go call("GET", "/api/v1/events")
+	go call("POST", "/action")
+	wait := func(ch <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timeout")
+		}
+	}
+	wait(started)
+	wait(stream)
+	stop()
+	wait(closed)
+	select {
+	case <-done:
+		t.Fatal("returned before mutation finished")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case err = <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("drain did not finish")
+	}
+	one, two := <-results, <-results
+	if one+two != 402 {
+		t.Fatalf("stream/write HTTP responses %d %d", one, two)
+	}
+}
+
+func TestProbeRoutesStayNarrow(t *testing.T) {
+	for _, mode := range []string{"cluster", "proxy-viewer", "managed"} {
+		t.Run(mode, func(t *testing.T) {
+			s := Server{Mode: mode, identityFile: filepath.Join(t.TempDir(), "missing")}
+			h := s.Handler()
+			for _, tc := range []struct {
+				method, path string
+				want         int
+			}{
+				{"GET", "/healthz", 200},
+				{"GET", "/readyz", 503},
+				{"GET", "/readyz/extra", 401},
+				{"POST", "/readyz", 401},
+				{"GET", "/api/v1/inventory", 401},
+			} {
+				if mode == "cluster" {
+					if tc.path == "/readyz" && tc.method == "GET" {
+						tc.want = 200
+					}
+					if tc.path == "/readyz/extra" || tc.method == "POST" {
+						continue
+					}
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+				if w.Code != tc.want {
+					t.Errorf("%s %s got %d want %d", tc.method, tc.path, w.Code, tc.want)
+				}
+			}
+		})
+	}
+}

@@ -4,14 +4,12 @@ package app
 import (
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,6 +29,7 @@ import (
 )
 
 type Server struct {
+	identityFile    string // optional override for local probe tests
 	SignerNamespace string
 	Cluster         *kube.Connection
 	Mode            string
@@ -110,7 +109,11 @@ func (s *Server) Handler() http.Handler {
 	})
 	slot := make(chan struct{}, 1)
 	consoles := console.New(s.Cluster)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintln(w, "ok")
+	})
+	mux.HandleFunc("GET /readyz", s.readiness)
 	mux.HandleFunc("GET /api/v1/session", s.session)
 	if s.Sessions != nil {
 		mux.HandleFunc("GET /auth/login", s.Sessions.Login)
@@ -463,14 +466,15 @@ func (s *Server) Handler() http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
-		if s.Mode == "managed" && !(r.Method == http.MethodGet && r.URL.Path == "/healthz") {
+		probe := r.Method == http.MethodGet && (r.URL.Path == "/healthz" || r.URL.Path == "/readyz")
+		if s.Mode == "managed" && !probe {
 			r = s.managedRequest(w, r)
 			if r == nil {
 				return
 			}
 			r = console.WithActor(r, s.principal(r).actor)
 		}
-		if s.Mode == "proxy-viewer" && !(r.Method == http.MethodGet && r.URL.Path == "/healthz") {
+		if s.Mode == "proxy-viewer" && !probe {
 			// Only the authenticating ingress may reach this listener. It replaces
 			// the identity header and strips Basic credentials before forwarding.
 			users := r.Header.Values("X-ClusterDesk-User")
@@ -519,39 +523,4 @@ func ValidatePublic(raw string) error {
 		return errors.New("public URL must be an HTTPS origin")
 	}
 	return nil
-}
-func Listen(ctx context.Context, h http.Handler, addr, cert, key string, requestClient bool) error {
-	if (cert == "") != (key == "") {
-		return errors.New("both TLS certificate and key are required")
-	}
-	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 8 * time.Second, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 64 << 10}
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-	log.Printf("Cluster Desk listening at %s", ln.Addr())
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		srv.Shutdown(shutdown)
-	}()
-	if cert != "" {
-		// Reload projected server certificates on handshake. Health probes do
-		// not present client certificates. Managed routes check the pinned leaf.
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-			pair, err := tls.LoadX509KeyPair(cert, key)
-			return &pair, err
-		}}
-		if requestClient {
-			srv.TLSConfig.ClientAuth = tls.RequestClientCert
-		}
-		err = srv.ServeTLS(ln, "", "")
-	} else {
-		err = srv.Serve(ln)
-	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
 }
