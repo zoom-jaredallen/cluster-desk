@@ -6,6 +6,7 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **Release status.** See the [qualification report](docs/candidate-qualification.md) before promotion. Live migration failed on RK3588 hosts during this series.
 
+- [Manage namespaces and review workload enrolment](docs/namespaces.md).
 - [Search, filter and sort resource tables](docs/table-controls.md).
 - [Manage Helm releases, ConfigMaps, Secrets, namespaces and advanced container settings](docs/platform.md).
 - [Manage container workloads, rollouts, schedules, Pod logs and terminals](docs/workloads.md).

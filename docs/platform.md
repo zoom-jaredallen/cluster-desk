@@ -22,9 +22,7 @@ The application manages its own Flux releases. Other visible HelmReleases are re
 
 ## Namespaces
 
-The Namespaces page is cluster scoped. In managed mode enable `CLUSTERDESK_NAMESPACE_ADMIN=true` only after installing the corresponding admission policy and grants. Use a `desk-` name. Cluster Desk can edit its description or request deletion. **Namespace deletion removes everything inside**, including resources created by other tools. Confirm backups and ownership first.
-
-Namespace creation deliberately leaves the management allowlist and RoleBindings unchanged. Enroll a namespace by adding it to the deployment's managed write namespaces and provisioning the desired bindings and Helm identity through GitOps.
+Open the [namespace directory and workspace](namespaces.md) to create any valid non-protected namespace, adopt an eligible namespace, review resource impact or prepare workload enrolment through Flux.
 
 ## Advanced container settings
 
@@ -53,7 +51,7 @@ The chart grants no implicit permissions. Bind get/list/create/patch/delete for 
 
 **Kubernetes Secret list/get permissions allow reading full values**, even though the application requests metadata for inventory and does not expose values. Protect the service account and ingress. Installed workloads can access mounted data. Restrict these capabilities to trusted administrators.
 
-Namespace CRUD needs cluster-level permissions. Kubernetes RBAC cannot constrain creation by prefix. Before granting writes, enforce a fail-closed admission policy on the application identity. Require the Cluster Desk ownership label on both existing and replacement objects, the namespace and release prefix, Opaque Secret type, and a fixed local Helm installer and target. Verify the policy and binding before granting permissions. Remove grants before removing the policy on downgrade. GitOps, Helm and parent ownership checks provide additional application guards. Labels are not proof of provenance.
+Namespace CRUD needs cluster-level permissions. Kubernetes RBAC cannot constrain creation by prefix. Before granting writes, enforce a fail-closed admission policy on the application identity. Require the Cluster Desk ownership label on both existing and replacement objects, namespace provenance and the Helm release prefix, Opaque Secret type, and a fixed local Helm installer and target. Verify the policy and binding before granting permissions. Remove grants before removing the policy on downgrade. GitOps, Helm and parent ownership checks provide additional application guards. Labels are not proof of provenance.
 
 ## Verification
 

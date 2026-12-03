@@ -898,6 +898,16 @@ type ManagedItem struct {
 	Version         string            `json:"version,omitempty"`
 	Values          string            `json:"values,omitempty"`
 	History         []string          `json:"history,omitempty"`
+	Owner           string            `json:"owner,omitempty"`
+	Reason          string            `json:"reason,omitempty"`
+	CreatedAt       string            `json:"createdAt,omitempty"`
+	RequestedBytes  *float64          `json:"requestedBytes,omitempty"`
+	Claims          []NamespaceClaim  `json:"claims,omitempty"`
+	ClaimCount      *int              `json:"claimCount,omitempty"`
+	PodCount        *int              `json:"podCount,omitempty"`
+	VmCount         *int              `json:"vmCount,omitempty"`
+	ReviewToken     string            `json:"reviewToken,omitempty"`
+	AdoptedBy       string            `json:"adoptedBy,omitempty"`
 }
 
 type ManagedList struct {
@@ -907,15 +917,23 @@ type ManagedList struct {
 }
 
 type ManagedChange struct {
-	Action          string            `json:"action"`
-	Name            string            `json:"name"`
-	UID             string            `json:"uid,omitempty"`
-	ResourceVersion string            `json:"resourceVersion,omitempty"`
-	ConfirmName     string            `json:"confirmName,omitempty"`
-	Data            map[string]string `json:"data,omitempty"`
-	Description     string            `json:"description,omitempty"`
-	Chart           string            `json:"chart,omitempty"`
-	Source          string            `json:"source,omitempty"`
-	Version         string            `json:"version,omitempty"`
-	Values          string            `json:"values,omitempty"`
+	Action               string            `json:"action"`
+	Name                 string            `json:"name"`
+	UID                  string            `json:"uid,omitempty"`
+	ResourceVersion      string            `json:"resourceVersion,omitempty"`
+	ConfirmName          string            `json:"confirmName,omitempty"`
+	Data                 map[string]string `json:"data,omitempty"`
+	Description          string            `json:"description,omitempty"`
+	Chart                string            `json:"chart,omitempty"`
+	Source               string            `json:"source,omitempty"`
+	Version              string            `json:"version,omitempty"`
+	Values               string            `json:"values,omitempty"`
+	ReviewToken          string            `json:"reviewToken,omitempty"`
+	AcknowledgeOwnership *bool             `json:"acknowledgeOwnership,omitempty"`
+}
+
+type NamespaceClaim struct {
+	Name           string   `json:"name"`
+	RequestedBytes *float64 `json:"requestedBytes,omitempty"`
+	Reclaim        string   `json:"reclaim"`
 }

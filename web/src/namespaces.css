@@ -1,0 +1,225 @@
+.ns-page,
+.ns-form {
+  overflow-wrap: anywhere;
+}
+.ns-page a,
+.ns-download {
+  color: #046991;
+  font-weight: 600;
+  text-decoration: none;
+}
+.ns-page a:hover,
+.ns-download:hover {
+  text-decoration: underline;
+}
+.ns-page small,
+.ns-form small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ns-name small {
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ns-inline,
+.ns-back,
+.ns-jump,
+.ns-actions,
+.ns-title,
+.ns-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.ns-actions,
+.ns-title {
+  flex-wrap: wrap;
+}
+.ns-actions,
+.ns-jump {
+  margin-top: 1.25rem;
+}
+.ns-back {
+  width: fit-content;
+  margin-bottom: 1rem;
+}
+.ns-title {
+  justify-content: space-between;
+}
+.ns-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(310px, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.ns-workspace > .panel {
+  padding: 1.6rem;
+  min-width: 0;
+}
+.ns-workspace :is(h2, h3, p),
+.ns-form :is(h3, p) {
+  margin: 0;
+}
+.ns-workspace h2 {
+  font-size: 1.4rem;
+  letter-spacing: -0.02em;
+}
+.ns-workspace h3,
+.ns-form h3 {
+  font-size: 1.1rem;
+}
+.ns-workspace p,
+.ns-form p {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.ns-workspace h3 + p {
+  margin-top: 0.5rem;
+}
+.ns-tabs {
+  display: flex;
+  gap: 1.35rem;
+  border-bottom: 1px solid var(--line);
+  margin: 1rem 0 1.4rem;
+}
+.ns-tabs button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 0.75rem 0;
+  background: transparent;
+}
+.ns-tabs button[aria-pressed="true"] {
+  color: #046991;
+  border-color: var(--accent);
+}
+.ns-workspace dl {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  gap: 0.8rem;
+  margin: 1.3rem 0;
+}
+.ns-workspace dt {
+  color: var(--muted);
+}
+.ns-workspace dd {
+  margin: 0;
+}
+.ns-size {
+  font-size: 1.8rem;
+  letter-spacing: -0.03em;
+  color: #163548;
+  margin-right: 0.45rem;
+}
+.ns-bar {
+  height: 10px;
+  border-radius: 4px;
+  display: flex;
+  overflow: hidden;
+  margin: 1rem 0;
+}
+.ns-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+}
+.ns-line {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.ns-line b {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ns-line span {
+  min-width: 0;
+}
+.ns-workspace .ns-note,
+.ns-form .ns-note,
+.ns-form .ns-warning {
+  padding: 1rem;
+  background: #edf5fa;
+  color: #264c63;
+  border-radius: 8px;
+}
+.ns-form .ns-warning {
+  background: #fff2e6;
+  color: #723b0b;
+}
+button.ns-remove {
+  color: #a51e30;
+}
+button.ns-danger {
+  background: #aa2032;
+  color: white;
+  border-color: #aa2032;
+}
+button.ns-danger:hover:not(:disabled) {
+  background: #851d29;
+  color: white;
+}
+.ns-form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.ns-form .field {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+}
+.ns-form :is(input:not([type="checkbox"]), textarea) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #b5c9d6;
+  border-radius: 6px;
+  padding: 0.75rem;
+  font: inherit;
+  color: inherit;
+}
+.ns-form code {
+  background: #eef3f6;
+  padding: 1rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ns-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.ns-check input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.ns-form ol {
+  margin: 0;
+  padding-left: 1.4rem;
+}
+@media (max-width: 1050px) {
+  .ns-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .ns-workspace > .panel {
+    padding: 1.1rem;
+  }
+  .ns-actions button {
+    width: 100%;
+  }
+  .ns-name small {
+    white-space: normal;
+  }
+  .ns-tabs {
+    gap: 1rem;
+  }
+  .ns-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

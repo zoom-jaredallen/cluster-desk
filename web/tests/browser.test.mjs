@@ -3336,3 +3336,129 @@ test("platform tables combine access and status filters and keep details on mobi
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   );
 });
+
+test("namespace directory opens a workspace and binds adoption and deletion to the reviewed object", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const item = {
+    name: "lab-tools",
+    uid: "uid1",
+    resourceVersion: "7",
+    status: "Active",
+    detail: "Shared tools",
+    owner: "Unclaimed",
+    actions: ["adopt"],
+    requestedBytes: 8589934592,
+    vmCount: 1,
+    podCount: 2,
+    claimCount: 1,
+    claims: [{ name: "media", requestedBytes: 8589934592, reclaim: "Delete" }],
+  };
+  let writes = [];
+  await page.route("**/managed-namespaces*", (r) => {
+    if (r.request().method() === "POST") {
+      writes.push(r.request().postDataJSON());
+      if (writes.length === 1)
+        Object.assign(item, {
+          owner: "Cluster Desk",
+          actions: ["update", "delete"],
+          resourceVersion: "8",
+          reviewToken: "fresh",
+        });
+      return r.fulfill({
+        status: 202,
+        json: { name: item.name, uid: item.uid },
+      });
+    }
+    return r.fulfill({
+      json: { canCreate: true, items: writes.length > 1 ? [] : [item] },
+    });
+  });
+  await page.goto(base + "/#/namespaces");
+  await page.getByRole("link", { name: "lab-tools", exact: true }).click();
+  await page
+    .getByText("Volume reclaim policy · Delete", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Review adoption" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Confirm namespace name").fill(item.name);
+  const adopt = dialog.getByRole("button", { name: "Adopt namespace" });
+  assert(await adopt.isDisabled());
+  await dialog.getByRole("checkbox").check();
+  await adopt.click();
+  await page.getByRole("button", { name: "Delete namespace" }).click();
+  const remove = dialog.getByRole("button", { name: "Delete namespace" });
+  assert(await remove.isDisabled());
+  await dialog.getByLabel("Confirm namespace name").fill(item.name);
+  await remove.click();
+  await page.getByText(/lab-tools has been removed/).waitFor();
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].acknowledgeOwnership, true);
+  assert.equal(writes[0].uid, "uid1");
+  assert.equal(writes[1].resourceVersion, "8");
+  assert.equal(writes[1].reviewToken, "fresh");
+});
+test("namespace creation keeps workload enrolment separate and protected namespaces read only", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  let writes = [];
+  const items = [
+    {
+      name: "kube-system",
+      uid: "sys",
+      resourceVersion: "1",
+      owner: "Protected",
+      reason: "Platform namespace",
+      detail: "",
+      status: "Active",
+      actions: [],
+    },
+  ];
+  await page.route("**/managed-namespaces*", (r) => {
+    if (r.request().method() === "POST") {
+      const v = r.request().postDataJSON();
+      writes.push(v);
+      items.push({
+        ...items[0],
+        name: v.name,
+        uid: "new",
+        owner: "Cluster Desk",
+        reason: "",
+        actions: ["update"],
+      });
+      return r.fulfill({ status: 202, json: { name: v.name, uid: "new" } });
+    }
+    const name = new URL(r.request().url()).searchParams.get("name");
+    return r.fulfill({
+      json: {
+        canCreate: true,
+        items: items.filter((i) => !name || name === i.name),
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "/#/namespaces");
+  await page.getByRole("link", { name: "kube-system", exact: true }).click();
+  await page.getByText("Platform namespace").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Delete namespace" }).count(),
+    0,
+  );
+  await page.getByRole("link", { name: "All namespaces", exact: true }).click();
+  await page.getByRole("button", { name: "Create namespace" }).click();
+  const d = page.getByRole("dialog"),
+    save = d.getByRole("button", { name: "Create namespace" });
+  await d.getByLabel("Namespace name").fill("Bad Name");
+  assert(await save.isDisabled());
+  await d.getByLabel("Namespace name").fill("media");
+  await save.click();
+  await page.getByRole("button", { name: "Review Flux enrolment" }).click();
+  await d.getByRole("link", { name: "Download request" }).waitFor();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].name, "media");
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+});

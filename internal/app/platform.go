@@ -96,8 +96,18 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 			slices.Sort(result.Sources)
 		}
 		patch, del := allow("patch", name), allow("delete", name)
+		var guard namespaceGuard
+		if k == "namespaces" {
+			guard = s.namespaceGuard(ctx, dyn)
+		}
 		add := func(o *u.Unstructured) {
 			v := managedSummary(k, o, name != "")
+			if k == "namespaces" {
+				v = guard.summary(o)
+				if name != "" {
+					namespaceImpact(ctx, dyn, &v)
+				}
+			}
 			v.Actions = slices.DeleteFunc(v.Actions, func(a string) bool {
 				if a == "delete" {
 					return !del
@@ -142,6 +152,9 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 				}
 			}
 		}
+		if k == "namespaces" && name == "" {
+			directoryStorage(ctx, dyn, result.Items)
+		}
 		output(w, 200, result)
 		return nil
 	}
@@ -178,7 +191,11 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 		if string(current.GetUID()) != in.UID || current.GetResourceVersion() != in.ResourceVersion {
 			return kube.E(409, "Resource changed. Review again.")
 		}
-		if !slices.Contains(managedSummary(k, current, true).Actions, in.Action) {
+		if k == "namespaces" {
+			if err := verifyNamespaceChange(ctx, dyn, s.namespaceGuard(ctx, dyn), current, in); err != nil {
+				return err
+			}
+		} else if !slices.Contains(managedSummary(k, current, true).Actions, in.Action) {
 			return kube.E(403, "Change unavailable. Check ownership and resource state.")
 		}
 	}
@@ -191,8 +208,11 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 		err = api.Delete(ctx, in.Name, meta.DeleteOptions{Preconditions: &meta.Preconditions{UID: &uid, ResourceVersion: &in.ResourceVersion}})
 		result = current
 	case "create":
-		if !kube.Label(in.Name) || ((k == "namespaces" || k == "helmreleases") && !strings.HasPrefix(in.Name, "desk-")) {
-			return kube.E(400, "Use a DNS label. Namespace and release names must start with desk-.")
+		if k == "namespaces" && s.Mode == "managed" && slices.Contains(s.Managed.namespaces, in.Name) {
+			return kube.E(409, "This name still has workload grants. Remove the old enrolment before reusing it.")
+		}
+		if (k == "namespaces" && reservedNamespace(in.Name)) || !kube.Label(in.Name) || (k == "helmreleases" && !strings.HasPrefix(in.Name, "desk-")) {
+			return kube.E(400, "Use an available DNS label outside protected namespaces. Helm release names must start with desk-.")
 		}
 		fields, errBuild := managedFields(k, ns, in, nil)
 		if errBuild != nil {
@@ -203,7 +223,7 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 			md["namespace"] = ns
 		}
 		if k == "namespaces" {
-			md["annotations"] = object{descriptionKey: in.Description}
+			md["annotations"] = object{descriptionKey: in.Description, namespaceCreator: s.principal(r).actor}
 		}
 		obj := object{"apiVersion": gvr.GroupVersion().String(), "kind": kind, "metadata": md}
 		for key, val := range fields {
@@ -212,6 +232,9 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 		result, err = api.Create(ctx, &u.Unstructured{Object: obj}, meta.CreateOptions{FieldManager: "cluster-desk"})
 	default:
 		fields, buildErr := managedFields(k, ns, in, current)
+		if k == "namespaces" && in.Action == "adopt" {
+			fields = adoptionFields(current, s.principal(r).actor)
+		}
 		if buildErr != nil {
 			return buildErr
 		}
@@ -295,7 +318,9 @@ func secretMetadata(r *http.Request, c *http.Client, base, ns, name, cursor stri
 func managedSummary(k string, o *u.Unstructured, detail bool) client.ManagedItem {
 	v := client.ManagedItem{Name: o.GetName(), UID: string(o.GetUID()), ResourceVersion: o.GetResourceVersion(), Status: "External", Actions: []string{}}
 	owned := o.GetLabels()[ownerKey] == "true" && protectedWorkload(o) == ""
-	if k == "namespaces" || k == "helmreleases" {
+	if k == "namespaces" {
+		owned = false
+	} else if k == "helmreleases" {
 		owned = owned && strings.HasPrefix(v.Name, "desk-")
 	}
 	if owned {

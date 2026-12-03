@@ -16,21 +16,17 @@ export const sections = {
   helmreleases: "Helm releases",
   configmaps: "ConfigMaps",
   secrets: "Secrets",
-  namespaces: "Namespaces",
 };
 type Kind = keyof typeof sections;
 const noun = {
   helmreleases: "release",
   configmaps: "ConfigMap",
   secrets: "Secret",
-  namespaces: "namespace",
 };
 export const guidance: Record<Kind, string> = {
   helmreleases: "Install pinned charts and follow Flux reconciliation.",
   configmaps: "Manage text configuration for workloads in one namespace.",
   secrets: "Manage Opaque Secrets. Stored values stay hidden.",
-  namespaces:
-    "Review cluster namespaces. Only namespaces created here can be changed.",
 };
 export function Platform({
   kind,
@@ -47,26 +43,24 @@ export function Platform({
     [rev, refresh] = useState(0),
     [notice, say] = useState(""),
     [selected, select] = useState<ManagedItem | null | undefined>();
-  const global = kind === "namespaces";
-  const url = global
-    ? "/api/v1/managed-namespaces"
-    : ns && (!allowed || allowed.includes(ns))
+
+  const url =
+    ns && (!allowed || allowed.includes(ns))
       ? "/api/v1/namespaces/" + encodeURIComponent(ns) + "/management/" + kind
       : "";
   const list = useData<ManagedList>(url, revision + rev);
   return (
     <>
       <div className="platform-tools">
-        {!global && (
-          <NamespaceField
-            value={ns}
-            allowed={allowed}
-            onChange={(v) => {
-              scope(v);
-              say("");
-            }}
-          />
-        )}
+        <NamespaceField
+          value={ns}
+          allowed={allowed}
+          onChange={(v) => {
+            scope(v);
+            say("");
+          }}
+        />
+
         <button
           className="primary"
           disabled={!list.data?.canCreate}
@@ -136,8 +130,8 @@ function ResourceDrawer({
 }) {
   const secret = kind === "secrets",
     config = kind === "configmaps",
-    helm = kind === "helmreleases",
-    global = kind === "namespaces";
+    helm = kind === "helmreleases";
+
   const detail = useData<ManagedList>(
     selected ? url + "?name=" + encodeURIComponent(selected.name) : "",
     0,
@@ -178,9 +172,7 @@ function ResourceDrawer({
             source: v.source,
             values: v.values || "",
           }
-        : global
-          ? { description: v.detail }
-          : {}),
+        : {}),
     });
     entries(config && v.data ? Object.entries(v.data) : [["", ""]]);
   }
@@ -250,7 +242,7 @@ function ResourceDrawer({
       }
     >
       <section className="work-form">
-        {!global && <Pair name="Namespace">{ns}</Pair>}
+        <Pair name="Namespace">{ns}</Pair>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -312,9 +304,7 @@ function ResourceDrawer({
           <>
             <h3>{labels[action]}</h3>
             <Pair name="Name">{draft.name}</Pair>
-            {edit && global && (
-              <Pair name="Description">{draft.description || "—"}</Pair>
-            )}
+
             {helm && (edit || action === "rollback") && (
               <>
                 <Pair name="Repository">{draft.source}</Pair>
@@ -338,11 +328,9 @@ function ResourceDrawer({
             )}
             {action === "delete" && (
               <p role="alert">
-                {global
-                  ? "Deleting this namespace removes everything inside it, including workloads and claims."
-                  : helm
-                    ? "Flux will uninstall this release and remove its managed resources."
-                    : "Workloads that reference this resource may stop working."}
+                {helm
+                  ? "Flux will uninstall this release and remove its managed resources."
+                  : "Workloads that reference this resource may stop working."}
               </p>
             )}
             <label>
@@ -375,25 +363,8 @@ function ResourceDrawer({
           >
             {action !== "create" && <h3>{labels[action]}</h3>}
             {action === "create" &&
-              field(
-                "name",
-                "Name",
-                global || helm ? "desk-example" : "settings",
-              )}
-            {edit && global && (
-              <>
-                {field(
-                  "description",
-                  "Description",
-                  "Purpose of this namespace",
-                  false,
-                )}
-                <small>
-                  Use a desk- prefix. New namespaces require separate GitOps
-                  enrollment and role bindings before workloads can be managed.
-                </small>
-              </>
-            )}
+              field("name", "Name", helm ? "desk-example" : "settings")}
+
             {edit && helm && (
               <>
                 {field(

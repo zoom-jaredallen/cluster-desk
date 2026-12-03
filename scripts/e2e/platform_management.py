@@ -39,6 +39,8 @@ def exercise(lab):
                     v = review()
                     require(action in v["actions"], f"{kind} cannot {action}")
                     payload = dict(action=action, uid=uid, resourceVersion=v["resourceVersion"], confirmName=target, **params)
+                    if cluster and action == "delete":
+                        payload["reviewToken"] = v["reviewToken"]
                     if not workload:
                         payload["name"] = target
                     try:

@@ -897,6 +897,16 @@ export type ManagedItem = {
   version?: string;
   values?: string;
   history?: Array<string>;
+  owner?: string;
+  reason?: string;
+  createdAt?: string;
+  requestedBytes?: number;
+  claims?: Array<NamespaceClaim>;
+  claimCount?: number;
+  podCount?: number;
+  vmCount?: number;
+  reviewToken?: string;
+  adoptedBy?: string;
 };
 
 export type ManagedList = {
@@ -917,4 +927,12 @@ export type ManagedChange = {
   source?: string;
   version?: string;
   values?: string;
+  reviewToken?: string;
+  acknowledgeOwnership?: boolean;
+};
+
+export type NamespaceClaim = {
+  name: string;
+  requestedBytes?: number;
+  reclaim: string;
 };
