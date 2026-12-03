@@ -2,7 +2,29 @@
 
 The candidate covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
-## Mixed lab on 3 December 2026
+## RC2 qualification on 3 December 2026
+
+The [published prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.0.0-rc.2) passed native builds on both architectures. Independent verification matched the workflow attestations for the image index, both offline archives, the chart and pinned values. All four hosted file digests matched the verified local files.
+
+| Check | Evidence |
+| --- | --- |
+| Upgrade and rollback | Separate disposable ARM64 and AMD64 installations went from 0.5.0-rc.1 to the signed RC2 chart and back. Each revision served health checks, rejected anonymous inventory and ran the expected digest. RC2 also passed readiness. The existing Flux release stayed on 0.5.0-rc.1. |
+| Interrupted upload | Disconnected after 8 MiB and retried the entire 1 GiB ISO on the same DataVolume through a temporary signed RC2 deployment. CDI succeeded. Read-only verification matched the full SHA-256 recorded below. This used a loopback ingress peer. The separate Traefik test below ran on 0.5. |
+| Certificate replacement | Replaced the serving and ingress peer certificates without restarting the signed application. The new client worked and the retired client was rejected. The test used projected certificates and a local peer. Issuer renewal through the actual ingress remains open. |
+| Activity recovery | The first request survived a restart. A separate claim restored from a Longhorn snapshot contained the earlier request, excluded a later request and accepted a fresh write. Both claims relied on the same storage system. |
+| Guest access | With a local build of the tagged source and the [connectivity suite](milestone-testing.md#guest-connectivity-and-console-reconnect) added on main, separate ARM64 and AMD64 guests each returned the same boot ID over two serial connections and three HTTP reads from an independent pod via ClusterIP. |
+
+### Migration follow-up on main
+
+Two more ARM64 moves failed. In the first, the client socket closed and a subsequent serial read timed out. HTTP recovery was unverified. The second destination reported a QEMU KVM register mismatch. The original instance still answered both probes with the same boot ID. These samples cannot establish uninterrupted availability.
+
+Two separate ARM64 pre-copy cancellation trials passed. In both, KubeVirt confirmed the abort, the original instance stayed on the source and both probes matched the original boot ID. One guest needed a launch retry. Cancellation does not qualify a successful move.
+
+The changes after the RC2 tag distinguish confirmed cancellations, provide guidance for closed connections and unclassified failures, and run both post-request probes even if one fails. Use main to repeat these checks. The published RC2 image predates those changes.
+
+Local checks on the follow-up commits passed the Go and MCP suites, vet, chart checks, 12 frontend unit tests, 66 Chromium cases, 39 Python fixture tests and five release verification tests. Cleanup left no temporary releases, guests, claims or retained lab PVs. Existing VM identities and generations and running instance identities and phases matched the baseline. The original managed inventory and stream responded normally.
+
+## Earlier mixed lab results on 3 December 2026
 
 K3s 1.36.3+k3s1, containerd 2.3.2-k3s2, KubeVirt 1.9.1, CDI 1.66.1 and Longhorn 1.12.1. The ARM64 hosts ran kernel 6.1.84-8-rk2410. The single AMD64 host ran 6.12.101+deb13-amd64. Feature tests used development builds on loopback against disposable resources. A separate Helm rehearsal used the signed release. These checks do not certify a managed ingress deployment or a particular RBAC profile.
 
@@ -42,8 +64,8 @@ Through the existing Traefik deployment on 0.5, a client disconnected after 8 Mi
 
 ## Before a stable release
 
-- Reproduce reliable cold boots, restarts and workload continuity on compatible ARM64 hosts. Test migration and cancellation with two matched hosts per architecture. Do not infer CPU compatibility from the architecture label alone.
-- Exercise delayed block binding on a supporting CSI driver, interrupted uploads through the candidate ingress, guest connectivity and storage recovery on the intended infrastructure.
-- Repeat ingress access, issuer-driven certificate renewal, independent backup recovery, console reconnection and sustained small-host measurements against the intended release. See [operations](operations.md), [performance](performance.md) and the [repeatable lab suites](milestone-testing.md).
+- Reproduce reliable cold boots, restarts and workload continuity on compatible ARM64 hosts. Qualify successful migrations on matched hosts and repeat cancellations on both architectures. The lab has one AMD64 host. Dedicated CPU placement also needs spare whole cores on eligible hosts. Do not infer CPU compatibility from the architecture label alone.
+- Exercise delayed block binding on a supporting CSI driver. The available delayed classes provide filesystem storage. Repeat interrupted uploads, guest connectivity and storage recovery through the intended deployment.
+- Repeat ingress access, issuer-driven certificate renewal, independent backup recovery, console reconnection through the production proxy and sustained Raspberry Pi 4 measurements against the intended release. See [operations](operations.md), [performance](performance.md) and the [repeatable lab suites](milestone-testing.md).
 
 Keep existing workloads on their reviewed configuration until the applicable checks pass. Roll back application releases independently of guest and disk recovery.
