@@ -189,6 +189,10 @@ async function fixture(
       return route.fulfill({ status: 204 });
     }
     if (path.endsWith("/vms")) return send(201, {});
+    if (path.endsWith("/stop")) {
+      assert.equal(request.headers()["x-clusterdesk-vm-uid"], "vm-running");
+      return send(202, {});
+    }
     if (path.endsWith("/catalog/flux/plan"))
       return send(200, {
         state: "ready",
@@ -232,6 +236,28 @@ async function fixture(
   });
   return { page, calls, vms, disks };
 }
+for (const status of ["Starting", "CrashLoopBackOff"]) {
+  test(`operator can cancel or confirm stopping a VM in ${status}`, async (t) => {
+    const { page, calls, vms } = await fixture(t);
+    vms[0].status = status;
+    await page.goto(base + "/#/vms?namespace=lab");
+    await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+    const panel = page.getByRole("dialog");
+    assert.equal(await panel.getByRole("link", { name: /console/i }).count(), 0);
+    const stop = panel.getByRole("button", { name: "Stop VM" });
+    const requests = () => calls.filter((c) => c.path.endsWith("/stop"));
+    page.once("dialog", (d) => d.dismiss());
+    await stop.click();
+    assert.equal(requests().length, 0);
+    page.once("dialog", (d) => d.accept());
+    await stop.click();
+    await page.getByText(/Stop requested for pi-vm/).waitFor();
+    assert.equal(requests().length, 1);
+    assert.equal(requests()[0].path, "/api/v1/namespaces/lab/vms/pi-vm/stop");
+    assert.equal(requests()[0].method, "POST");
+  });
+}
+
 test("scope and placement use live fields and expose missing telemetry", async (t) => {
   const { page } = await fixture(t);
   await page.goto(base);

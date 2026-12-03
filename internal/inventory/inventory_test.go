@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -67,6 +68,41 @@ func TestMixedInventory(t *testing.T) {
 		t.Errorf("unexpected disk %+v", s.Disks[0])
 	}
 }
+
+func TestMigrationUsesObservedInstancePlacement(t *testing.T) {
+	var vm, instance object
+	if err := json.Unmarshal([]byte(`{
+		"metadata":{"namespace":"lab","uid":"owner"},
+		"spec":{"template":{"spec":{"architecture":"arm64"}}},
+		"status":{"printableStatus":"Migrating"}
+	}`), &vm); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(`{
+		"metadata":{"namespace":"lab","ownerReferences":[
+			{"controller":true,"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","uid":"owner"}
+		]},
+		"status":{"phase":"Running","nodeName":"source","migrationState":{"targetNode":"destination"}}
+	}`), &instance); err != nil {
+		t.Fatal(err)
+	}
+	nodes := map[string]string{"source": "arm64", "destination": "arm64"}
+	check := func(node, hostArch string) {
+		t.Helper()
+		row := projectVMs([]object{vm}, []object{instance}, nodes)[0]
+		if row.Node != node || row.HostArch != hostArch || row.GuestArch != "arm64" {
+			t.Fatalf("expected host %q (%s) and ARM64 guest, got %+v", node, hostArch, row)
+		}
+	}
+	check("source", "arm64")
+	instance.Status.NodeName = "destination"
+	check("destination", "arm64")
+	delete(nodes, "destination")
+	check("destination", "")
+	vm.Status.PrintableStatus = "Stopped"
+	check("", "")
+}
+
 func TestPermissionsAndOptionalAPIs(t *testing.T) {
 	for _, tc := range []struct {
 		name                                 string

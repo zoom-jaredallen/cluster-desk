@@ -12,6 +12,8 @@ export function VMActions({
     [error, setError] = useState("");
   const running = vm.status === "Running",
     stopped = vm.status === "Stopped";
+  const starting = vm.status === "Starting" || vm.status === "CrashLoopBackOff";
+  const action = stopped ? "Start" : "Stop";
   const consoleLink = (mode: string) =>
     "/console.html?" +
     new URLSearchParams({
@@ -20,8 +22,7 @@ export function VMActions({
       mode,
     }).toString();
   async function power() {
-    const verb = running ? "stop" : "start";
-    if (running && !confirm("Stop " + vm.name + " in " + vm.namespace + "?"))
+    if (!stopped && !confirm("Stop " + vm.name + " in " + vm.namespace + "?"))
       return;
     setBusy(true);
     setError("");
@@ -32,7 +33,7 @@ export function VMActions({
           "/vms/" +
           encodeURIComponent(vm.name) +
           "/" +
-          verb,
+          action.toLowerCase(),
         {
           method: "POST",
           credentials: "same-origin",
@@ -51,7 +52,7 @@ export function VMActions({
         );
       }
       notify(
-        (running ? "Stop" : "Start") +
+        action +
           " requested for " +
           vm.name +
           ". Refresh to view the latest VM status.",
@@ -85,9 +86,15 @@ export function VMActions({
           </a>
         </div>
       )}
-      {stopped || running ? (
+      {vm.status === "CrashLoopBackOff" && (
+        <p>
+          The guest failed to start. Check the VM events for the cause. Stop the
+          VM to cancel further startup attempts.
+        </p>
+      )}
+      {stopped || running || starting ? (
         <button disabled={busy || !vm.uid} onClick={() => void power()}>
-          {busy ? "Submitting…" : running ? "Stop VM" : "Start VM"}
+          {busy ? "Submitting…" : action + " VM"}
         </button>
       ) : (
         <small>
