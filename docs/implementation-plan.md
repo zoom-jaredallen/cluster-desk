@@ -11,6 +11,8 @@
 
 The public preview implements M0–M6 with the qualification limits below. Checked items in section 7 have implementation and test evidence. Open items include partially qualified work. The original estimates describe the design process.
 
+The [0.4 VM workflows](advanced-vms.md) extend M2 and M3 with a creation wizard, native instance types, topology and firmware editing, guest details, migration, disk hotplug and reviewed template YAML. See the [qualification record](validation.md) for the tested combinations. Treat migration as experimental until repeated transfers preserve an active guest workload on compatible hardware.
+
 | Area | Delivered and verified | Remaining qualification |
 | --- | --- | --- |
 | M0–M1 | Native ARM64 and AMD64 images, Helm, read-only inventory, namespace isolation, watch revocation and Dex sign-in | Repeat on the next controller combination. [Validation](validation.md) · [OIDC](oidc.md) |

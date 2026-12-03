@@ -1,6 +1,69 @@
 # Cluster Desk qualification · 3 December 2026
 
-## Current preview · v0.3.0-rc.3
+## Current preview · v0.4.0-rc.1
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.4.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47063882948) · [Advanced VM guide and regression suite](advanced-vms.md)
+
+The release contains commit `10f5d64`. Both native jobs passed, including race tests. The first ARM64 run stalled during package inventory. A fresh runner completed it. The tagged workflow passed the API comparison and 33 Chromium tests. The follow-up browser test covers topology and firmware together. The follow-up test harness and this report live on main.
+
+GitHub attestation verification matched the repository, tag and workflow for the index and both offline archives. The embedded server binaries measure 26.81 MiB on ARM64 and 28.63 MiB on AMD64.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture image index | `45d047f0d4742c98343876a95ce95de6be9f1845ae783aa5c14fa12512418c8a` |
+| Linux ARM64 manifest | `8474ca1aedde528151fe245f921d086306f962e481ebbb6ac1c326d1ee1c510c` |
+| Linux AMD64 manifest | `59bc28bd06e510be9a4f0ef4f1328df6e3146d462db8538f5dba87933178b959` |
+| ARM64 offline archive | `eb61aa9d48247e7bd5085c04442fcd023248306ab1fff33afd108a5fdab75342` |
+| AMD64 offline archive | `b57e0e25aa37fd86c0804ac44e03e100917c611c3370005229b24b9a91b62db4` |
+
+### Mixed lab and limitations
+
+Two temporary Helm deployments used the verified index on mixed K3s with KubeVirt v1.9.1 and CDI v1.66.1. We ran the individual fixtures in disposable namespaces. The signed services handled namespace-scoped operations. A matching loopback build handled placement where node visibility was needed. The AMD64 guest used delayed-binding local storage. The ARM64 guest used Longhorn.
+
+| Check | Observations on both services |
+| --- | --- |
+| Permissions and networks | Anonymous and cross-namespace denials, watch revocation, reconnect and secondary interface configuration passed. Secondary network traffic was outside this test. |
+| Advanced settings | Native instance type creation, stale selection refusal, topology and firmware edits, server YAML preview, stale review refusal, apply and volume preservation passed. |
+| Running disk changes | Attached a scratch disk, observed readiness, required unmount acknowledgement, removed the disk and verified the original PVC remained. The fixture had no mounted guest filesystem. The ARM64 fixture needed a replacement instance after a QEMU register error. |
+| Recovery | Longhorn snapshot, independent clone and point-in-time restore passed. Mounted copies contained the expected markers and had distinct identities. |
+| Halted VM management | Installer target reuse refusal, partial diagnostics, CPU, memory, boot order, stale edits, protected boot disk and retained disk identities passed. |
+| Upload cleanup | Rejected stale deletion and removed the matching unfinished DataVolume. |
+| Guest media | Both expanded QCOW2 disks and the test ISO matched the SHA-256 values in the previous preview table over the payload length. Cross-namespace attachment failed as expected. The admitted template contained the requested NoCloud hostname. The serial probe checks for a login prompt. It does not assert that the guest applied cloud-init. |
+
+Each architecture completed three cold boots with fresh instance identities, matching node architecture, a serial login prompt and two VNC connections per boot. No replacement warnings appeared in these six cycles.
+
+We also [installed Alpine](installer-validation.md) through the graphical console on each architecture. After changing boot order and detaching the ISO, each guest reached its distinctive login prompt from the target alone on the first launch. Both original DataVolume and PVC identities survived. ARM64 experienced temporary storage attachment retries. KubeVirt reported crashes on installer shutdown after a sync and a normal stop request. The final ARM64 shutdown also emitted a warning. Treat those shutdowns as unconfirmed. The subsequent successful disk boots do not establish graceful shutdown.
+
+The Alpine 3.22.8 installer ISO checksums also matched on the PVCs.
+
+| Architecture | Bytes | SHA-256 |
+| --- | ---: | --- |
+| ARM64 | 80646144 | `dd3cec79d32a726d40bace8fc97c2d04f58d7da9dd9084e62a817ed6228181b7` |
+| AMD64 | 68157440 | `93ccf2243ee4fc19c78063774f92ff3d328390bae76bda5bfeaf42db46ce5059` |
+
+### Isolated controller and raw block checks
+
+Separate disposable guests ran K3s v1.37.2+k3s1 and CDI v1.66.1 with hostpath CSI. Each architecture matched the expanded QCOW2 and ISO payloads on raw block PVCs. An overlapping upload on AMD64 broke its connection and succeeded on retry. The ARM64 guest K3s server restarted after a SQLite error during readback. Verification recovered. Keep these results separate from the shared lab storage driver.
+
+Both environments deployed KubeVirt v1.10.0 and passed halted VM management, native instance type creation, hardware edits and reviewed YAML changes. ARM64 needed a fresh settings review after a stale revision returned 409. Restarting the isolated guest’s virt-handler restored scheduling after the K3s restart.
+
+The AMD64 environment also verified the ARM64 payload, exercised hotplug and booted the matching AMD64 raw disk with serial and VNC checks. Acceleration was not independently confirmed in the nested environment. ARM64 raw guest boot remains unverified. The nested ARM64 node lacked KVM. Its firmware-only VM could not start with software emulation. Libvirt rejected host-passthrough and KubeVirt admission rejected the alternative CPU model. We stopped at raw readback on this node. The native ARM64 filesystem boots above used the outer lab.
+
+### Resource sample
+
+During five minutes of overlapping lab work, [kubelet samples](../scripts/bench-pod.py) showed a maximum application pod working set of 18.0 MiB on ARM64 and 18.9 MiB on AMD64. Sampled RSS peaked at 12.2 and 16.9 MiB respectively. We excluded one all-zero ARM64 memory reading, leaving 27 ARM64 and 31 AMD64 readings. These figures exclude guests and cluster controllers. Short spikes between samples can be higher. Use the [performance guide](performance.md) for repeatable comparisons.
+
+### Live operations
+
+The matching local build read guest-agent details and interfaces from Ubuntu 24.04.5 on both architectures. The agent reported version 8.2.2. Missing agent data remains a separate UI state.
+
+Treat migration as experimental. With the local build, a diskless ARM64 instance reached its selected destination with the same VMI UID on the sixth request in one series. Five earlier requests failed on QEMU register setup. Other attempts also encountered launcher failures. This checks controller handoff only. Active workload continuity, shared-disk migration and AMD64 migration remain unverified. The lab has one AMD64 worker. Dedicated CPU placement lacked available capacity. A Raspberry Pi 4 was unavailable.
+
+A prior AMD64 hotplug attempt with an unavailable CSI driver failed asynchronously. The preview checks affinity and driver registration when permitted. Namespace-only users can lack those reads. Verify the observed result. See [live operation limits](runtime.md) for concurrency details. A local stale hotplug request returned 409 during testing. The harness now refreshes revisions after its negative check and checks the target identities again.
+
+For rollback, restore the previous Helm revision or pin the previous verified index below with its chart. This only reverts the application. Review submitted VM, disk and migration changes separately.
+
+## Previous preview · v0.3.0-rc.3
 
 [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47058766622) built commit `a2972ab` with the [official KubeVirt and CDI clients](kubevirt-sdk.md). The ARM64 job took 136 seconds and AMD64 took 163 seconds. Both ran the Go race tests in the server and MCP modules. The contract and Chromium checks passed. GitHub provenance matched the tag and workflow for the image index and both offline archives.
 

@@ -2,7 +2,7 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and reads Kubernetes APIs as the operator. It runs in read-only mode by default.
 
-**[Preview v0.3.0-rc.3](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.3.0-rc.3)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47058766622) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v0.4.0-rc.1](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.4.0-rc.1)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47063882948) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
 See [advanced VM management](docs/advanced-vms.md) for the creation wizard, instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.
 
@@ -52,7 +52,7 @@ From the repository root, install the verified preview by digest. The chart star
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
   --set image.repository=ghcr.io/zoom-jaredallen/cluster-desk \
-  --set image.digest=sha256:187a4f35763692858a587816e3adf7f3769c17712823c868d1163f8f844085af --wait
+  --set image.digest=sha256:45d047f0d4742c98343876a95ce95de6be9f1845ae783aa5c14fa12512418c8a --wait
 ```
 
 The cluster profile accepts caller bearer tokens explicitly valid for Kubernetes. For a working Dex configuration, follow the [OIDC walkthrough](docs/oidc.md). For browser OIDC configure `CLUSTERDESK_OIDC_ISSUER`, `CLUSTERDESK_OIDC_CLIENT_ID`, `CLUSTERDESK_OIDC_CLIENT_SECRET` (if needed) and `CLUSTERDESK_PUBLIC_URL`. Register `https://YOUR_HOST/auth/callback`. Configure the API server to trust the **same issuer and ID-token audience**, with appropriate username/group mappings and RBAC bindings. Browser sessions hold their credential only on the server. One replica is the supported default. Sign-in state expires at five minutes; logout/restart clears the browser session, and API-token expiry is respected by Kubernetes.
