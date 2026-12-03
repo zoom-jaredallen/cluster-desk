@@ -66,3 +66,19 @@ Persistent publication uses separate Kubernetes requests. The label remains afte
 The chart grants none of these permissions automatically. A namespace Service grant is powerful. Use a trusted workload identity and admission policy appropriate to the cluster. Cluster Desk does not request node mutations or pod forwarding permission for this workflow. Running the suggested local TCP command separately requires Service and pod lookup and pod port forwarding rights.
 
 The API uses `GET`, `POST` and `DELETE` on `/api/v1/namespaces/{ns}/vms/{name}/services`. Supply `X-ClusterDesk-VM-UID` and the usual write header for changes. Use the current revision from GET. Withdrawal checks the managed labels, VM or instance owner, routing selector and reviewed Service UID and resource version. Kubernetes enforces both deletion preconditions. These checks cannot transact across multiple resources. Confirm observed state after timeouts.
+
+## Define an existing bridge
+
+In a VM drawer, open **Namespace networks**. The inventory covers the VM namespace and shows the first plugin and bridge where available. Existing definitions remain available in the interface picker. Missing Multus support disables definition creation.
+
+1. Provision Multus, the bridge CNI plugin and the same Linux bridge on every eligible host. Verify the layer-two network, isolation and guest addressing. The bridge plugin can create a missing Linux bridge on attachment, which can leave guests isolated on individual nodes.
+2. Choose **Define bridge**, enter a new definition name and the existing bridge device, then review the namespace. The form registers a single bridge plugin with empty IPAM. It sends no node changes and attaches no guests. Configure addresses inside the guest or use DHCP on the attached network.
+3. For a stopped guest, use **View networks** to add a secondary interface. A later start invokes the CNI plugin.
+
+The managed profile reserves definition changes for administrators in selected namespaces. Give the release account namespace-level list on `network-attachment-definitions.k8s.cni.cncf.io` for discovery, create for registration, and get/delete only where removal is appropriate. Kubernetes grants on this resource are powerful. Restrict the workload identity and enforce local admission rules independently.
+
+**Removal checks.** Only definitions with the Cluster Desk field manager and label, exact generated configuration and no extra labels, annotations, owners or finalizers qualify. These metadata checks identify matching objects and cannot establish provenance against another authorized writer. Kubernetes enforces the reviewed UID and resource version. Removal preserves dependents and does not detach interfaces.
+
+Multus allows cross-namespace references. Removal requires cluster-wide list access for pods, replication controllers, Deployments, DaemonSets, StatefulSets, ReplicaSets, Jobs, CronJobs, VMs, instances, instance replica sets and v1beta1 VM pools. Missing APIs, unreadable inventory, ambiguous references and known consumers block removal. Keep restricted deployments narrow. Use a separately authorized local identity for cleanup if necessary. Review custom controllers, saved templates, external automation and concurrent changes yourself. Kubernetes cannot lock all references while removing a definition.
+
+Use GET, POST or DELETE on `/api/v1/namespaces/{ns}/bridge-networks`. The [API contract](../api/openapi.json) documents typed inputs and confirmations.

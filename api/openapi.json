@@ -3224,6 +3224,140 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/bridge-networks": {
+      "get": {
+        "operationId": "listBridgeNetworks",
+        "description": "List definitions and identify managed bridge configurations. Missing Multus returns available=false.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createBridgeNetwork",
+        "description": "Declare a simple bridge network without IP allocation. Confirm the namespace and node prerequisites.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeCreate"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeBridgeNetwork",
+        "description": "Remove an unchanged managed definition after checking cluster-wide consumers and the exact name, UID and revision.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeRemoval"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -6048,6 +6182,107 @@
             "minLength": 1
           }
         }
+      },
+      "BridgeNetwork": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "bridge": {
+            "type": "string"
+          },
+          "managed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "resourceVersion",
+          "managed"
+        ],
+        "additionalProperties": false
+      },
+      "BridgeInventory": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BridgeNetwork"
+            }
+          }
+        },
+        "required": [
+          "available",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "BridgeCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bridge": {
+            "type": "string"
+          },
+          "confirmNamespace": {
+            "type": "string"
+          },
+          "acknowledge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "bridge",
+          "confirmNamespace",
+          "acknowledge"
+        ],
+        "additionalProperties": false
+      },
+      "BridgeRemoval": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          },
+          "acknowledge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "resourceVersion",
+          "confirmName",
+          "acknowledge"
+        ],
+        "additionalProperties": false
       }
     }
   }

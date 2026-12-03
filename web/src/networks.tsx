@@ -1,3 +1,4 @@
+import { BridgeNetworks } from "./bridge-networks";
 import { useState } from "react";
 import type { VM, VMNetworkChange, VMNetworks } from "./api/generated";
 import "./networks.css";
@@ -27,9 +28,11 @@ async function request(vm: VM, change?: VMNetworkChange) {
 export function VMNetworksPanel({
   vm,
   writable,
+  admin,
 }: {
   vm: VM;
   writable: boolean;
+  admin: boolean;
 }) {
   const [data, setData] = useState<VMNetworks>();
   const [busy, setBusy] = useState(false);
@@ -244,6 +247,11 @@ export function VMNetworksPanel({
             ))}
         </>
       )}
+      <BridgeNetworks
+        namespace={vm.namespace}
+        admin={writable && admin}
+        changed={() => void refresh()}
+      />
     </section>
   );
 }

@@ -2481,3 +2481,116 @@ test("operators can inspect endpoint warnings without service mutation controls"
     0,
   );
 });
+
+test("bridge definitions require reviewed names and exact removal identity", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  let items = [];
+  const writes = [];
+  await page.route("**/lab/bridge-networks", (r) => {
+    const req = r.request();
+    if (req.method() === "GET")
+      return r.fulfill({ json: { available: true, items } });
+    writes.push(req.postDataJSON());
+    items =
+      req.method() === "POST"
+        ? [
+            {
+              name: "tenant",
+              bridge: "br-lab",
+              plugin: "bridge",
+              uid: "one",
+              resourceVersion: "7",
+              managed: true,
+            },
+          ]
+        : [];
+    return r.fulfill({ status: items.length ? 201 : 202 });
+  });
+  await page.route("**/lab/vms/debian-test/networks", (r) =>
+    r.fulfill({
+      json: { interfaces: [], attachments: [], resourceVersion: "9" },
+    }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Namespace networks" })
+    .click({ timeout: 2000 });
+  await page.getByRole("button", { name: "Define bridge" }).click();
+  await page.getByLabel("Definition name").fill("tenant");
+  await page.getByLabel("Existing node bridge").fill("br-lab");
+  await page.getByRole("button", { name: "Review definition" }).click();
+  const submit = page.getByRole("button", { name: "Create definition" });
+  assert.ok(await submit.isDisabled());
+  await page.getByLabel("Confirm namespace").fill("lab");
+  await page.getByLabel(/I verified the bridge/).check();
+  if (process.env.BRIDGE_CAPTURE)
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await submit.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: process.env.BRIDGE_CAPTURE + "/bridge-" + width + ".png",
+        animations: "disabled",
+      });
+    }
+  await submit.click();
+  await page.getByRole("button", { name: "Remove tenant" }).click();
+  const remove = page.getByRole("button", { name: "Remove definition" });
+  assert.ok(await remove.isDisabled());
+  await page.getByLabel("Confirm definition").fill("tenant");
+  await page.getByLabel(/I checked external/).check();
+  await remove.click();
+  await page.getByText(/Removal requested for tenant/).waitFor();
+  assert.deepEqual(writes, [
+    {
+      name: "tenant",
+      bridge: "br-lab",
+      confirmNamespace: "lab",
+      acknowledge: true,
+    },
+    {
+      name: "tenant",
+      uid: "one",
+      resourceVersion: "7",
+      confirmName: "tenant",
+      acknowledge: true,
+    },
+  ]);
+});
+test("bridge management hides mutations for operators and unavailable APIs", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "operator");
+  let available = true;
+  await page.route("**/lab/bridge-networks", (r) =>
+    r.fulfill({
+      json: {
+        available,
+        items: [
+          {
+            name: "tenant",
+            bridge: "br-lab",
+            uid: "one",
+            resourceVersion: "7",
+            managed: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Namespace networks" })
+    .click({ timeout: 2000 });
+  await page.getByText("tenant", { exact: true }).waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: /Define bridge|Remove tenant/ })
+      .count(),
+    0,
+  );
+  available = false;
+  await page.getByRole("button", { name: "Refresh definitions" }).click();
+  await page.getByText(/Multus definition API is unavailable/).waitFor();
+});

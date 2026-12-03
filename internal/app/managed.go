@@ -122,7 +122,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if r.Method == http.MethodDelete {
 		return false
 	}
-	for _, suffix := range []string{"/services", "/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {
+	for _, suffix := range []string{"/bridge-networks", "/services", "/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {
 		if strings.HasSuffix(pattern, suffix) {
 			return false
 		}

@@ -685,3 +685,32 @@ export type VMWithdrawService = {
   serviceVersion: string;
   confirmName: string;
 };
+
+export type BridgeNetwork = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  plugin?: string;
+  bridge?: string;
+  managed: boolean;
+};
+
+export type BridgeInventory = {
+  available: boolean;
+  items: Array<BridgeNetwork>;
+};
+
+export type BridgeCreate = {
+  name: string;
+  bridge: string;
+  confirmNamespace: string;
+  acknowledge: boolean;
+};
+
+export type BridgeRemoval = {
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  confirmName: string;
+  acknowledge: boolean;
+};

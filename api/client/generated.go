@@ -686,3 +686,32 @@ type VMWithdrawService struct {
 	ServiceVersion  string `json:"serviceVersion"`
 	ConfirmName     string `json:"confirmName"`
 }
+
+type BridgeNetwork struct {
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	Plugin          string `json:"plugin,omitempty"`
+	Bridge          string `json:"bridge,omitempty"`
+	Managed         bool   `json:"managed"`
+}
+
+type BridgeInventory struct {
+	Available bool            `json:"available"`
+	Items     []BridgeNetwork `json:"items"`
+}
+
+type BridgeCreate struct {
+	Name             string `json:"name"`
+	Bridge           string `json:"bridge"`
+	ConfirmNamespace string `json:"confirmNamespace"`
+	Acknowledge      bool   `json:"acknowledge"`
+}
+
+type BridgeRemoval struct {
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	ConfirmName     string `json:"confirmName"`
+	Acknowledge     bool   `json:"acknowledge"`
+}

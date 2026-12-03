@@ -35,3 +35,42 @@
   font-weight: 600;
   margin-bottom: 12px;
 }
+
+.bridge-definitions {
+  margin: 12px 0 16px;
+  overflow-wrap: anywhere;
+}
+.bridge-definitions h4 {
+  margin: 14px 0 6px;
+}
+.bridge-definitions .vm-nic + button {
+  margin-top: 12px;
+}
+.bridge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bridge-review {
+  margin-top: 12px;
+  padding: 1px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f3f7fa;
+}
+.bridge-check {
+  margin: 14px 0;
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  line-height: 1.5;
+}
+.bridge-check input {
+  flex: none;
+  width: auto;
+}
+.bridge-actions .bridge-remove:not(:disabled) {
+  color: #fff;
+  background: #9d3025;
+  border-color: #9d3025;
+}

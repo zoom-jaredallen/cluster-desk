@@ -378,6 +378,7 @@ function App() {
               />
             )}
             <VMNetworksPanel
+              admin={admin}
               key={e.item.uid + "/" + e.item.status}
               vm={e.item}
               writable={writable}
