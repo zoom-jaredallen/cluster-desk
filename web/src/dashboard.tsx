@@ -1,3 +1,5 @@
+import { useRows, RowTable } from "./resource-table";
+import { arch } from "./model";
 import { Monitoring } from "./monitoring";
 import { History } from "./history-view";
 import type { Sample } from "./history";
@@ -32,6 +34,85 @@ export function Dashboard({
 }) {
   const s = snapshot,
     n = s.nodes;
+  const hosts = useRows({
+    name: "dashboard hosts",
+    rows: n,
+    initialSize: 10,
+    placeholder: "Search hosts…",
+    columns: [
+      {
+        key: "name",
+        label: "Host node",
+        value: (h) => h.name,
+        render: (h) => (
+          <button className="resource-name" onClick={() => nodeDetail(h)}>
+            {h.name}
+          </button>
+        ),
+      },
+      {
+        key: "arch",
+        label: "Architecture",
+        value: (h) => arch(h.arch),
+        render: (h) => <Badge value={h.arch} />,
+      },
+      {
+        key: "cpu",
+        label: "CPU",
+        value: (h) => h.cpuUsedCores,
+        render: (h) =>
+          h.cpuUsedCores == null ? "—" : fmt(h.cpuUsedCores) + " cores",
+      },
+      {
+        key: "memory",
+        label: "Memory",
+        value: (h) => h.memoryUsedGiB,
+        render: (h) =>
+          h.memoryUsedGiB == null ? "—" : fmt(h.memoryUsedGiB) + " GiB",
+      },
+    ],
+    facets: [
+      {
+        key: "arch",
+        label: "Filter host architecture",
+        all: "All architectures",
+        value: (h) => h.arch,
+        display: arch,
+      },
+    ],
+    extra: (h) => [fmt(h.cpuUsedCores), fmt(h.memoryUsedGiB)],
+  });
+  const storage = useRows({
+    name: "storage classes",
+    rows: s.boundStorage || [],
+    initialSize: 10,
+    columns: [
+      {
+        key: "class",
+        label: "Storage class",
+        value: (r) => r.class || "No storage class",
+      },
+      { key: "claims", label: "Bound claims", value: (r) => r.claims },
+      {
+        key: "requested",
+        label: "Requested",
+        value: (r) => r.requestedGiB,
+        render: (r) =>
+          r.requestedGiB == null ? "Unavailable" : fmt(r.requestedGiB) + " GiB",
+      },
+    ],
+    facets: [
+      {
+        key: "class",
+        label: "Filter storage class",
+        all: "All storage classes",
+        value: (r) => r.class || "No storage class",
+      },
+    ],
+    extra: (r) => [
+      r.requestedGiB == null ? "Unavailable" : fmt(r.requestedGiB) + " GiB",
+    ],
+  });
   const basis = n.every((h) => h.capacityBasis === "allocatable")
     ? "allocatable"
     : n.every((h) => h.capacityBasis === "capacity")
@@ -125,46 +206,11 @@ export function Dashboard({
               View all
             </button>
           </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Host node</th>
-                  <th>Architecture</th>
-                  <th>CPU</th>
-                  <th>Memory</th>
-                </tr>
-              </thead>
-              <tbody>
-                {n.slice(0, 10).map((h) => (
-                  <tr key={h.name}>
-                    <td>
-                      <button
-                        className="resource-name"
-                        onClick={() => nodeDetail(h)}
-                      >
-                        {h.name}
-                      </button>
-                    </td>
-                    <td>
-                      <Badge value={h.arch} />
-                    </td>
-                    <td>
-                      {h.cpuUsedCores == null
-                        ? "—"
-                        : fmt(h.cpuUsedCores) + " cores"}
-                    </td>
-                    <td>
-                      {h.memoryUsedGiB == null
-                        ? "—"
-                        : fmt(h.memoryUsedGiB) + " GiB"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!n.length && <p className="empty">No visible host nodes.</p>}
+          <RowTable
+            view={hosts}
+            rowKey={(h) => h.name}
+            empty="No visible host nodes."
+          />
         </section>
         <section className="panel summary-panel">
           <div className="panel-head">
@@ -207,34 +253,11 @@ export function Dashboard({
             </h2>
             <small>Bound PVC requests</small>
           </div>
-          {s.boundStorage.length ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Storage class</th>
-                    <th>Bound claims</th>
-                    <th>Requested</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.boundStorage.map((row) => (
-                    <tr key={row.class}>
-                      <td>{row.class || "No storage class"}</td>
-                      <td>{row.claims}</td>
-                      <td>
-                        {row.requestedGiB == null
-                          ? "Unavailable"
-                          : fmt(row.requestedGiB) + " GiB"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="empty">No bound PVCs visible in this scope.</p>
-          )}
+          <RowTable
+            view={storage}
+            rowKey={(r) => r.class}
+            empty="No bound PVCs visible in this scope."
+          />
         </section>
       )}
     </>

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useRows, RowTable } from "./resource-table";
+import { Plus } from "lucide-react";
 import { Drawer, Pair } from "./components";
 import { NamespaceField } from "./access";
 import { useData } from "./use-data";
@@ -43,7 +44,6 @@ export function Platform({
   revision: number;
 }) {
   const [ns, scope] = useState(initial || allowed?.[0] || ""),
-    [query, search] = useState(""),
     [rev, refresh] = useState(0),
     [notice, say] = useState(""),
     [selected, select] = useState<ManagedItem | null | undefined>();
@@ -54,9 +54,6 @@ export function Platform({
       ? "/api/v1/namespaces/" + encodeURIComponent(ns) + "/management/" + kind
       : "";
   const list = useData<ManagedList>(url, revision + rev);
-  const rows = (list.data?.items || []).filter((x) =>
-    x.name.includes(query.trim().toLowerCase()),
-  );
   return (
     <>
       <div className="platform-tools">
@@ -70,17 +67,6 @@ export function Platform({
             }}
           />
         )}
-        <label className="field">
-          Filter by name
-          <span className="platform-search">
-            <Search size={15} />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-          </span>
-        </label>
         <button
           className="primary"
           disabled={!list.data?.canCreate}
@@ -102,41 +88,13 @@ export function Platform({
           <p role="alert">{list.error}</p>
         ) : !list.data ? (
           <p role="status">Loading {sections[kind]}…</p>
-        ) : !rows.length ? (
-          <p>
-            {query
-              ? "No matching names."
-              : "No " + sections[kind] + " in this scope."}
-          </p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Status</th>
-                <th>{kind === "helmreleases" ? "Chart" : "Details"}</th>
-                <th>Access</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((item) => (
-                <tr key={item.uid}>
-                  <td>
-                    <button className="text" onClick={() => select(item)}>
-                      {item.name}
-                    </button>
-                  </td>
-                  <td>{item.status}</td>
-                  <td>
-                    {item.chart
-                      ? item.chart + " " + item.version
-                      : item.detail || "—"}
-                  </td>
-                  <td>{item.actions.length ? "Manage" : "View"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ManagementTable
+            key={ns}
+            kind={kind}
+            rows={list.data.items}
+            select={select}
+          />
         )}
       </div>
       {selected !== undefined && (
@@ -566,5 +524,65 @@ function ResourceDrawer({
         )}
       </section>
     </Drawer>
+  );
+}
+
+function ManagementTable({
+  kind,
+  rows,
+  select,
+}: {
+  kind: Kind;
+  rows: ManagedItem[];
+  select: (v: ManagedItem) => void;
+}) {
+  const access = (item: ManagedItem) =>
+    item.actions.length ? "Manage" : "View";
+  const view = useRows({
+    name: sections[kind],
+    rows,
+    columns: [
+      {
+        key: "name",
+        label: "Name",
+        value: (i) => i.name,
+        render: (i) => (
+          <button className="resource-name" onClick={() => select(i)}>
+            {i.name}
+          </button>
+        ),
+      },
+      { key: "status", label: "Status", value: (i) => i.status },
+      {
+        key: "detail",
+        label: kind === "helmreleases" ? "Chart" : "Details",
+        value: (i) => (i.chart ? [i.chart, i.version].join(" ") : i.detail),
+        render: (i) =>
+          i.chart ? [i.chart, i.version].join(" ") : i.detail || "—",
+      },
+      { key: "access", label: "Access", value: access },
+    ],
+    facets: [
+      {
+        key: "status",
+        label: "Filter status",
+        all: "All statuses",
+        value: (i) => i.status,
+      },
+      {
+        key: "access",
+        label: "Filter access",
+        all: "All access levels",
+        value: access,
+      },
+    ],
+    extra: (i) => [i.source, i.values, i.detail],
+  });
+  return (
+    <RowTable
+      view={view}
+      rowKey={(i) => i.uid}
+      empty={"No " + sections[kind] + " in this scope."}
+    />
   );
 }

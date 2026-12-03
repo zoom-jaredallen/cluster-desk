@@ -80,11 +80,13 @@ const units: Record<string, number> = {
   P: 1e15,
   E: 1e18,
   m: 0.001,
+  u: 1e-6,
+  n: 1e-9,
   "": 1,
 };
 export function quantityGiB(value: string): number | null {
   const m =
-    /^(\d+(?:\.\d+)?|\.\d+)(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E|m|[eE][+-]?\d+)?$/.exec(
+    /^(\d+(?:\.\d+)?|\.\d+)(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E|m|u|n|[eE][+-]?\d+)?$/.exec(
       value,
     );
   if (!m) return null;
@@ -101,3 +103,19 @@ export const fmt = (n: number | null | undefined) =>
   n == null
     ? "Unavailable"
     : Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
+
+const sizeNumber = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 2,
+});
+export function displayCapacity(raw: string) {
+  const gib = quantityGiB(raw);
+  if (gib === null) return raw || "—";
+  const bytes = gib * 1024 ** 3;
+  if (bytes > 0 && bytes < 1) return raw;
+  const unit = bytes ? Math.min(6, Math.floor(Math.log2(bytes) / 10)) : 0;
+  return (
+    sizeNumber.format(bytes / 1024 ** unit) +
+    " " +
+    ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"][unit]
+  );
+}

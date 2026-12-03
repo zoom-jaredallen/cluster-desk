@@ -14,33 +14,8 @@
 .platform-tools .primary {
   margin-left: auto;
 }
-.platform-search {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.platform-list {
-  overflow: auto;
-}
 .platform-list > p {
   padding: 1rem;
-}
-.platform-list table {
-  width: 100%;
-  text-align: left;
-}
-.platform-list :is(th, td) {
-  padding: 0.8rem;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.platform-list td:first-child {
-  min-width: 9rem;
-}
-.platform-list td button {
-  text-align: left;
-  overflow-wrap: anywhere;
 }
 .platform-pair {
   display: grid;
@@ -59,8 +34,5 @@
 @media (max-width: 650px) {
   .platform-tools > * {
     width: 100%;
-  }
-  .platform-list :is(th, td):nth-child(n + 3) {
-    display: none;
   }
 }

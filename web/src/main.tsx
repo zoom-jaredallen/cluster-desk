@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Box,
   ChevronDown,
+  Download,
   Upload,
   ArrowUpRight,
   LockKeyhole,
@@ -68,6 +69,7 @@ import type {
 import { Activity } from "./activity";
 import { canWrite, canAdminister } from "./access";
 import "./administration.css";
+import "./resource-table.css";
 const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
 const links = [
   { page: "dashboard", icon: LayoutDashboard },
@@ -776,7 +778,7 @@ function App() {
               setSheet({ type: "scope" });
             }}
           >
-            {namespace || "All namespaces"}
+            <span>{namespace || "All namespaces"}</span>
             <ChevronDown size={14} />
           </button>
           <button
@@ -819,82 +821,84 @@ function App() {
                                     : "Cluster module inventory"}
               </p>
             </div>
-            {enabled &&
-              !moduleMissing &&
-              (optional || page === "vms" || page === "disks") && (
-                <button onClick={() => setSheet({ type: "access" })}>
-                  <ShieldCheck size={16} />
-                  API access
-                </button>
-              )}
-            {enabled && page === "workloads" && writable && admin && (
-              <button
-                className="primary"
-                onClick={() => setSheet({ type: "workload" })}
-              >
-                <Plus size={16} />
-                Create workload
-              </button>
-            )}
-            {enabled && page === "vms" && !moduleMissing && (
-              <button
-                className="pool-open"
-                onClick={() => setSheet({ type: "pools" })}
-              >
-                <Layers3 size={16} /> VM pools
-              </button>
-            )}
-            {enabled &&
-              page === "vms" &&
-              featureEnabled("disks") &&
-              !moduleMissing && (
+            <div className="page-actions">
+              {enabled &&
+                !moduleMissing &&
+                (optional || page === "vms" || page === "disks") && (
+                  <button onClick={() => setSheet({ type: "access" })}>
+                    <ShieldCheck size={16} />
+                    API access
+                  </button>
+                )}
+              {enabled && page === "workloads" && writable && admin && (
                 <button
                   className="primary"
-                  disabled={!writable}
-                  title={
-                    writable
-                      ? "Create a stopped virtual machine"
-                      : allowed
-                        ? allowed.length
-                          ? "Choose a managed namespace to create a VM"
-                          : "Your account has read-only access."
-                        : "Enable server writes (-allow-writes) to create VMs"
-                  }
-                  onClick={() => setSheet({ type: "create" })}
+                  onClick={() => setSheet({ type: "workload" })}
                 >
-                  <Plus size={16} /> Create VM
+                  <Plus size={16} />
+                  Create workload
                 </button>
               )}
-            {enabled && page === "disks" && writable && (
-              <button onClick={() => setSheet({ type: "blank" })}>
-                <Plus size={16} /> Create blank disk
-              </button>
-            )}
-            {enabled && page === "disks" && writable && admin && (
-              <button onClick={() => setSheet({ type: "import" })}>
-                Import image
-              </button>
-            )}
-            {enabled && page === "disks" && (
-              <button
-                className="primary"
-                disabled={!canUpload}
-                title={
-                  canUpload
-                    ? "Upload a local image"
-                    : writable
-                      ? "Configure the CDI upload proxy to enable uploads"
-                      : allowed
-                        ? allowed.length
-                          ? "Choose a managed namespace to upload"
-                          : "Your account has read-only access."
-                        : "Enable server writes (-allow-writes) to upload"
-                }
-                onClick={() => setSheet({ type: "upload" })}
-              >
-                <Upload size={16} /> Upload image
-              </button>
-            )}
+              {enabled && page === "vms" && !moduleMissing && (
+                <button
+                  className="pool-open"
+                  onClick={() => setSheet({ type: "pools" })}
+                >
+                  <Layers3 size={16} /> VM pools
+                </button>
+              )}
+              {enabled &&
+                page === "vms" &&
+                featureEnabled("disks") &&
+                !moduleMissing && (
+                  <button
+                    className="primary"
+                    disabled={!writable}
+                    title={
+                      writable
+                        ? "Create a stopped virtual machine"
+                        : allowed
+                          ? allowed.length
+                            ? "Choose a managed namespace to create a VM"
+                            : "Your account has read-only access."
+                          : "Enable server writes (-allow-writes) to create VMs"
+                    }
+                    onClick={() => setSheet({ type: "create" })}
+                  >
+                    <Plus size={16} /> Create VM
+                  </button>
+                )}
+              {enabled && page === "disks" && writable && (
+                <button onClick={() => setSheet({ type: "blank" })}>
+                  <Plus size={16} /> Create blank disk
+                </button>
+              )}
+              {enabled && page === "disks" && writable && admin && (
+                <button onClick={() => setSheet({ type: "import" })}>
+                  <Download size={16} /> Import image
+                </button>
+              )}
+              {enabled && page === "disks" && (
+                <button
+                  className="primary"
+                  disabled={!canUpload}
+                  title={
+                    canUpload
+                      ? "Upload a local image"
+                      : writable
+                        ? "Configure the CDI upload proxy to enable uploads"
+                        : allowed
+                          ? allowed.length
+                            ? "Choose a managed namespace to upload"
+                            : "Your account has read-only access."
+                          : "Enable server writes (-allow-writes) to upload"
+                  }
+                  onClick={() => setSheet({ type: "upload" })}
+                >
+                  <Upload size={16} /> Upload image
+                </button>
+              )}
+            </div>{" "}
           </div>
           {enabled &&
             allowed &&
