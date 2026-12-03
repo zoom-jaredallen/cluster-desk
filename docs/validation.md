@@ -1,6 +1,44 @@
 # Cluster Desk qualification · 3 December 2026
 
-## Current preview · v0.4.0-rc.1
+## Current preview · v0.5.0-rc.1
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.5.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47076126869) · [VM administration](vm-administration.md) · [Managed ingress](managed-ingress.md)
+
+Commit `39700d1` passed native Linux ARM64 and AMD64 builds, Go race tests, API compatibility checks and 47 Chromium scenarios using test responses. GitHub attestation verification matched the repository, tag and release workflow for the multi-architecture index, both offline packages and both Helm downloads.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture image index | `76afbd9100e27025610afbbb63c36f0c107ff9ede842c0d4d852a4fbae77eee6` |
+| Linux ARM64 manifest | `91c46c4d64d88b8ed108dfdf765b205570e9c62cec94761ff995bfcdd9895565` |
+| Linux AMD64 manifest | `96b2aea0e98246c4a71f4e81de44bfdc7e32c2b34fdbed44208a2e450904391a` |
+| ARM64 offline archive | `e40a057b10a3bfd689263459b6dd797a2a4c0164dab4ef2b12aaee9dbba4b3d3` |
+| AMD64 offline archive | `ad5ef57d04082f35ff2b89c19f6df6a617bd41f80902e53a820302eff073fefd` |
+| Helm chart | `40807f6eda9a02fd467277ec17aa2161dda03dd00d5d2600a691e74b5d2b0dad` |
+| Pinned values | `e259a85fa95c9b1335c28eb84e804669d224aad05b9021aadbea2d0ce0897d85` |
+
+### Live mixed-cluster checks
+
+Flux deployed the digest on ARM64 behind Traefik. Anonymous browser and inventory requests returned 401. The authenticated session reported the expected administrator role, upload capability and exactly four writable namespaces. Inventory and server-sent events worked. Chromium verified all four namespace choices in the live VM creation, image upload and blank disk drawers and loaded Activity.
+
+See [the administration regression script](../scripts/e2e/administration.py) for a repeatable exercise. Supply a dedicated test namespace, the matching kubeconfig, a protected login file, a bootable QCOW2 with a known serial marker, its expanded SHA-256 and an ISO. Choose placement for delayed-binding storage. Run once per guest architecture. The script creates temporary objects and exercises real write operations.
+
+| Check | Observed result |
+| --- | --- |
+| Local image uploads | Both guest architectures used the HTTPS application path. PVC readback matched SHA-256 for the expanded 117,440,512-byte QCOW2 payload and the 921,600-byte ISO. AMD64 used local-path and ARM64 used Longhorn. |
+| Guest operations | Both guests booted natively, paused, resumed, restarted and stopped. Serial login and repeated VNC frames were checked before and after restart. See the ARM64 retry below. |
+| Stopped configuration | Labels, supported annotations and Manual/Halted run strategy changes round-tripped. |
+| Bulk controls | Chromium started, paused, resumed and stopped two additional disposable ARM64 guests together. Kubernetes confirmed each state. |
+| Keep disks | Reviewed removal retained both independent DataVolumes and the original PVC identities on each architecture. |
+| Delete owned disks | A separate halted VM had one exclusively owned blank Longhorn template disk. Explicit deletion removed the VM, DataVolume, PVC and backing PV. |
+| Activity | All 76 recorded request IDs survived replacement of the application pod. |
+
+**Restart reliability remains open on RK3588.** The ARM64 restart was accepted. Two successive replacement instances failed with QEMU/KVM register mismatches on the same Radxa host. KubeVirt retried and the third instance reached guest login. Host configuration was unchanged. On AMD64 a stale revision during resume required a fresh review. Do not infer reliable cold starts or migration from a successful API response.
+
+**Cleanup.** Keep-disks deletion also left KubeVirt ControllerRevisions. We removed the disposable revisions after checking ownership. The follow-up harness on main records original revision identities and checks them before cleanup. Its guard has offline tests and the deletion path ran on the retained ARM64 revision. Both full guest runs preceded this harness update. This extra permission belongs to the test runner. The application has no revision deletion grant in this deployment.
+
+**Scope.** Tests used disposable guests and small images. They do not establish large upload timeout limits, interrupted transfer recovery, live migration reliability or coverage of every storage driver. Priority class editing was not exercised on live guests. The three existing VMs retained their identities, generations and running instance UIDs. KubeVirt Manager remained deployed independently.
+
+## Previous preview · v0.4.0-rc.1
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.4.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47063882948) · [Advanced VM guide and regression suite](advanced-vms.md)
 

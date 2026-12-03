@@ -8,6 +8,10 @@ Restart shuts down the current instance and asks KubeVirt to boot a replacement.
 
 The application offers actions for a running instance controlled by the selected VM. It checks both object revisions, instance ownership and observed state before requesting the action through the official KubeVirt client. These subresources are addressed by name. A concurrent replacement after the final check can still race a request. Coordinate with other operators. A successful request means KubeVirt accepted it. Refresh and inspect the instance before retrying a timeout.
 
+### When restart is accepted but the guest stays down
+
+Check the replacement instance, VM events and launcher status before sending another request. In testing on Radxa RK3588 hosts, KubeVirt accepted restart and a new launcher failed during QEMU register initialization. A VM can then show Starting or CrashLoopBackOff while KubeVirt retries. A successful HTTP response and a running launcher alone do not prove the guest booted. Check the serial or graphical console and the guest workload. Keep the disks while diagnosing host compatibility.
+
 ## Edit a stopped VM
 
 Stop the guest and wait for pending power, disk, snapshot and restore work to finish. Resolve pool or GitOps ownership before editing. A controller may revert a direct change.
@@ -32,6 +36,8 @@ The API tests the VM UID and resource version in the JSON Patch. On conflict, re
 2. Review the persistent disks and type the VM name. **Keep disks** requests Kubernetes orphan propagation. This is the default and applies to other dependents too. Independently managed disks stay independent. Temporary guest state such as an empty disk does not survive deletion.
 3. Choose deletion of owned disks only when you intend to remove their contents. This requests foreground garbage collection. The application requires attached, ready template DataVolumes with a single matching VM controller owner, bound claims owned by those DataVolumes and no detected additional consumers. Another VM template, instance or active pod referencing an owned claim blocks this choice. Uncertain ownership or incomplete consumer checks also block it. The application never sends a separate disk delete request.
 4. Watch the VM disappear and confirm retained DataVolumes and PVCs. Kubernetes finalizers can delay deletion. The storage reclaim policy controls what happens to the backing volume after claim deletion.
+
+**Retained configuration.** KubeVirt can leave orphaned ControllerRevisions after a keep-disks deletion. These records can contain previous guest configuration. Account for them in your retention policy. Before any cleanup, verify the original owner UID, the exact revision identity and the absence of other consumers. Cluster Desk does not request permission to remove revisions in the managed deployment example.
 
 The review covers persistent VM volume references and directly owned DataVolumes and claims in the namespace. It fingerprints identities, ownership and readiness, and checks again at submission. Kubernetes enforces UID and revision preconditions on the VM delete. There is no atomic transaction across the VM and storage, and garbage collection can affect other dependents. Avoid concurrent ownership, attachment and storage changes. The review cannot detect every external controller or future consumer. Keep disks when uncertain.
 

@@ -64,6 +64,66 @@ class AdministrationTests(unittest.TestCase):
             fixtures.cleanup()
         box.delete_owned.assert_not_called()
 
+    def test_cleanup_removes_only_recorded_orphan_revision_with_atomic_preconditions(self):
+        fixtures, box, name = self.revision_fixture()
+        box.kube.side_effect = [
+            "controllerrevision.apps/" + name,
+            json.dumps(
+                {
+                    "metadata": {"uid": "mine", "resourceVersion": "42"},
+                }
+            ),
+            "",
+            "",
+        ]
+        fixtures.cleanup_revisions()
+        self.assertEqual(
+            box.kube.call_args_list[2].args,
+            ("delete", "--raw=/apis/apps/v1/namespaces/lab/controllerrevisions/" + name, "-f", "-"),
+        )
+        opts = box.kube.call_args_list[2].kwargs["manifest"]
+        self.assertEqual(opts["preconditions"], {"uid": "mine", "resourceVersion": "42"})
+        self.assertEqual(opts["propagationPolicy"], "Orphan")
+
+    def revision_fixture(self, owner_uid="vm-uid"):
+        box = Mock()
+        fixtures = Fixtures(box, "lab", 3)
+        fixtures.vm = ("guest", "vm-uid")
+        name = "revision-start-vm-vm-uid-3"
+        owner = {
+            "apiVersion": "kubevirt.io/v1",
+            "kind": "VirtualMachine",
+            "name": "guest",
+            "uid": owner_uid,
+            "controller": True,
+        }
+        box.kube.side_effect = [
+            "controllerrevision.apps/unrelated\ncontrollerrevision.apps/" + name,
+            json.dumps({"metadata": {"uid": "mine", "ownerReferences": [owner]}}),
+        ]
+        fixtures.record_revisions()
+        self.assertEqual(box.kube.call_count, 2)
+        box.kube.reset_mock()
+        return fixtures, box, name
+
+    def test_refuses_unverified_replaced_or_adopted_revision(self):
+        for owner, uid, owners in (
+            ("other", "mine", []),
+            ("vm-uid", "other", []),
+            ("vm-uid", "mine", [{"uid": "new-owner"}]),
+        ):
+            with self.subTest(owner=owner, uid=uid, owners=owners):
+                fixtures, box, name = self.revision_fixture(owner)
+                box.kube.side_effect = [
+                    "controllerrevision.apps/" + name,
+                    json.dumps(
+                        {"metadata": {"uid": uid, "resourceVersion": "42", "ownerReferences": owners}}
+                    ),
+                ]
+                with self.assertRaisesRegex(RuntimeError, "UID " + uid):
+                    fixtures.cleanup_revisions()
+                self.assertEqual(box.kube.call_count, 2)
+
     def test_keep_request_copies_review_and_preserves_disks(self):
         review = {
             "resourceVersion": "12",

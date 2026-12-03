@@ -6,26 +6,26 @@ For password-based administration with the 0.5 chart, see [managed ingress](mana
 
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.4.0-rc.1). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v0.5.0-rc.1). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v0.4.0-rc.1
+tag=v0.5.0-rc.1
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-0.4.0-rc.1.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-0.5.0-rc.1.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-f7857c6f213b931b5d02934a0b1a491726a20c0e8fc48f692647e73f70e980ca  cluster-desk-0.4.0-rc.1.tgz
-932a9274705e762a4df318746a2fc5438bd960e56acc66b80be53b6759e60386  cluster-desk-values.yaml
+40807f6eda9a02fd467277ec17aa2161dda03dd00d5d2600a691e74b5d2b0dad  cluster-desk-0.5.0-rc.1.tgz
+e259a85fa95c9b1335c28eb84e804669d224aad05b9021aadbea2d0ce0897d85  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-0.4.0-rc.1.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-0.5.0-rc.1.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk
 ```
 
-The preview chart was packaged locally from the unchanged tag after the image release. The two checksums above cover the separately added Helm files. GitHub provenance for this tag covers the image index and offline archives. Future matching tags package and attest the chart and values in the `helm-distribution` Actions artifact. Release maintainers should attach both files to the corresponding release.
+GitHub provenance covers the image index, both offline archives, the chart and the pinned values. Verify each downloaded file with `gh attestation verify FILE --repo "$repo" --source-ref "refs/tags/$tag" --signer-workflow "$repo/.github/workflows/verify.yml"`.
 
 ## Access and identity
 
@@ -50,7 +50,7 @@ For shared browser access, arrange an HTTPS hostname and a trusted issuer and au
 
 Keep additional settings in a separate values file and pass it last during upgrades. Retain your pinned image and chart for rollback. Use `helm history cluster-desk -n cluster-desk` and, after a subsequent upgrade, `helm rollback cluster-desk REVISION -n cluster-desk --wait`. To remove the application, use `helm uninstall cluster-desk -n cluster-desk --wait`. This leaves the namespace and managed VMs intact.
 
-For Flux Git sources using `reconcileStrategy: Revision`, use the corrected chart on main or a subsequent release containing the label fix. The original 0.4.0-rc.1 chart cannot render the Git revision suffix as a Kubernetes label. The corrected template converts the SemVer plus sign to an underscore for labels. The image digest stays unchanged.
+For Flux Git sources using `reconcileStrategy: Revision`, this chart normalizes the revision suffix for Kubernetes labels.
 
 If adopting Flux, give a single HelmRelease ownership of the same release and namespace. Carry forward the pinned image and access settings. Avoid parallel upgrades by hand once Flux reconciles it.
 

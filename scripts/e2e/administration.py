@@ -10,6 +10,7 @@ password file. Requires websocket-client. Example:
 Use --placement-node for delayed-binding storage. SHA covers the expanded
 QCOW2 payload. Each run creates its own resources and never deletes a namespace.
 An administrator login exercises metadata edits and retained-volume VM deletion.
+The kubeconfig needs list, get and delete on apps/controllerrevisions for cleanup.
 An operator login runs power and console tests, then verifies administrative denial.
 """
 
@@ -96,6 +97,7 @@ class Fixtures:
         self.box, self.ns, self.timeout = box, ns, timeout
         self.vm = None
         self.disks = {}
+        self.revisions = {}
 
     def get(self, kind, name):
         raw = self.box.kube("-n", self.ns, "get", kind + "/" + name, "--ignore-not-found", "-o", "json")
@@ -133,6 +135,59 @@ class Fixtures:
         self.box.delete_owned(f"/apis/{group}/namespaces/{self.ns}/{resource}/{name}", uid)
         until(lambda: not self.get(kind, name), self.timeout, kind + " cleanup")
 
+    def vm_revisions(self):
+        # KubeVirt keeps the previous VM spec here. Only fetch matching revisions.
+        prefix = "revision-start-vm-" + self.vm[1] + "-"
+        for resource in self.box.kube(
+            "-n", self.ns, "get", "controllerrevisions.apps", "-o", "name"
+        ).splitlines():
+            name = resource.split("/")[-1]
+            if name.startswith(prefix) and name[len(prefix) :].isdigit():
+                obj = self.get("controllerrevision.apps", name)
+                if obj:
+                    yield name, obj["metadata"]
+
+    def record_revisions(self):
+        name, uid = self.vm
+        expected = {
+            "apiVersion": "kubevirt.io/v1",
+            "kind": "VirtualMachine",
+            "controller": True,
+            "name": name,
+            "uid": uid,
+        }
+        for key, metadata in self.vm_revisions():
+            owners = metadata.get("ownerReferences", [])
+            if len(owners) == 1 and all(owners[0].get(k) == v for k, v in expected.items()):
+                self.revisions[key] = metadata["uid"]
+
+    def cleanup_revisions(self):
+        for name, metadata in self.vm_revisions():
+            uid = metadata["uid"]
+            require(
+                self.revisions.get(name) == uid and not metadata.get("ownerReferences"),
+                f"Inspect ControllerRevision {name} UID {uid} manually. Ownership changed or was never verified.",
+            )
+            print(f"Removing retained fixture ControllerRevision {name} UID {uid}", flush=True)
+            path = f"/apis/apps/v1/namespaces/{self.ns}/controllerrevisions/{name}"
+            self.box.kube(
+                "delete",
+                "--raw=" + path,
+                "-f",
+                "-",
+                manifest={
+                    "apiVersion": "v1",
+                    "kind": "DeleteOptions",
+                    "propagationPolicy": "Orphan",
+                    "preconditions": {"uid": uid, "resourceVersion": metadata["resourceVersion"]},
+                },
+            )
+            until(
+                lambda name=name: not self.get("controllerrevision.apps", name),
+                self.timeout,
+                "revision cleanup",
+            )
+
     def cleanup(self):
         if self.vm:
             name, uid = self.vm
@@ -146,6 +201,8 @@ class Fixtures:
             self.claim_uid(name)
             self.remove("dv", name, uid, "cdi.kubevirt.io/v1beta1", "datavolumes")
             until(lambda name=name: not self.get("pvc", name), self.timeout, "claim cleanup")
+        if self.vm:
+            self.cleanup_revisions()
         print("PASS fixture resources removed, namespace preserved", flush=True)
 
 
@@ -376,6 +433,7 @@ def exercise(app, fixtures, args, name, admin):
             not info["ownedDisks"] and set(info["retainedDisks"]) == set(fixtures.disks),
             "Retention review does not match the independent fixture disks",
         )
+        fixtures.record_revisions()
         try:
             api("DELETE", "administration", delete_payload(info, name), 202)
         except UnexpectedStatus as e:
