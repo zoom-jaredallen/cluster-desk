@@ -304,6 +304,9 @@ small {
   margin-top: auto;
   padding-top: 8px;
 }
+.dashboard-grid + .panel {
+  margin-top: 20px;
+}
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.75fr) minmax(215px, 1fr);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 type Result<T> = {
   url: string;
   data?: T;
@@ -8,15 +8,26 @@ type Result<T> = {
 };
 export function useData<T>(url: string, revision: number): Result<T> {
   const [result, setResult] = useState<Result<T>>({ url, busy: true });
+  const refresh = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    if (!url) return;
+    if (!url) {
+      setResult({ url: "", busy: false });
+      return;
+    }
+    let pending = false;
+    let running = false;
     const controller = new AbortController();
-    setResult((old) =>
-      old.url === url
-        ? { ...old, error: undefined, busy: true }
-        : { url, busy: true },
-    );
     async function read() {
+      if (running) {
+        pending = true;
+        return;
+      }
+      running = true;
+      setResult((old) =>
+        old.url === url
+          ? { ...old, error: undefined, busy: true }
+          : { url, busy: true },
+      );
       try {
         const response = await fetch(url, {
           credentials: "same-origin",
@@ -25,6 +36,12 @@ export function useData<T>(url: string, revision: number): Result<T> {
           signal: controller.signal,
         });
         if (!response.ok) {
+          if (
+            response.status === 401 &&
+            url !== "/api/v1/session" &&
+            !controller.signal.aborted
+          )
+            window.dispatchEvent(new Event("clusterdesk-session-expired"));
           const detail = await response.json().catch(() => ({}));
           const message =
             detail.message ||
@@ -46,10 +63,22 @@ export function useData<T>(url: string, revision: number): Result<T> {
             busy: false,
             error: e instanceof Error ? e.message : "Request failed",
           });
+      } finally {
+        running = false;
+        if (pending && !controller.signal.aborted) {
+          pending = false;
+          void read();
+        }
       }
     }
-    void read();
-    return () => controller.abort();
+    refresh.current = () => void read();
+    return () => {
+      refresh.current = undefined;
+      controller.abort();
+    };
+  }, [url]);
+  useEffect(() => {
+    refresh.current?.();
   }, [url, revision]);
   return result.url === url ? result : { url, busy: !!url };
 }

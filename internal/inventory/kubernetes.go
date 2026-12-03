@@ -55,45 +55,59 @@ type object struct {
 	Usage map[string]string
 }
 type listResult struct {
+	cursor string
 	status int
 	items  []object
 	err    error
 }
 
+func listPage(ctx context.Context, c *http.Client, endpoint, cursor string, limit int) listResult {
+	params := url.Values{"limit": {strconv.Itoa(limit)}}
+	if cursor != "" {
+		params.Set("continue", cursor)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+params.Encode(), nil)
+	if err != nil {
+		return listResult{err: err}
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		return listResult{err: err}
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return listResult{status: resp.StatusCode}
+	}
+	var result struct {
+		Metadata struct{ Continue string }
+		Items    []object
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&result)
+	resp.Body.Close()
+	if err != nil {
+		return listResult{err: err}
+	}
+
+	if cursor != "" && result.Metadata.Continue == cursor {
+		return listResult{err: errors.New("API returned a repeated list cursor")}
+	}
+	return listResult{status: 200, items: result.Items, cursor: result.Metadata.Continue}
+}
+
 func list(ctx context.Context, c *http.Client, endpoint string) listResult {
 	items := []object{}
-	params := url.Values{"limit": {"100"}}
+	cursor := ""
 	for page := 0; page < 100; page++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+params.Encode(), nil)
-		if err != nil {
-			return listResult{err: err}
+		result := listPage(ctx, c, endpoint, cursor, 100)
+		if result.err != nil || result.status != 200 {
+			return result
 		}
-		req.Header.Set("Accept", "application/json")
-		resp, err := c.Do(req)
-		if err != nil {
-			return listResult{err: err}
+		items = append(items, result.items...)
+		cursor = result.cursor
+		if cursor == "" {
+			return listResult{status: 200, items: items}
 		}
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			return listResult{status: resp.StatusCode}
-		}
-		var result struct {
-			Metadata struct{ Continue string }
-			Items    []object
-		}
-		err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&result)
-		resp.Body.Close()
-		if err != nil {
-			return listResult{err: err}
-		}
-		items = append(items, result.Items...)
-		if result.Metadata.Continue == "" {
-			return listResult{status: http.StatusOK, items: items}
-		}
-		if result.Metadata.Continue == params.Get("continue") {
-			return listResult{err: errors.New("API returned a repeated list cursor")}
-		}
-		params.Set("continue", result.Metadata.Continue)
 	}
 	return listResult{err: errors.New("inventory list exceeds 100 pages; select a smaller namespace")}
 }

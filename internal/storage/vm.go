@@ -8,12 +8,13 @@ import (
 )
 
 type VMCreate struct {
-	ExpectedDiskUID string `json:"expectedDiskUID,omitempty"`
-	Name            string `json:"name"`
-	Architecture    string `json:"architecture"`
-	CPU             int    `json:"cpu"`
-	MemoryGiB       int    `json:"memoryGiB"`
-	Disk            string `json:"disk"`
+	Placement       *Placement `json:"placement,omitempty"`
+	ExpectedDiskUID string     `json:"expectedDiskUID,omitempty"`
+	Name            string     `json:"name"`
+	Architecture    string     `json:"architecture"`
+	CPU             int        `json:"cpu"`
+	MemoryGiB       int        `json:"memoryGiB"`
+	Disk            string     `json:"disk"`
 }
 
 func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate) error {
@@ -36,6 +37,15 @@ func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate)
 		disk["cdrom"] = object{"bus": "scsi", "readonly": true}
 	}
 	virt := object{"architecture": in.Architecture, "nodeSelector": object{"kubernetes.io/arch": in.Architecture}, "domain": object{"cpu": object{"cores": in.CPU}, "resources": object{"requests": object{"memory": fmt.Sprintf("%dGi", in.MemoryGiB)}}, "devices": object{"disks": []any{disk}, "interfaces": []any{object{"name": "default", "masquerade": object{}}}}}, "networks": []any{object{"name": "default", "pod": object{}}}, "volumes": []any{object{"name": "boot", "dataVolume": object{"name": in.Disk}}}}
+	if p := in.Placement; p != nil {
+		if p.Architecture != in.Architecture {
+			return kube.E(409, "The selected node must match the guest architecture")
+		}
+		if err := p.verify(ctx, c, base); err != nil {
+			return err
+		}
+		p.apply(virt)
+	}
 	obj := object{"apiVersion": "kubevirt.io/v1", "kind": "VirtualMachine", "metadata": object{"name": in.Name, "namespace": ns}, "spec": object{"runStrategy": "Halted", "template": object{"spec": virt}}}
 	return kube.JSON(ctx, c, "POST", base+"/apis/kubevirt.io/v1/namespaces/"+ns+"/virtualmachines", "application/json", obj, nil)
 }

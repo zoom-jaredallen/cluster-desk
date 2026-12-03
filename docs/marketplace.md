@@ -46,7 +46,7 @@ python3 "$tool" install --kubeconfig "$CONFIG" --context "$CONTEXT" \
   --chart-dir bundle --keyring bundle/keyring.gpg --approve-cluster-scope
 ```
 
-Check a disposable self-signed Certificate for Ready after installation. The CLI waits for the Helm hook and Deployments and exercises webhook admission with a server-dry-run Issuer. For an interruption, rerun the report and inspect `HELM_DRIVER=configmap helm history cert-manager -n cert-manager` against the same cluster. A repeat install checks an existing matching release and repairs a stale marker after successful health checks. A failed, pending or missing release needs operator review. Inspect the webhook Deployment, endpoints, startup Job and Helm history. Restore the reviewed release under the same name before retrying. Preserve the marker and release records while investigating.
+Check a disposable self-signed Certificate for Ready after installation. The CLI waits for the Helm hook and Deployments and exercises webhook admission with a server-dry-run Issuer. For an interruption, rerun the report and inspect `HELM_DRIVER=configmap helm history cert-manager -n cert-manager` against the same cluster. A repeat install checks an existing matching release and repairs a stale marker after successful health checks. If the installer stopped before creating its Helm release, confirm the original process has exited. Repeat the approved install with `--resume-interrupted`. It checks the cluster again and updates the marker with a Kubernetes resource-version precondition. A failed or pending Helm release needs operator review. Inspect the webhook Deployment, endpoints, startup Job and Helm history. Restore the reviewed release under the same name before retrying. Preserve the marker and release records while investigating.
 
 The report counts all six cert-manager resource kinds. Stop new issuance and concurrent writers before removal. The separately approved removal checks ownership, CRD retention annotations and current dependents, then retains the namespace, CRDs, issued Secrets, marker and Helm history. Reinstalling over retained CRDs requires owner review.
 
@@ -58,3 +58,18 @@ python3 "$tool" remove --kubeconfig "$CONFIG" --context "$CONTEXT" \
 ## Validation
 
 On 3 December 2026 a disposable ARM64 K3s 1.34.13 cluster installed the verified v1.21.2 chart and issued a self-signed Certificate. Helm upgraded it to v1.21.3 with the curated values. Scaling the webhook to zero caused admission to fail. Restoring it allowed a second Certificate to become Ready. The live retention test observed external ownership and live Certificates. Reproduce that check with `CLUSTERDESK_CERT_TEST_PROXY=http://127.0.0.1:PORT go test ./internal/catalog -run TestDisposableCertificateRetention` against a disposable authenticated kubectl proxy.
+
+
+The restricted preview Job completed a server-connected Helm dry-run in a second disposable ARM64 K3s cluster. Its log confirmed the upstream signer fingerprint and the pinned chart archive hash. Run `python3 -B -m unittest discover -s internal/catalog/standalone` for local recovery and retention checks. Run `go test -race ./internal/catalog` for signature, ownership, compatibility and reconciliation tests.
+
+In the same second cluster, interrupting the installer after marker creation left the operation in progress. Explicit resume repeated the ownership and admission checks and installed revision 1. Repeating the install verified the workloads and webhook at revision 1. A live self-signed Certificate blocked removal before Helm ran.
+
+After removing only the test Certificate and Issuer, the separately approved uninstall completed. The six CRDs remained, the issued TLS Secret still existed and the report showed an uninstalled Helm revision with a retained marker. These results cover an interruption before Helm persisted a release. A mid-write failure with a pending Helm revision still needs manual recovery.
+
+### Flux acceptance on ARM64
+
+After recording retention, the test removed its own disposable CRDs and release records so the same K3s server could host a fresh Flux installation. Flux v2.10.1 bootstrapped the source, Kustomize and Helm controllers against a throwaway local Git repository. The repository address in the bootstrap commit was adjusted for the container host gateway. The marketplace observed matching Ready source and Kustomization revisions.
+
+The test saved the REST-exported manifest on a local review branch and merged it. Flux fetched the pinned OCI digest. The report advanced from progressing to Ready at Helm revision `1.21.3+e482675aec32`. With the certificate module disabled, its API returned HTTP 404 and a new disposable Certificate reached Ready. Reverting the Git change removed the HelmRelease, retained the Certificate CRD and reconciled both Flux resources to the revert revision. Repeating official bootstrap reported up-to-date manifests and three healthy controllers.
+
+This run covered a local Git remote and the default Flux object names. Repository publication, PR creation and credentials remain under operator control. Native AMD64 controller qualification and a mid-transaction Helm interruption still need separate evidence.

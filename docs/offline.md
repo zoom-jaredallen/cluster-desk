@@ -29,3 +29,7 @@ helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --crea
 ```
 
 Run the image import on every eligible node. The chart uses `imagePullPolicy: Never` and an architecture selector from the bundled values. The management pod can observe both architectures. Existing KubeVirt and CDI controllers supply their own images. For an upgrade, import the new image first and retain the old one until the rollback window closes. An immutable tag per source commit lets Helm rollback select the previous release. Configure Cluster Desk's TLS and identity values for your installation before exposing the service.
+
+## Optional Linux tools
+
+Bundles produced after rc.2 include `tools.tar.gz`. Once the outer bundle is verified, extract the inner archive for the native `clusterdesk-mcp` and `modulecheck` executables. The integration runs as a separate process. See the bundled MCP guide and module schema.

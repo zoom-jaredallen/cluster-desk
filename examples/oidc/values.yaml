@@ -1,0 +1,10 @@
+tls:
+  secretName: cluster-desk-tls
+envSecretName: cluster-desk-oidc
+env:
+  - name: CLUSTERDESK_PUBLIC_URL
+    value: https://desk.example.org
+  - name: CLUSTERDESK_OIDC_ISSUER
+    value: https://login.example.org/dex
+  - name: CLUSTERDESK_OIDC_CLIENT_ID
+    value: cluster-desk

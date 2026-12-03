@@ -15,6 +15,7 @@ type Node struct {
 	MemoryGiB     *float64 `json:"memoryGiB"`
 	CPUUsedCores  *float64 `json:"cpuUsedCores,omitempty"`
 	MemoryUsedGiB *float64 `json:"memoryUsedGiB,omitempty"`
+	CapacityBasis string   `json:"capacityBasis,omitempty"`
 }
 
 type VM struct {
@@ -70,12 +71,13 @@ type Identity struct {
 }
 
 type VMCreate struct {
-	Name            string `json:"name"`
-	Architecture    string `json:"architecture"`
-	CPU             int    `json:"cpu"`
-	MemoryGiB       int    `json:"memoryGiB"`
-	Disk            string `json:"disk"`
-	ExpectedDiskUID string `json:"expectedDiskUID,omitempty"`
+	Name            string     `json:"name"`
+	Architecture    string     `json:"architecture"`
+	CPU             int        `json:"cpu"`
+	MemoryGiB       int        `json:"memoryGiB"`
+	Disk            string     `json:"disk"`
+	ExpectedDiskUID string     `json:"expectedDiskUID,omitempty"`
+	Placement       *Placement `json:"placement,omitempty"`
 }
 
 type UploadCreate struct {
@@ -155,9 +157,11 @@ type UploadResource struct {
 }
 
 type UploadState struct {
-	Phase  string `json:"phase"`
-	UID    string `json:"uid"`
-	Format string `json:"format,omitempty"`
+	Phase      string `json:"phase"`
+	UID        string `json:"uid"`
+	Format     string `json:"format,omitempty"`
+	Guidance   string `json:"guidance,omitempty"`
+	CanDiscard *bool  `json:"canDiscard,omitempty"`
 }
 
 type PackageImage struct {
@@ -181,4 +185,40 @@ type StorageClassUsage struct {
 	Class        string   `json:"class"`
 	Claims       int      `json:"claims"`
 	RequestedGiB *float64 `json:"requestedGiB"`
+}
+
+type PlacementToleration struct {
+	Key      string `json:"key"`
+	Value    string `json:"value"`
+	Effect   string `json:"effect"`
+	Operator string `json:"operator"`
+}
+
+type Placement struct {
+	Node            string                `json:"node"`
+	ExpectedNodeUID string                `json:"expectedNodeUID"`
+	Architecture    string                `json:"architecture"`
+	Tolerations     []PlacementToleration `json:"tolerations"`
+}
+
+type BindUpload struct {
+	ExpectedDiskUID string    `json:"expectedDiskUID"`
+	Placement       Placement `json:"placement"`
+}
+
+type BindingJob struct {
+	Job   string `json:"job"`
+	State string `json:"state"`
+}
+
+type VMPage struct {
+	Items    []VM     `json:"items"`
+	Cursor   string   `json:"cursor,omitempty"`
+	Warnings []string `json:"warnings"`
+}
+
+type DiskPage struct {
+	Items    []Disk   `json:"items"`
+	Cursor   string   `json:"cursor,omitempty"`
+	Warnings []string `json:"warnings"`
 }

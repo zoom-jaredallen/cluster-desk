@@ -229,6 +229,20 @@ func (s *Server) Handler() http.Handler {
 		output(w, 200, map[string]any{"modules": s.Modules.Names(), "features": s.Modules.Features(), "writable": s.Writes, "uploadConfigured": s.Proxy != nil})
 		return nil
 	})
+	vmRoute("GET /api/v1/namespaces/{ns}/vms", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		result, err := inventory.VMPage(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.URL.Query())
+		if err == nil {
+			output(w, 200, result)
+		}
+		return err
+	})
+	diskRoute("GET /api/v1/namespaces/{ns}/disks", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		result, err := inventory.DiskPage(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.URL.Query())
+		if err == nil {
+			output(w, 200, result)
+		}
+		return err
+	})
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		snapshot, err := inventory.ReadEnabled(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
 		if err == nil {
@@ -240,6 +254,24 @@ func (s *Server) Handler() http.Handler {
 		result, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), r.PathValue("module"))
 		if err == nil {
 			output(w, 200, result)
+		}
+		return err
+	})
+	diskRoute("GET /api/v1/placement/nodes/{name}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		result, err := storage.ReviewNode(r.Context(), c, s.Cluster.Base, r.PathValue("name"))
+		if err == nil {
+			output(w, 200, result)
+		}
+		return err
+	})
+	diskRoute("POST /api/v1/namespaces/{ns}/uploads/{name}/bind", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		var in storage.BindRequest
+		if err := decode(w, r, &in); err != nil {
+			return err
+		}
+		result, err := storage.BindUpload(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), in)
+		if err == nil {
+			output(w, http.StatusAccepted, result)
 		}
 		return err
 	})
@@ -277,6 +309,19 @@ func (s *Server) Handler() http.Handler {
 			output(w, 200, s)
 		}
 		return err
+	})
+	diskRoute("DELETE /api/v1/namespaces/{ns}/uploads/{name}", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		select {
+		case slot <- struct{}{}:
+			defer func() { <-slot }()
+		default:
+			return kube.E(409, "Wait for the active transfer to finish")
+		}
+		if err := storage.Discard(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.Header.Get("X-ClusterDesk-Disk-UID")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusAccepted)
+		return nil
 	})
 	diskRoute("POST /api/v1/namespaces/{ns}/uploads/{name}/content", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		select {

@@ -26,6 +26,7 @@ type Snapshot struct {
 	Warnings     []string             `json:"warnings"`
 }
 type Node struct {
+	CapacityBasis string   `json:"capacityBasis"`
 	Name          string   `json:"name"`
 	Arch          string   `json:"arch"`
 	CPUCores      *float64 `json:"cpuCores"`
@@ -140,68 +141,17 @@ func ReadEnabled(ctx context.Context, client *http.Client, base, namespace strin
 	for _, n := range objects(0) {
 		name := n.Metadata.Name
 		nodeByName[name] = n.Status.NodeInfo.Architecture
+		basis := "allocatable"
 		capacity := n.Status.Allocatable
 		if capacity == nil {
+			basis = "capacity"
 			capacity = n.Status.Capacity
 		}
 		m := metrics[name]
-		s.Nodes = append(s.Nodes, Node{name, n.Status.NodeInfo.Architecture, quantity(capacity["cpu"], 1), quantity(capacity["memory"], 1<<30), quantity(m.Usage["cpu"], 1), quantity(m.Usage["memory"], 1<<30)})
+		s.Nodes = append(s.Nodes, Node{basis, name, n.Status.NodeInfo.Architecture, quantity(capacity["cpu"], 1), quantity(capacity["memory"], 1<<30), quantity(m.Usage["cpu"], 1), quantity(m.Usage["memory"], 1<<30)})
 	}
-	instances := map[string]object{}
-	for _, i := range objects(3) {
-		for _, owner := range i.Metadata.OwnerReferences {
-			if owner.Controller && owner.Kind == "VirtualMachine" && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.UID != "" {
-				instances[i.Metadata.Namespace+"/"+owner.UID] = i
-				break
-			}
-		}
-	}
-	for _, o := range objects(2) {
-		i := instances[o.Metadata.Namespace+"/"+o.Metadata.UID]
-		v := VM{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
-		if v.GuestArch == "" {
-			v.GuestArch = i.Spec.Architecture
-		}
-		if v.Status == "" {
-			v.Status = i.Status.Phase
-		}
-		if v.Status == "" {
-			v.Status = "Unknown"
-		}
-		if v.Status != "Stopped" && i.Status.Phase != "Succeeded" && i.Status.Phase != "Failed" {
-			v.Node = i.Status.NodeName
-			v.HostArch = nodeByName[v.Node]
-		}
-		for _, vol := range o.Spec.Template.Spec.Volumes {
-			name := vol.DataVolume.Name
-			if name == "" {
-				name = vol.PersistentVolumeClaim.ClaimName
-			}
-			if name != "" && !slices.Contains(v.DiskNames, name) {
-				v.DiskNames = append(v.DiskNames, name)
-			}
-		}
-		s.VMs = append(s.VMs, v)
-	}
-	for _, o := range objects(4) {
-		storage := o.Spec.Storage
-		if storage == nil {
-			storage = o.Spec.PVC
-		}
-		d := Disk{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
-		switch f := strings.ToUpper(o.Metadata.Annotations.Format); f {
-		case "QCOW2", "ISO":
-			d.Format = f
-		}
-		if d.Phase == "" {
-			d.Phase = "Unknown"
-		}
-		if storage != nil {
-			d.Capacity = storage.Resources.Requests["storage"]
-			d.StorageClass = storage.StorageClassName
-		}
-		s.Disks = append(s.Disks, d)
-	}
+	s.VMs = projectVMs(objects(2), objects(3), nodeByName)
+	s.Disks = projectDisks(objects(4))
 	if results[5].status == http.StatusOK {
 		usage := boundStorage(objects(5), namespace)
 		s.BoundStorage = &usage
@@ -237,5 +187,71 @@ func boundStorage(claims []object, ns string) []StorageClassUsage {
 		rows = append(rows, *row)
 	}
 	slices.SortFunc(rows, func(a, b StorageClassUsage) int { return strings.Compare(a.Class, b.Class) })
+	return rows
+}
+
+func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]string) []VM {
+	rows := make([]VM, 0, len(vmObjects))
+	instances := map[string]object{}
+	for _, i := range instanceObjects {
+		for _, owner := range i.Metadata.OwnerReferences {
+			if owner.Controller && owner.Kind == "VirtualMachine" && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.UID != "" {
+				instances[i.Metadata.Namespace+"/"+owner.UID] = i
+				break
+			}
+		}
+	}
+	for _, o := range vmObjects {
+		i := instances[o.Metadata.Namespace+"/"+o.Metadata.UID]
+		v := VM{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
+		if v.GuestArch == "" {
+			v.GuestArch = i.Spec.Architecture
+		}
+		if v.Status == "" {
+			v.Status = i.Status.Phase
+		}
+		if v.Status == "" {
+			v.Status = "Unknown"
+		}
+		if v.Status != "Stopped" && i.Status.Phase != "Succeeded" && i.Status.Phase != "Failed" {
+			v.Node = i.Status.NodeName
+			v.HostArch = nodeByName[v.Node]
+		}
+		for _, vol := range o.Spec.Template.Spec.Volumes {
+			name := vol.DataVolume.Name
+			if name == "" {
+				name = vol.PersistentVolumeClaim.ClaimName
+			}
+			if name != "" && !slices.Contains(v.DiskNames, name) {
+				v.DiskNames = append(v.DiskNames, name)
+			}
+		}
+		rows = append(rows, v)
+	}
+
+	return rows
+}
+func projectDisks(diskObjects []object) []Disk {
+	rows := make([]Disk, 0, len(diskObjects))
+	for _, o := range diskObjects {
+		storage := o.Spec.Storage
+		if storage == nil {
+			storage = o.Spec.PVC
+		}
+		d := Disk{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
+		switch f := strings.ToUpper(o.Metadata.Annotations.Format); f {
+		case "QCOW2", "ISO":
+			d.Format = f
+		}
+		if d.Phase == "" {
+			d.Phase = "Unknown"
+		}
+		if storage != nil {
+			d.Capacity = storage.Resources.Requests["storage"]
+			d.StorageClass = storage.StorageClassName
+		}
+		rows = append(rows, d)
+	}
+
 	return rows
 }

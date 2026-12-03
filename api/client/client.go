@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -96,5 +97,31 @@ func (c *Client) Module(ctx context.Context, namespace, module string) (ModuleRe
 	}
 	var result ModuleResult
 	err := c.readNamespace(ctx, "/api/v1/modules/"+module, namespace, &result)
+	return result, err
+}
+
+func (c *Client) readPage(ctx context.Context, ns, kind, cursor string, limit int, dest any) error {
+	if len(ns) > 63 || !label.MatchString(ns) {
+		return errors.New("expected a single valid namespace")
+	}
+	q := url.Values{}
+	if limit != 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	}
+	return c.read(ctx, "/api/v1/namespaces/"+ns+"/"+kind+"?"+q.Encode(), dest)
+}
+
+func (c *Client) VMs(ctx context.Context, ns, cursor string, limit int) (VMPage, error) {
+	var result VMPage
+	err := c.readPage(ctx, ns, "vms", cursor, limit, &result)
+	return result, err
+}
+
+func (c *Client) Disks(ctx context.Context, ns, cursor string, limit int) (DiskPage, error) {
+	var result DiskPage
+	err := c.readPage(ctx, ns, "disks", cursor, limit, &result)
 	return result, err
 }

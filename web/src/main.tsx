@@ -27,6 +27,7 @@ import { Dashboard } from "./dashboard";
 import { Catalog } from "./catalog";
 import { lookupSelection } from "./catalog";
 import type { Selection } from "./catalog";
+import { BindUpload } from "./placement";
 import { CreateVM } from "./create-vm";
 import { VMActions } from "./vm-actions";
 import { AttachDrawer, UploadDrawer } from "./actions";
@@ -35,6 +36,7 @@ import { useInventoryEvents } from "./use-inventory-events";
 import { useData } from "./use-data";
 import { pages, readLocation, validNamespace, namespaced, fmt } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
+import { UploadRecovery } from "./upload-recovery";
 import { PodLogs } from "./pod-logs";
 import "./style.css";
 import type { Identity as Session, Capabilities } from "./api/generated";
@@ -84,8 +86,30 @@ function App() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
-  const session = useData<Session>("/api/v1/session", revision);
+  const [sessionRevision, checkSession] = useState(0);
+  useEffect(() => {
+    const check = () => checkSession((v) => v + 1);
+    const interval = window.setInterval(check, 60_000);
+    window.addEventListener("focus", check);
+    window.addEventListener("clusterdesk-session-expired", check);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("clusterdesk-session-expired", check);
+    };
+  }, []);
+  const session = useData<Session>(
+    "/api/v1/session",
+    revision + sessionRevision,
+  );
   const enabled = !!session.data && session.data.authenticated !== false;
+  useEffect(() => {
+    if (!enabled) {
+      setSheet(null);
+      setNotice("");
+      setFocusedDisk(null);
+    }
+  }, [enabled]);
   const cap = useData<Capabilities>(
     enabled ? "/api/v1/capabilities" : "",
     revision,
@@ -156,7 +180,9 @@ function App() {
     if (!focusedDisk || !inv.data) return;
     const d = inv.data.disks.find(
       (x) =>
-        x.namespace === focusedDisk.namespace && x.name === focusedDisk.name,
+        x.namespace === focusedDisk.namespace &&
+        x.name === focusedDisk.name &&
+        (!focusedDisk.uid || focusedDisk.uid === x.uid),
     );
     if (d) {
       setFocusedDisk(null);
@@ -302,6 +328,27 @@ function App() {
               {e.item.storageClass || "Default / unspecified"}
             </Pair>
             {e.item.format && <Pair name="Image format">{e.item.format}</Pair>}
+            {e.item.phase !== "Succeeded" && e.item.format && (
+              <UploadRecovery
+                revision={revision}
+                key={e.item.uid + "/" + e.item.phase}
+                disk={e.item}
+                writable={writable}
+                removed={() => {
+                  setSheet(null);
+                  setNotice("Upload deletion requested.");
+                  setRev((v) => v + 1);
+                }}
+              />
+            )}
+            {writable && (
+              <BindUpload
+                key={e.item.uid}
+                disk={e.item}
+                nodes={s.nodes}
+                refresh={() => setRev((v) => v + 1)}
+              />
+            )}
             <h3>Referencing VMs</h3>
             {s.vms.filter(
               (v) =>
@@ -696,6 +743,7 @@ function App() {
         <CreateVM
           namespace={namespace}
           disks={s.disks}
+          nodes={s.nodes}
           onClose={() => setSheet(null)}
           onDone={(name, ns) => {
             setSheet(null);

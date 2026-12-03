@@ -24,6 +24,11 @@ export function Dashboard({
 }) {
   const s = snapshot,
     n = s.nodes;
+  const basis = n.every((h) => h.capacityBasis === "allocatable")
+    ? "allocatable"
+    : n.every((h) => h.capacityBasis === "capacity")
+      ? "node capacity"
+      : "reported capacity";
   const cpu = totalOrUnknown(n.map((h) => h.cpuUsedCores)),
     cores = totalOrUnknown(n.map((h) => h.cpuCores));
   const memory = totalOrUnknown(n.map((h) => h.memoryUsedGiB)),
@@ -76,7 +81,7 @@ export function Dashboard({
               <>
                 <Meter used={value} total={total} />
                 <div className="metric-foot">
-                  {fmt(total)} {unit} reported capacity
+                  {fmt(total)} {unit} {basis}
                 </div>
               </>
             ) : (

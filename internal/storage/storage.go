@@ -27,18 +27,25 @@ type Attachment struct {
 	Format          string `json:"format"`
 }
 type Status struct {
-	UID    string `json:"uid"`
-	Phase  string `json:"phase"`
-	Format string `json:"format,omitempty"`
+	Guidance   string `json:"guidance,omitempty"`
+	CanDiscard bool   `json:"canDiscard,omitempty"`
+	UID        string `json:"uid"`
+	Phase      string `json:"phase"`
+	Format     string `json:"format,omitempty"`
 }
 type object = map[string]any
 type DV struct {
 	Metadata struct {
-		Annotations map[string]string
-		UID         string
+		Annotations       map[string]string
+		ResourceVersion   string
+		DeletionTimestamp string
+		UID               string
 	}
-	Status struct{ Phase, ClaimName string }
-	Spec   struct{ Source map[string]any }
+	Status struct {
+		Phase, ClaimName string
+		Conditions       []struct{ Type, Status, Reason, Message string }
+	}
+	Spec struct{ Source map[string]any }
 }
 
 func path(base, ns string) string {
@@ -55,11 +62,9 @@ func Start(ctx context.Context, c *http.Client, base, ns string, in Create) (str
 	storage := object{"resources": object{"requests": object{"storage": fmt.Sprintf("%dGi", in.CapacityGiB)}}}
 	if in.VolumeMode != "" {
 		storage["volumeMode"] = in.VolumeMode
-		// A StorageProfile may only advertise filesystem defaults. CDI requires
-		// an explicit compatible access mode for a raw block request in that case.
-		if in.VolumeMode == "Block" {
-			storage["accessModes"] = []string{"ReadWriteOnce"}
-		}
+		// A StorageProfile may omit defaults for the selected mode (including
+		// local-path filesystems). These uploads target a single VM writer.
+		storage["accessModes"] = []string{"ReadWriteOnce"}
 	}
 	if in.StorageClass != "" {
 		storage["storageClassName"] = in.StorageClass
@@ -76,7 +81,7 @@ func get(ctx context.Context, c *http.Client, base, ns, name string) (DV, error)
 }
 func State(ctx context.Context, c *http.Client, base, ns, name string) (Status, error) {
 	d, err := get(ctx, c, base, ns, name)
-	return Status{d.Metadata.UID, d.Status.Phase, d.Metadata.Annotations["clusterdesk.local/format"]}, err
+	return Status{UID: d.Metadata.UID, Phase: d.Status.Phase, Format: d.Metadata.Annotations["clusterdesk.local/format"], Guidance: uploadGuidance(d), CanDiscard: discardable(d)}, err
 }
 
 type Proxy struct {
@@ -137,7 +142,14 @@ func (p *Proxy) Stream(ctx context.Context, c *http.Client, base, ns, name, expe
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
-		return kube.E(502, fmt.Sprintf("CDI upload proxy returned HTTP %d", res.StatusCode))
+		detail, _ := io.ReadAll(io.LimitReader(res.Body, 8192))
+		if msg := transferGuidance(string(detail)); msg != "" {
+			return kube.E(422, msg)
+		}
+		if res.StatusCode == 401 || res.StatusCode == 403 {
+			return kube.E(502, "CDI rejected the upload token. Check the disk phase, then retry to obtain a new token.")
+		}
+		return kube.E(502, fmt.Sprintf("CDI upload proxy returned HTTP %d. Check the DataVolume events before retrying.", res.StatusCode))
 	}
 	return nil
 }
@@ -211,7 +223,8 @@ func Attach(ctx context.Context, c *http.Client, base, ns, vm string, in Attachm
 	for _, raw := range devices {
 		v, _ := raw.(map[string]any)
 		if v["name"] == volumeName {
-			if _, ok := v[kind]; !ok {
+			existing := group(v, kind)
+			if existing == nil || existing["bus"] != bus || (kind == "cdrom" && existing["readonly"] == false) {
 				return kube.E(409, "A different device already uses this disk name")
 			}
 			foundDevice = true

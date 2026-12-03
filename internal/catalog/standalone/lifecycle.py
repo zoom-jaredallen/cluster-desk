@@ -27,7 +27,8 @@ class Operation:
         self.kubectl = ["kubectl", "--kubeconfig", str(args.kubeconfig), "--context", args.context,
                         "--request-timeout=30s"]
         self.helm = [args.helm, "--kubeconfig", str(args.kubeconfig), "--kube-context", args.context, "-n", NS]
-        self.env = {**os.environ, "HELM_DRIVER": "configmap"}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("HELM_KUBE")}
+        self.env["HELM_DRIVER"] = "configmap"
 
     def run(self, cmd, stdin=None, timeout=60):
         return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=True,
@@ -114,6 +115,9 @@ class Operation:
         release = self.release()
         if not release or release["status"] != "deployed" or release["description"] != TAG:
             raise ValueError("Interrupted or externally changed release. Inspect Helm history and the marker before recovery.")
+        recorded = marker["data"].get("revision")
+        if (marker["data"]["state"] == "installed" or recorded is not None) and recorded != str(release["revision"]):
+            raise ValueError("The Helm revision has changed. Review the owning release before recovery.")
         self.health()
         if marker["data"]["state"] != "installed":
             marker = self.write(marker, "installed", revision=release["revision"])
@@ -173,10 +177,15 @@ class Operation:
         if not marker:
             raise ValueError("No matching standalone owner. Removal refused.")
         release = self.release()
-        if marker["data"]["state"] == "retained" and release and release["status"] == "uninstalled":
-            return marker["data"]
+        if release and release["status"] == "uninstalled":
+            if marker["data"]["state"] == "retained":
+                return marker["data"]
+            if marker["data"]["state"] == "removing":
+                return self.write(marker, "retained", revision=release["revision"])["data"]
         if not release or release["status"] != "deployed" or release["description"] != TAG:
             raise ValueError("Unexpected release state. Inspect the previous operation before removal.")
+        if str(release["revision"]) != marker["data"].get("revision"):
+            raise ValueError("The Helm revision has changed. Review the owning release before removal.")
         for name in DEPENDENTS:
             crd = self.get("crd", name)
             if not crd or crd["metadata"].get("annotations", {}).get("helm.sh/resource-policy") != "keep":
@@ -185,6 +194,7 @@ class Operation:
             raise ValueError("Live dependent resources exist. Retain controllers, CRDs and issued Secrets.")
         if marker["data"]["state"] != "installed":
             raise ValueError("Release marker requires recovery before removal.")
+        marker["data"]["removalActor"] = self.actor()
         marker = self.write(marker, "removing")
         self.run(self.helm + ["uninstall", RELEASE, "--keep-history", "--wait", "--timeout=5m"], timeout=360)
         return self.write(marker, "retained", revision=release["revision"])["data"]

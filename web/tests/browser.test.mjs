@@ -501,3 +501,136 @@ test("pod logs require an explicit request and respect container-specific denial
   assert.equal(await page.locator(".pod-logs pre").count(), 0);
   assert.equal(streams, 2);
 });
+
+test("unfinished upload cleanup requires confirmation and the displayed UID", async (t) => {
+  const { page, disks } = await fixture(t);
+  disks[0].phase = "Failed";
+  let deleted = 0;
+  await page.route("**/uploads/root", (route) => {
+    if (route.request().method() === "DELETE") {
+      assert.equal(
+        route.request().headers()["x-clusterdesk-disk-uid"],
+        "disk-root",
+      );
+      deleted++;
+      disks.length = 0;
+      return route.fulfill({ status: 202 });
+    }
+    return route.fulfill({
+      json: {
+        uid: "disk-root",
+        phase: "Failed",
+        canDiscard: true,
+        guidance: "Check scratch capacity.",
+      },
+    });
+  });
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "root" }).click();
+  await page.getByText("Check scratch capacity.").waitFor();
+  const remove = page.getByRole("button", { name: /Delete unfinished upload/ });
+  page.once("dialog", (d) => d.dismiss());
+  await remove.click();
+  assert.equal(deleted, 0);
+  page.once("dialog", (d) => d.accept());
+  await remove.click();
+  await page.getByText("Upload deletion requested.").waitFor();
+  assert.equal(deleted, 1);
+});
+
+test("session expiry clears the selected module and its detail drawer", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(base + "/#/workloads?namespace=lab");
+  await page.getByRole("button", { name: "example" }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: { authenticated: false, mode: "cluster", loginURL: "/auth/login" },
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  assert.equal(await page.getByRole("button", { name: "example" }).count(), 0);
+});
+
+test("named placement reviews exact tolerations before binding or creating a VM", async (t) => {
+  const { page, calls, disks } = await fixture(t);
+  const placement = {
+    node: "worker.example",
+    architecture: "amd64",
+    expectedNodeUID: "worker-1",
+    tolerations: [
+      { key: "worker", value: "lab", effect: "NoSchedule", operator: "Equal" },
+    ],
+  };
+  disks.push({
+    ...disks[0],
+    name: "pending",
+    uid: "pending-1",
+    phase: "WaitForFirstConsumer",
+  });
+  // This host is absent from the visible inventory. A named read still works.
+  await page.route("**/placement/nodes/*", (route) =>
+    route.request().url().endsWith("/worker.example")
+      ? route.fulfill({ json: placement })
+      : route.fulfill({ status: 403, json: { message: "Node access denied" } }),
+  );
+  let binding;
+  await page.route("**/uploads/pending/bind", (route) => {
+    binding = route.request().postDataJSON();
+    assert.equal(route.request().headers()["x-clusterdesk-request"], "1");
+    return route.fulfill({
+      status: 202,
+      json: { job: "bind-fixture", state: "Pending" },
+    });
+  });
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "pending", exact: true }).click();
+  await page.getByText("Choose a node for local storage").click();
+  const target = page.getByLabel(/Target node/);
+  const review = page.getByRole("button", { name: "Review node" });
+  const accept = page.getByRole("checkbox", { name: /Use this node/ });
+  const bind = page.getByRole("button", { name: "Bind filesystem claim" });
+  await target.fill("denied");
+  await review.click();
+  await page.getByText("Node access denied").waitFor();
+  assert.ok(await bind.isDisabled());
+  await target.fill(placement.node);
+  await review.click();
+  await page.getByText("worker=lab · NoSchedule").waitFor();
+  assert.ok(await bind.isDisabled());
+  await accept.check();
+  await bind.click();
+  await page.getByText(/Job bind-fixture/).waitFor();
+  assert.deepEqual(binding, { expectedDiskUID: "pending-1", placement });
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Virtual machines" }).click();
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByLabel("VM name").fill("placed");
+  await page.getByLabel("Boot volume").selectOption("disk-root");
+  await target.fill(placement.node);
+  await review.click();
+  await page
+    .getByText(/Choose a node matching the guest architecture/)
+    .waitFor();
+  const create = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create VM" });
+  assert.ok(await create.isDisabled());
+  await page.getByLabel("Guest architecture").selectOption("amd64");
+  await target.fill(placement.node);
+  await review.click();
+  await accept.check();
+  await target.fill("another");
+  assert.ok(await create.isDisabled());
+  await target.fill(placement.node);
+  await review.click();
+  await accept.check();
+  await create.click();
+  await page.getByText("placed created in lab.").waitFor();
+  assert.deepEqual(
+    calls.find((c) => c.path.endsWith("/vms") && c.method === "POST").body
+      .placement,
+    placement,
+  );
+});

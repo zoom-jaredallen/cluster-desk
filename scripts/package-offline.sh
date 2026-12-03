@@ -49,6 +49,12 @@ try:
         for src, name in [(archive, f"cluster-desk-{arch}.tar.gz"), (sbom, f"sbom-{arch}.spdx.json"),
                           (web, "web.spdx.json"), (root / "deploy/chart", "deploy/chart"), (root / "docs/offline.md", "docs/offline.md")]:
             bundle.add(src, arcname=name)
+        tools = archive.parent / f"tools-{arch}.tar.gz"
+        if tools.is_file():
+            bundle.add(tools, arcname="tools.tar.gz")
+            for relative in ("integrations/mcp/README.md", "docs/modules.md", "api/openapi.json",
+                             "api/module-v1.schema.json", "examples/modules", "examples/module-trust"):
+                bundle.add(root / relative, arcname=relative)
         data = (json.dumps(values, indent=2) + "\n").encode()
         info = tarfile.TarInfo("offline-values.json")
         info.size = len(data)

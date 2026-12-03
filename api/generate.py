@@ -60,7 +60,7 @@ def generate():
             required = key in schema["required"]
             g, t = types(field)
             optional = "" if required else "?"
-            if not required and g in {"int", "bool", "float64"}:
+            if not required and (g in {"int", "bool", "float64"} or "$ref" in field):
                 g = "*" + g
             tag = key if required else key + ",omitempty"
             go.append(f'\t{go_field(key)} {g} `json:"{tag}"`')

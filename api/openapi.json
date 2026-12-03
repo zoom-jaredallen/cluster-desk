@@ -264,6 +264,58 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listVMs",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One caller-authorized page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/namespaces/{ns}/vms/{name}/start": {
@@ -463,6 +515,59 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "discardUpload",
+        "description": "Explicitly delete an unfinished upload and potentially its owned PVC. Requires the reviewed disk UID and a fresh resourceVersion check.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Disk-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Deletion requested"
           },
           "default": {
             "description": "Request failed",
@@ -839,6 +944,163 @@
           }
         }
       }
+    },
+    "/api/v1/placement/nodes/{name}": {
+      "get": {
+        "operationId": "reviewPlacement",
+        "description": "Read one ready KubeVirt node and the exact NoSchedule tolerations to review. Submit this object unchanged for named placement.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Placement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/uploads/{name}/bind": {
+      "post": {
+        "operationId": "bindUpload",
+        "description": "Schedule a temporary read-only first consumer for an unfinished filesystem upload. The caller needs permission to read the selected node, DataVolume, claim and Job and to create Jobs in this namespace.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingJob"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/disks": {
+      "get": {
+        "operationId": "listDisks",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One caller-authorized page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -910,6 +1172,13 @@
           },
           "memoryUsedGiB": {
             "type": "number"
+          },
+          "capacityBasis": {
+            "type": "string",
+            "enum": [
+              "allocatable",
+              "capacity"
+            ]
           }
         },
         "required": [
@@ -1151,6 +1420,9 @@
           },
           "expectedDiskUID": {
             "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
           }
         },
         "required": [
@@ -1461,6 +1733,12 @@
           },
           "format": {
             "type": "string"
+          },
+          "guidance": {
+            "type": "string"
+          },
+          "canDiscard": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1552,6 +1830,147 @@
               "number",
               "null"
             ]
+          }
+        }
+      },
+      "PlacementToleration": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string",
+            "const": "NoSchedule"
+          },
+          "operator": {
+            "type": "string",
+            "const": "Equal"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "effect",
+          "operator"
+        ],
+        "additionalProperties": false
+      },
+      "Placement": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "expectedNodeUID": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string",
+            "enum": [
+              "amd64",
+              "arm64"
+            ]
+          },
+          "tolerations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlacementToleration"
+            }
+          }
+        },
+        "required": [
+          "node",
+          "expectedNodeUID",
+          "architecture",
+          "tolerations"
+        ],
+        "additionalProperties": false
+      },
+      "BindUpload": {
+        "type": "object",
+        "properties": {
+          "expectedDiskUID": {
+            "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          }
+        },
+        "required": [
+          "expectedDiskUID",
+          "placement"
+        ],
+        "additionalProperties": false
+      },
+      "BindingJob": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Pending",
+              "Complete"
+            ]
+          }
+        },
+        "required": [
+          "job",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "VMPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "warnings"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VM"
+            }
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DiskPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "warnings"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Disk"
+            }
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

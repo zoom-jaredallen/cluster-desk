@@ -9,14 +9,35 @@ permissions:
   contents: read
 jobs:
   contracts:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24"
           package-manager-cache: false
       - run: python3 api/generate.py --check
+      - name: Test standalone marketplace recovery and retention
+        run: python3 -B -m unittest discover -s internal/catalog/standalone
+      - name: Install pinned OpenAPI compatibility checker
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/oasdiff/oasdiff/releases/download/v1.41.0/oasdiff_1.41.0_linux_amd64.tar.gz -o oasdiff.tar.gz
+          echo '96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7  oasdiff.tar.gz' | sha256sum --check -
+          tar -xzf oasdiff.tar.gz oasdiff
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Test REST compatibility checks
+        run: python3 -B scripts/test_compatibility.py
+      - name: Compare REST contract with previous published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_compatibility.py
       - name: Test UI in Chromium
         working-directory: web
         env:
@@ -89,6 +110,23 @@ jobs:
           output-file: web-${{ matrix.arch }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            integrations/mcp/go.sum
+      - name: Build optional integration tools
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir "tools-$ARCH"
+          go build -trimpath -ldflags="-s -w" -o "tools-$ARCH/modulecheck" ./cmd/modulecheck
+          "tools-$ARCH/modulecheck" -dir examples/modules -public-key examples/module-trust/example.pem
+          go -C integrations/mcp build -trimpath -ldflags="-s -w" -o "../../tools-$ARCH/clusterdesk-mcp" .
+          tar -czf "tools-$ARCH.tar.gz" -C "tools-$ARCH" modulecheck clusterdesk-mcp
       - name: Stage verified image for release
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -105,6 +143,7 @@ jobs:
             cluster-desk-${{ matrix.arch }}.tar.gz
             sbom-${{ matrix.arch }}.spdx.json
             web-${{ matrix.arch }}.spdx.json
+            tools-${{ matrix.arch }}.tar.gz
           retention-days: 1
   publish:
     needs: [native, contracts]
@@ -125,6 +164,7 @@ jobs:
       - name: Assemble offline distributions
         run: |
           for arch in arm64 amd64; do
+            test -s "tools-$arch.tar.gz"
             scripts/package-offline.sh "$arch" "cluster-desk-$arch.tar.gz" "sbom-$arch.spdx.json" "web-$arch.spdx.json" "offline-$arch.tar.gz"
           done
       - name: Publish verified multi-architecture image

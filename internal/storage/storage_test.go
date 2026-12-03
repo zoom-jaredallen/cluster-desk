@@ -114,24 +114,28 @@ func TestAttachments(t *testing.T) {
 	}
 }
 
-func TestExplicitBlockDoesNotDependOnFilesystemProfile(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var dv object
-		if err := json.NewDecoder(r.Body).Decode(&dv); err != nil {
-			t.Error(err)
-			return
-		}
-		spec := group(group(dv, "spec"), "storage")
-		modes := entries(spec, "accessModes")
-		if spec["volumeMode"] != "Block" || len(modes) != 1 || modes[0] != "ReadWriteOnce" {
-			t.Errorf("unexpected block request %+v", spec)
-		}
-		io.WriteString(w, `{"metadata":{"uid":"block-id"}}`)
-	}))
-	defer server.Close()
-	uid, err := Start(context.Background(), server.Client(), server.URL, "lab", Create{Name: "block", CapacityGiB: 1, Format: "ISO", VolumeMode: "Block"})
-	if err != nil || uid != "block-id" {
-		t.Fatal(uid, err)
+func TestExplicitVolumeModesWorkWithoutStorageProfileDefaults(t *testing.T) {
+	for _, mode := range []string{"Block", "Filesystem"} {
+		t.Run(mode, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var dv object
+				if err := json.NewDecoder(r.Body).Decode(&dv); err != nil {
+					t.Error(err)
+					return
+				}
+				spec := group(group(dv, "spec"), "storage")
+				modes := entries(spec, "accessModes")
+				if spec["volumeMode"] != mode || len(modes) != 1 || modes[0] != "ReadWriteOnce" {
+					t.Errorf("unexpected storage request %+v", spec)
+				}
+				io.WriteString(w, `{"metadata":{"uid":"disk-id"}}`)
+			}))
+			defer server.Close()
+			uid, err := Start(context.Background(), server.Client(), server.URL, "lab", Create{Name: "disk", CapacityGiB: 1, Format: "ISO", VolumeMode: mode})
+			if err != nil || uid != "disk-id" {
+				t.Fatal(uid, err)
+			}
+		})
 	}
 }
 

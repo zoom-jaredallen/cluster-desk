@@ -14,6 +14,7 @@ export type Node = {
   memoryGiB: number | null;
   cpuUsedCores?: number;
   memoryUsedGiB?: number;
+  capacityBasis?: "allocatable" | "capacity";
 };
 
 export type VM = {
@@ -75,6 +76,7 @@ export type VMCreate = {
   memoryGiB: number;
   disk: string;
   expectedDiskUID?: string;
+  placement?: Placement;
 };
 
 export type UploadCreate = {
@@ -157,6 +159,8 @@ export type UploadState = {
   phase: string;
   uid: string;
   format?: string;
+  guidance?: string;
+  canDiscard?: boolean;
 };
 
 export type PackageImage = {
@@ -180,4 +184,40 @@ export type StorageClassUsage = {
   class: string;
   claims: number;
   requestedGiB: number | null;
+};
+
+export type PlacementToleration = {
+  key: string;
+  value: string;
+  effect: "NoSchedule";
+  operator: "Equal";
+};
+
+export type Placement = {
+  node: string;
+  expectedNodeUID: string;
+  architecture: "amd64" | "arm64";
+  tolerations: Array<PlacementToleration>;
+};
+
+export type BindUpload = {
+  expectedDiskUID: string;
+  placement: Placement;
+};
+
+export type BindingJob = {
+  job: string;
+  state: "Pending" | "Complete";
+};
+
+export type VMPage = {
+  items: Array<VM>;
+  cursor?: string;
+  warnings: Array<string>;
+};
+
+export type DiskPage = {
+  items: Array<Disk>;
+  cursor?: string;
+  warnings: Array<string>;
 };

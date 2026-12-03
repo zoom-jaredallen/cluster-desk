@@ -1,16 +1,19 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Drawer } from "./components";
-import type { Disk } from "./model";
+import type { Disk, Node, Placement } from "./api/generated";
+import { NodePlacement } from "./placement";
 import { validNamespace } from "./model";
 export function CreateVM({
   namespace,
   disks,
+  nodes,
   onDone,
   onClose,
 }: {
   namespace: string;
   disks: Disk[];
+  nodes: Node[];
   onDone: (name: string, ns: string) => void;
   onClose: () => void;
 }) {
@@ -22,11 +25,13 @@ export function CreateVM({
     [disk, setDisk] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [placement, setPlacement] = useState<Placement | null>();
   const ready = disks.filter(
     (d) => d.namespace === ns && d.phase === "Succeeded",
   );
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (placement === null) return;
     if (!validNamespace(ns) || !ns || !validNamespace(name) || !name) {
       setError("Use valid Kubernetes names for the VM and namespace.");
       return;
@@ -55,6 +60,7 @@ export function CreateVM({
             memoryGiB,
             disk: boot.name,
             expectedDiskUID: boot.uid,
+            placement,
           }),
         },
       );
@@ -80,7 +86,11 @@ export function CreateVM({
           <button disabled={busy} onClick={onClose}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || !disk} form="vm-create">
+          <button
+            className="primary"
+            disabled={busy || !disk || placement === null}
+            form="vm-create"
+          >
             {busy ? "Creating…" : "Create VM"}
           </button>
         </>
@@ -136,13 +146,23 @@ export function CreateVM({
             Guest architecture
             <select
               value={architecture}
-              onChange={(e) => setArch(e.target.value)}
+              onChange={(e) => {
+                setArch(e.target.value);
+                setPlacement(undefined);
+              }}
             >
               <option value="arm64">ARM64</option>
               <option value="amd64">AMD64</option>
             </select>
             <small>Choose the architecture of the guest image.</small>
           </label>
+          <NodePlacement
+            key={architecture}
+            nodes={nodes}
+            architecture={architecture}
+            value={placement}
+            onChange={setPlacement}
+          />
           <label className="field">
             Virtual CPUs
             <input

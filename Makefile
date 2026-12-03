@@ -25,3 +25,8 @@ bench-pi:
 verify-release: contracts module-conformance
 	helm lint deploy/chart --strict
 	helm template cluster-desk deploy/chart --set modulesConfigMap=modules --set moduleTrustConfigMap=trust >/dev/null
+
+.PHONY: test-e2e
+test-e2e:
+	python3 -B scripts/e2e/rbac.py --kubeconfig "$(E2E_KUBECONFIG)" --app-namespace "$(or $(E2E_NAMESPACE),desk-qualification)"
+	python3 -B scripts/e2e/media.py --kubeconfig "$(E2E_KUBECONFIG)" --app-namespace "$(or $(E2E_NAMESPACE),desk-qualification)" $(E2E_ARGS)

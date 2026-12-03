@@ -119,6 +119,7 @@ export function UploadDrawer({
   const selectedFile = useRef<File | null>(null);
   const [stage, setStage] = useState(""),
     [phase, setPhase] = useState(""),
+    [guidance, setGuidance] = useState(""),
     [percent, setPercent] = useState(0),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -143,7 +144,9 @@ export function UploadDrawer({
       setError("The selected file type does not match the existing disk.");
       return;
     }
-    const d: KnownDisk = target.current || { name, namespace: ns, format },
+    const d: KnownDisk = target.current
+        ? { ...target.current }
+        : { name, namespace: ns, format },
       controller = new AbortController();
     task.current = controller;
     setBusy(true);
@@ -172,6 +175,7 @@ export function UploadDrawer({
         const result = await json<{
           uid: string;
           phase: string;
+          guidance?: string;
           format?: Format;
         }>(uploadPath(d), "GET", controller.signal);
         if (!result.uid || (d.uid && result.uid !== d.uid))
@@ -180,10 +184,13 @@ export function UploadDrawer({
           );
         d.uid = result.uid;
         setPhase(result.phase);
+        setGuidance(result.guidance || "");
         if (result.phase === "Succeeded") {
           setStage("Ready");
           break;
         }
+        if (result.phase === "WaitForFirstConsumer")
+          throw new Error("Close this drawer, open the disk and choose the node for local storage. Once CDI reports UploadReady, select Upload file.");
         if (result.phase === "Failed")
           throw new Error(
             "CDI reported a failed DataVolume. Inspect its events before retrying.",
@@ -365,7 +372,8 @@ export function UploadDrawer({
             </>
           )}
           {phase && <Pair name="CDI phase">{phase}</Pair>}
-          {phase === "WaitForFirstConsumer" && (
+          {guidance && <p>{guidance}</p>}
+          {!guidance && phase === "WaitForFirstConsumer" && (
             <p>
               The storage class requires a consumer before the PVC can bind.
             </p>

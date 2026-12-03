@@ -5,7 +5,6 @@ import base64
 import hashlib
 import ipaddress
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -56,7 +55,8 @@ def plan(directory, keyring, api_ip, port, actor, helm):
             (Path(copy) / name).write_bytes(data)
         subprocess.run([helm, "verify", CHART, "--keyring", "keyring.gpg"],
                        stdout=subprocess.DEVNULL, cwd=copy, check=True)
-    rule = lambda group, names: {"apiGroups": [group], "resources": names, "verbs": ["get"]}
+    def rule(group, names):
+        return {"apiGroups": [group], "resources": names, "verbs": ["get"]}
     rules = [
         rule("apiextensions.k8s.io", ["customresourcedefinitions"]),
         rule("rbac.authorization.k8s.io", ["clusterroles", "clusterrolebindings", "roles", "rolebindings"]),
