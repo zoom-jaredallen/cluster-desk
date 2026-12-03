@@ -1,6 +1,45 @@
 # Cluster Desk qualification · 3 December 2026
 
-## Current preview · v0.2.0-rc.1
+## Current preview · v0.3.0-rc.2
+
+[Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47054534050) built commit `2713b36` in 94 seconds on ARM64 and 101 seconds on AMD64. The OpenAPI checks and 28 Chromium tests passed. A separate local check opened live diagnostics, network and recovery controls at 375 and 1440 pixels. For the [SDK footprint experiment](kubevirt-sdk.md), all four builds ran on Linux AMD64.
+
+GitHub provenance verification matched the release tag and signing workflow for the image index and both offline archives.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture image index | `ecea51903efdc5c567e1086016c0feac70fe890e48a4a1f2a6cb52768070adb6` |
+| Linux ARM64 manifest | `f9b0836c71cbc109eb63cd05e69700a4ff7b8028eef97e9272ed3234548f0e0c` |
+| Linux AMD64 manifest | `77b38b3c25fbfc6e9d9b20efb39e72304f1ea02733a03ff0c76a3fc1fa06551c` |
+| ARM64 offline archive | `81b45fd4372387fb67180fbb8bc513604cd29f54c714b153da141b06763781bc` |
+| AMD64 offline archive | `975158b1f5b01166bed8dabffcba998574df767d7d7ae269c0aa49dbde991f32` |
+
+### Install and first boot
+
+The installer and first-boot paths were exercised on the mixed lab with the existing signed 0.2 preview and its matching local placement helper. These paths are unchanged in 0.3. The new 0.3 checks below use the signed candidate. All guest tests used disposable namespaces.
+
+| Guest | Installation media | Installed system | Cloud image |
+| --- | --- | --- | --- |
+| AMD64 | Alpine virtual 3.22.8 x86_64 ISO, local-path storage | Booted from the installed target alone to the configured hostname | Alpine 3.22.4 BIOS NoCloud |
+| ARM64 | Alpine virtual 3.22.8 aarch64 ISO, Longhorn filesystem | Booted from the installed target alone to the configured hostname | Alpine 3.22.4 UEFI NoCloud |
+
+Both ISO transfers matched the source SHA-256 on the PVC. Installation used the graphical console and the Alpine package repository. Each VM was stopped, the target moved to first boot priority and the installer detached before the final boot. See the [installation procedure](installer-validation.md).
+
+Both cloud guests accepted the requested temporary public key. An SSH command inside each guest verified hostname, native machine architecture and completed cloud-init status. The harness opens a new virtctl stream per connection attempt while networking starts. The ARM64 cloud guest hit two QEMU register failures before a successful retry. This remains a cold-boot reliability limitation on the lab workers.
+
+### Recovery and networking
+
+The first 0.3 candidate exposed a data availability problem on both architectures. Direct KubeVirt clones reported success and allocated distinct claims, yet Longhorn reported missing backup data during replica restore. This is consistent with temporary snapshot cleanup preceding completion of asynchronous volume restoration. The test established the missing backup and failed mount. It did not establish the exact controller deletion sequence.
+
+Use RC2 or later. Disk-backed copies now require a named snapshot and its reviewed UID. Keep the snapshot until you verify the destination. API clients sending the earlier direct clone request for a disk-backed VM receive HTTP 409. See the [migration notes](recovery.md).
+
+Both RC2 management pods ran the verified index on their respective architectures. The recovery suite used halted VMs and Longhorn filesystem PVCs. It wrote a marker, took a snapshot, changed the marker and CPU count, and took another snapshot. The current clone contained the new marker and two cores. The historical restore contained the original marker and one core. Both runs verified the contents from mounted claims, three distinct VM and claim identities, and rejection of stale identities and occupied destinations. These checks cover configuration and disk contents. They do not boot a cloned operating system.
+
+Both RC2 services discovered a same-namespace Multus definition, added and removed a secondary bridge interface on a stopped VM, refused a stale definition and protected the default interface. Guest connectivity on a secondary network still needs a configured lab network and a traffic test. The ARM64 service also passed the namespace isolation suite, including watch revocation after 27.6 seconds.
+
+The graphs retain observations only in the current tab. Templates are browser-local with JSON exchange. Historical performance measurements from earlier previews remain specific to those builds. Raw block support still needs qualification on the lab storage backend.
+
+## v0.2.0-rc.1
 
 [GitHub Actions](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47050286549) built commit `f13f59b` on native AMD64 (91 seconds) and ARM64 (93 seconds). The API compatibility check and all 21 Chromium tests passed. GitHub provenance verification matched the release tag and workflow for the multi-architecture index and both offline archives.
 
