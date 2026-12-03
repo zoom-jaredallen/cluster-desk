@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.6.0-rc.1",
+    "version": "0.7.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -3039,6 +3039,191 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/services": {
+      "get": {
+        "operationId": "getVMServices",
+        "description": "List Cluster Desk Services for the selected VM and report ready endpoints when available.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMServices"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "publishVMService",
+        "description": "Publish a TCP or UDP port. Confirm the exact VM name. A running instance uses its UID for temporary access. A stopped VM requires allowTemplateLabel to add its UID to the launcher template for access across starts. External types require allowExternal.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMPublishService"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "withdrawVMService",
+        "description": "Remove only an owned Service after reviewing its exact name, identity and revision.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMWithdrawService"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -4442,6 +4627,12 @@
           "resourceVersion": {
             "type": "string",
             "minLength": 1
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "ipam": {
+            "type": "string"
           }
         }
       },
@@ -4514,6 +4705,17 @@
           "attachmentVersion": {
             "type": "string",
             "minLength": 1
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "virtio",
+              "e1000",
+              "e1000e"
+            ]
+          },
+          "macAddress": {
+            "type": "string"
           }
         },
         "oneOf": [
@@ -4550,6 +4752,16 @@
                 {
                   "required": [
                     "attachmentVersion"
+                  ]
+                },
+                {
+                  "required": [
+                    "model"
+                  ]
+                },
+                {
+                  "required": [
+                    "macAddress"
                   ]
                 }
               ]
@@ -5631,6 +5843,211 @@
           "minimumExpansionGiB"
         ],
         "additionalProperties": false
+      },
+      "VMService": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "protocol",
+          "port",
+          "targetPort",
+          "uid",
+          "resourceVersion",
+          "lifetime",
+          "clusterIP",
+          "externalAddresses"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ClusterIP",
+              "NodePort",
+              "LoadBalancer"
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "TCP",
+              "UDP"
+            ]
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "targetPort": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "uid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lifetime": {
+            "type": "string"
+          },
+          "clusterIP": {
+            "type": "string"
+          },
+          "nodePort": {
+            "type": "integer"
+          },
+          "externalAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "readyEndpoints": {
+            "type": "integer"
+          },
+          "removalReason": {
+            "type": "string"
+          }
+        }
+      },
+      "VMServices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resourceVersion",
+          "instanceUID",
+          "services"
+        ],
+        "properties": {
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VMService"
+            }
+          },
+          "publishReason": {
+            "type": "string"
+          },
+          "endpointWarning": {
+            "type": "string"
+          }
+        }
+      },
+      "VMPublishService": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "protocol",
+          "port",
+          "targetPort",
+          "resourceVersion",
+          "instanceUID",
+          "confirmName",
+          "allowExternal"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ClusterIP",
+              "NodePort",
+              "LoadBalancer"
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "TCP",
+              "UDP"
+            ]
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "targetPort": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "allowExternal": {
+            "type": "boolean"
+          },
+          "allowTemplateLabel": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VMWithdrawService": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resourceVersion",
+          "name",
+          "serviceUID",
+          "serviceVersion",
+          "confirmName"
+        ],
+        "properties": {
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "serviceUID": {
+            "type": "string",
+            "minLength": 1
+          },
+          "serviceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirmName": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       }
     }
   }

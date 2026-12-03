@@ -1,0 +1,117 @@
+.service-access {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.service-access h4 {
+  font-size: 14px;
+  margin: 15px 0 12px;
+  scroll-margin-block: 18px;
+}
+.service-access h4:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.service-access p {
+  margin: 10px 0 14px;
+}
+.service-access svg {
+  vertical-align: middle;
+}
+.service-buttons,
+.service-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.service-buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.service-line {
+  justify-content: space-between;
+}
+.service-row {
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+}
+.service-row strong {
+  font-size: 14px;
+}
+.service-ready {
+  color: #096347;
+  font-weight: 600;
+}
+.service-access dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 15px;
+}
+.service-access dt {
+  color: var(--muted);
+}
+.service-access dd {
+  margin: 0;
+}
+.service-access dd code {
+  display: block;
+}
+.service-access code {
+  font-size: 12px;
+  white-space: normal;
+}
+.service-access details {
+  margin: 14px 0;
+}
+.service-access summary {
+  color: #05618a;
+  font-weight: 600;
+  cursor: pointer;
+}
+.service-command {
+  display: block;
+  padding: 10px;
+  background: #edf5f9;
+  border-radius: 6px;
+}
+.service-ports {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.service-consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  cursor: pointer;
+}
+.service-consent input {
+  margin: 2px 0 0;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.service-remove {
+  background: #a32432;
+  color: white;
+  border-color: #a32432;
+}
+.service-remove:hover {
+  background: #811622;
+  color: white;
+}
+@media (max-width: 500px) {
+  .service-access button,
+  .service-access input:not([type="checkbox"]),
+  .service-access select {
+    min-height: 44px;
+  }
+  .service-access input:not([type="checkbox"]),
+  .service-access select {
+    font-size: 16px;
+  }
+}

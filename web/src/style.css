@@ -731,10 +731,12 @@ fieldset {
     z-index: 4;
     position: fixed;
     width: 210px;
+    visibility: hidden;
     left: -230px;
     top: 0;
   }
   .sidebar.open {
+    visibility: visible;
     left: 0;
   }
   .mobile-menu,
@@ -742,6 +744,10 @@ fieldset {
     display: inline-flex;
   }
   .menu-close {
+    min-width: 36px;
+    min-height: 36px;
+    align-items: center;
+    justify-content: center;
     margin-left: auto;
     background: transparent;
     color: white;

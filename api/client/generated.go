@@ -345,6 +345,8 @@ type NetworkAttachment struct {
 	Name            string `json:"name"`
 	UID             string `json:"uid"`
 	ResourceVersion string `json:"resourceVersion"`
+	Plugin          string `json:"plugin,omitempty"`
+	Ipam            string `json:"ipam,omitempty"`
 }
 
 type VMNetworks struct {
@@ -362,6 +364,8 @@ type VMNetworkChange struct {
 	Attachment        string `json:"attachment,omitempty"`
 	AttachmentUID     string `json:"attachmentUID,omitempty"`
 	AttachmentVersion string `json:"attachmentVersion,omitempty"`
+	Model             string `json:"model,omitempty"`
+	MacAddress        string `json:"macAddress,omitempty"`
 }
 
 type RecoveryRequest struct {
@@ -635,4 +639,50 @@ type DiskManagement struct {
 	VolumeMode          string `json:"volumeMode,omitempty"`
 	Requested           string `json:"requested,omitempty"`
 	Allocated           string `json:"allocated,omitempty"`
+}
+
+type VMService struct {
+	Name              string   `json:"name"`
+	Type              string   `json:"type"`
+	Protocol          string   `json:"protocol"`
+	Port              int      `json:"port"`
+	TargetPort        int      `json:"targetPort"`
+	UID               string   `json:"uid"`
+	ResourceVersion   string   `json:"resourceVersion"`
+	Lifetime          string   `json:"lifetime"`
+	ClusterIP         string   `json:"clusterIP"`
+	NodePort          *int     `json:"nodePort,omitempty"`
+	ExternalAddresses []string `json:"externalAddresses"`
+	ReadyEndpoints    *int     `json:"readyEndpoints,omitempty"`
+	RemovalReason     string   `json:"removalReason,omitempty"`
+}
+
+type VMServices struct {
+	ResourceVersion string      `json:"resourceVersion"`
+	InstanceUID     string      `json:"instanceUID"`
+	Node            string      `json:"node,omitempty"`
+	Services        []VMService `json:"services"`
+	PublishReason   string      `json:"publishReason,omitempty"`
+	EndpointWarning string      `json:"endpointWarning,omitempty"`
+}
+
+type VMPublishService struct {
+	Name               string `json:"name"`
+	Type               string `json:"type"`
+	Protocol           string `json:"protocol"`
+	Port               int    `json:"port"`
+	TargetPort         int    `json:"targetPort"`
+	ResourceVersion    string `json:"resourceVersion"`
+	InstanceUID        string `json:"instanceUID"`
+	ConfirmName        string `json:"confirmName"`
+	AllowExternal      bool   `json:"allowExternal"`
+	AllowTemplateLabel *bool  `json:"allowTemplateLabel,omitempty"`
+}
+
+type VMWithdrawService struct {
+	ResourceVersion string `json:"resourceVersion"`
+	Name            string `json:"name"`
+	ServiceUID      string `json:"serviceUID"`
+	ServiceVersion  string `json:"serviceVersion"`
+	ConfirmName     string `json:"confirmName"`
 }

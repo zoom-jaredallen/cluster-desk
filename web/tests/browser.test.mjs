@@ -414,7 +414,17 @@ test("mobile navigation reaches host list without document overflow", async (t) 
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base);
-  await page.getByRole("button", { name: "Open navigation" }).click();
+  const open = page.getByRole("button", { name: "Open navigation" });
+  assert.equal(
+    await page.getByRole("navigation", { name: "Main navigation" }).count(),
+    0,
+  );
+  await open.press("Enter");
+  const close = page.getByRole("button", { name: "Close navigation" });
+  assert.ok(await close.evaluate((e) => e === document.activeElement));
+  await close.press("Escape");
+  assert.ok(await open.evaluate((e) => e === document.activeElement));
+  await open.click();
   await page.getByRole("link", { name: "Host nodes" }).click();
   await page.getByRole("button", { name: "pi5" }).waitFor();
   assert.equal(
@@ -1142,7 +1152,15 @@ test("VM networks preserve the default and update one secondary bridge at a time
         json: {
           resourceVersion: String(42 + writes.length),
           interfaces: writes.length === 1 ? [primary, secondary] : [primary],
-          attachments: [{ name: "blue", uid: "nad", resourceVersion: "8" }],
+          attachments: [
+            {
+              name: "blue",
+              uid: "nad",
+              resourceVersion: "8",
+              plugin: "bridge",
+              ipam: "whereabouts",
+            },
+          ],
         },
       });
     assert.equal(request.method(), "PATCH");
@@ -1161,6 +1179,10 @@ test("VM networks preserve the default and update one secondary bridge at a time
   );
   await panel.getByLabel("Interface name").fill("data");
   await panel.getByLabel("Network attachment").selectOption("blue");
+  await panel.getByText(/bridge · IP allocation via whereabouts/).waitFor();
+  await panel.getByText("Adapter options").click();
+  await panel.getByLabel("Adapter model").selectOption("virtio");
+  await panel.getByLabel("MAC address (optional)").fill("02:00:00:00:00:33");
   await panel.getByRole("button", { name: "Add interface" }).click();
   const remove = panel.getByRole("button", { name: "Remove interface data" });
   await remove.waitFor();
@@ -1172,6 +1194,8 @@ test("VM networks preserve the default and update one secondary bridge at a time
       attachment: "blue",
       attachmentUID: "nad",
       attachmentVersion: "8",
+      model: "virtio",
+      macAddress: "02:00:00:00:00:33",
     },
   ]);
   page.once("dialog", (d) => d.dismiss());
@@ -2305,4 +2329,155 @@ test("managed operator sees copy without administration controls", async (t) => 
   await page.getByRole("button", { name: "Copy disk" }).waitFor();
   for (const name of ["Expand claim", "Delete disk", "Import image"])
     assert.equal(await page.getByRole("button", { name }).count(), 0);
+});
+
+const serviceFixture = {
+  name: "guest-ssh",
+  uid: "svc-1",
+  resourceVersion: "12",
+  type: "ClusterIP",
+  protocol: "TCP",
+  port: 2222,
+  targetPort: 22,
+  clusterIP: "10.0.0.2",
+  externalAddresses: [],
+  lifetime: "instance",
+  readyEndpoints: 1,
+};
+async function openAccess(page, guest = "pi-vm") {
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: guest, exact: true }).click();
+  await page.getByRole("button", { name: "View service access" }).click();
+  return page.getByRole("dialog");
+}
+test("guest service publication and withdrawal bind both reviewed identities", async (t) => {
+  const { page } = await fixture(t);
+  const writes = [];
+  await page.route("**/vms/pi-vm/services", (route) => {
+    const req = route.request();
+    assert.equal(req.headers()["x-clusterdesk-vm-uid"], "vm-running");
+    if (req.method() === "GET")
+      return route.fulfill({
+        json: {
+          resourceVersion: "42",
+          instanceUID: "current",
+          services: writes.length === 1 ? [serviceFixture] : [],
+        },
+      });
+    assert.equal(req.headers()["x-clusterdesk-request"], "1");
+    writes.push(req.postDataJSON());
+    return route.fulfill({ status: req.method() === "POST" ? 201 : 202 });
+  });
+  const panel = await openAccess(page);
+  const publish = panel.getByRole("button", { name: "Publish a port" });
+  await publish.press("Enter");
+  await panel.getByLabel("Service name", { exact: true }).fill("guest-ssh");
+  await panel.getByLabel("Service port", { exact: true }).fill("2222");
+  await panel.getByRole("button", { name: "Review access" }).click();
+  await panel.getByRole("heading", { name: "Review service access" }).waitFor();
+  assert.equal(writes.length, 0);
+  await panel.getByLabel("Confirm VM name").fill("pi-vm");
+  await panel
+    .getByRole("button", { name: "Publish Service", exact: true })
+    .click();
+  await panel.getByText("1 ready endpoint", { exact: true }).waitFor();
+  await panel.getByText("guest-ssh.lab.svc:2222", { exact: true }).waitFor();
+  assert.deepEqual(writes[0], {
+    name: "guest-ssh",
+    type: "ClusterIP",
+    protocol: "TCP",
+    port: 2222,
+    targetPort: 22,
+    resourceVersion: "42",
+    instanceUID: "current",
+    confirmName: "pi-vm",
+    allowExternal: false,
+    allowTemplateLabel: false,
+  });
+  await panel.getByRole("button", { name: "Withdraw guest-ssh" }).click();
+  await panel.getByLabel("Confirm Service name").fill("guest-ssh");
+  await panel
+    .getByRole("button", { name: "Withdraw Service", exact: true })
+    .click();
+  await panel.getByText(/Withdrawal requested/).waitFor();
+  assert.deepEqual(writes[1], {
+    resourceVersion: "42",
+    name: "guest-ssh",
+    serviceUID: "svc-1",
+    serviceVersion: "12",
+    confirmName: "guest-ssh",
+  });
+});
+test("external and persistent access require review, keyboard return and fresh state after conflict", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let count = 0;
+  await page.route("**/vms/debian-test/services", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: { resourceVersion: "8", instanceUID: "", services: [] },
+      });
+    const change = route.request().postDataJSON();
+    assert.ok(change.allowExternal && change.allowTemplateLabel);
+    assert.equal(change.targetPort, 3389);
+    count++;
+    return route.fulfill({
+      status: 409,
+      json: { message: "The VM changed. Refresh service access." },
+    });
+  });
+  const panel = await openAccess(page, "debian-test");
+  const open = panel.getByRole("button", { name: "Publish a port" });
+  await open.click();
+  await panel.getByLabel("Guest application").selectOption("rdp");
+  await panel.getByLabel("Service type").selectOption("LoadBalancer");
+  await panel.getByRole("button", { name: "Review access" }).click();
+  await panel.getByLabel("Confirm VM name").fill("debian-test");
+  const save = panel.getByRole("button", {
+    name: "Publish Service",
+    exact: true,
+  });
+  assert.ok(await save.isDisabled());
+  await panel.getByLabel(/Allow the VM template label/).check();
+  assert.ok(await save.isDisabled());
+  await panel.getByLabel(/Allow external access/).check();
+  assert.ok(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth));
+  await save.click();
+  await panel.getByText(/The VM changed/).waitFor();
+  assert.equal(count, 1);
+  assert.equal(await save.count(), 0);
+  await panel.getByRole("button", { name: "Refresh access" }).click();
+  await open.click();
+  await page.keyboard.press("Escape");
+  assert.ok(await open.evaluate((e) => document.activeElement === e));
+});
+test("operators can inspect endpoint warnings without service mutation controls", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "operator");
+  await page.route("**/vms/pi-vm/services", (route) =>
+    route.fulfill({
+      json: {
+        resourceVersion: "42",
+        instanceUID: "current",
+        endpointWarning: "Endpoint readiness unavailable",
+        services: [
+          {
+            ...serviceFixture,
+            type: "LoadBalancer",
+            externalAddresses: ["2001:db8::5"],
+            readyEndpoints: undefined,
+          },
+        ],
+      },
+    }),
+  );
+  const panel = await openAccess(page);
+  await panel.getByText("[2001:db8::5]:2222", { exact: true }).waitFor();
+  await panel.getByText("Endpoint readiness unavailable").waitFor();
+  assert.equal(
+    await panel
+      .getByRole("button", { name: /Publish a port|Withdraw guest/ })
+      .count(),
+    0,
+  );
 });

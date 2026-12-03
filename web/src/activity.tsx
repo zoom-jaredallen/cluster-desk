@@ -20,6 +20,8 @@ const names: Record<string, string> = {
   "POST vms/{name}/template-yaml": "Preview VM template",
   "PATCH vms/{name}/template-yaml": "Update VM template",
   "PATCH vms/{name}/settings": "Update VM hardware",
+  "POST vms/{name}/services": "Publish guest Service",
+  "DELETE vms/{name}/services": "Withdraw guest Service",
   "PATCH vms/{name}/networks": "Update VM networks",
   "PATCH vms/{name}/administration": "Update VM administration",
   "DELETE vms/{name}/administration": "Delete VM",

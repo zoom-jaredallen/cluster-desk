@@ -66,7 +66,8 @@ func TestManagedProfile(t *testing.T) {
 	call("POST", "/api/v1/namespaces/lab/vms/demo/start", "reader", true, 403)
 	call("DELETE", "/api/v1/namespaces/lab/vms/demo/administration", "ops", true, 403)
 	call("PATCH", "/api/v1/namespaces/lab/vms/demo/template-yaml", "ops", true, 403)
-	for user, count := range map[string]int{"owner": 4, "reader": 1, "ops": 2} {
+	call("POST", "/api/v1/namespaces/lab/vms/demo/services", "ops", true, 403)
+	for user, count := range map[string]int{"owner": 5, "reader": 1, "ops": 3} {
 		w := call("GET", "/api/v1/activity", user, true, 200)
 		var v struct{ Items []ActivityEntry }
 		if json.Unmarshal(w.Body.Bytes(), &v) != nil || len(v.Items) != count || v.Items[0].Status != 403 || v.Items[0].RequestID == "" {
@@ -74,7 +75,7 @@ func TestManagedProfile(t *testing.T) {
 		}
 	}
 	reopened, err := OpenActivity(filepath.Join(dir, "activity.json"))
-	if err != nil || len(reopened.list("owner", true)) != 4 {
+	if err != nil || len(reopened.list("owner", true)) != 5 {
 		t.Fatal("activity persistence", err)
 	}
 	if err := os.WriteFile(trust, []byte("unavailable"), 0600); err != nil {

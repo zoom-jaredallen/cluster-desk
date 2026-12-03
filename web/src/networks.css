@@ -25,3 +25,13 @@
   font-weight: 600;
   padding: 0 0 12px;
 }
+
+.adapter-options {
+  margin-bottom: 16px;
+}
+.adapter-options summary {
+  cursor: pointer;
+  color: #05618a;
+  font-weight: 600;
+  margin-bottom: 12px;
+}

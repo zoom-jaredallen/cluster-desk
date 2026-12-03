@@ -37,6 +37,8 @@ export function VMNetworksPanel({
   const [notice, setNotice] = useState("");
   const [name, setName] = useState("");
   const [network, setNetwork] = useState("");
+  const [model, setModel] = useState<VMNetworkChange["model"]>();
+  const [mac, setMac] = useState("");
   const selected = data?.attachments.find((a) => a.name === network);
   const duplicate = data?.interfaces.some((nic) => nic.name === name);
   const editable = writable && vm.status === "Stopped" && !data?.readOnlyReason;
@@ -56,6 +58,8 @@ export function VMNetworksPanel({
       setData(undefined);
       setName("");
       setNetwork("");
+      setModel(undefined);
+      setMac("");
       const response = await request(vm);
       setData(await response.json());
     } catch (e) {
@@ -141,6 +145,8 @@ export function VMNetworksPanel({
                     attachment: selected.name,
                     attachmentUID: selected.uid,
                     attachmentVersion: selected.resourceVersion,
+                    model,
+                    macAddress: mac || undefined,
                   });
                 }}
               >
@@ -163,6 +169,15 @@ export function VMNetworksPanel({
                       ))}
                     </select>
                     <small>
+                      {selected?.plugin && (
+                        <>
+                          {selected.plugin}
+                          {selected.ipam
+                            ? " · IP allocation via " + selected.ipam
+                            : ""}
+                          .{" "}
+                        </>
+                      )}
                       Choose a network that supports KubeVirt bridge binding.
                     </small>
                   </label>
@@ -181,6 +196,43 @@ export function VMNetworksPanel({
                         : "Use lowercase letters, digits and internal hyphens."}
                     </small>
                   </label>
+                  <details className="adapter-options">
+                    <summary>Adapter options</summary>
+                    <label className="field">
+                      Adapter model
+                      <select
+                        value={model || ""}
+                        onChange={(e) =>
+                          setModel(
+                            (e.target.value ||
+                              undefined) as VMNetworkChange["model"],
+                          )
+                        }
+                      >
+                        <option value="">Cluster default</option>
+                        <option value="virtio">VirtIO</option>
+                        <option value="e1000">Intel E1000</option>
+                        <option value="e1000e">Intel E1000E</option>
+                      </select>
+                      <small>
+                        Choose a device supported by the host and guest drivers.
+                      </small>
+                    </label>
+                    <label className="field">
+                      MAC address (optional)
+                      <input
+                        value={mac}
+                        maxLength={17}
+                        placeholder="02:00:00:00:00:01"
+                        pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"
+                        onChange={(e) => setMac(e.target.value)}
+                      />
+                      <small>
+                        Leave blank for automatic allocation. A manual address
+                        must be unique on the network.
+                      </small>
+                    </label>
+                  </details>
                   <button
                     className="primary"
                     disabled={!selected || !name || duplicate}

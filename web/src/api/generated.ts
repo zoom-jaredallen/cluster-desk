@@ -344,6 +344,8 @@ export type NetworkAttachment = {
   name: string;
   uid: string;
   resourceVersion: string;
+  plugin?: string;
+  ipam?: string;
 };
 
 export type VMNetworks = {
@@ -361,6 +363,8 @@ export type VMNetworkChange = {
   attachment?: string;
   attachmentUID?: string;
   attachmentVersion?: string;
+  model?: "virtio" | "e1000" | "e1000e";
+  macAddress?: string;
 };
 
 export type RecoveryRequest = {
@@ -634,4 +638,50 @@ export type DiskManagement = {
   volumeMode?: string;
   requested?: string;
   allocated?: string;
+};
+
+export type VMService = {
+  name: string;
+  type: "ClusterIP" | "NodePort" | "LoadBalancer";
+  protocol: "TCP" | "UDP";
+  port: number;
+  targetPort: number;
+  uid: string;
+  resourceVersion: string;
+  lifetime: string;
+  clusterIP: string;
+  nodePort?: number;
+  externalAddresses: Array<string>;
+  readyEndpoints?: number;
+  removalReason?: string;
+};
+
+export type VMServices = {
+  resourceVersion: string;
+  instanceUID: string;
+  node?: string;
+  services: Array<VMService>;
+  publishReason?: string;
+  endpointWarning?: string;
+};
+
+export type VMPublishService = {
+  name: string;
+  type: "ClusterIP" | "NodePort" | "LoadBalancer";
+  protocol: "TCP" | "UDP";
+  port: number;
+  targetPort: number;
+  resourceVersion: string;
+  instanceUID: string;
+  confirmName: string;
+  allowExternal: boolean;
+  allowTemplateLabel?: boolean;
+};
+
+export type VMWithdrawService = {
+  resourceVersion: string;
+  name: string;
+  serviceUID: string;
+  serviceVersion: string;
+  confirmName: string;
 };

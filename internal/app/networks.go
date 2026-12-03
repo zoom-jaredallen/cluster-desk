@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"slices"
 	"sort"
@@ -47,11 +48,39 @@ type networkSpec struct {
 
 type attachmentObject struct {
 	Metadata struct{ Namespace, Name, UID, ResourceVersion, DeletionTimestamp string }
+	Spec     struct{ Config string }
 }
 
 func (a attachmentObject) available(ns string) bool {
 	m := a.Metadata
 	return m.Namespace == ns && kube.Name(m.Name) && m.UID != "" && m.ResourceVersion != "" && m.DeletionTimestamp == ""
+}
+
+// Project only the first CNI plugin and its allocation provider. A chained
+// definition may contain credentials and unrelated node configuration.
+func pluginSummary(config string) (string, string) {
+	type plugin struct {
+		Type string
+		IPAM struct{ Type string }
+	}
+	var c struct {
+		plugin
+		Plugins []plugin
+	}
+	if json.Unmarshal([]byte(config), &c) != nil {
+		return "", ""
+	}
+	p := c.plugin
+	if len(c.Plugins) > 0 {
+		p = c.Plugins[0]
+	}
+	short := func(v string) string {
+		if len(v) <= 63 && kube.Name(v) {
+			return v
+		}
+		return ""
+	}
+	return short(p.Type), short(p.IPAM.Type)
 }
 
 func discoverAttachments(ctx context.Context, c *http.Client, uri, ns string, out *client.VMNetworks) {
@@ -63,7 +92,8 @@ func discoverAttachments(ctx context.Context, c *http.Client, uri, ns string, ou
 	for _, a := range list.Items {
 		if a.available(ns) {
 			m := a.Metadata
-			out.Attachments = append(out.Attachments, client.NetworkAttachment{Name: m.Name, UID: m.UID, ResourceVersion: m.ResourceVersion})
+			plugin, ipam := pluginSummary(a.Spec.Config)
+			out.Attachments = append(out.Attachments, client.NetworkAttachment{Name: m.Name, UID: m.UID, ResourceVersion: m.ResourceVersion, Plugin: plugin, Ipam: ipam})
 		}
 	}
 	sort.Slice(out.Attachments, func(i, j int) bool { return out.Attachments[i].Name < out.Attachments[j].Name })
@@ -218,11 +248,21 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 		}
 		switch change.Action {
 		case "add":
+			if !slices.Contains([]string{"", "virtio", "e1000", "e1000e"}, change.Model) {
+				return kube.E(400, "Choose a supported adapter model.")
+			}
+			if change.MacAddress != "" {
+				mac, err := net.ParseMAC(change.MacAddress)
+				if err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() == "00:00:00:00:00:00" {
+					return kube.E(400, "Provide a six-byte unicast MAC address.")
+				}
+				change.MacAddress = mac.String()
+			}
 			if !kube.Name(change.Attachment) || change.AttachmentUID == "" || change.AttachmentVersion == "" {
 				return kube.E(400, "Select a network attachment in this namespace with a known UID and revision")
 			}
 		case "remove":
-			if change.Attachment != "" || change.AttachmentUID != "" || change.AttachmentVersion != "" {
+			if change.Model != "" || change.MacAddress != "" || change.Attachment != "" || change.AttachmentUID != "" || change.AttachmentVersion != "" {
 				return kube.E(400, "Remove an interface by name only")
 			}
 		default:
@@ -271,6 +311,14 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 		if _, exists := indices[change.Name]; exists {
 			return kube.E(409, "This interface name is already in use")
 		}
+		if change.MacAddress != "" {
+			for _, nic := range out.Interfaces {
+				mac, err := net.ParseMAC(nic.MacAddress)
+				if err == nil && mac.String() == change.MacAddress {
+					return kube.E(409, "This MAC address is already assigned to another interface on the VM.")
+				}
+			}
+		}
 		var a attachmentObject
 		if err := kube.JSON(r.Context(), c, "GET", definitions+"/"+change.Attachment, "", nil, &a); err != nil {
 			return err
@@ -280,6 +328,12 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 		}
 		network := map[string]any{"name": change.Name, "multus": map[string]string{"networkName": change.Attachment}}
 		nic := map[string]any{"name": change.Name, "bridge": struct{}{}}
+		if change.Model != "" {
+			nic["model"] = change.Model
+		}
+		if change.MacAddress != "" {
+			nic["macAddress"] = change.MacAddress
+		}
 		patch = append(patch,
 			settingsOp{"add", nets + "-", network},
 			settingsOp{"add", interfaces + "-", nic},

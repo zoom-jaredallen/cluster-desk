@@ -27,6 +27,10 @@ func TestVMNetworks(t *testing.T) {
 		{"no discovery", "", "", "", 200},
 		{"running inventory", "", "Stopped", "Running", 200},
 		{"add", add, "", "", 204},
+		{"custom adapter", strings.Replace(add, `"action"`, `"model":"virtio","macAddress":"02:aa:00:01:02:03","action"`, 1), "", "", 204},
+		{"duplicate address", strings.Replace(add, `"action"`, `"macAddress":"AA:BB:CC:DD:EE:FF","action"`, 1), "", "", 409},
+		{"multicast", strings.Replace(add, `"action"`, `"macAddress":"01:aa:00:01:02:03","action"`, 1), "", "", 400},
+		{"unknown adapter", strings.Replace(add, `"action"`, `"model":"unknown","action"`, 1), "", "", 400},
 		{"remove", remove, "", "", 204},
 		{"remove existing name", strings.Replace(remove, "lan", "DATA_1", 1), "lan", "DATA_1", 204},
 		{"denied patch", add, "", "", 403},
@@ -161,6 +165,9 @@ func TestVMNetworks(t *testing.T) {
 			} else {
 				ops += `{"op":"add","path":"/spec/template/spec/networks/-","value":{"name":"data","multus":{"networkName":"blue"}}},{"op":"add","path":"/spec/template/spec/domain/devices/interfaces/-","value":{"name":"data","bridge":{}}}]`
 			}
+			if tc.name == "custom adapter" {
+				ops = strings.Replace(ops, `"bridge":{}`, `"bridge":{},"model":"virtio","macAddress":"02:aa:00:01:02:03"`, 1)
+			}
 			var want any
 			if err := json.Unmarshal([]byte(ops), &want); err != nil {
 				t.Fatal(err)
@@ -190,5 +197,19 @@ func TestNetworkDefaults(t *testing.T) {
 	got, _ = vm.inventory("lab")
 	if got.ReadOnlyReason != "" || len(got.Interfaces) != 1 || !got.Interfaces[0].Primary || got.Interfaces[0].Removable || got.Interfaces[0].Network != "lab/red" {
 		t.Fatalf("explicit Multus default: %+v", got)
+	}
+}
+
+func TestNetworkPluginSummary(t *testing.T) {
+	for _, tc := range []struct{ config, plugin, ipam string }{
+		{`{"type":"bridge","ipam":{"type":"host-local","password":"private"}}`, "bridge", "host-local"},
+		{`{"plugins":[{"type":"macvlan","ipam":{"type":"whereabouts"}},{"type":"tuning"}]}`, "macvlan", "whereabouts"},
+		{"bad config", "", ""},
+		{`{"type":"embedded private config","ipam":{"type":"bad/value"}}`, "", ""},
+	} {
+		p, i := pluginSummary(tc.config)
+		if p != tc.plugin || i != tc.ipam {
+			t.Errorf("got %q %q", p, i)
+		}
 	}
 }

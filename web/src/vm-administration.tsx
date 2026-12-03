@@ -342,8 +342,9 @@ function Review({
       <>
         <ReviewHeading>Delete {target}?</ReviewHeading>
         <p>
-          This removes the VM definition. Save anything you need before
-          continuing.
+          This removes the VM definition. Save anything you need and withdraw
+          published Services first. Keeping disks can also leave Services and
+          configuration revisions behind.
         </p>
         <p>
           <strong>Retained by this request</strong>

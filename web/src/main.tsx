@@ -25,6 +25,7 @@ import { Badge, Drawer, Pair, Status, Warnings } from "./components";
 import { Marketplace } from "./marketplace";
 import type { PackageCatalog } from "./marketplace";
 import { Recovery } from "./recovery";
+import { ServiceAccess } from "./service-access";
 import { VMNetworksPanel } from "./networks";
 import { useHistory } from "./history-view";
 import { totalOrUnknown } from "./model";
@@ -89,6 +90,8 @@ function App() {
   const [notice, setNotice] = useState(""),
     [focusedDisk, setFocusedDisk] = useState<KnownDisk | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
+  const openNav = useRef<HTMLButtonElement>(null),
+    closeNav = useRef<HTMLButtonElement>(null);
   const { page, namespace } = route;
   useEffect(() => {
     const change = () => {
@@ -105,12 +108,21 @@ function App() {
     document.title = (pages[page] ?? page.slice(7)) + " · Cluster Desk";
   }, [page]);
   useEffect(() => {
+    if (!menu) return;
+    const narrow = window.matchMedia("(max-width: 760px)");
+    const dismiss = () => setMenu(false);
     const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(false);
+      if (e.key === "Escape") dismiss();
     };
+    closeNav.current?.focus();
+    narrow.addEventListener("change", dismiss);
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, []);
+    return () => {
+      narrow.removeEventListener("change", dismiss);
+      window.removeEventListener("keydown", close);
+      if (narrow.matches) openNav.current?.focus();
+    };
+  }, [menu]);
   const [sessionRevision, checkSession] = useState(0);
   useEffect(() => {
     const check = () => checkSession((v) => v + 1);
@@ -370,6 +382,20 @@ function App() {
               vm={e.item}
               writable={writable}
             />
+            <ServiceAccess
+              key={
+                "access/" +
+                e.item.uid +
+                "/" +
+                e.item.status +
+                "/" +
+                admin +
+                "/" +
+                writable
+              }
+              vm={e.item}
+              writable={writable && admin}
+            />
             <h3>Attached storage</h3>
             {e.item.diskNames?.length ? (
               e.item.diskNames.map((n) => {
@@ -577,6 +603,7 @@ function App() {
   return (
     <div className="layout">
       <a
+        inert={menu}
         className="skip"
         href="#main"
         onClick={(e) => {
@@ -589,11 +616,12 @@ function App() {
       {menu && (
         <button
           className="scrim"
-          aria-label="Close navigation"
+          aria-hidden="true"
+          tabIndex={-1}
           onClick={() => setMenu(false)}
         />
       )}
-      <aside className={"sidebar " + (menu ? "open" : "")}>
+      <aside id="main-sidebar" className={"sidebar " + (menu ? "open" : "")}>
         <div className="brand">
           <svg width="28" height="32" viewBox="0 0 28 32" aria-hidden="true">
             <path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z" />
@@ -602,6 +630,7 @@ function App() {
           </svg>
           Cluster Desk
           <button
+            ref={closeNav}
             className="menu-close"
             aria-label="Close navigation"
             onClick={() => setMenu(false)}
@@ -675,9 +704,12 @@ function App() {
           )}
         </div>
       </aside>
-      <div className="workspace">
+      <div className="workspace" inert={menu}>
         <header className="topbar">
           <button
+            ref={openNav}
+            aria-controls="main-sidebar"
+            aria-expanded={menu}
             className="mobile-menu icon-button"
             aria-label="Open navigation"
             onClick={() => setMenu(true)}

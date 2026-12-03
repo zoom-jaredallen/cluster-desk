@@ -8,7 +8,7 @@ Use this optional profile for a small group of trusted operators sharing one Kub
 | --- | --- |
 | viewer | Read the inventory and details available to the service account. |
 | operator | Also create guests and disks, upload, use consoles, change hardware and networking, request recovery operations and control power. |
-| administrator | Also edit administration settings and template YAML, delete eligible resources and see other users' activity. |
+| administrator | Also edit administration settings and template YAML, publish and withdraw [guest Services](networks.md), delete eligible resources and see other users' activity. |
 
 All writers share one namespace list. Reads can span the cluster and expose guest configuration. VM creation, guest input, network changes and placement Jobs are powerful permissions even without delete access. Reserve both writer roles for trusted users. Use [VM administration](vm-administration.md) to review retention, restart effects and concurrency limits. Bulk operations can succeed for some guests and fail for others. Check individual results before retrying.
 
