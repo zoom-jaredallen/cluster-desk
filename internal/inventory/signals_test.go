@@ -54,3 +54,36 @@ func TestMigrationEvidenceSurvivesEventExpiry(t *testing.T) {
 		t.Fatal("reported a successful transfer as failed")
 	}
 }
+
+func TestMigrationOutcomes(t *testing.T) {
+	for _, tc := range []struct{ reason, abort, code, condition string }{
+		{"Client socket is closed", "", "migration-connection", "MigrationSucceeded"},
+		{"unknown", "Failed", "migration", "MigrationSucceeded"},
+		{"Client socket is closed: failed to put registers", "", "kvm-register", "MigrationSucceeded"},
+		{"aborted", "Succeeded", "", "MigrationCancelled"},
+	} {
+		var v diagnosticObject
+		if err := json.Unmarshal([]byte(`{"status":{"migrationState":{"failed":true,"abortStatus":"`+tc.abort+`","failureReason":"private marker `+tc.reason+`"}}}`), &v); err != nil {
+			t.Fatal(err)
+		}
+		var r client.VMDiagnostics
+		v.observeMigration(&r)
+		diagnose(&r)
+		data, _ := json.Marshal(r)
+		if strings.Contains(string(data), "private marker") || len(r.Conditions) != 1 || r.Conditions[0].Type != tc.condition {
+			t.Errorf("%s", data)
+		}
+		if tc.code == "" {
+			if len(r.Findings) != 0 || r.Conditions[0].Status != "True" {
+				t.Errorf("%s", data)
+			}
+		} else if len(r.Findings) != 1 || r.Findings[0].Code != tc.code || r.Findings[0].NextStep == "" {
+			t.Errorf("%s", data)
+		}
+		r.Findings = make([]client.DiagnosticFinding, 12)
+		v.observeMigration(&r)
+		if len(r.Findings) != 12 {
+			t.Fatal("exceeded report limit")
+		}
+	}
+}

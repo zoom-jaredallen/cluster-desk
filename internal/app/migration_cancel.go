@@ -21,6 +21,9 @@ func migrationProgress(i *virt.VirtualMachineInstance, m *virt.VirtualMachineIns
 		p.CancelReason = "Waiting for a matching migration on this instance."
 		return p
 	}
+	if m.IsFinal() && state.AbortStatus == virt.MigrationAbortSucceeded {
+		p.Phase = "Cancelled"
+	}
 	p.Source, p.Target, p.Mode = state.SourceNode, state.TargetNode, string(state.Mode)
 	if state.StartTimestamp != nil {
 		p.Started = state.StartTimestamp.UTC().Format(time.RFC3339)

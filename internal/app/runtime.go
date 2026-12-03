@@ -170,14 +170,18 @@ func (q *runtimeReview) busy(ctx context.Context) error {
 	state := q.instance.Status.MigrationState
 	active := state != nil && !state.Completed && !state.Failed
 	if state != nil {
-		phase := "In progress"
+		phase, detail := "In progress", ""
 		if state.Completed {
 			phase = "Succeeded"
 		}
 		if state.Failed {
 			phase = "Failed"
+			detail = "Review Last migration in Diagnostics before retrying."
 		}
-		q.MigrationStatus = strings.TrimSpace(fmt.Sprintf("%s · %s → %s %s", phase, state.SourceNode, state.TargetNode, state.FailureReason))
+		if state.AbortStatus == virt.MigrationAbortSucceeded {
+			phase, detail = "Cancelled", ""
+		}
+		q.MigrationStatus = strings.TrimSpace(fmt.Sprintf("%s · %s → %s %s", phase, state.SourceNode, state.TargetNode, detail))
 	}
 	// A scheduling failure may finish before the VMI records a migration.
 	// Prefer the current request, then the newest result from this instance.

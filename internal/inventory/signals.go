@@ -43,6 +43,8 @@ func (c containerState) observe(v *client.VMDiagnostics, pod string) {
 	}
 }
 
+const maxFindings = 12
+
 type signal struct {
 	code, title, next string
 	terms             []string
@@ -79,7 +81,7 @@ func identify(v *client.VMDiagnostics, source, at, text string) {
 				break
 			}
 		}
-		if !duplicate && len(v.Findings) < 12 {
+		if !duplicate && len(v.Findings) < maxFindings {
 			v.Findings = append(v.Findings, client.DiagnosticFinding{Code: s.code, Title: s.title, Source: source, Time: at, NextStep: s.next})
 		}
 	}

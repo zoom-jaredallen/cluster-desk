@@ -56,7 +56,7 @@ func (q *runtimeReview) targets(ctx context.Context, move client.MigrationReques
 		hostname := node.Labels[v1.LabelHostname]
 		reason := q.targetReason(node, hostname != "" && hosts[hostname] == 1)
 		target := client.MigrationTarget{Name: node.Name, UID: string(node.UID), Architecture: node.Status.NodeInfo.Architecture, Reason: reason}
-		if state := q.instance.Status.MigrationState; state != nil && state.Failed && state.TargetNode == node.Name {
+		if state := q.instance.Status.MigrationState; state != nil && state.Failed && state.AbortStatus != virt.MigrationAbortSucceeded && state.TargetNode == node.Name {
 			target.Warnings = append(target.Warnings, "The last recorded migration for this instance failed on a move to this node name. Check the migration result and guest diagnostics before retrying.")
 		}
 		if kernel := node.Status.NodeInfo.KernelVersion; kernel != "" && sourceKernel != "" && kernel != sourceKernel {

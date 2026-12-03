@@ -4,6 +4,8 @@ Open **Dashboard → Resource checks** to choose a CPU and memory threshold and 
 
 Open a guest and scroll to **Diagnostics**. Findings group matching evidence by source. Compare timestamps, current state, the last failed instance identity, retry time and events before changing anything. A previous launch can have a different cause. A running instance can also retain a failed migration result after events expire. Check the destination and time under **Last migration** before retrying. A report can include failures for placement, storage, memory, image downloads, architecture, networking, quota or KVM register initialization. Missing evidence is inconclusive.
 
+On main after RC2, a closed migration socket gets its own finding. It tells you the connection ended. Inspect earlier source and destination launcher events to identify why. Specific evidence such as a failed CPU register restore takes priority. Unknown failures still include follow-up steps. KubeVirt must report a successful abort before the app labels a transfer cancelled. Verify the host, console and workload independently.
+
 The server consults authorized VM, instance, launcher status, event and metrics APIs. It checks both current and previous container exits. It does not request unrestricted pod logs. A QEMU error present only in a deleted launcher log may be unavailable. Use independent log retention for intermittent host problems. Review downloaded JSON before sharing it because Kubernetes event messages can contain operational details.
 
 ## Prometheus

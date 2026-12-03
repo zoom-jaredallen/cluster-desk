@@ -83,3 +83,21 @@ func TestPoolAndMigrationManagedRoles(t *testing.T) {
 		}
 	}
 }
+
+func TestConfirmedCancellationInRuntime(t *testing.T) {
+	fixture := runtimeFixture(false)
+	fixture[rtVMI] = strings.Replace(fixture[rtVMI], `"nodeName"`, `"migrationState":{"migrationUid":"migration","failed":true,"abortStatus":"Succeeded","sourceNode":"one","targetNode":"two"},"nodeName"`, 1)
+	fixture[rtMigrations] = `{"items":[{"metadata":{"name":"move","uid":"migration","resourceVersion":"8"},"spec":{"vmiName":"guest"},"status":{"phase":"Failed"}}]}`
+	got := advancedCall(t, func(w http.ResponseWriter, r *http.Request) {
+		data, ok := fixture[r.URL.Path]
+		if !ok {
+			t.Error("unexpected path", r.URL.Path)
+		}
+		io.WriteString(w, data)
+	}, "GET", "vms/guest/runtime", "", 200)
+	for _, want := range []string{`"phase":"Cancelled"`, `"active":false`, `"migrationStatus":"Cancelled`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+}

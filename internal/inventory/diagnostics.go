@@ -29,8 +29,8 @@ type diagnosticObject struct {
 			IPAddresses []string
 		}
 		MigrationState struct {
-			Failed                                  bool
-			FailureReason, TargetNode, EndTimestamp string
+			Failed                                               bool
+			FailureReason, TargetNode, EndTimestamp, AbortStatus string
 		}
 		StartFailure struct {
 			ConsecutiveFailCount                  int
@@ -170,6 +170,10 @@ func (d diagnosticReader) usage(pod *client.Launcher) {
 // after warning events expire. Do not mistake a target failure for a failed VM.
 func (o diagnosticObject) observeMigration(report *client.VMDiagnostics) {
 	m := o.Status.MigrationState
+	if m.AbortStatus == "Succeeded" {
+		report.Conditions = append(report.Conditions, client.VMCondition{Source: "Last migration", Type: "MigrationCancelled", Status: "True", Reason: "AbortSucceeded", Time: m.EndTimestamp, Message: "KubeVirt confirmed cancellation. Check the current host and guest connectivity."})
+		return
+	}
 	if !m.Failed {
 		return
 	}
@@ -179,6 +183,16 @@ func (o diagnosticObject) observeMigration(report *client.VMDiagnostics) {
 	}
 	report.Conditions = append(report.Conditions, client.VMCondition{Source: "Last migration", Type: "MigrationSucceeded", Status: "False", Reason: "MigrationFailed", Time: m.EndTimestamp, Message: boundedMessage(msg + " Check the current host and Live operations before retrying.")})
 	identify(report, "Last migration", m.EndTimestamp, m.FailureReason)
+	if len(report.Findings) >= maxFindings || slices.ContainsFunc(report.Findings, func(f client.DiagnosticFinding) bool { return f.Source == "Last migration" }) {
+		return
+	}
+	f := client.DiagnosticFinding{Source: "Last migration", Time: m.EndTimestamp, Code: "migration", Title: "The last migration failed", NextStep: "Verify the current host and guest connectivity. Compare source and destination launcher events at the time of the move before retrying."}
+	if strings.Contains(strings.ToLower(m.FailureReason), "client socket is closed") {
+		f.Code = "migration-connection"
+		f.Title = "The migration client connection closed"
+		f.NextStep += " Check both launchers for earlier errors. The closed socket alone does not identify the cause."
+	}
+	report.Findings = append(report.Findings, f)
 }
 
 func (d diagnosticReader) instance(vmi diagnosticObject) {

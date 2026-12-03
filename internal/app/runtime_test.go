@@ -58,6 +58,7 @@ func TestRuntime(t *testing.T) {
 		write                           string
 	}{
 		{"review", "runtime", "", "", "", "", 200, ""},
+		{"cancelled target", "runtime", "", rtVMI, `"nodeName":"one"`, `"nodeName":"one","migrationState":{"failed":true,"abortStatus":"Succeeded","sourceNode":"one","targetNode":"two","failureReason":"obsolete failure"}`, 200, ""},
 		{"retry target", "runtime", "", rtVMI, `"nodeName":"one"`, `"nodeName":"one","migrationState":{"failed":true,"targetNode":"two"}`, 200, ""},
 		{"different target", "runtime", "", rtVMI, `"nodeName":"one"`, `"nodeName":"one","migrationState":{"failed":true,"targetNode":"elsewhere"}`, 200, ""},
 		{"kernel drift", "runtime", "", "/api/v1/nodes", `"nodeInfo":{"architecture"`, `"nodeInfo":{"kernelVersion":"6.1","architecture"`, 200, ""},
@@ -195,7 +196,10 @@ func TestRuntime(t *testing.T) {
 			if tc.name == "failed before handoff" && !strings.Contains(w.Body.String(), "Target unavailable") {
 				t.Fatal(w.Body)
 			}
-			if tc.name == "retry target" || tc.name == "different target" || tc.name == "kernel drift" {
+			if tc.name == "cancelled target" && (!strings.Contains(w.Body.String(), "Cancelled") || strings.Contains(w.Body.String(), "obsolete failure")) {
+				t.Fatal(w.Body.String())
+			}
+			if tc.name == "cancelled target" || tc.name == "retry target" || tc.name == "different target" || tc.name == "kernel drift" {
 				var review struct {
 					Targets []struct {
 						Reason   string
@@ -207,7 +211,7 @@ func TestRuntime(t *testing.T) {
 				}
 				warnings := review.Targets[0].Warnings
 				switch tc.name {
-				case "different target":
+				case "different target", "cancelled target":
 					if len(warnings) != 0 {
 						t.Fatal(warnings)
 					}
