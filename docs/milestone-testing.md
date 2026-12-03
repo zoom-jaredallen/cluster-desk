@@ -89,3 +89,29 @@ and identity checks. It never deletes a namespace. An interruption, lost create
 response, replacement object, unfinished import or refused review can leave
 resources behind. Inspect only the printed names, compare UIDs and ownership,
 then finish cleanup through the reviewed workflow. Never delete by prefix.
+
+## Registry readback on mixed clusters
+
+Use a public, single-platform QCOW2 container disk. Resolve the desired child
+manifest with `docker buildx imagetools inspect`. An index digest can select
+different content depending on where CDI runs. The runner checks the imported
+bytes independently of pod placement. The architecture argument does not
+select a registry platform.
+
+Extract the pinned disk locally without starting the guest. Convert the source
+with `qemu-img convert -f qcow2 -O raw input.qcow2 expected.raw`. Set
+`RAW_BYTES` to the raw file length and `RAW_SHA256` to its SHA-256. Use a
+trusted digest-pinned BusyBox verifier, an immediate Delete-policy class and
+an image that fits the 1 GiB test claim.
+
+```sh
+python3 -B scripts/e2e/milestones.py --binary "$DESK" \
+  --kubeconfig "$TEST_KUBECONFIG" --namespace "$TEST_NAMESPACE" \
+  --arch arm64 --suite registry --registry-image "$PLATFORM_IMAGE" \
+  --storage-class "$TEST_STORAGE_CLASS" --raw-bytes "$RAW_BYTES" \
+  --sha256 "$RAW_SHA256" --verifier-image "$BUSYBOX"
+```
+
+Repeat with AMD64 and its own reference bytes. Use separate runs for different
+expected content. The verifier reads the entire source-length prefix on the
+PVC, excluding CDI padding. It checks image integrity only. Boot separately.

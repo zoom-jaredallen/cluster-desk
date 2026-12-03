@@ -25,10 +25,19 @@ In a disposable read-only Helm release on ARM64, installed 0.5.0-rc.1, upgraded 
 
 After cleanup the lab had no test guests, pools, Services, storage claims or retained PVs. Existing VM UIDs and generations and running instance UIDs and phases matched the baseline. The existing Flux installation remained on the previous preview.
 
+## Registry readback follow-up
+
+The [registry suite](milestone-testing.md) on main imported both platform manifests from `quay.io/kubevirt/cirros-container-disk-demo`. Both PVCs matched independent local QCOW2 conversions over all 117440512 raw bytes. Verification excluded CDI padding. Both test disks and their claims were removed.
+
+| Guest | Child manifest SHA-256 | Raw SHA-256 |
+| --- | --- | --- |
+| ARM64 | `fbd1aa3148e2364ca438ff918dfc2a71ce548156e7e0a8de7319e5aed115d5a4` | `79ff78f8cdc19a98cea928277a7777caaee368a0b143b8d44b8f568fd0d8bb8c` |
+| AMD64 | `e2a45211b1f4a73e40b5356e503786c6dc7b5fb003b5d1d4ffa0a450a3dfdefe` | `f6cf80deee39c2b007b3f2ad6b93018b220738e905186737afff8645450e414c` |
+
 ## Before a stable release
 
 - Reproduce reliable cold boots, restarts and workload continuity on compatible ARM64 hosts. Test migration and cancellation with two matched hosts per architecture. Do not infer CPU compatibility from the architecture label alone.
-- Exercise delayed block binding on a supporting CSI driver, full registry readback, large interrupted uploads, guest connectivity and storage recovery on the intended infrastructure.
+- Exercise delayed block binding on a supporting CSI driver, large interrupted uploads, guest connectivity and storage recovery on the intended infrastructure.
 - Repeat ingress access, certificate rotation, activity backup and recovery, console reconnection and sustained small-host measurements against the intended release. See [operations](operations.md), [performance](performance.md) and the [repeatable lab suites](milestone-testing.md).
 
 Keep existing workloads on their reviewed configuration until the applicable checks pass. Roll back application releases independently of guest and disk recovery.

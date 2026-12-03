@@ -106,6 +106,17 @@ class Milestones(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 options(args + extra)
 
+    def test_registry_needs_pinned_input_and_full_raw_expectation(self):
+        args = self.args + ["--suite", "registry", "--storage-class", "test", "--raw-bytes", "32",
+                            "--sha256", "a" * 64, "--verifier-image", "example.org/check@sha256:" + "b" * 64,
+                            "--registry-image", "example.org/disks/demo@sha256:" + "c" * 64]
+        options(args)
+        for extra in [["--registry-image", "example.org/disks/demo:latest"],
+                      ["--registry-image", "user@host/image@sha256:" + "a" * 64],
+                      ["--raw-bytes", "0"], ["--sha256", "unknown"]]:
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                options(args + extra)
+
     def test_bounded_wait(self):
         with patch("milestones.time.monotonic", side_effect=[0, 1, 9999]), patch("milestones.time.sleep"):
             with self.assertRaisesRegex(TimeoutError, "ready"):

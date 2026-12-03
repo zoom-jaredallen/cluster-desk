@@ -27,10 +27,11 @@ def options(argv=None):
     p.add_argument("--kubeconfig", type=Path, required=True)
     p.add_argument("--namespace", required=True, help="existing disposable namespace")
     p.add_argument("--arch", required=True, choices=["amd64", "arm64"])
-    p.add_argument("--suite", action="append", required=True, choices=["network", "monitoring", "pool", "storage"])
+    p.add_argument("--suite", action="append", required=True, choices=["network", "monitoring", "pool", "storage", "registry"])
     p.add_argument("--timeout", type=int, default=300, help="seconds per readiness wait")
     p.add_argument("--pool-image", help="trusted container disk image pinned by digest")
     p.add_argument("--placement-node", help="use the reviewed node for network and pool fixtures")
+    p.add_argument("--registry-image", help="public QCOW2 container disk pinned to a platform manifest digest")
     p.add_argument("--storage-class")
     p.add_argument("--image-url", help="public HTTPS QCOW2, small enough for a 1 GiB claim")
     p.add_argument("--raw-bytes", type=int)
@@ -49,14 +50,17 @@ def options(argv=None):
         p.error("pool needs --pool-image pinned by digest")
     if a.placement_node and not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", a.placement_node):
         p.error("invalid node name")
-    if "storage" in a.suite:
-        url = urlsplit(a.image_url or "")
-        if (url.scheme != "https" or not url.hostname or url.username is not None or url.query
-                or url.fragment or not a.storage_class or not 0 < (a.raw_bytes or 0) <= 2**30
+    if "registry" in a.suite and not re.fullmatch(digest, a.registry_image or ""):
+        p.error("registry needs --registry-image pinned by digest")
+    if {"storage", "registry"}.intersection(a.suite):
+        if (not a.storage_class or not 0 < (a.raw_bytes or 0) <= 2**30
                 or not re.fullmatch("[0-9a-f]{64}", a.sha256 or "")
                 or not re.fullmatch(digest, a.verifier_image or "")):
-            p.error("storage needs --storage-class, public --image-url without credentials or query, "
-                    "--raw-bytes, --sha256 and digest-pinned --verifier-image")
+            p.error("supply --storage-class, --raw-bytes, --sha256 and digest-pinned --verifier-image")
+    if "storage" in a.suite:
+        url = urlsplit(a.image_url or "")
+        if url.scheme != "https" or not url.hostname or url.username is not None or url.query or url.fragment:
+            p.error("storage needs a public --image-url without credentials or query")
     return a
 
 
@@ -332,12 +336,18 @@ class Lab(Sandbox):
             self.wait("raw image checksum for " + name, verified)
             print("Verified raw SHA-256", name, self.args.sha256)
 
+    def registry(self, name):
+        self.import_and_verify(name, "registry", "docker://" + self.args.registry_image)
+
     def storage(self, name):
+        self.import_and_verify(name, "http", self.args.image_url)
+
+    def import_and_verify(self, name, source_type, url):
         storage_class = self.get("storageclass", self.args.storage_class)
-        require(storage_class and storage_class.get("allowVolumeExpansion")
+        require(storage_class and (source_type == "registry" or storage_class.get("allowVolumeExpansion"))
                 and storage_class.get("reclaimPolicy", "Delete") == "Delete"
                 and storage_class.get("volumeBindingMode", "Immediate") == "Immediate",
-                "use an expandable immediate storage class with Delete reclaim policy")
+                "use an immediate Delete class with expansion enabled for the storage suite")
         target = name + "-copy"
         for disk in (name, target):
             require(not self.get("dv", disk) and not self.get("pvc", disk), "disk name in use")
@@ -358,9 +368,11 @@ class Lab(Sandbox):
                 claims[disk] = self.disk_review(disk, uid)[1]["claimUid"]
                 return uid
 
-            source = create(name, "/imports", dict(common, name=name, capacityGiB=1, source="http",
-                                                   url=self.args.image_url, format="QCOW2"))
+            source = create(name, "/imports", dict(common, name=name, capacityGiB=1, source=source_type,
+                                                   url=url, format="QCOW2"))
             self.verify_disk(name, source, claims[name])
+            if source_type == "registry":
+                return
             review, decision = self.disk_review(name, source, claims[name])
             copy = create(target, f"/disks/{name}/copies",
                           dict(common, **decision, name=target, capacityGiB=review["requestedGiB"]))
