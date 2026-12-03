@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.3.0-rc.1
+## Current candidate · v1.3.0-rc.2
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.3.0-rc.2) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47221869027) · [Lab results](candidate-qualification.md)
+
+Commit `416b52bc8b1eacfc1c550c2e3977f95ec20c5cbd` introduces [shared table controls and mobile layouts](table-controls.md). The integrated run passed 77 Chromium cases, 14 frontend unit tests and 41 Python fixture tests. Native Linux ARM64 and AMD64 jobs and contract checks passed. Independent attestation verification matched the workflow report for the index and all four downloads. Hosted file hashes matched the verified files.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:ec60b501bf946851340d1567ecec9fee2799342762118f0daf88f8bbda75f459` |
+| amd64 | `sha256:ff76c82d07f989fe7a6e000369a5662e7006e8529b865e47f5561620cd9a9826` |
+| arm64 | `sha256:dba0354981b37b102ebf37bd8b4423fb98f828aae287cb06939bb8a7b9f60fae` |
+| cluster-desk-1.3.0-rc.2.tgz | `179972e140d595aa3a5aac4e9d0db814e0a7c204fd899a01e5127e418ce27e56` |
+| cluster-desk-values.yaml | `32fdae73f5ce2ef38aa6982824ad848ffa218d7a06c6533b00be2107d1e3cee5` |
+| offline-amd64.tar.gz | `b02f1ec424b4cfb58fb01e7c24bc60255bdde3dcaa577030200d4a7ec1145817` |
+| offline-arm64.tar.gz | `be1bb1d252752b0547697bf89202e258930bc460a83e056cbf6801cc2cda0dbd` |
+
+## Previous candidate · v1.3.0-rc.1
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.3.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47216524833) · [Lab results](candidate-qualification.md)
 

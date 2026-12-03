@@ -2,6 +2,20 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.3 RC2 qualification on 4 December 2026
+
+Flux upgraded the mixed K3s lab to the verified RC2 image. Helm revision 22 was ready on ARM64 with zero restarts. The deployment changed the source and image pins only. All 236 earlier activity records remained available. VM identities, generations, running instances and the activity volume binding were unchanged. Anonymous requests returned 401. The temporary pre-upgrade snapshot was removed after verification.
+
+### Interface checks
+
+The [table controls](table-controls.md) were exercised in Chromium at widths of 320, 390, 768, 1024 and 1360 CSS pixels. Local checks covered all twelve views. Live checks covered VMs, disks, nodes, workloads, dashboard, activity, ConfigMaps, Secrets, Helm releases, namespaces and namespace-scoped GitOps, plus the Certificates access-denied view. No page or table overflow, hidden mobile cells or mismatched page action heights were detected in the tested layouts.
+
+Reloading inventory links preserved the search, architecture filter and sort order. The lab had six ARM64 nodes, one AMD64 node and three running VMs, all on AMD64. Browser regression tests also cover mixed-unit capacities, keyboard sorting, independent dashboard pagination and selection across filtered VM lists.
+
+### Limits
+
+The managed login received 403 for Certificates and cluster-wide GitOps. The Certificates table was checked locally. GitOps controls were checked live within a managed namespace. Permissions were unchanged. The checks used browser viewports and did not cover physical phones or other browser engines. Search operates on loaded rows. RC1 feature limits still apply.
+
 ## 1.3 RC1 qualification on 4 December 2026
 
 Flux upgraded the mixed K3s lab from 1.2 RC1 to 1.3 RC1. Helm revision 20 ran on ARM64 with one ready replica, the verified image digest and zero restarts. Anonymous requests returned 401. All 179 pre-upgrade activity entries remained available.

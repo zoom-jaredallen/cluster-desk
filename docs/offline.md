@@ -2,11 +2,11 @@
 
 The tag workflow produces a signed multi-architecture container image and two attested offline archives. Each archive contains one Linux image, SPDX inventories for the image and the web dependency lockfile, the Helm chart and installation values pinned to the release commit and architecture.
 
-On a connected workstation, download the archive for your node from the [candidate release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.3.0-rc.1). Tagged workflows also save both files in the `offline-distributions` Actions artifact. Set the expected repository and tag independently of the archive. Verify provenance, download the attestation and save a trusted root before moving the files across the air gap.
+On a connected workstation, download the archive for your node from the [candidate release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.3.0-rc.2). Tagged workflows also save both files in the `offline-distributions` Actions artifact. Set the expected repository and tag independently of the archive. Verify provenance, download the attestation and save a trusted root before moving the files across the air gap.
 
 ```sh
 repo=zoom-jaredallen/cluster-desk
-tag=v1.3.0-rc.1
+tag=v1.3.0-rc.2
 arch=arm64
 archive="offline-$arch.tar.gz"
 workflow="$repo/.github/workflows/verify.yml"
