@@ -1124,7 +1124,9 @@ test("VM templates travel as settings only and require fresh install consent on 
       .isDisabled(),
   );
 
-  await page.reload();
+  // Wait for the new document. The controls below check application readiness
+  // independently of fonts and other late-loading assets on hosted runners.
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 15000 });
   await open();
   await page.getByLabel("Saved template").selectOption("Lab installer");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
