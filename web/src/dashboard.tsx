@@ -1,3 +1,4 @@
+import { Attention } from "./diagnostics";
 import {
   Activity,
   Cpu,
@@ -13,12 +14,14 @@ export function Dashboard({
   snapshot,
   featureEnabled,
   go,
+  vmDetail,
   nodeDetail,
   namespace,
 }: {
   snapshot: Snapshot;
   featureEnabled: (id: string) => boolean;
   go: (p: Page) => void;
+  vmDetail: (vm: Snapshot["vms"][number]) => void;
   nodeDetail: (h: Host) => void;
   namespace: string;
 }) {
@@ -90,6 +93,9 @@ export function Dashboard({
           </section>
         ))}
       </div>
+      {featureEnabled("vms") && (
+        <Attention vms={s.vms} open={vmDetail} all={() => go("vms")} />
+      )}
       <div className="dashboard-grid">
         <section className="panel">
           <div className="panel-head">

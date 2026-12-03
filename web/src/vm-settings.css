@@ -1,0 +1,42 @@
+.vm-edit-button {
+  margin: 8px 0 0 8px;
+}
+.vm-settings {
+  margin-top: 18px;
+  border-block: 1px solid var(--line);
+  padding-bottom: 16px;
+}
+.vm-settings fieldset {
+  min-width: 0;
+}
+.vm-resources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+}
+.vm-resources .field {
+  margin-bottom: 0;
+}
+.vm-settings p {
+  margin: 6px 0 12px;
+  font-size: 13px;
+}
+.vm-priority,
+.vm-settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.vm-priority span {
+  overflow-wrap: anywhere;
+}
+.vm-priority select {
+  min-width: 6rem;
+}
+.vm-settings-actions {
+  margin-top: 18px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

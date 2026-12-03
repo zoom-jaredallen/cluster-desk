@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "0.1.0",
+    "version": "0.2.0-rc.1",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -1100,6 +1100,320 @@
             }
           }
         }
+      },
+      "post": {
+        "operationId": "createBlankDisk",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResource"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlankDiskCreate"
+              }
+            }
+          }
+        },
+        "description": "Request a blank CDI DataVolume. Creation does not imply binding or readiness."
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/settings": {
+      "get": {
+        "operationId": "getVMSettings",
+        "description": "Read editable settings for a stopped VM. A reason explains each unavailable resource field.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stopped VM settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateVMSettings",
+        "description": "Change selected fields on the same stopped VM revision. Requires get on VMs and VMIs and patch on VMs.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved for next boot"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/detachments": {
+      "post": {
+        "operationId": "detachDisk",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Detachment"
+              }
+            }
+          }
+        },
+        "description": "Remove a secondary or removable installer DataVolume reference and device from a stopped VM. Keeps the DataVolume and claim."
+      }
+    },
+    "/api/v1/storage-classes": {
+      "get": {
+        "operationId": "listStorageClasses",
+        "responses": {
+          "200": {
+            "description": "Storage classes visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageClassList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/diagnostics": {
+      "get": {
+        "operationId": "vmDiagnostics",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMDiagnostics"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Read selected VM status, recent UID-scoped events and launcher usage. Optional resources may return warnings. Event and condition text can include infrastructure details."
       }
     }
   },
@@ -1256,6 +1570,13 @@
             ]
           },
           "uid": {
+            "type": "string"
+          },
+          "blank": {
+            "type": "boolean",
+            "description": "The DataVolume was provisioned from a blank source. The disk may now contain data."
+          },
+          "volumeMode": {
             "type": "string"
           }
         },
@@ -1423,6 +1744,25 @@
           },
           "placement": {
             "$ref": "#/components/schemas/Placement"
+          },
+          "installTarget": {
+            "type": "string",
+            "description": "DataVolume created blank, ready or waiting for its first consumer. Starting the installer may overwrite this disk. Supplying installTarget requires expectedTargetUID and expectedDiskUID."
+          },
+          "expectedTargetUID": {
+            "type": "string",
+            "description": "Reviewed installation target UID, supplied only with installTarget."
+          },
+          "hostname": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+            "description": "Optional NoCloud hostname for a compatible disk image."
+          },
+          "sshPublicKey": {
+            "type": "string",
+            "maxLength": 8192,
+            "description": "One OpenSSH public key without options, for the default user of a compatible disk image. The key is visible in the VM template. Comments are discarded."
           }
         },
         "required": [
@@ -1431,7 +1771,8 @@
           "cpu",
           "memoryGiB",
           "disk"
-        ]
+        ],
+        "description": "Creates a stopped VM. Supply a ready boot DataVolume, or an uploaded ISO with a separate installation target. Both installation volumes must be in this namespace and both UIDs are required. Installation checks current VM, VMI and pod references but cannot reserve the target or confirm it is empty."
       },
       "UploadCreate": {
         "type": "object",
@@ -1477,7 +1818,8 @@
             "type": "string",
             "enum": [
               "ISO",
-              "QCOW2"
+              "QCOW2",
+              "Blank"
             ]
           },
           "expectedVmUID": {
@@ -1971,6 +2313,343 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "VMSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resourceVersion",
+          "bootOrder"
+        ],
+        "properties": {
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cpu": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "memoryMiB": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "bootOrder": {
+            "type": "object",
+            "description": "All disk/<name> and interface/<name> devices. Positive priorities must be unique and lower numbers boot first. Zero removes explicit priority. With no priorities, firmware defaults apply.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "cpuReason": {
+            "type": "string"
+          },
+          "memoryReason": {
+            "type": "string"
+          }
+        }
+      },
+      "VMSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 2,
+        "required": [
+          "resourceVersion"
+        ],
+        "properties": {
+          "resourceVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cpu": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "memoryMiB": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "bootOrder": {
+            "type": "object",
+            "description": "All disk/<name> and interface/<name> devices. Positive priorities must be unique and lower numbers boot first. Zero removes explicit priority. With no priorities, firmware defaults apply.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          }
+        }
+      },
+      "StorageClassInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "provisioner": {
+            "type": "string"
+          },
+          "bindingMode": {
+            "type": "string"
+          },
+          "allowExpansion": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "isDefault",
+          "provisioner",
+          "bindingMode",
+          "allowExpansion"
+        ]
+      },
+      "StorageClassList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageClassInfo"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "BlankDiskCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "capacityGiB": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65536
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "volumeMode": {
+            "type": "string",
+            "enum": [
+              "Filesystem",
+              "Block"
+            ],
+            "description": "Uses the cluster default when omitted."
+          }
+        },
+        "required": [
+          "name",
+          "capacityGiB"
+        ]
+      },
+      "Detachment": {
+        "type": "object",
+        "properties": {
+          "disk": {
+            "type": "string"
+          },
+          "expectedVmUID": {
+            "type": "string"
+          },
+          "expectedDiskUID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "disk",
+          "expectedVmUID",
+          "expectedDiskUID"
+        ]
+      },
+      "VMCondition": {
+        "type": "object",
+        "required": [
+          "source",
+          "type",
+          "status",
+          "reason",
+          "message",
+          "time"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          }
+        }
+      },
+      "VMEvent": {
+        "type": "object",
+        "required": [
+          "source",
+          "type",
+          "reason",
+          "message",
+          "time",
+          "count"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "Launcher": {
+        "type": "object",
+        "required": [
+          "name",
+          "node",
+          "phase",
+          "cpuCores",
+          "memoryMiB",
+          "sampledAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "cpuCores": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memoryMiB": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sampledAt": {
+            "type": "string"
+          }
+        }
+      },
+      "VMDiagnostics": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "uid",
+          "status",
+          "node",
+          "guestOS",
+          "addresses",
+          "failures",
+          "retryAt",
+          "conditions",
+          "events",
+          "launchers",
+          "warnings",
+          "sampledAt"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "guestOS": {
+            "type": "string"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "retryAt": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VMCondition"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VMEvent"
+            }
+          },
+          "launchers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Launcher"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sampledAt": {
+            "type": "string"
           }
         }
       }

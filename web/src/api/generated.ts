@@ -36,6 +36,8 @@ export type Disk = {
   storageClass: string;
   format?: "ISO" | "QCOW2";
   uid: string;
+  blank?: boolean;
+  volumeMode?: string;
 };
 
 export type Snapshot = {
@@ -77,6 +79,10 @@ export type VMCreate = {
   disk: string;
   expectedDiskUID?: string;
   placement?: Placement;
+  installTarget?: string;
+  expectedTargetUID?: string;
+  hostname?: string;
+  sshPublicKey?: string;
 };
 
 export type UploadCreate = {
@@ -89,7 +95,7 @@ export type UploadCreate = {
 
 export type Attachment = {
   disk: string;
-  format: "ISO" | "QCOW2";
+  format: "ISO" | "QCOW2" | "Blank";
   expectedVmUID: string;
   expectedDiskUID: string;
 };
@@ -220,4 +226,89 @@ export type DiskPage = {
   items: Array<Disk>;
   cursor?: string;
   warnings: Array<string>;
+};
+
+export type VMSettings = {
+  resourceVersion: string;
+  cpu?: number;
+  memoryMiB?: number;
+  bootOrder: Record<string, number>;
+  cpuReason?: string;
+  memoryReason?: string;
+};
+
+export type VMSettingsChange = {
+  resourceVersion: string;
+  cpu?: number;
+  memoryMiB?: number;
+  bootOrder?: Record<string, number>;
+};
+
+export type StorageClassInfo = {
+  name: string;
+  isDefault: boolean;
+  provisioner: string;
+  bindingMode: string;
+  allowExpansion: boolean;
+};
+
+export type StorageClassList = {
+  items: Array<StorageClassInfo>;
+};
+
+export type BlankDiskCreate = {
+  name: string;
+  capacityGiB: number;
+  storageClass?: string;
+  volumeMode?: "Filesystem" | "Block";
+};
+
+export type Detachment = {
+  disk: string;
+  expectedVmUID: string;
+  expectedDiskUID: string;
+};
+
+export type VMCondition = {
+  source: string;
+  type: string;
+  status: string;
+  reason: string;
+  message: string;
+  time: string;
+};
+
+export type VMEvent = {
+  source: string;
+  type: string;
+  reason: string;
+  message: string;
+  time: string;
+  count: number;
+};
+
+export type Launcher = {
+  name: string;
+  node: string;
+  phase: string;
+  cpuCores: number | null;
+  memoryMiB: number | null;
+  sampledAt: string;
+};
+
+export type VMDiagnostics = {
+  namespace: string;
+  name: string;
+  uid: string;
+  status: string;
+  node: string;
+  guestOS: string;
+  addresses: Array<string>;
+  failures: number;
+  retryAt: string;
+  conditions: Array<VMCondition>;
+  events: Array<VMEvent>;
+  launchers: Array<Launcher>;
+  warnings: Array<string>;
+  sampledAt: string;
 };

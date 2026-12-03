@@ -23,6 +23,13 @@ import {
 import { Badge, Drawer, Pair, Status, Warnings } from "./components";
 import { Marketplace } from "./marketplace";
 import type { PackageCatalog } from "./marketplace";
+import { Diagnostics } from "./diagnostics";
+import {
+  BlankDiskDrawer,
+  BlankDiskInfo,
+  DetachDisk,
+  canAttachDisk,
+} from "./disk-actions";
 import { Dashboard } from "./dashboard";
 import { Catalog } from "./catalog";
 import { lookupSelection } from "./catalog";
@@ -53,6 +60,7 @@ type Sheet =
   | { type: "item"; value: Selection }
   | { type: "scope" }
   | { type: "create" }
+  | { type: "blank" }
   | { type: "upload"; resume?: KnownDisk }
   | { type: "attach"; disk: Disk };
 function App() {
@@ -217,7 +225,7 @@ function App() {
           e.type === "disks" &&
           writable &&
           featureEnabled("vms") &&
-          e.item.phase === "Succeeded" ? (
+          canAttachDisk(e.item) ? (
             <button
               className="primary"
               disabled={!e.item.uid}
@@ -309,15 +317,28 @@ function App() {
                     ) : (
                       n
                     )}
+                    {writable && featureEnabled("disks") && volume && (
+                      <DetachDisk
+                        vm={e.item}
+                        disk={volume}
+                        onDone={() => {
+                          setSheet(null);
+                          setNotice("Disk detached. Storage retained.");
+                          setRev((v) => v + 1);
+                        }}
+                      />
+                    )}
                   </Pair>
                 );
               })
             ) : (
               <p className="hint">No disk references reported.</p>
             )}
+            <Diagnostics key={e.item.uid} vm={e.item} />
           </>
         ) : e.type === "disks" ? (
           <>
+            <BlankDiskInfo disk={e.item} />
             <Pair name="Phase">
               <Status value={e.item.phase} />
             </Pair>
@@ -607,6 +628,11 @@ function App() {
                   <Plus size={16} /> Create VM
                 </button>
               )}
+            {enabled && page === "disks" && writable && (
+              <button onClick={() => setSheet({ type: "blank" })}>
+                <Plus size={16} /> Create blank disk
+              </button>
+            )}
             {enabled && page === "disks" && (
               <button
                 className="primary"
@@ -683,6 +709,7 @@ function App() {
                 />
               ) : page === "dashboard" ? (
                 <Dashboard
+                  vmDetail={(vm) => pick({ type: "vms", item: vm })}
                   featureEnabled={featureEnabled}
                   snapshot={s}
                   namespace={namespace}
@@ -753,6 +780,23 @@ function App() {
         />
       )}
       {sheet?.type === "item" && resource(sheet.value)}
+      {enabled &&
+        writable &&
+        featureEnabled("disks") &&
+        sheet?.type === "blank" && (
+          <BlankDiskDrawer
+            namespace={namespace}
+            onClose={() => setSheet(null)}
+            onDone={(d) => {
+              setSheet(null);
+              setRev((v) => v + 1);
+              if (namespace && namespace !== d.namespace)
+                go("disks", d.namespace);
+              setFocusedDisk(d);
+              setNotice("DataVolume requested. Check its phase before use.");
+            }}
+          />
+        )}
       {enabled && canUpload && sheet?.type === "upload" && (
         <UploadDrawer
           namespace={namespace}

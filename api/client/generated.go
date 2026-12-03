@@ -37,6 +37,8 @@ type Disk struct {
 	StorageClass string `json:"storageClass"`
 	Format       string `json:"format,omitempty"`
 	UID          string `json:"uid"`
+	Blank        *bool  `json:"blank,omitempty"`
+	VolumeMode   string `json:"volumeMode,omitempty"`
 }
 
 type Snapshot struct {
@@ -71,13 +73,17 @@ type Identity struct {
 }
 
 type VMCreate struct {
-	Name            string     `json:"name"`
-	Architecture    string     `json:"architecture"`
-	CPU             int        `json:"cpu"`
-	MemoryGiB       int        `json:"memoryGiB"`
-	Disk            string     `json:"disk"`
-	ExpectedDiskUID string     `json:"expectedDiskUID,omitempty"`
-	Placement       *Placement `json:"placement,omitempty"`
+	Name              string     `json:"name"`
+	Architecture      string     `json:"architecture"`
+	CPU               int        `json:"cpu"`
+	MemoryGiB         int        `json:"memoryGiB"`
+	Disk              string     `json:"disk"`
+	ExpectedDiskUID   string     `json:"expectedDiskUID,omitempty"`
+	Placement         *Placement `json:"placement,omitempty"`
+	InstallTarget     string     `json:"installTarget,omitempty"`
+	ExpectedTargetUID string     `json:"expectedTargetUID,omitempty"`
+	Hostname          string     `json:"hostname,omitempty"`
+	SshPublicKey      string     `json:"sshPublicKey,omitempty"`
 }
 
 type UploadCreate struct {
@@ -221,4 +227,89 @@ type DiskPage struct {
 	Items    []Disk   `json:"items"`
 	Cursor   string   `json:"cursor,omitempty"`
 	Warnings []string `json:"warnings"`
+}
+
+type VMSettings struct {
+	ResourceVersion string         `json:"resourceVersion"`
+	CPU             *int           `json:"cpu,omitempty"`
+	MemoryMiB       *int           `json:"memoryMiB,omitempty"`
+	BootOrder       map[string]int `json:"bootOrder"`
+	CPUReason       string         `json:"cpuReason,omitempty"`
+	MemoryReason    string         `json:"memoryReason,omitempty"`
+}
+
+type VMSettingsChange struct {
+	ResourceVersion string         `json:"resourceVersion"`
+	CPU             *int           `json:"cpu,omitempty"`
+	MemoryMiB       *int           `json:"memoryMiB,omitempty"`
+	BootOrder       map[string]int `json:"bootOrder,omitempty"`
+}
+
+type StorageClassInfo struct {
+	Name           string `json:"name"`
+	IsDefault      bool   `json:"isDefault"`
+	Provisioner    string `json:"provisioner"`
+	BindingMode    string `json:"bindingMode"`
+	AllowExpansion bool   `json:"allowExpansion"`
+}
+
+type StorageClassList struct {
+	Items []StorageClassInfo `json:"items"`
+}
+
+type BlankDiskCreate struct {
+	Name         string `json:"name"`
+	CapacityGiB  int    `json:"capacityGiB"`
+	StorageClass string `json:"storageClass,omitempty"`
+	VolumeMode   string `json:"volumeMode,omitempty"`
+}
+
+type Detachment struct {
+	Disk            string `json:"disk"`
+	ExpectedVmUID   string `json:"expectedVmUID"`
+	ExpectedDiskUID string `json:"expectedDiskUID"`
+}
+
+type VMCondition struct {
+	Source  string `json:"source"`
+	Type    string `json:"type"`
+	Status  string `json:"status"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
+	Time    string `json:"time"`
+}
+
+type VMEvent struct {
+	Source  string `json:"source"`
+	Type    string `json:"type"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
+	Time    string `json:"time"`
+	Count   int    `json:"count"`
+}
+
+type Launcher struct {
+	Name      string   `json:"name"`
+	Node      string   `json:"node"`
+	Phase     string   `json:"phase"`
+	CPUCores  *float64 `json:"cpuCores"`
+	MemoryMiB *float64 `json:"memoryMiB"`
+	SampledAt string   `json:"sampledAt"`
+}
+
+type VMDiagnostics struct {
+	Namespace  string        `json:"namespace"`
+	Name       string        `json:"name"`
+	UID        string        `json:"uid"`
+	Status     string        `json:"status"`
+	Node       string        `json:"node"`
+	GuestOS    string        `json:"guestOS"`
+	Addresses  []string      `json:"addresses"`
+	Failures   int           `json:"failures"`
+	RetryAt    string        `json:"retryAt"`
+	Conditions []VMCondition `json:"conditions"`
+	Events     []VMEvent     `json:"events"`
+	Launchers  []Launcher    `json:"launchers"`
+	Warnings   []string      `json:"warnings"`
+	SampledAt  string        `json:"sampledAt"`
 }

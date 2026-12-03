@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Monitor, SquareTerminal } from "lucide-react";
 import type { VM } from "./model";
+import { VMSettingsEditor } from "./vm-settings";
 export function VMActions({
   vm,
   notify,
@@ -9,6 +10,7 @@ export function VMActions({
   notify: (s: string) => void;
 }) {
   const [busy, setBusy] = useState(false),
+    [editing, setEditing] = useState(false),
     [error, setError] = useState("");
   const running = vm.status === "Running",
     stopped = vm.status === "Stopped";
@@ -93,13 +95,33 @@ export function VMActions({
         </p>
       )}
       {stopped || running || starting ? (
-        <button disabled={busy || !vm.uid} onClick={() => void power()}>
+        <button
+          disabled={busy || !vm.uid || (stopped && editing)}
+          onClick={() => void power()}
+        >
           {busy ? "Submitting…" : action + " VM"}
         </button>
       ) : (
         <small>
           Guest controls are available when the VM reaches a stable state.
         </small>
+      )}
+      {stopped && !editing && (
+        <button
+          className="vm-edit-button"
+          disabled={busy || !vm.uid}
+          onClick={() => setEditing(true)}
+        >
+          Edit VM settings
+        </button>
+      )}
+      {stopped && editing && (
+        <VMSettingsEditor
+          key={vm.uid}
+          vm={vm}
+          cancel={() => setEditing(false)}
+          notify={notify}
+        />
       )}
       {error && (
         <p className="error" role="alert">

@@ -1,0 +1,25 @@
+.disk-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.disk-class {
+  margin-block: 16px;
+}
+.disk-class .field {
+  margin: 0 0 6px;
+}
+.disk-class input {
+  width: 100%;
+}
+.disk-class small,
+.disk-class small span,
+.disk-detach [role="alert"] {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.disk-detach button {
+  margin-inline-start: 8px;
+}

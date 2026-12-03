@@ -36,6 +36,7 @@ type Status struct {
 type object = map[string]any
 type DV struct {
 	Metadata struct {
+		OwnerReferences   []ownerRef
 		Annotations       map[string]string
 		ResourceVersion   string
 		DeletionTimestamp string
@@ -53,25 +54,16 @@ func path(base, ns string) string {
 }
 func validFormat(s string) bool { return s == "QCOW2" || s == "ISO" }
 func Start(ctx context.Context, c *http.Client, base, ns string, in Create) (string, error) {
-	if in.VolumeMode != "" && in.VolumeMode != "Filesystem" && in.VolumeMode != "Block" {
-		return "", kube.E(400, "Invalid volume mode")
+	if !validFormat(in.Format) {
+		return "", kube.E(400, "Invalid disk format")
 	}
-	if !kube.Label(in.Name) || in.CapacityGiB < 1 || in.CapacityGiB > 65536 || !validFormat(in.Format) || (in.StorageClass != "" && !kube.Name(in.StorageClass)) {
-		return "", kube.E(400, "Invalid disk name, format, class or capacity (1–65536 GiB)")
-	}
-	storage := object{"resources": object{"requests": object{"storage": fmt.Sprintf("%dGi", in.CapacityGiB)}}}
-	if in.VolumeMode != "" {
-		storage["volumeMode"] = in.VolumeMode
-		// A StorageProfile may omit defaults for the selected mode (including
-		// local-path filesystems). These uploads target a single VM writer.
-		storage["accessModes"] = []string{"ReadWriteOnce"}
-	}
-	if in.StorageClass != "" {
-		storage["storageClassName"] = in.StorageClass
+	storage, err := requestedStorage(in.Name, in.CapacityGiB, in.StorageClass, in.VolumeMode)
+	if err != nil {
+		return "", err
 	}
 	obj := object{"apiVersion": "cdi.kubevirt.io/v1beta1", "kind": "DataVolume", "metadata": object{"name": in.Name, "namespace": ns, "annotations": object{"clusterdesk.local/format": in.Format}}, "spec": object{"source": object{"upload": object{}}, "storage": storage}}
 	var created DV
-	err := kube.JSON(ctx, c, "POST", path(base, ns), "application/json", obj, &created)
+	err = kube.JSON(ctx, c, "POST", path(base, ns), "application/json", obj, &created)
 	return created.Metadata.UID, err
 }
 func get(ctx context.Context, c *http.Client, base, ns, name string) (DV, error) {
@@ -160,7 +152,7 @@ func entries(o object, key string) []any { v, _ := o[key].([]any); return v }
 var deviceName = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
 func Attach(ctx context.Context, c *http.Client, base, ns, vm string, in Attachment) error {
-	if !kube.Label(in.Disk) || !deviceName.MatchString(in.Disk) || !validFormat(in.Format) {
+	if !kube.Label(in.Disk) || !deviceName.MatchString(in.Disk) || (!validFormat(in.Format) && in.Format != "Blank") {
 		return kube.E(400, "Choose a valid disk name and device format")
 	}
 	if in.ExpectedVMUID == "" || in.ExpectedDiskUID == "" {
@@ -173,7 +165,14 @@ func Attach(ctx context.Context, c *http.Client, base, ns, vm string, in Attachm
 	if dv.Metadata.UID != in.ExpectedDiskUID {
 		return kube.E(409, "Disk was replaced; reopen it before attaching")
 	}
-	if dv.Status.Phase != "Succeeded" {
+	blank := group(dv.Spec.Source, "blank") != nil
+	// Existing callers used QCOW2 to request a VirtIO device for ready disks
+	// without an image annotation, including externally created blank volumes.
+	legacyDisk := blank && in.Format == "QCOW2" && dv.Status.Phase == "Succeeded"
+	if dv.Metadata.DeletionTimestamp != "" || (!legacyDisk && blank != (in.Format == "Blank")) {
+		return kube.E(409, "The disk source changed or is being deleted. Review it again.")
+	}
+	if dv.Status.Phase != "Succeeded" && !(blank && dv.Status.Phase == "WaitForFirstConsumer") {
 		return kube.E(409, "Wait until the disk is ready")
 	}
 	if known := dv.Metadata.Annotations["clusterdesk.local/format"]; known != "" && known != in.Format {
@@ -233,17 +232,7 @@ func Attach(ctx context.Context, c *http.Client, base, ns, vm string, in Attachm
 	if foundVolume && foundDevice {
 		return nil
 	}
-	halted := spec["runStrategy"] == "Halted" || spec["runStrategy"] == "Manual" || (spec["runStrategy"] == nil && spec["running"] == false)
-	if !halted {
-		return kube.E(409, "Stop the VM with a Halted or Manual run strategy before attaching storage")
-	}
-	var vmi object
-	err = kube.JSON(ctx, c, "GET", api+"/virtualmachineinstances/"+vm, "", nil, &vmi)
-	if err == nil {
-		return kube.E(409, "Wait for the running VMI to stop")
-	}
-	var e *kube.Error
-	if !errors.As(err, &e) || e.Code != 404 {
+	if err := requireStopped(ctx, c, api, vm, obj); err != nil {
 		return err
 	}
 	if !foundVolume {

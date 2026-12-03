@@ -123,6 +123,15 @@ async function fixture(
       csrf: request.headers()["x-clusterdesk-request"],
       bytes: request.postDataBuffer(),
     });
+    if (path.endsWith("/storage-classes")) return send(200, { items: [] });
+    if (path.endsWith("/diagnostics"))
+      return send(200, {
+        addresses: [],
+        conditions: [],
+        events: [],
+        launchers: [],
+        warnings: [],
+      });
     if (path.endsWith("/session"))
       return send(200, {
         mode: "cluster",
@@ -243,7 +252,10 @@ for (const status of ["Starting", "CrashLoopBackOff"]) {
     await page.goto(base + "/#/vms?namespace=lab");
     await page.getByRole("button", { name: "pi-vm", exact: true }).click();
     const panel = page.getByRole("dialog");
-    assert.equal(await panel.getByRole("link", { name: /console/i }).count(), 0);
+    assert.equal(
+      await panel.getByRole("link", { name: /console/i }).count(),
+      0,
+    );
     const stop = panel.getByRole("button", { name: "Stop VM" });
     const requests = () => calls.filter((c) => c.path.endsWith("/stop"));
     page.once("dialog", (d) => d.dismiss());
@@ -658,5 +670,322 @@ test("named placement reviews exact tolerations before binding or creating a VM"
     calls.find((c) => c.path.endsWith("/vms") && c.method === "POST").body
       .placement,
     placement,
+  );
+});
+
+test("stopped VM edits preserve identity, handle conflicts and set boot priority", async (t) => {
+  const { page } = await fixture(t);
+  const writes = [];
+  await page.route(
+    "**/api/v1/namespaces/lab/vms/debian-test/settings",
+    (route) => {
+      const request = route.request();
+      assert.equal(request.headers()["x-clusterdesk-vm-uid"], "vm-stopped");
+      if (request.method() === "GET")
+        return route.fulfill({
+          json: {
+            resourceVersion: "82",
+            cpu: 2,
+            memoryMiB: 2048,
+            bootOrder: {
+              "disk/installer": 1,
+              "disk/boot": 2,
+              "interface/default": 0,
+            },
+          },
+        });
+      assert.equal(request.method(), "PATCH");
+      assert.equal(request.headers()["x-clusterdesk-request"], "1");
+      writes.push(request.postDataJSON());
+      return writes.length === 1
+        ? route.fulfill({ status: 409, json: { message: "Reopen settings" } })
+        : route.fulfill({ status: 204 });
+    },
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  const edit = panel.getByRole("button", { name: "Edit VM settings" });
+  assert.equal(await edit.count(), 0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await edit.click();
+  const save = panel.getByRole("button", { name: "Save settings" });
+  await panel.getByLabel("CPU cores").fill("4");
+  await panel.getByLabel("Memory (MiB)").fill("4096");
+  await panel.getByLabel("Disk boot", { exact: true }).selectOption("1");
+  assert.equal(await save.isDisabled(), true);
+  await panel.getByLabel("Disk installer", { exact: true }).selectOption("0");
+  await save.click();
+  await panel.getByText("Reopen settings").waitFor();
+  assert.deepEqual(writes, [
+    {
+      resourceVersion: "82",
+      cpu: 4,
+      memoryMiB: 4096,
+      bootOrder: {
+        "disk/installer": 0,
+        "disk/boot": 1,
+        "interface/default": 0,
+      },
+    },
+  ]);
+  await panel.getByRole("button", { name: "Cancel edits" }).click();
+  await edit.click();
+  await panel.getByLabel("CPU cores").fill("3");
+  await save.click();
+  await page.getByText(/Settings saved for debian-test/).waitFor();
+  assert.deepEqual(writes[1], { resourceVersion: "82", cpu: 3 });
+});
+
+test("blank disk discovery, delayed binding and confirmed detach preserve storage", async (t) => {
+  const { page, calls, disks, vms } = await fixture(t);
+  const writes = [];
+  await page.route("**/api/v1/storage-classes", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            name: "local",
+            isDefault: true,
+            provisioner: "example.local",
+            bindingMode: "WaitForFirstConsumer",
+            allowExpansion: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/namespaces/lab/disks", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    writes.push([
+      route.request().headers()["x-clusterdesk-request"],
+      route.request().postDataJSON(),
+    ]);
+    const disk = {
+      name: "scratch",
+      namespace: "lab",
+      uid: "blank-id",
+      blank: true,
+      volumeMode: "Filesystem",
+      capacity: "12Gi",
+      storageClass: "local",
+      phase: "WaitForFirstConsumer",
+    };
+    disks.push(disk);
+    return route.fulfill({ status: 201, json: disk });
+  });
+  await page.route(
+    "**/api/v1/namespaces/lab/vms/debian-test/detachments",
+    (route) => {
+      writes.push([
+        route.request().headers()["x-clusterdesk-request"],
+        route.request().postDataJSON(),
+      ]);
+      vms[1].diskNames = [];
+      return route.fulfill({ status: 204 });
+    },
+  );
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "Create blank disk" }).click();
+  const panel = page.getByRole("dialog");
+  await panel
+    .locator("small")
+    .filter({ hasText: /example.local/ })
+    .waitFor();
+  await panel.getByLabel("Disk name").fill("scratch");
+  await panel.getByLabel(/Requested capacity/).fill("12");
+  await panel.getByLabel("Storage class", { exact: true }).fill("local");
+  await panel.getByLabel(/Volume mode/).selectOption("Filesystem");
+  await panel.getByRole("button", { name: "Create disk" }).click();
+  await panel.getByText("Created blank").waitFor();
+  assert.deepEqual(writes, [
+    [
+      "1",
+      {
+        name: "scratch",
+        capacityGiB: 12,
+        storageClass: "local",
+        volumeMode: "Filesystem",
+      },
+    ],
+  ]);
+  assert.equal(
+    await panel
+      .getByText(/Delete unfinished upload|Choose a node for local storage/)
+      .count(),
+    0,
+  );
+  await panel.getByRole("button", { name: "Attach to VM" }).click();
+  await panel.getByLabel("Stopped VM").selectOption({ label: "debian-test" });
+  await panel.getByRole("button", { name: "Attach to VM" }).click();
+  const detach = panel.getByRole("button", { name: "Detach scratch" });
+  await detach.waitFor();
+  assert.equal(
+    calls.find((c) => c.path.endsWith("/attachments")).body.format,
+    "Blank",
+  );
+  page.once("dialog", (d) => d.dismiss());
+  await detach.click();
+  assert.equal(writes.length, 1);
+  page.once("dialog", (d) => d.accept());
+  await detach.click();
+  await detach.waitFor({ state: "hidden" });
+  assert.deepEqual(writes[1], [
+    "1",
+    {
+      disk: "scratch",
+      expectedVmUID: "vm-stopped",
+      expectedDiskUID: "blank-id",
+    },
+  ]);
+  assert.equal(
+    calls.some((c) => c.method === "DELETE"),
+    false,
+  );
+});
+
+test("storage class denial leaves manual entry available", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/storage-classes", (route) =>
+    route.fulfill({ status: 403, json: { message: "List denied" } }),
+  );
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "Create blank disk" }).click();
+  await page.getByText(/Class list unavailable/).waitFor();
+  await page.getByLabel("Storage class", { exact: true }).fill("known-class");
+});
+
+test("installing from ISO requires a separate reviewed target in this namespace", async (t) => {
+  const { page, calls, disks } = await fixture(t);
+  disks.push(
+    { ...disks[0], name: "installer", uid: "iso", format: "ISO" },
+    {
+      ...disks[0],
+      name: "target",
+      uid: "blank",
+      blank: true,
+      format: undefined,
+      phase: "WaitForFirstConsumer",
+    },
+    {
+      ...disks[0],
+      namespace: "other",
+      name: "foreign",
+      uid: "other",
+      blank: true,
+      format: undefined,
+    },
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByLabel("VM name").fill("installed");
+  await page.getByLabel("Boot method").selectOption("install");
+  await page.getByLabel("Installer ISO").selectOption("iso");
+  const target = page.getByLabel("Installation target");
+  assert.deepEqual(
+    await target
+      .locator("option")
+      .evaluateAll((opts) => opts.map((o) => o.value)),
+    ["", "blank"],
+  );
+  await target.selectOption("blank");
+  const create = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create VM" });
+  assert.ok(await create.isDisabled());
+  await page.getByRole("checkbox", { name: /can be overwritten/ }).check();
+  await create.click();
+  await page.getByText("installed created in lab.").waitFor();
+  assert.deepEqual(
+    calls.find((c) => c.path.endsWith("/vms") && c.method === "POST").body,
+    {
+      name: "installed",
+      architecture: "arm64",
+      cpu: 2,
+      memoryGiB: 2,
+      disk: "installer",
+      expectedDiskUID: "iso",
+      installTarget: "target",
+      expectedTargetUID: "blank",
+    },
+  );
+});
+
+test("first boot sends only the hostname and public key for a disk image", async (t) => {
+  const { page, calls } = await fixture(t);
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByLabel("VM name").fill("configured");
+  await page.getByLabel("Boot volume").selectOption("disk-root");
+  await page.getByText("First boot (optional)").click();
+  await page.getByLabel("Guest hostname").fill("guest-1");
+  const key =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f";
+  const field = page.getByLabel("SSH public key");
+  const create = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create VM" });
+  await field.fill("-----BEGIN PRIVATE KEY-----");
+  await create.click();
+  assert.ok(!calls.some((c) => c.path.endsWith("/vms") && c.method === "POST"));
+  await field.fill(key + " comment");
+  await create.click();
+  await page.getByText("configured created in lab.").waitFor();
+  const body = calls.find(
+    (c) => c.path.endsWith("/vms") && c.method === "POST",
+  ).body;
+  assert.equal(body.hostname, "guest-1");
+  assert.equal(body.sshPublicKey, key);
+});
+
+test("a read-only operator can investigate a failed launch and export the report on mobile", async (t) => {
+  const { page, vms } = await fixture(t, { writable: false });
+  vms[0].status = "CrashLoopBackOff";
+  await page.setViewportSize({ width: 375, height: 812 });
+  const report = {
+    ...vms[0],
+    failures: 2,
+    addresses: [],
+    conditions: [],
+    launchers: [],
+    warnings: ["Launcher metrics unavailable"],
+    events: [
+      {
+        type: "Warning",
+        reason: "SyncFailed",
+        message: "Could not set register",
+        source: "Previous launch",
+        time: "2026-01-01T02:00:00Z",
+        count: 2,
+      },
+    ],
+  };
+  await page.route("**/diagnostics?uid=vm-running", (r) =>
+    r.fulfill({ json: report }),
+  );
+  await page.goto(base);
+  await page.getByRole("button", { name: /Investigate pi-vm/ }).click();
+  await page
+    .getByText(/Previous launch/)
+    .first()
+    .waitFor();
+  await page.getByText(/Check KVM/).waitFor();
+  await page.locator(".diagnostics .warnings summary").click();
+  await page
+    .getByText("Launcher metrics unavailable", { exact: true })
+    .waitFor();
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download report" }).click();
+  const download = await pending;
+  assert.deepEqual(
+    JSON.parse(await readFile(await download.path(), "utf8")),
+    report,
+  );
+  assert.equal(
+    await page
+      .locator(".diagnostics")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
   );
 });

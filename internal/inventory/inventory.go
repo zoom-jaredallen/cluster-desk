@@ -45,6 +45,8 @@ type VM struct {
 	DiskNames []string `json:"diskNames"`
 }
 type Disk struct {
+	Blank        bool   `json:"blank,omitempty"`
+	VolumeMode   string `json:"volumeMode,omitempty"`
 	UID          string `json:"uid"`
 	Name         string `json:"name"`
 	Namespace    string `json:"namespace"`
@@ -238,15 +240,19 @@ func projectDisks(diskObjects []object) []Disk {
 		if storage == nil {
 			storage = o.Spec.PVC
 		}
-		d := Disk{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
+		d := Disk{Blank: o.Spec.Source.Blank != nil, UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
 		switch f := strings.ToUpper(o.Metadata.Annotations.Format); f {
 		case "QCOW2", "ISO":
 			d.Format = f
+		}
+		if d.Blank {
+			d.Format = ""
 		}
 		if d.Phase == "" {
 			d.Phase = "Unknown"
 		}
 		if storage != nil {
+			d.VolumeMode = storage.VolumeMode
 			d.Capacity = storage.Resources.Requests["storage"]
 			d.StorageClass = storage.StorageClassName
 		}

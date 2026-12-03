@@ -1,0 +1,234 @@
+package inventory
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+)
+
+// Decode only status and ownership fields. VM templates can include initialization data.
+type diagnosticObject struct {
+	Metadata struct {
+		UID, Name       string
+		OwnerReferences []ownerReference
+	}
+	Spec   struct{ NodeName string }
+	Status struct {
+		PrintableStatus, NodeName, Phase string
+		GuestOSInfo                      struct{ PrettyName, Name, Version string }
+		Interfaces                       []struct {
+			IPAddress   string
+			IPAddresses []string
+		}
+		StartFailure struct {
+			ConsecutiveFailCount                  int
+			LastFailedVMIUID, RetryAfterTimestamp string
+		}
+		Conditions []struct{ Type, Status, Reason, Message, LastTransitionTime string }
+	}
+}
+
+func (o diagnosticObject) ownedBy(kind, uid string) bool {
+	for _, owner := range o.Metadata.OwnerReferences {
+		if owner.Controller && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.Kind == kind && owner.UID == uid && uid != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func boundedMessage(s string) string {
+	const limit = 2048
+	if len(s) <= limit {
+		return s
+	}
+	return strings.ToValidUTF8(s[:limit], "") + "…"
+}
+
+func (o diagnosticObject) conditions(source string) []client.VMCondition {
+	var result []client.VMCondition
+	for _, c := range o.Status.Conditions {
+		result = append(result, client.VMCondition{Source: source, Type: c.Type, Status: c.Status, Reason: c.Reason, Message: boundedMessage(c.Message), Time: c.LastTransitionTime})
+	}
+	return result
+}
+
+type diagnosticReader struct {
+	ctx      context.Context
+	http     *http.Client
+	base, ns string
+	report   *client.VMDiagnostics
+}
+
+func (d diagnosticReader) optional(path, label string, dest any) bool {
+	err := kube.JSON(d.ctx, d.http, "GET", d.base+path, "", nil, dest)
+	if err == nil {
+		return true
+	}
+	reason := "unavailable"
+	var status *kube.Error
+	if errors.As(err, &status) {
+		if status.Code == 404 && label == "Guest instance" {
+			return false
+		}
+		if status.Code == 403 {
+			reason = "access denied"
+		}
+	}
+	warning := label + ": " + reason
+	if !slices.Contains(d.report.Warnings, warning) {
+		d.report.Warnings = append(d.report.Warnings, warning)
+	}
+	return false
+}
+
+func (d diagnosticReader) events(uid, source string) {
+	if uid == "" {
+		return
+	}
+	var list struct {
+		Metadata struct{ Continue string }
+		Items    []struct {
+			InvolvedObject           struct{ UID string }
+			Metadata                 struct{ CreationTimestamp time.Time }
+			Type, Reason, Message    string
+			Count                    int
+			EventTime, LastTimestamp time.Time
+			Series                   struct {
+				Count            int
+				LastObservedTime time.Time
+			}
+		}
+	}
+	path := "/api/v1/namespaces/" + d.ns + "/events?limit=100&fieldSelector=" + url.QueryEscape("involvedObject.uid="+uid)
+	if !d.optional(path, "Events", &list) {
+		return
+	}
+	if list.Metadata.Continue != "" {
+		d.report.Warnings = append(d.report.Warnings, source+" events exceeded the 100-record retrieval limit.")
+	}
+	for _, e := range list.Items {
+		if e.InvolvedObject.UID != uid {
+			continue
+		}
+		observed := e.Series.LastObservedTime
+		if observed.IsZero() {
+			observed = e.LastTimestamp
+		}
+		if observed.IsZero() {
+			observed = e.EventTime
+		}
+		if observed.IsZero() {
+			observed = e.Metadata.CreationTimestamp
+		}
+		stamp := ""
+		if !observed.IsZero() {
+			stamp = observed.UTC().Format(time.RFC3339)
+		}
+		d.report.Events = append(d.report.Events, client.VMEvent{Source: source, Time: stamp, Type: e.Type, Reason: e.Reason, Message: boundedMessage(e.Message), Count: max(1, e.Count, e.Series.Count)})
+	}
+}
+
+func (d diagnosticReader) usage(pod *client.Launcher) {
+	var metrics struct {
+		Timestamp  string
+		Containers []struct{ Usage map[string]string }
+	}
+	path := "/apis/metrics.k8s.io/v1beta1/namespaces/" + d.ns + "/pods/" + pod.Name
+	if !d.optional(path, "Launcher metrics", &metrics) || len(metrics.Containers) == 0 {
+		return
+	}
+	total := func(resource string, divisor float64) *float64 {
+		var sum float64
+		for _, container := range metrics.Containers {
+			value := quantity(container.Usage[resource], divisor)
+			if value == nil {
+				return nil
+			}
+			sum += *value
+		}
+		return &sum
+	}
+	pod.CPUCores = total("cpu", 1)
+	pod.MemoryMiB = total("memory", 1<<20)
+	pod.SampledAt = metrics.Timestamp
+}
+
+func (d diagnosticReader) instance(vmi diagnosticObject) {
+	report := d.report
+	report.Node = vmi.Status.NodeName
+	os := vmi.Status.GuestOSInfo
+	report.GuestOS = os.PrettyName
+	if report.GuestOS == "" {
+		report.GuestOS = strings.TrimSpace(os.Name + " " + os.Version)
+	}
+	for _, nic := range vmi.Status.Interfaces {
+		for _, address := range append(nic.IPAddresses, nic.IPAddress) {
+			if address != "" && !slices.Contains(report.Addresses, address) {
+				report.Addresses = append(report.Addresses, address)
+			}
+		}
+	}
+	report.Conditions = append(report.Conditions, vmi.conditions("Instance")...)
+	d.events(vmi.Metadata.UID, "Instance")
+	var pods struct{ Items []diagnosticObject }
+	path := "/api/v1/namespaces/" + d.ns + "/pods?limit=10&labelSelector=" + url.QueryEscape("kubevirt.io/created-by="+vmi.Metadata.UID)
+	if !d.optional(path, "Launcher pods", &pods) {
+		return
+	}
+	for _, p := range pods.Items {
+		if !p.ownedBy("VirtualMachineInstance", vmi.Metadata.UID) || !kube.Name(p.Metadata.Name) {
+			continue
+		}
+		pod := client.Launcher{Name: p.Metadata.Name, Node: p.Spec.NodeName, Phase: p.Status.Phase}
+		if pod.Phase == "Running" || pod.Phase == "" {
+			d.usage(&pod)
+		}
+		report.Launchers = append(report.Launchers, pod)
+		report.Conditions = append(report.Conditions, p.conditions(pod.Name)...)
+		d.events(p.Metadata.UID, pod.Name)
+	}
+}
+
+func Diagnostics(ctx context.Context, c *http.Client, base, ns, name, uid string) (client.VMDiagnostics, error) {
+	report := client.VMDiagnostics{Namespace: ns, Name: name, UID: uid, Addresses: []string{}, Conditions: []client.VMCondition{}, Events: []client.VMEvent{}, Launchers: []client.Launcher{}, Warnings: []string{}}
+	if uid == "" {
+		return report, kube.E(400, "Select a VM with a known UID")
+	}
+	root := "/apis/kubevirt.io/v1/namespaces/" + ns
+	var vm diagnosticObject
+	if err := kube.JSON(ctx, c, "GET", base+root+"/virtualmachines/"+name, "", nil, &vm); err != nil {
+		return report, err
+	}
+	if vm.Metadata.UID != uid {
+		return report, kube.E(409, "The VM was replaced. Reopen its details.")
+	}
+	report.Status = vm.Status.PrintableStatus
+	report.Conditions = append(report.Conditions, vm.conditions("VM")...)
+	failure := vm.Status.StartFailure
+	report.Failures = failure.ConsecutiveFailCount
+	report.RetryAt = failure.RetryAfterTimestamp
+	// Bound the combined optional reads so a slow metrics API cannot hold the drawer open indefinitely.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	d := diagnosticReader{ctx: ctx, http: c, base: base, ns: ns, report: &report}
+	d.events(uid, "VM")
+	var instance diagnosticObject
+	if d.optional(root+"/virtualmachineinstances/"+name, "Guest instance", &instance) && instance.ownedBy("VirtualMachine", uid) {
+		d.instance(instance)
+	}
+	if failure.LastFailedVMIUID != "" && failure.LastFailedVMIUID != instance.Metadata.UID {
+		d.events(failure.LastFailedVMIUID, "Previous launch")
+	}
+	slices.SortStableFunc(report.Events, func(a, b client.VMEvent) int { return strings.Compare(b.Time, a.Time) })
+	report.Events = report.Events[:min(30, len(report.Events))]
+	report.SampledAt = time.Now().UTC().Format(time.RFC3339)
+	return report, nil
+}

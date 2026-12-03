@@ -21,6 +21,7 @@ type volume struct {
 	PersistentVolumeClaim struct{ ClaimName string }
 }
 type storageSpec struct {
+	VolumeMode       string
 	StorageClassName string
 	Resources        struct{ Requests map[string]string }
 }
@@ -46,6 +47,7 @@ type object struct {
 		StorageClassName string
 		Resources        struct{ Requests map[string]string }
 		Storage, PVC     *storageSpec
+		Source           struct{ Blank *struct{} }
 	}
 	Status struct {
 		NodeName, Phase, PrintableStatus string

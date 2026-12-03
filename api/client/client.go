@@ -125,3 +125,18 @@ func (c *Client) Disks(ctx context.Context, ns, cursor string, limit int) (DiskP
 	err := c.readPage(ctx, ns, "disks", cursor, limit, &result)
 	return result, err
 }
+
+// Diagnostics reads one VM by immutable identity. Optional sources can return warnings.
+func (c *Client) Diagnostics(ctx context.Context, namespace, name, uid string) (VMDiagnostics, error) {
+	var report VMDiagnostics
+	if len(namespace) > 63 || !label.MatchString(namespace) || len(name) > 253 || uid == "" {
+		return report, errors.New("expected a namespace, VM name and UID")
+	}
+	for _, part := range strings.Split(name, ".") {
+		if len(part) > 63 || !label.MatchString(part) {
+			return report, errors.New("invalid VM name")
+		}
+	}
+	err := c.read(ctx, "/api/v1/namespaces/"+namespace+"/vms/"+name+"/diagnostics?uid="+url.QueryEscape(uid), &report)
+	return report, err
+}

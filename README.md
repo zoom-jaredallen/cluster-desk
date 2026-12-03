@@ -17,6 +17,8 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 ## What works
 
+See the [VM management guide](docs/vm-management.md) for launch diagnostics, blank disk creation, ISO installation, first-boot configuration, stopped VM editing and disk removal.
+
 - **Dashboard, nodes and VMs.** CPU/memory from Metrics API, per-node architecture, configured guest architecture versus actual placement, and bound PVC requests grouped by storage class. Missing metrics, unavailable APIs and permission failures have explicit states. A stopped VM has no host. Resource telemetry is scoped to what your account can read. SSE invalidates inventory on observable resource changes.
 - **Disks.** Create a CDI upload DataVolume, request a short-lived token for its claim, stream a local QCOW2 or ISO through a fixed HTTPS upload proxy and wait for CDI completion. Attach a ready same-namespace volume to a stopped VM. Existing device aliases and repeated attachments are handled. QCOW2 uses VirtIO disk; ISO uses a read-only SCSI CD-ROM.
 - **Lifecycle and consoles.** Create a halted VM around an existing ready volume, start it, cancel startup or stop crash retries through KubeVirt subresources, and open serial or graphical consoles in a dedicated tab. xterm.js and noVNC load on demand. A one-use ticket is bound to the authenticated credential and VM/VMI identities. A console can send input and is gated by write mode as well as Kubernetes RBAC.
@@ -32,7 +34,7 @@ Configure `CLUSTERDESK_UPLOAD_PROXY` with the HTTPS base URL of a reachable CDI 
 
 For a filesystem claim waiting for its first consumer, open **Disks**, select the pending upload and expand **Choose a node for local storage**. Review the architecture and tolerations, then select **Bind filesystem claim**. This needs read access to the node, claim and DataVolume and permission to get and create Jobs in that namespace. A temporary Job mounts the claim read-only. It has a three-minute deadline and becomes eligible for cleanup five minutes after it finishes. Select **Upload file** when CDI reports `UploadReady`. Choose the same host for a VM using node-local storage. Removing an abandoned DataVolume can also delete its PVC and contents.
 
-For API clients, send `X-ClusterDesk-Request: 1` on POST and JSON where specified. A browser request should originate at the application's public origin. Use `GET /api/v1/namespaces/{ns}/uploads/{name}` for readiness. CDI reports Succeeded when a disk is ready.
+For API clients, send `X-ClusterDesk-Request: 1` on POST and PATCH and JSON where specified. A browser request should originate at the application's public origin. Use `GET /api/v1/namespaces/{ns}/uploads/{name}` for readiness. CDI reports Succeeded when a disk is ready.
 
 ## In-cluster Helm deployment
 

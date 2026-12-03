@@ -149,6 +149,13 @@ func (s *Server) Handler() http.Handler {
 	}
 	register := registerFor()
 	vmRoute := registerFor("vms")
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/diagnostics", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		report, err := inventory.Diagnostics(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"), r.URL.Query().Get("uid"))
+		if err == nil {
+			output(w, 200, report)
+		}
+		return err
+	})
 	diskRoute := registerFor("disks")
 	vmDiskRoute := registerFor("vms", "disks")
 	register("GET /api/v1/catalog/{package}/plan", false, s.catalogPlan)
@@ -159,6 +166,8 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/settings", false, s.vmSettings)
+	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/settings", true, s.vmSettings)
 	for _, op := range []string{"start", "stop"} {
 		vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/"+op, true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 			if expected := r.Header.Get("X-ClusterDesk-VM-UID"); expected != "" {
@@ -338,6 +347,9 @@ func (s *Server) Handler() http.Handler {
 		output(w, 202, map[string]string{"status": "Accepted"})
 		return nil
 	})
+	diskRoute("GET /api/v1/storage-classes", false, s.storageClasses)
+	diskRoute("POST /api/v1/namespaces/{ns}/disks", true, s.createBlank)
+	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/detachments", true, s.detachDisk)
 	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/attachments", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		var in storage.Attachment
 		if err := decode(w, r, &in); err != nil {

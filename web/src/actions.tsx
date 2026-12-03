@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { StorageClassField } from "./disk-actions";
 import { imageCapacityGiB } from "./image-capacity";
 import type { FormEvent } from "react";
 import { CircleCheck, FileUp } from "lucide-react";
@@ -190,7 +191,9 @@ export function UploadDrawer({
           break;
         }
         if (result.phase === "WaitForFirstConsumer")
-          throw new Error("Close this drawer, open the disk and choose the node for local storage. Once CDI reports UploadReady, select Upload file.");
+          throw new Error(
+            "Close this drawer, open the disk and choose the node for local storage. Once CDI reports UploadReady, select Upload file.",
+          );
         if (result.phase === "Failed")
           throw new Error(
             "CDI reported a failed DataVolume. Inspect its events before retrying.",
@@ -347,15 +350,11 @@ export function UploadDrawer({
                   <option value="Block">Raw block</option>
                 </select>
               </label>
-              <label className="field">
-                Storage class
-                <input
-                  disabled={!!target.current}
-                  value={sc}
-                  placeholder="Cluster default"
-                  onChange={(e) => setSC(e.target.value)}
-                />
-              </label>
+              <StorageClassField
+                disabled={!!target.current}
+                value={sc}
+                onChange={setSC}
+              />
             </>
           )}
         </fieldset>
@@ -429,7 +428,7 @@ export function AttachDrawer({
           headers: { ...mutationHeaders, "Content-Type": "application/json" },
           body: JSON.stringify({
             disk: disk.name,
-            format,
+            format: disk.blank ? "Blank" : format,
             expectedVmUID: v.uid,
             expectedDiskUID: disk.uid,
           }),
@@ -467,17 +466,21 @@ export function AttachDrawer({
       <Pair name="DataVolume">{disk.name}</Pair>
       <Pair name="Namespace">{disk.namespace}</Pair>
       <form id="attach-form" onSubmit={submit}>
-        <label className="field">
-          Device type
-          <select
-            value={format}
-            disabled={!!disk.format || busy}
-            onChange={(e) => setFormat(e.target.value as Format)}
-          >
-            <option value="QCOW2">Disk (QCOW2)</option>
-            <option value="ISO">Read-only CD-ROM (ISO)</option>
-          </select>
-        </label>
+        {disk.blank ? (
+          <Pair name="Device type">VirtIO disk</Pair>
+        ) : (
+          <label className="field">
+            Device type
+            <select
+              value={format}
+              disabled={!!disk.format || busy}
+              onChange={(e) => setFormat(e.target.value as Format)}
+            >
+              <option value="QCOW2">Disk (QCOW2)</option>
+              <option value="ISO">Read-only CD-ROM (ISO)</option>
+            </select>
+          </label>
+        )}
         <label className="field">
           Stopped VM
           <select
