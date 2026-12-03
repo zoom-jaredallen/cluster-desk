@@ -35,14 +35,16 @@ type Node struct {
 	MemoryUsedGiB *float64 `json:"memoryUsedGiB,omitempty"`
 }
 type VM struct {
-	UID       string   `json:"uid"`
-	Name      string   `json:"name"`
-	Namespace string   `json:"namespace"`
-	GuestArch string   `json:"guestArch"`
-	Node      string   `json:"node"`
-	HostArch  string   `json:"hostArch"`
-	Status    string   `json:"status"`
-	DiskNames []string `json:"diskNames"`
+	SSHGateway string   `json:"sshGateway,omitempty"`
+	RDPGateway string   `json:"rdpGateway,omitempty"`
+	UID        string   `json:"uid"`
+	Name       string   `json:"name"`
+	Namespace  string   `json:"namespace"`
+	GuestArch  string   `json:"guestArch"`
+	Node       string   `json:"node"`
+	HostArch   string   `json:"hostArch"`
+	Status     string   `json:"status"`
+	DiskNames  []string `json:"diskNames"`
 }
 type Disk struct {
 	ImageSource      string `json:"imageSource,omitempty"`

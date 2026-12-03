@@ -104,7 +104,11 @@ func run() error {
 	if signer != "" && (managed == nil || !kube.Label(signer) || proxy == nil || os.Getenv("CLUSTERDESK_UPLOAD_CA") != "") {
 		return fmt.Errorf("live CDI signer requires managed mode, a namespace, a proxy URL and no static CA")
 	}
-	s := &app.Server{Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	gateways, err := app.ParseGateways(os.Getenv("CLUSTERDESK_GUEST_GATEWAYS"))
+	if err != nil {
+		return err
+	}
+	s := &app.Server{Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
 	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"), managed != nil)
 }
 func main() {

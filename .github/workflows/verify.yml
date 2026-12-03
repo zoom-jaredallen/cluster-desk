@@ -25,6 +25,8 @@ jobs:
       - run: python3 api/generate.py --check
       - name: Exercise the release verifier
         run: python3 -B scripts/test_verify_release.py
+      - name: Check optional workstation viewer
+        run: python3 -B -m unittest discover -s integrations/viewer
       - name: Check lab regression suite configuration
         run: python3 -B -m unittest discover -s scripts/e2e -p 'test_*.py'
       - name: Test standalone marketplace recovery and retention

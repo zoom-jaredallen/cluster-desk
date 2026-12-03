@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { X, AlertTriangle, ChevronRight, Cpu } from "lucide-react";
 import { arch } from "./model";
@@ -13,6 +13,7 @@ export function Drawer({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const titleID = useId();
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const previous = document.activeElement;
@@ -28,8 +29,9 @@ export function Drawer({
     <dialog
       ref={ref}
       className="drawer"
-      aria-labelledby="drawer-title"
+      aria-labelledby={titleID}
       onCancel={(e) => {
+        e.stopPropagation();
         e.preventDefault();
         onClose();
       }}
@@ -42,7 +44,7 @@ export function Drawer({
       }}
     >
       <header>
-        <h2 id="drawer-title">{title}</h2>
+        <h2 id={titleID}>{title}</h2>
         <button
           className="icon-button"
           aria-label="Close drawer"

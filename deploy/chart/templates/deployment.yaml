@@ -79,8 +79,12 @@ spec:
             - secretRef:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
-          {{- if or .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
+          {{- if or .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            {{- with .Values.guestGateways }}
+            - name: CLUSTERDESK_GUEST_GATEWAYS
+              value: {{ . | toJson | quote }}
+            {{- end }}
             {{- if .Values.managed.enabled }}
             - name: CLUSTERDESK_INGRESS_CERT
               value: /etc/clusterdesk/ingress/tls.crt

@@ -152,6 +152,13 @@ containing the Linux boot ID. Two independently opened serial connections must
 agree. A separate pod must read the same value three times over HTTP. Cleanup
 uses fixture UIDs and waits for the instance-owned Service to disappear.
 
+Add `--browser-console` to exercise both browser renderers against the same
+disposable guest. Install the web dependencies and Chromium first. Set
+`CHROME_BIN` if Chrome is outside the default macOS location and Playwright
+has no bundled browser. The check reads the serial boot marker, opens the VNC
+display, sends Escape, changes quality, tests fullscreen where available and
+reconnects to each console. It uses the local app on loopback.
+
 Use `--placement-node NAME` for a fixed host, including reviewed NoSchedule
 tolerations. Alternatively, opt into one live migration by appending
 `--migration-target NAME` once per acceptable destination in preference order.

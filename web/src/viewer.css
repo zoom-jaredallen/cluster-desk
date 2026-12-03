@@ -1,0 +1,115 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #091922;
+  color: #edf7fb;
+  font: 14px/1.45 system-ui;
+}
+main {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+header,
+#settings:not([hidden]),
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header {
+  background: #112e42;
+  justify-content: space-between;
+  padding: 11px 16px;
+  border-bottom: 1px solid #305066;
+}
+.identity {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#status {
+  display: block;
+  color: #bad2df;
+  font-size: 13px;
+}
+#status[data-state="live"] {
+  color: #75e2c9;
+}
+#status[data-state="closed"] {
+  color: #ffcf8c;
+}
+button {
+  border: 1px solid #52738a;
+  background: #183e55;
+  color: white;
+  padding: 8px 12px;
+  min-height: 40px;
+  border-radius: 5px;
+  cursor: pointer;
+  font: inherit;
+}
+button:hover,
+button[aria-expanded="true"],
+#again {
+  background: #056d96;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid #67dbff;
+  outline-offset: 2px;
+}
+#settings:not([hidden]) {
+  padding: 12px 16px;
+  background: #163549;
+  gap: 14px;
+}
+#settings small {
+  flex-basis: 100%;
+  color: #c5dbe6;
+}
+input {
+  vertical-align: middle;
+  accent-color: #47bce9;
+}
+input[type="range"] {
+  width: 112px;
+}
+#notice {
+  padding: 8px 16px;
+  margin: 0;
+  color: #ffe3b9;
+}
+#screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+#screen:has(.xterm) {
+  background: black;
+  padding: 8px;
+}
+#screen .xterm {
+  height: 100%;
+}
+@media (max-width: 540px) {
+  header {
+    padding: 9px 12px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  button {
+    padding: 7px 10px;
+    min-height: 44px;
+  }
+  #settings:not([hidden]) {
+    max-height: 36dvh;
+    overflow: auto;
+  }
+}

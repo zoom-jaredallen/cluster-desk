@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Monitor, SquareTerminal } from "lucide-react";
+import { Connect } from "./connect";
 import type { VM } from "./model";
 import { VMSettingsEditor } from "./vm-settings";
 import { VMAdministrationPanel } from "./vm-administration";
@@ -21,13 +21,6 @@ export function VMActions({
     stopped = vm.status === "Stopped";
 
   const action = stopped ? "Start" : "Stop";
-  const consoleLink = (mode: string) =>
-    "/console.html?" +
-    new URLSearchParams({
-      namespace: vm.namespace,
-      vm: vm.name,
-      mode,
-    }).toString();
   async function power() {
     if (!stopped && !confirm("Stop " + vm.name + " in " + vm.namespace + "?"))
       return;
@@ -50,26 +43,7 @@ export function VMActions({
   return (
     <section>
       <h3>Guest access</h3>
-      {running && (
-        <div className="console-links">
-          <a
-            href={consoleLink("vnc")}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Monitor size={15} />
-            Graphical console
-          </a>
-          <a
-            href={consoleLink("serial")}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <SquareTerminal size={15} />
-            Serial console
-          </a>
-        </div>
-      )}
+      {running && <Connect vm={vm} />}
       {vm.status === "CrashLoopBackOff" && (
         <p>
           The guest failed to start. Check the VM events for the cause. Stop the

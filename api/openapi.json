@@ -3758,6 +3758,14 @@
           "namespace": {
             "type": "string"
           },
+          "sshGateway": {
+            "type": "string",
+            "description": "Optional public HTTPS link to a separately authenticated browser SSH connection."
+          },
+          "rdpGateway": {
+            "type": "string",
+            "description": "Optional public HTTPS link to a separately authenticated browser RDP connection."
+          },
           "guestArch": {
             "type": "string"
           },

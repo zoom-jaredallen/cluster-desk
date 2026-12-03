@@ -35,6 +35,7 @@ def options(argv=None):
     p.add_argument("--arch", required=True, choices=["amd64", "arm64"])
     p.add_argument("--suite", action="append", required=True, choices=["network", "monitoring", "pool", "storage", "registry", "connectivity"])
     p.add_argument("--timeout", type=int, default=300, help="seconds per readiness wait")
+    p.add_argument("--browser-console", action="store_true", help="also exercise xterm.js and noVNC in local Chromium")
     p.add_argument("--cancel-migration", action="store_true",
                    help="request cancellation of this test move only when the app permits pre-copy cancellation")
     p.add_argument("--migration-target", action="append", default=[],
@@ -58,6 +59,8 @@ def options(argv=None):
     if not 1 <= a.timeout <= 3600:
         p.error("--timeout must be between 1 and 3600 seconds")
     digest = r"[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}"
+    if a.browser_console and "connectivity" not in a.suite:
+        p.error("--browser-console requires connectivity")
     if a.cancel_migration and not a.migration_target:
         p.error("--cancel-migration requires --migration-target")
     if a.migration_target and ("connectivity" not in a.suite or a.placement_node):

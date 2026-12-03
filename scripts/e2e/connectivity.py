@@ -3,6 +3,8 @@ import base64
 import gzip
 import json
 import re
+import subprocess
+from pathlib import Path
 import time
 
 
@@ -165,6 +167,9 @@ def run(box, name):
             if observe(uid) != marker:
                 raise RuntimeError("guest boot ID changed across console reconnect")
             print("PASS serial reconnect", box.args.arch, flush=True)
+            if box.args.browser_console:
+                script = Path(__file__).resolve().parents[2] / "web/tests/live-console.mjs"
+                subprocess.run(["node", str(script), str(box.port), ns, name, marker], check=True, timeout=210)
             path = vm + "/services"
             review = box.api(path, uid=uid)
             if review.get("instanceUID") != instance["metadata"]["uid"]:

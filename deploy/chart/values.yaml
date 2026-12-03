@@ -11,6 +11,9 @@ resources:
     memory: 64Mi
   limits:
     memory: 256Mi
+# Optional public browser SSH/RDP connection URLs, matched by VM identity.
+# The gateway must authenticate each user independently. See docs/connections.md.
+guestGateways: []
 nodeSelector: {}
 tolerations: []
 # Temporary bridge when staging this chart before an older image is replaced.

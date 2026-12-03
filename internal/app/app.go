@@ -29,6 +29,7 @@ import (
 )
 
 type Server struct {
+	Gateways        Gateways
 	identityFile    string // optional override for local probe tests
 	SignerNamespace string
 	Cluster         *kube.Connection
@@ -300,6 +301,7 @@ func (s *Server) Handler() http.Handler {
 	vmRoute("GET /api/v1/namespaces/{ns}/vms", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		result, err := inventory.VMPage(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.URL.Query())
 		if err == nil {
+			s.Gateways.apply(result.Items)
 			output(w, 200, result)
 		}
 		return err
@@ -330,6 +332,7 @@ func (s *Server) Handler() http.Handler {
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		snapshot, err := inventory.ReadEnabled(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
 		if err == nil {
+			s.Gateways.apply(snapshot.VMs)
 			output(w, 200, snapshot)
 		}
 		return err

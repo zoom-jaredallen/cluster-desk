@@ -1,0 +1,117 @@
+.connect-box {
+  margin: 0 0 12px;
+  min-width: 0;
+}
+.connect-box .connect-toggle,
+.connection-options .launch-native {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: #066e98;
+  border: 1px solid #066e98;
+  color: white;
+  padding: 10px 15px;
+  border-radius: 5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.connect-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.connect-list {
+  margin-top: 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 4px;
+  background: white;
+}
+.connect-list > a,
+.connect-list > button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  padding: 9px 12px;
+  width: 100%;
+  border: 0;
+  background: white;
+  text-align: left;
+  color: #17384e;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 4px;
+}
+.connect-list > :is(a, button):hover {
+  background: #eaf5fa;
+  color: #075a80;
+}
+.connect-list > button:last-child {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.connect-list svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: #35627c;
+}
+.connect-list svg:last-child {
+  margin-left: auto;
+  width: 15px;
+}
+.connect-list small,
+.connection-options small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.connection-options {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding-top: 10px;
+}
+.connection-options p {
+  margin: 0;
+  line-height: 1.55;
+}
+.connection-options input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 32px;
+  accent-color: var(--accent);
+}
+.connection-options input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--accent);
+}
+.command-line {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: #102c40;
+  color: #eefaff;
+  border-radius: 6px;
+}
+.command-line code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  flex: 1;
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+}
+.command-line button {
+  display: grid;
+  place-items: center;
+  background: #204459;
+  color: white;
+  border-color: #496678;
+  min-width: 40px;
+  min-height: 40px;
+}

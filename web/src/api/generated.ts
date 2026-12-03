@@ -20,6 +20,8 @@ export type Node = {
 export type VM = {
   name: string;
   namespace: string;
+  sshGateway?: string;
+  rdpGateway?: string;
   guestArch: string;
   node: string;
   hostArch: string;
