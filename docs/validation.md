@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.5.0-rc.6
+## Current candidate · v1.5.0-rc.7
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.7) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47285735686) · [Lab results](candidate-qualification.md)
+
+Commit `5bb1e8ee3b59a9a4bb3f1730a8538b60027c2a5b` adds automated report evaluation and security group history. Both native builds and the contract checks passed. Independent verification matched the workflow provenance report and all four hosted asset hashes.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:7c9efc04a47b358e67e7c48dd52fc671f24ab2725664f8b173c8aaf2007ca93a` |
+| amd64 | `sha256:af52700d3d1c74acbe9eebab6122f00fe0253395f090eba635f0e4ba4b69e123` |
+| arm64 | `sha256:1bc7ee630fbbee1c1640aa2661cab5c0f738120caa2548bba3c6d65f608aa6a2` |
+| cluster-desk-1.5.0-rc.7.tgz | `46917ceafeea9ca2748e9f2b2ecf421280b413ede4e71d5311a42a7b8814592a` |
+| cluster-desk-values.yaml | `7bbd18b7d5294d0f41d07bc1ff4800cd6c3450c97b8bdf21750085d63b44bda0` |
+| offline-amd64.tar.gz | `94cbff0ac9ebe08abbe2368e6f84e2f404b3927b8d6dbf641ce5438080cb2b33` |
+| offline-arm64.tar.gz | `93ea1937accf37255957a2146374c4c8e064f34091ffe443605e5911abba941c` |
+
+## Previous candidate · v1.5.0-rc.6
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.6) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47277662404) · [Lab results](candidate-qualification.md)
 

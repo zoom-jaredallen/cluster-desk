@@ -2,6 +2,21 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC7 qualification on 4 December 2026
+
+Flux applied the verified release. Helm revision 37 was ready on ARM64 with zero application restarts at inspection. The activity volume remained bound. The three existing VM instances retained their UIDs and were running after cleanup.
+
+### Automated verification and history
+
+* The [mixed-architecture fixture](security-groups.md#repeat-the-mixed-architecture-qualification) passed with separate ARM64 and AMD64 namespaces. Both primary masquerade guests exchanged the expected TCP and UDP replies across namespaces. Directional isolation, range boundaries, restoration and cold restart passed.
+* The runner published measured counts to a separate fixture registry namespace. The API returned Verified for both interfaces. Both reports stopped matching after restart. The test also confirmed saved library history. All disposable namespaces were removed.
+* The deployed UI loaded History and Interfaces. The live library had no recorded changes. No live group was edited. Automatic report consumption is enabled. Existing workloads have no measurement publisher installed by this release. See the [report contract and retention limits](security-groups.md#automated-verification).
+* Both native release jobs, API compatibility, Go race tests, vet, MCP, Helm checks, 92 Chromium scenarios, 14 frontend unit tests and 42 Python lab tests passed. A local browser timeout cleared on rerun. A repeat fixture setup ran out of temporary build space. Cleanup and a fresh run succeeded.
+
+### Secondary provider
+
+The [isolated ARM64 provider qualification](multus-qualification.md) passed inbound and outbound isolation, peer allowances and restoration on a secondary pod bridge. The primary service stayed available. Some requests reflected the previous policy during convergence. The disposable provider cluster was removed. The three live guest-managed LAN bridges remain unsupported and the live provider setting remains disabled.
+
 ## 1.5 RC6 qualification on 4 December 2026
 
 Flux applied the verified image and chart. Helm revision 35 was ready on ARM64 with zero application restarts at inspection. The activity claim remained bound. All three existing VM instances retained their UIDs and remained running. No live guest assignments or LAN policies changed.
