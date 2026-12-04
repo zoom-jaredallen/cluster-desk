@@ -23,6 +23,8 @@ The examples define Roles. Bind them to the managed application service account 
 
 ## Interpret coverage
 
+**Kubelab qualification** found working primary ingress controls and a failed outbound isolation check on the tested guest path. Treat egress as unqualified there. See the [candidate results](candidate-qualification.md).
+
 | Interface or observation | Meaning |
 | --- | --- |
 | Explicit masquerade on the pod network | Eligible for a namespaced Kubernetes NetworkPolicy targeting launcher pods |

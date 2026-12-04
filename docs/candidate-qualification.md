@@ -2,6 +2,23 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC1 qualification on 4 December 2026
+
+Flux deployed the verified image and chart. Helm revision 26 became ready on ARM64 with zero application restarts at inspection. The pre-existing guest instance UIDs and activity volume binding matched the pre-upgrade snapshot. The ingress required authentication. Browser sign-in to the deployed release remains unverified.
+
+The test used a local build of the tagged server against the live K3s cluster, a separate registry in the lab namespace, and disposable ARM64 and AMD64 guests with primary masquerade networking. Both guests served a boot identifier through a ClusterIP Service. One client ran on each architecture. Kubernetes authorization checks passed across all four enrolled namespaces. Server dry runs under the managed service identity accepted a generated policy, central registry and VM-owned SSH public key source.
+
+| Check | Observation |
+| --- | --- |
+| Ingress | Both clients reached both guests. Selecting each client in turn admitted only that client. Empty ingress blocked all four combinations. |
+| Recovery | Restoring the previous revision restored the expected client access. Detachment retired the managed policy and restored all four connections. |
+| Peer membership | Both guests received the other guest's boot identifier with a shared peer allowance. |
+| Egress isolation | **Failed.** Both guests continued receiving fresh HTTP responses after the live policy selected both launchers with egress isolation and zero outbound allowances. The cause remains open. Treat outbound isolation as unqualified on this path. |
+| Multus | Existing LAN attachments reported an external provider requirement. |
+| Guest startup | RK3588 register mismatches interrupted ARM64 starts. Shared CPU placement eventually booted. Neither CPU Manager node had enough unallocated requested CPU for the dedicated placement trial. |
+
+The test covered one workload namespace. Cross-namespace peer selection has compiler coverage. Live cross-namespace traffic and SSH guest delivery remain unverified in this run. The test groups, registry, VMs, clients, services and helper ConfigMaps were removed.
+
 ## 1.4 RC1 qualification on 4 December 2026
 
 Flux upgraded the mixed K3s lab to the verified RC1 image. Helm revision 24 was ready on ARM64 with zero restarts. All 236 earlier activity entries remained available. VM identities, generations, running instances and the activity volume binding were unchanged. The temporary snapshot was removed after verification.

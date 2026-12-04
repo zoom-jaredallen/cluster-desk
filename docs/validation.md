@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.4.0-rc.1
+## Current candidate · v1.5.0-rc.1
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47259770678) · [Lab results](candidate-qualification.md)
+
+Commit `0e3b029676a73ddf1c4fdb7ae73a911d2fc358f0` adds [SSH public keys](ssh-keys.md) and [shared VM security groups](security-groups.md). The browser suite passed 82 cases. Both native builds and contract checks passed. Independent provenance verification reproduced the workflow report. All four hosted download hashes matched.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:a216c97c8a0d8d4670766bc045a592cf61f1db29b0cb47309550b84256b4a120` |
+| amd64 | `sha256:a38a3a9ded9a1189baf455ea8abe13f1f24c45759ac4daa31fb124280415cc9c` |
+| arm64 | `sha256:b5dad2c122930687df67ce4ba3ce2cf27c5377da1ec22305557b3611f127d987` |
+| cluster-desk-1.5.0-rc.1.tgz | `4f37b70d84f4f0995b1d7ac34cc4323ce88c6901b991c3932fa61b53d3543934` |
+| cluster-desk-values.yaml | `c5ac75396cb70dac49c4da4f72b173abb6d1ead0ebdfb1d746e7429bbc8c16ef` |
+| offline-amd64.tar.gz | `f656d50e2b61ad999678ec317356c5b8b802811c10ca1735a3cadc3395389897` |
+| offline-arm64.tar.gz | `298836b3c6d1dd3b205b757a923c1075f8a9b397d4aeb2916a8b6ed7911b5b64` |
+
+## Previous candidate · v1.4.0-rc.1
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.4.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47231639743) · [Lab results](candidate-qualification.md)
 
