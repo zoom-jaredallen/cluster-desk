@@ -1,12 +1,12 @@
 # Secondary network providers for KubeVirt
 
-Reviewed 4 December 2026. This comparison uses upstream documentation. Only the [RC7 and RC8 results](multus-qualification.md) describe local enforcement tests.
+Reviewed 4 December 2026. This comparison uses upstream documentation. See the [RC7 and RC8 results](multus-qualification.md) and the subsequent [Kube-OVN trial](kube-ovn-qualification.md) for measured behaviour.
 
 ## Decision
 
 Keep the existing guest LAN attachments unchanged and marked unsupported. None of the reviewed alternatives documents all of Kubelab's requirements on the existing Linux bridge. Keeping the same physical subnet is possible with several designs, but replacing the virtual switch or the network attachment is an infrastructure migration.
 
-If a separate Open vSwitch (OVS) attachment is acceptable, evaluate **Kube-OVN in secondary mode** first to preserve the primary CNI. If reusing the existing MultiNetworkPolicy API takes priority, evaluate **OVN-Kubernetes localnet** in a separate cluster. These are distinct projects. Neither has passed guest qualification here.
+For a separate Open vSwitch (OVS) attachment, **Kube-OVN in secondary mode** is the leading candidate. It passed the single-node AMD64 guest trial while preserving Flannel. If reusing the existing MultiNetworkPolicy API takes priority, evaluate **OVN-Kubernetes localnet** in a separate cluster. These are distinct projects. OVN-Kubernetes remains untested here.
 
 ## Existing provider
 
@@ -31,7 +31,7 @@ Cluster Desk can retain its existing group model, history and scheduled evidence
 | Candidate | Documented capabilities | Consequence for Cluster Desk |
 | --- | --- | --- |
 | Existing Multus bridge and iptables provider | [RC7](multus-qualification.md) passed for two ARM64 pods. RC8 failed for two AMD64 bridged KubeVirt guests in both directions, including a repeat egress check after restart. | Retain the pod result within its tested scope. A matching launcher and accepted policy cannot establish guest isolation. |
-| [Kube-OVN 1.17 secondary mode](https://kubeovn.github.io/docs/v1.17.x/en/start/non-primary-mode/) | Can coexist with a primary CNI such as Flannel. [Underlay networking](https://kubeovn.github.io/docs/v1.17.x/en/start/underlay/) connects a physical NIC through OVS. The [project](https://github.com/kubeovn/kube-ovn) lists AMD64 and ARM64. | Requires a Kube-OVN attachment. Its native [SecurityGroup API](https://kubeovn.github.io/docs/v1.17.x/en/vpc/security-group/) would need an adapter. First prove that membership binds to the intended secondary VM interface and preserves independent ingress and egress semantics. |
+| [Kube-OVN 1.17 secondary mode](https://kubeovn.github.io/docs/v1.17.x/en/start/non-primary-mode/) | Can coexist with a primary CNI such as Flannel. [Underlay networking](https://kubeovn.github.io/docs/v1.17.x/en/start/underlay/) connects a physical NIC through OVS. The [project](https://github.com/kubeovn/kube-ovn) lists AMD64 and ARM64. | Requires a Kube-OVN attachment. Its native [SecurityGroup API](https://kubeovn.github.io/docs/v1.17.x/en/vpc/security-group/) would need an adapter. The isolated trial demonstrated secondary membership and independent ingress and egress for the example rules. |
 | [OVN-Kubernetes 1.4 localnet](https://ovn-kubernetes.io/1.4/features/multiple-networks/multi-homing/) | Connects an OVN network to a physical LAN. Supports [MultiNetworkPolicy](https://ovn-kubernetes.io/1.4/features/multiple-networks/multi-network-policies/) and provider-managed persistent addresses. | Closest policy API fit. Requires OVN networking, bridge mapping and new attachments. Establish primary CNI compatibility, mixed-architecture image availability and attachment discovery before considering deployment. |
 | [Antrea 2.7 secondary networks](https://antrea.io/docs/v2.7.0/docs/secondary-network/) | Documents alpha VLAN and SR-IOV networking. [Antrea installation](https://antrea.io/docs/main/docs/getting-started/) covers mixed ARM64 and AMD64 nodes. | Lower priority. The cited secondary networking guide does not establish policy enforcement or migration for the existing bridged KubeVirt guests. |
 
@@ -43,7 +43,7 @@ Cluster Desk can retain its existing group model, history and scheduled evidence
 
 ## Image and API checks
 
-On 4 December, the [Kube-OVN v1.17.2 release](https://github.com/kubeovn/kube-ovn/releases/tag/v1.17.2) used the following [published image](https://hub.docker.com/r/kubeovn/kube-ovn/tags). Registry inspection confirmed both platform manifests. Runtime qualification and ancillary image checks are outstanding.
+On 4 December, the [Kube-OVN v1.17.2 release](https://github.com/kubeovn/kube-ovn/releases/tag/v1.17.2) used the following [published image](https://hub.docker.com/r/kubeovn/kube-ovn/tags). Registry inspection confirmed both platform manifests. The follow-up trial covers the four core components. Ancillary image checks are outstanding.
 
 | Image | SHA-256 |
 | --- | --- |
@@ -51,7 +51,7 @@ On 4 December, the [Kube-OVN v1.17.2 release](https://github.com/kubeovn/kube-ov
 | Linux AMD64 | `c6243ef3c9c8e4235620ec4697071594ae468531aff25eba947a7da9308248b7` |
 | Linux ARM64 | `707f1db66232ca3c3acb07e1d02357e8c08ef0533463e6a3b61b49ac7c23952f` |
 
-Kube-OVN's [pod controller](https://github.com/kubeovn/kube-ovn/blob/v1.17.2/pkg/controller/pod.go#L981) looks up security group membership by network provider. Before building an adapter, demonstrate that the secondary guest attachment receives the intended membership throughout its lifecycle. Require explicit handling of unmatched traffic, multiple groups, peer identity and policy ownership.
+Kube-OVN's [pod controller](https://github.com/kubeovn/kube-ovn/blob/v1.17.2/pkg/controller/pod.go#L981) looks up security group membership by network provider. The follow-up trial demonstrated membership after cold restart. Live migration remains open. Require explicit handling of unmatched traffic, multiple groups, peer identity and policy ownership.
 
 OVN-Kubernetes [limits peers on attachments without a subnet](https://ovn-kubernetes.io/1.4/features/multiple-networks/multi-network-policies/) to IP blocks in the documented traditional configuration. Cluster Desk uses selectors for group references. Reject unsupported group references during review. Never silently broaden them or convert dynamic memberships into stale addresses. Evaluate DHCP-aware networks separately.
 
@@ -67,7 +67,7 @@ The report includes instance and attachment names. Keep raw results local. It om
 
 The 4 December Kubelab check found three AMD64 guests on separate namespace-local Linux bridge definitions. None declared CNI address allocation. That observation alone cannot distinguish guest DHCP from static configuration. All three reported `LiveMigratable=False` with `DisksNotLiveMigratable`. There was one ready, uncordoned AMD64 KVM node and six ARM64 KVM nodes. An AMD64 live migration trial needs a second compatible AMD64 destination and a [migration-capable disposable disk](https://kubevirt.io/user-guide/compute/live_migration/). ARM64 nodes can host an independent same-architecture trial subject to placement and storage checks.
 
-## Controller footprint on ARM64
+## MultiNetworkPolicy iptables controller footprint on ARM64
 
 An isolated single-node K3s v1.34.13 cluster ran in an ARM64 Linux VM on Apple silicon with two virtual CPUs. It used Multus v4.3.2, the RC7 bridge configuration and a locally compiled controller from the upstream revision above. Values below are per controller container. Each cell gives the median and observed range across five distinct Kubernetes Metrics API timestamps.
 

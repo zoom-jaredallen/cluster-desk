@@ -119,6 +119,8 @@ Review **Rollout** after upgrading. Inbound rules keep the original name. Outbou
 
 ## Optional secondary provider (experimental)
 
+The following settings are specific to MultiNetworkPolicy. The [Kube-OVN guest trial](kube-ovn-qualification.md) used a separate native API directly. Enabling these settings does not add Kube-OVN SecurityGroup support to Cluster Desk.
+
 See the [isolated provider qualification](multus-qualification.md) before enabling a secondary attachment.
 
 Cluster Desk can write [MultiNetworkPolicy](https://github.com/k8snetworkplumbingwg/multi-networkpolicy) v1beta1 through the shared client-go dynamic client. An administrator must supply and qualify a compatible network controller. Installing the CRD alone does not enforce traffic. Leave this option unset for untested bridges, including guest-managed LAN addresses in Kubelab.

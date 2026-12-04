@@ -1,0 +1,8 @@
+# Isolated Kube-OVN example. The group names are cluster-wide.
+apiVersion: kubeovn.io/v1
+kind: SecurityGroup
+metadata: {name: lan-client}
+spec:
+  allowSameGroupTraffic: false
+  ingressRules:
+    - {ipVersion: ipv4, protocol: tcp, priority: 3, remoteType: address, remoteAddress: 10.246.77.1/32, portRangeMin: 8081, portRangeMax: 8081, policy: allow}

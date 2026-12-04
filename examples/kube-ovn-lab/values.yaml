@@ -1,0 +1,13 @@
+# Isolated Kube-OVN example. The group names are cluster-wide.
+cni_conf:
+  NON_PRIMARY_CNI: true
+  INSTALL_CNI_PLUGINS: false
+  CNI_BIN_DIR: /var/lib/rancher/k3s/data/cni
+  CNI_CONF_DIR: /etc/cni/net.d
+  MOUNT_CNI_CONF_DIR: /var/lib/rancher/k3s/agent/etc/cni/net.d
+ipv4:
+  SVC_CIDR: 10.225.0.0/16
+func:
+  ENABLE_NP: false
+  ENABLE_LB: false
+  ENABLE_NAT_GW: false

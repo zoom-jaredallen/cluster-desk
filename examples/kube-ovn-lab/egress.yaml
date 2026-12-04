@@ -1,0 +1,66 @@
+# Isolated Kube-OVN example. The group names are cluster-wide.
+apiVersion: kubeovn.io/v1
+kind: SecurityGroup
+metadata:
+  name: web
+spec:
+  allowSameGroupTraffic: false
+  ingressRules:
+  - ipVersion: ipv4
+    protocol: tcp
+    priority: 1
+    remoteType: securityGroup
+    policy: allow
+    remoteSecurityGroup: reader
+    portRangeMin: 8081
+    portRangeMax: 8081
+  - ipVersion: ipv4
+    protocol: tcp
+    priority: 2
+    remoteType: securityGroup
+    policy: allow
+    remoteSecurityGroup: reader
+    portRangeMin: 8080
+    portRangeMax: 8080
+  - ipVersion: ipv4
+    protocol: all
+    priority: 100
+    remoteType: address
+    remoteAddress: 0.0.0.0/0
+    policy: drop
+  egressRules:
+  - ipVersion: ipv4
+    protocol: all
+    priority: 1
+    remoteType: address
+    remoteAddress: 0.0.0.0/0
+    policy: allow
+---
+apiVersion: kubeovn.io/v1
+kind: SecurityGroup
+metadata:
+  name: reader
+spec:
+  allowSameGroupTraffic: false
+  ingressRules:
+  - ipVersion: ipv4
+    protocol: all
+    priority: 1
+    remoteType: address
+    remoteAddress: 0.0.0.0/0
+    policy: allow
+  egressRules:
+  - ipVersion: ipv4
+    protocol: tcp
+    priority: 1
+    remoteType: securityGroup
+    policy: allow
+    remoteSecurityGroup: web
+    portRangeMin: 8081
+    portRangeMax: 8081
+  - ipVersion: ipv4
+    protocol: all
+    priority: 100
+    remoteType: address
+    remoteAddress: 0.0.0.0/0
+    policy: drop
