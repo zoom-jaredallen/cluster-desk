@@ -113,6 +113,9 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if s.Mode != "managed" {
 		return true
 	}
+	if pattern == "POST /api/v1/security-groups" {
+		return s.principal(r).role == "administrator"
+	}
 	if strings.HasSuffix(pattern, "/managed-namespaces") {
 		return s.principal(r).role == "administrator" && os.Getenv("CLUSTERDESK_NAMESPACE_ADMIN") == "true"
 	}

@@ -9,6 +9,7 @@ export type {
 export type Page =
   | "dashboard"
   | "activity"
+  | "security-groups"
   | "ssh-keys"
   | "vms"
   | "disks"
@@ -27,6 +28,7 @@ export const pages: Partial<Record<Page, string>> = {
   activity: "Activity",
   vms: "Virtual machines",
   "ssh-keys": "SSH keys",
+  "security-groups": "Security groups",
   disks: "Disks",
   nodes: "Host nodes",
   helmreleases: "Helm releases",

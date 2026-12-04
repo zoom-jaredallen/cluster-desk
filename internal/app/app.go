@@ -75,7 +75,10 @@ func fail(w http.ResponseWriter, err error) {
 	output(w, code, map[string]any{"message": msg, "code": code, "retryable": code == 429 || code >= 500, "requestId": w.Header().Get("X-Request-ID")})
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	return decodeLimit(w, r, out, 64<<10)
+}
+func decodeLimit(w http.ResponseWriter, r *http.Request, out any, limit int64) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if err := d.Decode(out); err != nil {
 		return kube.E(400, "Invalid request body")
@@ -210,6 +213,8 @@ func (s *Server) Handler() http.Handler {
 	vmRoute("DELETE /api/v1/namespaces/{ns}/vms/{name}/migration", true, s.cancelMigration)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/migrate", true, s.vmRuntime)
 	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/hotplug", true, s.vmRuntime)
+	vmRoute("GET /api/v1/security-groups", false, s.securityGroups)
+	vmRoute("POST /api/v1/security-groups", true, s.securityGroups)
 	vmRoute("GET /api/v1/ssh-keys", false, s.sshLibrary)
 	vmRoute("POST /api/v1/namespaces/{ns}/ssh-keys", true, s.sshLibrary)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/ssh-access", false, s.sshAccess)

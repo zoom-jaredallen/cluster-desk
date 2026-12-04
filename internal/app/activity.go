@@ -158,6 +158,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if !kube.Name(name) {
 		name = ""
 	}
+	if pattern == "POST /api/v1/security-groups" && w.action != "" {
+		pattern += "/" + w.action
+	}
 	if _, ok := workloadTypes[r.PathValue("kind")]; ok && strings.Contains(pattern, "/workloads/") {
 		pattern = strings.Replace(pattern, "{kind}", r.PathValue("kind"), 1)
 		if action := w.action; action != "" {

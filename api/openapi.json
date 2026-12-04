@@ -4515,6 +4515,84 @@
           }
         }
       }
+    },
+    "/api/v1/security-groups": {
+      "get": {
+        "operationId": "getSecurityGroups",
+        "description": "Read the shared registry, VM interfaces and proposed Kubernetes changes.",
+        "responses": {
+          "200": {
+            "description": "Security group inventory and rollout plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SGState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeSecurityGroups",
+        "description": "Preview and confirm a versioned save, rollback or rollout. A rollout can target one namespace or all enrolled namespaces.",
+        "responses": {
+          "200": {
+            "description": "Security group inventory and rollout plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SGState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Confirmed operation completed. Refresh inventory."
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SGChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -8416,6 +8494,293 @@
             }
           },
           "confirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SGRule": {
+        "type": "object",
+        "required": [
+          "direction",
+          "protocol",
+          "port",
+          "cidr",
+          "peer"
+        ],
+        "properties": {
+          "direction": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "cidr": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string"
+          }
+        }
+      },
+      "SGMember": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "vm",
+          "uid",
+          "network",
+          "attachmentUID"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "vm": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "attachmentUID": {
+            "type": "string"
+          }
+        }
+      },
+      "SGGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "revision",
+          "ingress",
+          "egress",
+          "rules",
+          "members"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "ingress": {
+            "type": "boolean"
+          },
+          "egress": {
+            "type": "boolean"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SGRule"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SGMember"
+            }
+          }
+        }
+      },
+      "SGInterface": {
+        "type": "object",
+        "required": [
+          "member",
+          "architecture",
+          "binding",
+          "attachment",
+          "provider",
+          "status",
+          "detail",
+          "policies"
+        ],
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/SGMember"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "binding": {
+            "type": "string"
+          },
+          "attachment": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SGResource": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "kind",
+          "name",
+          "group",
+          "action",
+          "status",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "SGState": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "version",
+          "hasPrevious",
+          "groups",
+          "previous",
+          "interfaces",
+          "resources",
+          "warnings",
+          "blockers",
+          "token",
+          "expires"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "hasPrevious": {
+            "type": "boolean"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SGGroup"
+            }
+          },
+          "previous": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SGGroup"
+            }
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SGInterface"
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SGResource"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        }
+      },
+      "SGChange": {
+        "type": "object",
+        "required": [
+          "version",
+          "operation",
+          "groups",
+          "namespace",
+          "token",
+          "expires",
+          "confirm"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SGGroup"
+            }
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "confirm": {
             "type": "boolean"
           }
         }

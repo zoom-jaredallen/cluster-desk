@@ -317,7 +317,7 @@ func secretMetadata(r *http.Request, c *http.Client, base, ns, name, cursor stri
 
 func managedSummary(k string, o *u.Unstructured, detail bool) client.ManagedItem {
 	v := client.ManagedItem{Name: o.GetName(), UID: string(o.GetUID()), ResourceVersion: o.GetResourceVersion(), Status: "External", Actions: []string{}}
-	owned := o.GetLabels()[ownerKey] == "true" && protectedWorkload(o) == "" && !(k == "configmaps" && o.GetName() == libraryName)
+	owned := o.GetLabels()[ownerKey] == "true" && protectedWorkload(o) == "" && !(k == "configmaps" && (o.GetName() == libraryName || o.GetName() == sgRegistryName))
 	if k == "namespaces" {
 		owned = false
 	} else if k == "helmreleases" {

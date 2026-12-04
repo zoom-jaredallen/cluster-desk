@@ -978,3 +978,76 @@ export type SSHChange = {
   fingerprints: Array<string>;
   confirmed: boolean;
 };
+
+export type SGRule = {
+  direction: string;
+  protocol: string;
+  port: number;
+  cidr: string;
+  peer: string;
+};
+
+export type SGMember = {
+  namespace: string;
+  vm: string;
+  uid: string;
+  network: string;
+  attachmentUID: string;
+};
+
+export type SGGroup = {
+  id: string;
+  name: string;
+  description: string;
+  revision: number;
+  ingress: boolean;
+  egress: boolean;
+  rules: Array<SGRule>;
+  members: Array<SGMember>;
+};
+
+export type SGInterface = {
+  member: SGMember;
+  architecture: string;
+  binding: string;
+  attachment: string;
+  provider: string;
+  status: string;
+  detail: string;
+  policies: Array<string>;
+};
+
+export type SGResource = {
+  namespace: string;
+  kind: string;
+  name: string;
+  group: string;
+  action: string;
+  status: string;
+  before: string;
+  after: string;
+};
+
+export type SGState = {
+  namespace: string;
+  version: string;
+  hasPrevious: boolean;
+  groups: Array<SGGroup>;
+  previous: Array<SGGroup>;
+  interfaces: Array<SGInterface>;
+  resources: Array<SGResource>;
+  warnings: Array<string>;
+  blockers: Array<string>;
+  token: string;
+  expires: number;
+};
+
+export type SGChange = {
+  version: string;
+  operation: string;
+  groups: Array<SGGroup>;
+  namespace: string;
+  token: string;
+  expires: number;
+  confirm: boolean;
+};

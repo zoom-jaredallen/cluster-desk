@@ -1,0 +1,378 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	core "k8s.io/api/core/v1"
+	netv1 "k8s.io/api/networking/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	virt "kubevirt.io/api/core/v1"
+)
+
+const sgTestID = "0123456789abcdef"
+
+func testGroup() client.SGGroup {
+	return client.SGGroup{Id: sgTestID, Name: "web", Revision: 1, Ingress: true, Rules: []client.SGRule{}, Members: []client.SGMember{}}
+}
+func TestGroupPeersAndIsolation(t *testing.T) {
+	web, db := testGroup(), testGroup()
+	db.Id = "fedcba9876543210"
+	db.Name = "db"
+	db.Egress = true
+	a := client.SGMember{Namespace: "east", Vm: "app", UID: "one", Network: "pod"}
+	b := client.SGMember{Namespace: "west", Vm: "app", UID: "two", Network: "pod"}
+	lan := client.SGMember{Namespace: "east", Vm: "app", UID: "one", Network: "lan", AttachmentUID: "attachment"}
+	web.Members = []client.SGMember{b, a, lan}
+	db.Members = []client.SGMember{b}
+	db.Rules = []client.SGRule{{Direction: "Ingress", Protocol: "TCP", Port: 5432, Peer: web.Id}, {Direction: "Egress", Protocol: "UDP", Port: 53, Cidr: "192.0.2.1/32"}}
+	inv := sgInventory{interfaces: map[client.SGMember]client.SGInterface{a: {Provider: "primary"}, b: {Provider: "primary"}, lan: {Provider: "multus"}}}
+	groups := []client.SGGroup{web, db}
+	if err := validateGroups(groups); err != nil {
+		t.Fatal(err)
+	}
+	state := client.SGState{}
+	compile := func() map[string]*netv1.NetworkPolicy {
+		return compilePolicies(groups, inv.targets(groups, &state), "registry", &state)
+	}
+	policies := compile()
+	if len(policies) != 3 || len(state.Warnings) != 1 || len(state.Blockers) != 0 {
+		t.Fatal(state)
+	}
+	spec := policies["west/cd-sg-"+db.Id].Spec
+	if len(spec.Ingress) != 1 || len(spec.Ingress[0].From) != 2 || spec.Egress[0].To[0].IPBlock.CIDR != "192.0.2.1/32" || *spec.Egress[0].Ports[0].Protocol != core.ProtocolUDP {
+		t.Fatal(spec)
+	}
+	for i, peer := range spec.Ingress[0].From {
+		expected := web.Members[1-i]
+		if peer.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != expected.Namespace || !slices.Equal(peer.PodSelector.MatchExpressions[0].Values, []string{expected.UID}) {
+			t.Fatal(peer)
+		}
+	}
+	slices.Reverse(groups[0].Members)
+	if sgDigest(compile()) != sgDigest(policies) {
+		t.Fatal("unstable compilation")
+	}
+	groups[0].Members = []client.SGMember{lan}
+	policies = compile()
+	spec = policies["west/cd-sg-"+db.Id].Spec
+	if len(policies) != 1 || len(spec.Ingress) != 0 || !slices.Contains(spec.PolicyTypes, netv1.PolicyTypeIngress) {
+		t.Fatal("empty peer must preserve isolation without adding an allowance")
+	}
+	groups[0].Members[0].AttachmentUID = "replaced"
+	compile()
+	if len(state.Blockers) == 0 {
+		t.Fatal("replaced attachment accepted")
+	}
+}
+func TestGroupValidationAndUndo(t *testing.T) {
+	g := testGroup()
+	for _, bad := range []client.SGRule{
+		{Direction: "Ingress", Protocol: "TCP", Port: 22, Peer: "missing"},
+		{Direction: "Ingress", Protocol: "TCP", Port: 22, Cidr: "192.0.2.1/24"},
+		{Direction: "Ingress", Protocol: "TCP", Port: 0, Cidr: "192.0.2.0/24"},
+		{Direction: "Egress", Protocol: "UDP", Port: 53, Cidr: "192.0.2.0/24"},
+	} {
+		g.Rules = []client.SGRule{bad}
+		if validateGroups([]client.SGGroup{g}) == nil {
+			t.Fatal(bad)
+		}
+	}
+	g = testGroup()
+	g.Rules = []client.SGRule{{Direction: "Ingress", Protocol: "TCP", Port: 443, Peer: g.Id}}
+	reg := sgRegistry{Groups: []client.SGGroup{g}}
+	g.Name = "renamed"
+	next, err := sgEdit(reg, client.SGChange{Operation: "save", Groups: []client.SGGroup{g}})
+	if err != nil || next.Groups[0].Revision != 2 {
+		t.Fatal(next, err)
+	}
+	restored, err := sgEdit(next, client.SGChange{Operation: "rollback"})
+	if err != nil || restored.Groups[0].Name != "web" || restored.Groups[0].Revision != 3 {
+		t.Fatal(restored, err)
+	}
+}
+func sgTestGuest() virt.VirtualMachine {
+	template := &virt.VirtualMachineInstanceTemplateSpec{}
+	template.Spec.Networks = []virt.Network{{Name: "pod", NetworkSource: virt.NetworkSource{Pod: &virt.PodNetwork{}}}}
+	template.Spec.Domain.Devices.Interfaces = []virt.Interface{{Name: "pod", InterfaceBindingMethod: virt.InterfaceBindingMethod{Masquerade: &virt.InterfaceMasquerade{}}}}
+	return virt.VirtualMachine{ObjectMeta: meta.ObjectMeta{Name: "guest", Namespace: "lab", UID: "original", ResourceVersion: "1"}, Spec: virt.VirtualMachineSpec{Template: template}}
+}
+func TestGroupLauncherTransition(t *testing.T) {
+	vm := sgTestGuest()
+	labels := map[string]string{sgGuest: "original", sgOwner: "registry"}
+	vm.Spec.Template.ObjectMeta.Labels = labels
+	pod := core.Pod{ObjectMeta: meta.ObjectMeta{Labels: labels}, Status: core.PodStatus{Phase: core.PodRunning}}
+	g := sgGuestInfo{vm: &vm, instance: &virt.VirtualMachineInstance{ObjectMeta: meta.ObjectMeta{Labels: labels}, Spec: vm.Spec.Template.Spec}, launchers: []core.Pod{pod}}
+	if launcherStatus(&g) != "Launcher matched" {
+		t.Fatal(launcherStatus(&g))
+	}
+	g.launchers = append(g.launchers, core.Pod{})
+	if launcherStatus(&g) == "Launcher matched" {
+		t.Fatal("migration target pending")
+	}
+	g.instance.Spec.Networks = nil
+	if launcherStatus(&g) != "Active pod interface differs" {
+		t.Fatal(launcherStatus(&g))
+	}
+	vm.Spec.Template.Spec.Domain.Devices.Interfaces = nil
+	if guestInterfaces(&g, nil)[0].Provider == "primary" {
+		t.Fatal("unsupported binding")
+	}
+}
+func TestGroupManagedPermissions(t *testing.T) {
+	s := Server{Mode: "managed", Writes: true}
+	for _, role := range []string{"viewer", "operator", "administrator"} {
+		r := httptest.NewRequest("POST", "/api/v1/security-groups", nil).WithContext(context.WithValue(context.Background(), principalKey{}, principal{"user", role}))
+		if s.permitWrite(r, "POST /api/v1/security-groups") != (role == "administrator") {
+			t.Fatal(role)
+		}
+	}
+}
+func TestGroupReviewedRollout(t *testing.T) {
+	t.Setenv("CLUSTERDESK_SECURITY_NAMESPACE", "management")
+	var mu sync.Mutex
+	vm := sgTestGuest()
+	var registry *core.ConfigMap
+	var policies []netv1.NetworkPolicy
+	rejectLabel := true
+	var writes []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer caller" {
+			t.Error("wrong identity")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		send := func(v any) { json.NewEncoder(w).Encode(v) }
+		decode := func(v any) {
+			if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+				t.Error(err)
+			}
+		}
+		dry := r.URL.Query().Get("dryRun") == "All"
+		const cm = "/api/v1/namespaces/management/configmaps"
+		const kv = "/apis/kubevirt.io/v1/"
+		const np = "/apis/networking.k8s.io/v1/"
+		switch r.Method + " " + r.URL.Path {
+		case "GET " + cm + "/" + sgRegistryName:
+			if registry == nil {
+				w.WriteHeader(404)
+				return
+			}
+			send(registry)
+		case "POST " + cm:
+			var obj core.ConfigMap
+			decode(&obj)
+			obj.UID = "registry"
+			obj.ResourceVersion = "7"
+			if !dry {
+				registry = &obj
+				writes = append(writes, "save")
+			}
+			send(obj)
+		case "GET " + kv + "virtualmachines":
+			send(virt.VirtualMachineList{Items: []virt.VirtualMachine{vm}})
+		case "GET " + kv + "virtualmachineinstances":
+			send(virt.VirtualMachineInstanceList{})
+		case "GET /api/v1/pods":
+			send(core.PodList{})
+		case "GET " + np + "networkpolicies":
+			send(netv1.NetworkPolicyList{Items: policies})
+		case "POST " + np + "namespaces/lab/networkpolicies":
+			var obj netv1.NetworkPolicy
+			decode(&obj)
+			obj.UID = "policy"
+			obj.ResourceVersion = "9"
+			if !dry {
+				policies = append(policies, obj)
+				writes = append(writes, "policy")
+			}
+			send(obj)
+		case "PATCH " + kv + "namespaces/lab/virtualmachines/guest":
+			var patch virt.VirtualMachine
+			decode(&patch)
+			if patch.UID != vm.UID || patch.ResourceVersion != vm.ResourceVersion {
+				t.Error("missing VM precondition")
+			}
+			updated := vm.DeepCopy()
+			updated.Spec.Template.ObjectMeta.Labels = patch.Spec.Template.ObjectMeta.Labels
+			if !dry {
+				if rejectLabel {
+					w.WriteHeader(409)
+					return
+				}
+				vm = *updated
+				writes = append(writes, "label")
+			}
+			send(updated)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(500)
+		}
+	}))
+	defer upstream.Close()
+	s := Server{Mode: "cluster", Writes: true, Cluster: &kube.Connection{Base: upstream.URL, Transport: http.DefaultTransport}}
+	handler := s.Handler()
+	call := func(in *client.SGChange, status int) client.SGState {
+		t.Helper()
+		method := "GET"
+		if in != nil {
+			method = "POST"
+		}
+		raw, _ := json.Marshal(in)
+		req := httptest.NewRequest(method, "/api/v1/security-groups", bytes.NewReader(raw))
+		req.Header.Set("Authorization", "Bearer caller")
+		req.Header.Set("X-ClusterDesk-Request", "1")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("got %d want %d: %s", w.Code, status, w.Body.String())
+		}
+		var state client.SGState
+		if status == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &state); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return state
+	}
+	review := func(in client.SGChange) client.SGChange {
+		t.Helper()
+		state := call(&in, 200)
+		in.Token = state.Token
+		in.Expires = state.Expires
+		in.Confirm = true
+		return in
+	}
+	check := func(want string) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.Join(writes, ",") != want {
+			t.Fatal(writes)
+		}
+	}
+	initial := call(nil, 200)
+	g := testGroup()
+	g.Members = []client.SGMember{initial.Interfaces[0].Member}
+	save := review(client.SGChange{Operation: "save", Groups: []client.SGGroup{g}})
+	check("")
+	call(&save, 204)
+	check("save")
+	call(&save, 409)
+	apply := client.SGChange{Operation: "rollout", Version: "7", Namespace: "lab"}
+	stale := review(apply)
+	mu.Lock()
+	vm.ResourceVersion = "2"
+	mu.Unlock()
+	call(&stale, 409)
+	check("save")
+	first := review(apply)
+	call(&first, 409)
+	check("save,policy")
+	mu.Lock()
+	rejectLabel = false
+	mu.Unlock()
+	retry := review(apply)
+	call(&retry, 204)
+	check("save,policy,label")
+	state := call(nil, 200)
+	if len(state.Resources) != 2 || state.Resources[0].Action != "Current" || state.Resources[1].Action != "Current" || state.Interfaces[0].Status != "Awaiting instance" {
+		t.Fatal(state)
+	}
+	mu.Lock()
+	policies[0].Spec.PodSelector = meta.LabelSelector{}
+	mu.Unlock()
+	if len(call(nil, 200).Blockers) == 0 {
+		t.Fatal("missing drift blocker")
+	}
+	call(&apply, 409)
+}
+
+func TestGroupPolicyUpdateAndRetirement(t *testing.T) {
+	g := testGroup()
+	targets := sgTargets{g.Id: {"lab": {"guest"}}}
+	compile := func() *netv1.NetworkPolicy {
+		return compilePolicies([]client.SGGroup{g}, targets, "owner", &client.SGState{})["lab/cd-sg-"+g.Id]
+	}
+	current := compile()
+	current.UID = "original"
+	current.ResourceVersion = "15"
+	g.Revision++
+	g.Egress = true
+	want := compile()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/apis/networking.k8s.io/v1/namespaces/lab/networkpolicies/"+current.Name {
+			t.Error(r.URL.Path)
+		}
+		switch r.Method {
+		case "PATCH":
+			var ops []struct {
+				Op, Path string
+				Value    json.RawMessage
+			}
+			if err := json.NewDecoder(r.Body).Decode(&ops); err != nil {
+				t.Error(err)
+				return
+			}
+			if r.URL.Query().Get("dryRun") != "All" || len(ops) != 5 || ops[0].Op != "test" || ops[0].Path != "/metadata/uid" || string(ops[0].Value) != `"original"` || ops[1].Op != "test" || ops[1].Path != "/metadata/resourceVersion" || string(ops[1].Value) != `"15"` {
+				t.Error("missing update guards")
+				return
+			}
+			var spec netv1.NetworkPolicySpec
+			if json.Unmarshal(ops[2].Value, &spec) != nil || sgDigest(spec) != sgDigest(want.Spec) || ops[3].Path != "/metadata/annotations/security.clusterdesk.io~1revision" || ops[4].Path != "/metadata/annotations/security.clusterdesk.io~1spec-hash" {
+				t.Error("incorrect policy replacement")
+			}
+			json.NewEncoder(w).Encode(want)
+		case "DELETE":
+			var options meta.DeleteOptions
+			if err := json.NewDecoder(r.Body).Decode(&options); err != nil {
+				t.Error(err)
+				return
+			}
+			if !slices.Contains(options.DryRun, meta.DryRunAll) || options.Preconditions == nil || options.Preconditions.UID == nil || *options.Preconditions.UID != current.UID || options.Preconditions.ResourceVersion == nil || *options.Preconditions.ResourceVersion != current.ResourceVersion {
+				t.Error("missing retirement guards")
+			}
+			json.NewEncoder(w).Encode(meta.Status{Status: "Success"})
+		default:
+			t.Error(r.Method)
+			w.WriteHeader(500)
+		}
+	}))
+	defer api.Close()
+	network, err := kube.NewClients(api.URL, api.Client()).NetworkingV1()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := sgInventory{network: network}
+	for _, target := range []*netv1.NetworkPolicy{want, nil} {
+		plan := sgPlan{scope: "other"}
+		inv.policyStep(&plan, "owner", current, target)
+		if len(plan.steps) != 0 {
+			t.Fatal("wrong rollout namespace")
+		}
+		plan.scope = "lab"
+		inv.policyStep(&plan, "owner", current, target)
+		if len(plan.steps) != 1 {
+			t.Fatal(plan.state)
+		}
+		if err := plan.steps[0].run(context.Background(), []string{meta.DryRunAll}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	foreign := sgPlan{}
+	inv.policyStep(&foreign, "another-registry", current, want)
+	if len(foreign.steps) != 0 || len(foreign.state.Blockers) != 1 {
+		t.Fatal("foreign ownership")
+	}
+}

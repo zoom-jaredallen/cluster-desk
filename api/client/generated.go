@@ -979,3 +979,76 @@ type SSHChange struct {
 	Fingerprints []string `json:"fingerprints"`
 	Confirmed    bool     `json:"confirmed"`
 }
+
+type SGRule struct {
+	Direction string `json:"direction"`
+	Protocol  string `json:"protocol"`
+	Port      int    `json:"port"`
+	Cidr      string `json:"cidr"`
+	Peer      string `json:"peer"`
+}
+
+type SGMember struct {
+	Namespace     string `json:"namespace"`
+	Vm            string `json:"vm"`
+	UID           string `json:"uid"`
+	Network       string `json:"network"`
+	AttachmentUID string `json:"attachmentUID"`
+}
+
+type SGGroup struct {
+	Id          string     `json:"id"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Revision    int        `json:"revision"`
+	Ingress     bool       `json:"ingress"`
+	Egress      bool       `json:"egress"`
+	Rules       []SGRule   `json:"rules"`
+	Members     []SGMember `json:"members"`
+}
+
+type SGInterface struct {
+	Member       SGMember `json:"member"`
+	Architecture string   `json:"architecture"`
+	Binding      string   `json:"binding"`
+	Attachment   string   `json:"attachment"`
+	Provider     string   `json:"provider"`
+	Status       string   `json:"status"`
+	Detail       string   `json:"detail"`
+	Policies     []string `json:"policies"`
+}
+
+type SGResource struct {
+	Namespace string `json:"namespace"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Group     string `json:"group"`
+	Action    string `json:"action"`
+	Status    string `json:"status"`
+	Before    string `json:"before"`
+	After     string `json:"after"`
+}
+
+type SGState struct {
+	Namespace   string        `json:"namespace"`
+	Version     string        `json:"version"`
+	HasPrevious bool          `json:"hasPrevious"`
+	Groups      []SGGroup     `json:"groups"`
+	Previous    []SGGroup     `json:"previous"`
+	Interfaces  []SGInterface `json:"interfaces"`
+	Resources   []SGResource  `json:"resources"`
+	Warnings    []string      `json:"warnings"`
+	Blockers    []string      `json:"blockers"`
+	Token       string        `json:"token"`
+	Expires     int           `json:"expires"`
+}
+
+type SGChange struct {
+	Version   string    `json:"version"`
+	Operation string    `json:"operation"`
+	Groups    []SGGroup `json:"groups"`
+	Namespace string    `json:"namespace"`
+	Token     string    `json:"token"`
+	Expires   int       `json:"expires"`
+	Confirm   bool      `json:"confirm"`
+}

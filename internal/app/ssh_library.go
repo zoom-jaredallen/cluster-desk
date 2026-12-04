@@ -23,7 +23,7 @@ const libraryName = "clusterdesk-ssh-public-keys"
 const sshLabel = "clusterdesk.local/ssh"
 const bootFingerprint = "clusterdesk.local/first-boot-key"
 
-func sshMissing(err error) bool { var e *kube.Error; return errors.As(err, &e) && e.Code == 404 }
+func resourceMissing(err error) bool { var e *kube.Error; return errors.As(err, &e) && e.Code == 404 }
 func (s *Server) sshScope(r *http.Request, ns string) error {
 	if ns != "" && !kube.Label(ns) {
 		return kube.E(400, "Invalid namespace")
@@ -67,14 +67,14 @@ type storedKey struct {
 
 func readLibrary(ctx context.Context, c typed.CoreV1Interface, ns string) (*core.ConfigMap, []client.SSHKey, error) {
 	cm, err := c.ConfigMaps(ns).Get(ctx, libraryName, meta.GetOptions{})
-	if sshMissing(err) {
+	if resourceMissing(err) {
 		return &core.ConfigMap{ObjectMeta: meta.ObjectMeta{Name: libraryName, Namespace: ns, Labels: map[string]string{sshLabel: "library", ownerKey: "true"}}}, nil, nil
 	}
 	if err != nil {
 		return nil, nil, kube.SDKError(err)
 	}
 	bad := kube.E(409, "The public key library is unmanaged or invalid. Check the namespace ConfigMap.")
-	if cm.Labels[sshLabel] != "library" || cm.Labels[ownerKey] != "true" || len(cm.OwnerReferences) > 0 || cm.ResourceVersion == "" || len(cm.BinaryData) > 0 || len(cm.Data) != 1 || externalSSH(cm.ObjectMeta) {
+	if cm.Labels[sshLabel] != "library" || cm.Labels[ownerKey] != "true" || len(cm.OwnerReferences) > 0 || cm.ResourceVersion == "" || len(cm.BinaryData) > 0 || len(cm.Data) != 1 || externallyManaged(cm.ObjectMeta) {
 		return nil, nil, bad
 	}
 	var stored []storedKey

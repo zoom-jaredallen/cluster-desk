@@ -24,7 +24,7 @@ const sourcePrefix = "clusterdesk-ssh-"
 
 var guestAccount = regexp.MustCompile("^[a-z_][a-z0-9_-]{0,31}$")
 
-func externalSSH(m meta.ObjectMeta) bool {
+func externallyManaged(m meta.ObjectMeta) bool {
 	for _, fields := range []map[string]string{m.Labels, m.Annotations} {
 		for k := range fields {
 			if k == "clusterdesk.local/protected" || k == "app.kubernetes.io/managed-by" && fields[k] != "clusterdesk" || strings.Contains(k, "fluxcd.io/") || strings.Contains(k, "argocd") || strings.Contains(k, "helm.sh/") {
@@ -67,7 +67,7 @@ func managedSource(ctx context.Context, c typed.CoreV1Interface, vm *virt.Virtua
 		return nil, "", nil, kube.SDKError(err)
 	}
 	owner := meta.GetControllerOf(sec)
-	if owner == nil || owner.Kind != "VirtualMachine" || owner.APIVersion != "kubevirt.io/v1" || owner.Name != vm.Name || owner.UID != vm.UID || len(sec.OwnerReferences) != 1 || sec.Type != core.SecretTypeOpaque || sec.Labels[sshLabel] != "guest" || sec.Labels[ownerKey] != "true" || sec.ResourceVersion == "" || externalSSH(sec.ObjectMeta) || sec.Annotations["clusterdesk.local/account"] != user {
+	if owner == nil || owner.Kind != "VirtualMachine" || owner.APIVersion != "kubevirt.io/v1" || owner.Name != vm.Name || owner.UID != vm.UID || len(sec.OwnerReferences) != 1 || sec.Type != core.SecretTypeOpaque || sec.Labels[sshLabel] != "guest" || sec.Labels[ownerKey] != "true" || sec.ResourceVersion == "" || externallyManaged(sec.ObjectMeta) || sec.Annotations["clusterdesk.local/account"] != user {
 		return nil, "", nil, bad
 	}
 	fps := []string{}
@@ -127,7 +127,7 @@ func (s *Server) sshUsage(ctx context.Context, c *http.Client, api typed.CoreV1I
 func reviewGuest(vm *virt.VirtualMachine, vmi *virt.VirtualMachineInstance, out *client.SSHAccess) {
 	out.Agent = "Not running"
 	out.Delivery = "Next start · verify Linux and guest agent support"
-	if len(vm.OwnerReferences) > 0 || externalSSH(vm.ObjectMeta) {
+	if len(vm.OwnerReferences) > 0 || externallyManaged(vm.ObjectMeta) {
 		out.Blocked = "This VM is protected or managed externally."
 		return
 	}
@@ -204,7 +204,7 @@ func (s *Server) sshAccess(w http.ResponseWriter, r *http.Request, c *http.Clien
 		return kube.E(409, "The VM changed. Reopen SSH access.")
 	}
 	vmi, err := kv.VirtualMachineInstances(ns).Get(ctx, name, meta.GetOptions{})
-	if err != nil && !sshMissing(err) {
+	if err != nil && !resourceMissing(err) {
 		return kube.SDKError(err)
 	}
 	if err != nil {

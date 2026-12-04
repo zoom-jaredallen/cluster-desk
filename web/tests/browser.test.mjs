@@ -3624,3 +3624,131 @@ test("SSH first boot imports a public file inline and rejects private input loca
     .waitFor({ state: "attached" });
   assert.equal(await page.getByLabel("SSH public key").inputValue(), pub);
 });
+
+test("security groups review shared assignments and distinguish Multus from primary rollout", async (t) => {
+  const { page } = await fixture(t);
+  const member = {
+    namespace: "lab",
+    vm: "pi-vm",
+    uid: "vm-running",
+    network: "pod",
+    attachmentUID: "",
+  };
+  const primary = {
+    member,
+    architecture: "arm64",
+    provider: "primary",
+    attachment: "",
+    binding: "Masquerade",
+    status: "Eligible",
+    detail: "Primary path",
+    policies: [],
+  };
+  const lan = {
+    ...primary,
+    member: { ...member, network: "lan", attachmentUID: "bridge-id" },
+    attachment: "lab/bridge",
+    binding: "Bridge",
+    provider: "multus",
+    status: "External provider required",
+    detail: "Intent only",
+  };
+  const resource = {
+    kind: "NetworkPolicy",
+    namespace: "lab",
+    name: "cd-sg-example",
+    group: "",
+    action: "Create",
+    status: "Stage primary policy",
+    before: "",
+    after: "kind: NetworkPolicy",
+  };
+  let state = {
+    namespace: "management",
+    version: "",
+    groups: [],
+    previous: [],
+    hasPrevious: false,
+    interfaces: [primary, lan],
+    resources: [],
+    warnings: [],
+    blockers: [],
+    token: "",
+    expires: 0,
+  };
+  const confirmed = [];
+  await page.route("**/api/v1/security-groups", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: state });
+    const input = req.postDataJSON();
+    const next = {
+      ...state,
+      token: "review",
+      expires: 2000000000,
+      resources: [resource],
+      groups:
+        input.operation === "save"
+          ? input.groups.map((g) => ({ ...g, revision: 1 }))
+          : state.groups,
+    };
+    if (!input.confirm) return route.fulfill({ json: next });
+    confirmed.push(input);
+    state = { ...next, version: "1" };
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(base + "/#/security-groups");
+  const button = (name) => page.getByRole("button", { name });
+  await button("Create group").click();
+  await page.getByPlaceholder("web-tier").fill("web-tier");
+  await button("Add rule").click();
+  await page.getByLabel("IPv4 CIDR").fill("192.0.2.0/24");
+  await button(/Interfaces · 0/).click();
+  await page.getByLabel(/pi-vm · pod/).check();
+  await page.getByLabel(/pi-vm · lan/).check();
+  await button("Review changes").click();
+  assert.equal(await button("Save library").isDisabled(), true);
+  await page.getByLabel(/I reviewed/).check();
+  await button("Save library").click();
+  await page.getByText("Mixed coverage").last().waitFor();
+  assert.equal(confirmed[0].groups[0].members.length, 2);
+  assert.equal(confirmed[0].token, "review");
+  await button(/^Interfaces$/).click();
+  await page.getByText("External provider required").waitFor();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "lab/bridge" })
+    .getByRole("button", { name: "pi-vm" })
+    .click();
+  await page.getByText("Intent only", { exact: true }).waitFor();
+  await button("Close drawer").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(/^Rollout ·/).click();
+  await page.getByLabel("Rollout scope").selectOption("lab");
+  await button(/Review rollout/).click();
+  await page.locator("summary").filter({ hasText: "cd-sg-example" }).click();
+  await page.getByText("kind: NetworkPolicy").waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await page.getByLabel(/I reviewed/).check();
+  await button("Apply rollout").click();
+  await page.getByText(/Rollout submitted/).waitFor();
+  assert.equal(confirmed[1].namespace, "lab");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Security groups" })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "VM security groups" });
+  assert.equal(
+    await drawer.getByRole("checkbox", { name: /web-tier/ }).isChecked(),
+    true,
+  );
+  await drawer.getByRole("button", { name: /lab\/bridge/ }).click();
+  await drawer.getByText("Intent only", { exact: true }).waitFor();
+});

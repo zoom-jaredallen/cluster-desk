@@ -1,0 +1,14 @@
+# Install and bind only in the protected management namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cluster-desk-security-registry
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [clusterdesk-security-groups]
+    verbs: [get, patch]
+  # Needed only for initial creation. Remove after bootstrapping the registry.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create]

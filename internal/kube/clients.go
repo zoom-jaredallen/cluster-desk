@@ -15,12 +15,14 @@ import (
 	apps "k8s.io/client-go/kubernetes/typed/apps/v1"
 	auth "k8s.io/client-go/kubernetes/typed/authorization/v1"
 	core "k8s.io/client-go/kubernetes/typed/core/v1"
+	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
 	"k8s.io/client-go/rest"
 )
 
 // Clients belongs to one caller. The underlying transport pools connections.
 // Construct only the API groups used by this request.
 type Clients struct {
+	networking    func() (*networking.NetworkingV1Client, error)
 	core          func() (*core.CoreV1Client, error)
 	apps          func() (*apps.AppsV1Client, error)
 	authorization func() (*auth.AuthorizationV1Client, error)
@@ -34,6 +36,7 @@ type discoveryCall func() (*meta.APIResourceList, error)
 func NewClients(base string, caller *http.Client) *Clients {
 	cfg, c := sdkWithLimit(base, caller, 8<<20)
 	return &Clients{
+		networking:    sync.OnceValues(func() (*networking.NetworkingV1Client, error) { return networking.NewForConfigAndClient(cfg, c) }),
 		core:          sync.OnceValues(func() (*core.CoreV1Client, error) { return core.NewForConfigAndClient(cfg, c) }),
 		apps:          sync.OnceValues(func() (*apps.AppsV1Client, error) { return apps.NewForConfigAndClient(cfg, c) }),
 		authorization: sync.OnceValues(func() (*auth.AuthorizationV1Client, error) { return auth.NewForConfigAndClient(cfg, c) }),
@@ -43,6 +46,7 @@ func NewClients(base string, caller *http.Client) *Clients {
 		}),
 	}
 }
+func (c *Clients) NetworkingV1() (*networking.NetworkingV1Client, error) { return c.networking() }
 func (c *Clients) CoreV1() (*core.CoreV1Client, error)                   { return c.core() }
 func (c *Clients) AppsV1() (*apps.AppsV1Client, error)                   { return c.apps() }
 func (c *Clients) AuthorizationV1() (*auth.AuthorizationV1Client, error) { return c.authorization() }

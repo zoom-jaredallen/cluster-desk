@@ -1,4 +1,4 @@
-import { KeyRound } from "lucide-react";
+import { SecurityGroups, VMGroups } from "./security-groups";
 import { KeyLibrary, VMKeys } from "./ssh-keys";
 import { Namespaces } from "./namespaces";
 import { Platform, sections, guidance } from "./platform";
@@ -19,6 +19,8 @@ import {
   PanelLeft,
   Plus,
   RefreshCw,
+  Shield,
+  KeyRound,
   Box,
   ChevronDown,
   Download,
@@ -188,7 +190,7 @@ function App() {
   const moduleMissing =
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
-  const showKeys =
+  const showGuestAdministration =
     featureEnabled("vms") &&
     canAdminister(session.data) &&
     session.data?.mode !== "proxy-viewer";
@@ -205,11 +207,13 @@ function App() {
     canAdminister(session.data)
   )
     navLinks.splice(1, 0, { page: "namespaces", icon: Boxes });
-  if (showKeys)
-    navLinks.splice(navLinks.findIndex((l) => l.page === "vms") + 1, 0, {
-      page: "ssh-keys",
-      icon: KeyRound,
-    });
+  if (showGuestAdministration)
+    navLinks.splice(
+      navLinks.findIndex((l) => l.page === "vms") + 1,
+      0,
+      { page: "ssh-keys", icon: KeyRound },
+      { page: "security-groups", icon: Shield },
+    );
   navLinks.push({ page: "activity", icon: History });
   for (const id of known) {
     if (id === "workloads" || id === "certificates" || id === "gitops") {
@@ -240,6 +244,7 @@ function App() {
   navLinks.push({ page: "marketplace", icon: Store });
   const watchRevision = useInventoryEvents(
     enabled &&
+      page !== "security-groups" &&
       page !== "namespaces" &&
       !platform &&
       !optional &&
@@ -250,6 +255,7 @@ function App() {
   );
   const inv = useData<Snapshot>(
     enabled &&
+      page !== "security-groups" &&
       page !== "namespaces" &&
       !platform &&
       !optional &&
@@ -425,7 +431,14 @@ function App() {
                 }}
               />
             )}
-            {showKeys && (
+            {showGuestAdministration && (
+              <VMGroups
+                key={"groups/" + e.item.uid}
+                vm={e.item}
+                writable={writable}
+              />
+            )}
+            {showGuestAdministration && (
               <VMKeys
                 key={"ssh/" + e.item.uid}
                 vm={e.item}
@@ -853,7 +866,9 @@ function App() {
                                       ? "Curated add-ons and their cluster API availability"
                                       : page === "ssh-keys"
                                         ? "Manage public keys for first boot and existing virtual machines"
-                                        : "Cluster module inventory"}
+                                        : page === "security-groups"
+                                          ? "Manage shared traffic rules and review coverage for each VM interface"
+                                          : "Cluster module inventory"}
                 </p>
               </div>
               <div className="page-actions">
@@ -983,8 +998,20 @@ function App() {
                 </p>
               )}
             </section>
+          ) : page === "security-groups" && enabled ? (
+            showGuestAdministration ? (
+              <SecurityGroups
+                namespace={namespace}
+                writable={!!session.data?.writable}
+                revision={revision}
+              />
+            ) : (
+              <p>
+                Security groups require administrator access and the VM module.
+              </p>
+            )
           ) : page === "ssh-keys" && enabled ? (
-            showKeys ? (
+            showGuestAdministration ? (
               <>
                 {inv.error && (
                   <p role="alert">VM inventory unavailable. {inv.error}</p>
@@ -1187,7 +1214,7 @@ function App() {
       )}
       {enabled && writable && sheet?.type === "create" && (
         <CreateVM
-          showKeys={showKeys}
+          showKeys={showGuestAdministration}
           key={JSON.stringify(allowed)}
           allowed={allowed}
           namespace={namespace}
