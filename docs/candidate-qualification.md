@@ -2,6 +2,20 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.4 RC1 qualification on 4 December 2026
+
+Flux upgraded the mixed K3s lab to the verified RC1 image. Helm revision 24 was ready on ARM64 with zero restarts. All 236 earlier activity entries remained available. VM identities, generations, running instances and the activity volume binding were unchanged. The temporary snapshot was removed after verification.
+
+### Namespace lifecycle
+
+Through the managed ingress, the administrator created an ordinary namespace without a prefix, edited its description and confirmed deletion. A second disposable namespace was created independently, explicitly adopted and deleted. Both disappeared from Kubernetes. System and externally managed examples stayed read-only. The directory and workspace were checked in Chromium at widths of 320, 390, 768, 1024 and 1440 CSS pixels.
+
+The exported workload request matched the live UID. The Kubelab helper generated both enrolment and removal in a temporary checkout. Kubernetes accepted the proposed bindings and installer in a server-side dry run. No enrolment was merged and the four existing scopes remained unchanged. All 104 existing action permission checks passed across those scopes. Both admission policies passed Kubernetes type checking. Thirteen Kubelab deployment tests passed.
+
+### Upgrade notes
+
+Install the dedicated namespace admission policy and binding before retiring the old shared namespace prefix rule. Update API callers to submit the current deletion review token. Adoption requires explicit enablement and Flux inventory access. Operators must still verify external ownership, backups and the current UID before applying changes. The separate Helm release naming convention remains in effect. See the [namespace guide](namespaces.md).
+
 ## 1.3 RC2 qualification on 4 December 2026
 
 Flux upgraded the mixed K3s lab to the verified RC2 image. Helm revision 22 was ready on ARM64 with zero restarts. The deployment changed the source and image pins only. All 236 earlier activity records remained available. VM identities, generations, running instances and the activity volume binding were unchanged. Anonymous requests returned 401. The temporary pre-upgrade snapshot was removed after verification.
