@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.5.0-rc.8
+## Current candidate · v1.5.0-rc.9
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.9) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47312341039) · [Lab results](candidate-qualification.md)
+
+Commit `981879375b230ebac837d16362d72dc82eeedee9` limits security groups to standard Kubernetes NetworkPolicy on primary masquerade interfaces. Both native builds and contract checks passed. Independent verification matched the workflow report and the hashes of all four hosted release files.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:015a9b219dd119990147b3d23fd1aa0c17979783ec47eaebab9cf05e23b164ef` |
+| amd64 | `sha256:338f1eb81c664c395bd85d6022b75926136d2a8daa35977aff4fc253b98b15ef` |
+| arm64 | `sha256:012f1755130ca7a0de3ceffce391bbf296f2e02de89540e28e600b7499d00eb1` |
+| cluster-desk-1.5.0-rc.9.tgz | `97817b6cda47463d0215475783bfd2b4ddb83868b91bda2764f008a17b0f3c47` |
+| cluster-desk-values.yaml | `85dc24474d97b2be651da5cf04895f97d72d507d85e6d2550f6e661e5553ef83` |
+| offline-amd64.tar.gz | `04cb93df6d8c9de77d3688c3fbce58cd4bf3b0658a7ec380900895020d33b60b` |
+| offline-arm64.tar.gz | `e597938e590ce2eba7a07134a7496ebe4c3b1c249c4a4db1b64346b488833e9c` |
+
+## Previous candidate · v1.5.0-rc.8
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.8) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47293947434) · [Lab results](candidate-qualification.md)
 

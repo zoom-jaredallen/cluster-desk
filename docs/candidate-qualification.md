@@ -2,6 +2,12 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC9 qualification on 4 December 2026
+
+The [Flux update](https://github.com/zoom-jaredallen/kubelab/commit/4f7d4fde3b1164ff3365870873f38f376e35d775) pinned the verified multi-architecture image and matching chart revision. Helm revision 41 was ready on ARM64 with zero application restarts at inspection. Both HTTPS health probes returned 200 and the public ingress required authentication. The activity claim retained its volume and the original three VM instances retained their identities.
+
+RC9 limits assignments to primary masquerade interfaces. All three existing guests use only a Multus LAN bridge. This rollout verifies application health and deployment configuration. It supplies no new guest enforcement measurements. Follow the [upgrade guide](security-groups.md#upgrade-from-the-experimental-secondary-provider) if you used the earlier experimental provider.
+
 ## 1.5 RC8 qualification on 4 December 2026
 
 [Flux change](https://github.com/zoom-jaredallen/kubelab/commit/170bcc6bc0aacffdce5a7633cb2bde6e1dae0a0f) deployed the verified index and matching chart. Helm revision 39 was ready on ARM64 with zero application restarts. The activity claim remained bound.
