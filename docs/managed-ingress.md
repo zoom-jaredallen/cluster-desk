@@ -10,11 +10,19 @@ Use this optional profile for a small group of trusted operators sharing one Kub
 | operator | Also create guests and disks, upload, use consoles, change hardware and networking, request recovery operations and control power. |
 | administrator | Also manage [SSH keys](ssh-keys.md), edit administration settings and template YAML, manage [guest Services and bridges](networks.md), import and expand disks, roll back snapshots, manage [VM pools](vm-pools.md), cancel eligible migrations, delete eligible resources and see other users' activity. |
 
-All writers share one namespace list. Reads can span the cluster and expose guest configuration. VM creation, guest input, network changes and placement Jobs are powerful permissions even without delete access. Reserve both writer roles for trusted users. Use [VM administration](vm-administration.md) to review retention, restart effects and concurrency limits. Bulk operations can succeed for some guests and fail for others. Check individual results before retrying.
+Administrators can manage existing and future namespaces. Operators remain limited to the explicit workload list. Viewers remain read-only. Reads can span the cluster and expose guest configuration. VM creation, guest input, network changes and placement Jobs are powerful permissions even without delete access. Reserve both writer roles for trusted users. Use [VM administration](vm-administration.md) to review retention, restart effects and concurrency limits. Bulk operations can succeed for some guests and fail for others. Check individual results before retrying.
 
 ## Scope management permissions
 
-The [example namespace Role](../examples/managed/guest-role.yaml) illustrates optional management grants. Remove unused rules, especially consoles, Jobs, publishing, network changes and deletion. Review Service types and allowed images with your cluster administrator. Restrict them using admission policy where appropriate. Apply the trimmed Role and bind it to the release service account separately in each approved guest namespace. Match the application namespace list to those bindings. Do not use a ClusterRoleBinding for management.
+The [example namespace Role](../examples/managed/guest-role.yaml) illustrates optional management grants. Remove unused rules, especially consoles, Jobs, publishing, network changes and deletion. Review Service types and allowed images with your cluster administrator. Restrict them using admission policy where appropriate. For a restricted installation, bind the trimmed Role separately in each approved namespace. For cluster-wide administration, bind a reviewed ClusterRole containing just the required workload resources and verbs. The chart creates no such grant automatically. Broad pod creation, exec and Secret reads make the service account highly privileged. Protect its identity, ingress and admission controls accordingly.
+
+| `managed.administratorScope` | Administrator workload scope |
+| --- | --- |
+| `auto` (default) | All namespaces with the default empty list. Preserves existing nonempty lists on upgrade. |
+| `all` | All namespaces, including newly created ones |
+| `listed` | Only the nonempty `managed.writeNamespaces` list |
+
+Operators always use `managed.writeNamespaces`. An empty list leaves them read-only. Pin the mode explicitly when changing an existing list. Outside Helm, set `CLUSTERDESK_ALL_NAMESPACE_ADMINS=true` and supply the operator list as JSON, such as `[]`. Namespace selection filters the view. Kubernetes authorization, ownership checks, admission and separate Helm installer permissions still apply.
 
 The example omits cluster inventory reads, signer access, pod logs and bridge deletion. Bridge removal needs a separate review of consumers across namespaces. The application blocks removal if those checks are unavailable. Use the [network guide](networks.md) before enabling it. Test optional APIs and permissions with disposable objects before exposing the application.
 
@@ -33,7 +41,8 @@ managed:
     observer: viewer
     maintainer: operator
     owner: administrator
-  writeNamespaces: [guests]
+  administratorScope: all
+  writeNamespaces: [guests]  # operator access
   activityClaim: desk-history
 networkPolicy:
   enabled: true
@@ -55,9 +64,9 @@ env:
 
 1. Terminate browser HTTPS at Traefik. Apply BasicAuth to every route, replace `X-ClusterDesk-User` with the authenticated username and remove Authorization. Use distinct DNS-label usernames and keep password material outside chart values. Preserve the public Host and support streaming and WebSocket upgrades.
 2. Use HTTPS from Traefik to the service. Configure a ServersTransport with the correct server name, trusted server CA and a dedicated TLS client certificate. Reference it on the service. Keep TLS verification enabled. Only Traefik needs the client private key. The application mounts the public leaf, checks its validity and exact match on requests, and requires a known username. Only GET /healthz and GET /readyz are exempt inside the backend. Keep browser ingress authentication on both paths. Coordinate renewal on both ends. Requests can briefly fail while the two projections change.
-3. Grant inventory reads separately. Bind management permissions to the release service account with a RoleBinding in **each selected namespace**. Include only required KubeVirt subresources, VM and CDI operations, snapshot/clone requests and optional placement Jobs. Grant get on the named CDI signer ConfigMap (`cdi-uploadproxy-signer-bundle`) in the CDI namespace for uploads. The proxy verifies the current CA for each transfer. Omit the upload variables and grant if unused. Missing permissions can disable individual actions and diagnostics.
+3. Grant inventory reads separately and bind the reviewed workload permissions for your chosen scope.
 4. Optionally pre-create a small writable claim for history. Omit activityClaim for memory-only history. A claim uses one replica with Recreate, so upgrades interrupt the UI and open streams. Avoid upgrading during uploads. Running guests continue independently.
-5. Verify the anonymous challenge and inspect /api/v1/session after login. Confirm role, writable flag and exact namespaces. Test first with disposable resources. Keep the ingress NetworkPolicy enforced.
+5. Verify the anonymous challenge and inspect /api/v1/session after login. Confirm the role and writable flag. Cluster-wide administrators receive allNamespaceAdmin=true and omit writeNamespaces. Listed users receive the exact namespaces. Test first with disposable resources. Keep the ingress NetworkPolicy enforced.
 
 See the [operations guide](operations.md) for probes, recovery and staged Flux upgrades.
 

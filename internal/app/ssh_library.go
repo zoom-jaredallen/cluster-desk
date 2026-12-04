@@ -28,7 +28,7 @@ func (s *Server) sshScope(r *http.Request, ns string) error {
 	if ns != "" && !kube.Label(ns) {
 		return kube.E(400, "Invalid namespace")
 	}
-	if s.Mode == "proxy-viewer" || s.Mode == "managed" && (s.principal(r).role != "administrator" || ns != "" && !slices.Contains(s.Managed.namespaces, ns)) {
+	if s.Mode == "proxy-viewer" || s.Mode == "managed" && (s.principal(r).role != "administrator" || ns != "" && !s.managesNamespace(r, ns)) {
 		return kube.E(403, "SSH management requires administrator access in an enrolled namespace")
 	}
 	return nil
@@ -149,7 +149,7 @@ func (s *Server) sshLibrary(w http.ResponseWriter, r *http.Request, c *http.Clie
 	}
 	scopes := []string{ns}
 	if ns == "" {
-		if s.Mode == "managed" {
+		if s.Mode == "managed" && !s.allNamespaceAdmin(r) {
 			scopes = s.Managed.namespaces
 		} else {
 			scopes = nil

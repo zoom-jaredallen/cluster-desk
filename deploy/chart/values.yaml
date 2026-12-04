@@ -30,6 +30,10 @@ managed:
   enabled: false
   clientCertificateSecret: ""
   roles: {}
+  # auto gives administrators cluster scope on new installs and preserves
+  # existing explicit lists. Use all or listed to pin the policy.
+  administratorScope: auto
+  # Operators always remain restricted to this list.
   writeNamespaces: []
   # Optional existing single-writer PVC for the latest 500 activity entries.
   activityClaim: ""

@@ -1,5 +1,10 @@
+{{- $scope := .Values.managed.administratorScope }}
+{{- $allAdmins := or (eq $scope "all") (and (eq $scope "auto") (empty .Values.managed.writeNamespaces)) }}
 {{- if .Values.managed.enabled }}
-{{- if or .Values.proxyViewerUser (not .Values.tls.secretName) (not .Values.managed.clientCertificateSecret) (not .Values.managed.roles) (not .Values.managed.writeNamespaces) }}
+{{- if or (not (has $scope (list "auto" "all" "listed"))) (not (kindIs "slice" .Values.managed.writeNamespaces)) }}
+{{- fail "Set managed.administratorScope to auto, all or listed and supply a writeNamespaces array" }}
+{{- end }}
+{{- if or .Values.proxyViewerUser (not .Values.tls.secretName) (not .Values.managed.clientCertificateSecret) (not .Values.managed.roles) (and (not $allAdmins) (not .Values.managed.writeNamespaces)) }}
 {{- fail "managed mode requires exclusive proxy authentication, serving TLS, a client certificate, roles and namespaces" }}
 {{- end }}
 {{- end }}
@@ -90,6 +95,8 @@ spec:
               value: /etc/clusterdesk/ingress/tls.crt
             - name: CLUSTERDESK_ROLES
               value: {{ .Values.managed.roles | toJson | quote }}
+            - name: CLUSTERDESK_ALL_NAMESPACE_ADMINS
+              value: {{ $allAdmins | quote }}
             - name: CLUSTERDESK_WRITE_NAMESPACES
               value: {{ .Values.managed.writeNamespaces | toJson | quote }}
             {{- if .Values.managed.activityClaim }}

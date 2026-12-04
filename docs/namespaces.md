@@ -1,5 +1,7 @@
 # Namespace directory and workspace
 
+Use the header picker to search and switch views. It shows up to eight results at a time and supports keyboard selection. Restricted writers can filter to managed namespaces. Cluster-wide administrators can work in newly created namespaces immediately when Kubernetes grants permit. The Flux enrolment flow applies to listed deployments. Namespace ownership and deletion protections apply in both modes. See [administrator scope](managed-ingress.md).
+
 Open **Namespaces** beside Dashboard. Search names and descriptions, filter by owner, phase, available actions or workload scope, and sort by age or requested storage. Select a namespace to open its workspace. The URL identifies the namespace and can be bookmarked. Browser Back restores the directory filters.
 
 - **Storage** shows requested capacity, claims and observed reclaim policies. This measures requests, not used space. Policy lookup covers up to 100 bound volumes. Verify unknown policies with the storage administrator.

@@ -256,6 +256,11 @@ async function fixture(
         ],
         warnings: [],
       });
+    if (
+      path.endsWith("/managed-namespaces") &&
+      new URL(route.request().url()).searchParams.get("view") === "scope"
+    )
+      return send(200, { items: [{ name: "lab" }] });
     throw Error("Unexpected fixture route " + path);
   });
   return { page, calls, vms, disks, nodes };
@@ -320,8 +325,11 @@ test("scope and placement use live fields and expose missing telemetry", async (
   await panel.getByRole("button", { name: "Connect", exact: true }).click();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "All namespaces" }).click();
-  await page.getByRole("textbox", { name: "Namespace" }).fill("lab");
-  await page.getByRole("button", { name: "Apply scope" }).click();
+  await page.getByRole("searchbox", { name: "Search namespaces" }).fill("lab");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "lab", exact: true })
+    .click();
   assert.match(page.url(), /namespace=lab/);
   await page.goto(base + "/#/module/custom-widget");
   await page.getByRole("button", { name: "example" }).waitFor();
@@ -3772,4 +3780,69 @@ test("security groups review shared assignments and distinguish Multus from prim
   );
   await drawer.getByRole("button", { name: /lab\/bridge/ }).click();
   await drawer.getByText("Intent only", { exact: true }).waitFor();
+});
+
+test("namespace picker scales to 500 names and keeps view filtering separate from grants", async (t) => {
+  const { page } = await fixture(t);
+  const names = Array.from(
+    { length: 500 },
+    (_, i) => "team-" + String(i).padStart(3, "0"),
+  );
+  await access(page, "administrator", names.slice(0, 250));
+  await page.route("**/api/v1/managed-namespaces?view=scope", (route) =>
+    route.fulfill({ json: { items: names.map((name) => ({ name })) } }),
+  );
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "All namespaces" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("team-000", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByText("Managed namespaces", { exact: true }).count(),
+    0,
+  );
+  assert.ok((await dialog.locator(".ns-option").count()) <= 9);
+  await dialog.getByRole("button", { name: "Managed only" }).click();
+  const search = dialog.getByRole("searchbox");
+  await search.fill("team-499");
+  await dialog.getByText("No matching namespaces").waitFor();
+  await dialog.getByRole("button", { name: "All", exact: true }).click();
+  await search.press("Enter");
+  await page.waitForURL(/namespace=team-499/);
+  await page.getByText(/Read-only in team-499/).waitFor();
+  await page.getByRole("button", { name: "team-499", exact: true }).click();
+  await dialog.getByRole("button", { name: "All namespaces" }).click();
+  await page.waitForURL(/#\/vms$/);
+});
+
+test("cluster administrator can select a newly created namespace on mobile", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: {
+        mode: "managed",
+        authenticated: true,
+        writable: true,
+        role: "administrator",
+        allNamespaceAdmin: true,
+      },
+    }),
+  );
+  await page.route("**/api/v1/managed-namespaces?view=scope", (route) =>
+    route.fulfill({
+      json: { items: [{ name: "new-team" }, { name: "a".repeat(63) }] },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "All namespaces" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Cluster-wide administration").waitFor();
+  assert.ok(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth));
+  await dialog.getByRole("button", { name: "new-team", exact: true }).click();
+  await page.waitForURL(/namespace=new-team/);
+  await page.getByRole("button", { name: "Create VM" }).click();
+  assert.equal(
+    await page.getByLabel("Namespace", { exact: true }).inputValue(),
+    "new-team",
+  );
 });

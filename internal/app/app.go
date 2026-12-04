@@ -396,7 +396,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	register("GET /api/v1/modules/{module}/capabilities", false, s.moduleCapabilities(reviews))
 	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		if s.Mode == "managed" && r.PathValue("module") == "workloads" && r.URL.Query().Get("namespace") == "" {
+		if s.Mode == "managed" && !s.allNamespaceAdmin(r) && r.PathValue("module") == "workloads" && r.URL.Query().Get("namespace") == "" {
 			result := modules.Result{Module: "workloads", Items: []modules.Item{}, Warnings: []string{}}
 			for _, ns := range s.Managed.namespaces {
 				part, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, ns, "workloads")

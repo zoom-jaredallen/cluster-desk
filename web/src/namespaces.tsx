@@ -131,7 +131,7 @@ function Directory({
         value: (v) => access(v, allowed),
         render: (v) => (
           <span className="ns-inline">
-            {allowed?.includes(v.name) ? (
+            {!allowed || allowed.includes(v.name) ? (
               <CheckCircle2 size={15} />
             ) : (
               <LockKeyhole size={15} />
@@ -309,12 +309,12 @@ function Workspace({
             <h3>Workload administration</h3>
             <p>
               {!allowed
-                ? "Your Kubernetes identity controls access."
+                ? "Workload administration follows Kubernetes permissions and admission rules."
                 : enrolled
                   ? "This namespace is in the managed workload scope. Kubernetes permissions still apply."
                   : "This namespace is outside the workload write scope. Namespace ownership and workload permissions are separate."}
             </p>
-            {enrolled && (
+            {(!allowed || enrolled) && (
               <div className="ns-actions">
                 {["ConfigMaps", "Secrets", "Helm releases"].map((t) => (
                   <a

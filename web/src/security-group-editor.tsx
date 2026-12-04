@@ -395,7 +395,7 @@ export function GroupEditor({
               ) : (
                 <>
                   <p>
-                    Choose interfaces across enrolled namespaces. Multus
+                    Choose interfaces across accessible namespaces. Multus
                     policies apply only to configured attachments. Other Multus
                     selections record intent only.
                   </p>

@@ -77,6 +77,30 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 		if name != "" && !kube.Name(name) {
 			return kube.E(400, "Invalid name.")
 		}
+		// The scope picker only needs names. Avoid per-resource permissions,
+		// ownership checks, and the directory-wide storage inventory.
+		if k == "namespaces" && r.URL.Query().Get("view") == "scope" {
+			if name != "" {
+				return kube.E(400, "Scope selection requires a namespace list.")
+			}
+			names := client.ManagedList{Items: []client.ManagedItem{}}
+			cursor := ""
+			for {
+				list, e := api.List(ctx, meta.ListOptions{Limit: 250, Continue: cursor})
+				if e != nil {
+					return workErr(e)
+				}
+				for i := range list.Items {
+					names.Items = append(names.Items, client.ManagedItem{Name: list.Items[i].GetName(), Actions: []string{}})
+				}
+				cursor = list.GetContinue()
+				if cursor == "" {
+					break
+				}
+			}
+			output(w, 200, names)
+			return nil
+		}
 		result := client.ManagedList{Items: []client.ManagedItem{}, CanCreate: allow("create", "")}
 		if k == "helmreleases" && name == "" {
 			// Discovery is optional. Keep manual references available with narrower RBAC.

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,7 +55,7 @@ func (s *Server) permissionScope(r *http.Request, a permissionAction) string {
 		if !s.writable(r) {
 			return "This session is read-only."
 		}
-		if s.Mode == "managed" && !slices.Contains(s.Managed.namespaces, r.PathValue("ns")) {
+		if s.Mode == "managed" && !s.managesNamespace(r, r.PathValue("ns")) {
 			return "This namespace is outside your write scope."
 		}
 		return "Your application role does not allow this action."

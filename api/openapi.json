@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.2",
+    "version": "1.5.0-rc.3",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -4227,6 +4227,12 @@
         "operationId": "listManagedNamespaces",
         "parameters": [
           {
+            "name": "view",
+            "in": "query",
+            "description": "Use scope to retrieve namespace names only, without storage, ownership or action discovery.",
+            "schema": { "type": "string", "enum": ["scope"] }
+          },
+          {
             "name": "name",
             "in": "query",
             "schema": {
@@ -4922,6 +4928,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "allNamespaceAdmin": {
+            "type": "boolean"
           },
           "dedicatedArm64": {
             "type": "boolean"

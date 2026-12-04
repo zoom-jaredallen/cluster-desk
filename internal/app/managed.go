@@ -24,14 +24,15 @@ type Managed struct {
 	peerFile   string
 	roles      map[string]string
 	namespaces []string
+	allAdmins  bool
 }
 type principal struct{ actor, role string }
 type principalKey struct{}
 
 func NewManaged(peerFile, roles, namespaces string) (*Managed, error) {
-	m := &Managed{peerFile: peerFile}
+	m := &Managed{peerFile: peerFile, allAdmins: os.Getenv("CLUSTERDESK_ALL_NAMESPACE_ADMINS") == "true"}
 	if peerFile == "" || json.Unmarshal([]byte(roles), &m.roles) != nil || len(m.roles) == 0 ||
-		json.Unmarshal([]byte(namespaces), &m.namespaces) != nil || len(m.namespaces) == 0 {
+		json.Unmarshal([]byte(namespaces), &m.namespaces) != nil || m.namespaces == nil || (!m.allAdmins && len(m.namespaces) == 0) {
 		return nil, errors.New("managed mode requires a pinned ingress client certificate, roles and namespaces")
 	}
 	for name, role := range m.roles {
@@ -105,7 +106,15 @@ func (s *Server) writable(r *http.Request) bool {
 		return true
 	}
 	role := s.principal(r).role
-	return role == "operator" || role == "administrator"
+	return role == "administrator" || role == "operator" && s.Managed != nil && len(s.Managed.namespaces) > 0
+}
+
+// The cluster-wide exception belongs only to the administrator role.
+func (s *Server) allNamespaceAdmin(r *http.Request) bool {
+	return s.Mode == "managed" && s.Managed != nil && s.Managed.allAdmins && s.principal(r).role == "administrator"
+}
+func (s *Server) managesNamespace(r *http.Request, ns string) bool {
+	return kube.Label(ns) && (s.allNamespaceAdmin(r) || slices.Contains(s.Managed.namespaces, ns))
 }
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
@@ -120,7 +129,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if strings.HasSuffix(pattern, "/managed-namespaces") {
 		return s.principal(r).role == "administrator" && os.Getenv("CLUSTERDESK_NAMESPACE_ADMIN") == "true"
 	}
-	if !slices.Contains(s.Managed.namespaces, r.PathValue("ns")) {
+	if !s.managesNamespace(r, r.PathValue("ns")) {
 		return false
 	}
 	if s.principal(r).role == "administrator" {
@@ -145,7 +154,10 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if s.Mode == "managed" || s.Mode == "proxy-viewer" {
 		p := s.principal(r)
 		v["role"], v["username"], v["writeNamespaces"] = p.role, p.actor, []string{}
-		if s.writable(r) {
+		if s.writable(r) && s.allNamespaceAdmin(r) {
+			delete(v, "writeNamespaces")
+			v["allNamespaceAdmin"] = true
+		} else if s.writable(r) {
 			v["writeNamespaces"] = s.Managed.namespaces
 		}
 	}

@@ -83,7 +83,12 @@ helm template desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" >"$out/
 for value in mode=managed serviceAccountToken: CLUSTERDESK_INGRESS_CERT CLUSTERDESK_ROLES CLUSTERDESK_WRITE_NAMESPACES CLUSTERDESK_ACTIVITY_FILE 'claimName: "history"' 'type: Recreate' 'lab-backend@kubernetescrd'; do
   grep -Fq "$value" "$out/managed" || { echo "Missing $value"; exit 1; }
 done
-for setting in tls.secretName= managed.clientCertificateSecret= managed.roles=null managed.writeNamespaces=null networkPolicy.enabled=false proxyViewerUser=reader; do
+# Preserve existing explicit lists. New installs with an empty operator list
+# give administrators cluster scope, subject to separately installed RBAC.
+grep -A1 'name: CLUSTERDESK_ALL_NAMESPACE_ADMINS' "$out/managed" | grep -q 'value: "false"'
+helm template desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" --set-json 'managed.writeNamespaces=[]' > "$out/wide"
+grep -A1 'name: CLUSTERDESK_ALL_NAMESPACE_ADMINS' "$out/wide" | grep -q 'value: "true"'
+for setting in managed.administratorScope=invalid tls.secretName= managed.clientCertificateSecret= managed.roles=null managed.writeNamespaces=null networkPolicy.enabled=false proxyViewerUser=reader; do
   if helm template desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" --set "$setting" >/dev/null 2>&1; then
     echo "Unexpected acceptance of managed setting $setting" >&2
     exit 1

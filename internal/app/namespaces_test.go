@@ -163,3 +163,30 @@ func TestNamespaceImpactAndAdoptionRequests(t *testing.T) {
 		t.Fatal(writes)
 	}
 }
+
+func TestNamespaceScopeNamesOnly(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/namespaces" || r.Method != "GET" || r.URL.Query().Get("limit") == "" {
+			t.Error("unexpected directory request", r.URL)
+			w.WriteHeader(403)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		name, next := "alpha", "page2"
+		if r.URL.Query().Get("continue") == "page2" {
+			name, next = "beta", ""
+		}
+		fmt.Fprintf(w, `{"apiVersion":"v1","kind":"NamespaceList","metadata":{"continue":%q},"items":[{"metadata":{"name":%q,"annotations":{"example":"omit-me"}}}]}`, next, name)
+	}))
+	defer upstream.Close()
+	s := Server{Mode: "local", Writes: true, Cluster: &kube.Connection{Base: upstream.URL, Transport: http.DefaultTransport}}
+	r := httptest.NewRequest("GET", "/api/v1/managed-namespaces?view=scope", nil)
+	w := httptest.NewRecorder()
+	if err := s.platform(w, r, upstream.Client()); err != nil {
+		t.Fatal(err)
+	}
+	var list client.ManagedList
+	if json.Unmarshal(w.Body.Bytes(), &list) != nil || len(list.Items) != 2 || list.Items[1].Name != "beta" || strings.Contains(w.Body.String(), "omit-me") {
+		t.Fatal(w.Body.String())
+	}
+}

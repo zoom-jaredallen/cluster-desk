@@ -183,12 +183,13 @@ func (s *Server) securityGroups(w http.ResponseWriter, r *http.Request, c *http.
 		}
 	}
 	scopes := []string{""}
-	if s.Mode == "managed" {
+	restricted := s.Mode == "managed" && !s.allNamespaceAdmin(r)
+	if restricted {
 		scopes = slices.Clone(s.Managed.namespaces)
 		slices.Sort(scopes)
 		scopes = slices.Compact(scopes)
 	}
-	if in.Namespace != "" && (in.Operation != "rollout" || !kube.Label(in.Namespace) || s.Mode == "managed" && !slices.Contains(scopes, in.Namespace)) {
+	if in.Namespace != "" && (in.Operation != "rollout" || !kube.Label(in.Namespace) || restricted && !slices.Contains(scopes, in.Namespace)) {
 		return kube.E(403, "Choose an enrolled rollout namespace")
 	}
 	inventory, err := readSGInventory(ctx, s.Cluster.Base, c, clients, scopes)
@@ -218,7 +219,7 @@ func (s *Server) securityGroups(w http.ResponseWriter, r *http.Request, c *http.
 			if existing[g.Id][m] {
 				continue
 			}
-			if s.Mode == "managed" && !slices.Contains(scopes, m.Namespace) {
+			if restricted && !slices.Contains(scopes, m.Namespace) {
 				return kube.E(403, "A binding falls outside the enrolled namespaces")
 			}
 			if nic, ok := inventory.interfaces[m]; !ok || nic.Provider == "unknown" {

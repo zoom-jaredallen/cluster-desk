@@ -150,7 +150,7 @@ function ReviewDrawer({
         <p className="sg-info">
           {apply
             ? "Kubernetes dry run passed · " +
-              (input.namespace || "All enrolled namespaces") +
+              (input.namespace || "All accessible namespaces") +
               ". Changes run sequentially. If interrupted, refresh and review the remaining work."
             : "This saves the central library across namespaces. Apply policy and VM template changes separately in Rollout."}
         </p>
@@ -412,7 +412,7 @@ function Directory({
         <div>
           <h2>Shared group library</h2>
           <small>
-            Managed in {state.namespace} · Shared across enrolled namespaces
+            Managed in {state.namespace} · Shared across accessible namespaces
           </small>
         </div>
         <div className="sg-actions">
@@ -460,7 +460,7 @@ function Directory({
       ) : tab === "Interfaces" ? (
         <>
           <p>
-            Showing {namespace || "all enrolled namespaces"}. Launcher matches
+            Showing {namespace || "all accessible namespaces"}. Launcher matches
             describe label selection. Traffic enforcement remains unverified.
             Only explicitly configured Multus attachments receive secondary
             policies.
@@ -479,7 +479,7 @@ function Directory({
             <label className="field">
               Rollout scope
               <select value={scope} onChange={(e) => setScope(e.target.value)}>
-                <option value="">All enrolled namespaces</option>
+                <option value="">All accessible namespaces</option>
                 {scopes.map((ns) => (
                   <option key={ns}>{ns}</option>
                 ))}

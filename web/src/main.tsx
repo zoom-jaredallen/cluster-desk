@@ -1,5 +1,7 @@
 import { SecurityGroups, VMGroups } from "./security-groups";
 import { KeyLibrary, VMKeys } from "./ssh-keys";
+import { NamespaceDiscovery } from "./access";
+import { NamespaceScope } from "./namespace-scope";
 import { Namespaces } from "./namespaces";
 import { Platform, sections, guidance } from "./platform";
 import { useEffect, useRef, useState } from "react";
@@ -60,7 +62,7 @@ import { AttachDrawer, UploadDrawer } from "./actions";
 import type { KnownDisk } from "./actions";
 import { useInventoryEvents } from "./use-inventory-events";
 import { useData } from "./use-data";
-import { pages, readLocation, validNamespace, namespaced, fmt } from "./model";
+import { pages, readLocation, namespaced, fmt } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
 import { UploadRecovery } from "./upload-recovery";
 import { CreateWorkload, WorkloadActions } from "./workloads";
@@ -99,8 +101,7 @@ function App() {
   const [route, setRoute] = useState(() => readLocation(location.hash)),
     [revision, setRev] = useState(0),
     [sheet, setSheet] = useState<Sheet | null>(null),
-    [menu, setMenu] = useState(false),
-    [scope, setScope] = useState(route.namespace);
+    [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState(""),
     [focusedDisk, setFocusedDisk] = useState<KnownDisk | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
@@ -694,7 +695,7 @@ function App() {
     (session.busy && !session.data) ||
     (enabled &&
       ((optional && cap.busy && !cap.data) || (result.busy && !result.data)));
-  return (
+  const layout = (
     <div className="layout">
       <a
         inert={menu}
@@ -819,7 +820,6 @@ function App() {
           <button
             className="scope"
             onClick={() => {
-              setScope(namespace);
               setSheet({ type: "scope" });
             }}
           >
@@ -858,7 +858,7 @@ function App() {
                                 ? "Issuance and renewal status from cert-manager"
                                 : page === "workloads"
                                   ? allowed && !namespace
-                                    ? "Workloads across managed namespaces"
+                                    ? "Workloads across namespaces"
                                     : "Pods, controllers and scheduled jobs"
                                   : page === "gitops"
                                     ? "Flux reconciliation status"
@@ -958,25 +958,18 @@ function App() {
               <p className="write-scope">Your account has read-only access.</p>
             )}
           {enabled &&
-            allowed &&
-            allowed.length > 0 &&
-            session.data?.writable &&
+            namespace &&
+            !!allowed?.length &&
+            !writable &&
             (page === "vms" || page === "disks") && (
               <div className="write-scope">
-                <span>
-                  {namespace && !writable
-                    ? "Read-only in " + namespace + ". Manage resources in"
-                    : "Managed namespaces"}
-                </span>
-                {allowed.map((ns) => (
-                  <button
-                    className="text"
-                    key={ns}
-                    onClick={() => go(page, ns)}
-                  >
-                    {ns}
-                  </button>
-                ))}
+                Read-only in {namespace}.{" "}
+                <button
+                  className="text"
+                  onClick={() => setSheet({ type: "scope" })}
+                >
+                  Switch namespace
+                </button>
               </div>
             )}
           {notice && (
@@ -1161,56 +1154,15 @@ function App() {
           />
         )}
       {sheet?.type === "scope" && (
-        <Drawer
-          title="Namespace scope"
-          onClose={() => setSheet(null)}
-          footer={
-            <button className="primary" type="submit" form="scopeform">
-              Apply scope
-            </button>
-          }
-        >
-          <form
-            id="scopeform"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (validNamespace(scope)) go(page, scope);
-            }}
-          >
-            <label className="field">
-              Namespace
-              <input
-                autoFocus
-                value={scope}
-                maxLength={63}
-                onChange={(e) => setScope(e.target.value)}
-                placeholder="All namespaces"
-              />
-              <small>
-                Leave blank for all namespaces, or enter a namespace you can
-                access.
-              </small>
-            </label>
-            {!!allowed?.length && (
-              <div className="write-scope">
-                <span>Managed namespaces</span>
-                {allowed.map((ns) => (
-                  <button
-                    type="button"
-                    className="text"
-                    key={ns}
-                    onClick={() => setScope(ns)}
-                  >
-                    {ns}
-                  </button>
-                ))}
-              </div>
-            )}
-            {!validNamespace(scope) && (
-              <p className="error">Enter a valid Kubernetes namespace.</p>
-            )}
-          </form>
-        </Drawer>
+        <NamespaceScope
+          current={namespace}
+          allowed={allowed}
+          observed={[...s.vms, ...s.disks].map((v) => v.namespace)}
+          discover={!!session.data?.writable && admin && known.has("workloads")}
+          clusterAdmin={!!session.data?.allNamespaceAdmin}
+          close={() => setSheet(null)}
+          choose={(ns) => go(page, ns)}
+        />
       )}
       {enabled && writable && sheet?.type === "create" && (
         <CreateVM
@@ -1319,6 +1271,11 @@ function App() {
           />
         )}
     </div>
+  );
+  return (
+    <NamespaceDiscovery.Provider value={!!session.data?.allNamespaceAdmin}>
+      {layout}
+    </NamespaceDiscovery.Provider>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
