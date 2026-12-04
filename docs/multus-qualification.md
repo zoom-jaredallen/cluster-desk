@@ -1,5 +1,7 @@
 # Secondary network qualification
 
+See [provider compatibility and lab readiness](secondary-provider-options.md) for the follow-up assessment.
+
 ## RC8 · KubeVirt bridge failed qualification
 
 On 4 December 2026 two real AMD64 CirrOS guests ran under nested KVM in a disposable Debian 12 VM. Its separate K3s v1.34.13 cluster ran KubeVirt v1.9.1, Multus v4.3.2, bridge CNI with host-local IPv4 allocation and the upstream multi-networkpolicy-iptables image pinned to `sha256:eb21e1ef309b7531a09e029431cae2bed16ced5948901aab7a7853c8f89573e6`. Each guest booted from its own raw PVC copy of the CirrOS disk. The primary NIC used masquerade. The secondary NIC used KubeVirt bridge binding and DHCP.
