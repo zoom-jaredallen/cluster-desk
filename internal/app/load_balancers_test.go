@@ -75,3 +75,19 @@ func TestLBPoolIdentity(t *testing.T) {
 		t.Fatal("replacement inherited ownership")
 	}
 }
+
+func TestLBPreservesAllocations(t *testing.T) {
+	v := &v1.Service{ObjectMeta: m.ObjectMeta{Labels: map[string]string{serviceManager: "cluster-desk"}, Annotations: map[string]string{"kube-vip.io/loadbalancerIPs": "192.0.2.5"}}, Spec: v1.ServiceSpec{ClusterIP: "10.0.0.1", Type: "LoadBalancer", Ports: []v1.ServicePort{{Name: "web", Protocol: "TCP", NodePort: 31000}}}}
+	in := client.LBChange{Type: "NodePort", Affinity: "ClientIP", Traffic: "Local", Ports: []client.LBPort{{Name: "web", Protocol: "TCP", Port: 80, Target: "8080"}}}
+	if err := lbConfigure(v, in, lbBinding{}); err != nil || v.Spec.Ports[0].NodePort != 31000 || v.Spec.ExternalTrafficPolicy != "Local" || v.Spec.SessionAffinity != "ClientIP" {
+		t.Fatal(v, err)
+	}
+	in.Type = "ClusterIP"
+	if err := lbConfigure(v, in, lbBinding{}); err != nil || v.Spec.Ports[0].NodePort != 0 || v.Spec.ClusterIP != "10.0.0.1" || v.Spec.ExternalTrafficPolicy != "" || len(v.Annotations) != 1 {
+		t.Fatal(v, err)
+	}
+	v.Labels["kustomize.toolkit.fluxcd.io/name"] = "apps"
+	if !lbExternal(v) {
+		t.Fatal("Flux ownership ignored")
+	}
+}

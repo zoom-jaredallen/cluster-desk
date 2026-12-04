@@ -278,3 +278,35 @@ func (a *lbInventory) owned(s *v1.Service) (lbBinding, error) {
 	}
 	return b, nil
 }
+
+// Pool deletion orphans children. A retained Service can expose later replicas.
+func (s *Server) checkPoolServices(ctx context.Context, h *http.Client, p *pool.VirtualMachinePool) error {
+	api, e := kube.NewClients(s.Cluster.Base, h).CoreV1()
+	if e != nil {
+		return e
+	}
+	var conflict string
+	e = sgPages(func(o m.ListOptions) ([]v1.Service, string, error) {
+		l, e := api.Services(p.Namespace).List(ctx, o)
+		if e != nil {
+			return nil, "", e
+		}
+		return l.Items, l.Continue, nil
+	}, func(svc *v1.Service) {
+		for _, ref := range svc.OwnerReferences {
+			if ref.UID == p.UID {
+				conflict = svc.Name
+			}
+		}
+		if svc.Spec.Selector[poolLabel] != "" && svc.Spec.Selector[poolLabel] == p.Spec.Selector.MatchLabels[poolLabel] {
+			conflict = svc.Name
+		}
+	})
+	if e != nil {
+		return e
+	}
+	if conflict != "" {
+		return kube.E(409, "Withdraw or retarget Service "+conflict+" at its source before deleting this pool.")
+	}
+	return nil
+}

@@ -260,7 +260,7 @@ func (q *guestServices) publish(ctx context.Context, in client.VMPublishService)
 
 func (q *guestServices) ownership(s *v1.Service) (string, bool) {
 	if s.Namespace != q.ns || !validServiceName(s.Name) || s.UID == "" || s.ResourceVersion == "" ||
-		s.DeletionTimestamp != nil || s.Labels[serviceManager] != "cluster-desk" ||
+		lbExternal(s) || !lbSupported(s) || s.Labels[serviceManager] != "cluster-desk" ||
 		s.Labels[serviceVMLabel] != string(q.vm.UID) || len(s.OwnerReferences) != 1 ||
 		len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Name != "guest" {
 		return "", false

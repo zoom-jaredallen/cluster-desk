@@ -70,7 +70,7 @@ func TestMigrationProgressAndCancellation(t *testing.T) {
 
 func TestPoolAndMigrationManagedRoles(t *testing.T) {
 	s := Server{Mode: "managed", Writes: true, Managed: &Managed{namespaces: []string{"lab"}}}
-	for _, route := range []string{"POST /api/v1/namespaces/{ns}/pools", "PATCH /api/v1/namespaces/{ns}/pools/{name}", "DELETE /api/v1/namespaces/{ns}/pools/{name}", "DELETE /api/v1/namespaces/{ns}/vms/{name}/migration"} {
+	for _, route := range []string{"POST /api/v1/namespaces/{ns}/load-balancers", "PATCH /api/v1/namespaces/{ns}/load-balancers/{name}", "DELETE /api/v1/namespaces/{ns}/load-balancers/{name}", "POST /api/v1/namespaces/{ns}/pools", "PATCH /api/v1/namespaces/{ns}/pools/{name}", "DELETE /api/v1/namespaces/{ns}/pools/{name}", "DELETE /api/v1/namespaces/{ns}/vms/{name}/migration"} {
 		for _, role := range []string{"viewer", "operator", "administrator"} {
 			for _, ns := range []string{"lab", "elsewhere"} {
 				r := httptest.NewRequest(strings.Fields(route)[0], "/", nil)

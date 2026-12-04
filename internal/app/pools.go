@@ -296,6 +296,9 @@ func (s *Server) pools(w http.ResponseWriter, r *http.Request, c *http.Client) e
 			if v.Replicas != 0 || v.Current != 0 || v.Ready != 0 || len(v.Members) != 0 {
 				return kube.E(409, "Scale to zero and wait for all members to disappear.")
 			}
+			if err := s.checkPoolServices(ctx, c, p); err != nil {
+				return err
+			}
 			policy := meta.DeletePropagationOrphan
 			err = pools.Delete(ctx, name, meta.DeleteOptions{PropagationPolicy: &policy, Preconditions: &meta.Preconditions{UID: &p.UID, ResourceVersion: &p.ResourceVersion}})
 		} else {

@@ -43,6 +43,7 @@ func TestPoolWorkflow(t *testing.T) {
 	duplicate := false
 	external := false
 	writes := 0
+	services := "[]"
 	members, claims, volumes := "[]", "[]", "[]"
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -73,6 +74,8 @@ func TestPoolWorkflow(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]any{"items": items})
 		case "GET " + poolAPI + "/workers":
 			json.NewEncoder(w).Encode(pool)
+		case "GET " + rtCore + "services":
+			io.WriteString(w, `{"items":`+services+`}`)
 		case "GET " + rtCore + "persistentvolumeclaims":
 			io.WriteString(w, `{"items":`+claims+`}`)
 		case "GET " + rtDV:
@@ -108,6 +111,9 @@ func TestPoolWorkflow(t *testing.T) {
 	advancedCall(t, handler, "PATCH", "pools/workers", strings.Replace(patch, `"5"`, `"4"`, 1), 409)
 	advancedCall(t, handler, "PATCH", "pools/workers", strings.Replace(patch, "workers", "other", 1), 400)
 	advancedCall(t, handler, "PATCH", "pools/workers", strings.Replace(patch, ":2}", ":17}", 1), 400)
+	services = `[{"metadata":{"name":"published","ownerReferences":[{"kind":"VirtualMachinePool","uid":"pool","name":"workers"}]}}]`
+	advancedCall(t, handler, "DELETE", "pools/workers", `{`+poolIdentity+`}`, 409)
+	services = "[]"
 	advancedCall(t, handler, "DELETE", "pools/workers", `{`+poolIdentity+`}`, 202)
 	members = `[{"metadata":{"name":"workers-0","ownerReferences":[{"apiVersion":"pool.kubevirt.io/v1beta1","kind":"VirtualMachinePool","name":"workers","uid":"pool","controller":true}]},"spec":{"template":{"spec":{"volumes":[{"persistentVolumeClaim":{"claimName":"data"}}]}}}}]`
 	advancedCall(t, handler, "PATCH", "pools/workers", patch, 409)
