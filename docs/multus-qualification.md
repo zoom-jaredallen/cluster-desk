@@ -1,5 +1,7 @@
 # Secondary network qualification
 
+> **Historical experiment.** Cluster Desk now limits [security groups](security-groups.md) to the standard K3s pod network. The secondary provider experiments and integration proposals below are outside the product scope. To reproduce the historical fixtures, use [the trial revision](https://github.com/zoom-jaredallen/cluster-desk/tree/d35b3e2).
+
 See [provider compatibility and lab readiness](secondary-provider-options.md) for the follow-up assessment.
 
 ## RC8 · KubeVirt bridge failed qualification

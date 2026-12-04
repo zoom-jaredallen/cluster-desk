@@ -1,6 +1,7 @@
 package app
 
 import (
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"encoding/json"
 	"io"
@@ -179,5 +180,19 @@ func TestPoolReviewedPlacement(t *testing.T) {
 	advancedCall(t, handler, "POST", "pools", strings.Replace(create, "dedicated", "other", 1), 409)
 	if writes != 1 {
 		t.Error(writes)
+	}
+}
+
+func TestDedicatedPool(t *testing.T) {
+	t.Setenv("CLUSTERDESK_ARM64_DEDICATED", "true")
+	for _, arch := range []string{"arm64", "amd64"} {
+		spec := newPool("lab", client.PoolCreate{Architecture: arch, CPU: 2, MemoryMiB: 512}).Spec.VirtualMachineTemplate.Spec.Template.Spec
+		dedicated := arch == "arm64"
+		if spec.Domain.CPU.DedicatedCPUPlacement != dedicated || (spec.NodeSelector["kubevirt.io/cpumanager"] == "true") != dedicated {
+			t.Fatal(arch)
+		}
+		if dedicated && (spec.Domain.Resources.Requests.Cpu().Value() != 2 || spec.Domain.Resources.Limits.Memory().Value() != 512<<20) {
+			t.Fatal(spec.Domain.Resources)
+		}
 	}
 }

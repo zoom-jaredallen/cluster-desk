@@ -2,13 +2,19 @@
 
 Open **Security groups** in Infrastructure to manage one shared definition across namespaces. The namespace picker narrows the Interfaces view and sets the initial rollout scope. The library and its edits always span enrolled namespaces.
 
+## Standard K3s coverage
+
+Cluster Desk uses the built-in [K3s network policy controller](https://docs.k3s.io/networking/networking-services#network-policy-controller) with the default pod network. Flannel provides networking. The bundled kube-router policy controller enforces Kubernetes NetworkPolicy unless the cluster disables it. No extra CNI, security group CRD or privileged node agent is required.
+
+Assign groups to the primary pod interface of a KubeVirt VM with explicit masquerade binding. A dual-interface guest can still receive traffic over its LAN interface. The Interfaces view shows those paths as unsupported and disables new assignments. Multus network management remains available separately. A successful API write confirms configuration only. Use application checks before relying on isolation.
+
 ## Configure access
 
 Enable the VM module and writes for changes. Managed mode requires the administrator role and uses the enrolled workload namespaces. Local and caller-token modes use the Kubernetes caller and need cluster-wide inventory reads. Proxy viewer mode excludes this feature.
 
 * Choose a protected management namespace. The default is `cluster-desk`. Set `CLUSTERDESK_SECURITY_NAMESPACE` in the chart's `env` list to override it.
 * Bind the [registry Role](../examples/managed/security-registry-role.yaml) there. The first save creates the ConfigMap. Remove the general ConfigMap create grant afterwards if other features permit.
-* Bind the [workload Role](../examples/managed/security-workload-role.yaml) separately in each enrolled VM namespace. For inventory alone, retain the read verbs. A shared attachment must also be visible in an enrolled namespace.
+* Bind the [workload Role](../examples/managed/security-workload-role.yaml) separately in each enrolled VM namespace. For inventory alone, retain the read verbs.
 * Use admission controls to reserve `security.clusterdesk.io/*` metadata for trusted writers, including KubeVirt label propagation. Restrict edits to the central registry and generated policies. Kubernetes RBAC grants VM patch and policy writes across a namespace. Group references depend on trustworthy pod labels.
 
 The examples define Roles. Bind them to the managed application service account through your normal deployment process. Back up the registry before changing its namespace or replacing it. Its Kubernetes UID identifies its generated resources.
@@ -17,7 +23,7 @@ The examples define Roles. Bind them to the managed application service account 
 
 1. Open **Security groups** and select a group name or **Create group**. Use the **Inbound rules** and **Outbound rules** tabs to choose isolation independently. The breadcrumb returns to the directory. The URL identifies the group and tab. Unsaved changes stay in this browser page. Each selected direction isolates the corresponding launcher traffic when the policy takes effect. An empty direction contributes zero allowances. Other policies selecting the same pod can still allow traffic.
 2. Choose a common service such as SSH, HTTPS or DNS, or choose custom TCP or UDP. Enter the destination port and optionally a larger inclusive end port. Specify a canonical IPv4 CIDR or peer group as the inbound source or outbound destination. Self references work. Peer membership is direct. An empty peer contributes zero allowances.
-3. Select the **Interfaces** tab, or open **Virtual machines → VM → Security groups**. A VM can have several groups. Assignments follow the VM UID and network name. Multus assignments also record the attachment UID. Recreated objects require fresh selection.
+3. Select the **Interfaces** tab, or open **Virtual machines → VM → Security groups**. A VM can have several groups. Assignments follow the VM UID and network name. Recreated objects require fresh selection.
 4. Review and save the library. The central `clusterdesk-security-groups` ConfigMap holds the current and previous definitions, capped together at 900 KiB. This design needs no additional database, CRD or continuously running controller.
 5. Open **Rollout**. Inspect the proposed resources, choose one namespace for a staged change or all enrolled namespaces, then review the server dry run. Table filters affect display only. Confirm the reviewed scope within five minutes.
 
@@ -31,9 +37,8 @@ Before downgrading, export the registry. Remove templates from the current and r
 
 ## Protocol and range support
 
-* Single ports from 1 through 65535 work with both policy types. Service presets fill the protocol and numeric port. Editing those values changes the actual rule.
+* Single ports from 1 through 65535 work with TCP and UDP. Service presets fill the protocol and numeric port. Editing those values changes the actual rule.
 * Primary policies use Kubernetes `endPort`. Verify the first, middle and last ports on your network plugin. API admission alone cannot establish enforcement. A plugin without range support may honor only the first port.
-* On configured secondary networks the compiler emits individual ports to avoid depending on a provider-specific range field. To bound generated policy size, Cluster Desk blocks rollout above 256 expanded ports per group on a secondary path. Unmanaged attachments remain intent only.
 * ICMP appears disabled because [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) has no ICMP selector. A separate provider integration would be needed to express a ping rule. ICMP has no TCP or UDP ports.
 * Before downgrading to a release without range support, back up the registry and replace ranges in both the current and rollback definitions. Older clients can discard the optional `endPort` when rewriting the library.
 
@@ -93,16 +98,15 @@ The library retains up to 50 group entries and 128 KiB within its existing 900 K
 | --- | --- |
 | Explicit masquerade on the pod network | Eligible for a namespaced Kubernetes NetworkPolicy targeting launcher pods |
 | Automatic, bridge or other unqualified primary binding | Review required before assignment |
-| Multus with a known attachment | Intent only by default |
-| Configured secondary bridge | Eligible for MultiNetworkPolicy on the pinned attachment. Verify traffic separately |
+| Multus or other secondary interface | Visible for inventory only. No security group enforcement or verification |
 | Missing or replaced interface | Remove the stale assignment and review its replacement |
 | Template pending or awaiting instance | Inspect the VM template and active instance. Schedule a restart separately if necessary |
-| Launcher matched | Observed binding, running launcher labels and desired policy specs agree. Secondary matches also require the attachment in every launcher network status |
+| Launcher matched | Observed binding, running launcher labels and desired policy specs agree. |
 | Revision matches | The generated object's policy spec matches the desired revision |
 
 Refresh to resample observations. A matching spec or launcher leaves actual traffic enforcement unverified. Verify the cluster's policy engine and guest path separately. Review independent policies listed in the VM drawer, port translation, node traffic exceptions and any guest firewall. A group allowance creates no publication endpoint.
 
-The compiler uses the official Kubernetes networking client and KubeVirt client. It emits one policy per direction, group and target namespace. A peer combines the namespace name and selected VM identities in the same selector entry. Primary peers use only primary assignments. Secondary peers use only members on the same attachment. Changes to peer membership can change another group's generated spec at the same group revision.
+The compiler uses the official Kubernetes networking client and KubeVirt client. It emits one policy per direction, group and target namespace. A peer combines the namespace name and selected VM identities in the same selector entry. Changes to peer membership can change another group's generated spec at the same group revision.
 
 ## Rollout and recovery
 
@@ -117,35 +121,16 @@ The compiler uses the official Kubernetes networking client and KubeVirt client.
 
 Review **Rollout** after upgrading. Inbound rules keep the original name. Outbound rules use the same name with an `-egress` suffix. Update any admission naming constraints first. The planner stages the new outbound policy before converting or retiring a combined or outbound-only object. Existing policies change only on confirmation. Recheck both directions after convergence. A partial rollout can leave overlapping allowances. Complete the migration before relying on isolation. Before reverting to an older binary, detach and retire the new policies using the current version.
 
-## Optional secondary provider (experimental)
+## Upgrade from the experimental secondary provider
 
-The following settings are specific to MultiNetworkPolicy. The [Kube-OVN guest trial](kube-ovn-qualification.md) used a separate native API directly. Enabling these settings does not add Kube-OVN SecurityGroup support to Cluster Desk.
+Skip this section if you only used primary groups. The current release never reads, creates or deletes MultiNetworkPolicy resources. Removing an assignment from the library cannot retire an existing external policy. Removing the last isolating policy may reopen traffic.
 
-See the [isolated provider qualification](multus-qualification.md) before enabling a secondary attachment.
+1. Export the registry, affected VM templates and secondary policies. Decide how each LAN will be protected independently. Verify that protection before retiring any existing policy.
+2. Prefer detaching secondary memberships and reviewing their cleanup on RC8 while its provider is still configured. Preserve primary assignments, their labels and any independently managed policies. Wait for old launchers to retire through a planned restart when needed.
+3. If already upgraded, use each group's **Interfaces** tab to clear old assignments, including missing attachment references. Review and retire only the old provider resources you own through their original management process. Check templates and running launchers for `security.clusterdesk.io/secondary`. Cluster Desk blocks rollout when it sees legacy membership, unsupported assignments or a nonempty `CLUSTERDESK_MULTUS_POLICIES` setting. Library cleanup remains available. Rollback cannot reintroduce unsupported members.
+4. Remove the old environment setting and optional secondary policy RBAC from your deployment source. Refresh inventory, review the primary rollout and verify guest traffic on each network independently.
 
-Cluster Desk can write [MultiNetworkPolicy](https://github.com/k8snetworkplumbingwg/multi-networkpolicy) v1beta1 through the shared client-go dynamic client. An administrator must supply and qualify a compatible network controller. Installing the CRD alone does not enforce traffic. Leave this option unset for untested bridges, including guest-managed LAN addresses in Kubelab.
-
-1. In an isolated environment, verify controller support for the exact CNI, KubeVirt binding, address allocation, node architectures, selector expressions, namespace peers, IPv4 CIDRs and independent directions. Include every possible guest destination node. A healthy DaemonSet can still omit a node. Use a disposable pair of guests and a timestamped application response on the secondary interface. Confirm allowance, isolation in each direction, restoration, restart and cleanup. Check that the primary interface remains independent. Repeat after any provider, node or network change.
-2. Bind the [optional Roles](../examples/managed/security-multus-roles.yaml) separately, alongside the normal workload Role. Reserve membership labels, the policy target annotation and generated policy names with admission controls. The default chart installs no controller or secondary write grants.
-3. Pin the attachment UID, SHA-256 of the exact UTF-8 `spec.config` bytes (without an added newline), and the provider DaemonSet identity and generation. Replace all sample values. Each key must name an enrolled namespace and its own attachment.
-
-```yaml
-env:
-  - name: CLUSTERDESK_MULTUS_POLICIES
-    value: >-
-      {"lab/blue":{"uid":"attachment-uid","configSHA256":"replace-with-64-hex-digits","controller":"network-system/secondary-policy-controller","controllerUID":"daemonset-uid","generation":1}}
-```
-
-4. Review **Interfaces** and **Rollout**, including previously saved intent. Only a unique, non-default Multus attachment with a bridge binding in the guest namespace is eligible. Policies carry a single local `k8s.v1.cni.cncf.io/policy-for` target. The separate `security.clusterdesk.io/secondary` VM identity keeps primary and secondary memberships independent. Empty peer sets grant nothing. Shared definitions can generate separate policies on several networks.
-5. Confirm the dry run, inspect actual launcher attachment status and repeat traffic checks. Cluster Desk reports observed selection only. It does not monitor packets, move guests or continuously reconcile policies. Missing permissions or APIs can prevent loading inventory. Changed pins or incomplete controller readiness block rollout. Existing objects remain until explicitly reconciled.
-6. Before removing a pin, provider, namespace or grant, detach assignments, confirm retirement and verify cleanup. Restore the original configuration to reconcile leftover objects. If an attachment has been replaced, review orphaned objects manually before enrolling the replacement.
-
-For a repeatable API lifecycle check, install the upstream CRD in a disposable K3s instance and run the following from the repository. The test creates and removes a temporary namespace. It checks server dry runs and persistence for create, update and delete on both directions. It does not install a network controller or certify traffic.
-
-```sh
-CLUSTERDESK_TEST_MULTUS_KUBECONFIG=/path/to/isolated.yaml \
-  go test -count=1 ./internal/app -run TestSecondaryAPISandbox
-```
+The [Multus](multus-qualification.md) and [Kube-OVN](kube-ovn-qualification.md) trials are historical experiments outside the supported feature set.
 
 ## Repeat the mixed-architecture qualification
 

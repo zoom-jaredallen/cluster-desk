@@ -225,8 +225,8 @@ func (s *Server) securityGroups(w http.ResponseWriter, r *http.Request, c *http.
 			if restricted && !slices.Contains(scopes, m.Namespace) {
 				return kube.E(403, "A binding falls outside the enrolled namespaces")
 			}
-			if nic, ok := inventory.interfaces[m]; !ok || nic.Provider == "unknown" {
-				return kube.E(409, "Review the missing, replaced or unsupported interface on "+m.Namespace+"/"+m.Vm)
+			if nic, ok := inventory.interfaces[m]; !ok || nic.Provider != "primary" {
+				return kube.E(409, "Choose a current primary pod interface with masquerade binding on "+m.Namespace+"/"+m.Vm)
 			}
 		}
 	}

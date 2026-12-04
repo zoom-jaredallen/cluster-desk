@@ -1,5 +1,7 @@
 # Draft upstream question
 
+> **Historical experiment.** Cluster Desk now limits [security groups](security-groups.md) to the standard K3s pod network. The secondary provider experiments and integration proposals below are outside the product scope. To reproduce the historical fixtures, use [the trial revision](https://github.com/zoom-jaredallen/cluster-desk/tree/d35b3e2).
+
 Intended for the [multi-networkpolicy-iptables maintainers](https://github.com/k8snetworkplumbingwg/multi-networkpolicy-iptables). This draft has not been submitted.
 
 ## Is KubeVirt bridge binding a supported MultiNetworkPolicy target?

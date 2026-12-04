@@ -88,11 +88,12 @@ func (inv *sgInventory) plan(cm *core.ConfigMap, reg sgRegistry, scope string) s
 	for _, name := range sortedSGKeys(names) {
 		inv.policyStep(&plan, owner, inv.policies[name], desired[name])
 	}
-	secondary := inv.multiPlan(&plan, reg.Groups, owner)
+
 	for _, uid := range sortedSGKeys(inv.guests) {
 		g := inv.guests[uid]
-		if active[uid] || secondary[uid] || g.vm.Spec.Template.ObjectMeta.Labels[sgOwner] == owner {
-			inv.labelStep(&plan, owner, g, active[uid], secondary[uid])
+		labels := g.vm.Spec.Template.ObjectMeta.Labels
+		if active[uid] || labels[sgOwner] == owner || labels[sgSecondary] != "" {
+			inv.labelStep(&plan, owner, g, active[uid])
 		}
 	}
 	for _, row := range inv.interfaces {
@@ -156,37 +157,31 @@ func samePrimaryNetwork(g *sgGuestInfo) bool {
 	return false
 }
 func launcherStatus(g *sgGuestInfo) string {
-	return membershipStatus(g, sgGuest, samePrimaryNetwork)
-}
-func membershipStatus(g *sgGuestInfo, key string, same func(*sgGuestInfo) bool) string {
 	uid := string(g.vm.UID)
-	if g.vm.Spec.Template.ObjectMeta.Labels[key] != uid {
+	if g.vm.Spec.Template.ObjectMeta.Labels[sgGuest] != uid {
 		return "Template update pending"
 	}
 	if g.instance == nil {
 		return "Awaiting instance"
 	}
-	if !same(g) {
-		if key == sgSecondary {
-			return "Active secondary interface differs"
-		}
+	if !samePrimaryNetwork(g) {
 		return "Active pod interface differs"
 	}
-	if g.instance.Labels[key] != uid || g.instance.Labels[sgOwner] != g.vm.Spec.Template.ObjectMeta.Labels[sgOwner] {
+	if g.instance.Labels[sgGuest] != uid || g.instance.Labels[sgOwner] != g.vm.Spec.Template.ObjectMeta.Labels[sgOwner] {
 		return "Restart may be required"
 	}
 	if len(g.launchers) == 0 {
 		return "Awaiting launcher"
 	}
 	for _, pod := range g.launchers {
-		if pod.Labels[key] != uid || pod.Labels[sgOwner] != g.instance.Labels[sgOwner] || pod.DeletionTimestamp != nil || pod.Status.Phase != core.PodRunning {
+		if pod.Labels[sgGuest] != uid || pod.Labels[sgOwner] != g.instance.Labels[sgOwner] || pod.DeletionTimestamp != nil || pod.Status.Phase != core.PodRunning {
 			return "Launcher transition"
 		}
 	}
 	return "Launcher matched"
 }
 func matchesPolicy(got, want *netv1.NetworkPolicy) bool {
-	return got.Annotations[sgFor] == want.Annotations[sgFor] && got.Annotations[sgAttachment] == want.Annotations[sgAttachment] && got.Labels[sgOwner] == want.Labels[sgOwner] &&
+	return got.Labels[sgOwner] == want.Labels[sgOwner] &&
 		got.Labels[sgGroup] == want.Labels[sgGroup] &&
 		got.Annotations[sgHash] == want.Annotations[sgHash] &&
 		got.Annotations[sgRevision] == want.Annotations[sgRevision] &&
@@ -201,22 +196,9 @@ func (inv *sgInventory) policyStep(plan *sgPlan, owner string, current, want *ne
 		return
 	}
 	row := client.SGResource{Kind: "NetworkPolicy", Namespace: ref.Namespace, Name: ref.Name, Group: ref.Labels[sgGroup]}
-	var api policyWriter
+	api := inv.network.NetworkPolicies(ref.Namespace)
 	expected := "cd-sg-" + ref.Labels[sgGroup]
-	if ref.Kind == "MultiNetworkPolicy" {
-		row.Kind = ref.Kind
-		uid := ref.Annotations[sgAttachment]
-		pin, ok := inv.providers[ref.Namespace+"/"+ref.Annotations[sgFor]]
-		if !ok || uid == "" || pin.UID != uid || current != nil && (current.Annotations[sgFor] != ref.Annotations[sgFor] || current.Annotations[sgAttachment] != uid) {
-			plan.block(row, "Secondary attachment changed or is no longer configured. Review ownership before cleanup.")
-			return
-		}
-		expected = multiName(ref.Labels[sgGroup], uid)
-		api = multiWriter{inv.dynamic.Resource(sgMultiResource).Namespace(ref.Namespace)}
-	} else {
-		api = inv.network.NetworkPolicies(ref.Namespace)
-	}
-	if current != nil && slices.Equal(current.Spec.PolicyTypes, []netv1.PolicyType{netv1.PolicyTypeEgress}) && (row.Kind == "MultiNetworkPolicy" || strings.HasSuffix(current.Name, "-egress")) {
+	if current != nil && slices.Equal(current.Spec.PolicyTypes, []netv1.PolicyType{netv1.PolicyTypeEgress}) && strings.HasSuffix(current.Name, "-egress") {
 		expected += "-egress"
 	}
 	if want != nil {
@@ -235,12 +217,6 @@ func (inv *sgInventory) policyStep(plan *sgPlan, owner string, current, want *ne
 		return
 	}
 	before := netv1.NetworkPolicy{TypeMeta: meta.TypeMeta{APIVersion: "networking.k8s.io/v1", Kind: row.Kind}, ObjectMeta: meta.ObjectMeta{Name: current.Name, Namespace: current.Namespace, Labels: map[string]string{sgOwner: current.Labels[sgOwner], sgGroup: current.Labels[sgGroup]}, Annotations: map[string]string{sgHash: current.Annotations[sgHash], sgRevision: current.Annotations[sgRevision]}}, Spec: current.Spec}
-	if row.Kind == "MultiNetworkPolicy" {
-		before.APIVersion = sgMultiResource.GroupVersion().String()
-		for _, k := range []string{sgFor, sgAttachment} {
-			before.Annotations[k] = current.Annotations[k]
-		}
-	}
 	row.Before = sgYAML(before)
 	if current.Labels[sgOwner] != owner || !sgID.MatchString(current.Labels[sgGroup]) ||
 		current.Name != expected || current.UID == "" || current.ResourceVersion == "" ||
@@ -288,7 +264,7 @@ func (inv *sgInventory) policyStep(plan *sgPlan, owner string, current, want *ne
 		return err
 	})
 }
-func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, primary, secondary bool) {
+func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, primary bool) {
 	vm := g.vm
 	if plan.scope != "" && plan.scope != vm.Namespace {
 		return
@@ -303,26 +279,14 @@ func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, pr
 	}
 	labels := vm.Spec.Template.ObjectMeta.Labels
 	row := client.SGResource{Kind: "VirtualMachine", Name: vm.Name, Namespace: vm.Namespace, Status: launcherStatus(g)}
-	add := primary || secondary
-	if !primary {
-		row.Status = "Secondary template membership"
-	}
 	if labels[sgSecondary] != "" {
-		configured := false
-		for key := range inv.providers {
-			if strings.HasPrefix(key, vm.Namespace+"/") {
-				configured = true
-			}
-		}
-		if !configured {
-			plan.block(row, "Restore the secondary provider and detach its assignments before disabling it.")
-			return
-		}
+		plan.block(row, "Retire legacy secondary membership before changing this template. Review existing policies and labels in the upgrade guide.")
+		return
 	}
 	before := map[string]string{}
 	changes := map[string]any{}
 	current := true
-	for key, enabled := range map[string]bool{sgGuest: primary, sgSecondary: secondary, sgOwner: add} {
+	for key, enabled := range map[string]bool{sgGuest: primary, sgOwner: primary} {
 		expected := uid
 		if key == sgOwner {
 			expected = owner
@@ -355,7 +319,7 @@ func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, pr
 	}
 	row.Action = "Label"
 	row.Status = "Update VM template · verify next launcher"
-	if !add {
+	if !primary {
 		row.Action = "Unlabel"
 		row.Status = "Remove obsolete template identity"
 	}
@@ -373,7 +337,7 @@ func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, pr
 			return kube.E(409, "Missing VM template after patch.")
 		}
 		got := result.Spec.Template.ObjectMeta.Labels
-		for key, enabled := range map[string]bool{sgGuest: primary, sgSecondary: secondary, sgOwner: add} {
+		for key, enabled := range map[string]bool{sgGuest: primary, sgOwner: primary} {
 			expected := ""
 			if enabled {
 				expected = uid
@@ -413,7 +377,7 @@ func (inv *sgInventory) describeEnforcement(plan *sgPlan) {
 		}
 	}
 	for k, v := range plan.revisions {
-		if strings.HasPrefix(k, "policy/") || strings.HasPrefix(k, "secondary/") || strings.HasPrefix(k, "provider/") || strings.HasPrefix(k, "launcher/") {
+		if strings.HasPrefix(k, "policy/") || strings.HasPrefix(k, "launcher/") {
 			identities[k] = v
 		}
 	}
@@ -422,7 +386,7 @@ func (inv *sgInventory) describeEnforcement(plan *sgPlan) {
 		row := &state.Interfaces[i]
 		m := row.Member
 		row.Observation = ""
-		if row.Provider != "primary" && row.Provider != sgMulti {
+		if row.Provider != "primary" {
 			row.Enforcement = "Unsupported network"
 			continue
 		}
@@ -439,7 +403,7 @@ func (inv *sgInventory) describeEnforcement(plan *sgPlan) {
 				continue
 			}
 			applies := resource.Kind == "VirtualMachine" && resource.Name == m.Vm ||
-				(resource.Kind == "NetworkPolicy" && row.Provider == "primary" || resource.Kind == "MultiNetworkPolicy" && row.Provider == sgMulti) && (assigned[m][resource.Group] || slices.Contains(row.Policies, resource.Name))
+				resource.Kind == "NetworkPolicy" && (assigned[m][resource.Group] || slices.Contains(row.Policies, resource.Name))
 			if !applies {
 				continue
 			}

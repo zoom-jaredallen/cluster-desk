@@ -45,7 +45,7 @@ func TestGroupPeersAndIsolation(t *testing.T) {
 		return compilePolicies(groups, inv.targets(groups, &state), "registry", &state)
 	}
 	policies := compile()
-	if len(policies) != 4 || len(state.Warnings) != 1 || len(state.Blockers) != 0 {
+	if len(policies) != 4 || len(state.Warnings) != 0 || len(state.Blockers) != 1 {
 		t.Fatal(state)
 	}
 	spec := policies["west/cd-sg-"+db.Id].Spec
@@ -145,6 +145,8 @@ func TestGroupReviewedRollout(t *testing.T) {
 	t.Setenv("CLUSTERDESK_SECURITY_NAMESPACE", "management")
 	var mu sync.Mutex
 	vm := sgTestGuest()
+	spec := &vm.Spec.Template.Spec
+	spec.Networks = append(spec.Networks, virt.Network{Name: "secondary", NetworkSource: virt.NetworkSource{Multus: &virt.MultusNetwork{NetworkName: "lab/lan"}}})
 	var registry *core.ConfigMap
 	var policies []netv1.NetworkPolicy
 	rejectLabel := true
@@ -265,8 +267,19 @@ func TestGroupReviewedRollout(t *testing.T) {
 			t.Fatal(writes)
 		}
 	}
+	t.Setenv("CLUSTERDESK_MULTUS_POLICIES", "legacy")
+	legacy := call(nil, 200)
+	if len(legacy.Blockers) == 0 {
+		t.Fatal("legacy settings must block rollout")
+	}
+	t.Setenv("CLUSTERDESK_MULTUS_POLICIES", "")
 	initial := call(nil, 200)
+	if len(initial.Interfaces) != 2 || initial.Interfaces[1].Enforcement != "Unsupported network" || initial.Interfaces[1].Observation != "" {
+		t.Fatal(initial.Interfaces)
+	}
 	g := testGroup()
+	g.Members = []client.SGMember{initial.Interfaces[1].Member}
+	call(&client.SGChange{Operation: "save", Groups: []client.SGGroup{g}}, 409)
 	g.Members = []client.SGMember{initial.Interfaces[0].Member}
 	save := review(client.SGChange{Operation: "save", Groups: []client.SGGroup{g}})
 	check("")
@@ -439,16 +452,6 @@ func TestGroupPortRanges(t *testing.T) {
 			t.Fatal(ports)
 		}
 	}
-	secondary := compileFor(groups, targets, "owner", &state, sgSecondary, "lab/blue")
-	ports := secondary[key+"-egress"].Spec.Egress[0].Ports
-	if len(ports) != 3 || len(state.Blockers) > 0 {
-		t.Fatal(ports, state)
-	}
-	for i, p := range ports {
-		if p.EndPort != nil || p.Port.IntValue() != 8443+i || *p.Protocol != core.ProtocolUDP {
-			t.Fatal(p)
-		}
-	}
 	for _, bad := range []int{0, 8442, 8443, 65536} {
 		end = bad
 		if validateGroups(groups) == nil {
@@ -459,9 +462,9 @@ func TestGroupPortRanges(t *testing.T) {
 	if err := validateGroups(groups); err != nil {
 		t.Fatal(err)
 	}
-	compileFor(groups, targets, "owner", &state, sgSecondary, "lab/blue")
-	if len(state.Blockers) == 0 {
-		t.Fatal("oversized secondary expansion must block rollout")
+	wide := compilePolicies(groups, targets, "owner", &state)
+	if len(state.Blockers) != 0 || *wide[key].Spec.Ingress[0].Ports[0].EndPort != 65535 {
+		t.Fatal("full native range rejected")
 	}
 	copyEnd := end
 	duplicate := r
@@ -668,5 +671,23 @@ func TestScheduledRead(t *testing.T) {
 		if (state.Schedule.Matched == 1) != tc.want || state.Schedule.Status != tc.status || (v != nil) != tc.want || v != nil && (v.At != 995 || v.Outcome != "Failed") || state.Interfaces[1].Verification != nil {
 			t.Fatal(state.Schedule, v)
 		}
+	}
+}
+
+func TestLegacySecondaryMembershipCanBeDetached(t *testing.T) {
+	vm := sgTestGuest()
+	vm.Spec.Template.ObjectMeta.Labels = map[string]string{sgOwner: "owner", "security.clusterdesk.io/secondary": string(vm.UID)}
+	inv := sgInventory{guests: map[string]*sgGuestInfo{string(vm.UID): {vm: &vm}}}
+	g := testGroup()
+	g.Members = []client.SGMember{{Namespace: "lab", Vm: vm.Name, UID: string(vm.UID), Network: "lan", AttachmentUID: "legacy"}}
+	reg := sgRegistry{Groups: []client.SGGroup{g}}
+	g.Members = []client.SGMember{}
+	next, err := sgEdit(reg, client.SGChange{Operation: "save", Groups: []client.SGGroup{g}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := inv.plan(&core.ConfigMap{ObjectMeta: meta.ObjectMeta{UID: "owner"}}, next, "")
+	if len(plan.steps) != 0 || len(plan.state.Blockers) == 0 {
+		t.Fatal("legacy labels must be preserved for explicit migration", plan.state)
 	}
 }

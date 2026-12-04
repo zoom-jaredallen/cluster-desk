@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 
@@ -13,10 +14,13 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/dynamic"
+
 	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
 	virt "kubevirt.io/api/core/v1"
 )
+
+// Retain the old key only to protect existing installations during migration.
+const sgSecondary = "security.clusterdesk.io/secondary"
 
 type sgGuestInfo struct {
 	vm        *virt.VirtualMachine
@@ -24,9 +28,6 @@ type sgGuestInfo struct {
 	launchers []core.Pod
 }
 type sgInventory struct {
-	dynamic            dynamic.Interface
-	providers          map[string]sgProvider
-	secondary          map[string]*netv1.NetworkPolicy
 	base               string
 	caller             *http.Client
 	network            *networking.NetworkingV1Client
@@ -66,8 +67,8 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 		return nil, err
 	}
 	inv := &sgInventory{base: base, caller: c, network: network, guests: map[string]*sgGuestInfo{}, interfaces: map[client.SGMember]client.SGInterface{}, policies: map[string]*netv1.NetworkPolicy{}}
-	if err := inv.loadProviders(ctx, clients, scopes); err != nil {
-		return nil, err
+	if os.Getenv("CLUSTERDESK_MULTUS_POLICIES") != "" {
+		inv.blockers = append(inv.blockers, "Retire the legacy secondary policies and remove CLUSTERDESK_MULTUS_POLICIES before rollout. See the security group upgrade guide.")
 	}
 	instances := map[types.UID]*sgGuestInfo{}
 	for _, ns := range scopes {
@@ -124,6 +125,9 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 					g = instances[owner.UID]
 				}
 				for _, key := range []string{sgGuest, sgSecondary} {
+					if key == sgSecondary && p.Labels[key] != "" {
+						inv.blockers = append(inv.blockers, "Retire legacy secondary membership on "+p.Namespace+"/"+p.Name+" before rollout.")
+					}
 					if id, ok := p.Labels[key]; ok && (g == nil || id != string(g.vm.UID) || g.vm.Namespace != p.Namespace) {
 						inv.blockers = append(inv.blockers, "Unexpected membership label on "+p.Namespace+"/"+p.Name+".")
 					}
@@ -147,43 +151,10 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 			return nil, err
 		}
 	}
-	attachments := map[string]string{}
+
 	for _, g := range inv.guests {
 		vm := g.vm
 		for _, iface := range guestInterfaces(g, inv.policies) {
-			if iface.Attachment != "" {
-				name := strings.Split(iface.Attachment, "/")
-				if len(name) == 2 && kube.Label(name[0]) && kube.Name(name[1]) && (scopes[0] == "" || slices.Contains(scopes, name[0])) {
-					if _, read := attachments[iface.Attachment]; !read {
-						uid := ""
-						dynamic, e := clients.Dynamic()
-						if e == nil {
-							resource := sgNAD
-							obj, e := dynamic.Resource(resource).Namespace(name[0]).Get(ctx, name[1], meta.GetOptions{})
-							if e == nil && obj.GetDeletionTimestamp() == nil {
-								uid = string(obj.GetUID())
-							}
-						}
-						attachments[iface.Attachment] = uid
-					}
-				}
-				iface.Member.AttachmentUID = attachments[iface.Attachment]
-				if pin, ok := inv.providers[iface.Attachment]; ok && strings.HasPrefix(iface.Attachment, vm.Namespace+"/") {
-					iface.Provider = "unknown"
-					iface.Status = "Review attachment"
-					iface.Detail = "Check the pinned attachment and select a single secondary bridge interface."
-					if pin.UID == iface.Member.AttachmentUID && bridgeAttachment(&vm.Spec.Template.Spec, vm.Namespace, iface.Member.Network, iface.Attachment) {
-						iface.Provider = sgMulti
-						iface.Status = "Provider configured"
-						iface.Detail = "MultiNetworkPolicy targets this attachment only. Verify guest traffic separately."
-					}
-				}
-				if iface.Member.AttachmentUID == "" {
-					iface.Provider = "unknown"
-					iface.Status = "Attachment unavailable"
-					iface.Detail = "Check attachment identity and namespace permissions."
-				}
-			}
 			inv.interfaces[iface.Member] = iface
 		}
 		if uid, ok := vm.Spec.Template.ObjectMeta.Labels[sgGuest]; ok && uid != string(vm.UID) {
@@ -203,7 +174,7 @@ func guestInterfaces(g *sgGuestInfo, policies map[string]*netv1.NetworkPolicy) [
 	}
 	var out []client.SGInterface
 	for _, n := range networks {
-		row := client.SGInterface{Member: client.SGMember{Namespace: vm.Namespace, Vm: vm.Name, UID: string(vm.UID), Network: n.Name}, Architecture: spec.Architecture, Binding: "Unknown", Provider: "unknown", Status: "Unsupported binding", Detail: "Confirm the guest network and binding before assigning a provider.", Policies: []string{}}
+		row := client.SGInterface{Member: client.SGMember{Namespace: vm.Namespace, Vm: vm.Name, UID: string(vm.UID), Network: n.Name}, Architecture: spec.Architecture, Binding: "Unknown", Provider: "unknown", Status: "Unsupported binding", Detail: "Only an explicit masquerade binding on the primary pod network can join a security group.", Policies: []string{}}
 		if g.instance != nil && g.instance.Spec.Architecture != "" {
 			row.Architecture = g.instance.Spec.Architecture
 		}
@@ -231,8 +202,8 @@ func guestInterfaces(g *sgGuestInfo, policies map[string]*netv1.NetworkPolicy) [
 				row.Attachment = vm.Namespace + "/" + row.Attachment
 			}
 			row.Provider = "multus"
-			row.Status = "External provider required"
-			row.Detail = "Intent only. This Multus path has no qualified enforcement provider."
+			row.Status = "Unsupported network"
+			row.Detail = "This Multus interface is outside K3s security group coverage. Use the LAN firewall to control traffic on this path."
 		case n.Pod != nil:
 			if implicit {
 				row.Binding = "Automatic"

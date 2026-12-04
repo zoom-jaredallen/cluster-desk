@@ -3654,12 +3654,14 @@ test("security groups review shared assignments and distinguish Multus from prim
   };
   const lan = {
     ...primary,
-    member: { ...member, network: "lan", attachmentUID: "bridge-id" },
+    member: { ...member, network: "lan", attachmentUID: "" },
     attachment: "lab/bridge",
     binding: "Bridge",
     provider: "multus",
-    status: "External provider required",
-    detail: "Intent only",
+    status: "Unsupported network",
+    enforcement: "Unsupported network",
+    detail:
+      "This Multus interface is outside K3s security group coverage. Use the LAN firewall to control traffic on this path.",
   };
   const resource = {
     kind: "NetworkPolicy",
@@ -3677,19 +3679,7 @@ test("security groups review shared assignments and distinguish Multus from prim
     groups: [],
     previous: [],
     hasPrevious: false,
-    interfaces: [
-      primary,
-      lan,
-      {
-        ...lan,
-        member: { ...member, network: "blue", attachmentUID: "blue-id" },
-        attachment: "lab/blue",
-        provider: "multi-network-policy",
-        status: "Provider configured",
-        detail: "Verify guest traffic separately.",
-        policies: ["cd-sg-blue"],
-      },
-    ],
+    interfaces: [primary, lan],
     resources: [],
     warnings: [],
     blockers: [],
@@ -3760,7 +3750,7 @@ test("security groups review shared assignments and distinguish Multus from prim
     .getByRole("tab", { name: /Interfaces · 0/, selected: true })
     .waitFor();
   await page.getByLabel(/pi-vm · pod/).check();
-  await page.getByLabel(/pi-vm · lan/).check();
+  assert.equal(await page.getByLabel(/pi-vm · lan/).isDisabled(), true);
   await button("Review changes").click();
   await page
     .getByRole("dialog")
@@ -3769,8 +3759,8 @@ test("security groups review shared assignments and distinguish Multus from prim
   assert.equal(await button("Save library").isDisabled(), true);
   await page.getByLabel(/I reviewed/).check();
   await button("Save library").click();
-  await page.getByText("Mixed coverage").last().waitFor();
-  assert.equal(confirmed[0].groups[0].members.length, 2);
+  await page.getByText("Primary only").last().waitFor();
+  assert.equal(confirmed[0].groups[0].members.length, 1);
   assert.deepEqual(confirmed[0].groups[0].rules[1], {
     direction: "Egress",
     protocol: "UDP",
@@ -3806,25 +3796,20 @@ test("security groups review shared assignments and distinguish Multus from prim
   await page.setViewportSize({ width: 1280, height: 800 });
   assert.equal(confirmed[0].token, "review");
   await button(/^Interfaces$/).click();
-  await page
-    .getByRole("table")
-    .getByText("External provider required")
-    .waitFor();
-  await page.getByRole("table").getByText("Provider configured").waitFor();
-  await page
-    .getByRole("row")
-    .filter({ hasText: "lab/blue" })
-    .getByRole("button", { name: "pi-vm" })
-    .click();
-  await page.getByText("Verify guest traffic separately.").waitFor();
-  await page.getByText("cd-sg-blue", { exact: true }).waitFor();
-  await button("Close drawer").click();
+  await page.getByRole("table").getByText("Unsupported network").waitFor();
   await page
     .getByRole("row")
     .filter({ hasText: "lab/bridge" })
     .getByRole("button", { name: "pi-vm" })
     .click();
-  await page.getByText("Intent only", { exact: true }).waitFor();
+  await page
+    .getByText(
+      "This Multus interface is outside K3s security group coverage. Use the LAN firewall to control traffic on this path.",
+      {
+        exact: true,
+      },
+    )
+    .waitFor();
   await button("Close drawer").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await button(/^Rollout ·/).click();
@@ -3855,7 +3840,18 @@ test("security groups review shared assignments and distinguish Multus from prim
     true,
   );
   await drawer.getByRole("button", { name: /lab\/bridge/ }).click();
-  await drawer.getByText("Intent only", { exact: true }).waitFor();
+  assert.equal(
+    await drawer.getByRole("checkbox", { name: /web-tier/ }).count(),
+    0,
+  );
+  await drawer
+    .getByText(
+      "This Multus interface is outside K3s security group coverage. Use the LAN firewall to control traffic on this path.",
+      {
+        exact: true,
+      },
+    )
+    .waitFor();
 });
 
 test("namespace picker scales to 500 names and keeps view filtering separate from grants", async (t) => {
@@ -4119,9 +4115,13 @@ test("group links preserve namespace, guard stale revisions and handle deleted g
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await page.getByText(/The library changed/).waitFor();
   assert.ok(await review.isDisabled());
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("link", { name: "Back to Security groups" }).click();
+  // The hash changes before the discard prompt finishes and the directory mounts.
+  await Promise.all([
+    page.waitForEvent("dialog").then((dialog) => dialog.accept()),
+    page.getByRole("link", { name: "Back to Security groups" }).click(),
+  ]);
   await page.waitForURL(/security-groups\?namespace=lab$/);
+  await page.getByRole("button", { name: "Create group" }).waitFor();
   await page.goto(base + "/#/security-groups?namespace=lab&group=missing");
   await page.getByText("Group unavailable").waitFor();
   assert.equal(await review.count(), 0);

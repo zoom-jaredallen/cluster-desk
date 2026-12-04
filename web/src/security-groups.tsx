@@ -181,11 +181,6 @@ function ReviewDrawer({
   );
   const rows = after.resources.filter(changed);
   const namespaces = Array.from(new Set(rows.map((r) => r.namespace))).sort();
-  const intentOnly = after.interfaces.filter(
-    (n) =>
-      n.provider === "multus" &&
-      after.groups.some((g) => contains(g, n.member)),
-  );
   return (
     <Drawer
       title={apply ? "Review rollout" : "Review library changes"}
@@ -247,12 +242,12 @@ function ReviewDrawer({
         ))}
         <Messages state={after} />
         <p className="sg-warn">
-          Policies on the same network combine with other allowances. First
-          isolation can interrupt DNS, management or migration. Removing the
-          last isolation can reopen traffic. Keep a separate isolation group
-          assigned if needed. Cross-namespace peers can be affected during
-          staged rollout. Running guests may need a separately scheduled
-          restart.
+          These changes cover primary pod interfaces only. Other policies can
+          also allow traffic. First isolation can interrupt DNS, management or
+          migration. Removing the last isolation can reopen traffic. Keep a
+          separate isolation group assigned if needed. Cross-namespace peers can
+          be affected during staged rollout. Running guests may need a
+          separately scheduled restart.
         </p>
         <label className="sg-check">
           <input
@@ -260,10 +255,7 @@ function ReviewDrawer({
             checked={agree}
             onChange={(e) => set(e.target.checked)}
           />
-          I reviewed the affected namespaces and interface coverage.{" "}
-          {apply &&
-            intentOnly.length > 0 &&
-            "I understand that intent-only interfaces remain outside this rollout."}
+          I reviewed the affected namespaces and primary interfaces.
         </label>
         <small>
           Review expires at{" "}
@@ -298,11 +290,9 @@ function Directory({
   function coverage(g: SGGroup) {
     const paths = new Set(g.members.map((m) => providers.get(memberID(m))));
     if (!paths.size) return "Unassigned";
-    if (paths.has(undefined) || paths.has("unknown")) return "Needs review";
-    if (paths.size > 1) return "Mixed coverage";
-    if (paths.has("multi-network-policy")) return "Multus provider";
-    if (!paths.has("primary")) return "Intent only";
-    return "Primary only";
+    return paths.size === 1 && paths.has("primary")
+      ? "Primary only"
+      : "Needs review";
   }
   const evidence = useEvidence(state.interfaces);
   const templates = useRows({
@@ -421,9 +411,9 @@ function Directory({
       },
       {
         key: "provider",
-        label: "Provider",
-        all: "All paths",
-        value: (n) => n.provider,
+        label: "Network",
+        all: "All networks",
+        value: (n) => (n.attachment ? "Multus" : "Pod network"),
       },
       {
         key: "ns",
@@ -623,9 +613,8 @@ function Directory({
         <>
           {state.schedule && <VerificationSchedule run={state.schedule} />}
           <p>
-            Showing {namespace || "all accessible namespaces"}. Policy status
-            refreshes every 30 seconds while this list is visible. Open an
-            interface to see the source of a traffic check.
+            Security groups cover primary pod interfaces with masquerade
+            binding. Coverage refreshes every 30 seconds.
           </p>
           <div className="panel">
             <RowTable

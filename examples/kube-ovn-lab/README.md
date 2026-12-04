@@ -1,5 +1,7 @@
 # Kube-OVN secondary guest trial
 
+Archived experiment outside the supported K3s security group feature set.
+
 These are alternative **lab fixtures** for a disposable cluster. The resources include cluster-wide names and mutually exclusive versions of the same groups. Never apply this directory as a bundle. Cluster Desk RC8 does not reconcile Kube-OVN SecurityGroup objects. Keep its MultiNetworkPolicy provider setting unset for these attachments.
 
 ## Topology

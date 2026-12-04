@@ -1,5 +1,7 @@
 # Kube-OVN secondary interface qualification
 
+> **Historical experiment.** Cluster Desk now limits [security groups](security-groups.md) to the standard K3s pod network. The secondary provider experiments and integration proposals below are outside the product scope. To reproduce the historical fixtures, use [the trial revision](https://github.com/zoom-jaredallen/cluster-desk/tree/d35b3e2).
+
 On 4 December 2026 Kube-OVN v1.17.2 passed all 90 application checks across two isolated installations. These included 60 AMD64 guest samples, nine simulated LAN requests and 21 ARM64 pod samples. We recommend it as an opt-in provider candidate for Cluster Desk. The current application still uses Kubernetes NetworkPolicy and optional MultiNetworkPolicy. It does not yet manage these native groups.
 
 ## What was tested

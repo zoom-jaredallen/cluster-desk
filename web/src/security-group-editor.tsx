@@ -51,8 +51,7 @@ export function GroupTitle({ group }: { group: SGGroup }) {
     </span>
   );
 }
-const managedPath = (nic: SGInterface) =>
-  nic.provider === "primary" || nic.provider === "multi-network-policy";
+const managedPath = (nic: SGInterface) => nic.provider === "primary";
 export function Signal({ nic }: { nic: SGInterface }) {
   const evidence = useEvidence([nic]),
     result = evidence.result(nic),
@@ -64,7 +63,7 @@ export function Signal({ nic }: { nic: SGInterface }) {
         ? "failed"
         : label === "Policy applied"
           ? "applied"
-          : label === "Unassigned"
+          : label === "Unassigned" || label === "Unsupported network"
             ? "neutral"
             : "pending";
   return (
@@ -670,9 +669,9 @@ function GroupForm({
             ) : tab === "interfaces" ? (
               <fieldset className="sg-stack member-list">
                 <p>
-                  Choose interfaces across accessible namespaces. Multus
-                  policies apply only to configured attachments. Other Multus
-                  selections record intent only.
+                  Only primary pod interfaces with masquerade binding can join a
+                  group. LAN traffic on Multus interfaces stays outside these
+                  rules.
                 </p>
                 <input
                   type="search"
@@ -689,7 +688,8 @@ function GroupForm({
                       disabled={!writable || busy}
                       onChange={() => toggle(m, false)}
                     />
-                    {memberName(m)} · Missing or replaced. Clear to remove.
+                    {memberName(m)} · Unavailable or unsupported. Clear to
+                    remove.
                   </label>
                 ))}
                 {rows.map((n) => (
@@ -700,7 +700,7 @@ function GroupForm({
                       disabled={
                         !writable ||
                         busy ||
-                        (n.provider === "unknown" && !contains(group, n.member))
+                        (!managedPath(n) && !contains(group, n.member))
                       }
                       onChange={(e) => toggle(n.member, e.target.checked)}
                     />
@@ -807,9 +807,8 @@ function GroupForm({
                 </p>
                 {rules.some((r) => r.endPort !== undefined) && (
                   <p className="sg-info">
-                    Primary networks require a plugin that supports endPort.
-                    Configured Multus policies expand ranges to individual
-                    ports, up to 256 expanded ports per group.
+                    Kubernetes uses endPort for ranges. Verify that your cluster
+                    enforces the full range.
                   </p>
                 )}
               </>
@@ -935,55 +934,54 @@ export function InterfaceEditor({
                 {nic.detail}
               </p>
             )}
-            {nic.provider === "multi-network-policy" &&
-              nic.binding === "Bridge" && (
-                <p className="sg-warn">
-                  Verify both directions inside the guest. In our bridge test,
-                  the iptables provider applied the policies but allowed traffic
-                  that should have been blocked.
-                </p>
-              )}
-            <Evidence nic={nic} />
-            <h3>Membership on {nic.member.network}</h3>
-            {!groups.some((g) => !g.template) && (
-              <p>Create a group in the security group library first.</p>
+            {!managedPath(nic) && assigned.length > 0 && (
+              <p>Clear previous assignments before rollout.</p>
             )}
-            {groups
-              .filter((g) => !g.template)
-              .map((g) => (
-                <label key={g.id} className="sg-choice">
-                  <input
-                    type="checkbox"
-                    disabled={
-                      !writable ||
-                      busy ||
-                      (nic.provider === "unknown" && !contains(g, nic.member))
-                    }
-                    checked={contains(g, nic.member)}
-                    onChange={(e) => toggle(g, e.target.checked)}
-                  />
-                  <GroupTitle group={g} />
-                </label>
-              ))}
-            <h3>Requested allowances</h3>
-            {assigned.map((g) => (
-              <div className="sg-rule" key={g.id}>
-                <b>{g.name}</b>
-                <small>
-                  {[
-                    g.ingress ? "Ingress requested" : "",
-                    g.egress ? "Egress requested" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-                {g.rules.map((r, j) => (
-                  <div key={j}>{ruleName(groups, r)}</div>
+            {(managedPath(nic) || assigned.length > 0) && (
+              <>
+                <Evidence nic={nic} />
+                <h3>Membership on {nic.member.network}</h3>
+                {!groups.some((g) => !g.template) && (
+                  <p>Create a group in the security group library first.</p>
+                )}
+                {groups
+                  .filter(
+                    (g) =>
+                      !g.template &&
+                      (managedPath(nic) || contains(g, nic.member)),
+                  )
+                  .map((g) => (
+                    <label key={g.id} className="sg-choice">
+                      <input
+                        type="checkbox"
+                        disabled={!writable || busy}
+                        checked={contains(g, nic.member)}
+                        onChange={(e) => toggle(g, e.target.checked)}
+                      />
+                      <GroupTitle group={g} />
+                    </label>
+                  ))}
+                <h3>Requested allowances</h3>
+                {assigned.map((g) => (
+                  <div className="sg-rule" key={g.id}>
+                    <b>{g.name}</b>
+                    <small>
+                      {[
+                        g.ingress ? "Ingress requested" : "",
+                        g.egress ? "Egress requested" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                    {g.rules.map((r, j) => (
+                      <div key={j}>{ruleName(groups, r)}</div>
+                    ))}
+                  </div>
                 ))}
-              </div>
-            ))}
-            {!assigned.length && (
-              <small>No group assigned to this interface.</small>
+                {!assigned.length && (
+                  <small>No group assigned to this interface.</small>
+                )}
+              </>
             )}
             {managedPath(nic) && (
               <>
