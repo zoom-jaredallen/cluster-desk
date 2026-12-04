@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.5.0-rc.1
+## Current candidate · v1.5.0-rc.2
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.2) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47263328239) · [Lab results](candidate-qualification.md)
+
+Commit `54722369d5041b67b363ed85fb0466a5b22c0ee0` separates policy directions and adds optional dedicated ARM64 placement and secondary policy support. Both native builds and the contract checks passed. Independent verification matched the workflow provenance report and all four hosted asset hashes.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:92c77f4c18299ac004bd63fd948e0e2edc9b6951f2c15b3005477728bff079a3` |
+| amd64 | `sha256:1752b3bce30e93510e38383a25604e158655f51126abcb930fbab2987bab8748` |
+| arm64 | `sha256:2f463d140862890ebcc08bfcba403c043b3ffb472bf5a80ce9d01b95b268d310` |
+| cluster-desk-1.5.0-rc.2.tgz | `82d44bb17741763ca30e92b88f3e9877fd6340a47484aa245188d39c1871ee44` |
+| cluster-desk-values.yaml | `c38f9b0e500c98e3a1a75fed8c46665c87c89721300776f5d815c13f1eb3e54a` |
+| offline-amd64.tar.gz | `503ff3e8eea13376707e4a41dee4bf6b6fbd09a3e64a22cba2a72a04e9e3c006` |
+| offline-arm64.tar.gz | `6af5c48d3c86e34c0db451ee28c21dfc53482f18859c80898b4d6feade259cc8` |
+
+## Previous candidate · v1.5.0-rc.1
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.1) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47259770678) · [Lab results](candidate-qualification.md)
 

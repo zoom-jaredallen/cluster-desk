@@ -2,6 +2,17 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC2 qualification on 4 December 2026
+
+Flux deployed the verified image on ARM64. Helm revision 28 was ready with zero application restarts at inspection. Functional checks used a local build against a disposable lab namespace. The three existing LAN guests remained running. The lab fixtures and isolated K3s instance were removed.
+
+| Check | Result |
+| --- | --- |
+| Primary egress | With the original combined policy, both guests still received changing timestamps from the other guest despite zero outbound allowances. Splitting directions stopped both flows. Restoring the combined object reproduced the failure. This establishes a working policy layout on this path. The underlying network engine cause remains undetermined. |
+| Upgrade and recovery | The planner created outbound isolation before updating the original policy. Both guests passed allow, deny and restore with the new layout. Inbound client filtering passed. Detaching restored all four client-to-guest combinations. The managed identity passed admission dry runs for both policy names. |
+| ARM64 placement | A zero-replica pool generated the CPU, memory and placement settings for a disposable one-vCPU guest. After freeing requested CPU capacity, three consecutive cold boots on one RK3588 CPU Manager node reached HTTP with distinct guest boot IDs, stable instance identity per boot and Guaranteed QoS. Multi-vCPU topology, other nodes, migration and existing guest conversion remain unqualified. |
+| Secondary provider | An isolated K3s API server used the upstream v1beta1 MultiNetworkPolicy CRD, attachment and KubeVirt schemas and a readiness fixture. The application reviewed, created, updated, rolled back and removed primary and secondary policies and template labels. Changing the attachment configuration blocked rollout. The fixture provided no packet enforcement. No controller was installed in Kubelab. Guest-managed LAN traffic remains outside the qualified scope. |
+
 ## 1.5 RC1 qualification on 4 December 2026
 
 Flux deployed the verified image and chart. Helm revision 26 became ready on ARM64 with zero application restarts at inspection. The pre-existing guest instance UIDs and activity volume binding matched the pre-upgrade snapshot. The ingress required authentication. Browser sign-in to the deployed release remains unverified.
