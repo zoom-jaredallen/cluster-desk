@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.7",
+    "version": "1.5.0-rc.8",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -8793,6 +8793,9 @@
             "items": {
               "$ref": "#/components/schemas/SGHistory"
             }
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/SGSchedule"
           }
         }
       },
@@ -8897,6 +8900,57 @@
           },
           "unexpected": {
             "type": "integer"
+          }
+        }
+      },
+      "SGSchedule": {
+        "type": "object",
+        "required": [
+          "name",
+          "namespace",
+          "at",
+          "accepted",
+          "matched",
+          "failed",
+          "rejected",
+          "interval",
+          "suspended",
+          "mode",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer"
+          },
+          "matched": {
+            "type": "integer"
+          },
+          "accepted": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "rejected": {
+            "type": "integer"
+          },
+          "interval": {
+            "type": "integer"
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
           }
         }
       }

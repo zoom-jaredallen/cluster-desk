@@ -1049,6 +1049,7 @@ export type SGState = {
   token: string;
   expires: number;
   history?: Array<SGHistory>;
+  schedule?: SGSchedule;
 };
 
 export type SGChange = {
@@ -1078,4 +1079,18 @@ export type SGVerification = {
   denied: number;
   replies: number;
   unexpected: number;
+};
+
+export type SGSchedule = {
+  name: string;
+  namespace: string;
+  at: number;
+  matched: number;
+  accepted: number;
+  failed: number;
+  rejected: number;
+  interval: number;
+  suspended: boolean;
+  mode: string;
+  status: string;
 };

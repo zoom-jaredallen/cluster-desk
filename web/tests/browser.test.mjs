@@ -4402,3 +4402,59 @@ test("group history filters changes and automatic results expire without a manua
     .waitFor();
   assert.ok(reads > before);
 });
+
+test("scheduled verification shows idle and failed jobs without claiming interface coverage", async (t) => {
+  const { page } = await fixture(t);
+  await page.clock.install();
+  const schedule = {
+    name: "desk-verification",
+    matched: 0,
+    namespace: "management",
+    interval: 5,
+    suspended: false,
+    mode: "inputs",
+    at: 1700000000,
+    accepted: 0,
+    rejected: 0,
+    failed: 0,
+    status: "Waiting for measurements",
+  };
+  await page.route("**/api/v1/security-groups", (route) =>
+    route.fulfill({
+      json: {
+        namespace: "management",
+        version: "1",
+        groups: [],
+        interfaces: [],
+        resources: [],
+        warnings: [],
+        blockers: [],
+        schedule,
+      },
+    }),
+  );
+  await page.goto(base + "/#/security-groups?view=interfaces");
+  const panel = page.getByRole("region", { name: "Scheduled verification" });
+  await panel.getByText(/job ran without samples/).waitFor();
+  assert.equal(
+    await panel.getByRole("link").getAttribute("href"),
+    "#/workloads?namespace=management&q=desk-verification",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  Object.assign(schedule, {
+    status: "Needs attention",
+    accepted: 2,
+    failed: 1,
+    rejected: 3,
+  });
+  await page.clock.fastForward(31000);
+  await panel.getByText(/0 of 2 results/).waitFor();
+  await panel.getByText("2 processed · 1 failed · 3 rejected").waitFor();
+  assert.ok(
+    await panel.evaluate(
+      (el) => el.getBoundingClientRect().right <= innerWidth,
+    ),
+  );
+  await panel.getByRole("link").click();
+  await page.waitForURL(/workloads\?namespace=management&q=desk-verification/);
+});

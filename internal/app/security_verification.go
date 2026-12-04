@@ -34,13 +34,17 @@ func (r sgReport) evaluate(n client.SGInterface, now int) *client.SGVerification
 	if a < 1 || d < 1 || y < 0 || y > a || x < 0 || x > d {
 		return nil
 	}
-	verdict := "Failed"
-	if y == a && x == 0 {
-		verdict = "Verified"
-	}
+	verdict := r.verdict()
 	return &client.SGVerification{Outcome: verdict, At: r.At, Expires: r.At + 900, Source: r.Source, Allowed: a, Denied: d, Replies: y, Unexpected: x}
 }
+func (r sgReport) verdict() string {
+	if *r.Replies == *r.Allowed && *r.Unexpected == 0 {
+		return "Verified"
+	}
+	return "Failed"
+}
 func sgVerify(ctx context.Context, api typed.CoreV1Interface, state *client.SGState, now int64) {
+	defer readSchedule(ctx, api, state, int(now))
 	ns := os.Getenv("CLUSTERDESK_VERIFICATION_NAMESPACE")
 	if ns == "" {
 		return

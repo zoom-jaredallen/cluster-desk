@@ -1050,6 +1050,7 @@ type SGState struct {
 	Token       string        `json:"token"`
 	Expires     int           `json:"expires"`
 	History     []SGHistory   `json:"history,omitempty"`
+	Schedule    *SGSchedule   `json:"schedule,omitempty"`
 }
 
 type SGChange struct {
@@ -1079,4 +1080,18 @@ type SGVerification struct {
 	Denied     int    `json:"denied"`
 	Replies    int    `json:"replies"`
 	Unexpected int    `json:"unexpected"`
+}
+
+type SGSchedule struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	At        int    `json:"at"`
+	Matched   int    `json:"matched"`
+	Accepted  int    `json:"accepted"`
+	Failed    int    `json:"failed"`
+	Rejected  int    `json:"rejected"`
+	Interval  int    `json:"interval"`
+	Suspended bool   `json:"suspended"`
+	Mode      string `json:"mode"`
+	Status    string `json:"status"`
 }

@@ -104,3 +104,19 @@ done
 grep -A4 'readinessProbe:' "$out/managed" | grep -Fq 'scheme: HTTPS'
 helm template desk "$chart" --set legacyReadinessProbe=true >"$out/legacy"
 grep -A4 'readinessProbe:' "$out/legacy" | grep -Fq 'path: /healthz'
+
+# Scheduled verification is opt-in and uses a separate workload identity.
+helm template desk "$chart" --set verification.enabled=true >"$out/scheduled"
+grep -q 'kind: CronJob' "$out/scheduled"
+grep -q 'concurrencyPolicy: Forbid' "$out/scheduled"
+grep -q 'serviceAccountName: desk-verification' "$out/scheduled"
+if helm template desk "$chart" --set verification.enabled=true --set verification.runnerImage=example:latest >/dev/null 2>&1; then exit 1; fi
+if grep -q 'desk-verification' "$out/legacy"; then exit 1; fi
+helm template desk "$chart" --show-only templates/verification.yaml --set verification.enabled=true --set verification.suspend=true --set verification.runnerConfigMap=fixture --set verification.runnerImage="example/app@sha256:$(printf '%064d' 1)" >"$out/runner"
+grep -q 'suspend: true' "$out/runner"
+grep -q 'mountPath: /fixture, readOnly: true' "$out/runner"
+grep -q 'name: measure$' "$out/runner"
+grep -q 'resourceNames: \["desk-verification"\]' "$out/runner"
+grep -q 'automountServiceAccountToken: false' "$out/runner"
+test "$(grep -c 'mountPath: /var/run/secrets/kubernetes.io/serviceaccount' "$out/runner")" = 1
+if helm template desk "$chart" --set verification.enabled=true --set verification.intervalMinutes=59 >/dev/null 2>&1; then exit 1; fi

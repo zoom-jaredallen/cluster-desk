@@ -424,3 +424,26 @@ fieldset.sg-stack {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+.sg-schedule {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid #dce5ec;
+}
+.sg-schedule .sg-signal {
+  margin-inline-start: 6px;
+}
+.sg-schedule p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.sg-schedule a {
+  font-weight: 600;
+  padding-block: 6px;
+}

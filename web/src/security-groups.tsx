@@ -33,6 +33,65 @@ import {
 } from "./security-group-editor";
 import "./security-groups.css";
 
+function VerificationSchedule({
+  run: s,
+}: {
+  run: NonNullable<SGState["schedule"]>;
+}) {
+  const query = new URLSearchParams({ namespace: s.namespace, q: s.name });
+  const warning = [
+    "Needs attention",
+    "Run overdue",
+    "Reports unavailable",
+    "Invalid run summary",
+  ].includes(s.status);
+  return (
+    <section className="sg-schedule" aria-label="Scheduled verification">
+      <div>
+        <strong>Scheduled verification</strong>{" "}
+        <span className={"sg-signal" + (warning ? " sg-amber" : "")}>
+          {s.status}
+        </span>
+        <p>
+          {s.mode === "runner" ? "Application runner" : "External measurements"}{" "}
+          · Every {s.interval} {s.interval === 1 ? "minute" : "minutes"}
+          {s.at > 0 && (
+            <>
+              {" "}
+              · Last report{" "}
+              <time dateTime={new Date(s.at * 1000).toISOString()}>
+                {new Date(s.at * 1000).toLocaleString()}
+              </time>
+            </>
+          )}
+        </p>
+        {s.status === "Waiting for measurements" ? (
+          <p>
+            The job ran without samples. Supply paired allow and deny results to
+            verify an interface.
+          </p>
+        ) : (
+          s.at > 0 && (
+            <p>
+              {s.accepted} processed · {s.failed} failed · {s.rejected} rejected
+            </p>
+          )
+        )}
+        {s.accepted > 0 && (
+          <p>
+            {s.matched} of {s.accepted} results currently apply to accessible
+            interfaces.
+            {s.matched < s.accepted &&
+              " Check the policy, guest identity and sample time."}
+          </p>
+        )}
+        {warning && <p>Review the latest job and its measurement source.</p>}
+      </div>
+      <a href={"#/workloads?" + query}>View jobs</a>
+    </section>
+  );
+}
+
 const endpoint = "/api/v1/security-groups";
 const changed = (r: SGResource) => r.action !== "Current";
 const resourceID = (r: SGResource) => [r.namespace, r.kind, r.name].join("/");
@@ -562,6 +621,7 @@ function Directory({
         </>
       ) : tab === "Interfaces" ? (
         <>
+          {state.schedule && <VerificationSchedule run={state.schedule} />}
           <p>
             Showing {namespace || "all accessible namespaces"}. Policy status
             refreshes every 30 seconds while this list is visible. Open an

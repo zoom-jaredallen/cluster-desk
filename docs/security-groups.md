@@ -166,3 +166,39 @@ python3 -B scripts/e2e/security_groups.py cleanup --work "$work" --kubeconfig "$
 If required, add `--tolerate key=value` to setup for a NoSchedule taint. Keep the work directory until cleanup finishes. Even after a failed run, stop the local server and run cleanup. It checks namespace identity before requesting deletion. Confirm both namespaces disappear.
 
 The paired guests exchange application replies over TCP and UDP across namespaces. Each stage requires three fresh matching reports in both directions. The fixture checks ports 18081–18083 and both adjacent ports, isolates each direction separately, restarts both guests, checks that previous observations no longer match and restores the five test ports. A separate report service stays available to the reader. This exercise covers only the primary guest path.
+
+## Managed verification schedules
+
+The Helm chart can run a dedicated CronJob in its release namespace. It defaults to off. In a Flux installation, commit the following under HelmRelease values to process a trusted external measurement feed.
+
+```yaml
+verification:
+  enabled: true
+  intervalMinutes: 5
+  suspend: false
+  inputConfigMap: clusterdesk-verification-inputs
+```
+
+Choose 1, 2, 3, 5 or 10 minutes. The schedule uses UTC, forbids overlapping scheduled jobs and retains at most two successes and three failures for up to a day. Set `suspend` in Git to pause new jobs and hide scheduled evidence. A running job may finish. Disable the feature to remove its chart resources. Keep the worker-owned output data out of Git.
+
+In **Security groups → Interfaces**, inspect the schedule and follow **View jobs** for the CronJob and its runs. The summary counts processed measurements across the installation. Each interface independently requires a current matching observation. The page refreshes every 30 seconds while visible. A successful empty input run means the publisher is waiting. An overdue run (one interval plus two minutes) suppresses scheduled evidence. Check scheduling, image pulls, runner logs and publisher permissions when runs stop.
+
+### Measurement contract
+
+Only trusted administrators and application test services should write the input, output or fixture configuration, or control these jobs. These are trusted observations. Cluster Desk cannot independently establish their origin. Restrict workload creation in the release namespace too. Never include credentials or guest payloads.
+
+Supply a JSON array in ConfigMap key `measurements.json`. Each item uses the following shape. Substitute actual Unix seconds and the 64-character observation from the security groups API immediately before and after the application test.
+
+```json
+[{"before":"<observation>","after":"<observation>","at":1796370904,"source":"paired guest application","checks":[{"expected":true,"observed":true},{"expected":false,"observed":false}]}]
+```
+
+Use a working control on the same interface, establish a healthy baseline, and repeat after restoring the rule. Omit inconclusive measurements. A broken service alone cannot establish a deny. The worker rejects changed identities, duplicate observations, incomplete pairs, future dates and samples aged 15 minutes or more. Each batch replaces the previous snapshot (256 items and 512 KiB maximum). Reprocessing preserves the sample time. Failed expectations are published and the Job fails. Invalid batches clear scheduled results. If a runner cannot start or publish, the previous results remain subject to expiry and the overdue check. A change in the current observation immediately invalidates matching evidence. The separate RC7 report feed remains supported. Newer valid evidence wins, with failures taking precedence on a tie.
+
+### Run an application test with each job
+
+Set `verification.runnerImage` to a trusted multi-platform image pinned by digest. Its entrypoint runs as UID 65532 with a read-only root and writes the array to `/measurements/measurements.json` in memory. Optionally set `verification.runnerConfigMap` for read-only, non-sensitive settings at `/fixture`. Return zero after recording conclusive observations, including failed expectations, so the publisher can record the outcome. Missing or empty runner results fail. This mode replaces the external input mount. The whole job has 110 seconds.
+
+Only the publisher mounts a short-lived Kubernetes token. Its dedicated service account can read and update one named output ConfigMap. The chart grants the application read access to that output. The workload denies inbound traffic and needs outbound access to the API and any trusted application fixture. Review namespace policies and restrict destinations for your installation. No guest login, VM modification or provider installation is performed by the schedule.
+
+See [the isolated guest example](../scripts/e2e/guestfixture/README.md) and [actual provider results](multus-qualification.md). Never infer guest isolation from a successful pod test.

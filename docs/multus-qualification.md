@@ -1,6 +1,26 @@
 # Secondary network qualification
 
-## Scope
+## RC8 · KubeVirt bridge failed qualification
+
+On 4 December 2026 two real AMD64 CirrOS guests ran under nested KVM in a disposable Debian 12 VM. Its separate K3s v1.34.13 cluster ran KubeVirt v1.9.1, Multus v4.3.2, bridge CNI with host-local IPv4 allocation and the upstream multi-networkpolicy-iptables image pinned to `sha256:eb21e1ef309b7531a09e029431cae2bed16ced5948901aab7a7853c8f89573e6`. Each guest booted from its own raw PVC copy of the CirrOS disk. The primary NIC used masquerade. The secondary NIC used KubeVirt bridge binding and DHCP.
+
+Cluster Desk generated and applied the two peer policies. Both launcher identities matched. The reader guest consumed two greetings from the web guest. A primary greeting and the secondary control on TCP 8081 stayed available in all 15 distinct samples. Each changed stage allowed 28 seconds for convergence before sampling. The table counts replies on secondary TCP 8080.
+
+| Stage | Expected | Observed |
+| --- | ---: | ---: |
+| Both peers allowed | 3 | 3 |
+| Restrict web ingress | 0 | 3 |
+| Restore | 3 | 3 |
+| Restrict reader egress | 0 | 3 |
+| Restore | 3 | 3 |
+
+The RC8 scheduled runner separately repeated both directional checks. Each produced a failed Job and a failed interface result. Rebooting the reader from a fresh copy of its disk changed its address and invalidated the earlier evidence. After repinning, the scheduled egress check failed again with both controls healthy.
+
+**Do not qualify this provider and binding for guest isolation.** The policy objects existed but the guest traffic remained reachable in both directions. The result establishes a forwarding difference from the earlier pod qualification. It does not establish a specific kernel cause. No shared node provider was installed. Keep live LAN attachments unsupported. A replacement must demonstrate both directions through guests, including after restart, before rollout. Cross-node forwarding, ARM64 guests on this secondary path, migration, UDP, IPv6 and guest-managed LAN addresses remain unqualified.
+
+See the [scheduled guest fixture](../scripts/e2e/guestfixture/README.md) for the measurement contract and reproduction procedure.
+
+## RC7 · Pod scope
 
 RC7 exercised a real [MultiNetworkPolicy iptables controller](https://github.com/k8snetworkplumbingwg/multi-networkpolicy-iptables/tree/cbf2b11730b9fb0477d8d578129609df0c51f06b) in a disposable single-node ARM64 K3s cluster. The result applies to secondary IPv4 interfaces of pods on that bridge. Keep the provider disabled for guest-managed LAN bridges until their exact VM path passes separate qualification.
 

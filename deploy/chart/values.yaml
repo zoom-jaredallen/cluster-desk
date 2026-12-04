@@ -65,3 +65,14 @@ modulesConfigMap: ""
 
 # ConfigMap containing public.pem, managed separately from module packages.
 moduleTrustConfigMap: ""
+
+# Opt-in report processing. Supply measurements.json in the release namespace
+# or pin a trusted application test image that writes /measurements/measurements.json.
+verification:
+  enabled: false
+  suspend: false
+  intervalMinutes: 5
+  inputConfigMap: clusterdesk-verification-inputs
+  runnerImage: ""
+  # Optional non-sensitive fixture settings, mounted read-only at /fixture.
+  runnerConfigMap: ""

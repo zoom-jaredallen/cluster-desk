@@ -20,6 +20,11 @@ import (
 )
 
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "verify-scheduled" {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		return app.RunScheduledVerification(ctx)
+	}
 	mode := flag.String("mode", "local", "local (loopback kubeconfig), cluster (caller credentials), proxy-viewer (trusted ingress, read-only), or managed (mutual TLS ingress)")
 	addr := flag.String("listen", "127.0.0.1:8077", "HTTP listen address")
 	kc := flag.String("kubeconfig", "", "local kubectl kubeconfig")

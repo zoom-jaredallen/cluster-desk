@@ -1,0 +1,173 @@
+{{- if .Values.verification.enabled }}
+{{- $v := .Values.verification }}
+{{- $name := printf "%s-verification" (include "cluster-desk.name" .) }}
+{{- if gt (len $name) 52 }}{{ fail "Scheduled verification requires a release name of at most 39 characters" }}{{ end }}
+{{- if not (has (toString $v.intervalMinutes) (list "1" "2" "3" "5" "10")) }}{{ fail "verification.intervalMinutes must be 1, 2, 3, 5 or 10" }}{{ end }}
+{{- if and $v.runnerImage (not (regexMatch "^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$" $v.runnerImage)) }}{{ fail "Pin verification.runnerImage by sha256 digest" }}{{ end }}
+{{- if and $v.runnerConfigMap (not $v.runnerImage) }}{{ fail "verification.runnerConfigMap requires a runner image" }}{{ end }}
+{{- if eq $name $v.inputConfigMap }}{{ fail "Verification input and output must be separate" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    security.clusterdesk.io/purpose: verification
+# Only the worker owns data. Do not render an empty data map on reconciliation.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ $name | quote }}]
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-reader
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ $name | quote }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "cluster-desk.name" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  policyTypes: [Ingress]
+  ingress: []
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+spec:
+  schedule: "*/{{ $v.intervalMinutes }} * * * *"
+  timeZone: Etc/UTC
+  suspend: {{ $v.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 55
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 110
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{ $name }}
+            app.kubernetes.io/instance: {{ .Release.Name }}
+        spec:
+          serviceAccountName: {{ $name }}
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile: {type: RuntimeDefault}
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if $v.runnerImage }}
+          initContainers:
+            - name: measure
+              image: {{ $v.runnerImage | quote }}
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 10m, memory: 16Mi}
+                limits: {cpu: 250m, memory: 128Mi}
+              volumeMounts:
+                - {name: measurements, mountPath: /measurements}
+                {{- if $v.runnerConfigMap }}
+                - {name: fixture, mountPath: /fixture, readOnly: true}
+                {{- end }}
+          {{- end }}
+          containers:
+            - name: publish
+              image: {{ include "cluster-desk.image" . | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: ["verify-scheduled"]
+              env:
+                - {name: CLUSTERDESK_CHECK_OUTPUT, value: {{ $name | quote }}}
+                - {name: CLUSTERDESK_CHECK_NAMESPACE, value: {{ .Release.Namespace | quote }}}
+                - {name: CLUSTERDESK_CHECK_MODE, value: {{ ternary "runner" "inputs" (ne $v.runnerImage "") | quote }}}
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: {drop: ["ALL"]}
+              resources:
+                requests: {cpu: 5m, memory: 16Mi}
+                limits: {cpu: 150m, memory: 64Mi}
+              volumeMounts:
+                - {name: measurements, mountPath: /measurements, readOnly: true}
+                - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+          volumes:
+            {{- if $v.runnerConfigMap }}
+            - name: fixture
+              configMap: {name: {{ $v.runnerConfigMap | quote }}}
+            {{- end }}
+            - name: api
+              projected:
+                sources:
+                  - serviceAccountToken: {path: token, expirationSeconds: 600}
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items: [{key: ca.crt, path: ca.crt}]
+            - name: measurements
+              {{- if $v.runnerImage }}
+              emptyDir: {medium: Memory, sizeLimit: 1Mi}
+              {{- else }}
+              configMap:
+                name: {{ required "Set verification.inputConfigMap" $v.inputConfigMap | quote }}
+                optional: true
+                items: [{key: measurements.json, path: measurements.json}]
+              {{- end }}
+{{- end }}

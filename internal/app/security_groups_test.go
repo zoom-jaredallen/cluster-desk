@@ -637,3 +637,36 @@ func TestReadTrafficReports(t *testing.T) {
 		t.Fatal("expired result")
 	}
 }
+
+func TestScheduledRead(t *testing.T) {
+	key := strings.Repeat("b", 64)
+	data := map[string]string{"summary": `{"at":1000,"accepted":1,"failed":1}`, key: `{"observation":"` + key + `","at":995,"source":"guest","allowed":1,"denied":1,"replies":1,"unexpected":1}`}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/namespaces/lab/configmaps/desk-verification" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(core.ConfigMap{ObjectMeta: meta.ObjectMeta{Labels: map[string]string{"security.clusterdesk.io/purpose": "verification"}}, Data: data})
+	}))
+	defer server.Close()
+	api, err := kube.NewClients(server.URL, server.Client()).CoreV1()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLUSTERDESK_CHECK_NAMESPACE", "lab")
+	t.Setenv("CLUSTERDESK_CHECK_OUTPUT", "desk-verification")
+	t.Setenv("CLUSTERDESK_CHECK_INTERVAL", "5")
+	for _, tc := range []struct {
+		now            int
+		paused, status string
+		want           bool
+	}{{1005, "false", "Needs attention", true}, {1421, "false", "Run overdue", false}, {1005, "true", "Suspended", false}} {
+		t.Setenv("CLUSTERDESK_CHECK_SUSPENDED", tc.paused)
+		state := client.SGState{Interfaces: []client.SGInterface{{Observation: key, Enforcement: "Policy applied"}, {Observation: strings.Repeat("c", 64), Enforcement: "Policy applied"}}}
+		readSchedule(context.Background(), api, &state, tc.now)
+		v := state.Interfaces[0].Verification
+		if (state.Schedule.Matched == 1) != tc.want || state.Schedule.Status != tc.status || (v != nil) != tc.want || v != nil && (v.At != 995 || v.Outcome != "Failed") || state.Interfaces[1].Verification != nil {
+			t.Fatal(state.Schedule, v)
+		}
+	}
+}

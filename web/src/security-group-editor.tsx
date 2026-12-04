@@ -935,6 +935,14 @@ export function InterfaceEditor({
                 {nic.detail}
               </p>
             )}
+            {nic.provider === "multi-network-policy" &&
+              nic.binding === "Bridge" && (
+                <p className="sg-warn">
+                  Verify both directions inside the guest. In our bridge test,
+                  the iptables provider applied the policies but allowed traffic
+                  that should have been blocked.
+                </p>
+              )}
             <Evidence nic={nic} />
             <h3>Membership on {nic.member.network}</h3>
             {!groups.some((g) => !g.template) && (
