@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.5.0-rc.7
+## Current candidate · v1.5.0-rc.8
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.8) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47293947434) · [Lab results](candidate-qualification.md)
+
+Commit `23c6dd12d64cdbb77b5b74be4728f42759e7b1ff` adds scheduled application verification and records the failed secondary guest qualification. Both native builds and the contract checks passed. Independent verification matched the workflow provenance report and all four hosted asset hashes.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:cc06540fb45faf526ca12a1b7022ad0c10cf1a768a80c77dee5b07076a25b5b8` |
+| amd64 | `sha256:449f0e177eca7c2370550317b01ed491de7b904d6637794f6316bc570fc62361` |
+| arm64 | `sha256:42522cc45d56ecd92f7037530e899a145392c386e0dc90912080b9ae1c0e47ba` |
+| cluster-desk-1.5.0-rc.8.tgz | `fecd05b749ce9a845e08b50b205e6dfac859b1cdb3a678f0ad650f775b054109` |
+| cluster-desk-values.yaml | `1678b7541a611b40a70d28cd75b7843401d0c09aa76ea0cde26d87e430e1602f` |
+| offline-amd64.tar.gz | `cf487640f20168e04cd330a3070f26a42b7191302ffa91147fb89135685e9bcc` |
+| offline-arm64.tar.gz | `ccacf5dda76406b68229d2fb1477bad0b44be60fa4bfef8f0fad51bd17986202` |
+
+## Previous candidate · v1.5.0-rc.7
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.7) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47285735686) · [Lab results](candidate-qualification.md)
 

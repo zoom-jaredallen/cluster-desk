@@ -8,20 +8,20 @@ Review the [operations guide](operations.md) before an upgrade. It covers readin
 
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.7). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.8). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.7
+tag=v1.5.0-rc.8
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.7.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.8.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-46917ceafeea9ca2748e9f2b2ecf421280b413ede4e71d5311a42a7b8814592a  cluster-desk-1.5.0-rc.7.tgz
-7bbd18b7d5294d0f41d07bc1ff4800cd6c3450c97b8bdf21750085d63b44bda0  cluster-desk-values.yaml
+fecd05b749ce9a845e08b50b205e6dfac859b1cdb3a678f0ad650f775b054109  cluster-desk-1.5.0-rc.8.tgz
+1678b7541a611b40a70d28cd75b7843401d0c09aa76ea0cde26d87e430e1602f  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.7.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.8.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk
@@ -78,3 +78,8 @@ All viewer reads share that identity. The backend rejects writes and the chart
 refuses `allowWrites` in this profile. Console input and uploads remain disabled.
 The default cluster profile still requires each caller’s Kubernetes identity
 and mounts no workload token.
+
+
+## Scheduled security group verification
+
+The [verification settings](security-groups.md#managed-verification-schedules) enable an optional CronJob, dedicated identity and named report ConfigMap. Supply trusted measurements or pin an application runner. Install the schedule before pinning fixture observations because its own NetworkPolicy can change the observed policy revision. Keep the tested Multus bridge provider disabled for guests. See [qualification results](multus-qualification.md).

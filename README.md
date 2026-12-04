@@ -2,7 +2,7 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and accesses Kubernetes using the configured identity. It runs in read-only mode by default.
 
-**[Preview v1.5.0-rc.7](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.7)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47285735686) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v1.5.0-rc.8](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.8)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47293947434) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
 **Release status.** See the [qualification report](docs/candidate-qualification.md) before promotion. Inbound and outbound isolation passed on the tested ARM64 and AMD64 K3s masquerade interfaces. Qualify other network paths separately. Live migration on RK3588 remains experimental.
 
@@ -44,7 +44,7 @@ See the [VM management guide](docs/vm-management.md) for launch diagnostics, bla
 
 - **Dashboard, nodes and VMs.** CPU/memory from Metrics API, per-node architecture, configured guest architecture versus actual placement, and bound PVC requests grouped by storage class. Missing metrics, unavailable APIs and permission failures have explicit states. A stopped VM has no host. Resource telemetry is scoped to what your account can read. SSE invalidates inventory on observable resource changes.
 - **Disks.** Create a CDI upload DataVolume, request a short-lived token for its claim, stream a local QCOW2 or ISO through a fixed HTTPS upload proxy and wait for CDI completion. Attach a ready same-namespace volume to a stopped VM. Existing device aliases and repeated attachments are handled. QCOW2 uses VirtIO disk; ISO uses a read-only SCSI CD-ROM.
-- **[VM security groups](docs/security-groups.md).** Share rules across namespaces, review separate inbound and outbound policies, and track optional Multus coverage.
+- **[VM security groups](docs/security-groups.md).** Share rules across namespaces, review inbound and outbound policies, and schedule application checks. The tested Multus bridge provider [failed guest qualification](docs/multus-qualification.md).
 - **[SSH keys](docs/ssh-keys.md).** Generate encrypted keys locally, import or export public keys, select a first-boot key and manage compatible Linux guests through KubeVirt.
 - **Lifecycle and consoles.** Create a halted VM around an existing ready volume, start it, cancel startup or stop crash retries through KubeVirt subresources, and open serial or graphical consoles in a dedicated tab. The [Connect menu](docs/connections.md) offers on-demand xterm.js and noVNC, display preferences, a workstation virtctl launcher and optional browser SSH/RDP gateway links. A one-use ticket is bound to the authenticated credential and VM/VMI identities. A console can send input and is gated by write mode as well as Kubernetes RBAC.
 - **Modules.** Inspect workload owners and rollout state, follow bounded pod logs under separate Kubernetes permissions, and view certificates and GitOps resources. Mount signed declarative resource viewers and disable unused modules at startup. [Module packaging](docs/modules.md) · [API access and shared clients](docs/kubernetes-clients.md)
@@ -63,14 +63,14 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use 
 
 ## In-cluster Helm deployment
 
-For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.7/cluster-desk-1.5.0-rc.7.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.7/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
+For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.8/cluster-desk-1.5.0-rc.8.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.8/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
 
 From the repository root, install the verified preview by digest. The chart starts read-only with individual Kubernetes identities. For shared browser access, configure [OIDC](docs/oidc.md) or [authenticated ingress](docs/managed-ingress.md) and TLS.
 
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
   --set image.repository=ghcr.io/zoom-jaredallen/cluster-desk \
-  --set image.digest=sha256:7c9efc04a47b358e67e7c48dd52fc671f24ab2725664f8b173c8aaf2007ca93a --wait
+  --set image.digest=sha256:cc06540fb45faf526ca12a1b7022ad0c10cf1a768a80c77dee5b07076a25b5b8 --wait
 ```
 
 The cluster profile accepts caller bearer tokens explicitly valid for Kubernetes. For a working Dex configuration, follow the [OIDC walkthrough](docs/oidc.md). For browser OIDC configure `CLUSTERDESK_OIDC_ISSUER`, `CLUSTERDESK_OIDC_CLIENT_ID`, `CLUSTERDESK_OIDC_CLIENT_SECRET` (if needed) and `CLUSTERDESK_PUBLIC_URL`. Register `https://YOUR_HOST/auth/callback`. Configure the API server to trust the **same issuer and ID-token audience**, with appropriate username/group mappings and RBAC bindings. Browser sessions hold their credential only on the server. One replica is the supported default. Sign-in state expires at five minutes; logout/restart clears the browser session, and API-token expiry is respected by Kubernetes.

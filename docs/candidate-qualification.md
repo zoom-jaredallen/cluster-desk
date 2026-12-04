@@ -2,6 +2,20 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC8 qualification on 4 December 2026
+
+[Flux change](https://github.com/zoom-jaredallen/kubelab/commit/170bcc6bc0aacffdce5a7633cb2bde6e1dae0a0f) deployed the verified index and matching chart. Helm revision 39 was ready on ARM64 with zero application restarts. The activity claim remained bound.
+
+### Guest enforcement failed
+
+Two AMD64 CirrOS guests ran on a separate K3s cluster inside a disposable KVM guest. The tested Multus bridge provider allowed all six restricted requests across ingress and egress. All primary and secondary controls passed. The failure persisted on egress after replacing the reader instance. See the [matrix and scope](multus-qualification.md). The provider remains disabled on the shared LAN. The disposable cluster, namespace and volume were removed. All three original VM instances remained running with their original identities.
+
+### Scheduled verification passed
+
+The isolated CronJob ran the digest-pinned application fixture. Both directional failures surfaced in the appropriate interface and Job. A changed policy or replacement guest invalidated old evidence. Repinning produced a fresh failure. External input mode preserved the original sample timestamp and reproduced the same verdict. Restoring the policy cleared the match. This qualifies failure reporting. Positive verdicts have automated test coverage and RC7 primary guest evidence. No successful secondary guest isolation is claimed.
+
+The shared deployment uses the five-minute external input schedule. The first scheduled ARM64 Job completed with zero samples. The live Interfaces page showed **Waiting for measurements** and marked all three LAN attachments unsupported. No synthetic results or LAN assignments were added.
+
 ## 1.5 RC7 qualification on 4 December 2026
 
 Flux applied the verified release. Helm revision 37 was ready on ARM64 with zero application restarts at inspection. The activity volume remained bound. The three existing VM instances retained their UIDs and were running after cleanup.
