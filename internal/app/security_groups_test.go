@@ -544,3 +544,96 @@ func TestGroupObservationTracksLiveIdentity(t *testing.T) {
 	plan.state.Interfaces[0].Provider = "multus"
 	check("Unsupported network")
 }
+
+func TestSecurityJournal(t *testing.T) {
+	g := testGroup()
+	prev := sgRegistry{Groups: []client.SGGroup{g}}
+	g.Description = "new description"
+	g.Rules = []client.SGRule{{Direction: "Ingress", Protocol: "TCP", Port: 443, Cidr: "192.0.2.0/24"}}
+	next, err := sgEdit(prev, client.SGChange{Operation: "save", Groups: []client.SGGroup{g}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.record(prev, "save", "admin", 100)
+	if len(next.History) != 1 || next.History[0].Actor != "admin" || !strings.Contains(next.History[0].Detail, "443") {
+		t.Fatal(next.History)
+	}
+	undo, err := sgEdit(next, client.SGChange{Operation: "rollback"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	undo.record(next, "rollback", "other", 101)
+	if len(undo.History) != 2 || undo.History[0].Operation != "rollback" || !strings.Contains(undo.History[0].Detail, "Removed") {
+		t.Fatal(undo.History)
+	}
+	for i := 0; i < 70; i++ {
+		undo.record(next, "rollback", "other", 102+i)
+		next.History = undo.History
+	}
+	if len(undo.History) != 50 {
+		t.Fatal(len(undo.History))
+	}
+}
+func TestAutomatedTrafficEvidence(t *testing.T) {
+	row := client.SGInterface{Enforcement: "Policy applied", Observation: strings.Repeat("a", 64)}
+	six, four, one, zero := 6, 4, 1, 0
+	report := sgReport{Observation: row.Observation, At: 1000, Source: "paired fixture", Allowed: &six, Denied: &four, Replies: &six, Unexpected: &zero}
+	if v := report.evaluate(row, 1001); v == nil || v.Outcome != "Verified" || v.Expires != 1900 {
+		t.Fatal(v)
+	}
+	report.Unexpected = &one
+	if v := report.evaluate(row, 1001); v == nil || v.Outcome != "Failed" {
+		t.Fatal(v)
+	}
+	report.Unexpected = &zero
+	report.Replies = &zero
+	if v := report.evaluate(row, 1001); v == nil || v.Outcome != "Failed" {
+		t.Fatal(v)
+	}
+	for _, now := range []int{999, 1900, 3000} {
+		if report.evaluate(row, now) != nil {
+			t.Fatal("stale or future")
+		}
+	}
+	report.Denied = &zero
+	if report.evaluate(row, 1001) != nil {
+		t.Fatal("incomplete")
+	}
+	report.Denied = &four
+	row.Observation = "changed"
+	if report.evaluate(row, 1001) != nil {
+		t.Fatal("wrong revision")
+	}
+	row.Observation = report.Observation
+	row.Enforcement = "Pending rollout"
+	if report.evaluate(row, 1001) != nil {
+		t.Fatal("pending")
+	}
+}
+
+func TestReadTrafficReports(t *testing.T) {
+	key := strings.Repeat("b", 64)
+	raw := `{"observation":"` + key + `","at":1000,"source":"fixture","allowed":2,"denied":1,"replies":2,"unexpected":0}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/v1/namespaces/reports/configmaps/clusterdesk-traffic-reports" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(core.ConfigMap{Data: map[string]string{key: raw}})
+	}))
+	defer server.Close()
+	api, err := kube.NewClients(server.URL, server.Client()).CoreV1()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLUSTERDESK_VERIFICATION_NAMESPACE", "reports")
+	state := client.SGState{Interfaces: []client.SGInterface{{Observation: key, Enforcement: "Policy applied"}}}
+	sgVerify(context.Background(), api, &state, 1005)
+	if v := state.Interfaces[0].Verification; v == nil || v.Outcome != "Verified" {
+		t.Fatal(state)
+	}
+	sgVerify(context.Background(), api, &state, 2000)
+	if state.Interfaces[0].Verification != nil {
+		t.Fatal("expired result")
+	}
+}

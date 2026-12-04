@@ -54,7 +54,8 @@ export function GroupTitle({ group }: { group: SGGroup }) {
 const managedPath = (nic: SGInterface) =>
   nic.provider === "primary" || nic.provider === "multi-network-policy";
 export function Signal({ nic }: { nic: SGInterface }) {
-  const evidence = useEvidence(),
+  const evidence = useEvidence([nic]),
+    result = evidence.result(nic),
     label = evidence.label(nic);
   const tone =
     label === "Verified"
@@ -72,7 +73,11 @@ export function Signal({ nic }: { nic: SGInterface }) {
       {label !== nic.status && (
         <small>
           {nic.status}
-          {evidence.result(nic) ? " · Manual check in this tab" : ""}
+          {result
+            ? "source" in result
+              ? " · Automated check"
+              : " · Manual check in this tab"
+            : ""}
         </small>
       )}
     </>
@@ -925,9 +930,11 @@ export function InterfaceEditor({
                 </button>
               ))}
             </div>
-            <p className={managedPath(nic) ? "sg-info" : "sg-warn"}>
-              {nic.detail}
-            </p>
+            {nic.detail && (
+              <p className={managedPath(nic) ? "sg-info" : "sg-warn"}>
+                {nic.detail}
+              </p>
+            )}
             <Evidence nic={nic} />
             <h3>Membership on {nic.member.network}</h3>
             {!groups.some((g) => !g.template) && (

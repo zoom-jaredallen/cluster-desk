@@ -41,7 +41,51 @@ Before downgrading, export the registry. Remove templates from the current and r
 
 Filter **Interfaces** by enforcement. **Pending rollout** needs a resource update or launcher transition. Investigate **Blocked** in Rollout. **Unsupported network** means the app cannot apply policy on this path. **Policy applied** describes matching Kubernetes resources and launcher labels at the last refresh. Other policies and the network plugin still affect traffic.
 
-After checking expected allowed and denied traffic, open the interface and record the result. **Verified** and **Failed** are manual observations local to the browser tab. They expire after one hour or on page reload. Refresh inventory after changes. A different observation fingerprint, including a changed launcher or policy revision, stops the previous result from matching. A change to another participating guest can also invalidate a result. These checks are neither continuously monitored nor stored in the cluster.
+The Interfaces directory refreshes every 30 seconds while visible. Editing pauses refresh to preserve drafts. **Automated check** identifies measurements supplied by a trusted workload runner. Open the interface for expected replies, unexpected replies, source and expiry. A matching automatic result takes precedence over a manual observation. Manual results remain local to the browser tab for up to an hour or until reload.
+
+### Automated verification
+
+Set `CLUSTERDESK_VERIFICATION_NAMESPACE` to a protected namespace to consume automated measurements. Give the application only `get` on the `clusterdesk-traffic-reports` ConfigMap for this integration. Restrict writes to trusted measurement publishers. Anyone who can edit this object can influence displayed results. Treat reports as operational evidence. They never change policy, approve rollout or authorize access.
+
+A runner reads the current interface's opaque `observation` from `GET /api/v1/security-groups` before collecting results. Repeat the read afterwards and discard results if the observation changed. Store each report as a JSON string in the ConfigMap's `data`, keyed by the same observation. Merge concurrent publishers with a resource-version check and retire old keys. The following example shows one decoded value. Replace the placeholder and timestamp with actual observations.
+
+```json
+{"observation":"<current fingerprint>","at":1800000000,"source":"Application acceptance suite","allowed":6,"replies":6,"denied":4,"unexpected":0}
+```
+
+* Use UTC Unix seconds for the measurement time. Count expected successes and expected denials separately. Include positive controls so an unavailable service cannot establish isolation.
+* The server requires both kinds of observation and all four counts. Every expected reply and zero unexpected replies yield **Verified**. A measured mismatch yields **Failed**. Missing, incomplete, future, expired or unrelated measurements cannot verify a policy.
+* Automatic results expire after 15 minutes. Refreshing inventory invalidates results when the library, participating launchers or policy revisions change. Results cover only the checks performed by that runner.
+* The paired qualification below includes a working publisher. Existing production interfaces need an appropriate workload measurement source. Cluster Desk never installs agents inside guests or initiates arbitrary network traffic.
+
+For an existing application test suite, pipe its measurements through [the report converter](../scripts/e2e/traffic_report.py). It reads JSON on standard input and emits a ConfigMap merge patch. Publish that patch to the pre-created report object using a dedicated writer. Use the same fingerprint before and after the checks. A missing response from a broken fixture is inconclusive. Omit that run or pass a null observation to reject the entire batch.
+
+```json
+{
+  "before": "<fingerprint before checks>",
+  "after": "<fingerprint after checks>",
+  "at": 1800000000,
+  "source": "Application acceptance suite",
+  "checks": [
+    {"expected": true, "observed": true},
+    {"expected": false, "observed": false}
+  ]
+}
+```
+
+```sh
+python3 scripts/e2e/traffic_report.py < measurements.json > report-patch.json &&
+  kubectl -n "$report_namespace" patch configmap clusterdesk-traffic-reports \
+    --type merge --patch-file report-patch.json
+```
+
+Use one publisher per interface or serialize writes so an older sample cannot replace a newer one. Schedule checks more frequently than the 15-minute expiry when continuous coverage is required.
+
+### Change history
+
+**Security groups → History** shows recent saves, restorations and rollout outcomes across namespaces. Search by group, actor or change details, then open a row for the revision and additions or removals. The registry writes the journal atomically with each confirmed edit. Preview requests leave it untouched.
+
+The library retains up to 50 group entries and 128 KiB within its existing 900 KiB ceiling. Each entry shows up to 40 differences. At capacity, older entries or an oversized entry can be omitted. Rollout results come from the caller-visible activity log and follow its retention. A failed rollout may have applied some resources. Inspect Rollout before retrying. History is a bounded operational record. Only the previous library snapshot supports one-step rollback. Back up the registry before downgrading because earlier writers discard history.
 
 **Kubelab qualification** confirmed primary ingress and outbound isolation using separate policies per direction on the tested ARM64 and AMD64 masquerade guests. See the [candidate results and limits](candidate-qualification.md).
 
@@ -74,6 +118,8 @@ The compiler uses the official Kubernetes networking client and KubeVirt client.
 Review **Rollout** after upgrading. Inbound rules keep the original name. Outbound rules use the same name with an `-egress` suffix. Update any admission naming constraints first. The planner stages the new outbound policy before converting or retiring a combined or outbound-only object. Existing policies change only on confirmation. Recheck both directions after convergence. A partial rollout can leave overlapping allowances. Complete the migration before relying on isolation. Before reverting to an older binary, detach and retire the new policies using the current version.
 
 ## Optional secondary provider (experimental)
+
+See the [isolated provider qualification](multus-qualification.md) before enabling a secondary attachment.
 
 Cluster Desk can write [MultiNetworkPolicy](https://github.com/k8snetworkplumbingwg/multi-networkpolicy) v1beta1 through the shared client-go dynamic client. An administrator must supply and qualify a compatible network controller. Installing the CRD alone does not enforce traffic. Leave this option unset for untested bridges, including guest-managed LAN addresses in Kubelab.
 
@@ -108,10 +154,11 @@ cfg=/path/to/test-kubeconfig
 work="$(mktemp -d)/paired"
 python3 -B scripts/e2e/security_groups.py setup --work "$work" --kubeconfig "$cfg"
 go build -o "$work/desk" ./cmd/clusterdesk
+CLUSTERDESK_VERIFICATION_NAMESPACE="$(cat "$work/name")-arm64" \
 CLUSTERDESK_SECURITY_NAMESPACE="$(cat "$work/name")-arm64" \
   "$work/desk" -listen 127.0.0.1:18746 -allow-writes -kubeconfig "$cfg" &
 desk_pid=$!
-python3 -B scripts/e2e/security_groups.py qualify --work "$work" --kubeconfig "$cfg"
+python3 -B scripts/e2e/security_groups.py qualify --publish --work "$work" --kubeconfig "$cfg"
 kill "$desk_pid"
 python3 -B scripts/e2e/security_groups.py cleanup --work "$work" --kubeconfig "$cfg"
 ```

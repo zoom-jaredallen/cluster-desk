@@ -1,3 +1,4 @@
+import { GroupHistory } from "./group-history";
 import { starters } from "./group-templates";
 import { useEvidence } from "./group-evidence";
 import {
@@ -244,7 +245,7 @@ function Directory({
     if (!paths.has("primary")) return "Intent only";
     return "Primary only";
   }
-  const evidence = useEvidence();
+  const evidence = useEvidence(state.interfaces);
   const templates = useRows({
     name: "Group templates",
     rows: state.groups.filter((g) => g.template),
@@ -475,7 +476,7 @@ function Directory({
             Restore previous
           </button>
         )}
-        {writable && tab !== "Templates" && (
+        {writable && tab !== "Templates" && tab !== "History" && (
           <button
             className="primary"
             disabled={busy}
@@ -504,7 +505,9 @@ function Directory({
           </button>
         ))}
       </div>
-      {tab === "Groups" ? (
+      {tab === "History" ? (
+        <GroupHistory entries={state.history || []} />
+      ) : tab === "Groups" ? (
         <>
           <div className="panel">
             <RowTable
@@ -560,9 +563,9 @@ function Directory({
       ) : tab === "Interfaces" ? (
         <>
           <p>
-            Showing {namespace || "all accessible namespaces"}. Policy applied
-            reflects the last inventory refresh. Verified and Failed are guest
-            checks you recorded in this tab.
+            Showing {namespace || "all accessible namespaces"}. Policy status
+            refreshes every 30 seconds while this list is visible. Open an
+            interface to see the source of a traffic check.
           </p>
           <div className="panel">
             <RowTable
@@ -668,6 +671,20 @@ function Workspace({
     [notice, report] = useState("");
   const result = useData<SGState>(endpoint, revision + tick);
   const state = edit?.state || result.data;
+  const monitor =
+    route?.view === "Interfaces" && !route.id && !edit && !review && !busy;
+  useEffect(() => {
+    if (!monitor) return;
+    const update = () => {
+      if (!document.hidden) refresh((n) => n + 1);
+    };
+    const timer = setInterval(update, 30000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [monitor]);
   useEffect(() => {
     setReview(undefined);
     setEdit(undefined);

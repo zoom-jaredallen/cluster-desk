@@ -8,6 +8,11 @@ rules:
     resources: [configmaps]
     resourceNames: [clusterdesk-security-groups]
     verbs: [get, patch]
+  # Optional when the registry namespace also receives automated traffic reports.
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [clusterdesk-traffic-reports]
+    verbs: [get]
   # Needed only for initial creation. Remove after bootstrapping the registry.
   - apiGroups: [""]
     resources: [configmaps]

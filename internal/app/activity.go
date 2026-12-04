@@ -111,6 +111,7 @@ type activityWriter struct {
 	http.ResponseWriter
 	status   int
 	resource string
+	scope    string
 	action   string
 }
 
@@ -151,6 +152,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	ns, name := r.PathValue("ns"), r.PathValue("name")
 	if name == "" {
 		name = w.resource
+	}
+	if pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
+		ns = w.scope
 	}
 	if !kube.Label(ns) {
 		ns = ""

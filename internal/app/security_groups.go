@@ -35,9 +35,10 @@ var sgID = regexp.MustCompile("^[a-f0-9]{16,32}$")
 var sgWriteLock sync.Mutex
 
 type sgRegistry struct {
-	Groups      []client.SGGroup `json:"groups"`
-	Previous    []client.SGGroup `json:"previous"`
-	HasPrevious bool             `json:"hasPrevious"`
+	History     []client.SGHistory `json:"history,omitempty"`
+	Groups      []client.SGGroup   `json:"groups"`
+	Previous    []client.SGGroup   `json:"previous"`
+	HasPrevious bool               `json:"hasPrevious"`
 }
 
 func sgDigest(v any) string {
@@ -198,6 +199,8 @@ func (s *Server) securityGroups(w http.ResponseWriter, r *http.Request, c *http.
 	}
 	plan := inventory.plan(cm, next, in.Namespace)
 	if !write {
+		s.sgHistory(r, reg, &plan.state)
+		sgVerify(ctx, api, &plan.state, time.Now().Unix())
 		output(w, 200, plan.state)
 		return nil
 	}
@@ -247,6 +250,7 @@ func (s *Server) securityGroups(w http.ResponseWriter, r *http.Request, c *http.
 	}
 	dry := []string{meta.DryRunAll}
 	if !rollout {
+		next.record(reg, in.Operation, s.principal(r).actor, now)
 		if err := sgPersist(ctx, api, cm, next, dry); err != nil {
 			return err
 		}
@@ -266,6 +270,7 @@ func (s *Server) securityGroups(w http.ResponseWriter, r *http.Request, c *http.
 	if recorder, ok := w.(*activityWriter); ok {
 		recorder.resource = sgRegistryName
 		recorder.action = in.Operation
+		recorder.scope = in.Namespace
 	}
 	if rollout {
 		for j, step := range plan.steps {

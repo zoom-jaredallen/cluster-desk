@@ -11,6 +11,7 @@ export const libraryTabs = [
   "Templates",
   "Interfaces",
   "Rollout",
+  "History",
 ] as const;
 export type LibraryTab = (typeof libraryTabs)[number];
 export function libraryURL(ns: string, view: LibraryTab = "Groups") {

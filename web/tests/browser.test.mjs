@@ -4312,3 +4312,93 @@ test("interface evidence distinguishes configuration from manual checks and expi
     .getByText("Policy applied", { exact: true })
     .waitFor();
 });
+test("group history filters changes and automatic results expire without a manual refresh", async (t) => {
+  const { page } = await fixture(t);
+  await page.clock.install();
+  const at = Math.floor(Date.now() / 1000);
+  let reads = 0;
+  await page.route("**/api/v1/security-groups", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        namespace: "management",
+        version: "1",
+        groups: [],
+        previous: [],
+        resources: [],
+        warnings: [],
+        blockers: [],
+        history: [
+          {
+            at,
+            actor: "alice",
+            operation: "save",
+            subject: "web",
+            detail: "Added Ingress TCP 443",
+          },
+          {
+            at: at - 10,
+            actor: "bob",
+            operation: "rollout",
+            subject: "Completed",
+            detail: "HTTP 204",
+          },
+        ],
+        interfaces: [
+          {
+            member: {
+              namespace: "lab",
+              vm: "pi-vm",
+              uid: "vm-running",
+              network: "pod",
+              attachmentUID: "",
+            },
+            architecture: "arm64",
+            provider: "primary",
+            attachment: "",
+            binding: "Masquerade",
+            status: "Launcher matched",
+            detail: "",
+            policies: ["web"],
+            enforcement: "Policy applied",
+            observation: "current",
+            verification: {
+              at,
+              expires: at + 900,
+              source: "paired fixture",
+              outcome: "Failed",
+              allowed: 6,
+              denied: 4,
+              replies: 6,
+              unexpected: 1,
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/#/security-groups?view=history");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("table").getByText("alice", { exact: true }).waitFor();
+  await page.getByPlaceholder("Search groups, people or changes").fill("443");
+  assert.equal(
+    await page.getByRole("table").getByText("bob", { exact: true }).count(),
+    0,
+  );
+  await button("web").click();
+  await page.getByText("Added Ingress TCP 443", { exact: true }).waitFor();
+  await button("Close drawer").click();
+  await button("Interfaces").click();
+  await page.getByText("Failed", { exact: true }).last().waitFor();
+  await button("pi-vm").click();
+  await page.getByText("paired fixture", { exact: true }).waitFor();
+  assert.equal(await button("Record passed check").count(), 0);
+  await button("Close drawer").click();
+  const before = reads;
+  await page.clock.fastForward(901000);
+  await page
+    .getByRole("table")
+    .getByText("Policy applied", { exact: true })
+    .waitFor();
+  assert.ok(reads > before);
+});

@@ -1022,6 +1022,7 @@ export type SGInterface = {
   enforcement?: string;
   observation?: string;
   policies: Array<string>;
+  verification?: SGVerification;
 };
 
 export type SGResource = {
@@ -1047,6 +1048,7 @@ export type SGState = {
   blockers: Array<string>;
   token: string;
   expires: number;
+  history?: Array<SGHistory>;
 };
 
 export type SGChange = {
@@ -1057,4 +1059,23 @@ export type SGChange = {
   token: string;
   expires: number;
   confirm: boolean;
+};
+
+export type SGHistory = {
+  at: number;
+  actor: string;
+  operation: string;
+  subject: string;
+  detail: string;
+};
+
+export type SGVerification = {
+  at: number;
+  expires: number;
+  source: string;
+  outcome: string;
+  allowed: number;
+  denied: number;
+  replies: number;
+  unexpected: number;
 };

@@ -12,6 +12,7 @@ import time
 import urllib.request
 
 from connectivity import guest_spec
+from traffic_report import measure
 
 ARCHES = ("arm64", "amd64")
 IMAGE = "quay.io/kubevirt/cirros-container-disk-demo@sha256:ebdb8d8b9b480f6ee7664ed3fdde8428767664f507d98f94090edeff04d7ebf2"
@@ -256,10 +257,11 @@ def restart():
         power(arch, "start")
 
 
-def check(stage, expected, timeout=210):
+def check(stage, expected, timeout=210, evidence=None):
     deadline = time.monotonic() + timeout
     last = {}
     streak = 0
+    latest = None
     while time.monotonic() < deadline:
         try:
             results = {
@@ -293,6 +295,8 @@ def check(stage, expected, timeout=210):
             }
             fresh = all(last.get(a) != results[a][1] for a in ARCHES)
             last = {a: results[a][1] for a in ARCHES}
+            if fresh and all(set(m) <= {"0", "1"} for m in masks.values()):
+                latest = (masks, int(time.time()))
             print(stage, ids_now, masks, flush=True)
             streak = (
                 streak + 1
@@ -300,10 +304,19 @@ def check(stage, expected, timeout=210):
                 else 0
             )
             if streak >= 3:
+                if evidence is not None:
+                    publish(evidence, masks, expected * 2, int(time.time()))
                 return ids_now
         except (sp.CalledProcessError, ValueError):
             streak = 0
         time.sleep(3)
+    if (
+        evidence is not None
+        and latest
+        and time.time() - latest[1] < 30
+        and any(m != expected * 2 for m in latest[0].values())
+    ):
+        publish(evidence, latest[0], expected * 2, latest[1])
     raise RuntimeError(stage + " did not converge")
 
 
@@ -324,6 +337,33 @@ def observations():
     return {name: n["observation"] for name, n in rows.items()}
 
 
+def publish(before, masks, expected, now):
+    after = observations()
+    data = {}
+    for arch in ARCHES:
+        key = before[ns[arch]]
+        if len(expected) != len(masks[arch]) or set(masks[arch]) - {"0", "1"}:
+            raise ValueError("Incomplete guest measurements")
+        checks = [
+            dict(expected=e == "1", observed=v == "1")
+            for e, v in zip(expected, masks[arch])
+        ]
+        data[key] = json.dumps(
+            measure(key, after[ns[arch]], now, "Paired guest qualification", checks)
+        )
+    name = "clusterdesk-traffic-reports"
+    current = k("arm64", "get", "configmap", name, "--ignore-not-found", "-o", "json")
+    if current:
+        cm = json.loads(current)
+        if cm["metadata"].get("labels", {}).get("qualification") != prefix:
+            raise RuntimeError("Unexpected report owner")
+        cm["data"] = data
+        k("arm64", "replace", "-f", "-", data=json.dumps(cm))
+    else:
+        create("arm64", "ConfigMap", name, data=data)
+    return data
+
+
 def qualify():
     check("baseline", "11111")
     policy("range", "all")
@@ -340,9 +380,28 @@ def qualify():
     policy("range", "range")
     check("both", "01110")
     before = observations()
+    if not any(e["operation"] == "save" for e in api().get("history", [])):
+        raise RuntimeError("Expected persisted group change history")
+    if args.publish:
+        check("automated report", "01110", evidence=before)
+        rows = [
+            n for n in api()["interfaces"] if n["member"]["namespace"] in ns.values()
+        ]
+        if len(rows) != 2 or any(
+            n.get("verification", {}).get("outcome") != "Verified" for n in rows
+        ):
+            raise RuntimeError(
+                "Expected two verified reports. Check CLUSTERDESK_VERIFICATION_NAMESPACE."
+            )
     restart()
     last = check("after restart", "01110")
     after = observations()
+    if args.publish and any(
+        n.get("verification")
+        for n in api()["interfaces"]
+        if n["member"]["namespace"] in ns.values()
+    ):
+        raise RuntimeError("A report survived a guest restart")
     if any(before[n] == after[n] for n in before):
         raise RuntimeError("Traffic evidence survived a launcher change")
     if any(first[a] == last[a] for a in ARCHES):
@@ -360,13 +419,18 @@ if __name__ == "__main__":
     parser.add_argument(
         "--tolerate", help="Optional key=value for a NoSchedule toleration during setup"
     )
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="Publish measured results in the isolated fixture registry namespace and verify expiry on restart",
+    )
     parser.add_argument("--port", type=int, default=18746)
     args = parser.parse_args()
     cfg = args.kubeconfig
     work = args.work
     if args.action == "setup":
         work.mkdir(mode=0o700)
-        (work / "name").write_text("desk-rc6-" + secrets.token_hex(4))
+        (work / "name").write_text("desk-rc7-" + secrets.token_hex(4))
     prefix = (work / "name").read_text()
     ns = {a: prefix + "-" + a for a in ARCHES}
     labels = {"qualification": prefix}

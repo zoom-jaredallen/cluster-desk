@@ -1013,16 +1013,17 @@ type SGGroup struct {
 }
 
 type SGInterface struct {
-	Member       SGMember `json:"member"`
-	Architecture string   `json:"architecture"`
-	Binding      string   `json:"binding"`
-	Attachment   string   `json:"attachment"`
-	Provider     string   `json:"provider"`
-	Status       string   `json:"status"`
-	Detail       string   `json:"detail"`
-	Enforcement  string   `json:"enforcement,omitempty"`
-	Observation  string   `json:"observation,omitempty"`
-	Policies     []string `json:"policies"`
+	Member       SGMember        `json:"member"`
+	Architecture string          `json:"architecture"`
+	Binding      string          `json:"binding"`
+	Attachment   string          `json:"attachment"`
+	Provider     string          `json:"provider"`
+	Status       string          `json:"status"`
+	Detail       string          `json:"detail"`
+	Enforcement  string          `json:"enforcement,omitempty"`
+	Observation  string          `json:"observation,omitempty"`
+	Policies     []string        `json:"policies"`
+	Verification *SGVerification `json:"verification,omitempty"`
 }
 
 type SGResource struct {
@@ -1048,6 +1049,7 @@ type SGState struct {
 	Blockers    []string      `json:"blockers"`
 	Token       string        `json:"token"`
 	Expires     int           `json:"expires"`
+	History     []SGHistory   `json:"history,omitempty"`
 }
 
 type SGChange struct {
@@ -1058,4 +1060,23 @@ type SGChange struct {
 	Token     string    `json:"token"`
 	Expires   int       `json:"expires"`
 	Confirm   bool      `json:"confirm"`
+}
+
+type SGHistory struct {
+	At        int    `json:"at"`
+	Actor     string `json:"actor"`
+	Operation string `json:"operation"`
+	Subject   string `json:"subject"`
+	Detail    string `json:"detail"`
+}
+
+type SGVerification struct {
+	At         int    `json:"at"`
+	Expires    int    `json:"expires"`
+	Source     string `json:"source"`
+	Outcome    string `json:"outcome"`
+	Allowed    int    `json:"allowed"`
+	Denied     int    `json:"denied"`
+	Replies    int    `json:"replies"`
+	Unexpected int    `json:"unexpected"`
 }
