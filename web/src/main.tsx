@@ -1,4 +1,4 @@
-import { routeFor, groupURL } from "./group-route";
+import { routeFor, groupURL, libraryURL } from "./group-route";
 import { SecurityGroups, VMGroups } from "./security-groups";
 import { KeyLibrary, VMKeys } from "./ssh-keys";
 import { NamespaceDiscovery } from "./access";
@@ -129,6 +129,7 @@ function App() {
   const openNav = useRef<HTMLButtonElement>(null),
     closeNav = useRef<HTMLButtonElement>(null);
   const { page, namespace, group, tab } = route;
+  const [isTemplate, setTemplate] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
   const dirty = useRef<boolean | "saved" | "busy">(false);
   const detail = group
@@ -152,6 +153,7 @@ function App() {
         }
         dirty.current = false;
         setGroupTitle("");
+        setTemplate(false);
       }
       setRoute(next);
       setSheet(null);
@@ -869,7 +871,14 @@ function App() {
               <>
                 <a
                   aria-label={"Back to " + pageName}
-                  href={group ? groupURL(namespace) : "#/namespaces"}
+                  href={
+                    group
+                      ? libraryURL(
+                          namespace,
+                          isTemplate ? "Templates" : "Groups",
+                        )
+                      : "#/namespaces"
+                  }
                 >
                   {pageName}
                 </a>
@@ -1051,7 +1060,14 @@ function App() {
             ) : page === "security-groups" && enabled ? (
               showGuestAdministration ? (
                 <SecurityGroups
-                  route={{ id: group, tab, title: setGroupTitle, dirty }}
+                  route={{
+                    id: group,
+                    tab,
+                    view: route.view,
+                    template: setTemplate,
+                    title: setGroupTitle,
+                    dirty,
+                  }}
                   namespace={namespace}
                   writable={!!session.data?.writable}
                   revision={revision}

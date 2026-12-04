@@ -983,12 +983,13 @@ type SSHChange struct {
 }
 
 type SGRule struct {
-	Direction string `json:"direction"`
-	Protocol  string `json:"protocol"`
-	Port      int    `json:"port"`
-	EndPort   *int   `json:"endPort,omitempty"`
-	Cidr      string `json:"cidr"`
-	Peer      string `json:"peer"`
+	Direction   string `json:"direction"`
+	Protocol    string `json:"protocol"`
+	Port        int    `json:"port"`
+	EndPort     *int   `json:"endPort,omitempty"`
+	Description string `json:"description,omitempty"`
+	Cidr        string `json:"cidr"`
+	Peer        string `json:"peer"`
 }
 
 type SGMember struct {
@@ -1003,6 +1004,7 @@ type SGGroup struct {
 	Id          string     `json:"id"`
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
+	Template    *bool      `json:"template,omitempty"`
 	Revision    int        `json:"revision"`
 	Ingress     bool       `json:"ingress"`
 	Egress      bool       `json:"egress"`
@@ -1018,6 +1020,8 @@ type SGInterface struct {
 	Provider     string   `json:"provider"`
 	Status       string   `json:"status"`
 	Detail       string   `json:"detail"`
+	Enforcement  string   `json:"enforcement,omitempty"`
+	Observation  string   `json:"observation,omitempty"`
 	Policies     []string `json:"policies"`
 }
 

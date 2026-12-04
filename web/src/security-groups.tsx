@@ -1,4 +1,12 @@
-import { groupURL, type GroupRoute } from "./group-route";
+import { starters } from "./group-templates";
+import { useEvidence } from "./group-evidence";
+import {
+  groupURL,
+  libraryURL,
+  libraryTabs,
+  type LibraryTab,
+  type GroupRoute,
+} from "./group-route";
 import { useEffect, useState } from "react";
 import { Shield, Plus } from "lucide-react";
 import type {
@@ -69,7 +77,7 @@ function Definition({ state, id }: { state: SGState; id: string }) {
     <div>
       <GroupTitle group={g} />
       <p>
-        Revision {g.revision} · Isolate{" "}
+        {g.template ? "Template" : "Group"} · Revision {g.revision} · Isolate{" "}
         {[g.ingress ? "ingress" : "", g.egress ? "egress" : ""]
           .filter(Boolean)
           .join(" and ")}
@@ -206,6 +214,7 @@ function ReviewDrawer({
   );
 }
 function Directory({
+  tab,
   state,
   namespace,
   writable,
@@ -216,12 +225,12 @@ function Directory({
   state: SGState;
   namespace: string;
   writable: boolean;
+  tab: LibraryTab;
   open: (e: Edit) => void;
   preview: (op: string, scope?: string) => void;
   busy: boolean;
 }) {
-  const [tab, select] = useState("Groups"),
-    [scope, setScope] = useState(namespace),
+  const [scope, setScope] = useState(namespace),
     [inspect, show] = useState<SGResource>();
   const providers = new Map(
     state.interfaces.map((n) => [memberID(n.member), n.provider]),
@@ -235,9 +244,42 @@ function Directory({
     if (!paths.has("primary")) return "Intent only";
     return "Primary only";
   }
+  const evidence = useEvidence();
+  const templates = useRows({
+    name: "Group templates",
+    rows: state.groups.filter((g) => g.template),
+    extra: (g) => [
+      g.description,
+      ...g.rules.map((r) => ruleName(state.groups, r)),
+    ],
+    columns: [
+      {
+        key: "name",
+        label: "Template",
+        value: (g) => g.name,
+        render: (g) => (
+          <a className="sg-link" href={groupURL(namespace, g.id)}>
+            <GroupTitle group={g} />
+          </a>
+        ),
+      },
+      { key: "rules", label: "Rules", value: (g) => g.rules.length },
+      { key: "revision", label: "Revision", value: (g) => g.revision },
+      {
+        key: "use",
+        label: "Action",
+        value: () => (writable ? "Use template" : "View"),
+        render: (g) => (
+          <a href={groupURL(namespace, writable ? "copy-" + g.id : g.id)}>
+            {writable ? "Use template" : "View"}
+          </a>
+        ),
+      },
+    ],
+  });
   const groups = useRows({
     name: "Security groups",
-    rows: state.groups,
+    rows: state.groups.filter((g) => !g.template),
     placeholder: "Search groups, rules or VMs",
     extra: (g) => [
       g.description,
@@ -309,8 +351,14 @@ function Directory({
     rows: state.interfaces.filter(
       (n) => !namespace || n.member.namespace === namespace,
     ),
-    extra: (n) => [n.attachment, n.binding, ...n.policies],
+    extra: (n) => [n.attachment, n.status, n.binding, ...n.policies],
     facets: [
+      {
+        key: "enforcement",
+        label: "Filter enforcement",
+        all: "All enforcement states",
+        value: evidence.label,
+      },
       {
         key: "provider",
         label: "Provider",
@@ -374,8 +422,8 @@ function Directory({
       },
       {
         key: "status",
-        label: "Observed state",
-        value: (n) => n.status,
+        label: "Enforcement",
+        value: evidence.label,
         render: (n) => <Signal nic={n} />,
       },
     ],
@@ -427,7 +475,7 @@ function Directory({
             Restore previous
           </button>
         )}
-        {writable && (
+        {writable && tab !== "Templates" && (
           <button
             className="primary"
             disabled={busy}
@@ -441,8 +489,14 @@ function Directory({
         )}
       </PageActions>
       <div className="sg-tabs">
-        {["Groups", "Interfaces", "Rollout"].map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
+        {libraryTabs.map((t) => (
+          <button
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => {
+              location.hash = libraryURL(namespace, t);
+            }}
+          >
             {t}
             {t === "Rollout"
               ? " · " + state.resources.filter(changed).length
@@ -463,13 +517,52 @@ function Directory({
             Library namespace <strong>{state.namespace}</strong>
           </p>
         </>
+      ) : tab === "Templates" ? (
+        <>
+          {writable && (
+            <section className="sg-stack">
+              <h2>Starter templates</h2>
+              <p>
+                Choose a starting point, then specify the allowed addresses or
+                groups. Each copy starts without VM assignments.
+              </p>
+              <div className="starter-list">
+                {starters.map((t) => (
+                  <a key={t.id} href={groupURL(namespace, "starter-" + t.id)}>
+                    <strong>{t.name}</strong>
+                    <small>{t.description}</small>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+          <div className="sg-bar">
+            <h2>Shared templates</h2>
+            {writable && (
+              <button
+                onClick={() =>
+                  (location.hash = groupURL(namespace, "new-template"))
+                }
+              >
+                <Plus size={16} />
+                Create template
+              </button>
+            )}
+          </div>
+          <div className="panel">
+            <RowTable
+              view={templates}
+              rowKey={(g) => g.id}
+              empty="No shared templates. Save a group as a template to reuse its rules."
+            />
+          </div>
+        </>
       ) : tab === "Interfaces" ? (
         <>
           <p>
-            Showing {namespace || "all accessible namespaces"}. Launcher matches
-            describe label selection. Traffic enforcement remains unverified.
-            Only explicitly configured Multus attachments receive secondary
-            policies.
+            Showing {namespace || "all accessible namespaces"}. Policy applied
+            reflects the last inventory refresh. Verified and Failed are guest
+            checks you recorded in this tab.
           </p>
           <div className="panel">
             <RowTable
@@ -610,15 +703,25 @@ function Workspace({
       }
       setEdit(undefined);
       setReview(undefined);
+      const target = route?.id;
+      const isTemplate =
+        target &&
+        (target === "new-template" ||
+          target.startsWith("template-") ||
+          before.groups.some((g) => g.id === target && g.template));
       if (route?.id) {
         route.dirty.current = "saved";
-        location.replace(groupURL(namespace));
+        location.replace(
+          libraryURL(namespace, isTemplate ? "Templates" : "Groups"),
+        );
       }
       refresh((n) => n + 1);
       report(
         input.operation === "rollout"
           ? "Rollout submitted. Check the refreshed resources and active launchers."
-          : "Library saved. Review pending changes in Rollout.",
+          : isTemplate
+            ? "Template library updated. Existing groups are unchanged."
+            : "Library saved. Review pending changes in Rollout.",
       );
     } catch (e) {
       setReview(undefined);
@@ -673,6 +776,7 @@ function Workspace({
             </p>
           )}
           <Directory
+            tab={route?.view ?? "Groups"}
             state={result.data || state}
             namespace={namespace}
             writable={writable}

@@ -476,3 +476,71 @@ func TestGroupPortRanges(t *testing.T) {
 		t.Fatal("accepted unsupported protocol")
 	}
 }
+
+func TestGroupTemplatesAndRuleNotes(t *testing.T) {
+	g := testGroup()
+	yes := true
+	g.Template = &yes
+	r := client.SGRule{Direction: "Ingress", Protocol: "TCP", Port: 443, Peer: g.Id, Description: "Internal HTTPS"}
+	g.Rules = []client.SGRule{r}
+	valid := func(want bool, groups ...client.SGGroup) {
+		t.Helper()
+		err := validateGroups(groups)
+		if (err == nil) != want {
+			t.Fatalf("valid=%v: %v", want, err)
+		}
+	}
+	valid(true, g)
+	other := testGroup()
+	other.Id = "fedcba9876543210"
+	other.Name = "other"
+	other.Rules = []client.SGRule{r}
+	valid(false, g, other)
+	g.Members = []client.SGMember{{Namespace: "lab", Vm: "example", UID: "one", Network: "pod"}}
+	valid(false, g)
+	g.Template = nil
+	valid(true, g, other)
+	g.Rules = append(g.Rules, r)
+	g.Rules[1].Description = "Same allowance"
+	valid(false, g)
+	g.Rules = g.Rules[:1]
+	for _, bad := range []string{"two\nlines", strings.Repeat("x", 241)} {
+		g.Rules[0].Description = bad
+		valid(false, g)
+	}
+}
+func TestGroupObservationTracksLiveIdentity(t *testing.T) {
+	m := client.SGMember{Namespace: "lab", Vm: "one", UID: "vm", Network: "default"}
+	peer := client.SGMember{Namespace: "other", Vm: "two", UID: "peer", Network: "default"}
+	g := testGroup()
+	g.Members = []client.SGMember{m, peer}
+	inv := sgInventory{guests: map[string]*sgGuestInfo{"vm": {instance: &virt.VirtualMachineInstance{ObjectMeta: meta.ObjectMeta{UID: "boot1"}}}, "peer": {instance: &virt.VirtualMachineInstance{ObjectMeta: meta.ObjectMeta{UID: "boot2"}}}}}
+	plan := sgPlan{state: client.SGState{Version: "1", Groups: []client.SGGroup{g}, Interfaces: []client.SGInterface{{Member: m, Provider: "primary", Status: "Launcher matched", Policies: []string{"policy"}}}}, revisions: map[string]string{"policy/lab/policy": "1"}}
+	check := func(label string) string {
+		t.Helper()
+		inv.describeEnforcement(&plan)
+		n := plan.state.Interfaces[0]
+		if n.Enforcement != label || (n.Observation != "") != (label == "Policy applied") {
+			t.Fatal(n)
+		}
+		return n.Observation
+	}
+	a := check("Policy applied")
+	if check("Policy applied") != a {
+		t.Fatal("unstable observation")
+	}
+	inv.guests["peer"].instance.UID = "boot3"
+	b := check("Policy applied")
+	plan.revisions["policy/lab/policy"] = "2"
+	if b == a || check("Policy applied") == b {
+		t.Fatal("stale evidence survived peer restart or policy update")
+	}
+	plan.state.Resources = []client.SGResource{{Namespace: "lab", Kind: "NetworkPolicy", Group: g.Id, Name: "policy", Action: "Update"}}
+	check("Pending rollout")
+	plan.state.Resources[0].Action = "Blocked"
+	check("Blocked")
+	plan.state.Groups = nil
+	check("Unassigned")
+	plan.state.Interfaces[0].Provider = "multus"
+	check("Unsupported network")
+}

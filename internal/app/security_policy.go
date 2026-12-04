@@ -17,9 +17,16 @@ import (
 
 func validateGroups(groups []client.SGGroup) error {
 	names, ids := map[string]bool{}, map[string]bool{}
+	templates := map[string]bool{}
 	for _, g := range groups {
 		if !sgID.MatchString(g.Id) || ids[g.Id] || !kube.Label(g.Name) || names[g.Name] || g.Revision < 1 || len(g.Description) > 240 || strings.IndexFunc(g.Description, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 			return kube.E(400, "Use a unique group ID and lowercase Kubernetes label name, and a printable description up to 240 bytes.")
+		}
+		if g.Template != nil && *g.Template {
+			if len(g.Members) > 0 {
+				return kube.E(400, "Create a group from the template before assigning interfaces.")
+			}
+			templates[g.Id] = true
 		}
 		names[g.Name] = true
 		ids[g.Id] = true
@@ -36,7 +43,11 @@ func validateGroups(groups []client.SGGroup) error {
 		seen := map[ruleKey]bool{}
 		for _, r := range g.Rules {
 			direction := r.Direction == "Ingress" && g.Ingress || r.Direction == "Egress" && g.Egress
+			if len([]rune(r.Description)) > 240 || strings.IndexFunc(r.Description, func(c rune) bool { return !unicode.IsPrint(c) }) >= 0 {
+				return kube.E(400, "Use a printable rule description of at most 240 characters.")
+			}
 			key := ruleKey{rule: r}
+			key.rule.Description = ""
 			if r.EndPort != nil {
 				key.end = *r.EndPort
 				key.rule.EndPort = nil
@@ -49,7 +60,7 @@ func validateGroups(groups []client.SGGroup) error {
 			}
 			seen[key] = true
 			if r.Peer != "" {
-				if !ids[r.Peer] || r.Cidr != "" {
+				if !ids[r.Peer] || r.Cidr != "" || templates[r.Peer] && r.Peer != g.Id {
 					return kube.E(400, "Select one existing peer group. Remove references before deleting a group.")
 				}
 			} else {

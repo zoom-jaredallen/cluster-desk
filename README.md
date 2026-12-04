@@ -4,7 +4,7 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **[Preview v1.5.0-rc.5](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.5)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47269512335) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
-**Release status.** See the [qualification report](docs/candidate-qualification.md) before promotion. Guest egress isolation failed qualification on the tested K3s path. Live migration on RK3588 also remains experimental.
+**Release status.** See the [qualification report](docs/candidate-qualification.md) before promotion. Inbound and outbound isolation passed on the tested ARM64 and AMD64 K3s masquerade interfaces. Qualify other network paths separately. Live migration on RK3588 remains experimental.
 
 - [Manage namespaces and review workload enrolment](docs/namespaces.md).
 - [Search, filter and sort resource tables](docs/table-controls.md).

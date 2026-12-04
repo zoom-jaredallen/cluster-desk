@@ -1,11 +1,14 @@
 import {
   groupTabs,
   groupURL,
+  libraryURL,
   type GroupRoute,
   type GroupTab,
 } from "./group-route";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { Plus, Trash2, Shield, Network } from "lucide-react";
+import { Evidence, useEvidence } from "./group-evidence";
+import { draftFor, duplicateRule } from "./group-templates";
+import { Plus, Trash2, Shield, Network, Copy } from "lucide-react";
 import type {
   SGGroup,
   SGInterface,
@@ -33,17 +36,8 @@ export const ruleName = (groups: SGGroup[], r: SGRule) =>
   (r.endPort !== undefined ? "–" + r.endPort : "") +
   " · " +
   (r.direction === "Ingress" ? "from " : "to ") +
-  (r.peer ? groupName(groups, r.peer) : r.cidr);
-export const newGroup = (): SGGroup => ({
-  id: crypto.randomUUID().replaceAll("-", ""),
-  name: "",
-  description: "",
-  revision: 0,
-  ingress: true,
-  egress: false,
-  rules: [],
-  members: [],
-});
+  (r.peer ? groupName(groups, r.peer) : r.cidr) +
+  (r.description ? " · " + r.description : "");
 export function GroupTitle({ group }: { group: SGGroup }) {
   return (
     <span className="sg-title">
@@ -60,10 +54,28 @@ export function GroupTitle({ group }: { group: SGGroup }) {
 const managedPath = (nic: SGInterface) =>
   nic.provider === "primary" || nic.provider === "multi-network-policy";
 export function Signal({ nic }: { nic: SGInterface }) {
+  const evidence = useEvidence(),
+    label = evidence.label(nic);
+  const tone =
+    label === "Verified"
+      ? "verified"
+      : label === "Failed" || label === "Blocked"
+        ? "failed"
+        : label === "Policy applied"
+          ? "applied"
+          : label === "Unassigned"
+            ? "neutral"
+            : "pending";
   return (
-    <span className={"sg-signal " + (managedPath(nic) ? "" : "sg-amber")}>
-      {nic.status}
-    </span>
+    <>
+      <span className={"sg-signal evidence-" + tone}>{label}</span>
+      {label !== nic.status && (
+        <small>
+          {nic.status}
+          {evidence.result(nic) ? " · Manual check in this tab" : ""}
+        </small>
+      )}
+    </>
   );
 }
 const services = [
@@ -104,12 +116,14 @@ function RuleEditor({
   groups,
   change,
   remove,
+  duplicate,
   index,
 }: {
   rule: SGRule;
   groups: SGGroup[];
   change: (r: SGRule) => void;
   remove: () => void;
+  duplicate: () => void;
   index: number;
 }) {
   const preset = services.find(
@@ -226,14 +240,34 @@ function RuleEditor({
           />
         </label>
       )}
-      <button
-        className="sg-remove"
-        title="Remove rule"
-        aria-label={"Remove rule " + index}
-        onClick={remove}
-      >
-        <Trash2 size={16} />
-      </button>
+      <div className="rule-actions">
+        <button
+          title="Duplicate rule"
+          aria-label={"Duplicate rule " + index}
+          onClick={duplicate}
+        >
+          <Copy size={16} />
+        </button>
+        <button
+          className="sg-remove"
+          title="Remove rule"
+          aria-label={"Remove rule " + index}
+          onClick={remove}
+        >
+          <Trash2 size={16} />
+        </button>
+      </div>
+      <label className="field rule-description">
+        Rule description
+        <input
+          maxLength={240}
+          placeholder="Optional purpose or change reference"
+          value={rule.description || ""}
+          onChange={(e) =>
+            change({ ...rule, description: e.target.value || undefined })
+          }
+        />
+      </label>
       {(rule.port !== 0 || rule.endPort !== undefined) && !validPorts(rule) && (
         <small className="rule-invalid" role="alert">
           Use ports 1–65535. Leave the end blank for one port or enter a larger
@@ -262,11 +296,7 @@ type GroupProps = {
 export function GroupEditor(props: GroupProps) {
   // Bind the complete draft to the version originally opened, even after Refresh.
   const [before] = useState(props.state);
-  const [initial] = useState(() =>
-    props.route.id === "new"
-      ? newGroup()
-      : before.groups.find((g) => g.id === props.route.id),
-  );
+  const [initial] = useState(() => draftFor(props.route.id, before.groups));
   if (!initial)
     return (
       <section className="panel scope-prompt">
@@ -299,15 +329,26 @@ function GroupForm({
     [query, search] = useState(""),
     [deleting, remove] = useState(false);
   const exists = initial.revision > 0,
-    tab = route.tab;
+    tab =
+      (!exists && route.tab === "settings") ||
+      (group.template && route.tab === "interfaces")
+        ? "inbound"
+        : route.tab;
   const dirty = JSON.stringify(group) !== JSON.stringify(initial);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
   }, []);
   useLayoutEffect(() => {
-    route.title(exists ? initial.name : "Create group");
-  }, [route.title, initial, exists]);
+    route.template(!!initial.template);
+    route.title(
+      exists
+        ? initial.name
+        : initial.template
+          ? "Create template"
+          : "Create group",
+    );
+  }, [route.title, route.template, initial, exists]);
   useLayoutEffect(() => {
     if (route.dirty.current !== "saved")
       route.dirty.current = busy ? "busy" : dirty;
@@ -346,13 +387,15 @@ function GroupForm({
   const issue = !validName
     ? "Enter a unique group name in " +
       (exists ? "Settings." : "the group details.")
-    : !group.ingress && !group.egress
-      ? "Isolate at least one direction."
-      : incomplete
-        ? "Complete the " +
-          (incomplete.direction === "Ingress" ? "inbound" : "outbound") +
-          " rules before review."
-        : "";
+    : duplicateRule(group.rules)
+      ? "Change or remove duplicate rules. Descriptions alone do not distinguish allowances."
+      : !group.ingress && !group.egress
+        ? "Isolate at least one direction."
+        : incomplete
+          ? "Complete the " +
+            (incomplete.direction === "Ingress" ? "inbound" : "outbound") +
+            " rules before review."
+          : "";
   const direction = tab === "outbound" ? "Egress" : "Ingress",
     key = direction === "Ingress" ? "ingress" : "egress";
   const rules = group.rules.filter((r) => r.direction === direction);
@@ -408,10 +451,14 @@ function GroupForm({
         <div>
           <h1 ref={heading} tabIndex={-1}>
             {deleting
-              ? "Delete security group"
+              ? group.template
+                ? "Delete template"
+                : "Delete security group"
               : exists
                 ? initial.name
-                : "Create security group"}
+                : group.template
+                  ? "Create group template"
+                  : "Create security group"}
           </h1>
           <p>
             {exists ? "Revision " + initial.revision + " · " : ""}Shared across
@@ -419,19 +466,58 @@ function GroupForm({
             {dirty
               ? "Unsaved changes"
               : writable
-                ? "Save changes before applying them in Rollout"
+                ? group.template
+                  ? "Reusable definition"
+                  : "Save changes before applying them in Rollout"
                 : "Read only"}
           </p>
           {exists && group.description && <p>{group.description}</p>}
         </div>
         <div className="page-actions">
+          {exists && writable && !deleting && (
+            <>
+              <button
+                disabled={busy || dirty || changed}
+                onClick={() =>
+                  (location.hash = groupURL(namespace, "copy-" + initial.id))
+                }
+              >
+                <Copy size={16} />
+                {group.template ? "Use template" : "Duplicate group"}
+              </button>
+              {!group.template && (
+                <button
+                  disabled={busy || dirty || changed}
+                  onClick={() =>
+                    (location.hash = groupURL(
+                      namespace,
+                      "template-" + initial.id,
+                    ))
+                  }
+                >
+                  Save as template
+                </button>
+              )}
+            </>
+          )}
           <button
             disabled={busy}
             onClick={() =>
-              deleting ? remove(false) : (location.hash = groupURL(namespace))
+              deleting
+                ? remove(false)
+                : (location.hash = libraryURL(
+                    namespace,
+                    group.template ? "Templates" : "Groups",
+                  ))
             }
           >
-            {deleting ? "Back" : dirty ? "Cancel" : "Back to groups"}
+            {deleting
+              ? "Back"
+              : dirty
+                ? "Cancel"
+                : group.template
+                  ? "Back to templates"
+                  : "Back to groups"}
           </button>
           {writable && (
             <button
@@ -461,11 +547,34 @@ function GroupForm({
       )}
       {deleting ? (
         <p className="sg-warn">
-          Delete {initial.name} from the central library. Review the rollout
-          afterwards to retire remaining policies.
+          Delete {initial.name} from the central library.{" "}
+          {!group.template &&
+            "Review the rollout afterwards to retire remaining policies."}
         </p>
       ) : (
         <>
+          {group.template && (
+            <p className="sg-info">
+              Templates store reusable rules in the shared library. Create a
+              group from a template to assign VM interfaces. Later template
+              edits leave existing groups unchanged.
+            </p>
+          )}
+          {!exists && route.id.startsWith("starter-") && (
+            <p className="sg-info">
+              Choose an explicit address range or peer group for each rule.
+              Review isolation in both directions.
+            </p>
+          )}
+          {!exists &&
+            (route.id.startsWith("copy-") ||
+              route.id.startsWith("template-")) && (
+              <p className="sg-info">
+                Choose a new name. Rules and isolation were copied without
+                interface assignments. References to the original group now
+                point to this copy.
+              </p>
+            )}
           {!exists && fields}
           <div
             className="sg-tabs group-tabs"
@@ -473,7 +582,11 @@ function GroupForm({
             aria-label="Security group sections"
           >
             {groupTabs
-              .filter((t) => exists || t !== "settings")
+              .filter(
+                (t) =>
+                  (exists || t !== "settings") &&
+                  (!group.template || t !== "interfaces"),
+              )
               .map((t) => (
                 <button
                   key={t}
@@ -521,7 +634,7 @@ function GroupForm({
                 {exists && fields}
                 {writable && exists && (
                   <div className="group-delete">
-                    <h3>Delete group</h3>
+                    <h3>Delete {group.template ? "template" : "group"}</h3>
                     {!!initial.members.length && (
                       <p>
                         Save an empty assignment list before deleting this
@@ -544,7 +657,7 @@ function GroupForm({
                       }
                       onClick={() => remove(true)}
                     >
-                      Delete group
+                      Delete {group.template ? "template" : "group"}
                     </button>
                   </div>
                 )}
@@ -654,7 +767,17 @@ function GroupForm({
                       key={direction + i}
                       index={i + 1}
                       rule={r}
-                      groups={next}
+                      groups={next.filter(
+                        (g) => !g.template || g.id === group.id,
+                      )}
+                      duplicate={() =>
+                        set({
+                          ...group,
+                          rules: group.rules.flatMap((old) =>
+                            old === r ? [old, { ...r }] : [old],
+                          ),
+                        })
+                      }
                       change={(value) =>
                         set({
                           ...group,
@@ -805,25 +928,28 @@ export function InterfaceEditor({
             <p className={managedPath(nic) ? "sg-info" : "sg-warn"}>
               {nic.detail}
             </p>
+            <Evidence nic={nic} />
             <h3>Membership on {nic.member.network}</h3>
-            {!groups.length && (
+            {!groups.some((g) => !g.template) && (
               <p>Create a group in the security group library first.</p>
             )}
-            {groups.map((g) => (
-              <label key={g.id} className="sg-choice">
-                <input
-                  type="checkbox"
-                  disabled={
-                    !writable ||
-                    busy ||
-                    (nic.provider === "unknown" && !contains(g, nic.member))
-                  }
-                  checked={contains(g, nic.member)}
-                  onChange={(e) => toggle(g, e.target.checked)}
-                />
-                <GroupTitle group={g} />
-              </label>
-            ))}
+            {groups
+              .filter((g) => !g.template)
+              .map((g) => (
+                <label key={g.id} className="sg-choice">
+                  <input
+                    type="checkbox"
+                    disabled={
+                      !writable ||
+                      busy ||
+                      (nic.provider === "unknown" && !contains(g, nic.member))
+                    }
+                    checked={contains(g, nic.member)}
+                    onChange={(e) => toggle(g, e.target.checked)}
+                  />
+                  <GroupTitle group={g} />
+                </label>
+              ))}
             <h3>Requested allowances</h3>
             {assigned.map((g) => (
               <div className="sg-rule" key={g.id}>

@@ -3806,8 +3806,11 @@ test("security groups review shared assignments and distinguish Multus from prim
   await page.setViewportSize({ width: 1280, height: 800 });
   assert.equal(confirmed[0].token, "review");
   await button(/^Interfaces$/).click();
-  await page.getByText("External provider required").waitFor();
-  await page.getByText("Provider configured").waitFor();
+  await page
+    .getByRole("table")
+    .getByText("External provider required")
+    .waitFor();
+  await page.getByRole("table").getByText("Provider configured").waitFor();
   await page
     .getByRole("row")
     .filter({ hasText: "lab/blue" })
@@ -4122,4 +4125,190 @@ test("group links preserve namespace, guard stale revisions and handle deleted g
   await page.goto(base + "/#/security-groups?namespace=lab&group=missing");
   await page.getByText("Group unavailable").waitFor();
   assert.equal(await review.count(), 0);
+});
+
+test("security group templates copy notes and self references without assignments", async (t) => {
+  const { page } = await fixture(t);
+  const id = "a".repeat(32),
+    member = {
+      namespace: "lab",
+      vm: "pi-vm",
+      uid: "vm-running",
+      network: "pod",
+      attachmentUID: "",
+    };
+  const rule = {
+    direction: "Ingress",
+    protocol: "TCP",
+    port: 443,
+    cidr: "",
+    peer: id,
+    description: "Internal web",
+  };
+  let state = {
+    namespace: "management",
+    version: "1",
+    groups: [
+      {
+        id,
+        name: "web",
+        description: "",
+        revision: 1,
+        ingress: true,
+        egress: false,
+        rules: [rule],
+        members: [member],
+      },
+    ],
+    interfaces: [],
+    resources: [],
+    warnings: [],
+    blockers: [],
+    previous: [],
+  };
+  const saved = [];
+  await page.route("**/api/v1/security-groups", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: state });
+    const input = route.request().postDataJSON();
+    const next = {
+      ...state,
+      version: String(Number(state.version) + 1),
+      groups: input.groups.map((g) => ({ ...g, revision: 1 })),
+      token: "review",
+      expires: 2000000000,
+    };
+    if (!input.confirm) return route.fulfill({ json: next });
+    saved.push(input);
+    state = next;
+    return route.fulfill({ status: 204 });
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const save = async () => {
+    await button("Review changes").click();
+    await page.getByLabel(/I reviewed/).check();
+    await button("Save library").click();
+  };
+  await page.goto(base + "/#/security-groups?group=" + id);
+  await button("Save as template").click();
+  await page.getByPlaceholder("web-tier").fill("internal-template");
+  assert.equal(await page.getByRole("tab", { name: /Interfaces/ }).count(), 0);
+  await save();
+  await page.getByRole("link", { name: "Use template" }).waitFor();
+  const template = saved[0].groups[1];
+  assert.equal(template.template, true);
+  assert.deepEqual(template.members, []);
+  assert.equal(template.rules[0].peer, template.id);
+  await page.getByRole("link", { name: "Use template" }).click();
+  await page.getByPlaceholder("web-tier").fill("web-copy");
+  assert.equal(
+    await page.getByLabel("Rule description").inputValue(),
+    "Internal web",
+  );
+  await button("Duplicate rule 1").click();
+  await page.getByLabel("Rule description").nth(1).fill("Second endpoint");
+  assert.ok(await button("Review changes").isDisabled());
+  await page
+    .getByRole("spinbutton", { name: "Port", exact: true })
+    .nth(1)
+    .fill("8443");
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await save();
+  await page.getByRole("link", { name: "web-copy", exact: true }).waitFor();
+  const copy = saved[1].groups[2];
+  assert.ok(!copy.template);
+  assert.deepEqual(copy.members, []);
+  assert.ok(copy.rules.every((r) => r.peer === copy.id));
+  assert.equal(copy.rules[1].description, "Second endpoint");
+  await page.goto(base + "/#/security-groups?group=" + id);
+  await button("Duplicate group").click();
+  await page.getByPlaceholder("web-tier").fill("direct-copy");
+  await save();
+  await page.getByRole("link", { name: "direct-copy", exact: true }).waitFor();
+  const direct = saved[2].groups[3];
+  assert.deepEqual(direct.members, []);
+  assert.notEqual(direct.id, id);
+  assert.equal(direct.rules[0].peer, direct.id);
+  await button("Templates").click();
+  await page.getByRole("link", { name: /Web server/ }).click();
+  await page.getByPlaceholder("web-tier").fill("site");
+  assert.equal(
+    await page.getByRole("textbox", { name: "IPv4 CIDR" }).count(),
+    2,
+  );
+  assert.ok(await button("Review changes").isDisabled());
+});
+test("interface evidence distinguishes configuration from manual checks and expires on changed inventory", async (t) => {
+  const { page } = await fixture(t);
+  await page.clock.install();
+  let observation = "first";
+  const member = {
+    namespace: "lab",
+    vm: "pi-vm",
+    uid: "vm-running",
+    network: "pod",
+    attachmentUID: "",
+  };
+  await page.route("**/api/v1/security-groups", (route) =>
+    route.fulfill({
+      json: {
+        namespace: "management",
+        version: "1",
+        groups: [],
+        interfaces: [
+          {
+            member,
+            architecture: "arm64",
+            provider: "primary",
+            attachment: "",
+            binding: "Masquerade",
+            status: "Launcher matched",
+            detail: "Check guest traffic separately",
+            policies: ["web"],
+            enforcement: "Policy applied",
+            observation,
+          },
+        ],
+        resources: [],
+        warnings: [],
+        blockers: [],
+      },
+    }),
+  );
+  await page.goto(base + "/#/security-groups?view=interfaces");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page
+    .getByRole("table")
+    .getByText("Policy applied", { exact: true })
+    .waitFor();
+  await button("pi-vm").click();
+  await button("Record failed check").click();
+  await button("Close drawer").click();
+  await page.getByRole("table").getByText("Failed", { exact: true }).waitFor();
+  await page.clock.fastForward(3600001);
+  await page
+    .getByRole("table")
+    .getByText("Policy applied", { exact: true })
+    .waitFor();
+  await button("pi-vm").click();
+  await button("Record passed check").click();
+  await button("Close drawer").click();
+  await page
+    .getByRole("table")
+    .getByText("Verified", { exact: true })
+    .waitFor();
+  await page.getByLabel("Filter enforcement").selectOption("Verified");
+  observation = "after-restart";
+  await button("Refresh").click();
+  await page.getByText("No resources match these filters.").waitFor();
+  await page.getByLabel("Filter enforcement").selectOption("");
+  await page
+    .getByRole("table")
+    .getByText("Policy applied", { exact: true })
+    .waitFor();
 });

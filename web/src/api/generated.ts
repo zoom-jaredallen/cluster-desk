@@ -986,6 +986,7 @@ export type SGRule = {
   protocol: string;
   port: number;
   endPort?: number;
+  description?: string;
   cidr: string;
   peer: string;
 };
@@ -1002,6 +1003,7 @@ export type SGGroup = {
   id: string;
   name: string;
   description: string;
+  template?: boolean;
   revision: number;
   ingress: boolean;
   egress: boolean;
@@ -1017,6 +1019,8 @@ export type SGInterface = {
   provider: string;
   status: string;
   detail: string;
+  enforcement?: string;
+  observation?: string;
   policies: Array<string>;
 };
 

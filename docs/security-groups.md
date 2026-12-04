@@ -21,6 +21,14 @@ The examples define Roles. Bind them to the managed application service account 
 4. Review and save the library. The central `clusterdesk-security-groups` ConfigMap holds the current and previous definitions, capped together at 900 KiB. This design needs no additional database, CRD or continuously running controller.
 5. Open **Rollout**. Inspect the proposed resources, choose one namespace for a staged change or all enrolled namespaces, then review the server dry run. Table filters affect display only. Confirm the reviewed scope within five minutes.
 
+## Reuse rules and groups
+
+Open **Templates** to start with web, SSH, remote desktop or DNS rules. Choose the allowed peers before saving. **Create template** stores a shared definition. **Save as template** starts from an existing group. Templates cannot carry VM assignments or serve as live peers.
+
+**Use template** and **Duplicate group** make independent copies without assignments. Self references follow the copy. Other peer references still point to their original groups. Later template edits leave existing groups unchanged. **Duplicate rule** keeps the note and traffic settings. Change the traffic settings before saving. Two otherwise identical rules with different descriptions count as duplicates. Notes accept up to 240 printable characters.
+
+Before downgrading, export the registry. Remove templates from the current and rollback definitions and preserve any notes you need separately. Older versions may interpret templates as groups or discard notes.
+
 ## Protocol and range support
 
 * Single ports from 1 through 65535 work with both policy types. Service presets fill the protocol and numeric port. Editing those values changes the actual rule.
@@ -30,6 +38,10 @@ The examples define Roles. Bind them to the managed application service account 
 * Before downgrading to a release without range support, back up the registry and replace ranges in both the current and rollback definitions. Older clients can discard the optional `endPort` when rewriting the library.
 
 ## Interpret coverage
+
+Filter **Interfaces** by enforcement. **Pending rollout** needs a resource update or launcher transition. Investigate **Blocked** in Rollout. **Unsupported network** means the app cannot apply policy on this path. **Policy applied** describes matching Kubernetes resources and launcher labels at the last refresh. Other policies and the network plugin still affect traffic.
+
+After checking expected allowed and denied traffic, open the interface and record the result. **Verified** and **Failed** are manual observations local to the browser tab. They expire after one hour or on page reload. Refresh inventory after changes. A different observation fingerprint, including a changed launcher or policy revision, stops the previous result from matching. A change to another participating guest can also invalidate a result. These checks are neither continuously monitored nor stored in the cluster.
 
 **Kubelab qualification** confirmed primary ingress and outbound isolation using separate policies per direction on the tested ARM64 and AMD64 masquerade guests. See the [candidate results and limits](candidate-qualification.md).
 
@@ -86,3 +98,24 @@ For a repeatable API lifecycle check, install the upstream CRD in a disposable K
 CLUSTERDESK_TEST_MULTUS_KUBECONFIG=/path/to/isolated.yaml \
   go test -count=1 ./internal/app -run TestSecondaryAPISandbox
 ```
+
+## Repeat the mixed-architecture qualification
+
+Use a test cluster with KubeVirt, primary masquerade networking, NetworkPolicy enforcement, cluster DNS, and native AMD64 and ARM64 capacity. The ARM64 guest requests a dedicated core on a CPU Manager node. The fixture needs access to the pinned CirrOS and BusyBox images. Run from the repository root with Go, Python 3, kubectl and virtctl available. Use a kubeconfig authorized to create two disposable namespaces and their test resources.
+
+```sh
+cfg=/path/to/test-kubeconfig
+work="$(mktemp -d)/paired"
+python3 -B scripts/e2e/security_groups.py setup --work "$work" --kubeconfig "$cfg"
+go build -o "$work/desk" ./cmd/clusterdesk
+CLUSTERDESK_SECURITY_NAMESPACE="$(cat "$work/name")-arm64" \
+  "$work/desk" -listen 127.0.0.1:18746 -allow-writes -kubeconfig "$cfg" &
+desk_pid=$!
+python3 -B scripts/e2e/security_groups.py qualify --work "$work" --kubeconfig "$cfg"
+kill "$desk_pid"
+python3 -B scripts/e2e/security_groups.py cleanup --work "$work" --kubeconfig "$cfg"
+```
+
+If required, add `--tolerate key=value` to setup for a NoSchedule taint. Keep the work directory until cleanup finishes. Even after a failed run, stop the local server and run cleanup. It checks namespace identity before requesting deletion. Confirm both namespaces disappear.
+
+The paired guests exchange application replies over TCP and UDP across namespaces. Each stage requires three fresh matching reports in both directions. The fixture checks ports 18081–18083 and both adjacent ports, isolates each direction separately, restarts both guests, checks that previous observations no longer match and restores the five test ports. A separate report service stays available to the reader. This exercise covers only the primary guest path.

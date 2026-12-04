@@ -126,6 +126,7 @@ func (inv *sgInventory) plan(cm *core.ConfigMap, reg sgRegistry, scope string) s
 		}
 		state.Interfaces = append(state.Interfaces, row)
 	}
+	inv.describeEnforcement(&plan)
 	slices.SortFunc(state.Interfaces, func(a, b client.SGInterface) int {
 		key := func(m client.SGMember) string { return m.Namespace + "/" + m.Vm + "/" + m.Network }
 		return strings.Compare(key(a.Member), key(b.Member))
@@ -386,4 +387,70 @@ func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, pr
 		}
 		return nil
 	})
+}
+
+// An API match establishes configuration only. Bind any separate operator
+// traffic observation to this library, the policy versions and running guests.
+// Include peers so a peer restart also invalidates previous results.
+func (inv *sgInventory) describeEnforcement(plan *sgPlan) {
+	state := &plan.state
+	identities := map[string]string{}
+	assigned := map[client.SGMember]map[string]bool{}
+	for _, group := range state.Groups {
+		for _, m := range group.Members {
+			if assigned[m] == nil {
+				assigned[m] = map[string]bool{}
+			}
+			assigned[m][group.Id] = true
+			if guest := inv.guests[m.UID]; guest != nil {
+				if guest.instance != nil {
+					identities["instance/"+m.UID] = string(guest.instance.UID)
+				}
+				for _, pod := range guest.launchers {
+					identities["launcher/"+string(pod.UID)] = m.UID
+				}
+			}
+		}
+	}
+	for k, v := range plan.revisions {
+		if strings.HasPrefix(k, "policy/") || strings.HasPrefix(k, "secondary/") || strings.HasPrefix(k, "provider/") || strings.HasPrefix(k, "launcher/") {
+			identities[k] = v
+		}
+	}
+	snapshot := sgDigest([]any{state.Namespace, state.Version, identities})
+	for i := range state.Interfaces {
+		row := &state.Interfaces[i]
+		m := row.Member
+		row.Observation = ""
+		if row.Provider != "primary" && row.Provider != sgMulti {
+			row.Enforcement = "Unsupported network"
+			continue
+		}
+		if len(assigned[m]) == 0 && row.Status != "Previous launcher labels present" {
+			row.Enforcement = "Unassigned"
+			continue
+		}
+		row.Enforcement = "Pending rollout"
+		if row.Status == "Launcher matched" {
+			row.Enforcement = "Policy applied"
+		}
+		for _, resource := range state.Resources {
+			if resource.Namespace != m.Namespace || resource.Action == "Current" {
+				continue
+			}
+			applies := resource.Kind == "VirtualMachine" && resource.Name == m.Vm ||
+				(resource.Kind == "NetworkPolicy" && row.Provider == "primary" || resource.Kind == "MultiNetworkPolicy" && row.Provider == sgMulti) && (assigned[m][resource.Group] || slices.Contains(row.Policies, resource.Name))
+			if !applies {
+				continue
+			}
+			row.Enforcement = "Pending rollout"
+			if resource.Action == "Blocked" {
+				row.Enforcement = "Blocked"
+				break
+			}
+		}
+		if row.Enforcement == "Policy applied" && len(state.Blockers) == 0 {
+			row.Observation = sgDigest([]any{snapshot, m, row.Provider, row.Policies})
+		}
+	}
 }
