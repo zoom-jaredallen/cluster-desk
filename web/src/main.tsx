@@ -1,3 +1,5 @@
+import { KeyRound } from "lucide-react";
+import { KeyLibrary, VMKeys } from "./ssh-keys";
 import { Namespaces } from "./namespaces";
 import { Platform, sections, guidance } from "./platform";
 import { useEffect, useRef, useState } from "react";
@@ -186,6 +188,10 @@ function App() {
   const moduleMissing =
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
+  const showKeys =
+    featureEnabled("vms") &&
+    canAdminister(session.data) &&
+    session.data?.mode !== "proxy-viewer";
   const pageName = pages[page] ?? moduleID;
   const navLinks: { page: Page; icon: typeof Boxes }[] = links
     .slice(0, 4)
@@ -199,6 +205,11 @@ function App() {
     canAdminister(session.data)
   )
     navLinks.splice(1, 0, { page: "namespaces", icon: Boxes });
+  if (showKeys)
+    navLinks.splice(navLinks.findIndex((l) => l.page === "vms") + 1, 0, {
+      page: "ssh-keys",
+      icon: KeyRound,
+    });
   navLinks.push({ page: "activity", icon: History });
   for (const id of known) {
     if (id === "workloads" || id === "certificates" || id === "gitops") {
@@ -412,6 +423,13 @@ function App() {
                   setNotice(msg);
                   setRev((v) => v + 1);
                 }}
+              />
+            )}
+            {showKeys && (
+              <VMKeys
+                key={"ssh/" + e.item.uid}
+                vm={e.item}
+                writable={canWrite(session.data, e.item.namespace)}
               />
             )}
             {e.item.status === "Running" && (
@@ -833,7 +851,9 @@ function App() {
                                     ? "Flux reconciliation status"
                                     : page === "marketplace"
                                       ? "Curated add-ons and their cluster API availability"
-                                      : "Cluster module inventory"}
+                                      : page === "ssh-keys"
+                                        ? "Manage public keys for first boot and existing virtual machines"
+                                        : "Cluster module inventory"}
                 </p>
               </div>
               <div className="page-actions">
@@ -963,6 +983,26 @@ function App() {
                 </p>
               )}
             </section>
+          ) : page === "ssh-keys" && enabled ? (
+            showKeys ? (
+              <>
+                {inv.error && (
+                  <p role="alert">VM inventory unavailable. {inv.error}</p>
+                )}
+                <KeyLibrary
+                  key={namespace}
+                  namespace={namespace}
+                  allowed={allowed}
+                  writable={writable}
+                  vms={s.vms}
+                  revision={revision}
+                />
+              </>
+            ) : (
+              <p>
+                SSH management requires VM support and administrator access.
+              </p>
+            )
           ) : page === "namespaces" && enabled ? (
             admin && session.data?.writable && known.has("workloads") ? (
               <Namespaces
@@ -1147,6 +1187,7 @@ function App() {
       )}
       {enabled && writable && sheet?.type === "create" && (
         <CreateVM
+          showKeys={showKeys}
           key={JSON.stringify(allowed)}
           allowed={allowed}
           namespace={namespace}

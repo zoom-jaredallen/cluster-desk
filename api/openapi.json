@@ -4294,6 +4294,227 @@
         },
         "description": "Create namespaces using Kubernetes DNS labels, update descriptions, adopt eligible namespaces or delete after review. Named writes require confirmName, uid and resourceVersion. Adoption also requires acknowledgeOwnership. Deletion requires the current reviewToken from the named GET."
       }
+    },
+    "/api/v1/ssh-keys": {
+      "get": {
+        "operationId": "listSSHKeys",
+        "description": "List public keys. Set usage to include managed VM references and first-boot provenance.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "usage",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List public keys. Set usage to include managed VM references and first-boot provenance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHLibrary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/ssh-keys": {
+      "post": {
+        "operationId": "registerSSHKey",
+        "description": "Register one OpenSSH public key.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Register one OpenSSH public key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHKeyInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/ssh-access": {
+      "get": {
+        "operationId": "getSSHAccess",
+        "description": "Review guest key delivery and revisions.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review guest key delivery and revisions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHAccess"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeSSHAccess",
+        "description": "Replace the reviewed public key set without restarting the VM.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Replace the reviewed public key set without restarting the VM."
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -8037,6 +8258,167 @@
           "reclaim"
         ],
         "additionalProperties": false
+      },
+      "SSHKeyInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "source",
+          "publicKey"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string"
+          }
+        }
+      },
+      "SSHKey": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "source",
+          "publicKey",
+          "fingerprint",
+          "algorithm",
+          "added",
+          "assignments",
+          "firstBoot"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "added": {
+            "type": "string"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "firstBoot": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SSHLibrary": {
+        "type": "object",
+        "required": [
+          "items",
+          "warnings"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SSHKey"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SSHAccess": {
+        "type": "object",
+        "required": [
+          "version",
+          "revision",
+          "account",
+          "fingerprints",
+          "firstBoot",
+          "delivery",
+          "blocked",
+          "agent"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "fingerprints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "firstBoot": {
+            "type": "string"
+          },
+          "delivery": {
+            "type": "string"
+          },
+          "blocked": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          }
+        }
+      },
+      "SSHChange": {
+        "type": "object",
+        "required": [
+          "version",
+          "revision",
+          "account",
+          "fingerprints",
+          "confirmed"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "fingerprints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

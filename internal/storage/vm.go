@@ -270,8 +270,14 @@ func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.
 	if userData != "" {
 		attach("cloudinit", disk, nil, virtv1.VolumeSource{CloudInitNoCloud: &virtv1.CloudInitNoCloudSource{UserData: userData}})
 	}
+	var annotations map[string]string
+	if userData != "" && in.SSHPublicKey != "" {
+		if key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(in.SSHPublicKey)); err == nil {
+			annotations = map[string]string{"clusterdesk.local/first-boot-key": ssh.FingerprintSHA256(key)}
+		}
+	}
 	return &virtv1.VirtualMachine{
-		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: ns},
+		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: ns, Annotations: annotations},
 		Spec: virtv1.VirtualMachineSpec{
 			RunStrategy:  new(virtv1.RunStrategyHalted),
 			Instancetype: matcher,

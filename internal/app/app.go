@@ -210,6 +210,10 @@ func (s *Server) Handler() http.Handler {
 	vmRoute("DELETE /api/v1/namespaces/{ns}/vms/{name}/migration", true, s.cancelMigration)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/migrate", true, s.vmRuntime)
 	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms/{name}/hotplug", true, s.vmRuntime)
+	vmRoute("GET /api/v1/ssh-keys", false, s.sshLibrary)
+	vmRoute("POST /api/v1/namespaces/{ns}/ssh-keys", true, s.sshLibrary)
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/ssh-access", false, s.sshAccess)
+	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/ssh-access", true, s.sshAccess)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/guest", false, s.vmGuest)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/template-yaml", false, s.templateYAML)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/template-yaml", true, s.templateYAML)
@@ -535,6 +539,9 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		if r.URL.Path == "/ssh-worker.js" {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/auth/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}

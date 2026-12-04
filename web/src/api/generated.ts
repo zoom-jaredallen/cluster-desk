@@ -936,3 +936,45 @@ export type NamespaceClaim = {
   requestedBytes?: number;
   reclaim: string;
 };
+
+export type SSHKeyInput = {
+  name: string;
+  source: string;
+  publicKey: string;
+};
+
+export type SSHKey = {
+  namespace: string;
+  name: string;
+  source: string;
+  publicKey: string;
+  fingerprint: string;
+  algorithm: string;
+  added: string;
+  assignments: Array<string>;
+  firstBoot: Array<string>;
+};
+
+export type SSHLibrary = {
+  items: Array<SSHKey>;
+  warnings: Array<string>;
+};
+
+export type SSHAccess = {
+  version: string;
+  revision: string;
+  account: string;
+  fingerprints: Array<string>;
+  firstBoot: string;
+  delivery: string;
+  blocked: string;
+  agent: string;
+};
+
+export type SSHChange = {
+  version: string;
+  revision: string;
+  account: string;
+  fingerprints: Array<string>;
+  confirmed: boolean;
+};

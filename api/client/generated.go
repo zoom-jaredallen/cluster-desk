@@ -937,3 +937,45 @@ type NamespaceClaim struct {
 	RequestedBytes *float64 `json:"requestedBytes,omitempty"`
 	Reclaim        string   `json:"reclaim"`
 }
+
+type SSHKeyInput struct {
+	Name      string `json:"name"`
+	Source    string `json:"source"`
+	PublicKey string `json:"publicKey"`
+}
+
+type SSHKey struct {
+	Namespace   string   `json:"namespace"`
+	Name        string   `json:"name"`
+	Source      string   `json:"source"`
+	PublicKey   string   `json:"publicKey"`
+	Fingerprint string   `json:"fingerprint"`
+	Algorithm   string   `json:"algorithm"`
+	Added       string   `json:"added"`
+	Assignments []string `json:"assignments"`
+	FirstBoot   []string `json:"firstBoot"`
+}
+
+type SSHLibrary struct {
+	Items    []SSHKey `json:"items"`
+	Warnings []string `json:"warnings"`
+}
+
+type SSHAccess struct {
+	Version      string   `json:"version"`
+	Revision     string   `json:"revision"`
+	Account      string   `json:"account"`
+	Fingerprints []string `json:"fingerprints"`
+	FirstBoot    string   `json:"firstBoot"`
+	Delivery     string   `json:"delivery"`
+	Blocked      string   `json:"blocked"`
+	Agent        string   `json:"agent"`
+}
+
+type SSHChange struct {
+	Version      string   `json:"version"`
+	Revision     string   `json:"revision"`
+	Account      string   `json:"account"`
+	Fingerprints []string `json:"fingerprints"`
+	Confirmed    bool     `json:"confirmed"`
+}

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node scripts/assets.mjs",
+    "build": "npm run build:ui && sh scripts/ssh-worker.sh",
+    "build:ui": "tsc --noEmit && vite build && node scripts/assets.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:browser": "npm run build && node --test tests/browser.test.mjs"
   },

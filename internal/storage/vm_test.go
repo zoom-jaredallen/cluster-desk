@@ -142,6 +142,13 @@ func TestFirstBoot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if tc.key != "" {
+			annotations := group(group(vm, "metadata"), "annotations")
+			fp, _ := annotations["clusterdesk.local/first-boot-key"].(string)
+			if !strings.HasPrefix(fp, "SHA256:") {
+				t.Fatal("missing first-boot provenance")
+			}
+		}
 		guest := group(group(group(vm, "spec"), "template"), "spec")
 		volumes := entries(guest, "volumes")
 		disks := entries(group(group(guest, "domain"), "devices"), "disks")

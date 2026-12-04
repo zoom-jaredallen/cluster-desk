@@ -1,0 +1,24 @@
+# Optional namespace Role. Review Secret access before binding to the application.
+# The server reads only VM-owned public key sources, but Kubernetes RBAC cannot
+# restrict dynamic Secret names by label. Keep this separate from guest-role.yaml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cluster-desk-ssh
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [clusterdesk-ssh-public-keys]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create]
+  - apiGroups: [kubevirt.io]
+    resources: [virtualmachines]
+    verbs: [get, list, patch]
+  - apiGroups: [kubevirt.io]
+    resources: [virtualmachineinstances]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, create, patch]

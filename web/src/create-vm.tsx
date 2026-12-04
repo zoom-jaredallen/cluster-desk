@@ -1,3 +1,4 @@
+import { BootKeys, BootReview } from "./ssh-keys";
 import { NamespaceField } from "./access";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -28,6 +29,7 @@ function defaultArchitecture(nodes: Node[]) {
 }
 
 export function CreateVM({
+  showKeys,
   namespace,
   allowed,
   disks,
@@ -35,6 +37,7 @@ export function CreateVM({
   onDone,
   onClose,
 }: {
+  showKeys?: boolean;
   namespace: string;
   allowed?: string[];
   disks: Disk[];
@@ -549,7 +552,9 @@ export function CreateVM({
             )}
             {firstBoot && (
               <details>
-                <summary>First boot (optional)</summary>
+                <summary>
+                  <span>First boot (optional)</span> · SSH access and hostname
+                </summary>
                 <p>
                   Use these settings with images that support cloud-init
                   NoCloud. Anyone who can read the Kubernetes VM can see them.
@@ -563,6 +568,9 @@ export function CreateVM({
                     onChange={(e) => setHostname(e.target.value)}
                   />
                 </label>
+                {showKeys && (
+                  <BootKeys namespace={ns} value={key} choose={setKey} />
+                )}
                 <label className="field">
                   SSH public key
                   <input
@@ -614,9 +622,7 @@ export function CreateVM({
               {firstBoot && hostname && (
                 <Pair name="Guest hostname">{hostname}</Pair>
               )}
-              {firstBoot && key.trim() && (
-                <Pair name="SSH public key">Provided</Pair>
-              )}
+              {firstBoot && key.trim() && <BootReview value={key} />}
               <Pair name="Network">Default pod network</Pair>
               {(!boot || (install && !target)) && (
                 <p role="alert">Go back and select current media.</p>

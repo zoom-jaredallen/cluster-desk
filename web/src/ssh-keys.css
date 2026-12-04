@@ -1,0 +1,134 @@
+.ssh-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.ssh-stack :is(h3, p, .field) {
+  margin: 0;
+}
+.ssh-stack small,
+.ssh-library small,
+.ssh-name small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ssh-bar,
+.ssh-actions,
+.ssh-choice,
+.ssh-name,
+.ssh-target,
+.ssh-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ssh-bar,
+.ssh-choice {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ssh-library > .ssh-bar {
+  margin-bottom: 16px;
+}
+.ssh-actions {
+  flex-wrap: wrap;
+}
+.ssh-actions button,
+.ssh-stack button,
+.ssh-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.ssh-open {
+  margin: 12px 0;
+}
+.ssh-name {
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.ssh-name svg {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  background: #e1f3fa;
+  fill: #086b8a;
+  border-radius: 6px;
+}
+.ssh-info,
+.ssh-warn {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #eaf5fa;
+  color: #164962;
+}
+.ssh-warn {
+  background: #fff4df;
+  color: #754410;
+}
+.ssh-copy,
+.ssh-choice {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ssh-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  background: #f5f9fb;
+}
+.ssh-copy code,
+.ssh-stack code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ssh-copy small {
+  grid-column: 1/-1;
+}
+.ssh-copy small:empty {
+  display: none;
+}
+.ssh-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.ssh-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.ssh-choice:has(:checked) {
+  background: #ecf8fc;
+  border-color: #54aec1;
+}
+.ssh-stack textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px;
+  font: 13px/1.5 monospace;
+}
+.ssh-stack input,
+.ssh-stack select {
+  max-width: 100%;
+  min-width: 0;
+}
+.ssh-stack .ssh-target {
+  justify-content: flex-start;
+  text-align: left;
+}
+.ssh-library .panel {
+  padding: 0;
+  overflow: hidden;
+}
