@@ -2,6 +2,45 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC10 load balancing
+
+Kubelab used K3s v1.36.3+k3s1, KubeVirt 1.9.1 and its existing kube-vip provider. Disposable pools used primary masquerade networking, 512 MiB guest memory and an HTTP readiness listener. Each ARM64 guest requested one dedicated core. An opposite-architecture client pod tested ClusterIP. A workstation tested NodePort and the assigned VIP. Guest responses contained architecture and boot identity.
+
+| Check | AMD64 | ARM64 |
+| --- | --- | --- |
+| TCP and UDP through all three Service types | Both replicas answered | One replica answered |
+| Scale with stable Service identity | 2 → 3 → 1 → 0 → 2 | 1 → 0 → 1 |
+| Replace an instance | New boot identity answered | New boot identity answered |
+| Pause readiness for 40 seconds | Ten fresh connections reached the remaining guest | Three Service requests failed while direct controls succeeded |
+| Recover readiness | Both returned | Guest returned |
+| Restrict ingress | Denied with positive control, recovered on removal | Same |
+| Review changes | ClientIP and metadata saved, changed and stale confirmations rejected | Same |
+
+A first request occasionally timed out during convergence. Bounded retries succeeded. The tests require distinct replies, without assuming equal distribution. An isolated ARM64 stock K3s v1.34.13 ServiceLB test used pods. Both backends answered across 20 requests. A port collision stayed pending until withdrawal freed the port.
+
+**Provider limitation.** Downgrading a kube-vip Service left provider metadata and a lease. Reusing a name could leave a subsequent allocation pending even with healthy backends. A fresh name restored TCP and UDP distribution. RC10 rejects in-place downgrades on detected kube-vip allocations and blocks re-promotion with retained address settings. Withdraw while the provider owns the allocation. Check provider cleanup before reusing names or addresses.
+
+**Coverage limits.** Dedicated CPU capacity allowed one ARM64 replica. Multi-replica ARM64 distribution, live migration during traffic, stock ServiceLB with nested guests, mixed-architecture replicas in one pool and sustained performance remain unqualified. The existing three LAN-only guests are outside the primary network workflow. No provider was installed in Kubelab.
+
+### Repeat in a disposable namespace
+
+Use a trusted test cluster, an operator kubeconfig, Go, kubectl and a local write-enabled Cluster Desk server on loopback against that same cluster. The fixture creates guests, changes policy, replaces an instance and exposes test ports externally. Choose an authorized node address and confirm capacity and port availability. The opposite architecture must be schedulable for the reader. Add the site's required toleration to setup. Use a separate new work path per trial.
+
+```sh
+trial() { python3 -B scripts/e2e/load_balancers.py "$@" --work "$work" --kubeconfig "$KUBECONFIG" --port 18796; }
+work="$(mktemp -d)/amd64"
+trial setup --arch amd64 --replicas 2
+trial inspect
+# Wait for the requested number of ready replicas before creating the Service.
+for stage in create review health policy scale replace external delete; do
+  trial qualify --stage "$stage" --node "$TEST_NODE" || break
+done
+# Verify withdrawal and address release, including after a failed stage.
+trial cleanup
+```
+
+Cleanup checks the saved namespace UID and trial label. Keep the work directory until cleanup completes. If a stage fails, inspect the Service, its endpoints and provider state before retrying. Never remove a provider finalizer to force completion.
+
 ## 1.5 RC9 qualification on 4 December 2026
 
 The [Flux update](https://github.com/zoom-jaredallen/kubelab/commit/4f7d4fde3b1164ff3365870873f38f376e35d775) pinned the verified multi-architecture image and matching chart revision. Helm revision 41 was ready on ARM64 with zero application restarts at inspection. Both HTTPS health probes returned 200 and the public ingress required authentication. The activity claim retained its volume and the original three VM instances retained their identities.

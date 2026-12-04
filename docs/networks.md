@@ -82,3 +82,31 @@ The managed profile reserves definition changes for administrators in selected n
 Multus allows cross-namespace references. Removal requires cluster-wide list access for pods, replication controllers, Deployments, DaemonSets, StatefulSets, ReplicaSets, Jobs, CronJobs, VMs, instances, instance replica sets and v1beta1 VM pools. Missing APIs, unreadable inventory, ambiguous references and known consumers block removal. Keep restricted deployments narrow. Use a separately authorized local identity for cleanup if necessary. Review custom controllers, saved templates, external automation and concurrent changes yourself. Kubernetes cannot lock all references while removing a definition.
 
 Use GET, POST or DELETE on `/api/v1/namespaces/{ns}/bridge-networks`. The [API contract](../api/openapi.json) documents typed inputs and confirmations.
+
+## Load balancers
+
+Open **Networking → Load balancers**. The directory starts with VM-related Services. Switch to all Services to inspect other applications. Filter by namespace, exposure, ownership or status. Open a row for addresses, port mappings, backend identities and Service events. A dual-stack launcher counts once. During migration, more than one launcher can represent a guest.
+
+### Publish a route
+
+1. Select **Publish service**, a writable namespace and a target. Use a Cluster Desk pool with at least one verified replica on the primary masquerade network. After publication the pool can scale to zero. A running standalone VM gets instance access. For access across restarts, start publication with an eligible stopped VM. The review explains any persistent template label.
+2. Choose **ClusterIP** for cluster clients, **NodePort** for a node address and allocated port, or **LoadBalancer** for the installed provider. Stock K3s ServiceLB needs available host ports. A provider may restrict protocols or address availability. The app installs no network components.
+3. Give each TCP or UDP mapping a unique name, listener port and numeric guest port. Verify the application listens on the guest interface and permits the traffic. Direct Multus LAN addresses, arbitrary selectors, weighted routing, HTTP routing and TLS termination are outside this workflow.
+4. Leave affinity off to distribute new connections. ClientIP affinity can send repeated connections to one backend. External traffic policy Local requires a ready backend on the receiving node. Test from the intended client network, including firewall and NetworkPolicy behaviour. Publishing never changes security groups.
+5. Review the server dry run and type the Service name. The review expires after five minutes and is bound to the actor, desired change, target and observed revisions. Refresh after a conflict or server restart. A dry run reserves no addresses or ports. Check live state after any uncertain result, especially if admission changed a write.
+
+### Diagnose and change exposure
+
+Check **Backends** for pod, guest, architecture, probe, port and termination state. Endpoint readiness alone cannot prove client reachability. Missing or unverified slice ownership makes totals uncertain. Manual slices may still carry traffic. For pending addresses inspect **Events**, provider capacity, host port conflicts and stale leases. Test each protocol independently.
+
+Use **Edit service** to change supported fields. Kubernetes allocates ports. Unchanged named mappings retain applicable node ports. Review existing allocations before removing a mapping or changing type. For kube-vip allocations or retained address metadata, publish a differently named replacement and test it before withdrawing the old route. Verify the old address was released. Never assume a provider reservation means traffic is flowing.
+
+**Withdraw** deletes only the selected Service, subject to UID and revision checks. The workspace follows finalization. Do not remove provider finalizers. Withdraw dependent Services before deleting a pool. Before rolling the console back, withdraw new routes or arrange independent management. A console rollback leaves Services active.
+
+### Ownership and permissions
+
+Use trusted namespace writers. Reserve pool and VM identity labels for Cluster Desk. Kubernetes routes by label continuously and another matching pod can receive traffic before the next inspection. Cluster Desk verifies observed identities at review and confirmation. These checks across several objects are non-atomic.
+
+Managed mutations require write mode and administrator access to the namespace. Grant Service get, list, create, patch and delete, plus list access to pods, EndpointSlices, VMs, VMIs and pools. Event list access supplies diagnostics. Persistent VM publication also needs VM patch. No EndpointSlice or provider writes are required. Keep Flux, Helm and unsupported resources under their existing ownership. Portable YAML for supported managed routes omits ownership, allocated values and controller state. Review selectors and arrange a single owner before using it in Git.
+
+The directory uses paged Service lists and batches EndpointSlice reads by page. Detail adds namespace inventory and optional events. The visible view refreshes at 30-second intervals and pauses automatic refresh when hidden. No background collector runs. See the [API contract](../api/openapi.json) and [qualification results](candidate-qualification.md).

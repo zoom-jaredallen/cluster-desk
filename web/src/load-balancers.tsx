@@ -40,13 +40,28 @@ const port = (p: LBPort) =>
   (p.nodePort ? " · node " + p.nodePort : "");
 const counts = (s: LBService) =>
   s.known ? s.ready + " / " + s.total : "Unknown";
-function Directory({ ns, revision }: { ns: string; revision: number }) {
+function Directory({
+  ns,
+  revision,
+  paused,
+}: {
+  ns: string;
+  revision: number;
+  paused: boolean;
+}) {
   const [items, set] = useState<LBService[]>([]),
     [warnings, warn] = useState<string[]>([]),
     [busy, loading] = useState(true);
   const [all, show] = useState(query().get("view") === "all");
   useEffect(() => {
     const a = new AbortController();
+    let timer: number;
+    function schedule() {
+      timer = window.setTimeout(() => {
+        if (document.hidden || paused) schedule();
+        else void read();
+      }, 30000);
+    }
     async function read() {
       let cursor = "",
         rows: LBService[] = [],
@@ -88,12 +103,18 @@ function Directory({ ns, revision }: { ns: string; revision: number }) {
           warn([String(e)]);
         }
       } finally {
-        if (!a.signal.aborted) loading(false);
+        if (!a.signal.aborted) {
+          loading(false);
+          schedule();
+        }
       }
     }
     void read();
-    return () => a.abort();
-  }, [ns, revision]);
+    return () => {
+      a.abort();
+      clearTimeout(timer);
+    };
+  }, [ns, revision, paused]);
   const targets = items.filter(
     (s) =>
       [
@@ -220,6 +241,27 @@ function Directory({ ns, revision }: { ns: string; revision: number }) {
     </>
   );
 }
+function Address({ value }: { value: string }) {
+  const [message, set] = useState("Copy");
+  return (
+    <span className="lb-address">
+      {value}{" "}
+      <button
+        aria-label={"Copy " + value}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            set("Copied");
+          } catch {
+            set("Select address to copy");
+          }
+        }}
+      >
+        {message}
+      </button>
+    </span>
+  );
+}
 function Detail({ s, tab }: { s: LBService; tab: string }) {
   const backends = useRows<LBBackend>({
     name: "Backends",
@@ -285,6 +327,30 @@ function Detail({ s, tab }: { s: LBService; tab: string }) {
         ))}
       </div>
       <Warnings items={s.warnings} />
+      {s.status === "Address pending" && (
+        <p>
+          Waiting for the cluster to assign an address. Check Events for port
+          conflicts or an unavailable address pool.
+        </p>
+      )}
+      {s.status === "None ready" && (
+        <p>
+          Check the guest listener and readiness probe under Backends. A running
+          VM can still fail its application check.
+        </p>
+      )}
+      {s.status === "No endpoints" && (
+        <p>
+          Check the selector against launcher labels and confirm a replica is
+          running.
+        </p>
+      )}
+      {s.status === "Withdrawing" && (
+        <p role="status">
+          Waiting for Kubernetes and the provider to release this Service. Check
+          Events if withdrawal stalls.
+        </p>
+      )}
       <section className="panel" role="tabpanel">
         {tab === "Ports" ? (
           <RowTable view={ports} rowKey={port} empty="No ports" />
@@ -306,9 +372,19 @@ function Detail({ s, tab }: { s: LBService; tab: string }) {
           )
         ) : (
           <div className="lb-info">
-            <Pair name="Cluster address">{s.clusterIP || "—"}</Pair>
+            <Pair name="Cluster address">
+              {s.clusterIP && s.clusterIP !== "None" ? (
+                <Address key={s.clusterIP} value={s.clusterIP} />
+              ) : (
+                s.clusterIP || "—"
+              )}
+            </Pair>
             <Pair name="External addresses">
-              {s.addresses.join(", ") || "—"}
+              {s.addresses.length
+                ? s.addresses.map((value) => (
+                    <Address key={value} value={value} />
+                  ))
+                : "—"}
             </Pair>
             <Pair name="Owner">{s.owner}</Pair>
             <Pair name="Target">
@@ -366,6 +442,7 @@ export function LoadBalancers({
   const [editor, open] = useState<
     { initial?: LBService; remove: boolean } | undefined
   >(() => (query().has("create") ? { remove: false } : undefined));
+  const [withdrawing, track] = useState<{ path: string; uid: string }>();
   function close() {
     open(undefined);
     if (query().has("create"))
@@ -373,18 +450,37 @@ export function LoadBalancers({
   }
 
   useEffect(() => {
-    const id = setInterval(() => {
-      if (!document.hidden && !editor) set((n) => n + 1);
-    }, 30000);
+    if (!name) return;
+    const id = setInterval(
+      () => {
+        if (!document.hidden && !editor) set((n) => n + 1);
+      },
+      withdrawing ? 3000 : 30000,
+    );
     return () => clearInterval(id);
-  }, [editor]);
+  }, [editor, name, withdrawing]);
   const detail = useData<LBService>(
     name && ns ? lbPath(ns) + "/" + encodeURIComponent(name) : "",
     revision + tick,
   );
+  useEffect(() => {
+    if (!withdrawing) return;
+    if (withdrawing.path !== ns + "/" + name) {
+      track(undefined);
+      return;
+    }
+    if (
+      !detail.busy &&
+      (detail.status === 404 ||
+        (detail.data && detail.data.uid !== withdrawing.uid))
+    ) {
+      track(undefined);
+      location.hash = lbBack();
+    }
+  }, [withdrawing, ns, name, detail]);
   return (
     <div className="lb-page">
-      {writable && (
+      {writable && !withdrawing && (
         <PageActions>
           {!name ? (
             <button className="primary" onClick={() => open({ remove: false })}>
@@ -419,7 +515,12 @@ export function LoadBalancers({
           done={(scope, service) => {
             close();
             set((n) => n + 1);
-            location.hash = service ? lbLink(scope, service) : lbBack();
+            if (service) location.hash = lbLink(scope, service);
+            else if (editor.initial)
+              track({
+                path: scope + "/" + editor.initial.name,
+                uid: editor.initial.uid,
+              });
           }}
         />
       )}
@@ -430,7 +531,12 @@ export function LoadBalancers({
           <p>{detail.error || "Loading Service…"}</p>
         )
       ) : (
-        <Directory key={namespace} ns={namespace} revision={revision + tick} />
+        <Directory
+          paused={!!editor}
+          key={namespace}
+          ns={namespace}
+          revision={revision + tick}
+        />
       )}
     </div>
   );

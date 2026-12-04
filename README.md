@@ -11,6 +11,7 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 - [Manage Helm releases, ConfigMaps, Secrets, namespaces and advanced container settings](docs/platform.md).
 - [Manage container workloads, rollouts, schedules, Pod logs and terminals](docs/workloads.md).
 - [Manage disks and images](docs/disk-management.md) and [restore snapshots](docs/recovery.md).
+- [Balance TCP and UDP traffic across VM pool replicas](docs/networks.md#load-balancers).
 - [Manage guest networking and publish Services](docs/networks.md).
 - [Investigate launch failures and collect metrics](docs/monitoring.md).
 - [Manage stateless VM pools](docs/vm-pools.md) and [review live migrations](docs/runtime.md).

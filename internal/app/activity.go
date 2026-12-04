@@ -162,6 +162,13 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if !kube.Name(name) {
 		name = ""
 	}
+	if strings.Contains(pattern, "/load-balancers") && w.action != "" {
+		if w.action == "review Service" {
+			pattern += "/review"
+		} else {
+			pattern += "/apply"
+		}
+	}
 	if pattern == "POST /api/v1/security-groups" && w.action != "" {
 		pattern += "/" + w.action
 	}

@@ -68,9 +68,14 @@ func lbSummary(s *v1.Service, ss []d.EndpointSlice, known, detail bool) client.L
 	// Count a dual-stack pod once. Preserve individual slice observations by port.
 	ready := map[string]bool{}
 	seen := map[string]bool{}
+	unverified := false
 	for _, sl := range ss {
 		o := m.GetControllerOf(&sl)
-		if sl.Namespace != s.Namespace || sl.Labels[d.LabelServiceName] != s.Name || o == nil || o.APIVersion != "v1" || o.Kind != "Service" || o.UID != s.UID || o.Name != s.Name || sl.DeletionTimestamp != nil {
+		if sl.Namespace != s.Namespace || sl.Labels[d.LabelServiceName] != s.Name || sl.DeletionTimestamp != nil {
+			continue
+		}
+		if o == nil || o.APIVersion != "v1" || o.Kind != "Service" || o.UID != s.UID || o.Name != s.Name {
+			unverified = true
 			continue
 		}
 		ports := []string{}
@@ -99,6 +104,9 @@ func lbSummary(s *v1.Service, ss []d.EndpointSlice, known, detail bool) client.L
 			if id == "" {
 				id = "address/" + strings.Join(e.Addresses, ",")
 			}
+			if b.Ready == "Unknown" {
+				r.Known = false
+			}
 			ready[id] = ready[id] || b.Ready == "Yes" && b.Terminating != "Yes"
 			if detail {
 				key := sgDigest(b)
@@ -108,6 +116,10 @@ func lbSummary(s *v1.Service, ss []d.EndpointSlice, known, detail bool) client.L
 				}
 			}
 		}
+	}
+	if unverified {
+		r.Known = false
+		r.Warnings = append(r.Warnings, "Some EndpointSlices lack a matching Service owner. Traffic may reach additional backends.")
 	}
 	r.Total = len(ready)
 	for _, v := range ready {
@@ -122,7 +134,7 @@ func lbSummary(s *v1.Service, ss []d.EndpointSlice, known, detail bool) client.L
 		r.Status = "DNS alias"
 	case r.Type == "LoadBalancer" && len(r.Addresses) == 0:
 		r.Status = "Address pending"
-	case !known:
+	case !r.Known:
 		r.Status = "Readiness unknown"
 	case r.Total == 0:
 		r.Status = "No endpoints"
@@ -132,6 +144,15 @@ func lbSummary(s *v1.Service, ss []d.EndpointSlice, known, detail bool) client.L
 		r.Status = "Partially ready"
 	default:
 		r.Status = "Endpoints ready"
+	}
+	if detail && lbVIP(s) {
+		r.Warnings = append(r.Warnings, "To change exposure type with kube-vip, verify a differently named replacement and withdraw this Service.")
+	}
+	if detail && r.Status == "Address pending" && (s.Spec.LoadBalancerIP != "" || lbVIP(s)) {
+		r.Warnings = append(r.Warnings, "An address was requested but the provider has not confirmed it. Check provider events and leases, especially after reusing a Service name.")
+	}
+	if lbRetained(s) {
+		r.Warnings = append(r.Warnings, retainedAddress)
 	}
 	if s.Spec.PublishNotReadyAddresses {
 		r.Warnings = append(r.Warnings, "This Service publishes unready addresses. Endpoint readiness may overstate availability.")
@@ -214,9 +235,7 @@ func (s *Server) loadBalancers(w http.ResponseWriter, r *http.Request, h *http.C
 	if e != nil {
 		row.Warnings = append(row.Warnings, "Endpoint inventory unavailable. Check EndpointSlice list access.")
 	}
-	if len(row.Backends) > 0 {
-		s.lbGuests(ctx, h, c, &row)
-	}
+	var inventory *lbInventory
 	events, e := core.Events(ns).List(ctx, m.ListOptions{FieldSelector: "involvedObject.uid=" + string(svc.UID), Limit: 60})
 	if e != nil {
 		row.Warnings = append(row.Warnings, "Service events unavailable.")
@@ -228,6 +247,9 @@ func (s *Server) loadBalancers(w http.ResponseWriter, r *http.Request, h *http.C
 	row.Reason = "Read-only. Manage this Service at its source."
 	if svc.Labels[serviceManager] == "cluster-desk" && len(svc.OwnerReferences) == 1 {
 		a, e := s.lbInventory(ctx, h, ns)
+		if e == nil {
+			inventory = a
+		}
 		if e != nil {
 			row.Warnings = append(row.Warnings, "Cannot verify ownership. Check VM and pod inventory permissions.")
 		} else if b, e := a.owned(svc); e == nil {
@@ -244,6 +266,24 @@ func (s *Server) loadBalancers(w http.ResponseWriter, r *http.Request, h *http.C
 			if b.target.Kind == "VirtualMachinePool" && strings.HasPrefix(b.target.Summary, "0 desired") && row.Total == 0 && row.Known {
 				row.Status = "Scaled to zero"
 			}
+		}
+	}
+	if len(row.Backends) > 0 {
+		if inventory == nil {
+			s.lbGuests(ctx, h, c, &row)
+		} else {
+			pods := map[types.UID]*m.OwnerReference{}
+			instances := map[types.UID]*virt.VirtualMachineInstance{}
+			for j := range inventory.pods {
+				p := &inventory.pods[j]
+				if p.Labels["kubevirt.io"] == "virt-launcher" {
+					pods[p.UID] = m.GetControllerOf(p)
+				}
+			}
+			for _, v := range inventory.instances {
+				instances[v.UID] = v
+			}
+			lbJoinGuests(&row, pods, instances)
 		}
 	}
 	output(w, 200, row)
@@ -279,6 +319,9 @@ func (s *Server) lbGuests(ctx context.Context, h *http.Client, c *kube.Clients, 
 		row.Warnings = append(row.Warnings, "Guest identities unavailable. Check launcher and instance access.")
 		return
 	}
+	lbJoinGuests(row, pods, instances)
+}
+func lbJoinGuests(row *client.LBService, pods map[types.UID]*m.OwnerReference, instances map[types.UID]*virt.VirtualMachineInstance) {
 	for i := range row.Backends {
 		b := &row.Backends[i]
 		o := pods[types.UID(b.UID)]

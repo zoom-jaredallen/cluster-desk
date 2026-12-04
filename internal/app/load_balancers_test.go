@@ -9,6 +9,7 @@ import (
 	virt "kubevirt.io/api/core/v1"
 	pool "kubevirt.io/api/pool/v1beta1"
 	"maps"
+	"strings"
 	"testing"
 )
 
@@ -50,7 +51,11 @@ func TestLBPoolIdentity(t *testing.T) {
 	p.ResourceVersion = "1"
 	yes := true
 	owner := func(kind, name string, uid types.UID) []m.OwnerReference {
-		return []m.OwnerReference{{Kind: kind, Name: name, UID: uid, Controller: &yes}}
+		version := "kubevirt.io/v1"
+		if kind == "VirtualMachinePool" {
+			version = "pool.kubevirt.io/v1beta1"
+		}
+		return []m.OwnerReference{{APIVersion: version, Kind: kind, Name: name, UID: uid, Controller: &yes}}
 	}
 	labels := maps.Clone(p.Spec.Selector.MatchLabels)
 	labels["kubevirt.io"] = "virt-launcher"
@@ -66,6 +71,21 @@ func TestLBPoolIdentity(t *testing.T) {
 	if _, e := a.owned(svc); e != nil {
 		t.Fatal(e)
 	}
+	foreign := vm.DeepCopy()
+	foreign.Name = "foreign"
+	foreign.UID = "other"
+	foreign.OwnerReferences = nil
+	foreign.Labels = nil
+	a.vms[foreign.Name] = foreign
+	if a.binding("VirtualMachinePool", p.Name, false).target.Reason == "" {
+		t.Fatal("foreign stopped template accepted")
+	}
+	delete(a.vms, foreign.Name)
+	svc.Spec.ExternalIPs = []string{"192.0.2.1"}
+	if _, err := a.owned(svc); err == nil {
+		t.Fatal("unsupported Service was writable")
+	}
+	svc.Spec.ExternalIPs = nil
 	a.pods[0].OwnerReferences = nil
 	if a.binding("VirtualMachinePool", p.Name, false).target.Reason == "" {
 		t.Fatal("foreign launcher matched")
@@ -77,7 +97,7 @@ func TestLBPoolIdentity(t *testing.T) {
 }
 
 func TestLBPreservesAllocations(t *testing.T) {
-	v := &v1.Service{ObjectMeta: m.ObjectMeta{Labels: map[string]string{serviceManager: "cluster-desk"}, Annotations: map[string]string{"kube-vip.io/loadbalancerIPs": "192.0.2.5"}}, Spec: v1.ServiceSpec{ClusterIP: "10.0.0.1", Type: "LoadBalancer", Ports: []v1.ServicePort{{Name: "web", Protocol: "TCP", NodePort: 31000}}}}
+	v := &v1.Service{ObjectMeta: m.ObjectMeta{Labels: map[string]string{serviceManager: "cluster-desk"}, Annotations: map[string]string{"provider.example/address": "192.0.2.5"}}, Spec: v1.ServiceSpec{ClusterIP: "10.0.0.1", Type: "LoadBalancer", Ports: []v1.ServicePort{{Name: "web", Protocol: "TCP", NodePort: 31000}}}}
 	in := client.LBChange{Type: "NodePort", Affinity: "ClientIP", Traffic: "Local", Ports: []client.LBPort{{Name: "web", Protocol: "TCP", Port: 80, Target: "8080"}}}
 	if err := lbConfigure(v, in, lbBinding{}); err != nil || v.Spec.Ports[0].NodePort != 31000 || v.Spec.ExternalTrafficPolicy != "Local" || v.Spec.SessionAffinity != "ClientIP" {
 		t.Fatal(v, err)
@@ -89,5 +109,55 @@ func TestLBPreservesAllocations(t *testing.T) {
 	v.Labels["kustomize.toolkit.fluxcd.io/name"] = "apps"
 	if !lbExternal(v) {
 		t.Fatal("Flux ownership ignored")
+	}
+}
+func TestLBControllerAssignedAddress(t *testing.T) {
+	v := &v1.Service{ObjectMeta: m.ObjectMeta{Annotations: map[string]string{"kube-vip.io/loadbalancerIPs": "192.0.2.7"}}, Spec: v1.ServiceSpec{Type: "LoadBalancer", LoadBalancerIP: "192.0.2.7"}}
+	if !lbSupported(v) {
+		t.Fatal("controller-assigned address disabled ordinary edits")
+	}
+	if err := lbConfigure(v.DeepCopy(), client.LBChange{Type: "ClusterIP", Ports: []client.LBPort{{Name: "web", Protocol: "TCP", Port: 80, Target: "80"}}}, lbBinding{}); err == nil {
+		t.Fatal("unsafe kube-vip downgrade")
+	}
+	raw := string(lbPatch(v, v))
+	if strings.Contains(raw, "loadBalancerIP") {
+		t.Fatal("must leave address management to the controller")
+	}
+}
+func TestLBRejectsRetainedAddressAndAdmissionDrift(t *testing.T) {
+	v := &v1.Service{ObjectMeta: m.ObjectMeta{Labels: map[string]string{serviceManager: "cluster-desk"}, OwnerReferences: []m.OwnerReference{{Kind: "VirtualMachinePool", UID: "owner"}}}, Spec: v1.ServiceSpec{Type: "ClusterIP", LoadBalancerIP: "192.0.2.8", Ports: []v1.ServicePort{{Name: "web", Protocol: "TCP", Port: 80}}}}
+	if lbConfigure(v.DeepCopy(), client.LBChange{Type: "LoadBalancer", Ports: []client.LBPort{{Name: "web", Protocol: "TCP", Port: 80, Target: "80"}}}, lbBinding{}) == nil {
+		t.Fatal("reused a retained address")
+	}
+	v.Spec.LoadBalancerIP = ""
+	if !lbAdmitted(v, v) {
+		t.Fatal("rejected identical Service")
+	}
+	for _, mutate := range []func(*v1.Service){
+		func(s *v1.Service) { s.Spec.ExternalIPs = []string{"192.0.2.2"} },
+		func(s *v1.Service) { s.Spec.PublishNotReadyAddresses = true },
+		func(s *v1.Service) { s.OwnerReferences[0].Kind = "Other" },
+		func(s *v1.Service) { delete(s.Labels, serviceManager) },
+	} {
+		got := v.DeepCopy()
+		mutate(got)
+		if lbAdmitted(v, got) {
+			t.Fatal("admission drift accepted")
+		}
+	}
+}
+
+func TestLBUnknownEndpoints(t *testing.T) {
+	yes := true
+	s := &v1.Service{ObjectMeta: m.ObjectMeta{Name: "web", UID: "one"}}
+	sl := d.EndpointSlice{ObjectMeta: m.ObjectMeta{Labels: map[string]string{d.LabelServiceName: "web"}, OwnerReferences: []m.OwnerReference{{Controller: &yes, APIVersion: "v1", Kind: "Service", Name: "web", UID: "one"}}}, Endpoints: []d.Endpoint{{Addresses: []string{"10.0.0.1"}}}}
+	for _, manual := range []bool{false, true} {
+		if manual {
+			sl.OwnerReferences = nil
+		}
+		r := lbSummary(s, []d.EndpointSlice{sl}, true, true)
+		if r.Known || r.Status != "Readiness unknown" || manual && len(r.Warnings) == 0 {
+			t.Fatal(r)
+		}
 	}
 }

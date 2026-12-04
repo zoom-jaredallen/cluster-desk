@@ -4587,3 +4587,82 @@ test("pool publication previews the exact target and requires typed confirmation
   assert.equal(sent[1].token, "review");
   assert.equal(sent[1].target.uid, "p");
 });
+
+test("reviewed edits reject stale confirmation and withdrawal waits for finalization", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const row = {
+    namespace: "lab",
+    name: "web",
+    uid: "one",
+    version: "1",
+    type: "ClusterIP",
+    clusterIP: "10.1.1.1",
+    addresses: [],
+    ports: [{ name: "http", protocol: "TCP", port: 80, target: "8080" }],
+    kind: "VirtualMachinePool",
+    target: "workers",
+    owner: "Cluster Desk",
+    status: "Endpoints ready",
+    ready: 1,
+    total: 1,
+    known: true,
+    managed: true,
+    editable: true,
+    reason: "",
+    affinity: "None",
+    traffic: "",
+    selector: {},
+    labels: {},
+    note: "",
+    manifest: "",
+    events: [],
+    warnings: [],
+    backends: [],
+  };
+  let removed = false;
+  await page.route("**/api/v1/load-balancers?*", (r) =>
+    r.fulfill({ json: { items: [], warnings: [], cursor: "" } }),
+  );
+  await page.route("**/api/v1/namespaces/lab/load-balancers/web", (r) => {
+    const method = r.request().method();
+    if (method === "GET")
+      return removed
+        ? r.fulfill({ status: 404, json: { message: "gone" } })
+        : r.fulfill({ json: row });
+    const body = r.request().postDataJSON();
+    assert.equal(body.uid, "one");
+    if (body.token && method === "PATCH")
+      return r.fulfill({ status: 409, json: { message: "Review again" } });
+    if (body.token && method === "DELETE") {
+      row.status = "Withdrawing";
+      row.managed = false;
+    }
+    return r.fulfill({
+      json: {
+        token: "review",
+        expires: 9999999999,
+        warnings: [],
+        manifest: "kind: Service",
+        previous: "kind: Service",
+      },
+    });
+  });
+  await page.goto(base + "/#/load-balancers?scope=lab&service=web");
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Edit service");
+  await click("Review changes");
+  await page.getByLabel("Confirm Service name").fill("web");
+  await click("Apply changes");
+  await page.getByText("Review again", { exact: true }).waitFor();
+  await click("Back");
+  await click("Cancel");
+  await click("Withdraw");
+  await click("Review withdrawal");
+  await page.getByLabel("Confirm Service name").fill("web");
+  await click("Apply withdrawal");
+  await page.getByText(/Waiting for Kubernetes and the provider/).waitFor();
+  removed = true;
+  await page.waitForURL(/#\/load-balancers$/);
+});

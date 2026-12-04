@@ -112,11 +112,17 @@ export function ServiceEditor({
         },
       );
       const result = await res.json();
-      if (!res.ok) throw Error(result.message || "Service request failed");
+      if (!res.ok)
+        throw Error(
+          result.message ||
+            result.error?.message ||
+            (typeof result.error === "string" && result.error) ||
+            "Service request failed",
+        );
       if (review) done(ns, remove ? "" : name);
       else setReview({ body, result });
     } catch (e) {
-      fail(String(e));
+      fail(e instanceof Error ? e.message : "Service request failed");
     } finally {
       wait(false);
     }
@@ -141,6 +147,7 @@ export function ServiceEditor({
             disabled={busy}
             onClick={() => {
               if (review) {
+                fail("");
                 setReview(undefined);
                 confirm("");
                 fail("");
@@ -156,7 +163,7 @@ export function ServiceEditor({
               !name ||
               !ns ||
               (review
-                ? typed !== name
+                ? typed !== name || !!error
                 : !initial && (!target || !!target.reason))
             }
             onClick={submit}

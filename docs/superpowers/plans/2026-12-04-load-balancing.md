@@ -1,6 +1,6 @@
 # VM load balancing implementation plan
 
-**Proposed milestone** · Cluster Desk 1.5 RC10, following RC9. Scope only. No rollout is scheduled.
+**Delivery** · Cluster Desk 1.5 RC10. LB1–LB4 are implemented. See [qualification and remaining limits](../../candidate-qualification.md) for LB5. The checklist below preserves the original acceptance criteria.
 
 **Goal** · Publish one stable address for a VM pool, see which replicas can receive traffic and change or withdraw the Service without editing YAML.
 

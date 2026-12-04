@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,10 +76,38 @@ func lbPortable(v *v1.Service) string {
 	for i := range ports {
 		ports[i].NodePort = 0
 	}
-	return sgYAML(&v1.Service{TypeMeta: m.TypeMeta{APIVersion: "v1", Kind: "Service"}, ObjectMeta: m.ObjectMeta{Name: v.Name, Namespace: v.Namespace, Labels: labels, Annotations: annotations}, Spec: v1.ServiceSpec{Type: v.Spec.Type, Selector: v.Spec.Selector, Ports: ports, SessionAffinity: v.Spec.SessionAffinity, ExternalTrafficPolicy: v.Spec.ExternalTrafficPolicy}})
+	return sgYAML(map[string]any{"apiVersion": "v1", "kind": "Service", "metadata": map[string]any{"name": v.Name, "namespace": v.Namespace, "labels": labels, "annotations": annotations}, "spec": v1.ServiceSpec{Type: v.Spec.Type, Selector: v.Spec.Selector, Ports: ports, SessionAffinity: v.Spec.SessionAffinity, ExternalTrafficPolicy: v.Spec.ExternalTrafficPolicy}})
+}
+func lbAdmitted(want, got *v1.Service) bool {
+	if got.Name != want.Name || got.Namespace != want.Namespace || !lbSupported(got) || lbExternal(got) || !reflect.DeepEqual(want.OwnerReferences, got.OwnerReferences) || lbPortable(want) != lbPortable(got) || want.Spec.LoadBalancerIP != got.Spec.LoadBalancerIP || want.Spec.ClusterIP != "" && want.Spec.ClusterIP != got.Spec.ClusterIP {
+		return false
+	}
+	for k, v := range want.Labels {
+		if x, ok := got.Labels[k]; !ok || x != v {
+			return false
+		}
+	}
+	for i, p := range want.Spec.Ports {
+		if p.NodePort != 0 && p.NodePort != got.Spec.Ports[i].NodePort {
+			return false
+		}
+	}
+	return true
+}
+
+const vipTransition = "This Service has a kube-vip allocation. Publish and verify a differently named replacement, then withdraw this Service to release its address."
+
+func lbVIP(v *v1.Service) bool {
+	return v.Spec.Type == "LoadBalancer" && v.Annotations["kube-vip.io/loadbalancerIPs"] != ""
+}
+
+const retainedAddress = "Previous address settings remain. To expose this route again, publish a replacement LoadBalancer Service, verify it and withdraw this one."
+
+func lbRetained(v *v1.Service) bool {
+	return v.Spec.Type != "LoadBalancer" && (v.Spec.LoadBalancerIP != "" || v.Annotations["kube-vip.io/loadbalancerIPs"] != "")
 }
 func lbSupported(v *v1.Service) bool {
-	if v.Spec.ClusterIP == "None" || v.Spec.Type == v1.ServiceTypeExternalName || len(v.Spec.ExternalIPs) > 0 || v.Spec.LoadBalancerClass != nil || v.Spec.LoadBalancerIP != "" || len(v.Spec.LoadBalancerSourceRanges) > 0 || v.Spec.PublishNotReadyAddresses || v.Spec.AllocateLoadBalancerNodePorts != nil && !*v.Spec.AllocateLoadBalancerNodePorts {
+	if v.Spec.ClusterIP == "None" || v.Spec.Type == v1.ServiceTypeExternalName || len(v.Spec.ExternalIPs) > 0 || v.Spec.LoadBalancerClass != nil || len(v.Spec.LoadBalancerSourceRanges) > 0 || v.Spec.PublishNotReadyAddresses || v.Spec.AllocateLoadBalancerNodePorts != nil && !*v.Spec.AllocateLoadBalancerNodePorts {
 		return false
 	}
 	for _, p := range v.Spec.Ports {
@@ -90,6 +120,12 @@ func lbSupported(v *v1.Service) bool {
 func lbConfigure(v *v1.Service, in client.LBChange, b lbBinding) error {
 	if !slices.Contains([]string{"ClusterIP", "NodePort", "LoadBalancer"}, in.Type) || !slices.Contains([]string{"", "None", "ClientIP"}, in.Affinity) || !slices.Contains([]string{"", "Cluster", "Local"}, in.Traffic) || len(in.Note) > 240 {
 		return kube.E(400, "Check Service type, affinity, traffic policy and note length.")
+	}
+	if in.Type != "LoadBalancer" && lbVIP(v) {
+		return kube.E(409, vipTransition)
+	}
+	if in.Type == "LoadBalancer" && lbRetained(v) {
+		return kube.E(409, retainedAddress)
 	}
 	ports, e := lbPorts(in.Ports, nil)
 	if e != nil {
@@ -234,6 +270,20 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		if !remove && !lbSupported(old) {
 			return kube.E(409, "This configuration requires management at its source.")
 		}
+		for _, ip := range old.Spec.ClusterIPs {
+			out.Warnings = append(out.Warnings, "Current cluster address · "+ip)
+		}
+		for _, addr := range old.Status.LoadBalancer.Ingress {
+			out.Warnings = append(out.Warnings, "Current external address · "+strings.TrimSpace(addr.IP+" "+addr.Hostname))
+		}
+		for _, p := range old.Spec.Ports {
+			if p.NodePort != 0 {
+				out.Warnings = append(out.Warnings, fmt.Sprintf("Current node port · %s %d/%s", p.Name, p.NodePort, p.Protocol))
+			}
+		}
+		if old.Spec.Type == "LoadBalancer" && !remove && in.Type != "LoadBalancer" {
+			out.Warnings = append(out.Warnings, "The provider may retain address settings. Returning to LoadBalancer may require a replacement Service.")
+		}
 		if old.Spec.Type != "ClusterIP" {
 			out.Warnings = append(out.Warnings, "Changing or withdrawing this Service may release external addresses or node ports and interrupt clients.")
 		}
@@ -282,7 +332,11 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 	// Rebuild the exact request on confirmation. API-assigned ports and IPs are
 	// intentionally absent from the review identity because dry runs do not reserve them.
 	out.Expires = expires
-	out.Token = lbToken([]any{s.principal(r).actor, r.Method, ns, in.Name, in.UID, in.Version, b.target, b.owner, b.members, out})
+	intent := in
+	intent.Token = ""
+	intent.ConfirmName = ""
+	intent.Expires = nil
+	out.Token = lbToken([]any{s.principal(r).actor, r.Method, ns, intent, b.target, b.owner, b.members, out})
 	if confirm && !hmac.Equal([]byte(in.Token), []byte(out.Token)) {
 		return kube.E(409, "The Service or target changed. Review again.")
 	}
@@ -317,7 +371,7 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 			}
 			return kube.SDKError(err)
 		}
-		if !maps.Equal(got.Spec.Selector, v.Spec.Selector) || lbPortable(got) != out.Manifest || len(got.OwnerReferences) != 1 || got.OwnerReferences[0].UID != b.owner.UID {
+		if !lbAdmitted(v, got) {
 			return kube.E(409, "Admission changed the requested route. Inspect its live state before retrying.")
 		}
 		return nil

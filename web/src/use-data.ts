@@ -3,6 +3,7 @@ type Result<T> = {
   url: string;
   data?: T;
   error?: string;
+  status?: number;
   sampled?: Date;
   busy: boolean;
 };
@@ -28,6 +29,7 @@ export function useData<T>(url: string, revision: number): Result<T> {
           ? { ...old, error: undefined, busy: true }
           : { url, busy: true },
       );
+      let status: number | undefined;
       try {
         const response = await fetch(url, {
           credentials: "same-origin",
@@ -35,6 +37,7 @@ export function useData<T>(url: string, revision: number): Result<T> {
           cache: "no-store",
           signal: controller.signal,
         });
+        status = response.status;
         if (!response.ok) {
           if (
             response.status === 401 &&
@@ -61,6 +64,7 @@ export function useData<T>(url: string, revision: number): Result<T> {
           setResult({
             url,
             busy: false,
+            status,
             error: e instanceof Error ? e.message : "Request failed",
           });
       } finally {

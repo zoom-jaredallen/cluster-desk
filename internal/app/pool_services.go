@@ -8,6 +8,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	m "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	virt "kubevirt.io/api/core/v1"
 	pool "kubevirt.io/api/pool/v1beta1"
 	"maps"
@@ -91,7 +92,15 @@ func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*l
 }
 func lbOwned(obj m.Object, kind string, parent m.Object) bool {
 	o := m.GetControllerOf(obj)
-	return o != nil && o.Kind == kind && o.Name == parent.GetName() && o.UID != "" && o.UID == parent.GetUID() && obj.GetNamespace() == parent.GetNamespace()
+	if o == nil {
+		return false
+	}
+	group := "kubevirt.io"
+	if kind == "VirtualMachinePool" {
+		group = "pool.kubevirt.io"
+	}
+	gv, err := schema.ParseGroupVersion(o.APIVersion)
+	return err == nil && gv.Group == group && gv.Version != "" && o.Kind == kind && o.Name == parent.GetName() && o.UID != "" && o.UID == parent.GetUID() && obj.GetNamespace() == parent.GetNamespace()
 }
 func lbMasquerade(spec *virt.VirtualMachineInstanceSpec) bool {
 	for _, n := range spec.Networks {
@@ -138,6 +147,9 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 		}
 		b.target.Summary = fmt.Sprintf("%d desired · %s", desired, t.Spec.Template.Spec.Architecture)
 		for _, other := range a.pools {
+			if t := other.Spec.VirtualMachineTemplate; other.UID != p.UID && t != nil && (t.ObjectMeta.Labels[poolLabel] == id || t.Spec.Template != nil && t.Spec.Template.ObjectMeta.Labels[poolLabel] == id) {
+				return fail("Conflicting pool template on " + other.Name)
+			}
 			if other.UID != p.UID && other.Spec.Selector != nil {
 				match, e := m.LabelSelectorAsSelector(other.Spec.Selector)
 				if e != nil || match.Matches(labels.Set(t.ObjectMeta.Labels)) {
@@ -147,6 +159,13 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 		}
 		for _, v := range a.vms {
 			owned := lbOwned(v, kind, p)
+			if owned && v.Spec.Template != nil {
+				ports, _ := podInterface(&v.Spec.Template.Spec)
+				b.ports = append(b.ports, ports)
+			}
+			if !owned && v.Spec.Template != nil && v.Spec.Template.ObjectMeta.Labels[poolLabel] == id {
+				return fail("Conflicting launcher template on " + v.Name)
+			}
 			if owned != (v.Labels[poolLabel] == id) || owned && (v.Spec.Template == nil || v.Spec.Template.ObjectMeta.Labels[poolLabel] != id || !lbMasquerade(&v.Spec.Template.Spec)) {
 				return fail("Review conflicting VM membership on " + v.Name)
 			}
@@ -196,6 +215,11 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 	for j := range a.pods {
 		pod := &a.pods[j]
 		if !sel.Matches(labels.Set(pod.Labels)) {
+			if ref := m.GetControllerOf(pod); p != nil && ref != nil && ref.Kind == "VirtualMachineInstance" && pod.Labels["kubevirt.io"] == "virt-launcher" && pod.DeletionTimestamp == nil {
+				if v := a.vms[ref.Name]; v != nil && lbOwned(v, kind, p) {
+					return fail("Missing pool label on launcher " + pod.Name)
+				}
+			}
 			continue
 		}
 		bad := "Unexpected matching pod " + pod.Name + ". Review its labels and owners."
@@ -203,13 +227,7 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 		if ref == nil || ref.Kind != "VirtualMachineInstance" || pod.Labels["kubevirt.io"] != "virt-launcher" {
 			return fail(bad)
 		}
-		var i *virt.VirtualMachineInstance
-		for _, candidate := range a.instances {
-			if candidate.UID == ref.UID {
-				i = candidate
-				break
-			}
-		}
+		i := a.instances[ref.Name]
 		if i == nil || !lbOwned(pod, "VirtualMachineInstance", i) {
 			return fail(bad)
 		}
@@ -259,7 +277,7 @@ func lbExternal(s *v1.Service) bool {
 }
 func (a *lbInventory) owned(s *v1.Service) (lbBinding, error) {
 	bad := kube.E(409, "External, changed or unsupported Service. Manage it at its source.")
-	if s.UID == "" || s.ResourceVersion == "" || s.Labels[serviceManager] != "cluster-desk" || len(s.OwnerReferences) != 1 || lbExternal(s) {
+	if s.UID == "" || s.ResourceVersion == "" || s.Labels[serviceManager] != "cluster-desk" || len(s.OwnerReferences) != 1 || lbExternal(s) || !lbSupported(s) {
 		return lbBinding{}, bad
 	}
 	ref := s.OwnerReferences[0]
@@ -298,7 +316,20 @@ func (s *Server) checkPoolServices(ctx context.Context, h *http.Client, p *pool.
 				conflict = svc.Name
 			}
 		}
-		if svc.Spec.Selector[poolLabel] != "" && svc.Spec.Selector[poolLabel] == p.Spec.Selector.MatchLabels[poolLabel] {
+		if len(svc.Spec.Selector) == 0 {
+			return
+		}
+		if t := p.Spec.VirtualMachineTemplate; t != nil && t.Spec.Template != nil {
+			launcher := maps.Clone(t.Spec.Template.ObjectMeta.Labels)
+			if launcher == nil {
+				launcher = map[string]string{}
+			}
+			launcher["kubevirt.io"] = "virt-launcher"
+			if labels.SelectorFromSet(svc.Spec.Selector).Matches(labels.Set(launcher)) {
+				conflict = svc.Name
+			}
+		}
+		if p.Spec.Selector != nil && svc.Spec.Selector[poolLabel] != "" && svc.Spec.Selector[poolLabel] == p.Spec.Selector.MatchLabels[poolLabel] {
 			conflict = svc.Name
 		}
 	})

@@ -39,3 +39,9 @@ Under `/api/v1/namespaces/{ns}`, use GET or POST on `/pools` and PATCH or DELETE
 ## Repeat a disposable check
 
 Use an empty test namespace. Start at zero replicas, pause and resume reconciliation, then scale to one with a known matching container disk. Check the owner UID, architecture and ready count. Verify the console, then scale to zero. Confirm that the test VM and instance are gone before deleting the empty pool. Check for retained dependents by original owner identity. Repeat on the other architecture with appropriate placement. Do not change shared node taints or production pools to run this check.
+
+## Serve traffic from a pool
+
+Choose optional TCP or HTTP guest readiness when creating a pool. Configure the port, timing and HTTP path as appropriate. Make the listener reachable from the probe. A failed probe removes the launcher from normal ready endpoints across its Services. It does not restart the guest. Without a guest probe, a ready launcher may still host an unavailable application. Existing probes are shown for inspection.
+
+After a replica starts, use [Load balancers](networks.md#load-balancers) to publish a stable Service. Scaling to zero keeps the route. Withdraw or retarget dependent Services before deleting the pool. Deletion checks now also require Service list access.
