@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.5.0-rc.4
+## Current candidate · v1.5.0-rc.5
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.5) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47269512335) · [Lab results](candidate-qualification.md)
+
+Commit `ea172f501d682ffd17280d2082d576a6ca4935d4` introduces [full-page security groups](security-groups.md), breadcrumbs and TCP/UDP ranges. Both native builds and the contract checks passed. Independent verification matched the workflow provenance report and all four hosted asset hashes.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:bacbc67d0913e884d29b5f729661a7db6d58c035b2769249adb05b02aeaaf3a2` |
+| amd64 | `sha256:641ca889c4990dbf586853c8a58b78d6277b092bbcbb4a9ac5f52b0b27a9b93f` |
+| arm64 | `sha256:6a6819772180cab0c1602915d1ddb0df31005147109f1cbf428834db7bae54f2` |
+| cluster-desk-1.5.0-rc.5.tgz | `7a95c7e4e36d90f82a35ca35ca5a5b7b8e993600f7787bc91688ad20789ffe78` |
+| cluster-desk-values.yaml | `099838dd0ddde0d03c6949810ec1c087298446790df822dc793600e6ec42b5de` |
+| offline-amd64.tar.gz | `5349142b50553a8b5fa1a638bd75eb6e07cc51a7f8d0f4d2c5c5aaa2b2f83125` |
+| offline-arm64.tar.gz | `adeb02cbda6f14b0675e22f954a68064727b35e0627775a5c674a7e0b0c3f2ac` |
+
+## Previous candidate · v1.5.0-rc.4
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.4) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47267047296) · [Lab results](candidate-qualification.md)
 

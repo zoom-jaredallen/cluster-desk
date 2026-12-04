@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC5 qualification on 4 December 2026
+
+Flux applied the verified release. Helm revision 33 was ready on ARM64 with zero application restarts at inspection. The activity claim stayed bound and the three existing guests remained running.
+
+* The live library was empty. In an unsaved group, the browser displayed the full-page editor, protocol presets and breadcrumbs. A custom UDP range survived switching between inbound and outbound tabs. The draft was cleared. No live group or policy was changed.
+* Browser fixtures covered opening saved groups, assignments, range review, deep links, narrow screens, stale revisions and unsaved changes. All 89 browser scenarios and 14 frontend unit tests passed. Go race tests, vet, MCP, generated API checks, chart tests and both native builds passed.
+* Server dry runs retained inbound TCP 8443–8445 and outbound UDP 5000–5010. Compiler tests covered primary ranges, explicit secondary ports, expansion limits, duplicates and unsupported ICMP. Guest traffic across ranges remains unverified. See the [provider limits and downgrade guidance](security-groups.md#protocol-and-range-support).
+
 ## 1.5 RC4 qualification on 4 December 2026
 
 Flux applied the pinned chart and verified multi-architecture image. Helm revision 31 was ready. The ARM64 application pod reported zero restarts, the activity claim stayed bound and all three existing guests were running at inspection.
