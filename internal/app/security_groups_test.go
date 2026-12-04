@@ -416,3 +416,63 @@ func TestCombinedMigrationStagesEgressFirst(t *testing.T) {
 		t.Fatal("legacy outbound-only migration", p.state)
 	}
 }
+
+func TestGroupPortRanges(t *testing.T) {
+	g := testGroup()
+	g.Egress = true
+	end := int(8445)
+	r := client.SGRule{Direction: "Ingress", Protocol: "TCP", Port: 8443, EndPort: &end, Cidr: "192.0.2.0/24"}
+	out := r
+	out.Direction = "Egress"
+	out.Protocol = "UDP"
+	g.Rules = []client.SGRule{r, out}
+	groups := []client.SGGroup{g}
+	if err := validateGroups(groups); err != nil {
+		t.Fatal(err)
+	}
+	targets := sgTargets{g.Id: {"east": {"vm"}}}
+	state := client.SGState{}
+	policies := compilePolicies(groups, targets, "owner", &state)
+	key := "east/cd-sg-" + g.Id
+	for _, ports := range [][]netv1.NetworkPolicyPort{policies[key].Spec.Ingress[0].Ports, policies[key+"-egress"].Spec.Egress[0].Ports} {
+		if len(ports) != 1 || ports[0].Port.IntValue() != 8443 || ports[0].EndPort == nil || *ports[0].EndPort != 8445 {
+			t.Fatal(ports)
+		}
+	}
+	secondary := compileFor(groups, targets, "owner", &state, sgSecondary, "lab/blue")
+	ports := secondary[key+"-egress"].Spec.Egress[0].Ports
+	if len(ports) != 3 || len(state.Blockers) > 0 {
+		t.Fatal(ports, state)
+	}
+	for i, p := range ports {
+		if p.EndPort != nil || p.Port.IntValue() != 8443+i || *p.Protocol != core.ProtocolUDP {
+			t.Fatal(p)
+		}
+	}
+	for _, bad := range []int{0, 8442, 8443, 65536} {
+		end = bad
+		if validateGroups(groups) == nil {
+			t.Fatalf("accepted end %d", end)
+		}
+	}
+	end = 65535
+	if err := validateGroups(groups); err != nil {
+		t.Fatal(err)
+	}
+	compileFor(groups, targets, "owner", &state, sgSecondary, "lab/blue")
+	if len(state.Blockers) == 0 {
+		t.Fatal("oversized secondary expansion must block rollout")
+	}
+	copyEnd := end
+	duplicate := r
+	duplicate.EndPort = &copyEnd
+	groups[0].Rules = []client.SGRule{r, duplicate}
+	if validateGroups(groups) == nil {
+		t.Fatal("accepted duplicate ranges")
+	}
+	r.Protocol = "ICMP"
+	groups[0].Rules = []client.SGRule{r}
+	if validateGroups(groups) == nil {
+		t.Fatal("accepted unsupported protocol")
+	}
+}

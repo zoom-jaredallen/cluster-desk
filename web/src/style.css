@@ -1007,3 +1007,75 @@ fieldset {
 .activity-list time {
   font-variant-numeric: tabular-nums;
 }
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+}
+.breadcrumbs a,
+.breadcrumbs span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.breadcrumbs a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.breadcrumbs svg {
+  flex: none;
+  color: #688192;
+}
+.breadcrumbs [aria-current] {
+  font-weight: 650;
+}
+.workspace .topbar .refresh {
+  margin-left: 0;
+  flex: none;
+}
+.workspace .topbar button.scope {
+  padding-inline: 12px;
+  max-width: 32%;
+  border: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  .workspace .topbar {
+    height: auto;
+    min-height: 59px;
+    flex-wrap: wrap;
+    padding-block: 9px;
+  }
+  .workspace .topbar button.scope {
+    margin-left: auto;
+    max-width: calc(100% - 162px);
+  }
+  .breadcrumbs {
+    order: 1;
+    flex: 1 0 100%;
+    padding: 6px 0 2px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .breadcrumbs a:first-child span {
+    display: none;
+  }
+  .breadcrumbs a {
+    flex-shrink: 0;
+    max-width: 40%;
+  }
+  .breadcrumbs [aria-current] {
+    flex-shrink: 0;
+    max-width: 45%;
+  }
+}

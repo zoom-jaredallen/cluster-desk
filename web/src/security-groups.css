@@ -181,3 +181,178 @@ fieldset.sg-stack {
     max-width: 100%;
   }
 }
+.sg-link {
+  display: inline-block;
+  text-decoration: none;
+}
+.sg-link:hover strong {
+  text-decoration: underline;
+}
+.sg-workspace {
+  min-width: 0;
+  container: group / inline-size;
+}
+.sg-workspace h1:focus {
+  outline: none;
+}
+.sg-workspace fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.sg-workspace .group-fields {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) 2fr;
+  align-items: start;
+  gap: 18px;
+  margin: 0 0 18px;
+}
+.sg-workspace .field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sg-workspace :is(select, input:not([type="checkbox"])) {
+  min-width: 0;
+  width: 100%;
+  height: 41px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.sg-workspace .group-tabs {
+  gap: 8px;
+  margin: 0 0 16px;
+  flex-wrap: wrap;
+}
+.group-tabs button {
+  min-height: 44px;
+  padding: 10px 15px;
+}
+.group-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  color: #00648d;
+}
+.group-panel {
+  padding: 22px;
+}
+.direction-head {
+  min-height: 42px;
+}
+.direction-head label {
+  font-weight: 650;
+}
+.sg-workspace .direction-hint,
+.protocol-note,
+.draft-hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.sg-workspace .direction-hint {
+  margin: 4px 0 20px;
+}
+.sg-workspace .protocol-note {
+  margin: 16px 0 0;
+}
+.sg-workspace .draft-hint {
+  margin-top: 12px;
+}
+.sg-workspace .rule-list {
+  border-block: 1px solid var(--line);
+}
+.rule-line {
+  display: grid;
+  grid-template-columns:
+    minmax(12rem, 1.25fr) minmax(13rem, 1.1fr) minmax(10rem, 0.85fr)
+    minmax(11rem, 1.25fr) 42px;
+  align-items: end;
+  gap: 14px;
+  padding: 18px 0;
+}
+.rule-line + .rule-line {
+  border-top: 1px solid var(--line);
+}
+.rule-ports {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rule-line .sg-remove {
+  width: 42px;
+  height: 41px;
+}
+.sg-workspace .rule-invalid {
+  grid-column: 1/-1;
+  color: #a22a34;
+}
+.group-delete {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.group-delete button {
+  margin-top: 14px;
+}
+.member-list .sg-choice .badge {
+  margin-left: auto;
+}
+@container group (max-width:960px) {
+  .rule-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 42px;
+  }
+  .rule-line > .field:nth-child(3) {
+    grid-column: 1;
+  }
+  .rule-line .sg-remove {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+@container group (max-width:590px) {
+  .group-panel {
+    padding: 15px;
+  }
+  .sg-workspace .group-fields,
+  .rule-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rule-line .sg-remove {
+    grid-area: auto;
+    justify-self: end;
+  }
+  .sg-workspace .group-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+  .group-tabs button {
+    padding: 8px 3px;
+    font-size: 13px;
+  }
+  .sg-workspace .page-actions {
+    display: flex;
+    width: 100%;
+    justify-content: stretch;
+  }
+  .sg-workspace .page-actions button {
+    flex: 1;
+    padding-inline: 8px;
+  }
+}
+
+.sg-workspace .field :is(input, select) {
+  margin: 0;
+}
+.sg-workspace .protocol-note + .sg-info {
+  margin-top: 14px;
+}
+.sg-workspace .pagehead h1 {
+  overflow-wrap: anywhere;
+}
+.breadcrumbs a.group-crumb {
+  display: block;
+  flex-shrink: 1;
+  min-width: 0;
+}

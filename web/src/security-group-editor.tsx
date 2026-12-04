@@ -1,4 +1,10 @@
-import { useState } from "react";
+import {
+  groupTabs,
+  groupURL,
+  type GroupRoute,
+  type GroupTab,
+} from "./group-route";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Plus, Trash2, Shield, Network } from "lucide-react";
 import type {
   SGGroup,
@@ -7,7 +13,7 @@ import type {
   SGRule,
   SGState,
 } from "./api/generated";
-import { Badge, Drawer } from "./components";
+import { Badge, Drawer, NameList } from "./components";
 import { validNamespace } from "./model";
 
 export const memberID = (m: SGMember) =>
@@ -24,6 +30,7 @@ export const ruleName = (groups: SGGroup[], r: SGRule) =>
   r.protocol +
   " " +
   r.port +
+  (r.endPort !== undefined ? "–" + r.endPort : "") +
   " · " +
   (r.direction === "Ingress" ? "from " : "to ") +
   (r.peer ? groupName(groups, r.peer) : r.cidr);
@@ -59,41 +66,91 @@ export function Signal({ nic }: { nic: SGInterface }) {
     </span>
   );
 }
+const services = [
+  ["SSH", "TCP", 22],
+  ["HTTP", "TCP", 80],
+  ["HTTPS", "TCP", 443],
+  ["HTTP/3", "UDP", 443],
+  ["DNS", "UDP", 53],
+  ["DNS", "TCP", 53],
+  ["NTP", "UDP", 123],
+  ["RDP", "TCP", 3389],
+  ["RDP", "UDP", 3389],
+  ["SMTP", "TCP", 25],
+  ["SMTP submission", "TCP", 587],
+  ["IMAPS", "TCP", 993],
+  ["LDAP", "TCP", 389],
+  ["LDAPS", "TCP", 636],
+  ["SMB", "TCP", 445],
+  ["NFS", "TCP", 2049],
+  ["PostgreSQL", "TCP", 5432],
+  ["MySQL", "TCP", 3306],
+  ["Redis", "TCP", 6379],
+  ["Kubernetes API", "TCP", 6443],
+  ["WireGuard", "UDP", 51820],
+] as const;
+function validPorts(r: SGRule) {
+  return (
+    ["TCP", "UDP"].includes(r.protocol) &&
+    Number.isInteger(r.port) &&
+    r.port >= 1 &&
+    r.port <= 65535 &&
+    (r.endPort === undefined ||
+      (Number.isInteger(r.endPort) && r.endPort > r.port && r.endPort <= 65535))
+  );
+}
 function RuleEditor({
   rule,
   groups,
   change,
   remove,
+  index,
 }: {
   rule: SGRule;
   groups: SGGroup[];
   change: (r: SGRule) => void;
   remove: () => void;
+  index: number;
 }) {
-  const [kind, setKind] = useState(rule.peer ? "group" : "cidr");
+  const preset = services.find(
+    ([, protocol, port]) =>
+      rule.protocol === protocol &&
+      rule.port === port &&
+      rule.endPort === undefined,
+  );
+  const peerLabel = rule.direction === "Ingress" ? "Source" : "Destination";
   return (
-    <div className="sg-rule">
-      <div className="sg-fields">
-        <label className="field">
-          Direction
-          <select
-            value={rule.direction}
-            onChange={(e) => change({ ...rule, direction: e.target.value })}
-          >
-            <option>Ingress</option>
-            <option>Egress</option>
-          </select>
-        </label>
-        <label className="field">
-          Protocol
-          <select
-            value={rule.protocol}
-            onChange={(e) => change({ ...rule, protocol: e.target.value })}
-          >
-            <option>TCP</option>
-            <option>UDP</option>
-          </select>
-        </label>
+    <div className="rule-line" role="group" aria-label={"Rule " + index}>
+      <label className="field">
+        Service and protocol
+        <select
+          value={preset ? preset[1] + preset[2] : rule.protocol}
+          onChange={(e) => {
+            const value = e.target.value;
+            const match = services.find(([, p, n]) => p + n === value);
+            change({
+              ...rule,
+              protocol: match?.[1] ?? value,
+              port: match?.[2] ?? 0,
+              endPort: undefined,
+            });
+          }}
+        >
+          <option value="TCP">Custom TCP</option>
+          <option value="UDP">Custom UDP</option>
+          <option disabled value="ICMP">
+            ICMP · unsupported
+          </option>
+          <optgroup label="Common services">
+            {services.map(([name, p, n]) => (
+              <option key={p + n} value={p + n}>
+                {name} · {p} {n}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+      </label>
+      <div className="rule-ports">
         <label className="field">
           Port
           <input
@@ -101,37 +158,56 @@ function RuleEditor({
             min={1}
             max={65535}
             required
+            placeholder="1–65535"
             value={rule.port || ""}
             onChange={(e) => change({ ...rule, port: Number(e.target.value) })}
           />
         </label>
+        <label className="field">
+          End port
+          <input
+            type="number"
+            min={rule.port + 1}
+            max={65535}
+            placeholder="Optional"
+            value={rule.endPort ?? ""}
+            aria-invalid={rule.endPort !== undefined && !validPorts(rule)}
+            onChange={(e) =>
+              change({
+                ...rule,
+                endPort:
+                  e.target.value === "" ? undefined : Number(e.target.value),
+              })
+            }
+          />
+        </label>
       </div>
       <label className="field">
-        {rule.direction === "Ingress" ? "Allow from" : "Allow to"}
+        {peerLabel} type
         <select
-          value={kind}
-          onChange={(e) => {
-            setKind(e.target.value);
+          value={rule.peer ? "group" : "cidr"}
+          onChange={(e) =>
             change({
               ...rule,
               cidr: "",
-              peer: e.target.value === "group" ? groups[0]?.id || "" : "",
-            });
-          }}
+              peer: e.target.value === "group" ? "unselected" : "",
+            })
+          }
         >
-          <option value="cidr">IPv4 range</option>
+          <option value="cidr">IPv4 CIDR</option>
           <option value="group">Security group</option>
         </select>
       </label>
-      {kind === "group" ? (
+      {rule.peer ? (
         <label className="field">
-          Peer group
+          {peerLabel} group
           <select
-            required
             value={rule.peer}
             onChange={(e) => change({ ...rule, peer: e.target.value })}
           >
-            <option value="">Choose group</option>
+            <option value="unselected" disabled>
+              Choose group
+            </option>
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name || "This group"}
@@ -150,9 +226,20 @@ function RuleEditor({
           />
         </label>
       )}
-      <button className="text sg-remove" type="button" onClick={remove}>
-        <Trash2 size={15} /> Remove rule
+      <button
+        className="sg-remove"
+        title="Remove rule"
+        aria-label={"Remove rule " + index}
+        onClick={remove}
+      >
+        <Trash2 size={16} />
       </button>
+      {(rule.port !== 0 || rule.endPort !== undefined) && !validPorts(rule) && (
+        <small className="rule-invalid" role="alert">
+          Use ports 1–65535. Leave the end blank for one port or enter a larger
+          final port.
+        </small>
+      )}
     </div>
   );
 }
@@ -163,25 +250,84 @@ type EditProps = {
   busy: boolean;
   error: string;
 };
-export function GroupEditor({
+type GroupProps = {
+  state: SGState;
+  route: GroupRoute;
+  namespace: string;
+  writable: boolean;
+  busy: boolean;
+  error: string;
+  save: (before: SGState, groups: SGGroup[]) => void;
+};
+export function GroupEditor(props: GroupProps) {
+  // Bind the complete draft to the version originally opened, even after Refresh.
+  const [before] = useState(props.state);
+  const [initial] = useState(() =>
+    props.route.id === "new"
+      ? newGroup()
+      : before.groups.find((g) => g.id === props.route.id),
+  );
+  if (!initial)
+    return (
+      <section className="panel scope-prompt">
+        <h1>Group unavailable</h1>
+        <p>This group is missing or outside your access.</p>
+        <a href={groupURL(props.namespace)}>Return to security groups</a>
+      </section>
+    );
+  return (
+    <GroupForm
+      {...props}
+      initial={initial}
+      state={before}
+      changed={before.version !== props.state.version}
+    />
+  );
+}
+function GroupForm({
   state,
   initial,
-  assign,
+  route,
+  namespace,
   writable,
-  close,
-  save,
   busy,
   error,
-}: EditProps & { initial: SGGroup; assign: boolean; writable: boolean }) {
+  save,
+  changed,
+}: GroupProps & { initial: SGGroup; changed: boolean }) {
   const [group, set] = useState(initial),
-    [tab, choose] = useState(assign ? "members" : "rules"),
     [query, search] = useState(""),
     [deleting, remove] = useState(false);
-  const exists = initial.revision > 0;
-  const others = state.groups.filter((g) => g.id !== initial.id);
-  const references = others.filter((g) =>
+  const exists = initial.revision > 0,
+    tab = route.tab;
+  const dirty = JSON.stringify(group) !== JSON.stringify(initial);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  useLayoutEffect(() => {
+    route.title(exists ? initial.name : "Create group");
+  }, [route.title, initial, exists]);
+  useLayoutEffect(() => {
+    if (route.dirty.current !== "saved")
+      route.dirty.current = busy ? "busy" : dirty;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    if (dirty || busy) window.addEventListener("beforeunload", warn);
+    return () => {
+      if (route.dirty.current !== "saved") route.dirty.current = false;
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty, busy, route.dirty]);
+  const other = state.groups.filter((g) => g.id !== initial.id);
+  const references = other.filter((g) =>
     g.rules.some((r) => r.peer === initial.id),
   );
+  const next = exists
+    ? state.groups.map((g) => (g.id === group.id ? group : g))
+    : [...state.groups, group];
   const byID = new Map(state.interfaces.map((n) => [memberID(n.member), n]));
   const stale = group.members.filter((m) => !byID.has(memberID(m)));
   const rows = state.interfaces.filter((n) =>
@@ -190,25 +336,36 @@ export function GroupEditor({
       .toLowerCase()
       .includes(query.toLowerCase()),
   );
-  const valid =
-    group.name &&
+  const validName =
+    !!group.name &&
     validNamespace(group.name) &&
-    (group.ingress || group.egress) &&
-    group.rules.every(
-      (r) =>
-        Number.isInteger(r.port) &&
-        r.port >= 1 &&
-        r.port <= 65535 &&
-        (r.cidr || r.peer),
-    );
-  function updateRules(rules: SGRule[]) {
-    set({
-      ...group,
-      rules,
-      ingress: group.ingress || rules.some((r) => r.direction === "Ingress"),
-      egress: group.egress || rules.some((r) => r.direction === "Egress"),
-    });
-  }
+    !other.some((g) => g.name === group.name);
+  const incomplete = group.rules.find(
+    (r) => !validPorts(r) || !(r.cidr || next.some((g) => g.id === r.peer)),
+  );
+  const issue = !validName
+    ? "Enter a unique group name in " +
+      (exists ? "Settings." : "the group details.")
+    : !group.ingress && !group.egress
+      ? "Isolate at least one direction."
+      : incomplete
+        ? "Complete the " +
+          (incomplete.direction === "Ingress" ? "inbound" : "outbound") +
+          " rules before review."
+        : "";
+  const direction = tab === "outbound" ? "Egress" : "Ingress",
+    key = direction === "Ingress" ? "ingress" : "egress";
+  const rules = group.rules.filter((r) => r.direction === direction);
+  const tabs = {
+    inbound:
+      "Inbound rules · " +
+      group.rules.filter((r) => r.direction === "Ingress").length,
+    outbound:
+      "Outbound rules · " +
+      group.rules.filter((r) => r.direction === "Egress").length,
+    interfaces: "Interfaces · " + group.members.length,
+    settings: "Settings",
+  };
   function toggle(m: SGMember, on: boolean) {
     set({
       ...group,
@@ -217,32 +374,70 @@ export function GroupEditor({
         : group.members.filter((item) => memberID(item) !== memberID(m)),
     });
   }
-  const next = exists
-    ? state.groups.map((g) => (g.id === group.id ? group : g))
-    : [...state.groups, group];
+  function choose(t: GroupTab) {
+    remove(false);
+    location.hash = groupURL(namespace, route.id, t);
+  }
+  const fields = (
+    <fieldset disabled={!writable || busy} className="group-fields">
+      <label className="field">
+        Group name
+        <input
+          maxLength={63}
+          required
+          placeholder="web-tier"
+          value={group.name}
+          onChange={(e) => set({ ...group, name: e.target.value })}
+        />
+        <small>Use lowercase letters, digits and internal hyphens.</small>
+      </label>
+      <label className="field">
+        Description
+        <input
+          maxLength={240}
+          value={group.description}
+          placeholder="What traffic does this group allow?"
+          onChange={(e) => set({ ...group, description: e.target.value })}
+        />
+      </label>
+    </fieldset>
+  );
   return (
-    <Drawer
-      title={
-        deleting
-          ? "Delete security group"
-          : exists
-            ? initial.name
-            : "Create security group"
-      }
-      onClose={close}
-      footer={
-        <>
+    <section className="sg-workspace">
+      <div className="pagehead">
+        <div>
+          <h1 ref={heading} tabIndex={-1}>
+            {deleting
+              ? "Delete security group"
+              : exists
+                ? initial.name
+                : "Create security group"}
+          </h1>
+          <p>
+            {exists ? "Revision " + initial.revision + " · " : ""}Shared across
+            namespaces ·{" "}
+            {dirty
+              ? "Unsaved changes"
+              : writable
+                ? "Save changes before applying them in Rollout"
+                : "Read only"}
+          </p>
+          {exists && group.description && <p>{group.description}</p>}
+        </div>
+        <div className="page-actions">
           <button
             disabled={busy}
-            onClick={deleting ? () => remove(false) : close}
+            onClick={() =>
+              deleting ? remove(false) : (location.hash = groupURL(namespace))
+            }
           >
-            {deleting ? "Back" : "Close"}
+            {deleting ? "Back" : dirty ? "Cancel" : "Back to groups"}
           </button>
           {writable && (
             <button
               className="primary"
-              disabled={busy || (!deleting && !valid)}
-              onClick={() => save(deleting ? others : next)}
+              disabled={busy || changed || (!deleting && (!dirty || !!issue))}
+              onClick={() => save(state, deleting ? other : next)}
             >
               {busy
                 ? "Checking…"
@@ -251,202 +446,257 @@ export function GroupEditor({
                   : "Review changes"}
             </button>
           )}
-        </>
-      }
-    >
-      <div className="sg-stack">
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {deleting ? (
-          <p className="sg-warn">
-            Delete {initial.name} from the central library. Review the rollout
-            afterwards to retire any remaining generated policies.
-          </p>
-        ) : (
-          <>
-            <div className="sg-switch">
-              <button
-                aria-pressed={tab === "rules"}
-                onClick={() => choose("rules")}
-              >
-                Rules · {group.rules.length}
-              </button>
-              <button
-                aria-pressed={tab === "members"}
-                onClick={() => choose("members")}
-              >
-                Interfaces · {group.members.length}
-              </button>
-            </div>
-            <fieldset disabled={!writable || busy} className="sg-stack">
-              {tab === "rules" ? (
-                <>
-                  <label className="field">
-                    Group name
-                    <input
-                      maxLength={63}
-                      placeholder="web-tier"
-                      value={group.name}
-                      onChange={(e) => set({ ...group, name: e.target.value })}
-                    />
-                    <small>
-                      Lowercase letters, numbers and internal hyphens
-                    </small>
-                  </label>
-                  <label className="field">
-                    Description
-                    <input
-                      maxLength={240}
-                      value={group.description}
-                      onChange={(e) =>
-                        set({ ...group, description: e.target.value })
-                      }
-                    />
-                  </label>
-                  <h3>Isolation</h3>
-                  {(["Ingress", "Egress"] as const).map((direction) => {
-                    const key = direction === "Ingress" ? "ingress" : "egress";
-                    return (
-                      <label className="sg-check" key={key}>
-                        <input
-                          type="checkbox"
-                          checked={group[key]}
-                          disabled={group.rules.some(
-                            (r) => r.direction === direction,
-                          )}
-                          onChange={(e) =>
-                            set({ ...group, [key]: e.target.checked })
-                          }
-                        />
-                        Isolate {key === "ingress" ? "inbound" : "outbound"}{" "}
-                        traffic
-                      </label>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {changed && (
+        <p role="alert" className="sg-warn">
+          The library changed. Reopen this group and review the latest revision
+          before saving.
+        </p>
+      )}
+      {deleting ? (
+        <p className="sg-warn">
+          Delete {initial.name} from the central library. Review the rollout
+          afterwards to retire remaining policies.
+        </p>
+      ) : (
+        <>
+          {!exists && fields}
+          <div
+            className="sg-tabs group-tabs"
+            role="tablist"
+            aria-label="Security group sections"
+          >
+            {groupTabs
+              .filter((t) => exists || t !== "settings")
+              .map((t) => (
+                <button
+                  key={t}
+                  id={"tab-" + t}
+                  role="tab"
+                  aria-selected={tab === t}
+                  tabIndex={tab === t ? 0 : -1}
+                  aria-controls="group-panel"
+                  onClick={() => choose(t)}
+                  onKeyDown={(e) => {
+                    const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+                    if (!keys.includes(e.key)) return;
+                    e.preventDefault();
+                    const buttons = Array.from(
+                      e.currentTarget.parentElement!.querySelectorAll("button"),
                     );
-                  })}
-                  <p className="sg-info">
-                    An isolated direction with zero rules grants no traffic
-                    through this group. Other matching policies can still allow
-                    traffic. Unchecked directions inherit existing policy.
-                  </p>
-                  <div className="sg-bar">
-                    <h3>Allow rules</h3>
+                    const i = buttons.indexOf(e.currentTarget);
+                    const target =
+                      buttons[
+                        e.key === "Home"
+                          ? 0
+                          : e.key === "End"
+                            ? buttons.length - 1
+                            : (i +
+                                (e.key === "ArrowRight" ? 1 : -1) +
+                                buttons.length) %
+                              buttons.length
+                      ];
+                    target.focus();
+                    target.click();
+                  }}
+                >
+                  {tabs[t]}
+                </button>
+              ))}
+          </div>
+          <section
+            id="group-panel"
+            role="tabpanel"
+            aria-labelledby={"tab-" + tab}
+            className="panel group-panel"
+          >
+            {tab === "settings" ? (
+              <>
+                {exists && fields}
+                {writable && exists && (
+                  <div className="group-delete">
+                    <h3>Delete group</h3>
+                    {!!initial.members.length && (
+                      <p>
+                        Save an empty assignment list before deleting this
+                        group.
+                      </p>
+                    )}
+                    {!!references.length && (
+                      <div>
+                        Referenced by{" "}
+                        <NameList
+                          items={references.map((g) => g.name)}
+                          label="groups"
+                        />
+                      </div>
+                    )}
                     <button
-                      onClick={() =>
-                        updateRules([
-                          ...group.rules,
-                          {
-                            direction: group.ingress ? "Ingress" : "Egress",
-                            protocol: "TCP",
-                            port: 443,
-                            peer: "",
-                            cidr: "",
-                          },
-                        ])
+                      className="sg-remove"
+                      disabled={
+                        busy || !!initial.members.length || !!references.length
                       }
+                      onClick={() => remove(true)}
                     >
-                      <Plus size={16} /> Add rule
+                      Delete group
                     </button>
                   </div>
-                  {group.rules.map((r, j) => (
+                )}
+              </>
+            ) : tab === "interfaces" ? (
+              <fieldset className="sg-stack member-list">
+                <p>
+                  Choose interfaces across accessible namespaces. Multus
+                  policies apply only to configured attachments. Other Multus
+                  selections record intent only.
+                </p>
+                <input
+                  type="search"
+                  aria-label="Search interfaces"
+                  placeholder="Search VMs, networks or namespaces"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+                {stale.map((m) => (
+                  <label key={memberID(m)} className="sg-choice">
+                    <input
+                      type="checkbox"
+                      checked
+                      disabled={!writable || busy}
+                      onChange={() => toggle(m, false)}
+                    />
+                    {memberName(m)} · Missing or replaced. Clear to remove.
+                  </label>
+                ))}
+                {rows.map((n) => (
+                  <label key={memberID(n.member)} className="sg-choice">
+                    <input
+                      type="checkbox"
+                      checked={contains(group, n.member)}
+                      disabled={
+                        !writable ||
+                        busy ||
+                        (n.provider === "unknown" && !contains(group, n.member))
+                      }
+                      onChange={(e) => toggle(n.member, e.target.checked)}
+                    />
+                    <span>
+                      <b>{memberName(n.member)}</b>
+                      <small>
+                        {n.attachment || "Pod network"} · {n.binding}
+                      </small>
+                      <Signal nic={n} />
+                    </span>
+                    <Badge value={n.architecture} />
+                  </label>
+                ))}
+                {!rows.length && <p>No matching interfaces.</p>}{" "}
+              </fieldset>
+            ) : (
+              <>
+                <div className="sg-bar direction-head">
+                  <label className="sg-check">
+                    <input
+                      type="checkbox"
+                      checked={group[key]}
+                      disabled={!writable || busy || rules.length > 0}
+                      onChange={(e) =>
+                        set({ ...group, [key]: e.target.checked })
+                      }
+                    />
+                    Isolate {tab} traffic
+                  </label>
+                  {writable && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        set({
+                          ...group,
+                          [key]: true,
+                          rules: [
+                            ...group.rules,
+                            {
+                              direction,
+                              protocol: "TCP",
+                              port: 443,
+                              peer: "",
+                              cidr: "",
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      <Plus size={16} />
+                      Add rule
+                    </button>
+                  )}
+                </div>
+                <p className="direction-hint">
+                  {!group[key]
+                    ? "This group leaves " +
+                      tab +
+                      " traffic to other policies. Adding a rule enables isolation."
+                    : rules.length
+                      ? "Other matching policies can also allow traffic. Remove these rules before clearing isolation."
+                      : "This group grants no " +
+                        tab +
+                        " access. Other matching policies can still allow traffic."}
+                </p>
+                <fieldset className="rule-list" disabled={!writable || busy}>
+                  {rules.map((r, i) => (
                     <RuleEditor
-                      key={j + "-" + (r.peer ? "group" : "cidr")}
+                      key={direction + i}
+                      index={i + 1}
                       rule={r}
                       groups={next}
-                      change={(rule) =>
-                        updateRules(
-                          group.rules.map((v, k) => (k === j ? rule : v)),
-                        )
+                      change={(value) =>
+                        set({
+                          ...group,
+                          rules: group.rules.map((old) =>
+                            old === r ? value : old,
+                          ),
+                        })
                       }
                       remove={() =>
-                        updateRules(group.rules.filter((_, k) => j !== k))
+                        set({
+                          ...group,
+                          rules: group.rules.filter((old) => old !== r),
+                        })
                       }
                     />
                   ))}
-                  {exists && (
-                    <>
-                      <h3>Delete group</h3>
-                      {!!initial.members.length && (
-                        <small>
-                          Save an empty assignment list before deleting this
-                          group.
-                        </small>
-                      )}
-                      {!!references.length && (
-                        <small>
-                          Referenced by{" "}
-                          {references.map((g) => g.name).join(", ")}.
-                        </small>
-                      )}
-                      <button
-                        className="sg-remove"
-                        disabled={
-                          !!initial.members.length || !!references.length
-                        }
-                        onClick={() => remove(true)}
-                      >
-                        Delete group
-                      </button>
-                    </>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>
-                    Choose interfaces across accessible namespaces. Multus
-                    policies apply only to configured attachments. Other Multus
-                    selections record intent only.
+                  {!rules.length && <p className="empty">No {tab} rules</p>}
+                </fieldset>
+                <p className="protocol-note">
+                  Use a single port or an inclusive range. Kubernetes
+                  NetworkPolicy cannot express ICMP rules.
+                </p>
+                {rules.some((r) => r.endPort !== undefined) && (
+                  <p className="sg-info">
+                    Primary networks require a plugin that supports endPort.
+                    Configured Multus policies expand ranges to individual
+                    ports, up to 256 expanded ports per group.
                   </p>
-                  <input
-                    type="search"
-                    aria-label="Search interfaces"
-                    placeholder="Search VMs, networks or namespaces"
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                  />
-                  {stale.map((m) => (
-                    <label key={memberID(m)} className="sg-choice">
-                      <input
-                        type="checkbox"
-                        checked
-                        onChange={() => toggle(m, false)}
-                      />
-                      {memberName(m)} · Missing or replaced. Clear to remove.
-                    </label>
-                  ))}
-                  {rows.map((n) => (
-                    <label key={memberID(n.member)} className="sg-choice">
-                      <input
-                        type="checkbox"
-                        checked={contains(group, n.member)}
-                        disabled={
-                          n.provider === "unknown" && !contains(group, n.member)
-                        }
-                        onChange={(e) => toggle(n.member, e.target.checked)}
-                      />
-                      <span>
-                        <b>{memberName(n.member)}</b>
-                        <small>
-                          {n.attachment || "Pod network"} · {n.binding}
-                        </small>
-                        <Signal nic={n} />
-                      </span>
-                      <Badge value={n.architecture} />
-                    </label>
-                  ))}
-                  {!rows.length && <p>No matching interfaces.</p>}
-                </>
-              )}
-            </fieldset>
-          </>
-        )}
-      </div>
-    </Drawer>
+                )}
+              </>
+            )}
+          </section>
+          {issue && writable && (
+            <p className="draft-hint" role="status">
+              {issue}
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }
-
 export function InterfaceEditor({
   state,
   uid,

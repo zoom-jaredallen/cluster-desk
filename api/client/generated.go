@@ -986,6 +986,7 @@ type SGRule struct {
 	Direction string `json:"direction"`
 	Protocol  string `json:"protocol"`
 	Port      int    `json:"port"`
+	EndPort   *int   `json:"endPort,omitempty"`
 	Cidr      string `json:"cidr"`
 	Peer      string `json:"peer"`
 }

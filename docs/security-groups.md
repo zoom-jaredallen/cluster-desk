@@ -15,11 +15,19 @@ The examples define Roles. Bind them to the managed application service account 
 
 ## Create and assign a group
 
-1. Choose **Create group**. Select ingress, egress or both. Each selected direction isolates the corresponding launcher traffic when the policy takes effect. An empty direction contributes zero allowances. Other policies selecting the same pod can still allow traffic.
-2. Add TCP or UDP allowances with a numeric port and a canonical IPv4 CIDR or peer group. Self references work. Peer membership is direct. An empty peer contributes zero allowances.
-3. Select **Interfaces** in the drawer, or open **Virtual machines → VM → Security groups**. A VM can have several groups. Assignments follow the VM UID and network name. Multus assignments also record the attachment UID. Recreated objects require fresh selection.
+1. Open **Security groups** and select a group name or **Create group**. Use the **Inbound rules** and **Outbound rules** tabs to choose isolation independently. The breadcrumb returns to the directory. The URL identifies the group and tab. Unsaved changes stay in this browser page. Each selected direction isolates the corresponding launcher traffic when the policy takes effect. An empty direction contributes zero allowances. Other policies selecting the same pod can still allow traffic.
+2. Choose a common service such as SSH, HTTPS or DNS, or choose custom TCP or UDP. Enter the destination port and optionally a larger inclusive end port. Specify a canonical IPv4 CIDR or peer group as the inbound source or outbound destination. Self references work. Peer membership is direct. An empty peer contributes zero allowances.
+3. Select the **Interfaces** tab, or open **Virtual machines → VM → Security groups**. A VM can have several groups. Assignments follow the VM UID and network name. Multus assignments also record the attachment UID. Recreated objects require fresh selection.
 4. Review and save the library. The central `clusterdesk-security-groups` ConfigMap holds the current and previous definitions, capped together at 900 KiB. This design needs no additional database, CRD or continuously running controller.
 5. Open **Rollout**. Inspect the proposed resources, choose one namespace for a staged change or all enrolled namespaces, then review the server dry run. Table filters affect display only. Confirm the reviewed scope within five minutes.
+
+## Protocol and range support
+
+* Single ports from 1 through 65535 work with both policy types. Service presets fill the protocol and numeric port. Editing those values changes the actual rule.
+* Primary policies use Kubernetes `endPort`. Verify the first, middle and last ports on your network plugin. API admission alone cannot establish enforcement. A plugin without range support may honor only the first port.
+* On configured secondary networks the compiler emits individual ports to avoid depending on a provider-specific range field. To bound generated policy size, Cluster Desk blocks rollout above 256 expanded ports per group on a secondary path. Unmanaged attachments remain intent only.
+* ICMP appears disabled because [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) has no ICMP selector. A separate provider integration would be needed to express a ping rule. ICMP has no TCP or UDP ports.
+* Before downgrading to a release without range support, back up the registry and replace ranges in both the current and rollback definitions. Older clients can discard the optional `endPort` when rewriting the library.
 
 ## Interpret coverage
 

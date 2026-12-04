@@ -3721,16 +3721,89 @@ test("security groups review shared assignments and distinguish Multus from prim
   await button("Create group").click();
   await page.getByPlaceholder("web-tier").fill("web-tier");
   await button("Add rule").click();
-  await page.getByLabel("IPv4 CIDR").fill("192.0.2.0/24");
-  await button(/Interfaces · 0/).click();
+  await page.getByRole("textbox", { name: "IPv4 CIDR" }).fill("192.0.2.0/24");
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  const tab = (name) => page.getByRole("tab", { name });
+  await tab(/Outbound rules/).click();
+  await page
+    .getByRole("tab", { name: /Outbound rules/, selected: true })
+    .waitFor();
+  await button("Add rule").click();
+  const service = page.getByLabel("Service and protocol");
+  assert.equal(
+    await service.locator('option[value="ICMP"]').isDisabled(),
+    true,
+  );
+  await service.selectOption("UDP53");
+  assert.equal(
+    await page.getByLabel("Port", { exact: true }).inputValue(),
+    "53",
+  );
+  await service.selectOption("UDP");
+  await page.getByLabel("Port", { exact: true }).fill("5000");
+  await page.getByLabel("End port").fill("4999");
+  await page
+    .getByRole("textbox", { name: "IPv4 CIDR" })
+    .fill("198.51.100.0/24");
+  assert.ok(await button("Review changes").isDisabled());
+  await page.getByLabel("End port").fill("5010");
+  await tab(/Inbound rules/).click();
+  await page
+    .getByRole("tab", { name: /Inbound rules/, selected: true })
+    .waitFor();
+  assert.equal(
+    await page.getByRole("textbox", { name: "IPv4 CIDR" }).inputValue(),
+    "192.0.2.0/24",
+  );
+  await tab(/Interfaces · 0/).click();
+  await page
+    .getByRole("tab", { name: /Interfaces · 0/, selected: true })
+    .waitFor();
   await page.getByLabel(/pi-vm · pod/).check();
   await page.getByLabel(/pi-vm · lan/).check();
   await button("Review changes").click();
+  await page
+    .getByRole("dialog")
+    .getByText(/UDP 5000–5010/)
+    .waitFor();
   assert.equal(await button("Save library").isDisabled(), true);
   await page.getByLabel(/I reviewed/).check();
   await button("Save library").click();
   await page.getByText("Mixed coverage").last().waitFor();
   assert.equal(confirmed[0].groups[0].members.length, 2);
+  assert.deepEqual(confirmed[0].groups[0].rules[1], {
+    direction: "Egress",
+    protocol: "UDP",
+    port: 5000,
+    endPort: 5010,
+    cidr: "198.51.100.0/24",
+    peer: "",
+  });
+  await page.getByRole("link", { name: /web-tier/ }).click();
+  await tab(/Outbound rules/).click();
+  await page
+    .getByRole("tab", { name: /Outbound rules/, selected: true })
+    .waitFor();
+  await page.waitForURL(/group=.*tab=outbound/);
+  await page.reload();
+  await page.getByRole("heading", { name: "web-tier", exact: true }).waitFor();
+  assert.equal(await page.getByLabel("End port").inputValue(), "5010");
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  await crumbs.getByText("web-tier").waitFor();
+  await page.getByLabel("End port").fill("5020");
+  page.once("dialog", (d) => d.dismiss());
+  await crumbs.getByRole("link", { name: /Back to Security groups/i }).click();
+  await page.waitForURL(/group=.*tab=outbound/);
+  assert.equal(await page.getByLabel("End port").inputValue(), "5020");
+  page.once("dialog", (d) => d.accept());
+  await crumbs.getByRole("link", { name: /Back to Security groups/i }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
   assert.equal(confirmed[0].token, "review");
   await button(/^Interfaces$/).click();
   await page.getByText("External provider required").waitFor();
@@ -3997,4 +4070,56 @@ test("cluster-wide directory omits redundant grants and the sidebar keeps accoun
       .locator(".sidebar-foot")
       .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
   );
+});
+
+test("group links preserve namespace, guard stale revisions and handle deleted groups", async (t) => {
+  const { page } = await fixture(t);
+  const id = "a".repeat(32),
+    name = "a".repeat(63);
+  let version = "1";
+  await page.route("**/api/v1/security-groups", (r) =>
+    r.fulfill({
+      json: {
+        version,
+        groups: [
+          {
+            id,
+            name,
+            revision: 1,
+            description: "",
+            ingress: true,
+            egress: false,
+            rules: [],
+            members: [],
+          },
+        ],
+        interfaces: [],
+        resources: [],
+        warnings: [],
+        blockers: [],
+      },
+    }),
+  );
+  await page.goto(
+    base + "/#/security-groups?namespace=lab&group=" + id + "&tab=settings",
+  );
+  await page.getByLabel("Description", { exact: true }).fill("Updated");
+  const review = page.getByRole("button", { name: "Review changes" });
+  assert.ok(await review.isEnabled());
+  await page.setViewportSize({ width: 360, height: 760 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  version = "2";
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByText(/The library changed/).waitFor();
+  assert.ok(await review.isDisabled());
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("link", { name: "Back to Security groups" }).click();
+  await page.waitForURL(/security-groups\?namespace=lab$/);
+  await page.goto(base + "/#/security-groups?namespace=lab&group=missing");
+  await page.getByText("Group unavailable").waitFor();
+  assert.equal(await review.count(), 0);
 });

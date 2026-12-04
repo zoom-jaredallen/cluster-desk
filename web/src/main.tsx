@@ -1,3 +1,4 @@
+import { routeFor, groupURL } from "./group-route";
 import { SecurityGroups, VMGroups } from "./security-groups";
 import { KeyLibrary, VMKeys } from "./ssh-keys";
 import { NamespaceDiscovery } from "./access";
@@ -26,7 +27,7 @@ import {
   RefreshCw,
   Shield,
   KeyRound,
-  Box,
+  ChevronRight,
   ChevronDown,
   Download,
   Upload,
@@ -72,7 +73,7 @@ import { AttachDrawer, UploadDrawer } from "./actions";
 import type { KnownDisk } from "./actions";
 import { useInventoryEvents } from "./use-inventory-events";
 import { useData } from "./use-data";
-import { pages, readLocation, namespaced, fmt } from "./model";
+import { pages, namespaced, fmt } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
 import { UploadRecovery } from "./upload-recovery";
 import { CreateWorkload, WorkloadActions } from "./workloads";
@@ -117,7 +118,7 @@ type Sheet =
   | { type: "upload"; resume?: KnownDisk }
   | { type: "attach"; disk: Disk };
 function App() {
-  const [route, setRoute] = useState(() => readLocation(location.hash)),
+  const [route, setRoute] = useState(() => routeFor(location.hash)),
     [revision, setRev] = useState(0),
     [sheet, setSheet] = useState<Sheet | null>(null),
     [menu, setMenu] = useState(false);
@@ -127,10 +128,32 @@ function App() {
   const top = useRef<HTMLHeadingElement>(null);
   const openNav = useRef<HTMLButtonElement>(null),
     closeNav = useRef<HTMLButtonElement>(null);
-  const { page, namespace } = route;
+  const { page, namespace, group, tab } = route;
+  const [groupTitle, setGroupTitle] = useState("");
+  const dirty = useRef<boolean | "saved" | "busy">(false);
+  const detail = group
+    ? groupTitle || (group === "new" ? "Create group" : "Group")
+    : page === "namespaces"
+      ? namespace
+      : "";
   useEffect(() => {
-    const change = () => {
-      setRoute(readLocation(location.hash));
+    const change = (event: HashChangeEvent) => {
+      const previous = new URL(event.oldURL).hash;
+      const old = routeFor(previous),
+        next = routeFor(location.hash);
+      if (old.group !== next.group || old.namespace !== next.namespace) {
+        if (
+          dirty.current === "busy" ||
+          (dirty.current === true &&
+            !window.confirm("Discard unsaved security group changes?"))
+        ) {
+          window.history.replaceState(window.history.state, "", previous);
+          return;
+        }
+        dirty.current = false;
+        setGroupTitle("");
+      }
+      setRoute(next);
       setSheet(null);
       setMenu(false);
       setNotice("");
@@ -140,8 +163,11 @@ function App() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   useEffect(() => {
-    document.title = (pages[page] ?? page.slice(7)) + " · Cluster Desk";
-  }, [page]);
+    document.title =
+      (detail ? detail + " · " : "") +
+      (pages[page] ?? page.slice(7)) +
+      " · Cluster Desk";
+  }, [page, detail]);
   useEffect(() => {
     if (!menu) return;
     const narrow = window.matchMedia("(max-width: 760px)");
@@ -826,10 +852,52 @@ function App() {
           >
             <PanelLeft />
           </button>
-          <span className="cluster">
-            <Box size={16} /> Kubernetes
-          </span>
-          <span className="slash">/</span>
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            {page !== "dashboard" && (
+              <>
+                <a
+                  href={"#/dashboard" + namespaced(namespace)}
+                  aria-label="Cluster dashboard"
+                >
+                  <LayoutDashboard size={16} />
+                  <span>Dashboard</span>
+                </a>
+                <ChevronRight size={14} />
+              </>
+            )}
+            {detail ? (
+              <>
+                <a
+                  aria-label={"Back to " + pageName}
+                  href={group ? groupURL(namespace) : "#/namespaces"}
+                >
+                  {pageName}
+                </a>
+                <ChevronRight size={14} />
+                {group ? (
+                  <a
+                    className="group-crumb"
+                    href={groupURL(namespace, group)}
+                    title={detail}
+                  >
+                    {detail}
+                  </a>
+                ) : (
+                  <span aria-current="page">{detail}</span>
+                )}
+                {group && (
+                  <>
+                    <ChevronRight size={14} />
+                    <span aria-current="page">
+                      {tab[0].toUpperCase() + tab.slice(1)}
+                    </span>
+                  </>
+                )}
+              </>
+            ) : (
+              <span aria-current="page">{pageName}</span>
+            )}
+          </nav>
           <button
             className="scope"
             onClick={() => {
@@ -849,94 +917,95 @@ function App() {
         </header>
         <main id="main" tabIndex={-1}>
           <HeaderTarget.Provider value={headerTarget}>
-            {page !== "namespaces" && (
-              <div className="pagehead">
-                <div>
-                  <h1 ref={top} tabIndex={-1}>
-                    {pageName}
-                  </h1>
-                  <p>{descriptions[page] ?? "Cluster module inventory"}</p>
-                </div>
-                <div className="page-actions" ref={setHeaderTarget}>
-                  {enabled &&
-                    !moduleMissing &&
-                    (optional || page === "vms" || page === "disks") && (
-                      <button onClick={() => setSheet({ type: "access" })}>
-                        <ShieldCheck size={16} />
-                        API access
-                      </button>
-                    )}
-                  {enabled && page === "workloads" && writable && admin && (
-                    <button
-                      className="primary"
-                      onClick={() => setSheet({ type: "workload" })}
-                    >
-                      <Plus size={16} />
-                      Create workload
-                    </button>
-                  )}
-                  {enabled && page === "vms" && !moduleMissing && (
-                    <button
-                      className="pool-open"
-                      onClick={() => setSheet({ type: "pools" })}
-                    >
-                      <Layers3 size={16} /> VM pools
-                    </button>
-                  )}
-                  {enabled &&
-                    page === "vms" &&
-                    featureEnabled("disks") &&
-                    !moduleMissing && (
+            {page !== "namespaces" &&
+              !(group && enabled && showGuestAdministration) && (
+                <div className="pagehead">
+                  <div>
+                    <h1 ref={top} tabIndex={-1}>
+                      {pageName}
+                    </h1>
+                    <p>{descriptions[page] ?? "Cluster module inventory"}</p>
+                  </div>
+                  <div className="page-actions" ref={setHeaderTarget}>
+                    {enabled &&
+                      !moduleMissing &&
+                      (optional || page === "vms" || page === "disks") && (
+                        <button onClick={() => setSheet({ type: "access" })}>
+                          <ShieldCheck size={16} />
+                          API access
+                        </button>
+                      )}
+                    {enabled && page === "workloads" && writable && admin && (
                       <button
                         className="primary"
-                        disabled={!writable}
-                        title={
-                          writable
-                            ? "Create a stopped virtual machine"
-                            : allowed
-                              ? allowed.length
-                                ? "Choose a managed namespace to create a VM"
-                                : "Your account has read-only access."
-                              : "Enable server writes (-allow-writes) to create VMs"
-                        }
-                        onClick={() => setSheet({ type: "create" })}
+                        onClick={() => setSheet({ type: "workload" })}
                       >
-                        <Plus size={16} /> Create VM
+                        <Plus size={16} />
+                        Create workload
                       </button>
                     )}
-                  {enabled && page === "disks" && writable && (
-                    <button onClick={() => setSheet({ type: "blank" })}>
-                      <Plus size={16} /> Create blank disk
-                    </button>
-                  )}
-                  {enabled && page === "disks" && writable && admin && (
-                    <button onClick={() => setSheet({ type: "import" })}>
-                      <Download size={16} /> Import image
-                    </button>
-                  )}
-                  {enabled && page === "disks" && (
-                    <button
-                      className="primary"
-                      disabled={!canUpload}
-                      title={
-                        canUpload
-                          ? "Upload a local image"
-                          : writable
-                            ? "Configure the CDI upload proxy to enable uploads"
-                            : allowed
-                              ? allowed.length
-                                ? "Choose a managed namespace to upload"
-                                : "Your account has read-only access."
-                              : "Enable server writes (-allow-writes) to upload"
-                      }
-                      onClick={() => setSheet({ type: "upload" })}
-                    >
-                      <Upload size={16} /> Upload image
-                    </button>
-                  )}
-                </div>{" "}
-              </div>
-            )}
+                    {enabled && page === "vms" && !moduleMissing && (
+                      <button
+                        className="pool-open"
+                        onClick={() => setSheet({ type: "pools" })}
+                      >
+                        <Layers3 size={16} /> VM pools
+                      </button>
+                    )}
+                    {enabled &&
+                      page === "vms" &&
+                      featureEnabled("disks") &&
+                      !moduleMissing && (
+                        <button
+                          className="primary"
+                          disabled={!writable}
+                          title={
+                            writable
+                              ? "Create a stopped virtual machine"
+                              : allowed
+                                ? allowed.length
+                                  ? "Choose a managed namespace to create a VM"
+                                  : "Your account has read-only access."
+                                : "Enable server writes (-allow-writes) to create VMs"
+                          }
+                          onClick={() => setSheet({ type: "create" })}
+                        >
+                          <Plus size={16} /> Create VM
+                        </button>
+                      )}
+                    {enabled && page === "disks" && writable && (
+                      <button onClick={() => setSheet({ type: "blank" })}>
+                        <Plus size={16} /> Create blank disk
+                      </button>
+                    )}
+                    {enabled && page === "disks" && writable && admin && (
+                      <button onClick={() => setSheet({ type: "import" })}>
+                        <Download size={16} /> Import image
+                      </button>
+                    )}
+                    {enabled && page === "disks" && (
+                      <button
+                        className="primary"
+                        disabled={!canUpload}
+                        title={
+                          canUpload
+                            ? "Upload a local image"
+                            : writable
+                              ? "Configure the CDI upload proxy to enable uploads"
+                              : allowed
+                                ? allowed.length
+                                  ? "Choose a managed namespace to upload"
+                                  : "Your account has read-only access."
+                                : "Enable server writes (-allow-writes) to upload"
+                        }
+                        onClick={() => setSheet({ type: "upload" })}
+                      >
+                        <Upload size={16} /> Upload image
+                      </button>
+                    )}
+                  </div>{" "}
+                </div>
+              )}
             {enabled &&
               allowed &&
               !allowed.length &&
@@ -982,6 +1051,7 @@ function App() {
             ) : page === "security-groups" && enabled ? (
               showGuestAdministration ? (
                 <SecurityGroups
+                  route={{ id: group, tab, title: setGroupTitle, dirty }}
                   namespace={namespace}
                   writable={!!session.data?.writable}
                   revision={revision}
@@ -1152,7 +1222,12 @@ function App() {
           discover={!!session.data?.writable && admin && known.has("workloads")}
           clusterAdmin={!!session.data?.allNamespaceAdmin}
           close={() => setSheet(null)}
-          choose={(ns) => go(page, ns)}
+          choose={(ns) => {
+            if (group) {
+              setSheet(null);
+              location.hash = groupURL(ns, group, tab);
+            } else go(page, ns);
+          }}
         />
       )}
       {enabled && writable && sheet?.type === "create" && (

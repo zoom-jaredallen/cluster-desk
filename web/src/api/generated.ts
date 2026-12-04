@@ -985,6 +985,7 @@ export type SGRule = {
   direction: string;
   protocol: string;
   port: number;
+  endPort?: number;
   cidr: string;
   peer: string;
 };

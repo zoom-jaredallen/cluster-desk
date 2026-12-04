@@ -28,13 +28,26 @@ func validateGroups(groups []client.SGGroup) error {
 		if !g.Ingress && !g.Egress || g.Rules == nil || g.Members == nil {
 			return kube.E(400, "Choose at least one isolation direction and include rules and assignments.")
 		}
-		seen := map[client.SGRule]bool{}
+		// Compare range endpoints by value, independent of JSON pointer identity.
+		type ruleKey struct {
+			rule client.SGRule
+			end  int
+		}
+		seen := map[ruleKey]bool{}
 		for _, r := range g.Rules {
 			direction := r.Direction == "Ingress" && g.Ingress || r.Direction == "Egress" && g.Egress
-			if !direction || !slices.Contains([]string{"TCP", "UDP"}, r.Protocol) || r.Port < 1 || r.Port > 65535 || seen[r] {
+			key := ruleKey{rule: r}
+			if r.EndPort != nil {
+				key.end = *r.EndPort
+				key.rule.EndPort = nil
+				if key.end <= r.Port || key.end > 65535 {
+					return kube.E(400, "The last port must exceed the first and cannot exceed 65535. Omit it for a single port.")
+				}
+			}
+			if !direction || !slices.Contains([]string{"TCP", "UDP"}, r.Protocol) || r.Port < 1 || r.Port > 65535 || seen[key] {
 				return kube.E(400, "Use distinct TCP or UDP rules on ports 1–65535 in a managed direction.")
 			}
-			seen[r] = true
+			seen[key] = true
 			if r.Peer != "" {
 				if !ids[r.Peer] || r.Cidr != "" {
 					return kube.E(400, "Select one existing peer group. Remove references before deleting a group.")
@@ -127,6 +140,8 @@ func compileFor(groups []client.SGGroup, targets sgTargets, registry string, sta
 			continue
 		}
 		spec := netv1.NetworkPolicySpec{}
+		expanded := 0
+		hasRange := false
 		if g.Ingress {
 			spec.PolicyTypes = append(spec.PolicyTypes, netv1.PolicyTypeIngress)
 		}
@@ -144,11 +159,33 @@ func compileFor(groups []client.SGGroup, targets sgTargets, registry string, sta
 			}
 			protocol, port := core.Protocol(r.Protocol), intstr.FromInt(r.Port)
 			ports := []netv1.NetworkPolicyPort{{Protocol: &protocol, Port: &port}}
+			if r.EndPort != nil {
+				if key == sgSecondary {
+					// Secondary CRDs may prune endPort. Emit explicit ports within a
+					// bounded budget, and block the entire rollout if expansion is unsafe.
+					expanded += *r.EndPort - r.Port + 1
+					if expanded > 256 {
+						state.Blockers = append(state.Blockers, g.Name+" exceeds 256 expanded range ports on "+path+". Narrow the ranges before rolling out.")
+						break
+					}
+					for n := r.Port + 1; n <= *r.EndPort; n++ {
+						v := intstr.FromInt(n)
+						ports = append(ports, netv1.NetworkPolicyPort{Protocol: &protocol, Port: &v})
+					}
+				} else {
+					hasRange = true
+					end := int32(*r.EndPort)
+					ports[0].EndPort = &end
+				}
+			}
 			if r.Direction == "Ingress" {
 				spec.Ingress = append(spec.Ingress, netv1.NetworkPolicyIngressRule{From: peers, Ports: ports})
 			} else {
 				spec.Egress = append(spec.Egress, netv1.NetworkPolicyEgressRule{To: peers, Ports: ports})
 			}
+		}
+		if hasRange {
+			state.Warnings = append(state.Warnings, g.Name+" uses NetworkPolicy endPort. Verify range enforcement with the cluster network plugin.")
 		}
 		for ns, ids := range targets[g.Id] {
 			if len(ids) == 0 {

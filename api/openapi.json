@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.4",
+    "version": "1.5.0-rc.5",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -8528,6 +8528,12 @@
           },
           "port": {
             "type": "integer"
+          },
+          "endPort": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 65535,
+            "description": "Inclusive final port, greater than port. Omit for a single TCP or UDP port."
           },
           "cidr": {
             "type": "string"

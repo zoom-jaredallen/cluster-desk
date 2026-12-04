@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { groupURL, type GroupRoute } from "./group-route";
+import { useEffect, useState } from "react";
 import { Shield, Plus } from "lucide-react";
 import type {
   SGChange,
@@ -18,7 +19,6 @@ import {
   contains,
   memberID,
   memberName,
-  newGroup,
   ruleName,
   groupName,
 } from "./security-group-editor";
@@ -27,10 +27,7 @@ import "./security-groups.css";
 const endpoint = "/api/v1/security-groups";
 const changed = (r: SGResource) => r.action !== "Current";
 const resourceID = (r: SGResource) => [r.namespace, r.kind, r.name].join("/");
-type Edit = { state: SGState } & (
-  | { group: SGGroup; assign: boolean }
-  | { uid: string; network: string }
-);
+type Edit = { state: SGState; uid: string; network: string };
 type Review = { before: SGState; after: SGState; input: SGChange };
 
 function Messages({ state }: { state: SGState }) {
@@ -261,16 +258,32 @@ function Directory({
         label: "Group",
         value: (g) => g.name,
         render: (g) => (
-          <button
-            className="text"
-            onClick={() => open({ state, group: g, assign: false })}
-          >
+          <a className="sg-link" href={groupURL(namespace, g.id)}>
             <GroupTitle group={g} />
-          </button>
+          </a>
         ),
       },
       { key: "rev", label: "Revision", value: (g) => g.revision },
-      { key: "rules", label: "Rules", value: (g) => g.rules.length },
+      {
+        key: "inbound",
+        label: "Inbound",
+        value: (g) => g.rules.filter((r) => r.direction === "Ingress").length,
+        render: (g) =>
+          g.ingress
+            ? g.rules.filter((r) => r.direction === "Ingress").length +
+              " allowed"
+            : "Inherited",
+      },
+      {
+        key: "outbound",
+        label: "Outbound",
+        value: (g) => g.rules.filter((r) => r.direction === "Egress").length,
+        render: (g) =>
+          g.egress
+            ? g.rules.filter((r) => r.direction === "Egress").length +
+              " allowed"
+            : "Inherited",
+      },
       {
         key: "ns",
         label: "Namespaces",
@@ -282,9 +295,9 @@ function Directory({
         label: "Interfaces",
         value: (g) => g.members.length,
         render: (g) => (
-          <button onClick={() => open({ state, group: g, assign: true })}>
+          <a href={groupURL(namespace, g.id, "interfaces")}>
             {g.members.length} · {writable ? "Assign" : "View"}
-          </button>
+          </a>
         ),
       },
     ],
@@ -418,7 +431,9 @@ function Directory({
           <button
             className="primary"
             disabled={busy}
-            onClick={() => open({ state, group: newGroup(), assign: false })}
+            onClick={() => {
+              location.hash = groupURL(namespace, "new");
+            }}
           >
             <Plus size={16} />
             Create group
@@ -541,7 +556,7 @@ export function VMGroups({
   );
 }
 type Props = { namespace: string; writable: boolean; revision: number };
-export function SecurityGroups(props: Props) {
+export function SecurityGroups(props: Props & { route: GroupRoute }) {
   return <Workspace key={props.namespace} {...props} />;
 }
 function Workspace({
@@ -550,7 +565,8 @@ function Workspace({
   revision,
   uid,
   close,
-}: Props & { uid?: string; close?: () => void }) {
+  route,
+}: Props & { uid?: string; close?: () => void; route?: GroupRoute }) {
   const [tick, refresh] = useState(0),
     [edit, setEdit] = useState<Edit>(),
     [review, setReview] = useState<Review>(),
@@ -559,6 +575,12 @@ function Workspace({
     [notice, report] = useState("");
   const result = useData<SGState>(endpoint, revision + tick);
   const state = edit?.state || result.data;
+  useEffect(() => {
+    setReview(undefined);
+    setEdit(undefined);
+    fail("");
+    if (route?.id) report("");
+  }, [route?.id]);
   function dismiss() {
     if (busy) return;
     fail("");
@@ -588,6 +610,10 @@ function Workspace({
       }
       setEdit(undefined);
       setReview(undefined);
+      if (route?.id) {
+        route.dirty.current = "saved";
+        location.replace(groupURL(namespace));
+      }
       refresh((n) => n + 1);
       report(
         input.operation === "rollout"
@@ -634,7 +660,7 @@ function Workspace({
   };
   return (
     <section className="sg-stack">
-      {!uid && (
+      {!uid && !route?.id && (
         <>
           {notice && (
             <p role="status" className="sg-info">
@@ -659,8 +685,27 @@ function Workspace({
           />
         </>
       )}
-      {edit && "group" in edit ? (
-        <GroupEditor {...props} initial={edit.group} assign={edit.assign} />
+      {route?.id ? (
+        <GroupEditor
+          key={route.id}
+          state={state}
+          route={route}
+          namespace={namespace}
+          writable={writable}
+          busy={busy}
+          error={error}
+          save={(before, groups) =>
+            void submit(before, {
+              operation: "save",
+              version: before.version,
+              groups,
+              namespace: "",
+              confirm: false,
+              token: "",
+              expires: 0,
+            })
+          }
+        />
       ) : uid || edit ? (
         <InterfaceEditor
           key={state.version}
