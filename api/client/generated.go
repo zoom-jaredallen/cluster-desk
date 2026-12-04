@@ -1095,3 +1095,72 @@ type SGSchedule struct {
 	Mode      string `json:"mode"`
 	Status    string `json:"status"`
 }
+
+type LBPort struct {
+	Name     string `json:"name"`
+	Protocol string `json:"protocol"`
+	Port     int    `json:"port"`
+	Target   string `json:"target"`
+	NodePort *int   `json:"nodePort,omitempty"`
+}
+
+type LBBackend struct {
+	Pod         string   `json:"pod"`
+	UID         string   `json:"uid"`
+	Addresses   []string `json:"addresses"`
+	Node        string   `json:"node"`
+	Arch        string   `json:"arch"`
+	Vm          string   `json:"vm"`
+	Ready       string   `json:"ready"`
+	Serving     string   `json:"serving"`
+	Terminating string   `json:"terminating"`
+	Ports       []string `json:"ports"`
+	Probe       string   `json:"probe"`
+	Warning     string   `json:"warning"`
+}
+
+type LBTarget struct {
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	UID      string `json:"uid"`
+	Version  string `json:"version"`
+	Instance string `json:"instance"`
+	Reason   string `json:"reason"`
+	Summary  string `json:"summary"`
+}
+
+type LBService struct {
+	Namespace string            `json:"namespace"`
+	Name      string            `json:"name"`
+	UID       string            `json:"uid"`
+	Version   string            `json:"version"`
+	Type      string            `json:"type"`
+	ClusterIP string            `json:"clusterIP"`
+	Addresses []string          `json:"addresses"`
+	Ports     []LBPort          `json:"ports"`
+	Kind      string            `json:"kind"`
+	Target    string            `json:"target"`
+	Owner     string            `json:"owner"`
+	Status    string            `json:"status"`
+	Ready     int               `json:"ready"`
+	Total     int               `json:"total"`
+	Known     bool              `json:"known"`
+	Managed   bool              `json:"managed"`
+	Editable  bool              `json:"editable"`
+	Reason    string            `json:"reason"`
+	Affinity  string            `json:"affinity"`
+	Traffic   string            `json:"traffic"`
+	Selector  map[string]string `json:"selector"`
+	Backends  []LBBackend       `json:"backends"`
+	Events    []string          `json:"events"`
+	Warnings  []string          `json:"warnings"`
+	Manifest  string            `json:"manifest"`
+	Labels    map[string]string `json:"labels"`
+	Note      string            `json:"note"`
+}
+
+type LBList struct {
+	Items    []LBService `json:"items"`
+	Cursor   string      `json:"cursor"`
+	Warnings []string    `json:"warnings"`
+}

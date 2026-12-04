@@ -1094,3 +1094,72 @@ export type SGSchedule = {
   mode: string;
   status: string;
 };
+
+export type LBPort = {
+  name: string;
+  protocol: string;
+  port: number;
+  target: string;
+  nodePort?: number;
+};
+
+export type LBBackend = {
+  pod: string;
+  uid: string;
+  addresses: Array<string>;
+  node: string;
+  arch: string;
+  vm: string;
+  ready: string;
+  serving: string;
+  terminating: string;
+  ports: Array<string>;
+  probe: string;
+  warning: string;
+};
+
+export type LBTarget = {
+  kind: string;
+  name: string;
+  uid: string;
+  version: string;
+  instance: string;
+  reason: string;
+  summary: string;
+};
+
+export type LBService = {
+  namespace: string;
+  name: string;
+  uid: string;
+  version: string;
+  type: string;
+  clusterIP: string;
+  addresses: Array<string>;
+  ports: Array<LBPort>;
+  kind: string;
+  target: string;
+  owner: string;
+  status: string;
+  ready: number;
+  total: number;
+  known: boolean;
+  managed: boolean;
+  editable: boolean;
+  reason: string;
+  affinity: string;
+  traffic: string;
+  selector: Record<string, string>;
+  backends: Array<LBBackend>;
+  events: Array<string>;
+  warnings: Array<string>;
+  manifest: string;
+  labels: Record<string, string>;
+  note: string;
+};
+
+export type LBList = {
+  items: Array<LBService>;
+  cursor: string;
+  warnings: Array<string>;
+};

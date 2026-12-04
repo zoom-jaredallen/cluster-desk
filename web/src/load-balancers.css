@@ -1,0 +1,80 @@
+.lb-page,
+.lb-form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lb-head,
+.lb-tabs,
+.lb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.lb-head h2 {
+  margin: 0.3rem 0;
+}
+.lb-tabs {
+  justify-content: flex-start;
+  border-bottom: 1px solid #cedbe5;
+  margin: 1rem 0;
+  gap: 0.25rem;
+}
+.lb-tabs button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 0.8rem 1rem;
+}
+.lb-tabs button:is([aria-selected="true"], [aria-pressed="true"]) {
+  border-color: #007ba8;
+  color: #007ba8;
+}
+.lb-info,
+.lb-form {
+  display: grid;
+  gap: 1rem;
+  padding: 0.5rem;
+}
+.lb-page td small {
+  display: block;
+  margin-top: 0.3rem;
+}
+.lb-form pre,
+.lb-info pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+.lb-form fieldset {
+  min-width: 0;
+  border: 1px solid #cad9e3;
+  border-radius: 6px;
+  padding: 1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.lb-form label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.lb-form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.lb-form .lb-check {
+  display: flex;
+  align-items: center;
+}
+.lb-check input[type="checkbox"] {
+  width: auto;
+}
+.lb-ports {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}

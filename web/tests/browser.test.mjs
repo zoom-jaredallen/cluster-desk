@@ -4458,3 +4458,85 @@ test("scheduled verification shows idle and failed jobs without claiming interfa
   await panel.getByRole("link").click();
   await page.waitForURL(/workloads\?namespace=management&q=desk-verification/);
 });
+
+test("load balancers page traverses 500 services, filters and opens mobile backends", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const sample = {
+    namespace: "lab",
+    name: "web",
+    uid: "one",
+    version: "1",
+    type: "LoadBalancer",
+    clusterIP: "10.1.1.1",
+    addresses: ["192.0.2.7"],
+    ports: [{ name: "http", protocol: "TCP", port: 80, target: "8080" }],
+    kind: "VirtualMachinePool",
+    target: "workers",
+    owner: "Cluster Desk",
+    status: "Endpoints ready",
+    ready: 1,
+    total: 1,
+    known: true,
+    managed: true,
+    editable: true,
+    reason: "",
+    affinity: "None",
+    traffic: "Cluster",
+    selector: {},
+    labels: {},
+    note: "",
+    manifest: "",
+    events: [],
+    warnings: [],
+    backends: [
+      {
+        pod: "launcher",
+        uid: "p",
+        addresses: ["10.2.0.1"],
+        node: "a",
+        arch: "arm64",
+        vm: "workers-1",
+        ready: "Yes",
+        serving: "Yes",
+        terminating: "No",
+        ports: ["http TCP/8080"],
+        probe: "No guest probe",
+        warning: "",
+      },
+    ],
+  };
+  await page.route("**/api/v1/load-balancers?*", (r) => {
+    let i = Number(new URL(r.request().url()).searchParams.get("cursor"));
+    return r.fulfill({
+      json: {
+        items: Array.from({ length: 100 }, (_, j) => ({
+          ...sample,
+          name: "web-" + (i + j),
+          uid: String(i + j),
+        })),
+        warnings: [],
+        cursor: i < 400 ? String(i + 100) : "",
+      },
+    });
+  });
+  await page.route("**/api/v1/namespaces/lab/load-balancers/web-499", (r) =>
+    r.fulfill({ json: { ...sample, name: "web-499" } }),
+  );
+  await page.goto(base + "/#/load-balancers");
+  await page.getByLabel("Search load balancers").fill("web-499");
+  await page.getByRole("link", { name: "web-499" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("tab", { name: "Backends" }).click();
+  await page.getByText("workers-1", { exact: true }).first().waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.getByRole("link", { name: "Back to Load balancers" }).click();
+  assert.equal(
+    await page.getByLabel("Search load balancers").inputValue(),
+    "web-499",
+  );
+});

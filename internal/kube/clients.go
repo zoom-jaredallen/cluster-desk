@@ -15,6 +15,7 @@ import (
 	apps "k8s.io/client-go/kubernetes/typed/apps/v1"
 	auth "k8s.io/client-go/kubernetes/typed/authorization/v1"
 	core "k8s.io/client-go/kubernetes/typed/core/v1"
+	slicesapi "k8s.io/client-go/kubernetes/typed/discovery/v1"
 	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
 	"k8s.io/client-go/rest"
 )
@@ -22,6 +23,7 @@ import (
 // Clients belongs to one caller. The underlying transport pools connections.
 // Construct only the API groups used by this request.
 type Clients struct {
+	endpoints     func() (*slicesapi.DiscoveryV1Client, error)
 	networking    func() (*networking.NetworkingV1Client, error)
 	core          func() (*core.CoreV1Client, error)
 	apps          func() (*apps.AppsV1Client, error)
@@ -36,6 +38,7 @@ type discoveryCall func() (*meta.APIResourceList, error)
 func NewClients(base string, caller *http.Client) *Clients {
 	cfg, c := sdkWithLimit(base, caller, 8<<20)
 	return &Clients{
+		endpoints:     sync.OnceValues(func() (*slicesapi.DiscoveryV1Client, error) { return slicesapi.NewForConfigAndClient(cfg, c) }),
 		networking:    sync.OnceValues(func() (*networking.NetworkingV1Client, error) { return networking.NewForConfigAndClient(cfg, c) }),
 		core:          sync.OnceValues(func() (*core.CoreV1Client, error) { return core.NewForConfigAndClient(cfg, c) }),
 		apps:          sync.OnceValues(func() (*apps.AppsV1Client, error) { return apps.NewForConfigAndClient(cfg, c) }),
@@ -144,3 +147,5 @@ func (c *Clients) ListPage(ctx context.Context, gvr schema.GroupVersionResource,
 	}
 	return json.Unmarshal(data, out)
 }
+
+func (c *Clients) DiscoveryV1() (*slicesapi.DiscoveryV1Client, error) { return c.endpoints() }

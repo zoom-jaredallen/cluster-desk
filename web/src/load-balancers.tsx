@@ -1,0 +1,368 @@
+import { useEffect, useState } from "react";
+import type { LBList, LBService, LBBackend, LBPort } from "./api/generated";
+import { NameList, Pair, Warnings, PageActions } from "./components";
+import { RowTable, useRows } from "./resource-table";
+import { useData } from "./use-data";
+import "./load-balancers.css";
+const query = () => new URLSearchParams(location.hash.split("?")[1]);
+const url = (q: URLSearchParams) =>
+  "#/load-balancers" + (q.size ? "?" + q : "");
+export function lbLocation() {
+  const q = query();
+  return {
+    name: q.get("service") || "",
+    ns: q.get("scope") || q.get("namespace") || "",
+    tab: q.get("tab") || "Overview",
+  };
+}
+export function lbBack() {
+  const q = query();
+  for (const key of ["service", "scope", "tab", "create", "target"])
+    q.delete(key);
+  return url(q);
+}
+export function lbLink(ns: string, name: string) {
+  const q = query();
+  q.set("scope", ns);
+  q.set("service", name);
+  q.delete("tab");
+  return url(q);
+}
+export const lbPath = (ns: string) =>
+  "/api/v1/namespaces/" + encodeURIComponent(ns) + "/load-balancers";
+const port = (p: LBPort) =>
+  p.protocol +
+  " " +
+  p.port +
+  " → " +
+  p.target +
+  (p.nodePort ? " · node " + p.nodePort : "");
+const counts = (s: LBService) =>
+  s.known ? s.ready + " / " + s.total : "Unknown";
+function Directory({ ns, revision }: { ns: string; revision: number }) {
+  const [items, set] = useState<LBService[]>([]),
+    [warnings, warn] = useState<string[]>([]),
+    [busy, loading] = useState(true);
+  const [all, show] = useState(query().get("view") === "all");
+  useEffect(() => {
+    const a = new AbortController();
+    async function read() {
+      let cursor = "",
+        rows: LBService[] = [],
+        notes = new Set<string>(),
+        seen = new Set<string>();
+      try {
+        do {
+          const q = new URLSearchParams({
+            namespace: ns,
+            limit: "100",
+            cursor,
+          });
+          const res = await fetch("/api/v1/load-balancers?" + q, {
+            signal: a.signal,
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+          });
+          if (!res.ok)
+            throw Error(
+              "Service inventory unavailable (" +
+                res.status +
+                "). Check namespace access and refresh.",
+            );
+          const data: LBList = await res.json();
+          rows.push(...data.items);
+          data.warnings.forEach((x) => notes.add(x));
+          cursor = data.cursor;
+          if (cursor && seen.has(cursor))
+            throw Error("Repeated inventory cursor");
+          seen.add(cursor);
+        } while (cursor);
+        if (!a.signal.aborted) {
+          set(rows);
+          warn([...notes]);
+        }
+      } catch (e) {
+        if (!a.signal.aborted) {
+          set([]);
+          warn([String(e)]);
+        }
+      } finally {
+        if (!a.signal.aborted) loading(false);
+      }
+    }
+    void read();
+    return () => a.abort();
+  }, [ns, revision]);
+  const targets = items.filter(
+    (s) =>
+      [
+        "VirtualMachine",
+        "VirtualMachineInstance",
+        "VirtualMachinePool",
+      ].includes(s.kind) ||
+      Object.keys(s.selector).some(
+        (k) =>
+          k.startsWith("kubevirt.io/") || k === "clusterdesk.local/pool-id",
+      ),
+  );
+  const table = useRows({
+    name: "Load balancers",
+    searchLabel: "Search load balancers",
+    share: true,
+    rows: all ? items : targets,
+    placeholder: "Search names, addresses or ports",
+    extra: (s) => [s.clusterIP, ...s.ports.map((p) => p.name)],
+    facets: [
+      {
+        key: "type",
+        label: "Service type",
+        all: "All types",
+        value: (s) => s.type,
+      },
+      {
+        key: "ns",
+        label: "Namespace",
+        all: "All namespaces",
+        value: (s) => s.namespace,
+      },
+      {
+        key: "owner",
+        label: "Ownership",
+        all: "All owners",
+        value: (s) => s.owner,
+      },
+      {
+        key: "state",
+        label: "Status",
+        all: "All states",
+        value: (s) => s.status,
+      },
+    ],
+    columns: [
+      {
+        key: "name",
+        label: "Service",
+        value: (s) => s.name,
+        render: (s) => (
+          <>
+            <a href={lbLink(s.namespace, s.name)}>{s.name}</a>
+            <small>{s.owner}</small>
+          </>
+        ),
+      },
+      { key: "ns", label: "Namespace", value: (s) => s.namespace },
+      { key: "type", label: "Type", value: (s) => s.type },
+      { key: "target", label: "Target", value: (s) => s.target || "—" },
+      {
+        key: "address",
+        label: "Address",
+        value: (s) => s.addresses.join(", ") || s.clusterIP,
+        render: (s) => (
+          <NameList
+            items={
+              s.addresses.length
+                ? s.addresses
+                : [s.type === "LoadBalancer" ? "Pending" : s.clusterIP || "—"]
+            }
+            label="addresses"
+          />
+        ),
+      },
+      {
+        key: "ports",
+        label: "Ports",
+        value: (s) => s.ports.map(port).join(", "),
+        render: (s) => <NameList items={s.ports.map(port)} label="ports" />,
+      },
+      {
+        key: "ready",
+        label: "Ready",
+        value: counts,
+        sort: (s) => (s.known ? s.ready : null),
+      },
+      { key: "status", label: "Status", value: (s) => s.status },
+    ],
+  });
+  return (
+    <>
+      <div className="lb-tabs" aria-label="Service scope">
+        {[false, true].map((v) => (
+          <button
+            key={String(v)}
+            aria-pressed={all === v}
+            onClick={() => {
+              show(v);
+              const q = query();
+              q.set("view", v ? "all" : "vm");
+              history.replaceState(history.state, "", url(q));
+            }}
+          >
+            {v ? "All Services" : "VM services"} ·{" "}
+            {v ? items.length : targets.length}
+          </button>
+        ))}
+      </div>
+      <Warnings items={warnings} />
+      <section className="panel">
+        <RowTable
+          view={table}
+          rowKey={(s) => s.uid}
+          empty={
+            busy
+              ? "Loading Services…"
+              : all
+                ? "No matching Services."
+                : "No matching VM services. Choose All Services to inspect other workloads."
+          }
+        />
+      </section>
+    </>
+  );
+}
+function Detail({ s, tab }: { s: LBService; tab: string }) {
+  const backends = useRows<LBBackend>({
+    name: "Backends",
+    rows: s.backends,
+    columns: [
+      { key: "vm", label: "Guest or pod", value: (b) => b.vm || b.pod || "—" },
+      {
+        key: "address",
+        label: "Address",
+        value: (b) => b.addresses.join(", "),
+      },
+      { key: "ports", label: "Ports", value: (b) => b.ports.join(", ") },
+      { key: "node", label: "Node", value: (b) => b.node },
+      { key: "arch", label: "Architecture", value: (b) => b.arch },
+      { key: "ready", label: "Ready", value: (b) => b.ready },
+      { key: "serving", label: "Serving", value: (b) => b.serving },
+      { key: "end", label: "Terminating", value: (b) => b.terminating },
+      { key: "probe", label: "Application", value: (b) => b.probe },
+    ],
+  });
+  const ports = useRows<LBPort>({
+    name: "Ports",
+    rows: s.ports,
+    columns: [
+      { key: "name", label: "Name", value: (p) => p.name },
+      { key: "proto", label: "Protocol", value: (p) => p.protocol },
+      { key: "port", label: "Service port", value: (p) => p.port },
+      { key: "target", label: "Target port", value: (p) => p.target },
+      {
+        key: "node",
+        label: "Node port",
+        value: (p) => p.nodePort || "Automatic or unused",
+      },
+    ],
+  });
+  return (
+    <>
+      <header className="lb-head">
+        <div>
+          <small>
+            {s.namespace} / {s.type}
+          </small>
+          <h2>{s.name}</h2>
+        </div>
+        <strong>
+          {s.status} · {counts(s)} ready
+        </strong>
+      </header>
+      <div className="lb-tabs" role="tablist" aria-label="Service details">
+        {["Overview", "Ports", "Backends", "Events"].map((t) => (
+          <button
+            role="tab"
+            key={t}
+            aria-selected={t === tab}
+            onClick={() => {
+              const q = query();
+              q.set("tab", t);
+              location.hash = url(q);
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <Warnings items={s.warnings} />
+      <section className="panel" role="tabpanel">
+        {tab === "Ports" ? (
+          <RowTable view={ports} rowKey={port} empty="No ports" />
+        ) : tab === "Backends" ? (
+          <RowTable
+            view={backends}
+            rowKey={(b) => JSON.stringify(b)}
+            empty={
+              s.known
+                ? "No endpoints yet. Check the selector and running replicas."
+                : "Endpoint inventory unavailable."
+            }
+          />
+        ) : tab === "Events" ? (
+          s.events.length ? (
+            s.events.map((e, i) => <p key={i}>{e}</p>)
+          ) : (
+            <p>No events available.</p>
+          )
+        ) : (
+          <div className="lb-info">
+            <Pair name="Cluster address">{s.clusterIP || "—"}</Pair>
+            <Pair name="External addresses">
+              {s.addresses.join(", ") || "—"}
+            </Pair>
+            <Pair name="Owner">{s.owner}</Pair>
+            <Pair name="Target">
+              {s.kind} {s.target || "See selector"}
+            </Pair>
+            <Pair name="Session affinity">{s.affinity || "None"}</Pair>
+            <Pair name="External traffic policy">{s.traffic || "—"}</Pair>
+            <Pair name="Selector">
+              {Object.entries(s.selector)
+                .map(([k, v]) => k + "=" + v)
+                .join(", ") || "No selector"}
+            </Pair>
+            <p>{s.reason}</p>
+            <p>
+              Endpoint readiness comes from Kubernetes. Verify guest application
+              responses and network policy separately.
+            </p>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+export function LoadBalancers({
+  namespace,
+  revision,
+  writable,
+}: {
+  namespace: string;
+  revision: number;
+  writable: boolean;
+}) {
+  const { ns, name, tab } = lbLocation();
+  const [tick, set] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!document.hidden) set((n) => n + 1);
+    }, 30000);
+    return () => clearInterval(id);
+  }, []);
+  const detail = useData<LBService>(
+    name && ns ? lbPath(ns) + "/" + encodeURIComponent(name) : "",
+    revision + tick,
+  );
+  return (
+    <div className="lb-page">
+      {name ? (
+        detail.data ? (
+          <Detail s={detail.data} tab={tab} />
+        ) : (
+          <p>{detail.error || "Loading Service…"}</p>
+        )
+      ) : (
+        <Directory key={namespace} ns={namespace} revision={revision + tick} />
+      )}
+    </div>
+  );
+}

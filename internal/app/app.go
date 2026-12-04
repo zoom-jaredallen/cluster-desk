@@ -183,6 +183,8 @@ func (s *Server) Handler() http.Handler {
 		return nil
 	})
 	vmRoute := registerFor("vms")
+	vmRoute("GET /api/v1/load-balancers", false, s.loadBalancers)
+	vmRoute("GET /api/v1/namespaces/{ns}/load-balancers/{name}", false, s.loadBalancers)
 	s.registerAdministration(vmRoute)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		vmRoute(method+" /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}", method != "GET", s.snapshotReview)

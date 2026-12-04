@@ -1,3 +1,4 @@
+import { LoadBalancers, lbLocation, lbBack } from "./load-balancers";
 import { routeFor, groupURL, libraryURL } from "./group-route";
 import { SecurityGroups, VMGroups } from "./security-groups";
 import { KeyLibrary, VMKeys } from "./ssh-keys";
@@ -9,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
 import {
+  Network,
   LayoutDashboard,
   FolderTree,
   FileSliders,
@@ -101,6 +103,7 @@ const descriptions: Partial<Record<Page, string>> = {
   gitops: "Flux reconciliation status",
   marketplace: "Add-ons and cluster compatibility",
   "ssh-keys": "Public keys for first boot and existing guests",
+  "load-balancers": "Publish VM and pool endpoints through Kubernetes Services",
   "security-groups":
     "Shared traffic rules across namespaces. Review and apply changes in Rollout.",
   ...guidance,
@@ -132,11 +135,14 @@ function App() {
   const [isTemplate, setTemplate] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
   const dirty = useRef<boolean | "saved" | "busy">(false);
-  const detail = group
-    ? groupTitle || (group === "new" ? "Create group" : "Group")
-    : page === "namespaces"
-      ? namespace
-      : "";
+  const detail =
+    page === "load-balancers"
+      ? lbLocation().name
+      : group
+        ? groupTitle || (group === "new" ? "Create group" : "Group")
+        : page === "namespaces"
+          ? namespace
+          : "";
   useEffect(() => {
     const change = (event: HashChangeEvent) => {
       const previous = new URL(event.oldURL).hash;
@@ -258,10 +264,7 @@ function App() {
   if (featureEnabled("vms")) guests.push({ page: "vms", icon: Monitor });
   if (featureEnabled("disks")) guests.push({ page: "disks", icon: HardDrive });
   if (showGuestAdministration)
-    guests.push(
-      { page: "ssh-keys", icon: KeyRound },
-      { page: "security-groups", icon: Shield },
-    );
+    guests.push({ page: "ssh-keys", icon: KeyRound });
   const apps: NavItem[] = [];
   if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
   if (manageApps)
@@ -285,11 +288,20 @@ function App() {
   const navigation = {
     Cluster: cluster,
     Virtualization: guests,
+    Networking: [
+      ...(featureEnabled("vms") && session.data?.mode !== "proxy-viewer"
+        ? [{ page: "load-balancers" as const, icon: Network }]
+        : []),
+      ...(showGuestAdministration
+        ? [{ page: "security-groups" as const, icon: Shield }]
+        : []),
+    ],
     Applications: apps,
     Services: services,
   };
   const watchRevision = useInventoryEvents(
     enabled &&
+      page !== "load-balancers" &&
       page !== "security-groups" &&
       page !== "namespaces" &&
       !platform &&
@@ -301,6 +313,7 @@ function App() {
   );
   const inv = useData<Snapshot>(
     enabled &&
+      page !== "load-balancers" &&
       page !== "security-groups" &&
       page !== "namespaces" &&
       !platform &&
@@ -877,7 +890,9 @@ function App() {
                           namespace,
                           isTemplate ? "Templates" : "Groups",
                         )
-                      : "#/namespaces"
+                      : page === "load-balancers"
+                        ? lbBack()
+                        : "#/namespaces"
                   }
                 >
                   {pageName}
@@ -1057,6 +1072,14 @@ function App() {
                   </p>
                 )}
               </section>
+            ) : page === "load-balancers" && enabled ? (
+              <LoadBalancers
+                namespace={namespace}
+                revision={revision}
+                writable={
+                  !!session.data?.writable && canAdminister(session.data)
+                }
+              />
             ) : page === "security-groups" && enabled ? (
               showGuestAdministration ? (
                 <SecurityGroups
