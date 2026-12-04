@@ -3152,6 +3152,13 @@ test("workload scaling sends the reviewed version and requires fresh review on c
   await page.getByRole("button", { name: "sample" }).click();
   await page.getByRole("button", { name: "Scale", exact: true }).click();
   await page.getByLabel(/Desired replicas/).fill("0");
+  // The conflict message can render before the fresh review request completes.
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/workloads/deployments/sample") &&
+      response.request().method() === "GET" &&
+      response.ok(),
+  );
   await page.getByRole("button", { name: "Confirm scale" }).click();
   await page.getByText("Workload changed").waitFor();
   assert.deepEqual(writes, [
@@ -3163,6 +3170,7 @@ test("workload scaling sends the reviewed version and requires fresh review on c
       replicas: 0,
     },
   ]);
+  await refreshed;
   assert.equal(reads, 2);
 });
 
