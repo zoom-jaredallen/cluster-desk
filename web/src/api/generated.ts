@@ -740,6 +740,7 @@ export type PoolCreate = {
   memoryMiB: number;
   replicas: number;
   placement?: Placement;
+  readiness?: PoolProbe;
 };
 
 export type PoolIdentity = {
@@ -770,6 +771,7 @@ export type PoolSummary = {
   reason: string;
   conditions: Array<string>;
   members: Array<string>;
+  readiness?: string;
 };
 
 export type PoolList = {
@@ -1191,4 +1193,14 @@ export type LBReview = {
   manifest: string;
   previous: string;
   warnings: Array<string>;
+};
+
+export type PoolProbe = {
+  port: number;
+  delay: number;
+  period: number;
+  timeout: number;
+  failures: number;
+  kind: "TCP" | "HTTP";
+  path: string;
 };

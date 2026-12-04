@@ -202,3 +202,24 @@ func TestDedicatedPool(t *testing.T) {
 		}
 	}
 }
+func TestPoolReadiness(t *testing.T) {
+	p := client.PoolProbe{Kind: "HTTP", Port: 8080, Path: "/health", Delay: 20, Period: 5, Timeout: 2, Failures: 2}
+	got, e := poolReadiness(&p)
+	if e != nil || got.HTTPGet == nil || got.HTTPGet.Path != "/health" || got.FailureThreshold != 2 {
+		t.Fatal(got, e)
+	}
+	p.Path = "//external"
+	if _, e = poolReadiness(&p); e == nil {
+		t.Fatal("accepted authority")
+	}
+	p.Kind = "TCP"
+	p.Path = ""
+	got, e = poolReadiness(&p)
+	if e != nil || got.TCPSocket == nil || got.HTTPGet != nil {
+		t.Fatal(got, e)
+	}
+	p.Timeout = 9
+	if _, e = poolReadiness(&p); e == nil {
+		t.Fatal("timeout exceeds interval")
+	}
+}

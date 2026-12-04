@@ -366,6 +366,7 @@ export function PoolsDrawer({
                   Publish pool service
                 </a>
               )}
+              <Pair name="Readiness">{pool.readiness || "No guest probe"}</Pair>
               <Pair name="Guest architecture">
                 <Badge value={pool.architecture} />
               </Pair>
@@ -563,6 +564,92 @@ function CreatePool({
           Manager node.
         </p>
       )}
+      <label className="field">
+        Guest readiness
+        <select
+          value={d.readiness?.kind || ""}
+          onChange={(e) => {
+            const kind = e.target.value;
+            edit({
+              ...d,
+              readiness:
+                kind === "HTTP" || kind === "TCP"
+                  ? {
+                      kind,
+                      port: d.readiness?.port || 8080,
+                      path: kind === "HTTP" ? "/ready" : "",
+                      delay: 30,
+                      period: 10,
+                      timeout: 2,
+                      failures: 3,
+                    }
+                  : undefined,
+            });
+          }}
+        >
+          <option value="">No application check</option>
+          <option>TCP</option>
+          <option>HTTP</option>
+        </select>
+      </label>
+      {d.readiness && (
+        <fieldset className="lb-form">
+          <legend>Readiness settings</legend>
+          <small>
+            A failed check removes the replica from normal Service traffic
+            across all ports. It does not restart the guest.
+          </small>
+          {d.readiness.kind === "HTTP" && (
+            <label className="field">
+              HTTP path
+              <input
+                required
+                value={d.readiness.path}
+                onChange={(e) =>
+                  edit({
+                    ...d,
+                    readiness: { ...d.readiness!, path: e.target.value },
+                  })
+                }
+              />
+            </label>
+          )}
+          {(
+            [
+              ["port", "Guest port", 1, 65535],
+              ["delay", "Initial delay (seconds)", 0, 3600],
+              ["period", "Interval (seconds)", 1, 600],
+              [
+                "timeout",
+                "Timeout (seconds)",
+                1,
+                Math.min(60, d.readiness.period),
+              ],
+              ["failures", "Failure threshold", 1, 30],
+            ] as const
+          ).map(([key, title, min, max]) => (
+            <label key={key} className="field">
+              {title}
+              <input
+                required
+                type="number"
+                min={min}
+                max={max}
+                value={d.readiness![key]}
+                onChange={(e) =>
+                  edit({
+                    ...d,
+                    readiness: {
+                      ...d.readiness!,
+                      [key]: e.target.valueAsNumber,
+                    },
+                  })
+                }
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
       <NodePlacement
         key={d.architecture}
         nodes={nodes}
@@ -588,6 +675,14 @@ function ReviewDetails({ review: r }: { review: Review }) {
           {d.architecture.toUpperCase()} · {d.cpu} vCPU · {d.memoryMiB} MiB
         </Pair>
         <Pair name="Replicas">{d.replicas}</Pair>
+        {d.readiness && (
+          <Pair name="Readiness">
+            {d.readiness.kind} {d.readiness.port}
+            {d.readiness.path} · delay {d.readiness.delay}s · every{" "}
+            {d.readiness.period}s · timeout {d.readiness.timeout}s ·{" "}
+            {d.readiness.failures} failures
+          </Pair>
+        )}
         <Pair name="Placement">{d.placement?.node || "Automatic"}</Pair>
         {d.placement?.tolerations.map((t) => (
           <Pair key={t.key} name="Toleration">

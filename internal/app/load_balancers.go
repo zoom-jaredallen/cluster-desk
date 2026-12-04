@@ -291,9 +291,6 @@ func (s *Server) lbGuests(ctx context.Context, h *http.Client, c *kube.Clients, 
 		}
 		b.Vm = v.Name
 		b.Arch = v.Spec.Architecture
-		b.Probe = "No guest probe"
-		if v.Spec.ReadinessProbe != nil {
-			b.Probe = "Guest probe configured"
-		}
+		b.Probe = probeDescription(v.Spec.ReadinessProbe)
 	}
 }

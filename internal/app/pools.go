@@ -6,7 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,6 +95,7 @@ func poolSummary(p *pool.VirtualMachinePool) client.PoolSummary {
 	}
 	t := p.Spec.VirtualMachineTemplate
 	if t != nil && t.Spec.Template != nil {
+		v.Readiness = probeDescription(t.Spec.Template.Spec.ReadinessProbe)
 		v.Architecture = t.Spec.Template.Spec.Architecture
 		for _, vol := range t.Spec.Template.Spec.Volumes {
 			if vol.ContainerDisk != nil && poolImage.MatchString(vol.ContainerDisk.Image) {
@@ -232,6 +236,7 @@ func (s *Server) pools(w http.ResponseWriter, r *http.Request, c *http.Client) e
 			CPU          int                `json:"cpu"`
 			MemoryMiB    int                `json:"memoryMiB"`
 			Replicas     *int               `json:"replicas"`
+			Readiness    *client.PoolProbe  `json:"readiness,omitempty"`
 			Placement    *storage.Placement `json:"placement,omitempty"`
 		}
 		if err := decode(w, r, &in); err != nil {
@@ -248,6 +253,11 @@ func (s *Server) pools(w http.ResponseWriter, r *http.Request, c *http.Client) e
 			return kube.E(400, "Choose 1–8 CPUs, 128–16384 MiB and 0–16 replicas.")
 		}
 		obj := newPool(ns, client.PoolCreate{Name: in.Name, Image: in.Image, Architecture: in.Architecture, CPU: in.CPU, MemoryMiB: in.MemoryMiB, Replicas: *in.Replicas})
+		probe, e := poolReadiness(in.Readiness)
+		if e != nil {
+			return e
+		}
+		obj.Spec.VirtualMachineTemplate.Spec.Template.Spec.ReadinessProbe = probe
 		if in.Placement != nil {
 			spec := &obj.Spec.VirtualMachineTemplate.Spec.Template.Spec
 			spec.Affinity, spec.Tolerations, err = in.Placement.ReviewedScheduling(ctx, c, s.Cluster.Base, in.Architecture)
@@ -328,4 +338,44 @@ func (s *Server) pools(w http.ResponseWriter, r *http.Request, c *http.Client) e
 		w.WriteHeader(202)
 	}
 	return nil
+}
+
+func poolReadiness(p *client.PoolProbe) (*virt.Probe, error) {
+	if p == nil {
+		return nil, nil
+	}
+	if p.Port < 1 || p.Port > 65535 || p.Delay < 0 || p.Delay > 3600 || p.Period < 1 || p.Period > 600 || p.Timeout < 1 || p.Timeout > 60 || p.Timeout > p.Period || p.Failures < 1 || p.Failures > 30 {
+		return nil, kube.E(400, "Check readiness port and timing. Timeout must fit within the interval.")
+	}
+	v := &virt.Probe{InitialDelaySeconds: int32(p.Delay), PeriodSeconds: int32(p.Period), TimeoutSeconds: int32(p.Timeout), FailureThreshold: int32(p.Failures), SuccessThreshold: 1}
+	port := intstr.FromInt(p.Port)
+	switch p.Kind {
+	case "TCP":
+		if p.Path != "" {
+			return nil, kube.E(400, "TCP checks have no path.")
+		}
+		v.TCPSocket = &v1.TCPSocketAction{Port: port}
+	case "HTTP":
+		u, e := url.ParseRequestURI(p.Path)
+		if e != nil || len(p.Path) > 256 || !strings.HasPrefix(p.Path, "/") || strings.HasPrefix(p.Path, "//") || u.Host != "" || u.RawQuery != "" || strings.ContainsAny(p.Path, " #") {
+			return nil, kube.E(400, "Enter a local HTTP path such as /ready without a query or fragment.")
+		}
+		v.HTTPGet = &v1.HTTPGetAction{Port: port, Path: p.Path, Scheme: v1.URISchemeHTTP}
+	default:
+		return nil, kube.E(400, "Select TCP or HTTP readiness.")
+	}
+	return v, nil
+}
+func probeDescription(p *virt.Probe) string {
+	if p == nil {
+		return "No guest probe"
+	}
+	kind := "Guest probe"
+	if p.HTTPGet != nil {
+		kind = "HTTP " + p.HTTPGet.Port.String()
+	}
+	if p.TCPSocket != nil {
+		kind = "TCP " + p.TCPSocket.Port.String()
+	}
+	return fmt.Sprintf("%s · every %ds", kind, p.PeriodSeconds)
 }

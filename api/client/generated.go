@@ -741,6 +741,7 @@ type PoolCreate struct {
 	MemoryMiB    int        `json:"memoryMiB"`
 	Replicas     int        `json:"replicas"`
 	Placement    *Placement `json:"placement,omitempty"`
+	Readiness    *PoolProbe `json:"readiness,omitempty"`
 }
 
 type PoolIdentity struct {
@@ -771,6 +772,7 @@ type PoolSummary struct {
 	Reason          string   `json:"reason"`
 	Conditions      []string `json:"conditions"`
 	Members         []string `json:"members"`
+	Readiness       string   `json:"readiness,omitempty"`
 }
 
 type PoolList struct {
@@ -1192,4 +1194,14 @@ type LBReview struct {
 	Manifest string   `json:"manifest"`
 	Previous string   `json:"previous"`
 	Warnings []string `json:"warnings"`
+}
+
+type PoolProbe struct {
+	Port     int    `json:"port"`
+	Delay    int    `json:"delay"`
+	Period   int    `json:"period"`
+	Timeout  int    `json:"timeout"`
+	Failures int    `json:"failures"`
+	Kind     string `json:"kind"`
+	Path     string `json:"path"`
 }

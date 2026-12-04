@@ -7921,6 +7921,9 @@
           },
           "placement": {
             "$ref": "#/components/schemas/Placement"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/PoolProbe"
           }
         },
         "required": [
@@ -8030,6 +8033,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "readiness": {
+            "type": "string"
           }
         },
         "required": [
@@ -9639,6 +9645,56 @@
             }
           }
         }
+      },
+      "PoolProbe": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "delay": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "period": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600
+          },
+          "timeout": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "failures": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TCP",
+              "HTTP"
+            ]
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "port",
+          "delay",
+          "period",
+          "timeout",
+          "failures",
+          "kind",
+          "path"
+        ]
       }
     }
   }
