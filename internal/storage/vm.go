@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -208,6 +209,25 @@ func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate)
 	return kube.SDKError(err)
 }
 
+// DedicatedARM is a cluster deployment choice for heterogeneous CPU hosts.
+func DedicatedARM() bool { return os.Getenv("CLUSTERDESK_ARM64_DEDICATED") == "true" }
+
+// ConfigureDedicatedCPU gives manually sized guests the whole CPU requests
+// and equal limits required by static CPU Manager. KubeVirt pins the vCPUs.
+func ConfigureDedicatedCPU(guest *virtv1.VirtualMachineInstanceSpec, memory resource.Quantity) {
+	if guest.Architecture != "arm64" || !DedicatedARM() {
+		return
+	}
+	guest.Domain.CPU.DedicatedCPUPlacement = true
+	guest.NodeSelector["kubevirt.io/cpumanager"] = "true"
+	requests := corev1.ResourceList{
+		corev1.ResourceCPU:    *resource.NewQuantity(int64(guest.Domain.CPU.Cores), resource.DecimalSI),
+		corev1.ResourceMemory: memory,
+	}
+	guest.Domain.Resources.Requests = requests
+	guest.Domain.Resources.Limits = requests.DeepCopy()
+}
+
 func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.VirtualMachine {
 	guest := virtv1.VirtualMachineInstanceSpec{
 		Architecture: in.Architecture,
@@ -245,7 +265,9 @@ func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.
 		}}
 	} else {
 		guest.Domain.CPU = &virtv1.CPU{Cores: uint32(in.CPU)}
-		guest.Domain.Resources.Requests = corev1.ResourceList{corev1.ResourceMemory: *resource.NewQuantity(int64(in.MemoryGiB)<<30, resource.BinarySI)}
+		memory := *resource.NewQuantity(int64(in.MemoryGiB)<<30, resource.BinarySI)
+		guest.Domain.Resources.Requests = corev1.ResourceList{corev1.ResourceMemory: memory}
+		ConfigureDedicatedCPU(&guest, memory)
 	}
 
 	attach := func(name string, device virtv1.DiskDevice, order *uint, source virtv1.VolumeSource) {

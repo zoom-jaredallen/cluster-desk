@@ -70,6 +70,9 @@ func (inv *sgInventory) targets(groups []client.SGGroup, state *client.SGState) 
 				state.Blockers = append(state.Blockers, name+" is missing, replaced or unsupported. Review membership.")
 				continue
 			}
+			if nic.Provider == sgMulti {
+				continue
+			}
 			if nic.Provider != "primary" {
 				state.Warnings = append(state.Warnings, name+" is intent only. The LAN path remains outside this rollout.")
 				continue
@@ -80,15 +83,15 @@ func (inv *sgInventory) targets(groups []client.SGGroup, state *client.SGState) 
 	return targets
 }
 
-func sgSelector(ids []string) meta.LabelSelector {
+func sgSelector(ids []string, key string) meta.LabelSelector {
 	values := slices.Clone(ids)
 	slices.Sort(values)
-	return meta.LabelSelector{MatchExpressions: []meta.LabelSelectorRequirement{{Key: sgGuest, Operator: meta.LabelSelectorOpIn, Values: slices.Compact(values)}}}
+	return meta.LabelSelector{MatchExpressions: []meta.LabelSelectorRequirement{{Key: key, Operator: meta.LabelSelectorOpIn, Values: slices.Compact(values)}}}
 }
 
 // Each peer combines the namespace and guest selectors. Empty membership
 // contributes no rule. An empty From or To on a rule would allow every peer.
-func sgPeers(r client.SGRule, targets sgTargets) []netv1.NetworkPolicyPeer {
+func sgPeers(r client.SGRule, targets sgTargets, key string) []netv1.NetworkPolicyPeer {
 	if r.Cidr != "" {
 		return []netv1.NetworkPolicyPeer{{IPBlock: &netv1.IPBlock{CIDR: r.Cidr}}}
 	}
@@ -98,7 +101,7 @@ func sgPeers(r client.SGRule, targets sgTargets) []netv1.NetworkPolicyPeer {
 		if len(ids) == 0 {
 			continue
 		}
-		pods := sgSelector(ids)
+		pods := sgSelector(ids, key)
 		peers = append(peers, netv1.NetworkPolicyPeer{NamespaceSelector: &meta.LabelSelector{MatchLabels: map[string]string{"kubernetes.io/metadata.name": ns}}, PodSelector: &pods})
 	}
 	return peers
@@ -112,8 +115,17 @@ func sortedSGKeys[T any](m map[string]T) []string {
 	return keys
 }
 func compilePolicies(groups []client.SGGroup, targets sgTargets, registry string, state *client.SGState) map[string]*netv1.NetworkPolicy {
+	return compileFor(groups, targets, registry, state, sgGuest, "primary")
+}
+
+// Separate directions so the same guest pair can have an inbound allowance
+// and independent outbound isolation on Kubelab's policy engine.
+func compileFor(groups []client.SGGroup, targets sgTargets, registry string, state *client.SGState, key, path string) map[string]*netv1.NetworkPolicy {
 	policies := map[string]*netv1.NetworkPolicy{}
 	for _, g := range groups {
+		if len(targets[g.Id]) == 0 {
+			continue
+		}
 		spec := netv1.NetworkPolicySpec{}
 		if g.Ingress {
 			spec.PolicyTypes = append(spec.PolicyTypes, netv1.PolicyTypeIngress)
@@ -122,9 +134,9 @@ func compilePolicies(groups []client.SGGroup, targets sgTargets, registry string
 			spec.PolicyTypes = append(spec.PolicyTypes, netv1.PolicyTypeEgress)
 		}
 		for _, r := range g.Rules {
-			peers := sgPeers(r, targets)
+			peers := sgPeers(r, targets, key)
 			if len(peers) == 0 {
-				state.Warnings = append(state.Warnings, g.Name+" has a peer with no eligible primary members. The rule grants no access.")
+				state.Warnings = append(state.Warnings, g.Name+" has a peer with no eligible "+path+" members. The rule grants no access.")
 				continue
 			}
 			if r.Cidr == "0.0.0.0/0" {
@@ -142,12 +154,20 @@ func compilePolicies(groups []client.SGGroup, targets sgTargets, registry string
 			if len(ids) == 0 {
 				continue
 			}
-			spec.PodSelector = sgSelector(ids)
-			name := "cd-sg-" + g.Id
-			policies[ns+"/"+name] = &netv1.NetworkPolicy{
-				TypeMeta:   meta.TypeMeta{APIVersion: "networking.k8s.io/v1", Kind: "NetworkPolicy"},
-				ObjectMeta: meta.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{sgOwner: registry, sgGroup: g.Id}, Annotations: map[string]string{sgHash: sgDigest(spec), sgRevision: strconv.Itoa(g.Revision)}},
-				Spec:       spec,
+			for _, direction := range spec.PolicyTypes {
+				single := netv1.NetworkPolicySpec{PodSelector: sgSelector(ids, key), PolicyTypes: []netv1.PolicyType{direction}}
+				name := "cd-sg-" + g.Id
+				if direction == netv1.PolicyTypeIngress {
+					single.Ingress = spec.Ingress
+				} else {
+					single.Egress = spec.Egress
+					name += "-egress"
+				}
+				policies[ns+"/"+name] = &netv1.NetworkPolicy{
+					TypeMeta:   meta.TypeMeta{APIVersion: "networking.k8s.io/v1", Kind: "NetworkPolicy"},
+					ObjectMeta: meta.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{sgOwner: registry, sgGroup: g.Id}, Annotations: map[string]string{sgHash: sgDigest(single), sgRevision: strconv.Itoa(g.Revision)}},
+					Spec:       single,
+				}
 			}
 		}
 	}

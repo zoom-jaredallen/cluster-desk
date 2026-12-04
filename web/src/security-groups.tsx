@@ -179,11 +179,12 @@ function ReviewDrawer({
         ))}
         <Messages state={after} />
         <p className="sg-warn">
-          Primary policies combine with other allowances. First isolation can
-          interrupt DNS, management or migration. Removing the last isolation
-          can reopen traffic. Keep a separate isolation group assigned if
-          needed. Cross-namespace peers can be affected during staged rollout.
-          Running guests may need a separately scheduled restart.
+          Policies on the same network combine with other allowances. First
+          isolation can interrupt DNS, management or migration. Removing the
+          last isolation can reopen traffic. Keep a separate isolation group
+          assigned if needed. Cross-namespace peers can be affected during
+          staged rollout. Running guests may need a separately scheduled
+          restart.
         </p>
         <label className="sg-check">
           <input
@@ -194,7 +195,7 @@ function ReviewDrawer({
           I reviewed the affected namespaces and interface coverage.{" "}
           {apply &&
             intentOnly.length > 0 &&
-            "I accept primary-only rollout. Multus interfaces remain uncovered."}
+            "I understand that intent-only interfaces remain outside this rollout."}
         </label>
         <small>
           Review expires at{" "}
@@ -229,8 +230,10 @@ function Directory({
     const paths = new Set(g.members.map((m) => providers.get(memberID(m))));
     if (!paths.size) return "Unassigned";
     if (paths.has(undefined) || paths.has("unknown")) return "Needs review";
+    if (paths.size > 1) return "Mixed coverage";
+    if (paths.has("multi-network-policy")) return "Multus provider";
     if (!paths.has("primary")) return "Intent only";
-    return paths.size === 1 ? "Primary only" : "Mixed coverage";
+    return "Primary only";
   }
   const groups = useRows({
     name: "Security groups",
@@ -459,7 +462,8 @@ function Directory({
           <p>
             Showing {namespace || "all enrolled namespaces"}. Launcher matches
             describe label selection. Traffic enforcement remains unverified.
-            Multus assignments record intent only.
+            Only explicitly configured Multus attachments receive secondary
+            policies.
           </p>
           <div className="panel">
             <RowTable
@@ -503,7 +507,7 @@ function Directory({
             <RowTable
               view={resources}
               rowKey={resourceID}
-              empty="No managed primary resources in this scope."
+              empty="No managed resources in this scope."
             />
           </div>
           {inspect && (
@@ -597,7 +601,7 @@ function Workspace({
       report(
         input.operation === "rollout"
           ? "Rollout submitted. Check the refreshed resources and active launchers."
-          : "Library saved. Review pending primary changes in Rollout.",
+          : "Library saved. Review pending changes in Rollout.",
       );
     } catch (e) {
       setReview(undefined);

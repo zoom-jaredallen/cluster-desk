@@ -3669,7 +3669,19 @@ test("security groups review shared assignments and distinguish Multus from prim
     groups: [],
     previous: [],
     hasPrevious: false,
-    interfaces: [primary, lan],
+    interfaces: [
+      primary,
+      lan,
+      {
+        ...lan,
+        member: { ...member, network: "blue", attachmentUID: "blue-id" },
+        attachment: "lab/blue",
+        provider: "multi-network-policy",
+        status: "Provider configured",
+        detail: "Verify guest traffic separately.",
+        policies: ["cd-sg-blue"],
+      },
+    ],
     resources: [],
     warnings: [],
     blockers: [],
@@ -3714,6 +3726,15 @@ test("security groups review shared assignments and distinguish Multus from prim
   assert.equal(confirmed[0].token, "review");
   await button(/^Interfaces$/).click();
   await page.getByText("External provider required").waitFor();
+  await page.getByText("Provider configured").waitFor();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "lab/blue" })
+    .getByRole("button", { name: "pi-vm" })
+    .click();
+  await page.getByText("Verify guest traffic separately.").waitFor();
+  await page.getByText("cd-sg-blue", { exact: true }).waitFor();
+  await button("Close drawer").click();
   await page
     .getByRole("row")
     .filter({ hasText: "lab/bridge" })

@@ -29,6 +29,7 @@ function defaultArchitecture(nodes: Node[]) {
 }
 
 export function CreateVM({
+  dedicatedArm64,
   showKeys,
   namespace,
   allowed,
@@ -37,6 +38,7 @@ export function CreateVM({
   onDone,
   onClose,
 }: {
+  dedicatedArm64?: boolean;
   showKeys?: boolean;
   namespace: string;
   allowed?: string[];
@@ -473,6 +475,13 @@ export function CreateVM({
                 </label>
               </div>
             )}
+            {dedicatedArm64 && architecture === "arm64" && (
+              <p className="notice">
+                This cluster reserves a whole host CPU for each ARM64 vCPU.
+                Choose a CPU Manager node with free cores. Instance types must
+                request dedicated CPUs.
+              </p>
+            )}
             <NodePlacement
               key={architecture + placementRevision}
               nodes={nodes}
@@ -604,6 +613,11 @@ export function CreateVM({
                   : "Manual"}
               </Pair>
               <Pair name="CPU and memory">{sizes}</Pair>
+              {dedicatedArm64 && architecture === "arm64" && (
+                <Pair name="CPU placement">
+                  Dedicated cores on a CPU Manager node
+                </Pair>
+              )}
               <Pair name="Placement">{placement?.node || "Automatic"}</Pair>
               {placement?.tolerations.map((t) => (
                 <Pair key={t.key} name="Toleration">

@@ -79,6 +79,7 @@ type Identity struct {
 	Username         string   `json:"username,omitempty"`
 	Role             string   `json:"role,omitempty"`
 	WriteNamespaces  []string `json:"writeNamespaces,omitempty"`
+	DedicatedArm64   *bool    `json:"dedicatedArm64,omitempty"`
 }
 
 type VMCreate struct {

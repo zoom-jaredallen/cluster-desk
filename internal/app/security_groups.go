@@ -230,7 +230,7 @@ func (s *Server) securityGroups(w http.ResponseWriter, r *http.Request, c *http.
 		return kube.E(409, strings.Join(plan.state.Blockers, " "))
 	}
 	if rollout && len(plan.steps) == 0 {
-		return kube.E(409, "No pending primary network changes in this scope")
+		return kube.E(409, "No pending network changes in this scope")
 	}
 	now := int(time.Now().Unix())
 	expires := now + 300

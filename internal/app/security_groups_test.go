@@ -45,11 +45,15 @@ func TestGroupPeersAndIsolation(t *testing.T) {
 		return compilePolicies(groups, inv.targets(groups, &state), "registry", &state)
 	}
 	policies := compile()
-	if len(policies) != 3 || len(state.Warnings) != 1 || len(state.Blockers) != 0 {
+	if len(policies) != 4 || len(state.Warnings) != 1 || len(state.Blockers) != 0 {
 		t.Fatal(state)
 	}
 	spec := policies["west/cd-sg-"+db.Id].Spec
-	if len(spec.Ingress) != 1 || len(spec.Ingress[0].From) != 2 || spec.Egress[0].To[0].IPBlock.CIDR != "192.0.2.1/32" || *spec.Egress[0].Ports[0].Protocol != core.ProtocolUDP {
+	out := policies["west/cd-sg-"+db.Id+"-egress"].Spec
+	if !slices.Equal(spec.PolicyTypes, []netv1.PolicyType{netv1.PolicyTypeIngress}) || !slices.Equal(out.PolicyTypes, []netv1.PolicyType{netv1.PolicyTypeEgress}) || len(spec.Egress) != 0 || len(out.Ingress) != 0 || len(out.Egress) != 1 {
+		t.Fatal("directions must remain independent")
+	}
+	if len(spec.Ingress) != 1 || len(spec.Ingress[0].From) != 2 || out.Egress[0].To[0].IPBlock.CIDR != "192.0.2.1/32" || *out.Egress[0].Ports[0].Protocol != core.ProtocolUDP {
 		t.Fatal(spec)
 	}
 	for i, peer := range spec.Ingress[0].From {
@@ -65,7 +69,7 @@ func TestGroupPeersAndIsolation(t *testing.T) {
 	groups[0].Members = []client.SGMember{lan}
 	policies = compile()
 	spec = policies["west/cd-sg-"+db.Id].Spec
-	if len(policies) != 1 || len(spec.Ingress) != 0 || !slices.Contains(spec.PolicyTypes, netv1.PolicyTypeIngress) {
+	if len(policies) != 2 || len(spec.Ingress) != 0 || !slices.Contains(spec.PolicyTypes, netv1.PolicyTypeIngress) {
 		t.Fatal("empty peer must preserve isolation without adding an allowance")
 	}
 	groups[0].Members[0].AttachmentUID = "replaced"
@@ -374,5 +378,41 @@ func TestGroupPolicyUpdateAndRetirement(t *testing.T) {
 	inv.policyStep(&foreign, "another-registry", current, want)
 	if len(foreign.steps) != 0 || len(foreign.state.Blockers) != 1 {
 		t.Fatal("foreign ownership")
+	}
+}
+
+func TestCombinedMigrationStagesEgressFirst(t *testing.T) {
+	vm := sgTestGuest()
+	g := testGroup()
+	g.Egress = true
+	m := client.SGMember{Namespace: "lab", Vm: "guest", UID: "original", Network: "pod"}
+	g.Members = []client.SGMember{m}
+	clients := kube.NewClients("http://localhost", http.DefaultClient)
+	network, err := clients.NetworkingV1()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := sgInventory{network: network, guests: map[string]*sgGuestInfo{"original": {vm: &vm}}, interfaces: map[client.SGMember]client.SGInterface{m: {Member: m, Provider: "primary"}}}
+	cm := &core.ConfigMap{ObjectMeta: meta.ObjectMeta{UID: "registry"}}
+	plan := func(scope string) sgPlan { return inv.plan(cm, sgRegistry{Groups: []client.SGGroup{g}}, scope) }
+	old := compilePolicies([]client.SGGroup{g}, sgTargets{g.Id: {"lab": {"original"}}}, "registry", &client.SGState{})["lab/cd-sg-"+g.Id]
+	old.UID = "old"
+	old.ResourceVersion = "1"
+	old.Spec.PolicyTypes = append(old.Spec.PolicyTypes, netv1.PolicyTypeEgress)
+	old.Annotations[sgHash] = sgDigest(old.Spec)
+	inv.policies = map[string]*netv1.NetworkPolicy{"lab/" + old.Name: old}
+	p := plan("lab")
+	if len(p.state.Blockers) > 0 || len(p.steps) != 3 || p.steps[0].resource.Name != old.Name+"-egress" || p.steps[0].resource.Action != "Create" || p.steps[1].resource.Action != "Update" || p.steps[1].resource.Name != old.Name {
+		t.Fatal(p.state)
+	}
+	if len(plan("other").steps) != 0 {
+		t.Fatal("migration crossed rollout scope")
+	}
+	old.Spec.PolicyTypes = []netv1.PolicyType{netv1.PolicyTypeEgress}
+	old.Annotations[sgHash] = sgDigest(old.Spec)
+	g.Ingress = false
+	p = plan("lab")
+	if len(p.state.Blockers) > 0 || len(p.steps) != 3 || p.steps[0].resource.Action != "Create" || p.steps[2].resource.Action != "Delete" {
+		t.Fatal("legacy outbound-only migration", p.state)
 	}
 }

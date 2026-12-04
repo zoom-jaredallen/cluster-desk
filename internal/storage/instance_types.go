@@ -136,6 +136,9 @@ func (in VMCreate) verifyInstanceType(ctx context.Context, c *http.Client, base,
 	if !ok || row.Name != ref.Name || row.UID != ref.UID || row.ResourceVersion != ref.ResourceVersion {
 		return kube.E(409, "The instance type changed. Refresh instance types and select it again.")
 	}
+	if in.Architecture == "arm64" && DedicatedARM() && (current.Spec.CPU.DedicatedCPUPlacement == nil || !*current.Spec.CPU.DedicatedCPUPlacement) {
+		return kube.E(409, "This cluster requires dedicated ARM64 CPUs. Select a dedicated instance type or use manual sizing.")
+	}
 	if row.Architecture != "" && row.Architecture != in.Architecture {
 		return kube.E(409, "Choose an instance type matching the guest architecture.")
 	}

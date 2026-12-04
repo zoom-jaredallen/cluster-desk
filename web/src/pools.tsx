@@ -219,6 +219,14 @@ export function PoolsDrawer({
           (review ? (
             <>
               <ReviewDetails review={review} />
+              {session?.dedicatedArm64 &&
+                review.kind === "create" &&
+                review.draft.architecture === "arm64" && (
+                  <p className="notice">
+                    Each replica reserves {review.draft.cpu} dedicated host
+                    CPU(s) on a CPU Manager node.
+                  </p>
+                )}
               {review.kind !== "create" && (
                 <label className="field">
                   Confirm pool name
@@ -308,6 +316,7 @@ export function PoolsDrawer({
           ) : view === "create" ? (
             write && (
               <CreatePool
+                dedicatedArm64={session?.dedicatedArm64}
                 nodes={nodes}
                 draft={draft}
                 edit={edit}
@@ -439,12 +448,14 @@ export function PoolsDrawer({
   );
 }
 function CreatePool({
+  dedicatedArm64,
   nodes,
   draft: d,
   edit,
   review,
 }: {
   nodes: Node[];
+  dedicatedArm64?: boolean;
   draft: PoolCreate;
   edit: (d: PoolCreate) => void;
   review: (placement?: Placement) => void;
@@ -522,6 +533,12 @@ function CreatePool({
           </label>
         ))}
       </div>
+      {dedicatedArm64 && d.architecture === "arm64" && (
+        <p className="notice">
+          Each ARM64 replica requires one free host CPU per vCPU on a CPU
+          Manager node.
+        </p>
+      )}
       <NodePlacement
         key={d.architecture}
         nodes={nodes}

@@ -1214,6 +1214,7 @@ function App() {
       )}
       {enabled && writable && sheet?.type === "create" && (
         <CreateVM
+          dedicatedArm64={session.data?.dedicatedArm64}
           showKeys={showGuestAdministration}
           key={JSON.stringify(allowed)}
           allowed={allowed}

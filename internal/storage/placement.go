@@ -83,6 +83,9 @@ func reviewNode(ctx context.Context, c *http.Client, base, name string, guest bo
 	if guest && node.Metadata.Labels["kubevirt.io/schedulable"] != "true" {
 		return Placement{}, kube.E(409, "KubeVirt must mark the selected node schedulable")
 	}
+	if guest && arch == "arm64" && DedicatedARM() && node.Metadata.Labels["kubevirt.io/cpumanager"] != "true" {
+		return Placement{}, kube.E(409, "Choose an ARM64 node with KubeVirt CPU Manager enabled.")
+	}
 	p := Placement{Node: name, ExpectedNodeUID: node.Metadata.UID, Architecture: arch, Tolerations: []Toleration{}}
 	for _, taint := range node.Spec.Taints {
 		switch taint.Effect {

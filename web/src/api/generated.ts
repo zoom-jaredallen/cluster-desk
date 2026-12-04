@@ -78,6 +78,7 @@ export type Identity = {
   username?: string;
   role?: "viewer" | "operator" | "administrator";
   writeNamespaces?: Array<string>;
+  dedicatedArm64?: boolean;
 };
 
 export type VMCreate = {

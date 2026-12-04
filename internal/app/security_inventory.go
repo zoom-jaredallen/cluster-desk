@@ -12,8 +12,8 @@ import (
 	netv1 "k8s.io/api/networking/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
 	virt "kubevirt.io/api/core/v1"
 )
@@ -24,6 +24,9 @@ type sgGuestInfo struct {
 	launchers []core.Pod
 }
 type sgInventory struct {
+	dynamic            dynamic.Interface
+	providers          map[string]sgProvider
+	secondary          map[string]*netv1.NetworkPolicy
 	base               string
 	caller             *http.Client
 	network            *networking.NetworkingV1Client
@@ -63,6 +66,9 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 		return nil, err
 	}
 	inv := &sgInventory{base: base, caller: c, network: network, guests: map[string]*sgGuestInfo{}, interfaces: map[client.SGMember]client.SGInterface{}, policies: map[string]*netv1.NetworkPolicy{}}
+	if err := inv.loadProviders(ctx, clients, scopes); err != nil {
+		return nil, err
+	}
 	instances := map[types.UID]*sgGuestInfo{}
 	for _, ns := range scopes {
 		err = sgPages(func(o meta.ListOptions) ([]virt.VirtualMachine, string, error) {
@@ -100,7 +106,7 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 		}
 		// Include every labelled pod so a copied or unrelated identity is visible.
 		seen := map[types.UID]bool{}
-		for _, selector := range []string{"kubevirt.io=virt-launcher", sgGuest} {
+		for _, selector := range []string{"kubevirt.io=virt-launcher", sgGuest, sgSecondary} {
 			err = sgPages(func(o meta.ListOptions) ([]core.Pod, string, error) {
 				o.LabelSelector = selector
 				l, e := api.Pods(ns).List(ctx, o)
@@ -117,8 +123,10 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 				if owner := meta.GetControllerOf(p); owner != nil && owner.Kind == "VirtualMachineInstance" {
 					g = instances[owner.UID]
 				}
-				if id, ok := p.Labels[sgGuest]; ok && (g == nil || id != string(g.vm.UID) || g.vm.Namespace != p.Namespace) {
-					inv.blockers = append(inv.blockers, "Unexpected membership label on "+p.Namespace+"/"+p.Name+".")
+				for _, key := range []string{sgGuest, sgSecondary} {
+					if id, ok := p.Labels[key]; ok && (g == nil || id != string(g.vm.UID) || g.vm.Namespace != p.Namespace) {
+						inv.blockers = append(inv.blockers, "Unexpected membership label on "+p.Namespace+"/"+p.Name+".")
+					}
 				}
 				if g != nil {
 					g.launchers = append(g.launchers, core.Pod{ObjectMeta: p.ObjectMeta, Status: core.PodStatus{Phase: p.Status.Phase}})
@@ -150,7 +158,7 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 						uid := ""
 						dynamic, e := clients.Dynamic()
 						if e == nil {
-							resource := schema.GroupVersionResource{Group: "k8s.cni.cncf.io", Version: "v1", Resource: "network-attachment-definitions"}
+							resource := sgNAD
 							obj, e := dynamic.Resource(resource).Namespace(name[0]).Get(ctx, name[1], meta.GetOptions{})
 							if e == nil && obj.GetDeletionTimestamp() == nil {
 								uid = string(obj.GetUID())
@@ -160,6 +168,16 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 					}
 				}
 				iface.Member.AttachmentUID = attachments[iface.Attachment]
+				if pin, ok := inv.providers[iface.Attachment]; ok && strings.HasPrefix(iface.Attachment, vm.Namespace+"/") {
+					iface.Provider = "unknown"
+					iface.Status = "Review attachment"
+					iface.Detail = "Check the pinned attachment and select a single secondary bridge interface."
+					if pin.UID == iface.Member.AttachmentUID && bridgeAttachment(&vm.Spec.Template.Spec, vm.Namespace, iface.Member.Network, iface.Attachment) {
+						iface.Provider = sgMulti
+						iface.Status = "Provider configured"
+						iface.Detail = "MultiNetworkPolicy targets this attachment only. Verify guest traffic separately."
+					}
+				}
 				if iface.Member.AttachmentUID == "" {
 					iface.Provider = "unknown"
 					iface.Status = "Attachment unavailable"
@@ -226,21 +244,27 @@ func guestInterfaces(g *sgGuestInfo, policies map[string]*netv1.NetworkPolicy) [
 				row.Detail = "Kubernetes NetworkPolicy targets the primary launcher path. Traffic enforcement is unverified."
 			}
 			// Show policies selecting actual launchers, including independent allowances.
-			for _, p := range policies {
-				if p.Namespace != vm.Namespace {
-					continue
-				}
-				selector, err := meta.LabelSelectorAsSelector(&p.Spec.PodSelector)
-				if err != nil {
-					continue
-				}
-				if slices.ContainsFunc(g.launchers, func(pod core.Pod) bool { return selector.Matches(labels.Set(pod.Labels)) }) {
-					row.Policies = append(row.Policies, p.Name)
-				}
-			}
-			slices.Sort(row.Policies)
+			row.Policies = matchingPolicies(g, policies, func(*netv1.NetworkPolicy) bool { return true })
 		}
 		out = append(out, row)
 	}
 	return out
+}
+
+func matchingPolicies(g *sgGuestInfo, policies map[string]*netv1.NetworkPolicy, include func(*netv1.NetworkPolicy) bool) []string {
+	names := []string{}
+	for _, p := range policies {
+		if p.Namespace != g.vm.Namespace || !include(p) {
+			continue
+		}
+		selector, err := meta.LabelSelectorAsSelector(&p.Spec.PodSelector)
+		if err != nil {
+			continue
+		}
+		if slices.ContainsFunc(g.launchers, func(pod core.Pod) bool { return selector.Matches(labels.Set(pod.Labels)) }) {
+			names = append(names, p.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }

@@ -88,10 +88,11 @@ func (inv *sgInventory) plan(cm *core.ConfigMap, reg sgRegistry, scope string) s
 	for _, name := range sortedSGKeys(names) {
 		inv.policyStep(&plan, owner, inv.policies[name], desired[name])
 	}
+	secondary := inv.multiPlan(&plan, reg.Groups, owner)
 	for _, uid := range sortedSGKeys(inv.guests) {
 		g := inv.guests[uid]
-		if active[uid] || g.vm.Spec.Template.ObjectMeta.Labels[sgOwner] == owner {
-			inv.labelStep(&plan, owner, g, active[uid])
+		if active[uid] || secondary[uid] || g.vm.Spec.Template.ObjectMeta.Labels[sgOwner] == owner {
+			inv.labelStep(&plan, owner, g, active[uid], secondary[uid])
 		}
 	}
 	for _, row := range inv.interfaces {
@@ -135,6 +136,9 @@ func (inv *sgInventory) plan(cm *core.ConfigMap, reg sgRegistry, scope string) s
 	// Stage new policies before changing selectors or templates. Retire obsolete
 	// objects last. The review describes intermediate exposure across API writes.
 	rank := map[string]int{"Create": 0, "Update": 1, "Label": 2, "Unlabel": 3, "Delete": 4}
+	rank["Current"] = 5
+	rank["Blocked"] = 6
+	slices.SortStableFunc(state.Resources, func(a, b client.SGResource) int { return rank[a.Action] - rank[b.Action] })
 	slices.SortStableFunc(plan.steps, func(a, b sgStep) int { return rank[a.resource.Action] - rank[b.resource.Action] })
 	return plan
 }
@@ -151,31 +155,37 @@ func samePrimaryNetwork(g *sgGuestInfo) bool {
 	return false
 }
 func launcherStatus(g *sgGuestInfo) string {
+	return membershipStatus(g, sgGuest, samePrimaryNetwork)
+}
+func membershipStatus(g *sgGuestInfo, key string, same func(*sgGuestInfo) bool) string {
 	uid := string(g.vm.UID)
-	if g.vm.Spec.Template.ObjectMeta.Labels[sgGuest] != uid {
+	if g.vm.Spec.Template.ObjectMeta.Labels[key] != uid {
 		return "Template update pending"
 	}
 	if g.instance == nil {
 		return "Awaiting instance"
 	}
-	if !samePrimaryNetwork(g) {
+	if !same(g) {
+		if key == sgSecondary {
+			return "Active secondary interface differs"
+		}
 		return "Active pod interface differs"
 	}
-	if g.instance.Labels[sgGuest] != uid || g.instance.Labels[sgOwner] != g.vm.Spec.Template.ObjectMeta.Labels[sgOwner] {
+	if g.instance.Labels[key] != uid || g.instance.Labels[sgOwner] != g.vm.Spec.Template.ObjectMeta.Labels[sgOwner] {
 		return "Restart may be required"
 	}
 	if len(g.launchers) == 0 {
 		return "Awaiting launcher"
 	}
 	for _, pod := range g.launchers {
-		if pod.Labels[sgGuest] != uid || pod.Labels[sgOwner] != g.instance.Labels[sgOwner] || pod.DeletionTimestamp != nil || pod.Status.Phase != core.PodRunning {
+		if pod.Labels[key] != uid || pod.Labels[sgOwner] != g.instance.Labels[sgOwner] || pod.DeletionTimestamp != nil || pod.Status.Phase != core.PodRunning {
 			return "Launcher transition"
 		}
 	}
 	return "Launcher matched"
 }
 func matchesPolicy(got, want *netv1.NetworkPolicy) bool {
-	return got.Labels[sgOwner] == want.Labels[sgOwner] &&
+	return got.Annotations[sgFor] == want.Annotations[sgFor] && got.Annotations[sgAttachment] == want.Annotations[sgAttachment] && got.Labels[sgOwner] == want.Labels[sgOwner] &&
 		got.Labels[sgGroup] == want.Labels[sgGroup] &&
 		got.Annotations[sgHash] == want.Annotations[sgHash] &&
 		got.Annotations[sgRevision] == want.Annotations[sgRevision] &&
@@ -190,13 +200,30 @@ func (inv *sgInventory) policyStep(plan *sgPlan, owner string, current, want *ne
 		return
 	}
 	row := client.SGResource{Kind: "NetworkPolicy", Namespace: ref.Namespace, Name: ref.Name, Group: ref.Labels[sgGroup]}
-	api := inv.network.NetworkPolicies(ref.Namespace)
+	var api policyWriter
+	expected := "cd-sg-" + ref.Labels[sgGroup]
+	if ref.Kind == "MultiNetworkPolicy" {
+		row.Kind = ref.Kind
+		uid := ref.Annotations[sgAttachment]
+		pin, ok := inv.providers[ref.Namespace+"/"+ref.Annotations[sgFor]]
+		if !ok || uid == "" || pin.UID != uid || current != nil && (current.Annotations[sgFor] != ref.Annotations[sgFor] || current.Annotations[sgAttachment] != uid) {
+			plan.block(row, "Secondary attachment changed or is no longer configured. Review ownership before cleanup.")
+			return
+		}
+		expected = multiName(ref.Labels[sgGroup], uid)
+		api = multiWriter{inv.dynamic.Resource(sgMultiResource).Namespace(ref.Namespace)}
+	} else {
+		api = inv.network.NetworkPolicies(ref.Namespace)
+	}
+	if current != nil && slices.Equal(current.Spec.PolicyTypes, []netv1.PolicyType{netv1.PolicyTypeEgress}) && (row.Kind == "MultiNetworkPolicy" || strings.HasSuffix(current.Name, "-egress")) {
+		expected += "-egress"
+	}
 	if want != nil {
 		row.After = sgYAML(want)
 	}
 	if current == nil {
 		row.Action = "Create"
-		row.Status = "Stage primary policy"
+		row.Status = "Stage " + row.Kind
 		plan.add(row, func(ctx context.Context, dry []string) error {
 			created, err := api.Create(ctx, want, meta.CreateOptions{DryRun: dry})
 			if err == nil && (!matchesPolicy(created, want)) {
@@ -206,17 +233,22 @@ func (inv *sgInventory) policyStep(plan *sgPlan, owner string, current, want *ne
 		})
 		return
 	}
-	row.Before = sgYAML(netv1.NetworkPolicy{
-		TypeMeta: meta.TypeMeta{APIVersion: "networking.k8s.io/v1", Kind: "NetworkPolicy"},
-		ObjectMeta: meta.ObjectMeta{Name: current.Name, Namespace: current.Namespace,
-			Labels:      map[string]string{sgOwner: current.Labels[sgOwner], sgGroup: current.Labels[sgGroup]},
-			Annotations: map[string]string{sgHash: current.Annotations[sgHash], sgRevision: current.Annotations[sgRevision]}},
-		Spec: current.Spec,
-	})
+	before := netv1.NetworkPolicy{TypeMeta: meta.TypeMeta{APIVersion: "networking.k8s.io/v1", Kind: row.Kind}, ObjectMeta: meta.ObjectMeta{Name: current.Name, Namespace: current.Namespace, Labels: map[string]string{sgOwner: current.Labels[sgOwner], sgGroup: current.Labels[sgGroup]}, Annotations: map[string]string{sgHash: current.Annotations[sgHash], sgRevision: current.Annotations[sgRevision]}}, Spec: current.Spec}
+	if row.Kind == "MultiNetworkPolicy" {
+		before.APIVersion = sgMultiResource.GroupVersion().String()
+		for _, k := range []string{sgFor, sgAttachment} {
+			before.Annotations[k] = current.Annotations[k]
+		}
+	}
+	row.Before = sgYAML(before)
 	if current.Labels[sgOwner] != owner || !sgID.MatchString(current.Labels[sgGroup]) ||
-		current.Name != "cd-sg-"+current.Labels[sgGroup] || current.UID == "" || current.ResourceVersion == "" ||
+		current.Name != expected || current.UID == "" || current.ResourceVersion == "" ||
 		len(current.OwnerReferences) > 0 || externallyManaged(current.ObjectMeta) {
 		plan.block(row, "Foreign or externally managed policy. Resolve ownership at its source.")
+		return
+	}
+	if current.DeletionTimestamp != nil {
+		plan.block(row, "Policy deletion is in progress. Refresh before continuing.")
 		return
 	}
 	if current.Annotations[sgHash] != sgDigest(current.Spec) {
@@ -255,7 +287,7 @@ func (inv *sgInventory) policyStep(plan *sgPlan, owner string, current, want *ne
 		return err
 	})
 }
-func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, add bool) {
+func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, primary, secondary bool) {
 	vm := g.vm
 	if plan.scope != "" && plan.scope != vm.Namespace {
 		return
@@ -266,22 +298,52 @@ func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, ad
 		plan.revisions["instance/"+uid] = string(g.instance.UID)
 	}
 	for _, p := range g.launchers {
-		plan.revisions["launcher/"+string(p.UID)] = p.Labels[sgGuest]
+		plan.revisions["launcher/"+string(p.UID)] = sgDigest([]string{p.Labels[sgGuest], p.Labels[sgSecondary], p.Labels[sgOwner], p.Annotations["k8s.v1.cni.cncf.io/network-status"]})
 	}
 	labels := vm.Spec.Template.ObjectMeta.Labels
 	row := client.SGResource{Kind: "VirtualMachine", Name: vm.Name, Namespace: vm.Namespace, Status: launcherStatus(g)}
-	changes := map[string]any{sgGuest: nil, sgOwner: nil}
-	if add {
-		changes[sgGuest] = uid
-		changes[sgOwner] = owner
+	add := primary || secondary
+	if !primary {
+		row.Status = "Secondary template membership"
 	}
-	row.Before = sgYAML(map[string]string{sgGuest: labels[sgGuest], sgOwner: labels[sgOwner]})
+	if labels[sgSecondary] != "" {
+		configured := false
+		for key := range inv.providers {
+			if strings.HasPrefix(key, vm.Namespace+"/") {
+				configured = true
+			}
+		}
+		if !configured {
+			plan.block(row, "Restore the secondary provider and detach its assignments before disabling it.")
+			return
+		}
+	}
+	before := map[string]string{}
+	changes := map[string]any{}
+	current := true
+	for key, enabled := range map[string]bool{sgGuest: primary, sgSecondary: secondary, sgOwner: add} {
+		expected := uid
+		if key == sgOwner {
+			expected = owner
+		}
+		if labels[key] != "" && (labels[key] != expected || labels[sgOwner] != owner) {
+			plan.block(row, "Template membership labels have another owner or identity.")
+			return
+		}
+		if enabled || labels[key] != "" {
+			before[key] = labels[key]
+			changes[key] = nil
+			if enabled {
+				changes[key] = expected
+			}
+		}
+		if enabled != (labels[key] != "") {
+			current = false
+		}
+	}
+	row.Before = sgYAML(before)
 	row.After = sgYAML(changes)
-	if (labels[sgOwner] != "" || labels[sgGuest] != "") && (labels[sgOwner] != owner || labels[sgGuest] != uid) {
-		plan.block(row, "Template membership labels have another owner or identity.")
-		return
-	}
-	if add && labels[sgGuest] == uid {
+	if current {
 		row.Action = "Current"
 		plan.add(row, nil)
 		return
@@ -310,8 +372,17 @@ func (inv *sgInventory) labelStep(plan *sgPlan, owner string, g *sgGuestInfo, ad
 			return kube.E(409, "Missing VM template after patch.")
 		}
 		got := result.Spec.Template.ObjectMeta.Labels
-		if add && (got[sgGuest] != uid || got[sgOwner] != owner) || !add && (got[sgGuest] != "" || got[sgOwner] != "") {
-			return kube.E(409, "Admission changed the membership labels. Refresh before continuing.")
+		for key, enabled := range map[string]bool{sgGuest: primary, sgSecondary: secondary, sgOwner: add} {
+			expected := ""
+			if enabled {
+				expected = uid
+				if key == sgOwner {
+					expected = owner
+				}
+			}
+			if got[key] != expected {
+				return kube.E(409, "Admission changed the membership labels. Refresh before continuing.")
+			}
 		}
 		return nil
 	})

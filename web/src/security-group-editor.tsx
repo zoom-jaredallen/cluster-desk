@@ -50,11 +50,11 @@ export function GroupTitle({ group }: { group: SGGroup }) {
     </span>
   );
 }
+const managedPath = (nic: SGInterface) =>
+  nic.provider === "primary" || nic.provider === "multi-network-policy";
 export function Signal({ nic }: { nic: SGInterface }) {
   return (
-    <span
-      className={"sg-signal " + (nic.provider === "primary" ? "" : "sg-amber")}
-    >
+    <span className={"sg-signal " + (managedPath(nic) ? "" : "sg-amber")}>
       {nic.status}
     </span>
   );
@@ -396,8 +396,8 @@ export function GroupEditor({
                 <>
                   <p>
                     Choose interfaces across enrolled namespaces. Multus
-                    selections record intent and stay outside the primary
-                    rollout.
+                    policies apply only to configured attachments. Other Multus
+                    selections record intent only.
                   </p>
                   <input
                     type="search"
@@ -552,7 +552,7 @@ export function InterfaceEditor({
                 </button>
               ))}
             </div>
-            <p className={nic.provider === "primary" ? "sg-info" : "sg-warn"}>
+            <p className={managedPath(nic) ? "sg-info" : "sg-warn"}>
               {nic.detail}
             </p>
             <h3>Membership on {nic.member.network}</h3>
@@ -580,8 +580,8 @@ export function InterfaceEditor({
                 <b>{g.name}</b>
                 <small>
                   {[
-                    g.ingress ? "Ingress isolated" : "",
-                    g.egress ? "Egress isolated" : "",
+                    g.ingress ? "Ingress requested" : "",
+                    g.egress ? "Egress requested" : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -594,7 +594,7 @@ export function InterfaceEditor({
             {!assigned.length && (
               <small>No group assigned to this interface.</small>
             )}
-            {nic.provider === "primary" && (
+            {managedPath(nic) && (
               <>
                 <h3>Policies selecting current launchers</h3>
                 <p>{nic.policies.join(", ") || "No observed matches"}</p>

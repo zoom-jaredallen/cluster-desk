@@ -54,6 +54,7 @@ func newPool(ns string, in client.PoolCreate) *pool.VirtualMachinePool {
 			Volumes:  []virt.Volume{{Name: "root", VolumeSource: virt.VolumeSource{ContainerDisk: &virt.ContainerDiskSource{Image: in.Image}}}},
 		},
 	}
+	storage.ConfigureDedicatedCPU(&template.Spec, *mem)
 	return &pool.VirtualMachinePool{
 		ObjectMeta: meta.ObjectMeta{Name: in.Name, Namespace: ns, Labels: map[string]string{poolManager: "true"}},
 		Spec: pool.VirtualMachinePoolSpec{

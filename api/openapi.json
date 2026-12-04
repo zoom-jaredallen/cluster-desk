@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.1",
+    "version": "1.5.0-rc.2",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -4922,6 +4922,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "dedicatedArm64": {
+            "type": "boolean"
           }
         },
         "required": [

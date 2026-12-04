@@ -50,3 +50,13 @@ python3 -B scripts/e2e/qualify.py --kubeconfig "$KUBECONFIG" \
 ```
 
 A replacement VMI during startup produces a warning. Record retries separately even when the final guest reaches its login prompt. Add `--migrate` for a second compatible host. To require an exact destination, run the advanced fixture separately with `--migrate --destination "$NODE"`. A soft source preference is available through `--prefer-node`. For delayed binding use `--guest-storage-class local-path --node "$NODE"` and omit migration. Keep the primary snapshot class immediate-binding. Run each architecture separately. Public CI checks the suite configuration. Actual lab execution remains local so the GitHub runners need no cluster credentials.
+
+## Dedicated ARM64 placement
+
+Set the Helm environment entry `CLUSTERDESK_ARM64_DEDICATED` to `"true"` on clusters that need [KubeVirt dedicated CPUs](https://kubevirt.io/user-guide/compute/dedicated_cpu_resources/). This affects newly created ARM64 VMs and pool templates. AMD64 and existing guests retain their placement.
+
+Manual sizing requests whole CPUs, equal resource requests and limits, and CPU Manager nodes. An instance type must request dedicated placement itself. Explicit node selection checks the CPU Manager label. Ensure enough unallocated CPU requests and memory for the guest and launcher overhead. A pending guest can require more capacity even when measured CPU utilization is low.
+
+For an existing guest, schedule downtime and update its owning template before the next start. Review topology, CPU requests and limits, memory, placement and available nodes together. The simple sizing editor leaves dedicated topology under its owner's control. Removing the environment setting changes the default for future creations only.
+
+The single-vCPU RK3588 test does not establish that several pinned CPUs share a core type, that migration is reliable or that every guest image boots. Qualify these separately.

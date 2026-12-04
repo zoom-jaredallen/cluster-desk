@@ -321,3 +321,18 @@ func TestInstanceTypePreservesReviewedPlacement(t *testing.T) {
 		t.Fatal(terms)
 	}
 }
+
+func TestDedicatedARMPlacement(t *testing.T) {
+	t.Setenv("CLUSTERDESK_ARM64_DEDICATED", "true")
+	in := guestRequest()
+	in.Architecture = "arm64"
+	in.CPU = 1
+	spec := in.virtualMachine("lab", false, "").Spec.Template.Spec
+	if !spec.Domain.CPU.DedicatedCPUPlacement || spec.NodeSelector["kubevirt.io/cpumanager"] != "true" || spec.Domain.Resources.Requests.Cpu().Value() != 1 || !reflect.DeepEqual(spec.Domain.Resources.Requests, spec.Domain.Resources.Limits) {
+		t.Fatal("expected dedicated ARM CPU and guaranteed sizing")
+	}
+	in.Architecture = "amd64"
+	if in.virtualMachine("lab", false, "").Spec.Template.Spec.Domain.CPU.DedicatedCPUPlacement {
+		t.Fatal("AMD64 changed")
+	}
+}

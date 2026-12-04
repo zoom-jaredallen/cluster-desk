@@ -1,0 +1,20 @@
+# Optional. Install the first Role in the VM namespace and the second in the
+# provider namespace. Replace the sample controller name before binding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cluster-desk-secondary-policies
+rules:
+  - apiGroups: [k8s.cni.cncf.io]
+    resources: [multi-networkpolicies]
+    verbs: [list, create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cluster-desk-secondary-controller
+rules:
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    resourceNames: [secondary-policy-controller]
+    verbs: [get]
