@@ -2,6 +2,29 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC6 qualification on 4 December 2026
+
+Flux applied the verified image and chart. Helm revision 35 was ready on ARM64 with zero application restarts at inspection. The activity claim remained bound. All three existing VM instances retained their UIDs and remained running. No live guest assignments or LAN policies changed.
+
+### Primary guest networking
+
+The [paired qualification](security-groups.md#repeat-the-mixed-architecture-qualification) used the candidate backend with a separate registry and disposable KubeVirt guests in two namespaces. A fresh setup repeated the full run. Each stage required three fresh matching reports from both architectures.
+
+| Check | Result on ARM64 and AMD64 |
+| --- | --- |
+| Baseline and restoration | Both protocols returned the peer guest identity on all five test ports |
+| Cross-namespace group references | TCP and UDP replies on 18081, 18082 and 18083, none on 18080 or 18084, with inbound and outbound ranges tested separately and together |
+| Directional isolation | No application replies in either isolated case. Restoring allowances between cases restored all replies. The separate reader remained available. |
+| Cold restart | Both boot IDs changed, the combined range still held and both observation fingerprints changed |
+
+The test waited for convergence after policy changes and boot. It does not measure uninterrupted isolation during transitions. Both pairs of fixture namespaces were removed. Results cover primary masquerade on this cluster. Other network plugins, secondary paths and ICMP remain outside this qualification.
+
+### Application and delivery
+
+* All 91 Chromium scenarios, 14 frontend unit tests and 41 Python lab regression tests passed. Go race tests, vet, MCP, API generation, Helm checks and both native release jobs passed.
+* Browser fixtures covered template creation, independent copies, self references, duplicate rules, notes, narrow layouts and expiry on time or changed observations. Verified and Failed are operator records in the current tab.
+* The deployed UI showed four starter templates. The unsaved remote desktop draft selected TCP and UDP 3389. The interface directory correctly reported unsupported LAN bridges. No draft was saved in the live library.
+
 ## 1.5 RC5 qualification on 4 December 2026
 
 Flux applied the verified release. Helm revision 33 was ready on ARM64 with zero application restarts at inspection. The activity claim stayed bound and the three existing guests remained running.
