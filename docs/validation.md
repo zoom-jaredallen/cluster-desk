@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.5.0-rc.9
+## Current candidate · v1.5.0-rc.10
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.10) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47433335614) · [Lab results](candidate-qualification.md)
+
+Commit `6188d5b75288286dedd8fa4077cfe362583359e2` adds VM and pool load balancing. Native ARM64 and AMD64 jobs and contract checks passed. Independent verification matched the workflow report and the published hashes of all four files.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:bcaa8a260c935a27b4241b23dc1d6f8c9efdbd1e08be6488fed61b4c4944c78b` |
+| amd64 | `sha256:496b013635781f847faacfcb4103236cc88c93405ec412be7ce22fdfd1662c5f` |
+| arm64 | `sha256:d6c2d95ecce137db095ea70684e96383a69e10bc33e09daf8c92f3ac732782e4` |
+| cluster-desk-1.5.0-rc.10.tgz | `42fce3acd9f6612ff5a1a0f8dcd0cae857c8c2eb8bcc4baccd2bbc27860ed31c` |
+| cluster-desk-values.yaml | `cb4868abcf53615d0b30c1b4707258a67e28bf000387279970201deaad4990b3` |
+| offline-amd64.tar.gz | `e59e7aab0200a959cbdaf57b7684edf05032db13cf92f92c49bf4991c2b228d7` |
+| offline-arm64.tar.gz | `6bb72660a8447b373e54bf187dfbc1ea50c2cf21c88ed07230008ee2debf46ba` |
+
+## Previous candidate · v1.5.0-rc.9
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.9) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47312341039) · [Lab results](candidate-qualification.md)
 

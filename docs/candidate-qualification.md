@@ -4,6 +4,10 @@ The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plan
 
 ## 1.5 RC10 load balancing
 
+The [Kubelab Flux update](https://github.com/zoom-jaredallen/kubelab/commit/5958b8a4710515b01aa7ff6c01673eb3620e8e32) pinned the chart and verified image, and granted Service patch to the management role. Helm revision 43 was ready on ARM64. Health and readiness returned 200. Unauthenticated ingress returned 401. A scheduled verification job completed on the new image. The activity volume and all three original VM identities were preserved. Trial namespaces and Service allocations were removed.
+
+Guest tests used the local application against the live cluster before rollout. Post-rollout checks covered deployment, permissions, authentication and scheduling. Idle snapshots were 1–2m CPU and 17 MiB for RC9, then 2–3m CPU and 8–11 MiB memory for RC10. These are spot measurements. No controlled performance or API request benchmark was run. The directory batches Service and EndpointSlice reads by page and loads guest and event details on demand.
+
 Kubelab used K3s v1.36.3+k3s1, KubeVirt 1.9.1 and its existing kube-vip provider. Disposable pools used primary masquerade networking, 512 MiB guest memory and an HTTP readiness listener. Each ARM64 guest requested one dedicated core. An opposite-architecture client pod tested ClusterIP. A workstation tested NodePort and the assigned VIP. Guest responses contained architecture and boot identity.
 
 | Check | AMD64 | ARM64 |
