@@ -2,6 +2,15 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC3 qualification on 4 December 2026
+
+Flux reconciled the verified chart and image. Helm revision 29 was ready on ARM64 with zero application restarts at inspection. The activity claim remained bound. The existing LAN guests remained running.
+
+* The authenticated browser showed cluster-wide administration and 54 namespaces, matching Kubernetes. The picker displayed eight per page. Searching for a namespace outside the previous list enabled VM creation there. No VM was created in that namespace.
+* The managed service identity passed 24 workload permission checks across the original four namespaces, another existing namespace and a newly created disposable namespace. ConfigMap admission passed a server dry run there. RoleBinding and ClusterRoleBinding creation remained denied. The temporary namespace was removed.
+* Browser fixtures covered 500 names, restricted filtering, a long namespace name on mobile and selecting a new VM destination. Go tests checked administrative and restricted sessions, paginated name discovery and role boundaries.
+* Cluster-wide workload grants are powerful, including Secret reads and pod access. The lab retains separate namespace ownership protections and namespace-specific Flux Helm installer identities. The optional secondary network provider remains disabled.
+
 ## 1.5 RC2 qualification on 4 December 2026
 
 Flux deployed the verified image on ARM64. Helm revision 28 was ready with zero application restarts at inspection. Functional checks used a local build against a disposable lab namespace. The three existing LAN guests remained running. The lab fixtures and isolated K3s instance were removed.

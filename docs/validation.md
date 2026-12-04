@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 4 December 2026
 
-## Current candidate · v1.5.0-rc.2
+## Current candidate · v1.5.0-rc.3
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.3) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47264771189) · [Lab results](candidate-qualification.md)
+
+Commit `2e4b62e28596e95a96bbc22fed0717bb74b2eaaf` adds cluster-wide administrator scope and a searchable namespace picker. All 84 Chromium tests and 14 frontend unit tests passed. Both native builds and the contract checks passed. Independent verification matched the workflow provenance report and all four hosted asset hashes.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:a080b297849e0da7b2c3c565e26b15e79f110a4ed5281d60452694b22a5f4e81` |
+| amd64 | `sha256:236d779cc1002a03b2def203b1d8a8467730e780b6f773949e1bb7ec233afe15` |
+| arm64 | `sha256:16256153852ffe3230a4fde5d0020dbc300898cf04596508414b10752033aa92` |
+| cluster-desk-1.5.0-rc.3.tgz | `fe094bff0d8ecf838b3bb94a4150ed9fd6193572c933ce02aff9e410c2231f30` |
+| cluster-desk-values.yaml | `cc76f07110743f7cf423b3d43e95c4e78f7614c1bdd17a8329a1136d12c5037f` |
+| offline-amd64.tar.gz | `d4213e9bff2239f5265d7974f76cec6ef607cb1602bd672ebc1ece2babeca17b` |
+| offline-arm64.tar.gz | `a7493915f5d34337d5a2316588c70721f54ca92f5c559244cf6c7a38acc7412c` |
+
+## Previous candidate · v1.5.0-rc.2
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.2) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47263328239) · [Lab results](candidate-qualification.md)
 
