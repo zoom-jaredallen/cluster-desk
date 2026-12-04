@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC4 qualification on 4 December 2026
+
+Flux applied the pinned chart and verified multi-architecture image. Helm revision 31 was ready. The ARM64 application pod reported zero restarts, the activity claim stayed bound and all three existing guests were running at inspection.
+
+* The [interface review](interface-review.md) covered 15 administrator destinations. After deployment, the authenticated browser showed 54 namespaces with eight choices per picker page. The directory omitted the repeated cluster-wide grant. Selecting a namespace loaded its ConfigMaps and carried the scope into Helm and Workloads. The workload drawer opened, and returning to all namespaces restored the directory. The SSH and security group libraries showed their header actions and empty states. The dashboard displayed utilization and TiB storage.
+* Local checks passed for 88 Chromium scenarios, 14 frontend unit tests, Go race tests, vet, MCP, generated API files and Helm. Fixtures covered 500 namespaces, 180 filter options, narrow layouts, scoped authorization and browser history. Both native release jobs passed.
+* Live checks used read-only interactions. Destructive actions and high-cardinality mobile cases were exercised with fixtures. This UI release leaves the authorization and network enforcement model unchanged. Earlier virtualization and network qualification limits still apply.
+
 ## 1.5 RC3 qualification on 4 December 2026
 
 Flux reconciled the verified chart and image. Helm revision 29 was ready on ARM64 with zero application restarts at inspection. The activity claim remained bound. The existing LAN guests remained running.

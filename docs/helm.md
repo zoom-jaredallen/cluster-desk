@@ -8,20 +8,20 @@ Review the [operations guide](operations.md) before an upgrade. It covers readin
 
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.3). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.4). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.3
+tag=v1.5.0-rc.4
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.3.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.4.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-fe094bff0d8ecf838b3bb94a4150ed9fd6193572c933ce02aff9e410c2231f30  cluster-desk-1.5.0-rc.3.tgz
-cc76f07110743f7cf423b3d43e95c4e78f7614c1bdd17a8329a1136d12c5037f  cluster-desk-values.yaml
+24084286647010b2f3cea480eeba9f9e7b42545f054d79d2af60c508d3a16494  cluster-desk-1.5.0-rc.4.tgz
+7efad5f29eefd187c234447b521dcd4b48a2abae7dbee91a5928e6209572d846  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.3.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.4.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk
