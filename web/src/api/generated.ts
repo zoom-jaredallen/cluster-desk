@@ -1163,3 +1163,32 @@ export type LBList = {
   cursor: string;
   warnings: Array<string>;
 };
+
+export type LBTargets = {
+  items: Array<LBTarget>;
+  warnings: Array<string>;
+};
+
+export type LBChange = {
+  name: string;
+  uid?: string;
+  version?: string;
+  type?: string;
+  ports?: Array<LBPort>;
+  target?: LBTarget;
+  affinity?: string;
+  traffic?: string;
+  labels?: Record<string, string>;
+  note?: string;
+  confirmName?: string;
+  token?: string;
+  expires?: number;
+};
+
+export type LBReview = {
+  token: string;
+  expires: number;
+  manifest: string;
+  previous: string;
+  warnings: Array<string>;
+};

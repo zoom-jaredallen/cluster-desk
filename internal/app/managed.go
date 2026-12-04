@@ -135,7 +135,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if s.principal(r).role == "administrator" {
 		return true
 	}
-	if strings.HasSuffix(pattern, "/ssh-access") || strings.HasSuffix(pattern, "/ssh-keys") || strings.Contains(pattern, "/{ns}/management/") || strings.Contains(pattern, "/{ns}/workloads/") || strings.Contains(pattern, "/terminal/") || r.Method == http.MethodDelete || strings.Contains(pattern, "/{ns}/pools") {
+	if strings.HasSuffix(pattern, "/ssh-access") || strings.HasSuffix(pattern, "/ssh-keys") || strings.Contains(pattern, "/{ns}/management/") || strings.Contains(pattern, "/{ns}/workloads/") || strings.Contains(pattern, "/terminal/") || r.Method == http.MethodDelete || strings.Contains(pattern, "/{ns}/pools") || strings.Contains(pattern, "/{ns}/load-balancers") {
 		return false
 	}
 	for _, suffix := range []string{"/bridge-networks", "/services", "/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {

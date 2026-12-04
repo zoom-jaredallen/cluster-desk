@@ -1,3 +1,4 @@
+import { ServiceEditor } from "./load-balancer-editor";
 import { useEffect, useState } from "react";
 import type { LBList, LBService, LBBackend, LBPort } from "./api/generated";
 import { NameList, Pair, Warnings, PageActions } from "./components";
@@ -321,6 +322,26 @@ function Detail({ s, tab }: { s: LBService; tab: string }) {
                 .join(", ") || "No selector"}
             </Pair>
             <p>{s.reason}</p>
+            {s.note && <p>{s.note}</p>}
+            {s.manifest && (
+              <details>
+                <summary>Portable Service manifest</summary>
+                <p>
+                  Review selectors and ownership before exporting. Controller
+                  allocations and Cluster Desk management metadata are omitted.
+                </p>
+                <pre>{s.manifest}</pre>
+                <a
+                  download={s.name + ".yaml"}
+                  href={
+                    "data:text/yaml;charset=utf-8," +
+                    encodeURIComponent(s.manifest)
+                  }
+                >
+                  Download YAML
+                </a>
+              </details>
+            )}
             <p>
               Endpoint readiness comes from Kubernetes. Verify guest application
               responses and network policy separately.
@@ -342,18 +363,66 @@ export function LoadBalancers({
 }) {
   const { ns, name, tab } = lbLocation();
   const [tick, set] = useState(0);
+  const [editor, open] = useState<
+    { initial?: LBService; remove: boolean } | undefined
+  >(() => (query().has("create") ? { remove: false } : undefined));
+  function close() {
+    open(undefined);
+    if (query().has("create"))
+      history.replaceState(history.state, "", lbBack());
+  }
+
   useEffect(() => {
     const id = setInterval(() => {
-      if (!document.hidden) set((n) => n + 1);
+      if (!document.hidden && !editor) set((n) => n + 1);
     }, 30000);
     return () => clearInterval(id);
-  }, []);
+  }, [editor]);
   const detail = useData<LBService>(
     name && ns ? lbPath(ns) + "/" + encodeURIComponent(name) : "",
     revision + tick,
   );
   return (
     <div className="lb-page">
+      {writable && (
+        <PageActions>
+          {!name ? (
+            <button className="primary" onClick={() => open({ remove: false })}>
+              Publish service
+            </button>
+          ) : detail.data?.managed ? (
+            <>
+              {detail.data.editable && (
+                <button
+                  className="primary"
+                  onClick={() => open({ initial: detail.data, remove: false })}
+                >
+                  Edit service
+                </button>
+              )}
+              <button
+                onClick={() => open({ initial: detail.data, remove: true })}
+              >
+                Withdraw
+              </button>
+            </>
+          ) : null}
+        </PageActions>
+      )}
+      {writable && editor && (
+        <ServiceEditor
+          namespace={editor.initial?.namespace || namespace}
+          selection={query().get("target") || ""}
+          initial={editor.initial}
+          remove={editor.remove}
+          close={close}
+          done={(scope, service) => {
+            close();
+            set((n) => n + 1);
+            location.hash = service ? lbLink(scope, service) : lbBack();
+          }}
+        />
+      )}
       {name ? (
         detail.data ? (
           <Detail s={detail.data} tab={tab} />

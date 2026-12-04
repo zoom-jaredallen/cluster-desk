@@ -183,6 +183,10 @@ func (s *Server) Handler() http.Handler {
 		return nil
 	})
 	vmRoute := registerFor("vms")
+	vmRoute("GET /api/v1/namespaces/{ns}/load-balancer-targets", false, s.lbTargets)
+	vmRoute("POST /api/v1/namespaces/{ns}/load-balancers", true, s.lbChange)
+	vmRoute("PATCH /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
+	vmRoute("DELETE /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
 	vmRoute("GET /api/v1/load-balancers", false, s.loadBalancers)
 	vmRoute("GET /api/v1/namespaces/{ns}/load-balancers/{name}", false, s.loadBalancers)
 	s.registerAdministration(vmRoute)

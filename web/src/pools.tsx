@@ -342,6 +342,30 @@ export function PoolsDrawer({
                       : "Waiting"
                 }
               />
+              <a
+                href={
+                  "#/load-balancers?namespace=" +
+                  encodeURIComponent(ns) +
+                  "&q=" +
+                  encodeURIComponent(pool.name)
+                }
+                onClick={close}
+              >
+                View pool services
+              </a>
+              {write && (
+                <a
+                  href={
+                    "#/load-balancers?namespace=" +
+                    encodeURIComponent(ns) +
+                    "&create=1&target=" +
+                    encodeURIComponent("VirtualMachinePool/" + pool.name)
+                  }
+                  onClick={close}
+                >
+                  Publish pool service
+                </a>
+              )}
               <Pair name="Guest architecture">
                 <Badge value={pool.architecture} />
               </Pair>

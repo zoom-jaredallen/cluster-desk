@@ -225,6 +225,27 @@ func (s *Server) loadBalancers(w http.ResponseWriter, r *http.Request, h *http.C
 			row.Events = append(row.Events, v.CreationTimestamp.UTC().Format("2006-01-02 15:04 UTC")+" · "+v.Reason+" · "+v.Message)
 		}
 	}
+	row.Reason = "Read-only. Manage this Service at its source."
+	if svc.Labels[serviceManager] == "cluster-desk" && len(svc.OwnerReferences) == 1 {
+		a, e := s.lbInventory(ctx, h, ns)
+		if e != nil {
+			row.Warnings = append(row.Warnings, "Cannot verify ownership. Check VM and pod inventory permissions.")
+		} else if b, e := a.owned(svc); e == nil {
+			row.Managed = true
+			row.Editable = lbSupported(svc) && b.target.Reason == "" && b.template == nil
+			row.Reason = b.target.Summary
+			row.Manifest = lbPortable(svc)
+			if b.target.Reason != "" {
+				row.Warnings = append(row.Warnings, b.target.Reason)
+			}
+			if !row.Editable {
+				row.Reason += " · Review the source before editing."
+			}
+			if b.target.Kind == "VirtualMachinePool" && strings.HasPrefix(b.target.Summary, "0 desired") && row.Total == 0 && row.Known {
+				row.Status = "Scaled to zero"
+			}
+		}
+	}
 	output(w, 200, row)
 	return nil
 }

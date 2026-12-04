@@ -1074,6 +1074,9 @@ function App() {
               </section>
             ) : page === "load-balancers" && enabled ? (
               <LoadBalancers
+                key={
+                  namespace + "/" + lbLocation().name + "/" + lbLocation().ns
+                }
                 namespace={namespace}
                 revision={revision}
                 writable={

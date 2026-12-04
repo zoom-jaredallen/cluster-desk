@@ -4540,3 +4540,50 @@ test("load balancers page traverses 500 services, filters and opens mobile backe
     "web-499",
   );
 });
+
+test("pool publication previews the exact target and requires typed confirmation", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const target = {
+    kind: "VirtualMachinePool",
+    name: "workers",
+    uid: "p",
+    version: "4",
+    instance: "",
+    reason: "",
+    summary: "2 desired",
+  };
+  const sent = [];
+  await page.route("**/api/v1/load-balancers?*", (r) =>
+    r.fulfill({ json: { items: [], warnings: [], cursor: "" } }),
+  );
+  await page.route("**/api/v1/namespaces/lab/load-balancer-targets", (r) =>
+    r.fulfill({ json: { items: [target], warnings: [] } }),
+  );
+  await page.route("**/api/v1/namespaces/lab/load-balancers", (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({
+      json: {
+        token: "review",
+        expires: 9999999999,
+        warnings: [],
+        manifest: "kind: Service",
+        previous: "",
+      },
+    });
+  });
+  await page.goto(base + "/#/load-balancers?namespace=lab");
+  await page.getByRole("button", { name: "Publish service" }).click();
+  await page.getByLabel("Service name", { exact: true }).fill("web");
+  await page.getByLabel("Backend target").selectOption({ index: 1 });
+  await page.getByLabel("Exposure").selectOption("LoadBalancer");
+  await page.getByRole("button", { name: "Review publication" }).click();
+  const apply = page.getByRole("button", { name: "Apply publication" });
+  assert.ok(await apply.isDisabled());
+  await page.getByLabel("Confirm Service name").fill("web");
+  await apply.click();
+  await page.waitForURL(/service=web/);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].token, "review");
+  assert.equal(sent[1].target.uid, "p");
+});

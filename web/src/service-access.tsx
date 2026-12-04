@@ -55,7 +55,16 @@ function ServiceRow({
   return (
     <article className="service-row">
       <div className="service-line">
-        <strong>{row.name}</strong>
+        <a
+          href={
+            "#/load-balancers?namespace=" +
+            encodeURIComponent(vm.namespace) +
+            "&service=" +
+            encodeURIComponent(row.name)
+          }
+        >
+          {row.name}
+        </a>
         <span className={count ? "service-ready" : "hint"}>
           {count === undefined
             ? "Readiness unknown"
@@ -508,6 +517,16 @@ export function ServiceAccess({ vm, writable }: { vm: VM; writable: boolean }) {
       }}
     >
       <h3>Service access</h3>
+      <a
+        href={
+          "#/load-balancers?namespace=" +
+          encodeURIComponent(vm.namespace) +
+          "&q=" +
+          encodeURIComponent(vm.name)
+        }
+      >
+        View all VM services and port mappings
+      </a>
       <div hidden={stage !== "list"}>
         <div className="service-buttons">
           <button

@@ -1,0 +1,395 @@
+import { useState } from "react";
+import type {
+  LBChange,
+  LBReview,
+  LBService,
+  LBPort,
+  LBTargets,
+} from "./api/generated";
+import { NamespaceField } from "./access";
+import { validNamespace } from "./model";
+import { Drawer, Warnings } from "./components";
+import { useData } from "./use-data";
+
+const fresh = (): LBPort => ({
+  name: "http",
+  protocol: "TCP",
+  port: 80,
+  target: "80",
+});
+export function ServiceEditor({
+  namespace,
+  initial,
+  remove,
+  selection,
+  close,
+  done,
+}: {
+  namespace: string;
+  initial?: LBService;
+  remove: boolean;
+  selection: string;
+  close: () => void;
+  done: (ns: string, name: string) => void;
+}) {
+  const [ns, setNS] = useState(namespace),
+    [name, setName] = useState(initial?.name || ""),
+    [key, select] = useState(selection),
+    [type, setType] = useState(initial?.type || "ClusterIP"),
+    [ports, setPorts] = useState(initial?.ports || [fresh()]),
+    [traffic, setTraffic] = useState(initial?.traffic || "Cluster"),
+    [affinity, setAffinity] = useState(initial?.affinity || "None"),
+    [note, setNote] = useState(initial?.note || ""),
+    [labels, setLabels] = useState(
+      Object.entries(initial?.labels || {})
+        .map(([k, v]) => k.split("/")[1] + "=" + v)
+        .join("\n"),
+    );
+  const [review, setReview] = useState<{ body: LBChange; result: LBReview }>(),
+    [typed, confirm] = useState(""),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false);
+  const root = "/api/v1/namespaces/" + encodeURIComponent(ns);
+  const targets = useData<LBTargets>(
+    !initial && ns && validNamespace(ns) ? root + "/load-balancer-targets" : "",
+    0,
+  );
+  const target = targets.data?.items.find((t) => t.kind + "/" + t.name === key);
+  const action = remove ? "withdrawal" : initial ? "changes" : "publication";
+  function edit(i: number, patch: Partial<LBPort>) {
+    setPorts(ports.map((p, j) => (i === j ? { ...p, ...patch } : p)));
+  }
+  async function submit() {
+    wait(true);
+    fail("");
+    try {
+      const tags: Record<string, string> = {};
+      for (const line of labels.split("\n").filter(Boolean)) {
+        const [k, v, ...rest] = line.split("=");
+        if (
+          !k ||
+          v === undefined ||
+          rest.length ||
+          "user.clusterdesk.local/" + k in tags
+        )
+          throw Error("Enter one distinct key=value per line.");
+        tags["user.clusterdesk.local/" + k] = v;
+      }
+      const body: LBChange = review
+        ? {
+            ...review.body,
+            confirmName: typed,
+            token: review.result.token,
+            expires: review.result.expires,
+          }
+        : {
+            name,
+            uid: initial?.uid,
+            version: initial?.version,
+            ...(!remove
+              ? {
+                  target,
+                  type,
+                  ports,
+                  traffic: type === "ClusterIP" ? "" : traffic,
+                  affinity,
+                  labels: tags,
+                  note,
+                }
+              : {}),
+          };
+      const res = await fetch(
+        root +
+          "/load-balancers" +
+          (initial ? "/" + encodeURIComponent(name) : ""),
+        {
+          method: remove ? "DELETE" : initial ? "PATCH" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-ClusterDesk-Request": "1",
+          },
+          body: JSON.stringify(body),
+        },
+      );
+      const result = await res.json();
+      if (!res.ok) throw Error(result.message || "Service request failed");
+      if (review) done(ns, remove ? "" : name);
+      else setReview({ body, result });
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <Drawer
+      title={
+        review
+          ? "Review " + action
+          : remove
+            ? "Withdraw service"
+            : initial
+              ? "Edit service"
+              : "Publish service"
+      }
+      onClose={() => {
+        if (!busy) close();
+      }}
+      footer={
+        <>
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (review) {
+                setReview(undefined);
+                confirm("");
+                fail("");
+              } else close();
+            }}
+          >
+            {review ? "Back" : "Cancel"}
+          </button>
+          <button
+            className="primary"
+            disabled={
+              busy ||
+              !name ||
+              !ns ||
+              (review
+                ? typed !== name
+                : !initial && (!target || !!target.reason))
+            }
+            onClick={submit}
+          >
+            {review ? "Apply " : "Review "}
+            {action}
+          </button>
+        </>
+      }
+    >
+      <div className="lb-form">
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {review ? (
+          <>
+            <strong>
+              {ns} / {name}
+            </strong>
+            <Warnings items={review.result.warnings} />
+            {review.result.previous && (
+              <>
+                <h3>Current routing</h3>
+                <pre>{review.result.previous}</pre>
+              </>
+            )}
+            {review.result.manifest && (
+              <>
+                <h3>Proposed routing</h3>
+                <pre>{review.result.manifest}</pre>
+              </>
+            )}
+            <small>
+              Server dry run passed. Preview expires at{" "}
+              {new Date(review.result.expires * 1000).toLocaleTimeString()}.
+              Automatic allocations are assigned when applied.
+            </small>
+            <label>
+              Confirm Service name
+              <input
+                value={typed}
+                onChange={(e) => confirm(e.target.value)}
+                autoComplete="off"
+              />
+            </label>
+          </>
+        ) : remove ? (
+          <p>
+            Withdraw{" "}
+            <strong>
+              {ns}/{name}
+            </strong>{" "}
+            and release its addresses. Existing connections may close. The
+            guests will keep running.
+          </p>
+        ) : (
+          <>
+            {!initial ? (
+              <>
+                <NamespaceField
+                  value={ns}
+                  onChange={(v) => {
+                    setNS(v);
+                    select("");
+                  }}
+                />
+                <label>
+                  Service name
+                  <input
+                    placeholder="web"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Backend target
+                  <select value={key} onChange={(e) => select(e.target.value)}>
+                    <option value="">Choose a VM or pool</option>
+                    {targets.data?.items.map((t) => (
+                      <option
+                        key={t.kind + t.name}
+                        value={t.kind + "/" + t.name}
+                        disabled={!!t.reason}
+                      >
+                        {t.kind === "VirtualMachinePool" ? "Pool" : "VM"} ·{" "}
+                        {t.name}
+                        {t.reason ? " · " + t.reason : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {targets.error && <p role="alert">{targets.error}</p>}
+                <Warnings items={targets.data?.warnings || []} />
+                {target && <small>{target.reason || target.summary}</small>}
+                {targets.data && !targets.data.items.some((t) => !t.reason) && (
+                  <p>
+                    No eligible targets here. Choose a VM on the primary pod
+                    network or start a managed pool with masquerade networking.
+                  </p>
+                )}
+              </>
+            ) : (
+              <strong>
+                {ns} / {name}
+              </strong>
+            )}
+            <label>
+              Exposure
+              <select value={type} onChange={(e) => setType(e.target.value)}>
+                <option value="ClusterIP">Internal · ClusterIP</option>
+                <option value="NodePort">Node port · NodePort</option>
+                <option value="LoadBalancer">
+                  External address · LoadBalancer
+                </option>
+              </select>
+            </label>
+            <small>
+              {type === "ClusterIP"
+                ? "Available through cluster networking."
+                : type === "NodePort"
+                  ? "Kubernetes assigns a port on eligible node addresses."
+                  : "The installed controller assigns addresses. K3s ServiceLB needs available host ports. Allocation can remain pending."}
+            </small>
+            {ports.map((p, i) => (
+              <fieldset key={i}>
+                <legend>Port {i + 1}</legend>
+                <div className="lb-ports">
+                  <label>
+                    Name
+                    <input
+                      value={p.name}
+                      onChange={(e) => edit(i, { name: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Protocol
+                    <select
+                      value={p.protocol}
+                      onChange={(e) => edit(i, { protocol: e.target.value })}
+                    >
+                      <option>TCP</option>
+                      <option>UDP</option>
+                    </select>
+                  </label>
+                  <label>
+                    Service port
+                    <input
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={p.port || ""}
+                      onChange={(e) =>
+                        edit(i, { port: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Guest port
+                    <input
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={p.target}
+                      onChange={(e) => edit(i, { target: e.target.value })}
+                    />
+                  </label>
+                </div>
+                {ports.length > 1 && (
+                  <button
+                    onClick={() => setPorts(ports.filter((_, j) => j !== i))}
+                  >
+                    Remove port
+                  </button>
+                )}
+              </fieldset>
+            ))}
+            <button
+              disabled={ports.length >= 64}
+              onClick={() =>
+                setPorts([
+                  ...ports,
+                  { ...fresh(), name: "", port: 0, target: "" },
+                ])
+              }
+            >
+              Add port
+            </button>
+            <label>
+              Session affinity
+              <select
+                value={affinity}
+                onChange={(e) => setAffinity(e.target.value)}
+              >
+                <option>None</option>
+                <option>ClientIP</option>
+              </select>
+            </label>
+            {type !== "ClusterIP" && (
+              <label>
+                External traffic policy
+                <select
+                  value={traffic}
+                  onChange={(e) => setTraffic(e.target.value)}
+                >
+                  <option>Cluster</option>
+                  <option>Local</option>
+                </select>
+              </label>
+            )}
+            <details>
+              <summary>Labels and notes</summary>
+              <label>
+                Labels under user.clusterdesk.local
+                <textarea
+                  placeholder="team=platform"
+                  value={labels}
+                  onChange={(e) => setLabels(e.target.value)}
+                />
+              </label>
+              <label>
+                Service note
+                <input
+                  maxLength={240}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+            </details>
+          </>
+        )}
+      </div>
+    </Drawer>
+  );
+}

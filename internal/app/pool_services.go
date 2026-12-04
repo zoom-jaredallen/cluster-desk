@@ -1,0 +1,280 @@
+package app
+
+import (
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"context"
+	"fmt"
+	v1 "k8s.io/api/core/v1"
+	m "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	virt "kubevirt.io/api/core/v1"
+	pool "kubevirt.io/api/pool/v1beta1"
+	"maps"
+	"net/http"
+	"slices"
+)
+
+type lbInventory struct {
+	pools     map[string]*pool.VirtualMachinePool
+	vms       map[string]*virt.VirtualMachine
+	instances map[string]*virt.VirtualMachineInstance
+	pods      []v1.Pod
+	warnings  []string
+}
+type lbBinding struct {
+	target           client.LBTarget
+	owner            m.OwnerReference
+	selector, labels map[string]string
+	ports            [][]virt.Port
+	template         *virt.VirtualMachine
+	members          []string
+}
+
+func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*lbInventory, error) {
+	kv, e := kube.Core(s.Cluster.Base, h)
+	if e != nil {
+		return nil, e
+	}
+	api, e := kube.NewClients(s.Cluster.Base, h).CoreV1()
+	if e != nil {
+		return nil, e
+	}
+	pp, e := kube.Pools(s.Cluster.Base, h)
+	if e != nil {
+		return nil, e
+	}
+	a := &lbInventory{pools: map[string]*pool.VirtualMachinePool{}, vms: map[string]*virt.VirtualMachine{}, instances: map[string]*virt.VirtualMachineInstance{}, warnings: []string{}}
+	e = sgPages(func(o m.ListOptions) ([]pool.VirtualMachinePool, string, error) {
+		l, e := pp.VirtualMachinePools(ns).List(ctx, o)
+		if e != nil {
+			return nil, "", e
+		}
+		return l.Items, l.Continue, nil
+	}, func(p *pool.VirtualMachinePool) { a.pools[p.Name] = p })
+	if e != nil {
+		a.pools = nil
+		a.warnings = append(a.warnings, "VM pools unavailable. Check the pool API and list permission.")
+	}
+	e = sgPages(func(o m.ListOptions) ([]virt.VirtualMachine, string, error) {
+		l, e := kv.VirtualMachines(ns).List(ctx, o)
+		if e != nil {
+			return nil, "", e
+		}
+		return l.Items, l.Continue, nil
+	}, func(v *virt.VirtualMachine) { a.vms[v.Name] = v })
+	if e != nil {
+		return nil, e
+	}
+	e = sgPages(func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
+		l, e := kv.VirtualMachineInstances(ns).List(ctx, o)
+		if e != nil {
+			return nil, "", e
+		}
+		return l.Items, l.Continue, nil
+	}, func(v *virt.VirtualMachineInstance) { a.instances[v.Name] = v })
+	if e != nil {
+		return nil, e
+	}
+	e = sgPages(func(o m.ListOptions) ([]v1.Pod, string, error) {
+		l, e := api.Pods(ns).List(ctx, o)
+		if e != nil {
+			return nil, "", e
+		}
+		return l.Items, l.Continue, nil
+	}, func(p *v1.Pod) {
+		if p.Status.Phase != v1.PodSucceeded && p.Status.Phase != v1.PodFailed {
+			a.pods = append(a.pods, v1.Pod{ObjectMeta: p.ObjectMeta})
+		}
+	})
+	return a, e
+}
+func lbOwned(obj m.Object, kind string, parent m.Object) bool {
+	o := m.GetControllerOf(obj)
+	return o != nil && o.Kind == kind && o.Name == parent.GetName() && o.UID != "" && o.UID == parent.GetUID() && obj.GetNamespace() == parent.GetNamespace()
+}
+func lbMasquerade(spec *virt.VirtualMachineInstanceSpec) bool {
+	for _, n := range spec.Networks {
+		if n.Pod != nil {
+			for _, i := range spec.Domain.Devices.Interfaces {
+				if i.Name == n.Name && i.Masquerade != nil && i.State != "absent" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
+	b := lbBinding{target: client.LBTarget{Kind: kind, Name: name}, labels: map[string]string{serviceManager: "cluster-desk"}}
+	fail := func(reason string) lbBinding { b.target.Reason = reason; return b }
+	var p *pool.VirtualMachinePool
+	var vm *virt.VirtualMachine
+	switch kind {
+	case "VirtualMachinePool":
+		p = a.pools[name]
+		if p == nil {
+			return fail("Pool unavailable. Check its identity and list permission.")
+		}
+		b.target.UID = string(p.UID)
+		b.target.Version = p.ResourceVersion
+		t := p.Spec.VirtualMachineTemplate
+		sel := p.Spec.Selector
+		if p.UID == "" || p.ResourceVersion == "" || p.Labels[poolManager] != "true" || externallyManaged(p.ObjectMeta) || len(p.OwnerReferences) > 0 || t == nil || t.Spec.Template == nil || sel == nil || len(sel.MatchLabels) != 1 || len(sel.MatchExpressions) != 0 {
+			return fail("Choose a standalone managed pool with its original selector.")
+		}
+		id := sel.MatchLabels[poolLabel]
+		if id == "" || t.ObjectMeta.Labels[poolLabel] != id || t.Spec.Template.ObjectMeta.Labels[poolLabel] != id || !lbMasquerade(&t.Spec.Template.Spec) {
+			return fail("Pool identity must reach the launcher template with primary masquerade networking.")
+		}
+		b.owner = m.OwnerReference{APIVersion: "pool.kubevirt.io/v1beta1", Kind: kind, Name: name, UID: p.UID}
+		b.selector = maps.Clone(sel.MatchLabels)
+		b.labels[poolLabel] = id
+		ports, _ := podInterface(&t.Spec.Template.Spec)
+		b.ports = append(b.ports, ports)
+		desired := int32(1)
+		if p.Spec.Replicas != nil {
+			desired = *p.Spec.Replicas
+		}
+		b.target.Summary = fmt.Sprintf("%d desired · %s", desired, t.Spec.Template.Spec.Architecture)
+		for _, other := range a.pools {
+			if other.UID != p.UID && other.Spec.Selector != nil {
+				match, e := m.LabelSelectorAsSelector(other.Spec.Selector)
+				if e != nil || match.Matches(labels.Set(t.ObjectMeta.Labels)) {
+					return fail("Conflicting pool selector on " + other.Name)
+				}
+			}
+		}
+		for _, v := range a.vms {
+			owned := lbOwned(v, kind, p)
+			if owned != (v.Labels[poolLabel] == id) || owned && (v.Spec.Template == nil || v.Spec.Template.ObjectMeta.Labels[poolLabel] != id || !lbMasquerade(&v.Spec.Template.Spec)) {
+				return fail("Review conflicting VM membership on " + v.Name)
+			}
+		}
+	case "VirtualMachine":
+		vm = a.vms[name]
+		if vm == nil || vm.UID == "" || vm.ResourceVersion == "" || vm.DeletionTimestamp != nil {
+			return fail("VM unavailable.")
+		}
+		i := a.instances[name]
+		q := guestServices{vm: *vm, name: name, instance: i}
+		b.target.UID = string(vm.UID)
+		b.target.Version = vm.ResourceVersion
+		if i != nil {
+			if !lbOwned(i, "VirtualMachine", vm) {
+				return fail("Instance ownership changed.")
+			}
+			q.report.InstanceUID = string(i.UID)
+			b.target.Instance = q.report.InstanceUID
+		}
+		temporary := i != nil && !persistent
+		b.owner, b.selector = q.binding(temporary)
+		b.labels[serviceVMLabel] = string(vm.UID)
+		if reason := q.publishReason(); reason != "" {
+			return fail(reason)
+		}
+		spec := &vm.Spec.Template.Spec
+		b.target.Summary = "Persistent · follows the VM across starts"
+		if temporary {
+			spec = &i.Spec
+			b.target.Summary = "Temporary · ends with this instance"
+		} else if vm.Spec.Template.ObjectMeta.Labels[serviceVMLabel] != string(vm.UID) {
+			if i != nil || externallyManaged(vm.ObjectMeta) {
+				return fail("Review the persistent identity in the VM source.")
+			}
+			b.template = vm
+		}
+		ports, ok := podInterface(spec)
+		if !ok {
+			return fail("Choose a supported primary pod interface.")
+		}
+		b.ports = append(b.ports, ports)
+	default:
+		return fail("Choose a VM or pool.")
+	}
+	sel := labels.SelectorFromSet(b.selector)
+	for j := range a.pods {
+		pod := &a.pods[j]
+		if !sel.Matches(labels.Set(pod.Labels)) {
+			continue
+		}
+		bad := "Unexpected matching pod " + pod.Name + ". Review its labels and owners."
+		ref := m.GetControllerOf(pod)
+		if ref == nil || ref.Kind != "VirtualMachineInstance" || pod.Labels["kubevirt.io"] != "virt-launcher" {
+			return fail(bad)
+		}
+		var i *virt.VirtualMachineInstance
+		for _, candidate := range a.instances {
+			if candidate.UID == ref.UID {
+				i = candidate
+				break
+			}
+		}
+		if i == nil || !lbOwned(pod, "VirtualMachineInstance", i) {
+			return fail(bad)
+		}
+		v := a.vms[i.Name]
+		if v == nil || !lbOwned(i, "VirtualMachine", v) || p != nil && (!lbOwned(v, "VirtualMachinePool", p) || !lbMasquerade(&i.Spec)) || vm != nil && v.UID != vm.UID {
+			return fail(bad)
+		}
+		ports, ok := podInterface(&i.Spec)
+		if !ok {
+			return fail(bad)
+		}
+		b.ports = append(b.ports, ports)
+		b.members = append(b.members, i.Name+" / "+string(i.UID)+" / "+string(pod.UID))
+	}
+	slices.Sort(b.members)
+	b.target.Summary += fmt.Sprintf(" · %d matching launchers", len(b.members))
+	return b
+}
+func (s *Server) lbTargets(w http.ResponseWriter, r *http.Request, h *http.Client) error {
+	ns := r.PathValue("ns")
+	if !s.permitWrite(r, "POST /api/v1/namespaces/{ns}/load-balancers") {
+		return kube.E(403, "Choose a writable namespace.")
+	}
+	a, e := s.lbInventory(r.Context(), h, ns)
+	if e != nil {
+		return e
+	}
+	out := client.LBTargets{Items: []client.LBTarget{}, Warnings: a.warnings}
+	for _, n := range sortedSGKeys(a.pools) {
+		b := a.binding("VirtualMachinePool", n, false)
+		if len(b.members) == 0 && b.target.Reason == "" {
+			b.target.Reason = "Start a replica to verify launcher membership first."
+		}
+		out.Items = append(out.Items, b.target)
+	}
+	for _, n := range sortedSGKeys(a.vms) {
+		out.Items = append(out.Items, a.binding("VirtualMachine", n, false).target)
+	}
+	output(w, 200, out)
+	return nil
+}
+
+func lbExternal(s *v1.Service) bool {
+	copy := s.ObjectMeta.DeepCopy()
+	delete(copy.Labels, serviceManager)
+	return externallyManaged(*copy)
+}
+func (a *lbInventory) owned(s *v1.Service) (lbBinding, error) {
+	bad := kube.E(409, "External, changed or unsupported Service. Manage it at its source.")
+	if s.UID == "" || s.ResourceVersion == "" || s.Labels[serviceManager] != "cluster-desk" || len(s.OwnerReferences) != 1 || lbExternal(s) {
+		return lbBinding{}, bad
+	}
+	ref := s.OwnerReferences[0]
+	kind := ref.Kind
+	if kind == "VirtualMachineInstance" {
+		kind = "VirtualMachine"
+	}
+	b := a.binding(kind, ref.Name, ref.Kind == "VirtualMachine")
+	if ref.UID == "" || ref.UID != b.owner.UID || ref.Kind != b.owner.Kind || ref.APIVersion != b.owner.APIVersion || ref.Controller != nil && *ref.Controller || len(b.selector) == 0 || !maps.Equal(s.Spec.Selector, b.selector) {
+		return b, bad
+	}
+	for k, v := range b.labels {
+		if s.Labels[k] != v {
+			return b, bad
+		}
+	}
+	return b, nil
+}
