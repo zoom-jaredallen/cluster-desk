@@ -179,12 +179,28 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
     });
   } else {
     const kind = (e: Selection) => (e.type === "module" ? e.item.kind : "");
-    columns.push({ key: "kind", label: "Kind", value: kind }, status, {
-      key: "detail",
-      label: "Detail",
-      value: (e) => (e.type === "module" ? e.item.detail : ""),
-      render: (e) => (e.type === "module" && e.item.detail) || "—",
-    });
+    columns.push(
+      {
+        key: "kind",
+        label: "Kind",
+        value: kind,
+        render: (e) => <span className="resource-kind">{kind(e)}</span>,
+      },
+      status,
+      {
+        key: "detail",
+        label: "Detail",
+        value: (e) => (e.type === "module" ? e.item.detail : ""),
+        render: (e) =>
+          e.type === "module" && e.item.detail ? (
+            <span className="resource-detail" title={e.item.detail}>
+              {e.item.detail}
+            </span>
+          ) : (
+            "—"
+          ),
+      },
+    );
     facets.push({
       key: "kind",
       label: page === "workloads" ? "Workload type filter" : "Filter kind",

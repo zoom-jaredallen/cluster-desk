@@ -23,7 +23,6 @@
   display: none;
 }
 .page-actions button,
-.platform-tools button,
 .topbar button:not(.mobile-menu),
 dialog footer button,
 .work-buttons button,
@@ -40,8 +39,7 @@ dialog footer button,
   line-height: 1.3;
 }
 .page-actions svg,
-dialog footer button svg,
-.platform-tools button svg {
+dialog footer button svg {
   flex: none;
   width: 16px;
   height: 16px;
@@ -64,8 +62,7 @@ dialog footer button svg,
 }
 .grid-tools .search input,
 .grid-tools select,
-.grid-foot select,
-.platform-tools .field :is(input, select) {
+.grid-foot select {
   height: 40px;
   min-width: 0;
   max-width: 100%;
@@ -305,7 +302,6 @@ dialog footer button svg,
     align-items: stretch;
   }
   .page-actions button,
-  .platform-tools button,
   dialog footer button,
   .grid-tools select,
   .grid-tools .search input,
@@ -345,9 +341,6 @@ dialog footer button svg,
 }
 .workspace .topbar button.scope {
   padding-inline: 3px;
-}
-.platform-tools .field {
-  margin-bottom: 0;
 }
 .resource-grid .grid-name .resource-name {
   max-width: 100%;
@@ -393,5 +386,83 @@ dialog footer button svg,
   .workspace .topbar .refresh {
     min-height: 40px;
     flex: none;
+  }
+}
+
+.inventory-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 44px 20px;
+}
+.inventory-empty span {
+  max-width: 48ch;
+}
+.inventory-empty svg {
+  color: #618296;
+}
+.resource-kind {
+  display: inline-block;
+  overflow-wrap: normal;
+  max-width: 100%;
+  word-break: normal;
+}
+.resource-detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.55;
+  color: var(--muted);
+}
+@container records (min-width:611px) {
+  .resource-grid td:has(.resource-kind) {
+    min-width: 8rem;
+  }
+  .resource-grid td:has(.resource-detail) {
+    width: 42%;
+  }
+  .resource-grid td:has(.status) {
+    min-width: 7.5rem;
+  }
+}
+.grid-tools .facet-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(100%, 17rem);
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.facet-trigger span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.facet-trigger svg {
+  flex: none;
+}
+.ns-option[aria-pressed="true"] {
+  background: #e5f4fc;
+  color: #08658b;
+}
+.ns-option span {
+  overflow-wrap: anywhere;
+}
+.ns-picker input[type="search"] {
+  min-width: 0;
+  min-height: 42px;
+}
+@media (max-width: 540px) {
+  .page-actions > .ssh-actions {
+    display: contents;
+  }
+  .page-actions button,
+  .grid-tools select,
+  .grid-tools .facet-trigger {
+    min-height: 44px;
   }
 }

@@ -3846,3 +3846,155 @@ test("cluster administrator can select a newly created namespace on mobile", asy
     "new-team",
   );
 });
+
+test("platform pages use the shared namespace, including restricted scopes and browser history", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator", ["lab"]);
+  await page.route("**/api/v1/managed-namespaces?view=scope", (r) =>
+    r.fulfill({ json: { items: [{ name: "lab" }, { name: "other" }] } }),
+  );
+  const reads = [];
+  await page.route("**/management/*", (r) => {
+    reads.push(new URL(r.request().url()).pathname);
+    return r.fulfill({ json: { items: [], canCreate: true } });
+  });
+  await page.goto(base + "/#/configmaps");
+  const choose = page.getByRole("button", { name: "Choose namespace" });
+  await choose.waitFor();
+  assert.deepEqual(reads, []);
+  await choose.click();
+  await page.getByRole("dialog").getByText("lab", { exact: true }).click();
+  await page.getByText("No ConfigMaps in this scope.").waitFor();
+  assert.equal(await page.locator("main table").count(), 0);
+  await page.locator(".page-actions").getByText("Create ConfigMap").waitFor();
+  await page.getByRole("link", { name: "Secrets", exact: true }).click();
+  await page.getByText("No Secrets in this scope.").waitFor();
+  await page.locator("header.topbar .scope").click();
+  await page.getByRole("dialog").getByText("other", { exact: true }).click();
+  await page.getByText("Management unavailable in this namespace").waitFor();
+  assert.equal(await page.getByText("Create Secret").count(), 0);
+  assert.ok(reads.length >= 2 && reads.every((p) => p.includes("/lab/")));
+  await page.goBack();
+  await page.getByText("No Secrets in this scope.").waitFor();
+});
+test("activity keeps unclassified operations accurate and the original route searchable", async (t) => {
+  const { page } = await fixture(t);
+  const action = "POST /api/v1/managed-namespaces";
+  await page.route("**/api/v1/activity", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {
+            time: "2026-12-03T00:00:00Z",
+            actor: "operator",
+            resource: "lab",
+            action,
+            requestId: "id-1",
+            status: 403,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(base + "/#/activity");
+  await page.getByLabel("Search activity").fill(action);
+  await page.getByText("Namespace request", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByText(action, { exact: true }).isVisible(),
+    false,
+  );
+  await page.getByText("Request details").click();
+  await page.getByText(action, { exact: true }).waitFor();
+});
+
+test("large filters are searchable and long workload details stay available on desktop and mobile", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const items = Array.from({ length: 180 }, (_, i) => ({
+    namespace: "production",
+    name: "payments-worker-" + i,
+    kind: "Deployment",
+    status: "Condition " + i,
+    detail:
+      "Containers compute · Node worker-06 · Owner " +
+      "reconciliation-controller-".repeat(6) +
+      i,
+    fields: {},
+  }));
+  await page.route("**/api/v1/modules/workloads*", (r) =>
+    r.fulfill({ json: { module: "workloads", warnings: [], items } }),
+  );
+  await page.goto(base + "/#/workloads");
+  const trigger = page.getByRole("button", { name: /Filter status,/ });
+  await trigger.waitFor();
+  const kind = page.locator(".resource-kind").first();
+  assert.ok(
+    await kind.evaluate(
+      (el) =>
+        el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) * 1.1,
+    ),
+  );
+  await page.setViewportSize({ width: 375, height: 812 });
+  await trigger.click();
+  const drawer = page.getByRole("dialog");
+  assert.equal(await drawer.locator(".ns-option").count(), 11);
+  await drawer.getByRole("searchbox").fill("Condition 179");
+  await drawer.getByRole("searchbox").press("Enter");
+  await page.waitForURL(/status=Condition\+179/);
+  await page.reload();
+  await page.getByRole("button", { name: "payments-worker-179" }).click();
+  await drawer.getByText(items[179].detail, { exact: true }).waitFor();
+  assert.ok(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await drawer.getByRole("button", { name: "Close drawer" }).click();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await trigger.click();
+  await drawer.getByText("All statuses", { exact: true }).click();
+  await trigger.focus();
+  assert.ok((await page.locator("tbody tr").count()) > 1);
+});
+
+test("cluster-wide directory omits redundant grants and the sidebar keeps account controls reachable", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        mode: "managed",
+        authenticated: true,
+        writable: true,
+        role: "administrator",
+        username: "operator",
+        allNamespaceAdmin: true,
+      },
+    }),
+  );
+  await page.route("**/api/v1/managed-namespaces", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {
+            name: "finance",
+            uid: "1",
+            status: "Active",
+            actions: [],
+            owner: "Unclaimed",
+          },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto(base + "/#/namespaces");
+  await page.getByRole("link", { name: "finance" }).waitFor();
+  assert.equal(await page.getByText("Kubernetes RBAC").count(), 0);
+  assert.equal(await page.getByLabel("Workload access").count(), 0);
+  await page.locator("nav").getByRole("link").last().focus();
+  assert.ok(
+    await page
+      .locator(".sidebar-foot")
+      .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+  );
+});

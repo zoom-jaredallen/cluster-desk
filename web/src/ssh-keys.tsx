@@ -11,7 +11,7 @@ import {
   Monitor,
 } from "lucide-react";
 import type { SSHKey, SSHAccess, SSHLibrary, VM } from "./api/generated";
-import { Drawer, Pair, Badge } from "./components";
+import { Drawer, Pair, Badge, PageActions, NameList } from "./components";
 import { NamespaceField } from "./access";
 import { validNamespace, arch } from "./model";
 import { useData } from "./use-data";
@@ -175,10 +175,16 @@ function ExportKey({
         <h3>OpenSSH public key</h3>
         <CopyValue label="public key" value={item.publicKey} />
         {!!item.assignments.length && (
-          <Pair name="Managed VMs">{item.assignments.join(", ")}</Pair>
+          <div>
+            Managed VMs ·{" "}
+            <NameList items={item.assignments} label="assignments" />
+          </div>
         )}
         {!!item.firstBoot.length && (
-          <Pair name="First-boot copies">{item.firstBoot.join(", ")}</Pair>
+          <div>
+            First-boot copies ·{" "}
+            <NameList items={item.firstBoot} label="copies" />
+          </div>
         )}
         <p className="ssh-info">
           Only the public key can be exported. If you lose a private key, create
@@ -1015,18 +1021,12 @@ export function KeyLibrary({
   });
   return (
     <section className="ssh-library">
-      <div className="ssh-bar">
-        <span>
-          {busy
-            ? "Reading public keys…"
-            : data
-              ? data.items.length +
-                " public " +
-                (data.items.length === 1 ? "key" : "keys")
-              : ""}
-        </span>
-        {writable && <Actions start={start} />}
-      </div>
+      {writable && (
+        <PageActions>
+          <Actions start={start} />
+        </PageActions>
+      )}
+      {busy && !data && <p role="status">Reading public keys…</p>}
       {notice && (
         <p role="status" className="notice">
           {notice}
@@ -1047,7 +1047,11 @@ export function KeyLibrary({
           <RowTable
             view={view}
             rowKey={(k) => k.namespace + k.fingerprint}
-            empty="No public keys in this scope. Create a key or import a .pub file."
+            empty={
+              writable
+                ? "No public keys in this scope. Create a key or import a .pub file."
+                : "No public keys in this scope."
+            }
           />
         </div>
       )}

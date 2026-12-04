@@ -159,9 +159,11 @@ export function History({
                 )}
               </svg>
               <small>
-                {lines.length
-                  ? "Peak " + number.format(peak) + " " + unit
-                  : "No samples in this range"}
+                {samples.length === 1 && value != null
+                  ? "Waiting for a second reading"
+                  : lines.length
+                    ? "Peak " + number.format(peak) + " " + unit
+                    : "No samples in this range"}
               </small>
             </div>
           );

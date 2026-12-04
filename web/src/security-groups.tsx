@@ -7,7 +7,7 @@ import type {
   SGResource,
   SGInterface,
 } from "./api/generated";
-import { Drawer, Badge } from "./components";
+import { Drawer, Badge, PageActions, NameList } from "./components";
 import { useRows, RowTable } from "./resource-table";
 import { useData } from "./use-data";
 import {
@@ -167,7 +167,10 @@ function ReviewDrawer({
           {rows.length}
         </h3>
         {!!namespaces.length && (
-          <p>Resource changes in {namespaces.join(", ")}</p>
+          <div>
+            Resource changes in{" "}
+            <NameList items={namespaces} label="namespaces" />
+          </div>
         )}
         {rows.map((r) => (
           <details key={resourceID(r)}>
@@ -287,10 +290,7 @@ function Directory({
     ],
   });
   const membership = (n: SGInterface) =>
-    state.groups
-      .filter((g) => contains(g, n.member))
-      .map((g) => g.name)
-      .join(", ");
+    state.groups.filter((g) => contains(g, n.member)).map((g) => g.name);
   const interfaces = useRows({
     name: "VM interfaces",
     rows: state.interfaces.filter(
@@ -356,8 +356,8 @@ function Directory({
       {
         key: "groups",
         label: "Groups",
-        value: membership,
-        render: (n) => membership(n) || "—",
+        value: (n) => membership(n).join(", "),
+        render: (n) => <NameList items={membership(n)} label="groups" />,
       },
       {
         key: "status",
@@ -408,31 +408,23 @@ function Directory({
   ).sort();
   return (
     <>
-      <div className="sg-bar">
-        <div>
-          <h2>Shared group library</h2>
-          <small>
-            Managed in {state.namespace} · Shared across accessible namespaces
-          </small>
-        </div>
-        <div className="sg-actions">
-          {writable && state.hasPrevious && (
-            <button disabled={busy} onClick={() => preview("rollback")}>
-              Restore previous
-            </button>
-          )}
-          {writable && (
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => open({ state, group: newGroup(), assign: false })}
-            >
-              <Plus size={16} />
-              Create group
-            </button>
-          )}
-        </div>
-      </div>
+      <PageActions>
+        {writable && state.hasPrevious && (
+          <button disabled={busy} onClick={() => preview("rollback")}>
+            Restore previous
+          </button>
+        )}
+        {writable && (
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => open({ state, group: newGroup(), assign: false })}
+          >
+            <Plus size={16} />
+            Create group
+          </button>
+        )}
+      </PageActions>
       <div className="sg-tabs">
         {["Groups", "Interfaces", "Rollout"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
@@ -445,17 +437,16 @@ function Directory({
       </div>
       {tab === "Groups" ? (
         <>
-          <p>
-            Open a group to edit its rules. Assign interfaces across namespaces,
-            then review pending changes in Rollout.
-          </p>
           <div className="panel">
             <RowTable
               view={groups}
               rowKey={(g) => g.id}
-              empty="No matching security groups."
+              empty="No security groups in this scope."
             />
           </div>
+          <p className="library-location">
+            Library namespace <strong>{state.namespace}</strong>
+          </p>
         </>
       ) : tab === "Interfaces" ? (
         <>

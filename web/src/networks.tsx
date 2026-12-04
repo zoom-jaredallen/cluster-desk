@@ -1,3 +1,4 @@
+import { NameList } from "./components";
 import { BridgeNetworks } from "./bridge-networks";
 import { useState } from "react";
 import type { VM, VMNetworkChange, VMNetworks } from "./api/generated";
@@ -126,11 +127,17 @@ export function VMNetworksPanel({
           {data.readOnlyReason && <p>{data.readOnlyReason}</p>}
           {data.discoveryWarning && <p>{data.discoveryWarning}</p>}
           {!editable && !data.discoveryWarning && (
-            <p>
+            <div>
               Network attachments in {vm.namespace} ·{" "}
-              {data.attachments.map((a) => a.name).join(", ") ||
-                "None available"}
-            </p>
+              {data.attachments.length ? (
+                <NameList
+                  items={data.attachments.map((a) => a.name)}
+                  label="attachments"
+                />
+              ) : (
+                "None available"
+              )}
+            </div>
           )}
           {editable &&
             !data.discoveryWarning &&

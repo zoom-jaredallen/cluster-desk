@@ -15,7 +15,6 @@
   font-size: 12px;
   font-weight: 400;
 }
-.ssh-bar,
 .ssh-actions,
 .ssh-choice,
 .ssh-name,
@@ -25,13 +24,9 @@
   align-items: center;
   gap: 10px;
 }
-.ssh-bar,
 .ssh-choice {
   justify-content: space-between;
   flex-wrap: wrap;
-}
-.ssh-library > .ssh-bar {
-  margin-bottom: 16px;
 }
 .ssh-actions {
   flex-wrap: wrap;

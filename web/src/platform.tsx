@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useRows, RowTable } from "./resource-table";
-import { Plus } from "lucide-react";
-import { Drawer, Pair } from "./components";
-import { NamespaceField } from "./access";
+import { Plus, FolderTree } from "lucide-react";
+import { Drawer, Pair, PageActions } from "./components";
+
 import { useData } from "./use-data";
 import { submit } from "./workload-api";
 import type {
@@ -30,17 +30,18 @@ export const guidance: Record<Kind, string> = {
 };
 export function Platform({
   kind,
-  initial,
+  ns,
+  choose,
   allowed,
   revision,
 }: {
   kind: Kind;
-  initial: string;
+  ns: string;
+  choose: () => void;
   allowed?: string[];
   revision: number;
 }) {
-  const [ns, scope] = useState(initial || allowed?.[0] || ""),
-    [rev, refresh] = useState(0),
+  const [rev, refresh] = useState(0),
     [notice, say] = useState(""),
     [selected, select] = useState<ManagedItem | null | undefined>();
 
@@ -49,36 +50,43 @@ export function Platform({
       ? "/api/v1/namespaces/" + encodeURIComponent(ns) + "/management/" + kind
       : "";
   const list = useData<ManagedList>(url, revision + rev);
+  if (!url)
+    return (
+      <section className="panel scope-prompt">
+        <FolderTree size={26} aria-hidden />
+        <h2>
+          {ns
+            ? "Management unavailable in this namespace"
+            : "Select a namespace"}
+        </h2>
+        <p>
+          {ns
+            ? "Choose a namespace your account can manage."
+            : sections[kind] +
+              " are managed one namespace at a time. Your selection follows you across pages."}
+        </p>
+        <button className="primary" onClick={choose}>
+          Choose namespace
+        </button>
+      </section>
+    );
   return (
     <>
-      <div className="platform-tools">
-        <NamespaceField
-          value={ns}
-          allowed={allowed}
-          onChange={(v) => {
-            scope(v);
-            say("");
-          }}
-        />
-
-        <button
-          className="primary"
-          disabled={!list.data?.canCreate}
-          onClick={() => select(null)}
-        >
-          <Plus size={16} />
-          {kind === "helmreleases" ? "Install chart" : "Create " + noun[kind]}
-        </button>
-      </div>
+      {list.data?.canCreate && (
+        <PageActions>
+          <button className="primary" onClick={() => select(null)}>
+            <Plus size={16} />
+            {kind === "helmreleases" ? "Install chart" : "Create " + noun[kind]}
+          </button>
+        </PageActions>
+      )}
       {notice && (
         <p role="status" className="notice">
           {notice}
         </p>
       )}
       <div className="panel platform-list">
-        {!url ? (
-          <p>Choose an authorized namespace.</p>
-        ) : list.error ? (
+        {list.error ? (
           <p role="alert">{list.error}</p>
         ) : !list.data ? (
           <p role="status">Loading {sections[kind]}…</p>

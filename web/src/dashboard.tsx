@@ -15,6 +15,9 @@ import {
 import type { Host, Snapshot, Page } from "./model";
 import { fmt, totalOrUnknown } from "./model";
 import { Badge, Jump, Meter } from "./components";
+function storageSize(gib: number) {
+  return gib >= 1024 ? fmt(gib / 1024) + " TiB" : fmt(gib) + " GiB";
+}
 export function Dashboard({
   history,
   snapshot,
@@ -98,7 +101,7 @@ export function Dashboard({
         label: "Requested",
         value: (r) => r.requestedGiB,
         render: (r) =>
-          r.requestedGiB == null ? "Unavailable" : fmt(r.requestedGiB) + " GiB",
+          r.requestedGiB == null ? "Unavailable" : storageSize(r.requestedGiB),
       },
     ],
     facets: [
@@ -150,9 +153,12 @@ export function Dashboard({
           },
           {
             label: "Storage requested",
-            value: requested,
+            value:
+              requested != null && requested >= 1024
+                ? requested / 1024
+                : requested,
             total: null,
-            unit: "GiB",
+            unit: requested != null && requested >= 1024 ? "TiB" : "GiB",
             Icon: HardDrive,
             desc: "Bound PVCs in scope",
           },
@@ -170,6 +176,9 @@ export function Dashboard({
               <>
                 <Meter used={value} total={total} />
                 <div className="metric-foot">
+                  {total > 0 && (
+                    <strong>{fmt((100 * value) / total)}% used · </strong>
+                  )}
                   {fmt(total)} {unit} {basis}
                 </div>
               </>

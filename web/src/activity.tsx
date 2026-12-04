@@ -4,6 +4,13 @@ import type { ActivityEntry as Entry } from "./api/generated";
 
 // Keep the original route in request details, including future module operations.
 const names: Record<string, string> = {
+  "POST /api/v1/managed-namespaces": "Namespace request",
+  "POST /api/v1/security-groups": "Security group request",
+  "POST /api/v1/security-groups/save": "Review or save security groups",
+  "POST /api/v1/security-groups/rollback": "Review or restore security groups",
+  "POST /api/v1/security-groups/rollout": "Review or apply security policies",
+  "POST ssh-keys": "SSH key request",
+  "PATCH vms/{name}/ssh-access": "Update VM SSH access",
   "POST pools": "Create VM pool",
   "PATCH pools/{name}": "Change VM pool",
   "DELETE pools/{name}": "Delete VM pool",
@@ -64,8 +71,9 @@ function actionName(action: string) {
       helmreleases: "Helm release",
     };
     const kind = namespace ? "namespace" : kinds[match![1]];
-    const verb = namespace?.[1] || match?.[2] || "create";
-    if (kind) {
+    const verb = namespace?.[1] || match?.[2];
+    if (kind && !verb) return kind + " request";
+    if (kind && verb) {
       const words: Record<string, string> = {
         image: "Update image for",
         rollback: "Restore earlier version of",
@@ -81,8 +89,16 @@ function actionName(action: string) {
       );
     }
   }
-  return action;
+  return "API request";
 }
+const localTime = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+});
 function outcome(status: number) {
   if (status === 202) return ["amber", "Accepted"];
   if (status === 401 || status === 403) return ["red", "Denied"];
@@ -129,7 +145,7 @@ export function Activity({
   });
   return (
     <section className="panel activity-grid">
-      {view.tools}
+      {(view.active || view.shown.length > 0) && view.tools}
       {view.shown.length ? (
         <ol className="activity-list">
           {view.shown.map((item, i) => {
@@ -146,8 +162,10 @@ export function Activity({
                 <div>
                   {item.actor || "Unknown actor"}
                   <small>
-                    <time dateTime={item.time}>
-                      {new Date(item.time).toLocaleString()}
+                    <time dateTime={item.time} title={item.time}>
+                      {Number.isFinite(Date.parse(item.time))
+                        ? localTime.format(new Date(item.time))
+                        : "Time unavailable"}
                     </time>
                   </small>
                 </div>
@@ -163,6 +181,7 @@ export function Activity({
                   <small>
                     <code>{item.action}</code>
                   </small>
+                  <small>Request ID</small>
                   <code>{item.requestId || "Unavailable"}</code>
                 </details>
               </li>
@@ -176,7 +195,7 @@ export function Activity({
             : "No recorded requests in this scope."}
         </p>
       )}
-      {view.footer}
+      {view.shown.length > 0 && view.footer}
     </section>
   );
 }

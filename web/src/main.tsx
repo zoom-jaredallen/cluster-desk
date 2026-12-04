@@ -9,6 +9,9 @@ import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
+  FolderTree,
+  FileSliders,
+  Package,
   History,
   Monitor,
   HardDrive,
@@ -31,7 +34,14 @@ import {
   LockKeyhole,
   X,
 } from "lucide-react";
-import { Badge, Drawer, Pair, Status, Warnings } from "./components";
+import {
+  HeaderTarget,
+  Badge,
+  Drawer,
+  Pair,
+  Status,
+  Warnings,
+} from "./components";
 import { Marketplace } from "./marketplace";
 import type { PackageCatalog } from "./marketplace";
 import { Recovery } from "./recovery";
@@ -78,14 +88,23 @@ import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
 const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
-const links = [
-  { page: "dashboard", icon: LayoutDashboard },
-  { page: "vms", icon: Monitor },
-  { page: "disks", icon: HardDrive },
-  { page: "nodes", icon: Server },
-  { page: "workloads", icon: Boxes },
-  { page: "certificates", icon: ShieldCheck },
-] as const;
+const descriptions: Partial<Record<Page, string>> = {
+  dashboard: "Cluster capacity and resource inventory",
+  activity:
+    "Requests in local time. For accepted requests, check the resource for the final outcome.",
+  vms: "Guest configuration and host placement",
+  disks: "CDI DataVolumes and attached virtual machines",
+  nodes: "Host architecture, capacity and utilization",
+  certificates: "Issuance and renewal status from cert-manager",
+  workloads: "Pods, controllers and scheduled jobs",
+  gitops: "Flux reconciliation status",
+  marketplace: "Add-ons and cluster compatibility",
+  "ssh-keys": "Public keys for first boot and existing guests",
+  "security-groups":
+    "Shared traffic rules across namespaces. Review and apply changes in Rollout.",
+  ...guidance,
+};
+type NavItem = { page: Page; icon: typeof Boxes };
 type Sheet =
   | { type: "item"; value: Selection }
   | { type: "workload" }
@@ -104,6 +123,7 @@ function App() {
     [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState(""),
     [focusedDisk, setFocusedDisk] = useState<KnownDisk | null>(null);
+  const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
   const openNav = useRef<HTMLButtonElement>(null),
     closeNav = useRef<HTMLButtonElement>(null);
@@ -196,53 +216,50 @@ function App() {
     canAdminister(session.data) &&
     session.data?.mode !== "proxy-viewer";
   const pageName = pages[page] ?? moduleID;
-  const navLinks: { page: Page; icon: typeof Boxes }[] = links
-    .slice(0, 4)
-    .filter(
-      (l) =>
-        l.page === "dashboard" || l.page === "nodes" || featureEnabled(l.page),
-    );
-  if (
+  const manageApps =
     known.has("workloads") &&
     session.data?.writable &&
-    canAdminister(session.data)
-  )
-    navLinks.splice(1, 0, { page: "namespaces", icon: Boxes });
+    canAdminister(session.data);
+  const cluster: NavItem[] = [{ page: "dashboard", icon: LayoutDashboard }];
+  if (manageApps) cluster.push({ page: "namespaces", icon: FolderTree });
+  cluster.push(
+    { page: "nodes", icon: Server },
+    { page: "activity", icon: History },
+  );
+  const guests: NavItem[] = [];
+  if (featureEnabled("vms")) guests.push({ page: "vms", icon: Monitor });
+  if (featureEnabled("disks")) guests.push({ page: "disks", icon: HardDrive });
   if (showGuestAdministration)
-    navLinks.splice(
-      navLinks.findIndex((l) => l.page === "vms") + 1,
-      0,
+    guests.push(
       { page: "ssh-keys", icon: KeyRound },
       { page: "security-groups", icon: Shield },
     );
-  navLinks.push({ page: "activity", icon: History });
-  for (const id of known) {
-    if (id === "workloads" || id === "certificates" || id === "gitops") {
-      navLinks.push({
-        page: id,
-        icon:
-          id === "workloads"
-            ? Boxes
-            : id === "certificates"
-              ? ShieldCheck
-              : GitFork,
-      });
-    } else if (/^[a-z][a-z0-9-]{0,62}$/.test(id)) {
-      navLinks.push({ page: ("module/" + id) as Page, icon: Layers3 });
-    }
+  const apps: NavItem[] = [];
+  if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
+  if (manageApps)
+    apps.push(
+      { page: "helmreleases", icon: Package },
+      { page: "configmaps", icon: FileSliders },
+      { page: "secrets", icon: LockKeyhole },
+    );
+  const services: NavItem[] = [];
+  if (known.has("certificates"))
+    services.push({ page: "certificates", icon: ShieldCheck });
+  if (known.has("gitops")) services.push({ page: "gitops", icon: GitFork });
+  for (const id of [...known].sort()) {
+    if (
+      !["workloads", "certificates", "gitops"].includes(id) &&
+      /^[a-z][a-z0-9-]{0,62}$/.test(id)
+    )
+      services.push({ page: ("module/" + id) as Page, icon: Layers3 });
   }
-
-  if (
-    known.has("workloads") &&
-    session.data?.writable &&
-    canAdminister(session.data)
-  )
-    for (const id of Object.keys(sections) as Array<keyof typeof sections>)
-      navLinks.push({
-        page: id,
-        icon: id === "secrets" ? LockKeyhole : Layers3,
-      });
-  navLinks.push({ page: "marketplace", icon: Store });
+  services.push({ page: "marketplace", icon: Store });
+  const navigation = {
+    Cluster: cluster,
+    Virtualization: guests,
+    Applications: apps,
+    Services: services,
+  };
   const watchRevision = useInventoryEvents(
     enabled &&
       page !== "security-groups" &&
@@ -703,7 +720,8 @@ function App() {
         href="#main"
         onClick={(e) => {
           e.preventDefault();
-          top.current?.focus();
+          if (top.current) top.current.focus();
+          else document.getElementById("main")?.focus();
         }}
       >
         Skip to main content
@@ -734,35 +752,30 @@ function App() {
           </button>
         </div>
         <nav aria-label="Main navigation">
-          {navLinks.map(({ page: p, icon: Icon }, i) => (
-            <div key={p}>
-              {(i === 0 ||
-                i === (navLinks[1]?.page === "namespaces" ? 2 : 1) ||
-                p === "activity" ||
-                navLinks[i - 1]?.page === "activity") && (
-                <p className="nav-group">
-                  {i === 0
-                    ? "Workspace"
-                    : i === (navLinks[1]?.page === "namespaces" ? 2 : 1)
-                      ? "Infrastructure"
-                      : p === "activity"
-                        ? "Operations"
-                        : "Modules"}
-                </p>
-              )}
-              <a
-                className={page === p ? "current" : ""}
-                href={
-                  "#/" + p + (p === "namespaces" ? "" : namespaced(namespace))
-                }
-                aria-current={page === p ? "page" : undefined}
-                onClick={() => setMenu(false)}
-              >
-                <Icon />
-                {pages[p] ?? p.slice(7)}
-              </a>
-            </div>
-          ))}
+          {Object.entries(navigation).map(
+            ([label, items]) =>
+              items.length > 0 && (
+                <div key={label} role="group" aria-label={label}>
+                  <p className="nav-group">{label}</p>
+                  {items.map(({ page: p, icon: Icon }) => (
+                    <a
+                      key={p}
+                      className={page === p ? "current" : ""}
+                      href={
+                        "#/" +
+                        p +
+                        (p === "namespaces" ? "" : namespaced(namespace))
+                      }
+                      aria-current={page === p ? "page" : undefined}
+                      onClick={() => setMenu(false)}
+                    >
+                      <Icon />
+                      {pages[p] ?? p.slice(7)}
+                    </a>
+                  ))}
+                </div>
+              ),
+          )}
         </nav>
         <div className="sidebar-foot">
           <LockKeyhole size={16} />
@@ -834,292 +847,270 @@ function App() {
             <RefreshCw size={15} /> Refresh
           </button>
         </header>
-        <main id="main">
-          {page !== "namespaces" && (
-            <div className="pagehead">
-              <div>
-                <h1 ref={top} tabIndex={-1}>
-                  {pageName}
-                </h1>
-                <p>
-                  {platform
-                    ? guidance[platform]
-                    : page === "dashboard"
-                      ? "Cluster capacity and resource inventory"
-                      : activityPage
-                        ? "Recent requests in local time. Check resource status after acceptance. Refresh to see new activity."
-                        : page === "vms"
-                          ? "Guest configuration and observed host placement"
-                          : page === "disks"
-                            ? "CDI DataVolumes and their referencing virtual machines"
-                            : page === "nodes"
-                              ? "Architecture, capacity and current utilization"
-                              : page === "certificates"
-                                ? "Issuance and renewal status from cert-manager"
-                                : page === "workloads"
-                                  ? allowed && !namespace
-                                    ? "Workloads across namespaces"
-                                    : "Pods, controllers and scheduled jobs"
-                                  : page === "gitops"
-                                    ? "Flux reconciliation status"
-                                    : page === "marketplace"
-                                      ? "Curated add-ons and their cluster API availability"
-                                      : page === "ssh-keys"
-                                        ? "Manage public keys for first boot and existing virtual machines"
-                                        : page === "security-groups"
-                                          ? "Manage shared traffic rules and review coverage for each VM interface"
-                                          : "Cluster module inventory"}
-                </p>
-              </div>
-              <div className="page-actions">
-                {enabled &&
-                  !moduleMissing &&
-                  (optional || page === "vms" || page === "disks") && (
-                    <button onClick={() => setSheet({ type: "access" })}>
-                      <ShieldCheck size={16} />
-                      API access
-                    </button>
-                  )}
-                {enabled && page === "workloads" && writable && admin && (
-                  <button
-                    className="primary"
-                    onClick={() => setSheet({ type: "workload" })}
-                  >
-                    <Plus size={16} />
-                    Create workload
-                  </button>
-                )}
-                {enabled && page === "vms" && !moduleMissing && (
-                  <button
-                    className="pool-open"
-                    onClick={() => setSheet({ type: "pools" })}
-                  >
-                    <Layers3 size={16} /> VM pools
-                  </button>
-                )}
-                {enabled &&
-                  page === "vms" &&
-                  featureEnabled("disks") &&
-                  !moduleMissing && (
+        <main id="main" tabIndex={-1}>
+          <HeaderTarget.Provider value={headerTarget}>
+            {page !== "namespaces" && (
+              <div className="pagehead">
+                <div>
+                  <h1 ref={top} tabIndex={-1}>
+                    {pageName}
+                  </h1>
+                  <p>{descriptions[page] ?? "Cluster module inventory"}</p>
+                </div>
+                <div className="page-actions" ref={setHeaderTarget}>
+                  {enabled &&
+                    !moduleMissing &&
+                    (optional || page === "vms" || page === "disks") && (
+                      <button onClick={() => setSheet({ type: "access" })}>
+                        <ShieldCheck size={16} />
+                        API access
+                      </button>
+                    )}
+                  {enabled && page === "workloads" && writable && admin && (
                     <button
                       className="primary"
-                      disabled={!writable}
-                      title={
-                        writable
-                          ? "Create a stopped virtual machine"
-                          : allowed
-                            ? allowed.length
-                              ? "Choose a managed namespace to create a VM"
-                              : "Your account has read-only access."
-                            : "Enable server writes (-allow-writes) to create VMs"
-                      }
-                      onClick={() => setSheet({ type: "create" })}
+                      onClick={() => setSheet({ type: "workload" })}
                     >
-                      <Plus size={16} /> Create VM
+                      <Plus size={16} />
+                      Create workload
                     </button>
                   )}
-                {enabled && page === "disks" && writable && (
-                  <button onClick={() => setSheet({ type: "blank" })}>
-                    <Plus size={16} /> Create blank disk
-                  </button>
-                )}
-                {enabled && page === "disks" && writable && admin && (
-                  <button onClick={() => setSheet({ type: "import" })}>
-                    <Download size={16} /> Import image
-                  </button>
-                )}
-                {enabled && page === "disks" && (
-                  <button
-                    className="primary"
-                    disabled={!canUpload}
-                    title={
-                      canUpload
-                        ? "Upload a local image"
-                        : writable
-                          ? "Configure the CDI upload proxy to enable uploads"
-                          : allowed
-                            ? allowed.length
-                              ? "Choose a managed namespace to upload"
-                              : "Your account has read-only access."
-                            : "Enable server writes (-allow-writes) to upload"
-                    }
-                    onClick={() => setSheet({ type: "upload" })}
-                  >
-                    <Upload size={16} /> Upload image
-                  </button>
-                )}
-              </div>{" "}
-            </div>
-          )}
-          {enabled &&
-            allowed &&
-            !allowed.length &&
-            (page === "vms" || page === "disks") && (
-              <p className="write-scope">Your account has read-only access.</p>
-            )}
-          {enabled &&
-            namespace &&
-            !!allowed?.length &&
-            !writable &&
-            (page === "vms" || page === "disks") && (
-              <div className="write-scope">
-                Read-only in {namespace}.{" "}
-                <button
-                  className="text"
-                  onClick={() => setSheet({ type: "scope" })}
-                >
-                  Switch namespace
-                </button>
+                  {enabled && page === "vms" && !moduleMissing && (
+                    <button
+                      className="pool-open"
+                      onClick={() => setSheet({ type: "pools" })}
+                    >
+                      <Layers3 size={16} /> VM pools
+                    </button>
+                  )}
+                  {enabled &&
+                    page === "vms" &&
+                    featureEnabled("disks") &&
+                    !moduleMissing && (
+                      <button
+                        className="primary"
+                        disabled={!writable}
+                        title={
+                          writable
+                            ? "Create a stopped virtual machine"
+                            : allowed
+                              ? allowed.length
+                                ? "Choose a managed namespace to create a VM"
+                                : "Your account has read-only access."
+                              : "Enable server writes (-allow-writes) to create VMs"
+                        }
+                        onClick={() => setSheet({ type: "create" })}
+                      >
+                        <Plus size={16} /> Create VM
+                      </button>
+                    )}
+                  {enabled && page === "disks" && writable && (
+                    <button onClick={() => setSheet({ type: "blank" })}>
+                      <Plus size={16} /> Create blank disk
+                    </button>
+                  )}
+                  {enabled && page === "disks" && writable && admin && (
+                    <button onClick={() => setSheet({ type: "import" })}>
+                      <Download size={16} /> Import image
+                    </button>
+                  )}
+                  {enabled && page === "disks" && (
+                    <button
+                      className="primary"
+                      disabled={!canUpload}
+                      title={
+                        canUpload
+                          ? "Upload a local image"
+                          : writable
+                            ? "Configure the CDI upload proxy to enable uploads"
+                            : allowed
+                              ? allowed.length
+                                ? "Choose a managed namespace to upload"
+                                : "Your account has read-only access."
+                              : "Enable server writes (-allow-writes) to upload"
+                      }
+                      onClick={() => setSheet({ type: "upload" })}
+                    >
+                      <Upload size={16} /> Upload image
+                    </button>
+                  )}
+                </div>{" "}
               </div>
             )}
-          {notice && (
-            <div className="notice" role="status">
-              {notice}
-            </div>
-          )}
-          {login ? (
-            <section className="panel empty">
-              <h2>Sign in to your cluster</h2>
-              {session.data?.loginURL === "/auth/login" ? (
-                <a className="primary" href="/auth/login">
-                  Sign in
-                </a>
-              ) : (
-                <p>
-                  Configure browser sign-in for this deployment, or use the
-                  authenticated local server.
+            {enabled &&
+              allowed &&
+              !allowed.length &&
+              (page === "vms" || page === "disks") && (
+                <p className="write-scope">
+                  Your account has read-only access.
                 </p>
               )}
-            </section>
-          ) : page === "security-groups" && enabled ? (
-            showGuestAdministration ? (
-              <SecurityGroups
-                namespace={namespace}
-                writable={!!session.data?.writable}
-                revision={revision}
-              />
-            ) : (
-              <p>
-                Security groups require administrator access and the VM module.
-              </p>
-            )
-          ) : page === "ssh-keys" && enabled ? (
-            showGuestAdministration ? (
-              <>
-                {inv.error && (
-                  <p role="alert">VM inventory unavailable. {inv.error}</p>
+            {enabled &&
+              namespace &&
+              !!allowed?.length &&
+              !writable &&
+              (page === "vms" || page === "disks") && (
+                <div className="write-scope">
+                  Read-only in {namespace}.{" "}
+                  <button
+                    className="text"
+                    onClick={() => setSheet({ type: "scope" })}
+                  >
+                    Switch namespace
+                  </button>
+                </div>
+              )}
+            {notice && (
+              <div className="notice" role="status">
+                {notice}
+              </div>
+            )}
+            {login ? (
+              <section className="panel empty">
+                <h2>Sign in to your cluster</h2>
+                {session.data?.loginURL === "/auth/login" ? (
+                  <a className="primary" href="/auth/login">
+                    Sign in
+                  </a>
+                ) : (
+                  <p>
+                    Configure browser sign-in for this deployment, or use the
+                    authenticated local server.
+                  </p>
                 )}
-                <KeyLibrary
-                  key={namespace}
+              </section>
+            ) : page === "security-groups" && enabled ? (
+              showGuestAdministration ? (
+                <SecurityGroups
                   namespace={namespace}
-                  allowed={allowed}
-                  writable={writable}
-                  vms={s.vms}
+                  writable={!!session.data?.writable}
                   revision={revision}
                 />
-              </>
-            ) : (
-              <p>
-                SSH management requires VM support and administrator access.
-              </p>
-            )
-          ) : page === "namespaces" && enabled ? (
-            admin && session.data?.writable && known.has("workloads") ? (
-              <Namespaces
-                name={namespace}
-                allowed={allowed}
-                revision={revision}
-              />
-            ) : (
-              <p role="status">
-                {cap.busy
-                  ? "Checking access…"
-                  : "Namespace administration requires administrator access and the Workloads module."}
-              </p>
-            )
-          ) : platform && enabled ? (
-            admin && session.data?.writable && known.has("workloads") ? (
-              <Platform
-                key={platform + "/" + namespace}
-                kind={platform}
-                initial={namespace}
-                allowed={allowed}
-                revision={revision}
-              />
-            ) : (
-              <p role="status">
-                {cap.busy
-                  ? "Checking access…"
-                  : "Enable Workloads and sign in with administrator access."}
-              </p>
-            )
-          ) : error ? (
-            <div className="error" role="alert">
-              <b>
-                Unable to load{" "}
-                {session.error ? "session" : pageName.toLowerCase()}
-              </b>
-              <p>{error}</p>
-              <button onClick={() => setRev((v) => v + 1)}>Retry</button>
-            </div>
-          ) : moduleMissing ? (
-            <div className="panel empty">
-              This module is unavailable in this installation.
-            </div>
-          ) : loading ? (
-            <div className="panel empty" role="status">
-              Loading inventory…
-            </div>
-          ) : enabled && result.data ? (
-            <>
-              <Warnings
-                items={
-                  "warnings" in result.data ? result.data.warnings || [] : []
-                }
-              />
-              {activityPage ? (
-                <Activity
-                  key={namespace}
-                  items={activity.data?.items || []}
-                  namespace={namespace}
-                />
-              ) : store ? (
-                <Marketplace
-                  entries={marketplace.data?.entries || []}
-                  installed={known}
-                  openModule={(id) =>
-                    go(
-                      id === "workloads" ||
-                        id === "certificates" ||
-                        id === "gitops"
-                        ? id
-                        : (("module/" + id) as Page),
-                    )
-                  }
-                />
-              ) : page === "dashboard" ? (
-                <Dashboard
-                  history={history}
-                  vmDetail={(vm) => pick({ type: "vms", item: vm })}
-                  featureEnabled={featureEnabled}
-                  snapshot={s}
-                  namespace={namespace}
-                  go={go}
-                  nodeDetail={(h) => pick({ type: "nodes", item: h })}
+              ) : (
+                <p>
+                  Security groups require administrator access and the VM
+                  module.
+                </p>
+              )
+            ) : page === "ssh-keys" && enabled ? (
+              showGuestAdministration ? (
+                <>
+                  {inv.error && (
+                    <p role="alert">VM inventory unavailable. {inv.error}</p>
+                  )}
+                  <KeyLibrary
+                    key={namespace}
+                    namespace={namespace}
+                    allowed={allowed}
+                    writable={writable}
+                    vms={s.vms}
+                    revision={revision}
+                  />
+                </>
+              ) : (
+                <p>
+                  SSH management requires VM support and administrator access.
+                </p>
+              )
+            ) : page === "namespaces" && enabled ? (
+              admin && session.data?.writable && known.has("workloads") ? (
+                <Namespaces
+                  name={namespace}
+                  allowed={allowed}
+                  revision={revision}
                 />
               ) : (
-                <Catalog
-                  key={page + namespace}
-                  page={page}
-                  s={s}
-                  items={mod.data?.items || []}
-                  select={pick}
-                  canManage={(ns) => canWrite(session.data, ns)}
-                  refresh={() => setRev((v) => v + 1)}
+                <p role="status">
+                  {cap.busy
+                    ? "Checking access…"
+                    : "Namespace administration requires administrator access and the Workloads module."}
+                </p>
+              )
+            ) : platform && enabled ? (
+              admin && session.data?.writable && known.has("workloads") ? (
+                <Platform
+                  key={platform + "/" + namespace}
+                  kind={platform}
+                  ns={namespace}
+                  choose={() => setSheet({ type: "scope" })}
+                  allowed={allowed}
+                  revision={revision}
                 />
-              )}
-            </>
-          ) : null}
+              ) : (
+                <p role="status">
+                  {cap.busy
+                    ? "Checking access…"
+                    : "Enable Workloads and sign in with administrator access."}
+                </p>
+              )
+            ) : error ? (
+              <div className="error" role="alert">
+                <b>
+                  Unable to load{" "}
+                  {session.error ? "session" : pageName.toLowerCase()}
+                </b>
+                <p>{error}</p>
+                <button onClick={() => setRev((v) => v + 1)}>Retry</button>
+              </div>
+            ) : moduleMissing ? (
+              <div className="panel empty">
+                This module is unavailable in this installation.
+              </div>
+            ) : loading ? (
+              <div className="panel empty" role="status">
+                Loading inventory…
+              </div>
+            ) : enabled && result.data ? (
+              <>
+                <Warnings
+                  items={
+                    "warnings" in result.data ? result.data.warnings || [] : []
+                  }
+                />
+                {activityPage ? (
+                  <Activity
+                    key={namespace}
+                    items={activity.data?.items || []}
+                    namespace={namespace}
+                  />
+                ) : store ? (
+                  <Marketplace
+                    entries={marketplace.data?.entries || []}
+                    installed={known}
+                    openModule={(id) =>
+                      go(
+                        id === "workloads" ||
+                          id === "certificates" ||
+                          id === "gitops"
+                          ? id
+                          : (("module/" + id) as Page),
+                      )
+                    }
+                  />
+                ) : page === "dashboard" ? (
+                  <Dashboard
+                    history={history}
+                    vmDetail={(vm) => pick({ type: "vms", item: vm })}
+                    featureEnabled={featureEnabled}
+                    snapshot={s}
+                    namespace={namespace}
+                    go={go}
+                    nodeDetail={(h) => pick({ type: "nodes", item: h })}
+                  />
+                ) : (
+                  <Catalog
+                    key={page + namespace}
+                    page={page}
+                    s={s}
+                    items={mod.data?.items || []}
+                    select={pick}
+                    canManage={(ns) => canWrite(session.data, ns)}
+                    refresh={() => setRev((v) => v + 1)}
+                  />
+                )}
+              </>
+            ) : null}
+          </HeaderTarget.Provider>
         </main>
       </div>
       {enabled && !moduleMissing && sheet?.type === "pools" && (

@@ -125,21 +125,25 @@ function Directory({
           </>
         ),
       },
-      {
-        key: "workloads",
-        label: "Workload access",
-        value: (v) => access(v, allowed),
-        render: (v) => (
-          <span className="ns-inline">
-            {!allowed || allowed.includes(v.name) ? (
-              <CheckCircle2 size={15} />
-            ) : (
-              <LockKeyhole size={15} />
-            )}
-            {access(v, allowed)}
-          </span>
-        ),
-      },
+      ...(allowed
+        ? [
+            {
+              key: "workloads",
+              label: "Workload access",
+              value: (v: Item) => access(v, allowed),
+              render: (v: Item) => (
+                <span className="ns-inline">
+                  {allowed.includes(v.name) ? (
+                    <CheckCircle2 size={15} />
+                  ) : (
+                    <LockKeyhole size={15} />
+                  )}
+                  {access(v, allowed)}
+                </span>
+              ),
+            },
+          ]
+        : []),
       {
         key: "storage",
         label: "Requested storage",
@@ -173,12 +177,16 @@ function Directory({
         all: "All actions",
         value: lifecycle,
       },
-      {
-        key: "access",
-        label: "Workload access",
-        all: "All workload scopes",
-        value: (v) => access(v, allowed),
-      },
+      ...(allowed
+        ? [
+            {
+              key: "access",
+              label: "Workload access",
+              all: "All workload scopes",
+              value: (v: Item) => access(v, allowed),
+            },
+          ]
+        : []),
     ],
   });
   return (

@@ -1,7 +1,20 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { ReactNode } from "react";
 import { X, AlertTriangle, ChevronRight, Cpu } from "lucide-react";
 import { arch } from "./model";
+// Feature actions stay owned by their screen, with a consistent position and tab order.
+export const HeaderTarget = createContext<HTMLElement | null>(null);
+export function PageActions({ children }: { children: ReactNode }) {
+  const target = useContext(HeaderTarget);
+  return target ? createPortal(children, target) : null;
+}
 export function Drawer({
   title,
   onClose,
@@ -93,6 +106,21 @@ export function Status({ value }: { value: string }) {
       <i />
       {status}
     </span>
+  );
+}
+export function NameList({ items, label }: { items: string[]; label: string }) {
+  if (items.length <= 3) return <>{items.join(", ") || "—"}</>;
+  return (
+    <details className="name-list">
+      <summary>
+        {items.length.toLocaleString()} {label}
+      </summary>
+      <ul tabIndex={0} aria-label={label}>
+        {items.map((name, i) => (
+          <li key={name + i}>{name}</li>
+        ))}
+      </ul>
+    </details>
   );
 }
 export function Pair({

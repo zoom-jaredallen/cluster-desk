@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { Drawer } from "./components";
+import { Check, ChevronDown, Inbox } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 
@@ -140,6 +143,18 @@ export function useRows<T>({
             ),
           ),
         ].sort(collator.compare);
+        if (options.length > 20)
+          return (
+            <SearchFilter
+              key={f.key}
+              label={f.label}
+              all={f.all}
+              options={options}
+              display={f.display}
+              value={settings[f.key] || ""}
+              select={(v) => change({ [f.key]: v })}
+            />
+          );
         return (
           <select
             key={f.key}
@@ -267,6 +282,16 @@ export function RowTable<T>({
   selection?: { head: ReactNode; cell: (row: T) => ReactNode };
   above?: ReactNode;
 }) {
+  if (!view.shown.length && !view.active)
+    return (
+      <div className="resource-grid">
+        {above}
+        <div className="empty inventory-empty" role="status">
+          <Inbox size={25} aria-hidden />
+          <span>{empty}</span>
+        </div>
+      </div>
+    );
   return (
     <div className="resource-grid">
       {view.tools}
@@ -320,5 +345,122 @@ export function RowTable<T>({
       )}
       {view.footer}
     </div>
+  );
+}
+
+// Keep small facets native. Large inventories need search without mounting hundreds of options.
+function SearchFilter({
+  label,
+  all,
+  value,
+  options,
+  display = (v) => v,
+  select,
+}: {
+  label: string;
+  all: string;
+  value: string;
+  options: string[];
+  display?: (v: string) => string;
+  select: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false),
+    [query, setQuery] = useState(""),
+    [page, setPage] = useState(0);
+  const matches = options.filter((v) =>
+    display(v).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const size = 10,
+    index = Math.min(page, Math.max(0, Math.ceil(matches.length / size) - 1));
+  function choose(v: string) {
+    select(v);
+    setOpen(false);
+  }
+  const current = value ? display(value) : all;
+  return (
+    <>
+      <button
+        className="facet-trigger"
+        aria-haspopup="dialog"
+        aria-label={label + ", " + current}
+        onClick={() => {
+          setQuery("");
+          setPage(0);
+          setOpen(true);
+        }}
+      >
+        <span>{current}</span>
+        <ChevronDown size={15} />
+      </button>
+      {open &&
+        createPortal(
+          <Drawer title={label} onClose={() => setOpen(false)}>
+            <div className="ns-picker">
+              <input
+                type="search"
+                aria-label={"Search " + label.toLowerCase()}
+                placeholder="Search options…"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(0);
+                }}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.nativeEvent.isComposing &&
+                    matches.length === 1
+                  )
+                    choose(matches[0]);
+                }}
+              />
+              <div className="ns-options">
+                {["", ...matches.slice(index * size, (index + 1) * size)].map(
+                  (v) => (
+                    <button
+                      key={v}
+                      className="ns-option"
+                      aria-pressed={value === v}
+                      onClick={() => choose(v)}
+                    >
+                      <span>{v ? display(v) : all}</span>
+                      {value === v && <Check size={16} />}
+                    </button>
+                  ),
+                )}
+              </div>
+              <div className="ns-paging">
+                <span role="status">
+                  {matches.length
+                    ? index * size +
+                      1 +
+                      "–" +
+                      Math.min(matches.length, (index + 1) * size) +
+                      " of " +
+                      matches.length
+                    : "No matching options"}
+                </span>
+                {matches.length > size && (
+                  <>
+                    <button
+                      disabled={!index}
+                      onClick={() => setPage(index - 1)}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={(index + 1) * size >= matches.length}
+                      onClick={() => setPage(index + 1)}
+                    >
+                      Next
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </Drawer>,
+          document.body,
+        )}
+    </>
   );
 }
