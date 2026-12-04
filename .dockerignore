@@ -1,5 +1,10 @@
 .git
 .github
+.codex
+.impeccable
+AGENTS.md
+DESIGN.md
+PRODUCT.md
 .DS_Store
 **/node_modules
 web/dist

@@ -32,3 +32,28 @@ verify-release: contracts module-conformance
 test-e2e:
 	python3 -B scripts/e2e/rbac.py --kubeconfig "$(E2E_KUBECONFIG)" --app-namespace "$(or $(E2E_NAMESPACE),desk-qualification)"
 	python3 -B scripts/e2e/media.py --kubeconfig "$(E2E_KUBECONFIG)" --app-namespace "$(or $(E2E_NAMESPACE),desk-qualification)" $(E2E_ARGS)
+
+# macOS may select an older system Python before a newer Homebrew interpreter.
+FRAMEWORK_PYTHON ?= $(shell for py in python3 python3.14 python3.13 python3.12 python3.11; do \
+	$$py -c 'import tomllib' >/dev/null 2>&1 && { echo $$py; break; }; done)
+
+.PHONY: framework verify-development install-oasdiff
+install-oasdiff:
+	bash scripts/development/install-oasdiff.sh
+
+framework:
+	@test -n "$(FRAMEWORK_PYTHON)" || { echo "Set FRAMEWORK_PYTHON to Python 3.11 or newer" >&2; exit 1; }
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/development
+	$(FRAMEWORK_PYTHON) -B scripts/development/check.py
+
+verify-development: export PATH := $(CURDIR)/bin/tools:$(PATH)
+verify-development: framework
+	@command -v oasdiff >/dev/null || { echo "Run make install-oasdiff first" >&2; exit 1; }
+	$(MAKE) test
+	$(MAKE) lint verify-release
+	cd integrations/mcp && go vet ./...
+	python3 -B -m unittest discover -s scripts/e2e -p 'test_*.py'
+	python3 -B -m unittest discover -s integrations/viewer
+	python3 -B -m unittest discover -s internal/catalog/standalone
+	python3 -B scripts/test_compatibility.py
+	cd web && node --test tests/browser.test.mjs

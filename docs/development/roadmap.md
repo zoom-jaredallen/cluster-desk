@@ -1,0 +1,36 @@
+# K3s management roadmap
+
+This is proposed work after [RC10](../candidate-qualification.md). Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
+
+## Target architecture
+
+Keep a small Go service, React interface and stable REST contract with generated clients. Reuse Kubernetes identity, discovery, RBAC, ownership checks, audit and the optional MCP integration. Expose stock K3s features first. Detect optional APIs per cluster and caller. Separate installation, permission, configuration, readiness and verified reachability. Preserve useful pages on container-only clusters and clusters without Flux, storage extensions or metrics.
+
+Use [official Go clients](clients.md) for compiled operations. Keep read-only resource viewers declarative and signed. Give richer extensions explicit contracts, permissions, lifecycle and resource budgets. Prefer on-demand paginated reads and bounded watches. Measure before adding resident controllers, mandatory databases or cluster-wide caches.
+
+## First coordinated milestone
+
+**Outcome.** Publish a container application or VM through a Service and optionally expose it over HTTPS. Diagnose a failed endpoint, certificate or route from the same workspace.
+
+| Order | Work and ownership | Acceptance evidence |
+| --- | --- | --- |
+| A · Shared contract | Lead defines target identities, ownership states, route relationships, capability checks, redacted DTOs, audit and shared navigation. Agree on API fixtures and isolated test namespaces. | Generated clients and permission tests pass on the shared base. Missing optional CRDs leave Service management usable. |
+| B1 · Workload Services | One feature agent extends the RC10 workflow for eligible Deployments and StatefulSets. Derive same-namespace selectors, reject collisions and unsupported expressions, preserve provider fields and follow replacement and scale-to-zero. | Two distinct backends answer fresh connections. Stale or foreign targets are rejected. Withdrawal preserves workloads. Retest kube-vip and stock ServiceLB separately. |
+| B2 · Certificates | A second feature agent extends the current certificate inventory with issuer links, expiry and failure diagnostics. Evaluate the official client, then add reviewed issuance for eligible issuers. Treat cluster-wide issuers separately. | Test absent and denied CRDs, failed issuance, Ready, renewal and a recreated issuer. Verify a disposable certificate chain without exposing private keys. |
+| B3 · Shared UI | UI agent owns common relationship navigation and status components. Feature agents own their screens. Lead integrates shared files and browser fixtures. | Impeccable review covers desktop and mobile, 500 resources, partial access and keyboard navigation. |
+| C · HTTPS | After B1–B3, add standard Ingress, class selection, DNS host and path review, Service port selection and optional TLS referencing an eligible same-namespace Secret. Preserve existing GitOps ownership. | Exercise Traefik from a client, verify host routing, TLS chain and wrong-host failure, diagnose missing endpoints and test renewal. Avoid exposing Secret contents. |
+| D · Qualification | QA validates the merged SHA. Independent reviewer checks direct API authorization, cross-namespace references and rollback. Release coordinator owns any authorized rollout. | Record native CI, lab data paths, resource deltas, rollback, cleanup and explicitly unqualified combinations. |
+
+B1, B2 and B3 can run concurrently after A. Use the [brief](feature-template.md) to assign concrete files before launch. Shared API, generated outputs, main navigation, common browser harness, RBAC and dependency changes stay with the lead. Start with read-only diagnostics where provider compatibility is uncertain.
+
+## Subsequent milestones
+
+| Priority | Operator outcome | First proof |
+| --- | --- | --- |
+| 1 · Storage | Trace a claim through PV, class, node, consumer, CSI snapshot and optional Longhorn volume. Add reviewed backup and recovery only after validating the supported owner API. | Read-only degradation on local-path storage. Restore disposable data and compare a source checksum. Check capacity and attachment conflicts. |
+| 2 · Cluster operations | Improve node conditions, events, scheduling explanations, namespace quotas, resource limits, workload rollout and recovery. Scope maintenance actions separately. | Diagnose a pending ARM64 pod, insufficient capacity and disruption budgets. Confirm least privilege and cancellation. |
+| 3 · Delivery and observability | Connect existing Flux and Helm workflows to source ownership, drift, logs, optional metrics and actionable alerts. | Compare desired and observed revisions. Work without metrics. Keep time ranges bounded on small nodes. |
+| 4 · Virtualization depth | Close remaining multi-replica ARM64, storage, console, migration and recovery gaps using real guests. | Record hardware and architecture per path. Verify recovery and limits on heterogeneous hosts. |
+| 5 · Extensions and automation | Expand signed modules, API and MCP coverage. Evaluate a curated marketplace using the [existing design](../marketplace.md), versioned permissions, previews, upgrades and explicit uninstall retention. | Reject unsigned or incompatible packages, audit privilege changes and demonstrate rollback without losing user data. |
+
+Revisit ordering after each milestone. Keep release evidence separate from proposals. Use a stock container-only lab, a mixed KubeVirt lab and a constrained ARM board as distinct qualification profiles.

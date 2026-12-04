@@ -21,6 +21,10 @@ See [VM administration](docs/vm-administration.md) for power controls, reviewed 
 
 See [advanced VM management](docs/advanced-vms.md) for the creation wizard, instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.
 
+## Contributing
+
+Start with the [development handbook](docs/development/README.md), [K3s roadmap](docs/development/roadmap.md), [Go client policy](docs/development/clients.md) and [UI standards](DESIGN.md). Run `make framework` for the lightweight project checks or `make verify-development` for the combined local suite.
+
 ## Run locally
 
 Install Go 1.26 or newer, Node 24 LTS with npm, and kubectl. From this directory:

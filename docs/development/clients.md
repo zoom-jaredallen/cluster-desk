@@ -1,0 +1,49 @@
+# Go integration policy
+
+Use the component maintainer's supported Go client and API types where available. Prefer the smallest public typed group that implements the operation. Keep controller reconciliation in the controller. A Go package in an upstream repository can still be internal, unstable or expensive. Verify its support, release tag, license, security status, dependency graph and compatibility before adopting it.
+
+## Choose the API
+
+| Area | Current path and next integration |
+| --- | --- |
+| K3s and Kubernetes | Use [client-go](https://github.com/kubernetes/client-go) typed clients for workloads, RBAC, namespaces, Secrets, networking, discovery and storage. K3s exposes standard Kubernetes APIs. Keep distribution-specific diagnostics optional. |
+| KubeVirt and CDI | Reuse [KubeVirt client-go](https://github.com/kubevirt/client-go) typed groups, including its CDI clients, and compatible API types. Preserve the tested subresource and streaming paths. See [SDK notes](../kubevirt-sdk.md). |
+| cert-manager | Existing certificate summaries use a declared viewer. For lifecycle operations evaluate [generated cert-manager and ACME clients](https://github.com/cert-manager/cert-manager/tree/master/pkg/client/clientset/versioned/typed) under `github.com/cert-manager/cert-manager/pkg/client/clientset/versioned/typed` with matching API types. Use Certificate, Issuer and separately authorized ClusterIssuer resources. Leave key issuance to cert-manager. |
+| Storage and Longhorn | Start with PVC, PV, StorageClass and CSI APIs. Evaluate the [CSI snapshot client](https://github.com/kubernetes-csi/external-snapshotter/tree/master/client) at the compatible module major. For optional Longhorn diagnostics evaluate [Longhorn's generated client](https://github.com/longhorn/longhorn-manager/tree/master/k8s/pkg/client/clientset/versioned/typed/longhorn) and its matching API types. Discover the served version. Begin read-only. Verify that each mutation is a documented user operation. Some operations belong to the [manager API](https://github.com/longhorn/longhorn-manager/tree/master/client). Treat direct manager access as a separate authentication and network design decision. Never edit controller status. |
+| Flux and Helm | Current release management uses Flux resources and dynamic client-go. Prefer controller-owned API modules such as [helm-controller/api](https://github.com/fluxcd/helm-controller/tree/main/api), [source-controller/api](https://github.com/fluxcd/source-controller/tree/main/api) and [kustomize-controller/api](https://github.com/fluxcd/kustomize-controller/tree/main/api) for richer schemas. Reserve the [Helm Go SDK](https://helm.sh/docs/sdk/gosdk/) for an explicit direct Helm mode. Keep a single reconciler per release. |
+| Ingress, routes and policy | Use Kubernetes networking/v1 and discovery/v1 first. Discover [Gateway API](https://github.com/kubernetes-sigs/gateway-api) support and actual accepted routes before offering it. For Traefik-only features assess its [CRD client](https://github.com/traefik/traefik/tree/master/pkg/provider/kubernetes/crd/generated/clientset/versioned) and compatibility cost. Stock K3s security groups stay within supported primary NetworkPolicy coverage. |
+| Metrics and extensions | Evaluate [Kubernetes metrics](https://github.com/kubernetes/metrics) for resource metrics and [Prometheus client_golang](https://github.com/prometheus/client_golang) for optional queries. Discover availability. Keep ordinary inventory usable without telemetry. Use [signed viewer modules](../modules.md) for declarative read-only extensions. |
+| REST and MCP | Maintain the [OpenAPI contract](../../api/openapi.json) and generated clients. Use the [official MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) in the separate integration module. Reuse the same authorization, review and audit path as the UI. |
+
+Upstream branch links identify candidates. Only the module files pin what ships. cert-manager and Longhorn entries describe future typed integrations. Adding them now would increase the compatibility and build burden without providing a new operation.
+
+## Adapter and dependency review
+
+1. Identify the exact operation, API group, version, scope, verbs and controller owner. Check discovery and the caller's effective authorization separately. Treat missing, forbidden, incompatible and unknown as distinct states.
+2. Extend [request-scoped clients](../../internal/kube/clients.go) and [transport adapters](../../internal/kube/sdk.go) lazily. Preserve identity, TLS, cancellation, response limits, timeouts and audit correlation. Avoid cluster-wide background polling. Never fall back to a more privileged kubeconfig. Keep provider types behind small feature interfaces and project them to stable DTOs.
+3. Use official types with client-go dynamic or REST transport for missing generated operations, signed generic viewers, version skew or a justified footprint constraint. Restrict resource paths, verbs and returned fields. Use targeted patches with UID and resourceVersion checks. Keep credentials out of inventory. Avoid shelling out to CLIs in the server. Operational scripts may use them.
+4. Evaluate new pins in an isolated worktree. Compare `go list -m all`, `go mod graph`, `go mod why -m MODULE`, `go mod tidy -diff` and `go mod verify` in both Go modules. Check the selected Kubernetes minor family and KubeVirt compatibility. Replacements do not propagate across module boundaries. Review sums, licenses, vulnerabilities, transitive upgrades and native binary sizes. Use [small-node measurements](../performance.md) for runtime costs.
+5. For a new integration or exception, attach a [decision record](decision-template.md) with upstream evidence, alternatives, exact tested versions, measurements and a revisit trigger. Update the register when direct modules change. Human review verifies official provenance and suitability. CI checks coverage and catches stale entries.
+
+## Direct module register
+
+One row per distinct direct dependency across tracked Go modules. Keep version pins in the module files. Include the reason for any supporting library or exception.
+
+| Module | Role and rationale |
+| --- | --- |
+| `k8s.io/client-go` | Official Kubernetes typed and dynamic clients, discovery and transports. |
+| `k8s.io/api` | Official Kubernetes resource types. |
+| `k8s.io/apimachinery` | Official metadata, validation, serialization and selectors. |
+| `sigs.k8s.io/json` | Kubernetes SIG JSON decoding for strict container settings. |
+| `kubevirt.io/client-go` | Official virtualization and CDI clients. |
+| `kubevirt.io/api` | Official virtualization resource types. |
+| `kubevirt.io/containerized-data-importer-api` | Official import and upload types. |
+| `github.com/modelcontextprotocol/go-sdk` | Official MCP implementation in the optional integration. |
+| `clusterdesk.local/clusterdesk` | Local REST client reused by MCP. Its module replacement points at the repository root. |
+| `github.com/coreos/go-oidc/v3` | OIDC discovery and token verification for optional sign-in. |
+| `github.com/gorilla/websocket` | WebSocket transport for interactive sessions. |
+| `go.yaml.in/yaml/v3` | YAML node parsing and validation for templates. |
+| `golang.org/x/crypto` | Go cryptography and SSH support. |
+| `golang.org/x/oauth2` | Go OAuth flows for authenticated connections. |
+
+Review the explicit kube-openapi replacement in both [server](../../go.mod) and [MCP](../../integrations/mcp/go.mod) when upgrading the virtualization stack.

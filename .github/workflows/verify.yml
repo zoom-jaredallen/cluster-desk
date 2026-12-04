@@ -32,12 +32,9 @@ jobs:
       - name: Test standalone marketplace recovery and retention
         run: python3 -B -m unittest discover -s internal/catalog/standalone
       - name: Install pinned OpenAPI compatibility checker
-        working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL --retry 3 https://github.com/oasdiff/oasdiff/releases/download/v1.41.0/oasdiff_1.41.0_linux_amd64.tar.gz -o oasdiff.tar.gz
-          echo '96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7  oasdiff.tar.gz' | sha256sum --check -
-          tar -xzf oasdiff.tar.gz oasdiff
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          make install-oasdiff
+          echo "$PWD/bin/tools" >> "$GITHUB_PATH"
       - name: Test REST compatibility checks
         run: python3 -B scripts/test_compatibility.py
       - name: Compare REST contract with previous published release
@@ -47,6 +44,8 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+      - name: Check development roles, SDK register and isolated workflow
+        run: make framework
       - name: Test UI in Chromium
         working-directory: web
         env:
