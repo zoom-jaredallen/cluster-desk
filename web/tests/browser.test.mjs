@@ -7386,3 +7386,47 @@ test("Activity distinguishes a viewer review from activation and exposes the rea
     true,
   );
 });
+
+test("issuer setup reviews the exact namespace, provider and name before applying", async (t) => {
+  const { page, reply } = await networkFixture(t);
+  const options = { namespaced: true, cluster: true, credentials: false };
+  const issuer = { name: "bootstrap", kind: "Issuer", namespace: "lab", provider: "selfSigned", owner: "Direct", state: "pending" };
+  const config = { provider: "selfSigned", settings: {} };
+  const changes = [];
+  await reply("pki/issuers?*", {
+    items: [], issuerState: "available", clusterState: "available", dependencyState: "available", options,
+  });
+  await reply("namespaces/lab/pki/issuers/bootstrap", {
+    issuer, config, dependentCertificates: [], dependencyState: "available", editable: true, options, credentials: [],
+  });
+  await page.route("**/api/v1/namespaces/lab/pki/issuers", async (route) => {
+    assert.equal(route.request().method(), "POST");
+    assert.equal(route.request().headers()["x-clusterdesk-request"], "1");
+    const change = route.request().postDataJSON();
+    changes.push(change);
+    await route.fulfill({
+      status: change.confirm ? 202 : 200,
+      json: change.confirm ?
+        { issuer, config, warnings: [], state: "accepted" } :
+        { issuer, config, warnings: [], state: "review", token: "issuer-review", expires: 9999999999 },
+    });
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&tab=issuers");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Create issuer").click();
+  await page.getByLabel("Issuer name").fill("bootstrap");
+  await page.getByLabel("Provider", { exact: true }).selectOption("selfSigned");
+  await button("Continue").click();
+  await button("Review issuer").click();
+  await page.getByLabel("Confirm issuer name").fill("wrong");
+  assert.ok(await button("Create issuer").isDisabled());
+  await page.getByLabel("Confirm issuer name").fill("bootstrap");
+  await button("Create issuer").click();
+  await page.waitForURL(/issuer=bootstrap/);
+  await page.getByText("Waiting for cert-manager to reconcile this issuer.").waitFor();
+  assert.deepEqual(changes[0], { action: "create", name: "bootstrap", config });
+  assert.equal(changes[1].confirm.token, "issuer-review");
+  assert.equal(changes[1].confirm.name, "bootstrap");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});

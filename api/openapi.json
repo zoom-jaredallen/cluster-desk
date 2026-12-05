@@ -7269,6 +7269,338 @@
           }
         }
       }
+    },
+    "/api/v1/pki/issuers": {
+      "post": {
+        "operationId": "changeClusterPKIIssuer",
+        "description": "Review or apply an issuer creation, edit, duplication or retirement.",
+        "responses": {
+          "200": {
+            "description": "Inventory, detail or a reviewed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Reviewed change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerChangeResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIIssuerChange"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listPKIIssuers",
+        "description": "Read both issuer scopes, independently reported access and configuration capabilities.",
+        "responses": {
+          "200": {
+            "description": "Inventory, detail or a reviewed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pki/issuers/{name}": {
+      "get": {
+        "operationId": "readClusterPKIIssuer",
+        "description": "Read issuer detail, supported settings and observed dependencies.",
+        "responses": {
+          "200": {
+            "description": "Inventory, detail or a reviewed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pki/issuer-credentials": {
+      "post": {
+        "operationId": "changeClusterPKIIssuerCredential",
+        "description": "Review or apply an issuer credential Secret creation or rotation. Values are write-only.",
+        "responses": {
+          "200": {
+            "description": "Inventory, detail or a reviewed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerCredentialResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Reviewed change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerCredentialResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIIssuerCredentialChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/issuers": {
+      "post": {
+        "operationId": "changeNamespacedPKIIssuer",
+        "description": "Review or apply an issuer creation, edit, duplication or retirement.",
+        "responses": {
+          "200": {
+            "description": "Inventory, detail or a reviewed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Reviewed change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerChangeResult"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIIssuerChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/issuers/{name}": {
+      "get": {
+        "operationId": "readNamespacedPKIIssuer",
+        "description": "Read issuer detail, supported settings and observed dependencies.",
+        "responses": {
+          "200": {
+            "description": "Inventory, detail or a reviewed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/issuer-credentials": {
+      "post": {
+        "operationId": "changeNamespacedPKIIssuerCredential",
+        "description": "Review or apply an issuer credential Secret creation or rotation. Values are write-only.",
+        "responses": {
+          "200": {
+            "description": "Inventory, detail or a reviewed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerCredentialResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Reviewed change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIIssuerCredentialResult"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIIssuerCredentialChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -17319,6 +17651,508 @@
           "baseRevision",
           "targetRevision"
         ]
+      },
+      "PKIIssuerSolver": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "settings"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "route53",
+              "cloudflare",
+              "httpIngress",
+              "httpGateway",
+              "unsupported"
+            ]
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "dnsNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dnsZones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "matchLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PKIIssuerConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "settings"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "selfSigned",
+              "ca",
+              "acme",
+              "vault",
+              "venafiCloud",
+              "venafiTPP",
+              "unsupported"
+            ]
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "solvers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIIssuerSolver"
+            }
+          }
+        }
+      },
+      "PKIIssuerSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "provider",
+          "state",
+          "owner"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Issuer",
+              "ClusterIssuer"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "selfSigned",
+              "ca",
+              "acme",
+              "vault",
+              "venafiCloud",
+              "venafiTPP",
+              "unsupported"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "transition": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "dependants": {
+            "type": "integer"
+          },
+          "accountRegistered": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PKIIssuerOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "namespaced",
+          "cluster",
+          "credentials"
+        ],
+        "properties": {
+          "namespaced": {
+            "type": "boolean"
+          },
+          "cluster": {
+            "type": "boolean"
+          },
+          "credentials": {
+            "type": "boolean"
+          },
+          "clusterCredentialNamespace": {
+            "type": "string"
+          },
+          "credentialNamespace": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIIssuerInventory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "issuerState",
+          "clusterState",
+          "dependencyState",
+          "options"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIIssuerSummary"
+            }
+          },
+          "issuerState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unsupported",
+              "unavailable"
+            ]
+          },
+          "issuerMessage": {
+            "type": "string"
+          },
+          "clusterState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unsupported",
+              "unavailable"
+            ]
+          },
+          "clusterMessage": {
+            "type": "string"
+          },
+          "dependencyState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unsupported",
+              "unavailable"
+            ]
+          },
+          "options": {
+            "$ref": "#/components/schemas/PKIIssuerOptions"
+          }
+        }
+      },
+      "PKIIssuerCredentialRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "purpose",
+          "name",
+          "keys",
+          "state"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "missing",
+              "missingKey",
+              "invalid",
+              "unverified"
+            ]
+          },
+          "notAfter": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIIssuerDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issuer",
+          "config",
+          "dependentCertificates",
+          "dependencyState",
+          "editable",
+          "options",
+          "credentials"
+        ],
+        "properties": {
+          "issuer": {
+            "$ref": "#/components/schemas/PKIIssuerSummary"
+          },
+          "config": {
+            "$ref": "#/components/schemas/PKIIssuerConfig"
+          },
+          "dependentCertificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateIssuer"
+            }
+          },
+          "dependencyState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unsupported",
+              "unavailable"
+            ]
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "options": {
+            "$ref": "#/components/schemas/PKIIssuerOptions"
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIIssuerCredentialRef"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "sourceRevision": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIIssuerConfirmation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "token",
+          "expires"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        }
+      },
+      "PKIIssuerChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "name"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "edit",
+              "clone",
+              "retire"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/PKIIssuerConfig"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourceNamespace": {
+            "type": "string"
+          },
+          "sourceKind": {
+            "type": "string",
+            "enum": [
+              "Issuer",
+              "ClusterIssuer"
+            ]
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/PKIIssuerConfirmation"
+          }
+        }
+      },
+      "PKIIssuerChangeResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "issuer",
+          "warnings"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted",
+              "handoff"
+            ]
+          },
+          "issuer": {
+            "$ref": "#/components/schemas/PKIIssuerSummary"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "config": {
+            "$ref": "#/components/schemas/PKIIssuerConfig"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "sourcePatch": {
+            "type": "string"
+          },
+          "sourceRevision": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIIssuerCredentialChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "name",
+          "type",
+          "values"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "rotate"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "opaque",
+              "tls"
+            ]
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/PKIIssuerConfirmation"
+          }
+        }
+      },
+      "PKIIssuerCredentialResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "name",
+          "namespace",
+          "keys"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        }
       }
     }
   }

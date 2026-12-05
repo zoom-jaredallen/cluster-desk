@@ -2424,3 +2424,115 @@ type ExtensionReviewRecord struct {
 	Current        *ExtensionInfo `json:"current,omitempty"`
 	Candidate      *ExtensionInfo `json:"candidate,omitempty"`
 }
+
+type PKIIssuerSolver struct {
+	Type        string            `json:"type"`
+	Settings    map[string]string `json:"settings"`
+	DnsNames    []string          `json:"dnsNames,omitempty"`
+	DnsZones    []string          `json:"dnsZones,omitempty"`
+	MatchLabels map[string]string `json:"matchLabels,omitempty"`
+}
+
+type PKIIssuerConfig struct {
+	Provider string            `json:"provider"`
+	Settings map[string]string `json:"settings"`
+	Solvers  []PKIIssuerSolver `json:"solvers,omitempty"`
+}
+
+type PKIIssuerSummary struct {
+	Name              string `json:"name"`
+	Namespace         string `json:"namespace,omitempty"`
+	Kind              string `json:"kind"`
+	Provider          string `json:"provider"`
+	State             string `json:"state"`
+	Reason            string `json:"reason,omitempty"`
+	Transition        string `json:"transition,omitempty"`
+	Owner             string `json:"owner"`
+	Dependants        *int   `json:"dependants,omitempty"`
+	AccountRegistered *bool  `json:"accountRegistered,omitempty"`
+}
+
+type PKIIssuerOptions struct {
+	Namespaced                 bool   `json:"namespaced"`
+	Cluster                    bool   `json:"cluster"`
+	Credentials                bool   `json:"credentials"`
+	ClusterCredentialNamespace string `json:"clusterCredentialNamespace,omitempty"`
+	CredentialNamespace        string `json:"credentialNamespace,omitempty"`
+}
+
+type PKIIssuerInventory struct {
+	Items           []PKIIssuerSummary `json:"items"`
+	IssuerState     string             `json:"issuerState"`
+	IssuerMessage   string             `json:"issuerMessage,omitempty"`
+	ClusterState    string             `json:"clusterState"`
+	ClusterMessage  string             `json:"clusterMessage,omitempty"`
+	DependencyState string             `json:"dependencyState"`
+	Options         PKIIssuerOptions   `json:"options"`
+}
+
+type PKIIssuerCredentialRef struct {
+	Purpose  string   `json:"purpose"`
+	Name     string   `json:"name"`
+	Keys     []string `json:"keys"`
+	State    string   `json:"state"`
+	NotAfter string   `json:"notAfter,omitempty"`
+}
+
+type PKIIssuerDetail struct {
+	Issuer                PKIIssuerSummary         `json:"issuer"`
+	Config                PKIIssuerConfig          `json:"config"`
+	DependentCertificates []CertificateIssuer      `json:"dependentCertificates"`
+	DependencyState       string                   `json:"dependencyState"`
+	Editable              bool                     `json:"editable"`
+	Options               PKIIssuerOptions         `json:"options"`
+	Credentials           []PKIIssuerCredentialRef `json:"credentials"`
+	Source                string                   `json:"source,omitempty"`
+	SourceUrl             string                   `json:"sourceUrl,omitempty"`
+	SourceRevision        string                   `json:"sourceRevision,omitempty"`
+}
+
+type PKIIssuerConfirmation struct {
+	Name    string `json:"name"`
+	Token   string `json:"token"`
+	Expires int    `json:"expires"`
+}
+
+type PKIIssuerChange struct {
+	Action          string                 `json:"action"`
+	Name            string                 `json:"name"`
+	Config          *PKIIssuerConfig       `json:"config,omitempty"`
+	SourceName      string                 `json:"sourceName,omitempty"`
+	SourceNamespace string                 `json:"sourceNamespace,omitempty"`
+	SourceKind      string                 `json:"sourceKind,omitempty"`
+	Confirm         *PKIIssuerConfirmation `json:"confirm,omitempty"`
+}
+
+type PKIIssuerChangeResult struct {
+	State          string           `json:"state"`
+	Issuer         PKIIssuerSummary `json:"issuer"`
+	Warnings       []string         `json:"warnings"`
+	Config         *PKIIssuerConfig `json:"config,omitempty"`
+	Token          string           `json:"token,omitempty"`
+	Expires        *int             `json:"expires,omitempty"`
+	Source         string           `json:"source,omitempty"`
+	SourceUrl      string           `json:"sourceUrl,omitempty"`
+	SourcePatch    string           `json:"sourcePatch,omitempty"`
+	SourceRevision string           `json:"sourceRevision,omitempty"`
+}
+
+type PKIIssuerCredentialChange struct {
+	Action  string                 `json:"action"`
+	Name    string                 `json:"name"`
+	Type    string                 `json:"type"`
+	Values  map[string]string      `json:"values"`
+	Confirm *PKIIssuerConfirmation `json:"confirm,omitempty"`
+}
+
+type PKIIssuerCredentialResult struct {
+	State     string   `json:"state"`
+	Name      string   `json:"name"`
+	Namespace string   `json:"namespace"`
+	Keys      []string `json:"keys"`
+	Token     string   `json:"token,omitempty"`
+	Expires   *int     `json:"expires,omitempty"`
+}

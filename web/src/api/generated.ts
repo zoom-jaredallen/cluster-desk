@@ -2423,3 +2423,115 @@ export type ExtensionReviewRecord = {
   current?: ExtensionInfo;
   candidate?: ExtensionInfo;
 };
+
+export type PKIIssuerSolver = {
+  type: "route53" | "cloudflare" | "httpIngress" | "httpGateway" | "unsupported";
+  settings: Record<string, string>;
+  dnsNames?: Array<string>;
+  dnsZones?: Array<string>;
+  matchLabels?: Record<string, string>;
+};
+
+export type PKIIssuerConfig = {
+  provider: "selfSigned" | "ca" | "acme" | "vault" | "venafiCloud" | "venafiTPP" | "unsupported";
+  settings: Record<string, string>;
+  solvers?: Array<PKIIssuerSolver>;
+};
+
+export type PKIIssuerSummary = {
+  name: string;
+  namespace?: string;
+  kind: "Issuer" | "ClusterIssuer";
+  provider: "selfSigned" | "ca" | "acme" | "vault" | "venafiCloud" | "venafiTPP" | "unsupported";
+  state: string;
+  reason?: string;
+  transition?: string;
+  owner: string;
+  dependants?: number;
+  accountRegistered?: boolean;
+};
+
+export type PKIIssuerOptions = {
+  namespaced: boolean;
+  cluster: boolean;
+  credentials: boolean;
+  clusterCredentialNamespace?: string;
+  credentialNamespace?: string;
+};
+
+export type PKIIssuerInventory = {
+  items: Array<PKIIssuerSummary>;
+  issuerState: "available" | "partial" | "denied" | "missing" | "unsupported" | "unavailable";
+  issuerMessage?: string;
+  clusterState: "available" | "partial" | "denied" | "missing" | "unsupported" | "unavailable";
+  clusterMessage?: string;
+  dependencyState: "available" | "partial" | "denied" | "missing" | "unsupported" | "unavailable";
+  options: PKIIssuerOptions;
+};
+
+export type PKIIssuerCredentialRef = {
+  purpose: string;
+  name: string;
+  keys: Array<string>;
+  state: "available" | "missing" | "missingKey" | "invalid" | "unverified";
+  notAfter?: string;
+};
+
+export type PKIIssuerDetail = {
+  issuer: PKIIssuerSummary;
+  config: PKIIssuerConfig;
+  dependentCertificates: Array<CertificateIssuer>;
+  dependencyState: "available" | "partial" | "denied" | "missing" | "unsupported" | "unavailable";
+  editable: boolean;
+  options: PKIIssuerOptions;
+  credentials: Array<PKIIssuerCredentialRef>;
+  source?: string;
+  sourceUrl?: string;
+  sourceRevision?: string;
+};
+
+export type PKIIssuerConfirmation = {
+  name: string;
+  token: string;
+  expires: number;
+};
+
+export type PKIIssuerChange = {
+  action: "create" | "edit" | "clone" | "retire";
+  name: string;
+  config?: PKIIssuerConfig;
+  sourceName?: string;
+  sourceNamespace?: string;
+  sourceKind?: "Issuer" | "ClusterIssuer";
+  confirm?: PKIIssuerConfirmation;
+};
+
+export type PKIIssuerChangeResult = {
+  state: "review" | "accepted" | "handoff";
+  issuer: PKIIssuerSummary;
+  warnings: Array<string>;
+  config?: PKIIssuerConfig;
+  token?: string;
+  expires?: number;
+  source?: string;
+  sourceUrl?: string;
+  sourcePatch?: string;
+  sourceRevision?: string;
+};
+
+export type PKIIssuerCredentialChange = {
+  action: "create" | "rotate";
+  name: string;
+  type: "opaque" | "tls";
+  values: Record<string, string>;
+  confirm?: PKIIssuerConfirmation;
+};
+
+export type PKIIssuerCredentialResult = {
+  state: "review" | "accepted";
+  name: string;
+  namespace: string;
+  keys: Array<string>;
+  token?: string;
+  expires?: number;
+};

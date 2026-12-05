@@ -45,6 +45,7 @@ func (s *Server) registerCertificates(route func(string, bool, func(http.Respons
 	route("GET "+scoped+"certificates/{name}", false, s.certificateDetail)
 	route("GET "+scoped+"certificate-issuers", false, s.certificateIssuers)
 	route("POST "+scoped+"certificates", true, s.issueCertificate)
+	s.registerPKIIssuers(route)
 }
 
 func (res certResource) open(ctx context.Context, c *kube.Clients, ns string, verbs ...string) (dynamic.ResourceInterface, error) {

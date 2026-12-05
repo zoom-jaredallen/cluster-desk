@@ -1,0 +1,176 @@
+.pki-issuer-view {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 14px;
+}
+
+.pki-issuer-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(240px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.pki-issuer-panel {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.pki-issuer-panel h3,
+.pki-issuer-title h2 {
+  margin: 0 0 8px;
+}
+
+.pki-issuer-title p,
+.pki-issuer-panel p {
+  margin: 8px 0 12px;
+}
+
+.pki-issuer-title,
+.pki-issuer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pki-issuer-title {
+  justify-content: space-between;
+}
+
+.pki-issuer-panel .pair strong,
+.pki-issuer-directory .cell-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pki-issuer-directory .cell-content small,
+.pki-issuer-list small {
+  display: block;
+  color: var(--muted);
+}
+
+.pki-issuer-notice {
+  padding: 0 12px;
+}
+
+.pki-issuer-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+}
+
+.pki-issuer-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pki-issuer-steps [aria-current="step"] {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pki-issuer-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.pki-issuer-fields .field {
+  min-width: 0;
+}
+
+.pki-issuer-solver {
+  min-width: 0;
+  margin: 8px 0 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.pki-issuer-solver legend,
+.pki-issuer-advanced summary {
+  font-weight: 600;
+}
+
+.pki-issuer-advanced {
+  margin: 8px 0 14px;
+}
+
+.pki-issuer-advanced summary {
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.pki-issuer-panel h4 {
+  margin: 12px 0 0;
+}
+
+.pki-issuer-reference {
+  margin: 12px 0;
+}
+
+.pki-issuer-footer {
+  justify-content: end;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.pki-issuer-error {
+  color: var(--danger, #a12e28);
+}
+
+.pki-issuer-list,
+.pki-issuer-warnings {
+  padding-inline-start: 20px;
+}
+
+.pki-issuer-list li,
+.pki-issuer-warnings li {
+  margin: 4px 0;
+}
+
+#pki-issuer-credential-form textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
+  -webkit-text-security: disc;
+}
+
+@media (max-width: 820px) {
+  .pki-issuer-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .pki-issuer-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pki-issuer-patch {
+  margin: 8px 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
