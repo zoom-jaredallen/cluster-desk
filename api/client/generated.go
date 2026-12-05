@@ -1988,3 +1988,49 @@ type NamespacePolicyChangeResult struct {
 	Token     string                 `json:"token,omitempty"`
 	Expires   *int                   `json:"expires,omitempty"`
 }
+
+type ResourceHistory struct {
+	Scope        string                   `json:"scope"`
+	Name         string                   `json:"name,omitempty"`
+	Namespace    string                   `json:"namespace,omitempty"`
+	UID          string                   `json:"uid,omitempty"`
+	State        string                   `json:"state"`
+	Window       string                   `json:"window"`
+	Start        string                   `json:"start"`
+	End          string                   `json:"end"`
+	StepSeconds  int                      `json:"stepSeconds"`
+	GeneratedAt  string                   `json:"generatedAt"`
+	CurrentState string                   `json:"currentState"`
+	Current      *ResourceHistoryCurrent  `json:"current,omitempty"`
+	Capacity     *ResourceHistoryCapacity `json:"capacity,omitempty"`
+	Series       []ResourceHistorySeries  `json:"series"`
+}
+
+type ResourceHistoryCapacity struct {
+	Basis            string   `json:"basis"`
+	CPU              *float64 `json:"cpu,omitempty"`
+	Memory           *float64 `json:"memory,omitempty"`
+	EphemeralStorage *float64 `json:"ephemeralStorage,omitempty"`
+	CPURequest       *float64 `json:"cpuRequest,omitempty"`
+	MemoryRequest    *float64 `json:"memoryRequest,omitempty"`
+	CPULimit         *float64 `json:"cpuLimit,omitempty"`
+	MemoryLimit      *float64 `json:"memoryLimit,omitempty"`
+}
+
+type ResourceHistoryCurrent struct {
+	Timestamp string   `json:"timestamp"`
+	CPU       *float64 `json:"cpu,omitempty"`
+	Memory    *float64 `json:"memory,omitempty"`
+}
+
+type ResourceHistorySeries struct {
+	Metric  string                  `json:"metric"`
+	Unit    string                  `json:"unit"`
+	State   string                  `json:"state"`
+	Samples []ResourceHistorySample `json:"samples"`
+}
+
+type ResourceHistorySample struct {
+	Timestamp string  `json:"timestamp"`
+	Value     float64 `json:"value"`
+}
