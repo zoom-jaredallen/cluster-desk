@@ -24,6 +24,7 @@ import {
   CertificateRequest,
   type CertificateDraft,
 } from "./certificate-request";
+import { CertificatePlatform } from "./certificate-platform";
 import { CertificateCalendar } from "./certificate-calendar";
 import {
   CertificateBatch,
@@ -1229,11 +1230,14 @@ export function Certificates({
           canSubmit={logAccess}
         />
       ) : tab === "diagnostics" ? (
-        <CertificateDiagnostics
-          namespace={namespace}
-          revision={revision}
-          logAccess={logAccess}
-        />
+        <>
+          <CertificateDiagnostics
+            namespace={namespace}
+            revision={revision}
+            logAccess={logAccess}
+          />
+          <CertificatePlatform namespace={namespace} revision={revision} writable={writable} />
+        </>
       ) : (
         <CertificateDirectory
           key={namespace + "/" + tab}

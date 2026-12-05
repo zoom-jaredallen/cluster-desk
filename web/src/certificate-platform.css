@@ -1,0 +1,86 @@
+.certificate-platform,
+.certificate-platform-draft {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.certificate-platform {
+  margin-block: 14px;
+  padding: 14px 18px;
+}
+.certificate-platform summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.certificate-platform details details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.certificate-platform-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-block: 12px;
+}
+.certificate-platform small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.certificate-platform .pair > * {
+  min-width: 0;
+}
+.certificate-platform p,
+.certificate-platform li {
+  max-width: 75ch;
+}
+.certificate-platform li,
+.certificate-platform-draft li {
+  margin-block: 6px;
+}
+.certificate-platform pre,
+.certificate-platform-draft pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  background: #f3f6f8;
+}
+.certificate-platform-draft fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.certificate-platform-draft label {
+  display: block;
+  margin-block: 12px;
+}
+.certificate-platform-draft input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+@media (max-width: 600px) {
+  .certificate-platform .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .certificate-platform .pair strong {
+    text-align: left;
+  }
+}
+@media (min-width: 601px) {
+  .certificate-platform .pair {
+    display: grid;
+    grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 18px;
+  }
+  .certificate-platform .pair strong {
+    text-align: left;
+  }
+}
