@@ -83,6 +83,51 @@ func (s *Server) pkiIssuerOptions(r *http.Request, ns string) client.PKIIssuerOp
 	}
 }
 
+// Explicit deployment restrictions mirror known admission rules. Other
+// admission checks still run during review and on the actual write.
+func reservedSigner(name string) bool {
+	for _, n := range strings.Split(os.Getenv("CLUSTERDESK_PKI_RESERVED_ISSUERS"), ",") {
+		if name != "" && strings.TrimSpace(n) == name {
+			return true
+		}
+	}
+	return false
+}
+func signerProtection(v *u.Unstructured) string {
+	if reservedSigner(v.GetName()) {
+		return "This issuer name is reserved by deployment policy."
+	}
+	for _, m := range []map[string]string{v.GetLabels(), v.GetAnnotations()} {
+		if _, ok := m["clusterdesk.local/protected"]; ok {
+			return "This issuer is marked as protected."
+		}
+	}
+	if os.Getenv("CLUSTERDESK_PKI_MANAGED_ISSUERS_ONLY") == "true" && (v.GetLabels()[certManagerLabel] != "clusterdesk" || len(v.GetOwnerReferences()) > 0 || pkiOwner(v) != "Direct") {
+		return "Deployment policy limits direct changes to issuers managed by Cluster Desk."
+	}
+	return ""
+}
+func registrationEvidence(c *client.CertificateCondition, uri bool) (string, string) {
+	if c == nil {
+		return "unknown", "No Ready condition has been reported."
+	}
+	if !c.Current {
+		return "stale", "The Ready condition does not confirm the current issuer generation."
+	}
+	switch {
+	case c.Status == "True" && c.Reason == "ACMEAccountRegistered":
+		return "registered", "Current Ready condition reports ACMEAccountRegistered."
+	case c.Status != "True" && c.Reason == "ACMEAccountRegistrationFailed":
+		return "failed", "The current condition reports an account registration failure."
+	case c.Status != "True" && c.Reason == "Pending":
+		return "pending", "The current issuer condition is pending."
+	case c.Status == "True" && uri:
+		return "registered", "The issuer is ready and reports an ACME account URI."
+	default:
+		return "unknown", "The current condition does not confirm registration."
+	}
+}
+
 func pkiIssuerSummary(v *u.Unstructured) client.PKIIssuerSummary {
 	ns, kind := v.GetNamespace(), v.GetKind()
 	provider := pkiProvider(v)
@@ -92,8 +137,11 @@ func pkiIssuerSummary(v *u.Unstructured) client.PKIIssuerSummary {
 	if issuer.Condition != nil {
 		row.Reason, row.Transition = issuer.Condition.Reason, issuer.Condition.LastTransitionTime
 	}
+	row.ObservedAt = time.Now().UTC().Format(time.RFC3339)
+	row.Protection = signerProtection(v)
 	if provider == "acme" {
-		account := certString(v.Object, "status", "acme", "uri") != ""
+		row.Registration, row.RegistrationEvidence = registrationEvidence(issuer.Condition, certString(v.Object, "status", "acme", "uri") != "")
+		account := row.Registration == "registered"
 		row.AccountRegistered = &account
 	}
 	return row
@@ -442,6 +490,9 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 		binding.SourceUID, binding.SourceVersion = string(source.GetUID()), source.GetResourceVersion()
 	}
 	creating := in.Action == "create" || in.Action == "clone"
+	if creating && reservedSigner(in.Name) {
+		return kube.E(403, "Choose a name outside the reserved issuer list.")
+	}
 	live, api, err := pkiIssuerGet(ctx, c, res, ns, in.Name)
 	if creating {
 		if err == nil {
@@ -456,6 +507,9 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 		}
 		if !pkiIssuerMatchesObservation(live, in.Identity) {
 			return kube.E(409, "The issuer changed. Close this editor and reopen the issuer before reviewing.")
+		}
+		if reason := signerProtection(live); reason != "" && pkiOwner(live) == "Direct" {
+			return kube.E(403, reason)
 		}
 		binding.TargetUID, binding.TargetVersion = string(live.GetUID()), live.GetResourceVersion()
 	}
@@ -548,7 +602,7 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 		if err != nil {
 			return certError(err, "The reviewed issuer could not be rechecked before applying the change.")
 		}
-		if current.GetUID() != live.GetUID() || current.GetResourceVersion() != live.GetResourceVersion() || pkiOwner(current) != "Direct" {
+		if current.GetUID() != live.GetUID() || current.GetResourceVersion() != live.GetResourceVersion() || pkiOwner(current) != "Direct" || signerProtection(current) != "" {
 			return kube.E(409, "The issuer changed after review. Review the new state before continuing.")
 		}
 	}

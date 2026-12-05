@@ -70,8 +70,10 @@ func pkiCompareTLS(ctx context.Context, host, target string, leaf *x509.Certific
 	for _, cert := range state.PeerCertificates[1:] {
 		opts.Intermediates.AddCert(cert)
 	}
+	row.Trust = "trusted"
 	trust := "Trusted by the Cluster Desk system roots"
 	if _, err := peer.Verify(opts); err != nil {
+		row.Trust = "untrusted"
 		trust = "Chain, name or validity untrusted by Cluster Desk"
 	}
 	row.State = "Mismatch"

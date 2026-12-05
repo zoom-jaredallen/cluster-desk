@@ -94,7 +94,7 @@ export function Status({ value }: { value: string }) {
     status,
   )
     ? "green"
-    : /fail|crash|error|degrad|invalid|unhealthy/i.test(status)
+    : /fail|crash|error|degrad|invalid|unhealthy|mismatch|expired/i.test(status)
       ? "red"
       : /pending|progress|starting|provision|waiting|upload|processing/i.test(
             status,

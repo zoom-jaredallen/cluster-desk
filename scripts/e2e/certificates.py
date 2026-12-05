@@ -493,6 +493,11 @@ def trial(box, args, folder, stack):
         print(action, "verified new serial and key", flush=True)
     uid = operation("renew")["uid"]
     trace = request(prefix + "pki/certificates/leaf/trace?material=1&uid=" + uid)
+    require(trace.get("certificateVersion") and any(
+        item["kind"] == "Secret" and item["state"] == "Matches"
+        for item in trace["items"]
+    ), "current issued request did not match the stored TLS leaf")
+    print("Current CertificateRequest and stored TLS leaf match", flush=True)
     require(
         {"CertificateRequest", "Certificate", "Secret", "Activity"}
         <= {x["kind"] for x in trace["items"]},

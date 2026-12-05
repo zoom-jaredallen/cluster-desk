@@ -1,3 +1,4 @@
+import { shiftDay, zoneFor } from "./certificate-health-model";
 import {
   CalendarDays,
   ChevronLeft,
@@ -41,11 +42,6 @@ const monthLabel = new Intl.DateTimeFormat(undefined, {
 });
 const dayDate = (key: string) => new Date(key + "T00:00:00Z");
 const asDay = (value: Date) => value.toISOString().slice(0, 10);
-const shiftDay = (key: string, offset: number) => {
-  const date = dayDate(key);
-  date.setUTCDate(date.getUTCDate() + offset);
-  return asDay(date);
-};
 const monthStart = (key: string) => key.slice(0, 7) + "-01";
 const shiftMonth = (key: string, offset: number) => {
   const date = dayDate(monthStart(key));
@@ -220,7 +216,13 @@ function EntryList({
                 </a>
                 <small>
                   {c.namespace} · {kind === "Renewal" ? "Renewal target" : kind}{" "}
-                  · <time dateTime={instant}>{clock(instant, zone)}</time>
+                  ·{" "}
+                  <time
+                    title={new Date(instant).toISOString()}
+                    dateTime={instant}
+                  >
+                    {clock(instant, zone)}
+                  </time>
                 </small>
                 {kind === "Renewal" && c.renewal !== "scheduled" && (
                   <Status value={renewalStatus[c.renewal]} />
@@ -242,19 +244,21 @@ export function CertificateCalendar({
   partial: boolean;
 }) {
   const p = certificateParams();
-  const zone =
-    p.get("zone") === "local"
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone
-      : "UTC";
+  const zone = zoneFor(p);
   const formatDay = dayFormatter(zone);
   const today = calendarDay(new Date(), formatDay);
   const initial = p.get("day") || "";
   const selected = validDay(initial) ? initial : today;
   const start = monthStart(selected);
   const stop = shiftMonth(start, 1);
-  const rangeStart = p.get("from") || "";
-  const rangeEnd = p.get("to") || "";
-  const agenda = p.get("calendar") === "agenda";
+  const agenda =
+    p.get("calendar") === "agenda" ||
+    (!p.has("calendar") &&
+      !p.has("day") &&
+      window.matchMedia("(max-width: 620px)").matches);
+  const autoRange = agenda && !p.has("day") && !p.has("from") && !p.has("to");
+  const rangeStart = p.get("from") || (autoRange ? today : "");
+  const rangeEnd = p.get("to") || (autoRange ? shiftDay(today, 29) : "");
   const [showFilters, setShowFilters] = useState(false);
   const [expanded, expand] = useState(false);
   const focusDay = useRef<string | undefined>(undefined);
@@ -319,6 +323,12 @@ export function CertificateCalendar({
       entry.day >= (agenda && validDay(rangeStart) ? rangeStart : start) &&
       (agenda && validDay(rangeEnd) ? entry.day <= rangeEnd : entry.day < stop),
   );
+  const upcoming =
+    events.find(
+      (e) =>
+        timestamp(e.instant) >= Date.now() &&
+        e.day >= (agenda && validDay(rangeStart) ? rangeStart : selected),
+    ) || events.find((e) => timestamp(e.instant) >= Date.now());
   const reversed =
     agenda &&
     validDay(rangeStart) &&
@@ -348,6 +358,18 @@ export function CertificateCalendar({
         className="panel certificate-calendar-tools"
         aria-label="Renewal calendar controls"
       >
+        {upcoming && (
+          <a
+            className="cert-phone-next"
+            href={certificateLink(
+              upcoming.certificate.namespace,
+              upcoming.certificate.name,
+            )}
+          >
+            {upcoming.kind} · {upcoming.certificate.name} · {upcoming.day}{" "}
+            {clock(upcoming.instant, zone)} {zone}
+          </a>
+        )}
         <div className="toolbar">
           <div
             className="certificate-calendar-mode"
@@ -357,7 +379,7 @@ export function CertificateCalendar({
             <button
               type="button"
               aria-pressed={!agenda}
-              onClick={() => change({ calendar: "" })}
+              onClick={() => change({ calendar: "month", day: selected })}
             >
               <CalendarDays size={15} aria-hidden /> Month
             </button>
@@ -425,13 +447,39 @@ export function CertificateCalendar({
           </div>
           <button
             type="button"
+            disabled={!upcoming}
+            onClick={() => {
+              if (!upcoming) return;
+              focusDay.current = upcoming.day;
+              change({
+                day: upcoming.day,
+                calendar: agenda ? "agenda" : "month",
+                from: upcoming.day,
+                to: shiftDay(upcoming.day, 29),
+              });
+            }}
+          >
+            Next event
+          </button>
+          <button
+            type="button"
             disabled={!visible.length}
+            aria-describedby={!visible.length ? "calendar-empty" : undefined}
             onClick={() => exportCalendar(visible)}
           >
             <Download size={15} aria-hidden /> Download calendar snapshot
           </button>
         </div>
         <p className="certificate-muted">
+          {!visible.length && (
+            <span id="calendar-empty">
+              Download unavailable.{" "}
+              {reversed
+                ? "Correct the date range."
+                : "No dated events match this range and its filters."}{" "}
+            </span>
+          )}
+          {!upcoming && "No upcoming dated event matches these filters. "}
           Dates in {zone}. Renewal times are cert-manager targets. The download
           is a snapshot of this view.
           {partial && " Inventory coverage is incomplete."}
@@ -560,7 +608,13 @@ export function CertificateCalendar({
                   <input
                     type="date"
                     value={rangeStart || start}
-                    onChange={(e) => change({ from: e.target.value })}
+                    onChange={(e) =>
+                      change({
+                        calendar: "agenda",
+                        from: e.target.value,
+                        to: rangeEnd || shiftDay(stop, -1),
+                      })
+                    }
                   />
                 </label>
                 <label className="certificate-control">
@@ -568,9 +622,43 @@ export function CertificateCalendar({
                   <input
                     type="date"
                     value={rangeEnd || shiftDay(stop, -1)}
-                    onChange={(e) => change({ to: e.target.value })}
+                    onChange={(e) =>
+                      change({
+                        calendar: "agenda",
+                        to: e.target.value,
+                        from: rangeStart || start,
+                      })
+                    }
                   />
                 </label>
+              </div>
+            )}
+            {agenda && (
+              <div
+                className="cert-range"
+                role="group"
+                aria-label="Agenda window"
+              >
+                {[7, 30, 90].map((n) => {
+                  const from = validDay(rangeStart)
+                      ? rangeStart
+                      : selected === today
+                        ? today
+                        : start,
+                    to = shiftDay(from, n - 1);
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={rangeStart === from && rangeEnd === to}
+                      onClick={() =>
+                        change({ calendar: "agenda", day: from, from, to })
+                      }
+                    >
+                      {n} days
+                    </button>
+                  );
+                })}
               </div>
             )}
             {reversed ? (

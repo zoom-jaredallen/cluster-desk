@@ -18400,6 +18400,7 @@
           "state"
         ],
         "properties": {
+          "trust": { "type": "string", "enum": ["trusted", "untrusted"] },
           "kind": {
             "type": "string"
           },
@@ -18460,6 +18461,7 @@
           "warnings"
         ],
         "properties": {
+          "certificateVersion": { "type": "string" },
           "items": {
             "type": "array",
             "items": {
@@ -18956,6 +18958,13 @@
           "dependants": {
             "type": "integer"
           },
+          "registration": {
+            "type": "string",
+            "enum": ["registered", "failed", "pending", "stale", "unknown"]
+          },
+          "registrationEvidence": { "type": "string" },
+          "observedAt": { "type": "string" },
+          "protection": { "type": "string" },
           "accountRegistered": {
             "type": "boolean"
           }

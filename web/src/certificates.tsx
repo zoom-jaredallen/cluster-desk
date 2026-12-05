@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
+  Activity,
   ArrowRight,
   CalendarDays,
   Download,
@@ -58,7 +59,24 @@ import {
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
 import "./certificates.css";
+import { Health, Metrics, Zone } from "./certificate-health";
+import {
+  deadline,
+  observed,
+  remember,
+  clearObservations,
+  forget,
+  issue,
+  includesRisk,
+  deliveryResult,
+} from "./certificate-health-model";
+window.addEventListener("clusterdesk-session-expired", clearObservations);
 
+const CertificateEvents = lazy(() =>
+  import("./certificate-events").then((m) => ({
+    default: m.CertificateEvents,
+  })),
+);
 const IssuerWorkspace = lazy(() =>
   import("./certificate-issuers").then((m) => ({ default: m.IssuerWorkspace })),
 );
@@ -69,10 +87,12 @@ const CertificateExport = lazy(() =>
 );
 
 const workspaceTabs = [
-  ["inventory", "Certificates", List],
+  ["inventory", "Inventory", List],
+  ["health", "Health", Activity],
   ["issuers", "Issuers", ShieldCheck],
   ["calendar", "Renewals", CalendarDays],
   ["requests", "Requests", FileCheck],
+  ["history", "History", History],
   ["diagnostics", "Diagnostics", ScrollText],
 ] as const;
 const detailTabs = [
@@ -187,12 +207,34 @@ function CertificateDirectory({
     history.replaceState(history.state, "", certificateURL(p));
   }, [calendar, focus, list]);
   const items = list?.items || [];
+  const health = query.get("tab") === "health",
+    risk = query.get("risk") || "";
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const now = Math.max(clock, result.sampled?.getTime() || 0);
+  const next = items
+    .flatMap((c) =>
+      [c.notAfter, c.renewalTime].map((value, i) => ({
+        c,
+        value,
+        kind: i ? "Renewal target" : "Expiry",
+      })),
+    )
+    .filter((e) => timestamp(e.value) >= now)
+    .sort((a, b) => timestamp(a.value) - timestamp(b.value))[0];
+  const priority = (c: Certificate) =>
+    (issue(c, now) ? 0 : 1e14) + (timestamp(c.notAfter) || 5e13);
   const rows = useRows<Certificate>({
     name: "Certificates",
-    rows: items,
+    rows: items.filter((c) => includesRisk(c, risk, now)),
+    collapseFacets: true,
+    initialSize: 10,
     searchLabel: "Search certificates",
     placeholder: "Search names, issuers or DNS names",
-    initialOrder: "name:asc",
+    initialOrder: "status:asc",
     share: true,
     sharePage: true,
     extra: (c) => [...c.dnsNames, c.secretName, c.namespace],
@@ -262,12 +304,17 @@ function CertificateDirectory({
       },
       {
         key: "status",
-        label: "Issuance",
-        value: (c) => certificateStatus[c.status],
+        label: "Status",
+        value: (c) => issue(c, now) || certificateStatus[c.status],
+        sort: priority,
         render: (c) => (
           <>
-            <Status value={certificateStatus[c.status]} />
-            <small>{leafStatus(c)}</small>
+            <Status value={issue(c, now) || certificateStatus[c.status]} />
+            <small>
+              {issue(c, now) === observed(c, now)?.state && issue(c, now)
+                ? certificateStatus[c.status]
+                : observed(c, now)?.state || "Delivery unchecked"}
+            </small>
           </>
         ),
       },
@@ -284,13 +331,29 @@ function CertificateDirectory({
       },
       {
         key: "renewal",
-        label: "Renewal",
+        label: "Next action",
         value: (c) => c.renewalTime,
         sort: (c) => timestamp(c.renewalTime),
         render: (c) => (
           <>
-            {c.renewalTime ? (
-              <CertificateTime value={c.renewalTime} />
+            {issue(c, now) ? (
+              <a
+                href={certificateLink(
+                  c.namespace,
+                  c.name,
+                  c.renewal === "retrying" || c.status === "failed"
+                    ? "issuance"
+                    : "overview",
+                )}
+              >
+                {c.renewal === "retrying" || c.status === "failed"
+                  ? "Investigate renewal"
+                  : "Review certificate"}
+              </a>
+            ) : c.renewalTime ? (
+              <>
+                Renew · <CertificateTime value={c.renewalTime} />
+              </>
             ) : (
               renewalStatus[c.renewal]
             )}
@@ -305,7 +368,14 @@ function CertificateDirectory({
         label: "Expires",
         value: (c) => c.notAfter,
         sort: (c) => timestamp(c.notAfter),
-        render: (c) => <CertificateTime value={c.notAfter} />,
+        render: (c) => (
+          <>
+            {deadline(c.notAfter, now)}
+            <small>
+              <CertificateTime value={c.notAfter} />
+            </small>
+          </>
+        ),
       },
       { key: "owner", label: "Managed by", value: ownerLabel },
     ],
@@ -320,11 +390,15 @@ function CertificateDirectory({
       !!c.uid &&
       !!c.resourceVersion,
   );
-  const blocked = items.find(
-    (c) =>
-      (c.status === "failed" || c.renewal === "retrying") &&
-      leafStatus(c) === "Valid by status",
-  );
+  const selectable = rows.shown
+    .filter((c) => c.uid && c.resourceVersion && canWrite(c.namespace))
+    .map(certKey);
+  const allSelected =
+    selectable.length > 0 && selectable.every((k) => selected.includes(k));
+  const capacity = 20 - chosen.length;
+  const add = selectable
+    .filter((k) => !selected.includes(k))
+    .slice(0, capacity);
   const accepting = (c: { namespace: string; name: string }) => {
     request(false);
     location.hash = certificateLink(c.namespace, c.name);
@@ -381,76 +455,165 @@ function CertificateDirectory({
           </button>
         </PageActions>
       )}
-      {blocked && (
-        <section
-          className="certificate-callout"
-          aria-label="Renewal needs attention"
-        >
-          <TriangleAlert size={19} aria-hidden />
-          <div>
-            <strong>{blocked.name} renewal needs attention</strong>
-            <p>
-              cert-manager reports a valid leaf through{" "}
-              <CertificateTime value={blocked.notAfter} />.
-            </p>
-          </div>
-          <a
-            href={certificateLink(blocked.namespace, blocked.name, "issuance")}
-          >
-            Investigate renewal <ArrowRight size={14} aria-hidden />
-          </a>
-        </section>
+      {list.state === "partial" && (
+        <p className="certificate-notice" role="status">
+          <strong>Partial inventory</strong> ·{" "}
+          {list.message || "Counts include visible resources only."}
+        </p>
       )}
-      <section className="panel certificates-directory" aria-busy={result.busy}>
-        {list.state === "partial" && (
-          <p className="certificate-notice" role="status">
-            {list.message || "Certificate inventory coverage is incomplete."}
-          </p>
-        )}
-        <RowTable
-          view={rows}
-          rowKey={certKey}
-          empty="No certificates in this scope."
-          above={
-            chosen.length > 0 && (
-              <div className="certificate-selection">
-                <span role="status">
-                  {chosen.length} selected · Maximum 20 per batch
-                </span>
-                <button type="button" onClick={() => select([])}>
-                  Clear selection
-                </button>
-                <button type="button" onClick={() => setBatch(true)}>
-                  <RefreshCw size={15} aria-hidden /> Review batch renewal
-                </button>
-              </div>
-            )
-          }
-          selection={
-            canRequest && items.some((c) => !!c.resourceVersion)
-              ? {
-                  head: (
-                    <span className="certificate-pick-heading">Select</span>
-                  ),
-                  cell: (c) => {
-                    if (!c.uid || !c.resourceVersion || !canWrite(c.namespace))
-                      return null;
-                    const checked = selected.includes(certKey(c));
-                    return (
-                      <input
-                        type="checkbox"
-                        aria-label={"Select " + c.name + " in " + c.namespace}
-                        checked={checked}
-                        disabled={!checked && chosen.length >= 20}
-                        onChange={() => toggle(c)}
-                      />
-                    );
-                  },
-                }
-              : undefined
-          }
-        />
-      </section>
+      <div className="cert-scope">
+        <span>
+          {namespace || "All accessible namespaces"} · {items.length} visible{" "}
+          {result.sampled && (
+            <>
+              {" "}
+              · Updated <CertificateTime value={result.sampled.toISOString()} />
+            </>
+          )}
+        </span>
+        <Zone />
+      </div>
+      {!health && query.get("tab") !== "history" && next && (
+        <a
+          className="cert-phone-next"
+          href={certificateLink(next.c.namespace, next.c.name)}
+        >
+          {next.kind} · {next.c.name} · {deadline(next.value, now)}
+        </a>
+      )}
+      {query.get("tab") !== "history" && (
+        <Metrics items={items} now={now} health={health} />
+      )}
+      {query.get("tab") === "history" ? (
+        <Suspense fallback={<p role="status">Loading history…</p>}>
+          <CertificateEvents
+            items={items}
+            now={now}
+            revision={revision + tick}
+          />
+        </Suspense>
+      ) : health ? (
+        <Health items={items} now={now} partial={list.state === "partial"} />
+      ) : (
+        <>
+          {risk && (
+            <div className="cert-risk">
+              Showing {risk} ·{" "}
+              <a
+                href={(() => {
+                  const p = certificateParams();
+                  p.delete("risk");
+                  p.delete("page");
+                  return certificateURL(p);
+                })()}
+              >
+                Remove status filter
+              </a>
+            </div>
+          )}
+          <section
+            className="panel certificates-directory"
+            aria-busy={result.busy}
+          >
+            <RowTable
+              view={rows}
+              rowKey={certKey}
+              empty={
+                risk
+                  ? "No visible certificates match this status."
+                  : "No certificates in this scope."
+              }
+              above={
+                selected.length > 0 && (
+                  <div className="certificate-selection">
+                    <span role="status">
+                      {chosen.length} selected ·{" "}
+                      {chosen.filter((c) => !rows.shown.includes(c)).length}{" "}
+                      outside this page · Maximum 20 per batch
+                      {selected.length > chosen.length &&
+                        " · " +
+                          (selected.length - chosen.length) +
+                          " excluded after an identity or access change"}
+                    </span>
+                    <button type="button" onClick={() => select([])}>
+                      Clear selection
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!chosen.length}
+                      onClick={() => setBatch(true)}
+                    >
+                      <RefreshCw size={15} aria-hidden /> Review batch renewal
+                    </button>
+                  </div>
+                )
+              }
+              selection={
+                canRequest && items.some((c) => !!c.resourceVersion)
+                  ? {
+                      head: (
+                        <input
+                          type="checkbox"
+                          aria-label={
+                            allSelected
+                              ? "Clear this page"
+                              : "Select " +
+                                add.length +
+                                " eligible certificates on this page"
+                          }
+                          title={
+                            allSelected
+                              ? "Clear this page"
+                              : "Select first " +
+                                add.length +
+                                " eligible rows on this page (20 maximum)"
+                          }
+                          checked={allSelected}
+                          disabled={!allSelected && !add.length}
+                          ref={(el) => {
+                            if (el)
+                              el.indeterminate =
+                                !allSelected &&
+                                selectable.some((k) => selected.includes(k));
+                          }}
+                          onChange={() =>
+                            select(
+                              allSelected
+                                ? selected.filter(
+                                    (k) => !selectable.includes(k),
+                                  )
+                                : [...chosen.map(certKey), ...add],
+                            )
+                          }
+                        />
+                      ),
+                      cell: (c) => {
+                        if (
+                          !c.uid ||
+                          !c.resourceVersion ||
+                          !canWrite(c.namespace)
+                        )
+                          return null;
+                        const checked = selected.includes(certKey(c));
+                        return (
+                          <input
+                            type="checkbox"
+                            aria-label={
+                              "Select " + c.name + " in " + c.namespace
+                            }
+                            checked={checked}
+                            disabled={!checked && chosen.length >= 20}
+                            onChange={() => toggle(c)}
+                          />
+                        );
+                      },
+                    }
+                  : undefined
+              }
+            />
+          </section>
+        </>
+      )}
       {requesting && canRequest && (
         <CertificateRequest
           namespace={namespace}
@@ -624,6 +787,91 @@ function CertificateOverview({
       <PKIWarnings items={report?.warnings} />
       <div className="certificate-split">
         <div className="certificate-stack">
+          <section className="panel certificate-panel">
+            <h2>Certificate delivery</h2>
+            <Pair name="Issued">
+              <Status value={certificateStatus[c.status]} /> · Revision{" "}
+              {c.revision ?? "unknown"}
+            </Pair>
+            <Pair name="TLS Secret delivery">
+              <Status value={delivery?.state || "Unverified"} />
+              {delivery?.detail && <small>{delivery.detail}</small>}
+            </Pair>
+            {endpoints.map((endpoint, index) => (
+              <Pair
+                key={endpoint.uid || endpoint.name + index}
+                name={"Served · " + endpoint.name}
+              >
+                <Status value={endpoint.state} />
+                <small>
+                  Trust ·{" "}
+                  {endpoint.trust === "trusted"
+                    ? "Trusted by system roots"
+                    : endpoint.trust === "untrusted"
+                      ? "Trust check failed"
+                      : "Unknown"}
+                </small>
+                {endpoint.state === "Mismatch" && (
+                  <p>
+                    The endpoint served a different leaf from the TLS Secret.
+                    Check the ingress, routing and reload status before
+                    renewing.
+                  </p>
+                )}
+                {endpoint.detail && <small>{endpoint.detail}</small>}
+                {endpoint.time && (
+                  <small>
+                    Checked from Cluster Desk ·{" "}
+                    <CertificateTime value={endpoint.time} />
+                  </small>
+                )}
+              </Pair>
+            ))}
+            {!endpoints.length && (
+              <p className="certificate-muted">
+                {material && report && !busy
+                  ? "No matching configured endpoint was available to verify."
+                  : "Consumer endpoint delivery is unverified."}
+              </p>
+            )}
+            {previousKey && currentKey && (
+              <Pair name="Public key rotation">
+                <Status
+                  value={
+                    currentKey !== previousKey
+                      ? "Fingerprint changed"
+                      : awaiting
+                        ? "Waiting for replacement key"
+                        : "Fingerprint unchanged"
+                  }
+                />
+              </Pair>
+            )}
+            {leaf && (
+              <>
+                {leaf.dnsName && (
+                  <Pair name="Issued DNS names">{leaf.dnsName}</Pair>
+                )}
+                {leaf.detail && (
+                  <p className="certificate-leaf-metadata">{leaf.detail}</p>
+                )}
+              </>
+            )}
+            {writable && c.uid && (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={inspect}
+              >
+                {busy && material
+                  ? "Checking TLS Secret…"
+                  : material
+                    ? "Verify delivery again"
+                    : "Inspect public certificate"}
+              </button>
+            )}
+          </section>
           <section
             className="panel certificate-panel"
             aria-label="Certificate identity"
@@ -761,63 +1009,6 @@ function CertificateOverview({
             )}
           </section>
           <section className="panel certificate-panel">
-            <h2>Issued leaf and delivery</h2>
-            <Pair name="TLS Secret delivery">
-              <Status value={delivery?.state || "Unverified"} />
-            </Pair>
-            {endpoints.map((endpoint) => (
-              <Pair key={endpoint.uid || endpoint.name} name={endpoint.name}>
-                <Status value={endpoint.state} />
-                {endpoint.detail && <small>{endpoint.detail}</small>}
-                {endpoint.time && (
-                  <small>
-                    Checked from Cluster Desk ·{" "}
-                    <CertificateTime value={endpoint.time} />
-                  </small>
-                )}
-              </Pair>
-            ))}
-            {!endpoints.length && (
-              <p className="certificate-muted">
-                {material && report && !busy
-                  ? "No matching configured endpoint was available to verify."
-                  : "Consumer endpoint delivery is unverified."}
-              </p>
-            )}
-            {previousKey && currentKey && (
-              <Pair name="Public key rotation">
-                <Status
-                  value={
-                    currentKey !== previousKey
-                      ? "Fingerprint changed"
-                      : awaiting
-                        ? "Waiting for replacement key"
-                        : "Fingerprint unchanged"
-                  }
-                />
-              </Pair>
-            )}
-            {leaf && (
-              <>
-                {leaf.dnsName && (
-                  <Pair name="Issued DNS names">{leaf.dnsName}</Pair>
-                )}
-                {leaf.detail && (
-                  <p className="certificate-leaf-metadata">{leaf.detail}</p>
-                )}
-              </>
-            )}
-            {writable && c.uid && (
-              <button type="button" disabled={busy} onClick={inspect}>
-                {busy && material
-                  ? "Checking TLS Secret…"
-                  : material
-                    ? "Verify delivery again"
-                    : "Inspect public certificate"}
-              </button>
-            )}
-          </section>
-          <section className="panel certificate-panel">
             <h2>Management</h2>
             <Pair name="Managed by">{ownerLabel(c)}</Pair>
             <Pair name="Namespace">{c.namespace}</Pair>
@@ -886,6 +1077,26 @@ function CertificateDetail({
     c && view !== "logs" ? certificateTracePath(c, inspectCurrentLeaf) : "",
     revision + (inspectCurrentLeaf ? traceTick : tick),
   );
+  const lastObservation = c ? observed(c) : undefined;
+  const currentTrace =
+    trace.data?.certificateVersion &&
+    trace.data.certificateVersion !== c?.resourceVersion
+      ? undefined
+      : trace.data;
+  useEffect(() => {
+    if (
+      c &&
+      inspectCurrentLeaf &&
+      !trace.busy &&
+      trace.sampled &&
+      currentTrace?.certificateVersion === c.resourceVersion &&
+      currentTrace
+    )
+      remember(c, currentTrace.items, trace.sampled.getTime());
+  }, [c, inspectCurrentLeaf, trace.busy, trace.sampled, currentTrace]);
+  useEffect(() => {
+    if (c && inspectCurrentLeaf && trace.error) forget(c);
+  }, [c, inspectCurrentLeaf, trace.error]);
   const awaiting =
     !!c &&
     !!replacement &&
@@ -969,11 +1180,7 @@ function CertificateDetail({
           </button>
         )}
         {writable && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setExport(true)}
-          >
+          <button type="button" onClick={() => setExport(true)}>
             <Download size={15} aria-hidden /> Export
           </button>
         )}
@@ -988,6 +1195,45 @@ function CertificateDetail({
         </div>
         <Status value={certificateStatus[c.status]} />
       </header>
+      <div className="cert-facts">
+        <div>
+          Expires<strong>{deadline(c.notAfter)}</strong>
+          <CertificateTime value={c.notAfter} />
+        </div>
+        <div>
+          Renewal target<strong>{renewalStatus[c.renewal]}</strong>
+          <CertificateTime value={c.renewalTime} />
+        </div>
+        <div>
+          Issuer
+          <strong>
+            <IssuerLink certificate={c} />
+          </strong>
+          {ownerLabel(c)}
+        </div>
+        <div>
+          Delivery
+          <strong>
+            {inspectCurrentLeaf && currentTrace
+              ? deliveryResult(currentTrace.items)
+              : lastObservation?.state || "Unchecked"}
+          </strong>
+          {inspectCurrentLeaf && currentTrace && trace.sampled ? (
+            <CertificateTime value={trace.sampled.toISOString()} />
+          ) : lastObservation ? (
+            <CertificateTime
+              value={new Date(lastObservation.at).toISOString()}
+            />
+          ) : (
+            "On request"
+          )}
+        </div>
+      </div>
+      {inspectCurrentLeaf && trace.data && !currentTrace && (
+        <p role="status">
+          The certificate changed. Refresh and verify delivery again.
+        </p>
+      )}
       <nav className="certificate-tabs" aria-label="Certificate details">
         {detailTabs.map(([id, label, Icon]) => (
           <a
@@ -1045,7 +1291,7 @@ function CertificateDetail({
         <>
           <CertificateOverview
             c={c}
-            report={trace.data}
+            report={currentTrace}
             material={material}
             writable={writable}
             inspect={() => {
@@ -1236,11 +1482,15 @@ export function Certificates({
             revision={revision}
             logAccess={logAccess}
           />
-          <CertificatePlatform namespace={namespace} revision={revision} writable={writable} />
+          <CertificatePlatform
+            namespace={namespace}
+            revision={revision}
+            writable={writable}
+          />
         </>
       ) : (
         <CertificateDirectory
-          key={namespace + "/" + tab}
+          key={namespace + "/" + tab + "/" + (p.get("risk") || "")}
           namespace={namespace}
           revision={revision}
           canWrite={canWrite}

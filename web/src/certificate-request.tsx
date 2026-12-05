@@ -12,6 +12,8 @@ import { Drawer, NameList, Pair } from "./components";
 import { validNamespace } from "./model";
 import { useData } from "./use-data";
 
+import { IssuerPreflight } from "./certificate-preflight";
+import { DNSAdvice } from "./certificate-health";
 export type CertificateDraft = {
   namespace: string;
   name: string;
@@ -281,6 +283,10 @@ export function CertificateRequest({
                 advanced request for wildcards or additional names.
               </small>
             </label>
+            <DNSAdvice
+              names={dnsNames}
+              change={(next) => setNames(next.join("\n"))}
+            />
             <label className="field">
               Issuer
               <select
@@ -322,6 +328,14 @@ export function CertificateRequest({
               <p role="status">Checking issuer availability…</p>
             )}
             {issuers.error && <p role="alert">{issuers.error}</p>}
+            {choice && (
+              <IssuerPreflight
+                ns={ns}
+                name={choice.reference.name}
+                kind={choice.reference.kind}
+                group={choice.reference.group}
+              />
+            )}
             {namespaceIssuers?.message && (
               <p role="status">
                 Namespace Issuers · {namespaceIssuers.message}

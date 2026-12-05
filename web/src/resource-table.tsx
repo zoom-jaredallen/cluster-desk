@@ -50,6 +50,7 @@ type Options<T> = {
   initialSize?: number;
   initialOrder?: string;
   alwaysOrder?: boolean;
+  collapseFacets?: boolean;
 };
 export function useRows<T>({
   name,
@@ -65,7 +66,9 @@ export function useRows<T>({
   initialSize = 50,
   initialOrder = "",
   alwaysOrder,
+  collapseFacets=false,
 }: Options<T>) {
+  const [expanded,setExpanded]=useState(false);
   const keys = ["q", "sort", "size", ...facets.map((f) => f.key)];
   const queryKey = (key: string) => queryPrefix ? queryPrefix + "-" + key : key;
   const [settings, setSettings] = useState<Settings>(() => {
@@ -153,7 +156,8 @@ export function useRows<T>({
           onChange={(e) => change({ q: e.target.value })}
         />
       </label>
-      {facets.map((f) => {
+      {collapseFacets && <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>Filters {facets.some(f=>settings[f.key])&&"("+facets.filter(f=>settings[f.key]).length+")"}</button>}
+      {(!collapseFacets||expanded)&&facets.map((f) => {
         const options = [
           ...new Set(
             [...(f.options ?? rows.map(f.value)), settings[f.key]].filter(

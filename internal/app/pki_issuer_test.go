@@ -207,7 +207,7 @@ func TestPKIIssuerEditPreservesAdvancedSolvers(t *testing.T) {
 
 func TestPKIIssuerRejectsUnobservedChange(t *testing.T) {
 	for _, action := range []string{"edit", "clone", "retire"} {
-		for _, stale := range []string{"uid", "version", "missing"} {
+		for _, stale := range []string{"uid", "version", "missing", "protected"} {
 			t.Run(action+"/"+stale, func(t *testing.T) {
 				up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
@@ -239,6 +239,9 @@ func TestPKIIssuerRejectsUnobservedChange(t *testing.T) {
 					extra += "," + config
 				}
 				switch stale {
+				case "protected":
+					t.Setenv("CLUSTERDESK_PKI_RESERVED_ISSUERS", name)
+					extra += fmt.Sprintf(`,"%s":{"uid":"live-id","resourceVersion":"10"}`, field)
 				case "uid":
 					extra += fmt.Sprintf(`,"%s":{"uid":"replaced","resourceVersion":"10"}`, field)
 				case "version":
@@ -246,6 +249,12 @@ func TestPKIIssuerRejectsUnobservedChange(t *testing.T) {
 				}
 				body := fmt.Sprintf(`{"action":%q,"name":%q%s}`, action, name, extra)
 				got := certTestRequest(t, up, http.MethodPost, "/api/v1/namespaces/lab/pki/issuers", "alice", body)
+				if stale == "protected" {
+					if got.Code != http.StatusForbidden {
+						t.Fatalf("expected policy denial, got %d", got.Code)
+					}
+					return
+				}
 				if got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "reopen") {
 					t.Fatalf("unobserved object should require reopening before review, got %d %s", got.Code, got.Body)
 				}
@@ -311,5 +320,44 @@ func TestPKIIssuerCredentialReadsRequireManagedScope(t *testing.T) {
 				t.Fatalf("credential authorization = %t, want %t", got, scenario.allowed)
 			}
 		})
+	}
+}
+
+func TestRegistrationEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		status, reason, uri string
+		generation          int64
+		want                string
+	}{
+		{"True", "ACMEAccountRegistered", "", 2, "registered"},
+		{"True", "ACMEAccountRegistered", "https://private", 1, "stale"},
+		{"False", "ACMEAccountRegistrationFailed", "https://private", 2, "failed"},
+		{"Unknown", "Pending", "", 2, "pending"},
+		{"Unknown", "", "", 2, "unknown"},
+		{"True", "Ready", "https://private", 2, "registered"},
+	} {
+		obj := &u.Unstructured{Object: map[string]any{"spec": map[string]any{"acme": map[string]any{"server": "https://example.org"}}, "status": map[string]any{"acme": map[string]any{"uri": tc.uri}, "conditions": []any{map[string]any{"type": "Ready", "status": tc.status, "reason": tc.reason, "observedGeneration": tc.generation}}}}}
+		obj.SetGeneration(2)
+		row := pkiIssuerSummary(obj)
+		raw, _ := json.Marshal(row)
+		if row.Registration != tc.want || row.ObservedAt == "" || row.RegistrationEvidence == "" || strings.Contains(string(raw), "private") || row.AccountRegistered == nil || *row.AccountRegistered != (tc.want == "registered") {
+			t.Errorf("%s: %s", tc.want, raw)
+		}
+	}
+}
+func TestIssuerProtection(t *testing.T) {
+	v := &u.Unstructured{}
+	v.SetName("external")
+	t.Setenv("CLUSTERDESK_PKI_MANAGED_ISSUERS_ONLY", "true")
+	if pkiIssuerSummary(v).Protection == "" {
+		t.Fatal("unmanaged signer was writable")
+	}
+	v.SetLabels(map[string]string{"app.kubernetes.io/managed-by": "clusterdesk"})
+	if pkiIssuerSummary(v).Protection != "" {
+		t.Fatal("managed signer blocked")
+	}
+	t.Setenv("CLUSTERDESK_PKI_RESERVED_ISSUERS", "other,external")
+	if pkiIssuerSummary(v).Protection == "" {
+		t.Fatal("reserved signer was writable")
 	}
 }

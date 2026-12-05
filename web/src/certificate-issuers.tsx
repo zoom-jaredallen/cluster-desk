@@ -35,7 +35,8 @@ const actionTitles: Record<Action, string> = {
   retire: "Retire issuer",
 };
 
-const date = (value?: string) => value ? new Date(value).toLocaleString() : "—";
+const date = (value?: string) => value ? new Date(value).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:new URLSearchParams(location.hash.split("?")[1]).get("zone")==="local"?undefined:"UTC",timeZoneName:"short"}) : "—";
+const registration=(v:PKIIssuerSummary)=>v.registration?v.registration[0].toUpperCase()+v.registration.slice(1):v.provider!=="acme"?"—":v.accountRegistered?"Registered":"Unknown";
 const labels: Record<string, string> = {
   ready: "Ready", pending: "Pending", notReady: "Not ready", unknown: "Waiting",
   retiring: "Retiring", available: "Available", missing: "Missing",
@@ -193,14 +194,14 @@ function IssuerDirectory({ namespace, revision, writable, create, accepted, noti
       { key: "issuerStatus", label: "Status", value: (v) => labels[v.state] || "Unknown",
         render: (v) => <Status value={labels[v.state] || "Unknown"} /> },
       { key: "provider", label: "Provider", value: (v) => providerLabels[v.provider] },
-      { key: "account", label: "ACME account", value: (v) => v.accountRegistered == null ? null : v.accountRegistered ? "Registered" : "Pending" },
+      { key: "account", label: "ACME account", value: registration },
       { key: "transition", label: "Last transition", value: (v) => v.transition,
         sort: (v) => v.transition ? Date.parse(v.transition) : undefined,
         render: (v) => v.transition ? <time dateTime={v.transition}>{date(v.transition)}</time> : "—" },
       { key: "dependencies", label: "Visible certificates", value: (v) => v.dependants, render: (v) => v.dependants ?? "Unknown" },
-      { key: "owner", label: "Managed by", value: (v) => v.owner },
+      { key: "owner", label: "Managed by", value: (v) => v.owner,render:v=><>{v.owner}<small>{v.protection?"Protected":v.owner!=="Direct"?"Source review":"Admission checked at review"}</small></> },
     ],
-    extra: (v) => [v.namespace, v.kind],
+    extra: (v) => [v.namespace, v.kind,v.protection?"Protected":""],
   });
   if (create && data && canCreate) {
     return (
@@ -269,8 +270,10 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
 
   const editAction = action === "edit" || action === "clone" || action === "retire" ? action : undefined;
   const canOpen = !!detail?.identity?.uid && !!detail.identity.resourceVersion && canManage && !scoped.busy;
-  const canEdit = canOpen && !!detail?.editable;
-  const canRetire = canOpen && detail?.dependencyState === "available" && !detail.dependentCertificates.length;
+  const protectedDirect=!!issuer?.protection&&issuer.owner==="Direct";
+  const canClone=canOpen&&!!detail?.editable;
+  const canEdit=canClone&&!protectedDirect;
+  const canRetire = canOpen && !protectedDirect && detail?.dependencyState === "available" && !detail.dependentCertificates.length;
   useEffect(() => {
     const previousAction = lastAction.current;
     lastAction.current = editAction;
@@ -279,20 +282,20 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
         setEditor(undefined);
         setTick((previous) => previous + 1);
       }
-    } else if (editor?.action !== editAction && detail && (editAction === "retire" ? canRetire : canEdit)) {
+    } else if (editor?.action !== editAction && detail && (editAction === "retire" ? canRetire : editAction==="clone"?canClone:canEdit)) {
       setEditor({ action: editAction, initial: detail });
     }
-  }, [editAction, editor, detail, canRetire, canEdit]);
+  }, [editAction, editor, detail, canRetire, canEdit,canClone]);
 
   function openEditor(next: ExistingAction) {
-    if (detail && (next === "retire" ? canRetire : canEdit)) {
+    if (detail && (next === "retire" ? canRetire : next==="clone"?canClone:canEdit)) {
       setEditor({ action: next, initial: detail });
     }
   }
 
   if (editor && editor.action === editAction) {
     return <IssuerWizard key={editor.action} action={editor.action} initial={editor.initial} namespace={namespace}
-      options={detail?.options ?? editor.initial.options} blocked={!canManage} accepted={accepted} />;
+      options={detail?.options ?? editor.initial.options} blocked={!canManage||protectedDirect&&editor.action!=="clone"} accepted={accepted} />;
   }
   return (
     <div className="pki-issuer-view">
@@ -310,11 +313,12 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
               {canEdit && <a className="button-link" href={issuerLink(name, ns, "edit")} onClick={() => openEditor("edit")}>
                 {issuer.owner === "Direct" ? "Edit issuer" : "Review source change"}
               </a>}
-              {canEdit && <a className="button-link" href={issuerLink(name, ns, "clone")} onClick={() => openEditor("clone")}>Create replacement</a>}
+              {canClone && <a className="button-link" href={issuerLink(name, ns, "clone")} onClick={() => openEditor("clone")}>Create replacement</a>}
               {canRetire && <a className="button-link" href={issuerLink(name, ns, "retire")} onClick={() => openEditor("retire")}>Retire issuer</a>}
             </div>
           </div>
-          {action && !(editAction === "retire" ? canRetire : canEdit) && <p role="alert">That action is unavailable for this issuer. Review its permissions, dependencies and provider.</p>}
+          {issuer.protection&&<aside className="certificate-notice"><strong>Protected issuer</strong><p>{issuer.protection} Direct changes and retirement are blocked. {issuer.owner!=="Direct"?"Review changes through its owner.":canClone?"Create a replacement to test a different configuration.":""}</p></aside>}
+          {action && !(editAction === "retire" ? canRetire : editAction==="clone"?canClone:canEdit) && <p role="alert">That action is unavailable for this issuer. Review its permissions, dependencies and provider.</p>}
           <div className="pki-issuer-columns">
             <div className="pki-issuer-view">
               <section className="panel pki-issuer-panel">
@@ -322,9 +326,11 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
                 <Pair name="Status"><Status value={labels[issuer.state] || "Unknown"} /></Pair>
                 {issuer.reason && <Pair name="Condition">{issuer.reason}</Pair>}
                 <Pair name="Last transition">{date(issuer.transition)}</Pair>
-                {issuer.accountRegistered != null && <Pair name="ACME account">
-                  {issuer.accountRegistered ? "Registered" : "Awaiting registration"}
-                </Pair>}
+                {issuer.observedAt&&<Pair name="Observed">{date(issuer.observedAt)}</Pair>}
+                {issuer.provider==="acme"&&<><Pair name="ACME account">{registration(issuer)}</Pair>
+                <Pair name="Evidence">{issuer.registrationEvidence||"Registration evidence unavailable."}</Pair>
+                <p>Account registration alone cannot confirm solver credentials, DNS propagation or the next renewal.</p></>}
+                <Pair name="Direct changes">{issuer.protection?"Protected":issuer.owner!=="Direct"?"Review through source":!canManage?"Read only":"Subject to admission at review"}</Pair>
                 {["pending", "unknown"].includes(issuer.state) && <p role="status">Waiting for cert-manager to reconcile this issuer.</p>}
                 {issuer.state === "notReady" && <p>Check credential availability below, then inspect cert-manager events and logs in Diagnostics.</p>}
                 {writable && issuer.state === "ready" && <a href={testRequestLink(issuer, namespace)}>Request test certificate</a>}

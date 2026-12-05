@@ -2460,6 +2460,7 @@ type PKIPolicy struct {
 }
 
 type PKIRecord struct {
+	Trust           string `json:"trust,omitempty"`
 	Kind            string `json:"kind"`
 	Name            string `json:"name"`
 	Namespace       string `json:"namespace"`
@@ -2480,11 +2481,12 @@ type PKIRecord struct {
 }
 
 type PKIReport struct {
-	Items    []PKIRecord `json:"items"`
-	Warnings []string    `json:"warnings"`
-	Source   string      `json:"source,omitempty"`
-	Url      string      `json:"url,omitempty"`
-	Revision string      `json:"revision,omitempty"`
+	CertificateVersion string      `json:"certificateVersion,omitempty"`
+	Items              []PKIRecord `json:"items"`
+	Warnings           []string    `json:"warnings"`
+	Source             string      `json:"source,omitempty"`
+	Url                string      `json:"url,omitempty"`
+	Revision           string      `json:"revision,omitempty"`
 }
 
 type PKILog struct {
@@ -2601,16 +2603,20 @@ type PKIIssuerConfig struct {
 }
 
 type PKIIssuerSummary struct {
-	Name              string `json:"name"`
-	Namespace         string `json:"namespace,omitempty"`
-	Kind              string `json:"kind"`
-	Provider          string `json:"provider"`
-	State             string `json:"state"`
-	Reason            string `json:"reason,omitempty"`
-	Transition        string `json:"transition,omitempty"`
-	Owner             string `json:"owner"`
-	Dependants        *int   `json:"dependants,omitempty"`
-	AccountRegistered *bool  `json:"accountRegistered,omitempty"`
+	Name                 string `json:"name"`
+	Namespace            string `json:"namespace,omitempty"`
+	Kind                 string `json:"kind"`
+	Provider             string `json:"provider"`
+	State                string `json:"state"`
+	Reason               string `json:"reason,omitempty"`
+	Transition           string `json:"transition,omitempty"`
+	Owner                string `json:"owner"`
+	Dependants           *int   `json:"dependants,omitempty"`
+	Registration         string `json:"registration,omitempty"`
+	RegistrationEvidence string `json:"registrationEvidence,omitempty"`
+	ObservedAt           string `json:"observedAt,omitempty"`
+	Protection           string `json:"protection,omitempty"`
+	AccountRegistered    *bool  `json:"accountRegistered,omitempty"`
 }
 
 type PKIIssuerOptions struct {

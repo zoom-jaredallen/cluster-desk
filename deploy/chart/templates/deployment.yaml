@@ -116,6 +116,12 @@ spec:
             - {name: CLUSTERDESK_PKI_{{ $key }}, value: "true"}
             {{- end }}
             {{- end }}
+            {{- if $pki.managedIssuersOnly }}
+            - {name: CLUSTERDESK_PKI_MANAGED_ISSUERS_ONLY, value: "true"}
+            {{- end }}
+            {{- with $pki.reservedIssuerNames }}
+            - {name: CLUSTERDESK_PKI_RESERVED_ISSUERS, value: {{ join "," . | quote }}}
+            {{- end }}
             {{- with $pki.tlsEndpoints }}
             - {name: CLUSTERDESK_PKI_TLS_ENDPOINTS, value: {{ join "," . | quote }}}
             {{- end }}

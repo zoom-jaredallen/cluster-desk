@@ -165,7 +165,10 @@ fi
 # Privileged certificate features require explicit configuration.
 if grep -q CLUSTERDESK_PKI_PRIVATE_EXPORT "$out/rendered"; then exit 1; fi
 pki=(desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" --set pki.privateExport=true,pki.exportPolicyConfigMap=approved-exports)
-helm template "${pki[@]}" >"$out/pki"
+helm template "${pki[@]}" --set pki.managedIssuersOnly=true --set 'pki.reservedIssuerNames={primary,backup}' >"$out/pki"
+grep -Fq CLUSTERDESK_PKI_MANAGED_ISSUERS_ONLY "$out/pki"
+grep -Fq CLUSTERDESK_PKI_RESERVED_ISSUERS "$out/pki"
+grep -Fq primary,backup "$out/pki"
 grep -Fq /etc/clusterdesk/exports/policy.json "$out/pki"
 grep -Fq 'name: "approved-exports"' "$out/pki"
 for invalid in managed.activityClaim= pki.exportPolicyConfigMap= 'env[0].value=http://insecure.example' pki.namespace=../bad; do

@@ -1,3 +1,5 @@
+import { DNSAdvice } from "./certificate-health";
+import { IssuerPreflight } from "./certificate-preflight";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type {
@@ -13,6 +15,7 @@ import {
   certificatePath,
   downloadCertificateFile,
   namespacePKIPath,
+  ownerLabel,
   safeSourceURL,
 } from "./certificate-navigation";
 
@@ -117,6 +120,9 @@ function PolicyFields({
   editing: boolean;
   csr: boolean;
 }) {
+  const [dnsText, setDNSText] = useState(() =>
+    (policy.dnsNames || []).join("\n"),
+  );
   function update<K extends keyof PKIPolicy>(key: K, value: PKIPolicy[K]) {
     onChange({ ...policy, [key]: value });
   }
@@ -235,11 +241,29 @@ function PolicyFields({
 
   return (
     <>
-      {!csr &&
-        textList(
-          { key: "dnsNames", label: "DNS names" },
-          "Separate names with commas or new lines. Wildcards require a compatible issuer.",
-        )}
+      {!csr && (
+        <>
+          <label className="field">
+            DNS names
+            <textarea
+              rows={3}
+              value={dnsText}
+              onChange={(e) => {
+                setDNSText(e.target.value);
+                update("dnsNames", splitNames(e.target.value));
+              }}
+            />
+            <small>Separate names with commas or new lines.</small>
+          </label>
+          <DNSAdvice
+            names={policy.dnsNames || []}
+            change={(names) => {
+              setDNSText(names.join("\n"));
+              update("dnsNames", names);
+            }}
+          />
+        </>
+      )}
       <div className="certificate-form-grid">
         {choice(
           { key: "issuerKind", label: "Issuer kind" },
@@ -295,7 +319,8 @@ function PolicyFields({
             })}
           </div>
           <p className="certificate-muted">
-            Protected key downloads require every issued request revision. Set retention before the first renewal if you need this option.
+            Protected key downloads require every issued request revision. Set
+            retention before the first renewal if you need this option.
           </p>
           <details className="certificate-form-settings">
             <summary>Subject and alternative names</summary>
@@ -741,6 +766,23 @@ export function CertificateChange({
               csr={action === "submit"}
             />
           )}
+          {hasPolicy && (
+            <>
+              <IssuerPreflight
+                ns={ns}
+                name={policy.issuerName?.trim()}
+                kind={policy.issuerKind}
+                group={policy.issuerGroup}
+              />
+              {action === "create" && (
+                <small>
+                  Review checks the destination for an existing Secret or
+                  Certificate claim. A new Secret can be picked up by workloads
+                  already referencing its name.
+                </small>
+              )}
+            </>
+          )}
           {decision && (
             <label className="field">
               Decision reason
@@ -1086,6 +1128,12 @@ export function CertificateBatch({
             <strong>
               {c.namespace} / {c.name}
             </strong>
+            <small>
+              {ownerLabel(c)} ·{" "}
+              {c.policy?.rotation === "Always"
+                ? "Key rotation enabled"
+                : "Check key rotation policy"}
+            </small>
             <Status value={state} />
             {detail && <small>{detail}</small>}
           </li>

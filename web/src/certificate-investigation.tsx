@@ -1,3 +1,4 @@
+import { zoneFor } from "./certificate-health-model";
 import {
   ArrowRight,
   CircleAlert,
@@ -39,7 +40,17 @@ type WriteAccess = (ns: string) => boolean;
 
 export function CertificateTime({ value }: { value?: string }) {
   return value && Number.isFinite(timestamp(value)) ? (
-    <time dateTime={value}>{new Date(value).toLocaleString()}</time>
+    <time dateTime={value} title={new Date(value).toISOString()}>
+      {new Date(value).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: zoneFor(new URLSearchParams(location.hash.split("?")[1])),
+        timeZoneName: "short",
+      })}
+    </time>
   ) : (
     <>—</>
   );

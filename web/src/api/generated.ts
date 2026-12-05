@@ -2459,6 +2459,7 @@ export type PKIPolicy = {
 };
 
 export type PKIRecord = {
+  trust?: "trusted" | "untrusted";
   kind: string;
   name: string;
   namespace: string;
@@ -2479,6 +2480,7 @@ export type PKIRecord = {
 };
 
 export type PKIReport = {
+  certificateVersion?: string;
   items: Array<PKIRecord>;
   warnings: Array<string>;
   source?: string;
@@ -2609,6 +2611,10 @@ export type PKIIssuerSummary = {
   transition?: string;
   owner: string;
   dependants?: number;
+  registration?: "registered" | "failed" | "pending" | "stale" | "unknown";
+  registrationEvidence?: string;
+  observedAt?: string;
+  protection?: string;
   accountRegistered?: boolean;
 };
 

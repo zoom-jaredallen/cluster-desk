@@ -166,6 +166,15 @@ try {
         automaticPresenceSimulation: true,
       },
     });
+    await goto("tab=health");
+    await page.getByRole("heading", { name: "Delivery coverage" }).waitFor();
+    await goto("tab=history");
+    await page.getByRole("heading", { name: "Certificate history" }).waitFor();
+    await page.getByRole("link", { name: "leaf", exact: true }).first().waitFor();
+    await goto("scope=" + ns + "&certificate=leaf");
+    await button("Inspect public certificate").click();
+    await page.getByText(/stored leaf matches the owned CertificateRequest/).waitFor();
+    console.log("Browser verified Health, scoped History and issued-to-stored comparison");
     await goto("tab=calendar&calendar=agenda");
     await button("Download calendar snapshot").waitFor();
     const calendar = await download("Download calendar snapshot", "trial.ics");

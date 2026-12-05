@@ -36,12 +36,13 @@ func pkiRow(kind string, obj meta.Object, state string) client.PKIRecord {
 	return row
 }
 
-func pkiCollect(ctx context.Context, report *client.PKIReport, label string, scopes []string, read diagnosticPage[client.PKIRecord]) {
+func pkiCollect(ctx context.Context, report *client.PKIReport, label string, scopes []string, read diagnosticPage[client.PKIRecord]) bool {
 	result := diagnosticRead(ctx, scopes, meta.ListOptions{}, read)
 	report.Items = append(report.Items, result.items...)
 	if result.state != "available" {
 		report.Warnings = append(report.Warnings, label+" coverage is "+result.state+". Check permissions and inventory size.")
 	}
+	return result.state == "available"
 }
 
 func pkiRequestRow(v *cm.CertificateRequest, decide bool) client.PKIRecord {
@@ -143,6 +144,7 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 		return kube.E(409, "Certificate identity changed. Refresh the directory.")
 	}
 	report := newPKIReport()
+	report.CertificateVersion = cert.ResourceVersion
 	_, report.Source, report.Url, report.Revision = pkiSource(ctx, c, cert, s.pkiSourceAccess(r))
 	if s.Activity != nil {
 		for _, e := range s.Activity.list(s.principal(r).actor, s.allNamespaceAdmin(r)) {
@@ -156,10 +158,12 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 		}
 	}
 	parents := map[types.UID]string{cert.UID: name}
+	var issued [32]byte
+	issuedCount := 0
 	requests := map[types.UID]string{}
 	orders := map[types.UID]string{}
 	related := map[types.UID]string{cert.UID: name}
-	pkiCollect(ctx, &report, "Requests", []string{ns}, func(_ string, o meta.ListOptions) ([]client.PKIRecord, string, error) {
+	requestsComplete := pkiCollect(ctx, &report, "Requests", []string{ns}, func(_ string, o meta.ListOptions) ([]client.PKIRecord, string, error) {
 		list, err := api.CertificateRequests(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -172,7 +176,14 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 			}
 			requests[v.UID] = v.Name
 			related[v.UID] = v.Name
-			rows = append(rows, pkiRequestRow(v, pkiCanApprove() && s.writable(r) && (s.Mode != "managed" || s.allNamespaceAdmin(r))))
+			row := pkiRequestRow(v, pkiCanApprove() && s.writable(r) && (s.Mode != "managed" || s.allNamespaceAdmin(r)))
+			rows = append(rows, row)
+			if r.URL.Query().Get("material") == "1" && cert.Status.Revision != nil && row.Revision != nil && *row.Revision == *cert.Status.Revision {
+				issuedCount++
+				if block, _ := pem.Decode(v.Status.Certificate); block != nil && block.Type == "CERTIFICATE" {
+					issued = sha256.Sum256(block.Bytes)
+				}
+			}
 		}
 		return rows, list.Continue, nil
 	})
@@ -259,7 +270,10 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 			if err != nil || secret.Type != core.SecretTypeTLS || secret.Annotations["cert-manager.io/certificate-name"] != name || !diagnosticIdentity(secret, ns, cert.Spec.SecretName) {
 				report.Warnings = append(report.Warnings, "The issued TLS Secret could not be verified.")
 			} else {
-				pkiLeaf(ctx, &report, secret)
+				if issuedCount != 1 || !requestsComplete {
+					issued = [32]byte{}
+				}
+				pkiLeaf(ctx, &report, secret, issued)
 			}
 		}
 	}
@@ -267,7 +281,7 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 	return nil
 }
 
-func pkiLeaf(ctx context.Context, report *client.PKIReport, secret *core.Secret) {
+func pkiLeaf(ctx context.Context, report *client.PKIReport, secret *core.Secret, issued [32]byte) {
 	block, _ := pem.Decode(secret.Data[core.TLSCertKey])
 	if block == nil || block.Type != "CERTIFICATE" {
 		report.Warnings = append(report.Warnings, "The TLS Secret has no readable certificate.")
@@ -278,7 +292,17 @@ func pkiLeaf(ctx context.Context, report *client.PKIReport, secret *core.Secret)
 		report.Warnings = append(report.Warnings, "The public certificate is malformed.")
 		return
 	}
-	report.Items = append(report.Items, pkiRow("Secret", secret, "Present"))
+	stored := pkiRow("Secret", secret, "Present")
+	stored.Detail = "No unique readable request for the current revision. Issued leaf comparison unavailable."
+	if issued != ([32]byte{}) {
+		stored.State = "Matches"
+		stored.Detail = "The stored leaf matches the owned CertificateRequest for the current revision."
+		if sha256.Sum256(leaf.Raw) != issued {
+			stored.State = "Mismatch"
+			stored.Detail = "The stored leaf differs from the current revision's CertificateRequest."
+		}
+	}
+	report.Items = append(report.Items, stored)
 	state := "Within validity window"
 	if time.Now().Before(leaf.NotBefore) {
 		state = "Not yet valid"

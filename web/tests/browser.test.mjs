@@ -7494,6 +7494,11 @@ test("advanced certificate issuance carries draft names and applies the reviewed
   await page.getByRole("button", { name: "Open advanced request" }).click();
   assert.equal(await page.getByLabel("Certificate name", { exact: true }).inputValue(), "wildcard");
   assert.equal(await page.getByLabel(/^DNS names/).inputValue(), "*.example.test");
+  await page.getByLabel(/^DNS names/).fill("*.example.test, app.example.test, example.test, deep.app.example.test");
+  await page.getByRole("button",{name:"Remove covered names"}).click();
+  assert.equal(await page.getByLabel(/^DNS names/).inputValue(),"*.example.test\nexample.test\ndeep.app.example.test");
+  await page.getByLabel(/^DNS names/).fill("*.example.test");
+  assert.equal(posts.length,0);
   await page.getByLabel("Certificate name", { exact: true }).fill(" wildcard ");
   await page.getByText("Key and usage settings", { exact: true }).click();
   await page.getByLabel("Key algorithm").selectOption("ECDSA");
@@ -7690,4 +7695,189 @@ test("issuer edit review retains the object the operator opened after a refresh"
   await page.getByText("Reopen this issuer before reviewing.").waitFor();
   assert.deepEqual(intent?.identity, observed);
   assert.equal(intent?.config?.settings?.crl, "https://example.test/crl");
+});
+
+test("certificate health links real observations, scoped dates and inventory filters", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t);
+  const today = Date.now(),
+    date = (d) => new Date(today + d * 86400000).toISOString();
+  const c = {
+    ...certificate,
+    resourceVersion: "8",
+    revision: 8,
+    owner: "Direct",
+    renewalTime: date(5),
+    notAfter: date(14),
+  };
+  const items = [
+    c,
+    ...Array.from({ length: 26 }, (_, i) => ({
+      ...c,
+      name: i === 0 ? "checkout-api" : "service-" + i,
+      uid: "sample-" + i,
+      dnsNames: ["app-" + i + ".example.test"],
+      owner: "Flux",
+      status: i === 0 ? "failed" : "ready",
+      renewal: i === 0 ? "retrying" : "scheduled",
+      renewalTime: date(2 + i),
+      notAfter: date(7 + i * 2),
+    })),
+  ];
+  await reply("certificates?*", {
+    state: "partial",
+    message: "One namespace unavailable",
+    items,
+  });
+  await reply("namespaces/lab/certificates/leaf", c);
+  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id", {
+    items: [],
+    warnings: [],
+  });
+  await reply(
+    "namespaces/lab/pki/certificates/leaf/trace?uid=cert-id&material=1",
+    {
+      certificateVersion: "8",
+      items: [
+        { kind: "Secret", state: "Matches", name: "tls-leaf" },
+        {
+          kind: "Endpoint",
+          state: "Mismatch",
+          trust: "trusted",
+          name: "web.example.test",
+          time: date(0),
+        },
+      ],
+      warnings: [],
+    },
+  );
+  const shot = async (name) => {
+    if (process.env.CERTIFICATE_SCREENSHOTS)
+      await page.screenshot({
+        path: resolve(process.env.CERTIFICATE_SCREENSHOTS, name + ".png"),
+      });
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  await page.getByText(/One namespace unavailable/).waitFor();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page
+    .getByLabel("Management source", { exact: true })
+    .selectOption("Direct");
+  await page.getByRole("checkbox", { name: /Select 1 eligible/ }).check();
+  await page.getByText(/1 selected/).waitFor();
+  await page.getByRole("link", { name: "leaf", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Inspect public certificate" })
+    .click();
+  await page.getByText(/endpoint served a different leaf/).waitFor();
+  await shot("delivery");
+  await page.getByRole("link", { name: "Back to Certificates" }).click();
+  await page.getByRole("link", { name: "leaf", exact: true }).waitFor();
+  assert.equal(await page.locator("tbody tr").count(), 1);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await shot("inventory");
+  await page.getByRole("link", { name: "Health", exact: true }).click();
+  await page.getByRole("heading", { name: "Delivery coverage" }).waitFor();
+  await shot("health");
+  for (const width of [720, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "overflow " + width,
+    );
+    if (width === 390) await shot("health-phone");
+  }
+  await page
+    .getByRole("link", { name: /Delivery mismatch/ })
+    .last()
+    .click();
+  await page.getByText(/Showing Delivery mismatch/).waitFor();
+  assert.equal(await page.locator("tbody tr").count(), 1);
+  await shot("inventory-phone");
+  await page.getByRole("link", { name: "Health", exact: true }).click();
+  await page
+    .getByRole("link", { name: /renewal targets,/ })
+    .first()
+    .click();
+  await page.getByRole("heading", { name: "Renewal agenda" }).waitFor();
+  await page.getByRole("button", { name: "90 days" }).click();
+  await page.waitForURL(/calendar=agenda.*to=/);
+  await page.getByRole("button", { name: "90 days", pressed: true }).waitFor();
+  await shot("agenda-phone");
+});
+test("protected issuer shows registration evidence and permits a replacement only", async (t) => {
+  const { page, reply } = await networkFixture(t);
+  const issuer = {
+    name: "signer",
+    kind: "ClusterIssuer",
+    provider: "acme",
+    owner: "Direct",
+    state: "ready",
+    registration: "registered",
+    registrationEvidence:
+      "Current Ready condition reports ACMEAccountRegistered.",
+    protection: "Reserved by policy.",
+  };
+  const options = { cluster: true, namespaced: true };
+  await reply("pki/issuers?*", {
+    items: [issuer],
+    options,
+    issuerState: "available",
+    clusterState: "available",
+    dependencyState: "available",
+  });
+  await reply("pki/issuers/signer", {
+    issuer,
+    options,
+    identity: { uid: "a", resourceVersion: "1" },
+    editable: true,
+    dependentCertificates: [],
+    credentials: [],
+    dependencyState: "available",
+    config: { provider: "acme", settings: {}, solvers: [] },
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&tab=issuers");
+  await page.getByText("Protected", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "signer", exact: true }).click();
+  await page.getByText(issuer.registrationEvidence).waitFor();
+  await page.getByRole("link", { name: "Create replacement" }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: /Edit issuer|Retire issuer/ }).count(),
+    0,
+  );
+});
+
+test("certificate history includes only actions bound to a visible object identity", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t);
+  const entry = {
+    namespace: "lab",
+    resource: "leaf",
+    certificateUID: "cert-id",
+    actor: "operator",
+    time: "2026-12-05T14:06:00Z",
+    requestId: "a",
+    action: "change/renew/apply",
+    status: 200,
+  };
+  await reply("certificates?*", {
+    state: "available",
+    items: [{ ...certificate, lastFailureTime: entry.time }],
+  });
+  await reply("activity", {
+    items: [
+      entry,
+      {
+        ...entry,
+        requestId: "b",
+        certificateUID: "replaced",
+        actor: "other-user",
+      },
+    ],
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&tab=history");
+  await page.getByText(/HTTP 200 · operator/).waitFor();
+  assert.equal(await page.getByText(/other-user/).count(), 0);
+  await page.getByText("Last reported issuance failure").waitFor();
 });
