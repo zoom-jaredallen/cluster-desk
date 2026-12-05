@@ -550,6 +550,13 @@ function RecoveryReview({ change }: { change: StorageRecoveryResult }) {
       {change.retentionPolicy && (
         <p>{retentionText(change.retentionPolicy, change.kind === "backup")}</p>
       )}
+      {change.operation === "delete" && change.retentionPolicy === "Delete" && (
+        <p>
+          Verify that existing restores can read their data before deleting this
+          recovery point. A bound claim can still be restoring at the storage
+          provider.
+        </p>
+      )}
       {change.operation === "backup" && (
         <p>
           Longhorn uploads the backup to the volume’s configured backup target.
