@@ -99,7 +99,8 @@
 .extension-footer {
   justify-content: flex-end;
 }
-.extension-downloads {
+.extension-downloads,
+.extension-review-refresh {
   margin-top: 14px;
 }
 .extension-review-metadata {

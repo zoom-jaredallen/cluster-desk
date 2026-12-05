@@ -13,10 +13,12 @@ const ExtensionDirectory = lazy(() => import("./extensions"));
 
 export function Marketplace({
   revision,
+  refreshViewers,
   openModule,
   installed,
 }: {
   revision: number;
+  refreshViewers: () => void;
   openModule: (id: string) => void;
   installed: Set<string>;
 }) {
@@ -39,6 +41,7 @@ export function Marketplace({
         <Suspense fallback={<p role="status">Loading viewer directory…</p>}>
           <ExtensionDirectory
             revision={revision}
+            refresh={refreshViewers}
             openModule={openModule}
             installed={installed}
           />

@@ -136,9 +136,11 @@ function ComparedViewer({
 function ReviewReport({
   plan,
   baseline,
+  allowDownloads,
 }: {
   plan: ExtensionPlan;
   baseline: string;
+  allowDownloads: boolean;
 }) {
   return (
     <>
@@ -218,6 +220,7 @@ function ReviewReport({
         {plan.configMap && (
           <button
             className="primary"
+            disabled={!allowDownloads}
             onClick={() =>
               download(plan.configMap, "clusterdesk-viewers-configmap.json")
             }
@@ -228,6 +231,7 @@ function ReviewReport({
         {plan.values && (
           <button
             className={plan.configMap ? undefined : "primary"}
+            disabled={!allowDownloads}
             onClick={() =>
               download(plan.values, "clusterdesk-viewers-values.json")
             }
@@ -264,6 +268,7 @@ export function ExtensionWorkspace({
   selection,
   inventory,
   inventoryUnavailable,
+  inventoryDenied,
   busy,
   refresh,
   select,
@@ -273,6 +278,7 @@ export function ExtensionWorkspace({
   selection: ViewerSelection;
   inventory?: ExtensionInventory;
   inventoryUnavailable: boolean;
+  inventoryDenied: boolean;
   busy: boolean;
   refresh: () => void;
   select: (selection?: ViewerSelection) => void;
@@ -283,6 +289,7 @@ export function ExtensionWorkspace({
   const [result, setResult] = useState<{
     plan: ExtensionPlan;
     baseline: string;
+    expired?: boolean;
   }>();
   const [error, setError] = useState<{ message: string; conflict?: boolean }>();
   const [pending, setPending] = useState(false);
@@ -308,6 +315,22 @@ export function ExtensionWorkspace({
     !!inventory.signer &&
     (manual ||
       (removal ? !!viewer : !!offer && inventory.signer === offer.signer));
+
+  const expiredByRefresh =
+    !!result &&
+    (inventoryDenied ||
+      (!!inventory &&
+        (!inventory.canReview ||
+          inventory.revision !== result.baseline ||
+          inventory.signer !== result.plan.signer)));
+  const expired = result?.expired || expiredByRefresh;
+
+  useEffect(() => {
+    if (expiredByRefresh)
+      setResult((review) =>
+        review && !review.expired ? { ...review, expired: true } : review,
+      );
+  }, [expiredByRefresh]);
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -558,7 +581,32 @@ export function ExtensionWorkspace({
                 >
                   {reviewTitle[result.plan.action]}
                 </h3>
-                <ReviewReport plan={result.plan} baseline={result.baseline} />
+                {expired ? (
+                  <p className="error" role="alert">
+                    This review is out of date. Review the change against the
+                    current loaded configuration before downloading.
+                  </p>
+                ) : (
+                  <ReviewReport
+                    plan={result.plan}
+                    baseline={result.baseline}
+                    allowDownloads={!!inventory && !busy}
+                  />
+                )}
+                {busy && <p role="status">Refreshing loaded viewers…</p>}
+                {inventoryUnavailable && !expired && (
+                  <p className="error" role="alert">
+                    Unable to verify the loaded viewer revision. Refresh viewers
+                    before downloading.
+                  </p>
+                )}
+                <button
+                  className="extension-review-refresh"
+                  disabled={busy}
+                  onClick={refresh}
+                >
+                  Refresh viewers
+                </button>
               </>
             )}
           </>
