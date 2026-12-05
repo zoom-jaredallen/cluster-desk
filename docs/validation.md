@@ -1,6 +1,42 @@
 # Cluster Desk qualification · 6 December 2026
 
-## Current candidate · v1.5.0-rc.18
+## Current candidate · v1.5.0-rc.19
+
+[RC19 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.19) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47572499628) · [Flux promotion](https://github.com/zoom-jaredallen/kubelab/commit/f61f80e94cba2363adbec5cc8e5a81f3d9441d91)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/332b641e28df263ec3fc44e20114de0f708d92c1) passed [main CI](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47572162903) and local `make verify-development`. The native Linux ARM64 and AMD64 tag jobs published the multi-architecture image and candidate files. Independent verification checked provenance, platform digests, chart rendering, offline archives and the hosted release hashes.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:b7269c00aed3d4b478bc8b5b876c018fabd9b3cd98a8bba78cee0e894505c55a` |
+| amd64 | `sha256:03bffdaf0b542f78e26bd312790d71ea600f83154f5238ac165a945d98e31d86` |
+| arm64 | `sha256:36a25e2cb063b5e4cbd6949f96817a8003cef0b7106a3b34eca29d7274d8611a` |
+| cluster-desk-1.5.0-rc.19.tgz | `b0d7172ae3e285305ab2c713f2b537fcc78b58b7393fe6f359726172d58a00cd` |
+| cluster-desk-values.yaml | `9842616215e1e435d9aaab59510c3644cb4b28ce78f47300430e11ce8e162f4e` |
+| offline-amd64.tar.gz | `0dec5fecf167f11b11e964ff588cdb83a0ec95307a9f9f5822be249b4d5eed55` |
+| offline-arm64.tar.gz | `84592a7d70b248196acb1adcd71357f0dc1fb635b9832b14cf900eb71696c01b` |
+
+### VM workspace qualification
+
+The [operator guide](vm-workspace.md) covers navigation, authorization, task semantics and monitoring dependencies. Tests cover grouping and saved views, 1,000-row inventory navigation, keyboard return, mobile layout, stale UIDs, permission denial, explicit console connection and observed restart across navigation and reload.
+
+Both the local candidate workflow and the installed application were exercised against disposable ARM64 and AMD64 guests. Use separate temporary VM identities with the pinned CirrOS image from the virtualization fixtures. Start both through the reviewed toolbar, verify native placement, connect graphical and serial consoles, restart both and compare ready instance UIDs, then stop both and verify instance removal. Clean up the namespace by its original UID. No existing guest was restarted.
+
+Kubelab reconciled Helm revision 62 on arm64. The scheduled verification job succeeded on the pinned release. The Activity volume, existing guest identities and states, certificate revisions, signer identities, effective grants and admission checks matched the baseline. Anonymous ingress still required authentication.
+
+On 6 December 2026 in Kubelab, the following checks passed.
+
+- The final local suite included 22 UI unit cases, 148 browser cases, a separate platform browser test, Go race tests and contract, chart and framework checks. Kubelab passed 14 deployment tests and server-side dry runs.
+- The installed workspace opened all seven sections, the inspector and the phone layout. Graphical and serial streams connected and disconnected on both architectures. Both guests reached the observed state for start, restart and stop. Kubernetes confirmed new ready instance identities after restart and removal after stop.
+- One additional guest referenced a missing PVC. Events identified the claim despite the generic scheduling condition. Another explicitly disabled graphics. The page omitted graphical access and a real serial connection succeeded. All temporary namespaces were removed.
+- Read-only inspection of the three existing guests showed live interface evidence and a secondary network coverage warning. This check did not establish Multus policy enforcement. The short-lived launchers had current readings and no historical samples at first inspection. Each longer-running launcher returned two historical series with 121 samples each. Launcher measurements include pod overhead.
+- The new app pod was ready with zero restarts. During single-replica replacement, three authenticated probes returned HTTP 503. The next HTTP 200 arrived 9.45 seconds after the first failed probe. Sampling every three seconds bounds the observation, so exact downtime is unknown.
+
+Keep the tab open while submitting bulk operations. The recent power task list is scoped to a browser tab and can resume observation after navigation or reload. Unsent work cannot survive a reload. Check Activity and the current guest before repeating an uncertain request. This rollout did not migrate or restore existing workloads.
+
+To recover, revert the [Kubelab promotion](https://github.com/zoom-jaredallen/kubelab/commit/f61f80e94cba2363adbec5cc8e5a81f3d9441d91), reconcile the application and operations Kustomizations and check the RC18 chart at `865dbd9b3414`, its pinned image, readiness and Activity volume. The upgrade adds no controller, RBAC grant or storage migration. Close active console sessions before replacing the single replica.
+
+## Previous candidate · v1.5.0-rc.18
 
 [RC18 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.18) · [Signed builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47564900752) · [Flux promotion](https://github.com/zoom-jaredallen/kubelab/commit/caaa5f53fb98da3699f3769cb5bd483538ec23ec)
 

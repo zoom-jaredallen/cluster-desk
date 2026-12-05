@@ -2,6 +2,12 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC19 VM administration
+
+[RC19 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.19) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47572499628) · [Flux promotion](https://github.com/zoom-jaredallen/kubelab/commit/f61f80e94cba2363adbec5cc8e5a81f3d9441d91)
+
+See [VM administration](vm-workspace.md) and the [live qualification record](validation.md) for tested workflows, limits and recovery.
+
 ## 1.5 RC18 certificate workspace
 
 [RC18 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.18) · [Signed builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47564900752) · [Flux promotion](https://github.com/zoom-jaredallen/kubelab/commit/caaa5f53fb98da3699f3769cb5bd483538ec23ec)
