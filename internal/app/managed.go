@@ -122,9 +122,15 @@ func (s *Server) managesNamespace(r *http.Request, ns string) bool {
 func (s *Server) storageClusterAdmin(r *http.Request) bool {
 	return s.writable(r) && os.Getenv("CLUSTERDESK_STORAGE_CLUSTER_ADMIN") == "true" && (s.Mode != "managed" || s.allNamespaceAdmin(r))
 }
+func (s *Server) nodeMaintenance(r *http.Request) bool {
+	return s.writable(r) && os.Getenv("CLUSTERDESK_NODE_MAINTENANCE") == "true" && (s.Mode != "managed" || s.allNamespaceAdmin(r))
+}
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
 		return false
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/operations/") {
+		return pattern == "POST /api/v1/operations/node-scheduling" && s.nodeMaintenance(r)
 	}
 	if strings.HasPrefix(pattern, "POST /api/v1/storage/") {
 		return s.storageClusterAdmin(r)
@@ -132,7 +138,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if s.Mode != "managed" {
 		return true
 	}
-	if strings.Contains(pattern, "/{ns}/storage/") {
+	if strings.Contains(pattern, "/{ns}/operations/") || strings.Contains(pattern, "/{ns}/storage/") {
 		return s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns"))
 	}
 	if pattern == "POST /api/v1/security-groups" {
@@ -162,7 +168,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if s.Sessions != nil {
 		login = "/auth/login"
 	}
-	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "storageClusterAdmin": s.storageClusterAdmin(r), "dedicatedArm64": storage.DedicatedARM()}
+	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "storageClusterAdmin": s.storageClusterAdmin(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
 	if s.Mode == "managed" || s.Mode == "proxy-viewer" {
 		p := s.principal(r)
 		v["role"], v["username"], v["writeNamespaces"] = p.role, p.actor, []string{}

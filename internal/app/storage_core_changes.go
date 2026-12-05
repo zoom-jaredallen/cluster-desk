@@ -26,7 +26,7 @@ import (
 
 const storageReviewLife = 5 * time.Minute
 
-var storageCoreKey = func() [32]byte {
+var operationReviewKey = func() [32]byte {
 	var key [32]byte
 	rand.Read(key[:])
 	return key
@@ -91,8 +91,12 @@ type storageReviewBinding struct {
 }
 
 func (b storageReviewBinding) token() string {
-	data, _ := json.Marshal(b)
-	mac := hmac.New(sha256.New, storageCoreKey[:])
+	return signReview(b)
+}
+
+func signReview(binding any) string {
+	data, _ := json.Marshal(binding)
+	mac := hmac.New(sha256.New, operationReviewKey[:])
 	mac.Write(data)
 	return hex.EncodeToString(mac.Sum(nil))
 }

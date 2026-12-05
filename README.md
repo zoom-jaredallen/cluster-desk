@@ -39,6 +39,7 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 ## What works
 
+- **[Cluster operations](docs/cluster-operations.md)** — inspect scheduling constraints, events and disruption budgets, manage namespace quotas and limits, recover failed rollouts and opt in to reviewed cordon and uncordon.
 - **[Storage](docs/storage.md)** — trace claims to volumes, consumers and attachments, review expansion and retention, [restore snapshots and backups](docs/storage-recovery.md) into new claims and inspect [Longhorn replicas and I/O](docs/longhorn.md).
 - **[Application networking](docs/ingresses.md)** — publish a Deployment or StatefulSet, request a certificate from an existing issuer and route HTTP or HTTPS to a Service. Review the [optional permissions](examples/managed/networking-roles.yaml) before enabling writes.
 - **[Snapshots and clones](docs/recovery.md)** — take a native KubeVirt snapshot, clone a VM or restore a ready snapshot to a separate VM.

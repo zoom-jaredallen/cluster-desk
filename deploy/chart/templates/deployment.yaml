@@ -84,8 +84,11 @@ spec:
             - secretRef:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
-          {{- if or .Values.storage.clusterAdministration .Values.storage.longhornNamespace .Values.storage.prometheusURL .Values.verification.enabled .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
+          {{- if or .Values.operations.nodeMaintenance .Values.storage.clusterAdministration .Values.storage.longhornNamespace .Values.storage.prometheusURL .Values.verification.enabled .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            {{- if .Values.operations.nodeMaintenance }}
+            - {name: CLUSTERDESK_NODE_MAINTENANCE, value: "true"}
+            {{- end }}
             {{- if .Values.storage.clusterAdministration }}
             - {name: CLUSTERDESK_STORAGE_CLUSTER_ADMIN, value: "true"}
             {{- end }}

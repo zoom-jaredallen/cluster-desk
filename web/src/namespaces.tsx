@@ -735,6 +735,19 @@ export function Namespaces({
               : "Find a namespace and check who manages it."}
           </p>
         </div>
+        {name && v && (
+          <div className="page-actions">
+            <a
+              className="ns-jump"
+              href={
+                "#/limits?" +
+                new URLSearchParams({ namespace: name, scope: name })
+              }
+            >
+              Quotas and limits
+            </a>
+          </div>
+        )}
         {!name && (
           <div className="page-actions">
             <button

@@ -77,6 +77,10 @@ verification:
   # Optional non-sensitive fixture settings, mounted read-only at /fixture.
   runnerConfigMap: ""
 
+# Cordon and uncordon only. Install restricted node patch admission before granting RBAC.
+operations:
+  nodeMaintenance: false
+
 # These settings grant no Kubernetes permissions. See examples/managed/storage-roles.yaml.
 storage:
   # Also requires writes and, for managed sessions, an unrestricted administrator.

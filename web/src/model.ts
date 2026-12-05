@@ -9,6 +9,9 @@ export type {
 export type Page =
   | "dashboard"
   | "activity"
+  | "diagnostics"
+  | "limits"
+  | "rollouts"
   | "storage"
   | "snapshots"
   | "longhorn"
@@ -34,6 +37,9 @@ export const pages: Partial<Record<Page, string>> = {
   vms: "Virtual machines",
   "ssh-keys": "SSH keys",
   "load-balancers": "Load balancers",
+  diagnostics: "Scheduling and events",
+  limits: "Quotas and limits",
+  rollouts: "Rollouts",
   storage: "Volumes and claims",
   snapshots: "Volume snapshots",
   longhorn: "Longhorn",

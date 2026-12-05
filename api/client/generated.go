@@ -82,6 +82,7 @@ type Identity struct {
 	StorageClusterAdmin *bool    `json:"storageClusterAdmin,omitempty"`
 	AllNamespaceAdmin   *bool    `json:"allNamespaceAdmin,omitempty"`
 	DedicatedArm64      *bool    `json:"dedicatedArm64,omitempty"`
+	NodeMaintenance     *bool    `json:"nodeMaintenance,omitempty"`
 }
 
 type VMCreate struct {
@@ -1700,4 +1701,20 @@ type StorageChangeResult struct {
 	ReclaimPolicy   string   `json:"reclaimPolicy,omitempty"`
 	StorageClass    string   `json:"storageClass,omitempty"`
 	VolumeName      string   `json:"volumeName,omitempty"`
+}
+
+type NodeSchedulingChange struct {
+	Name      string          `json:"name"`
+	TargetUid string          `json:"targetUid"`
+	Operation string          `json:"operation"`
+	Confirm   *StorageConfirm `json:"confirm,omitempty"`
+}
+
+type NodeSchedulingResult struct {
+	Name      string `json:"name"`
+	State     string `json:"state"`
+	Operation string `json:"operation"`
+	Impact    string `json:"impact"`
+	Token     string `json:"token,omitempty"`
+	Expires   *int   `json:"expires,omitempty"`
 }

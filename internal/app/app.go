@@ -204,6 +204,11 @@ func (s *Server) Handler() http.Handler {
 	if !s.Modules.Enabled(storageFeature) {
 		storageFeature = "workloads"
 	}
+	operations := consoleRoutes("workloads")
+	s.registerDiagnostics(operations)
+	s.registerLimits(operations)
+	s.registerRollouts(operations)
+	operations("POST /api/v1/operations/node-scheduling", true, s.nodeScheduling)
 	storageRoute := consoleRoutes(storageFeature)
 	s.registerStorage(storageRoute)
 	s.registerStorageRecovery(storageRoute)
@@ -644,7 +649,7 @@ func ValidatePublic(raw string) error {
 }
 
 func validRouteName(pattern, name string) bool {
-	if strings.Contains(pattern, "/storage/") {
+	if strings.Contains(pattern, "/storage/") || strings.Contains(pattern, "/operations/") {
 		return storageValidName(name)
 	}
 	return kube.Name(name)

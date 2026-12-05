@@ -1,0 +1,36 @@
+# Incremental grants for the managed workload profile. Bind separately.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-operations-read
+rules:
+  - apiGroups: [""]
+    resources: [resourcequotas, limitranges, nodes]
+    verbs: [get, list]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [controllerrevisions]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-namespace-limits
+rules:
+  - apiGroups: [""]
+    resources: [resourcequotas, limitranges]
+    verbs: [create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-node-scheduling
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [patch]

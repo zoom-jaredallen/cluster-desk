@@ -1,0 +1,96 @@
+# Install and verify both bindings before granting writes. Adapt the service account in both conditions.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cluster-desk-node-scheduling
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [UPDATE]
+        resources: [nodes]
+  matchConditions:
+    - name: desk
+      expression: "request.userInfo.username == 'system:serviceaccount:cluster-desk:cluster-desk'"
+  validations:
+    - expression: >-
+        object.spec.?unschedulable.orValue(false) != oldObject.spec.?unschedulable.orValue(false) &&
+        object.spec.?podCIDR == oldObject.spec.?podCIDR &&
+        object.spec.?podCIDRs == oldObject.spec.?podCIDRs &&
+        object.spec.?providerID == oldObject.spec.?providerID &&
+        object.spec.?taints == oldObject.spec.?taints &&
+        object.spec.?configSource == oldObject.spec.?configSource &&
+        object.spec.?externalID == oldObject.spec.?externalID &&
+        object.metadata.?labels == oldObject.metadata.?labels &&
+        object.metadata.?annotations == oldObject.metadata.?annotations &&
+        object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences &&
+        object.metadata.?finalizers == oldObject.metadata.?finalizers &&
+        [oldObject.metadata].all(m, !has(m.deletionTimestamp) && size(m.?ownerReferences.orValue([])) == 0 &&
+        [m.?labels.orValue({}), m.?annotations.orValue({})].all(tags,
+          tags.all(k, k != 'clusterdesk.local/protected' && !k.contains('fluxcd.io/') &&
+            !k.contains('argocd') && !k.contains('helm.sh/') &&
+            (k != 'app.kubernetes.io/managed-by' || tags[k] == 'clusterdesk'))))
+      message: Cluster Desk may only toggle scheduling on an independent node.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cluster-desk-node-scheduling
+spec:
+  policyName: cluster-desk-node-scheduling
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cluster-desk-namespace-limits
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [limitranges, resourcequotas]
+  matchConditions:
+    - name: desk
+      expression: "request.userInfo.username == 'system:serviceaccount:cluster-desk:cluster-desk'"
+  validations:
+    - expression: >-
+        namespaceObject != null && !request.namespace.startsWith('kube-') &&
+        !(request.namespace in ['default','flux-system','longhorn-system','cattle-system',
+          'cluster-desk','cluster-desk-lab','cert-manager','kubevirt','kubevirt-manager',
+          'cdi','cattle-fleet-local-system','system-upgrade']) &&
+        [dyn(namespaceObject.metadata)].all(m, !has(m.deletionTimestamp) && size(m.?ownerReferences.orValue([])) == 0 &&
+        [m.?labels.orValue({}), m.?annotations.orValue({})].all(tags,
+          tags.all(k, k != 'clusterdesk.local/protected' && !k.contains('fluxcd.io/') &&
+            !k.contains('argocd') && !k.contains('helm.sh/') &&
+            (k != 'app.kubernetes.io/managed-by' || tags[k] == 'clusterdesk'))))
+      message: Choose an unprotected application namespace.
+    - expression: >-
+        [object,oldObject].filter(o, o != null).map(o, o.metadata).all(m,
+          m.?labels.orValue({})['clusterdesk.local/policy-managed'] == 'true' &&
+          size(m.?finalizers.orValue([])) == 0 &&
+          !has(m.deletionTimestamp) && size(m.?ownerReferences.orValue([])) == 0 &&
+        [m.?labels.orValue({}), m.?annotations.orValue({})].all(tags,
+          tags.all(k, k != 'clusterdesk.local/protected' && !k.contains('fluxcd.io/') &&
+            !k.contains('argocd') && !k.contains('helm.sh/') &&
+            (k != 'app.kubernetes.io/managed-by' || tags[k] == 'clusterdesk'))))
+      message: Only independent Cluster Desk policies may change.
+    - expression: >-
+        request.operation != 'UPDATE' || (
+        object.metadata.?labels == oldObject.metadata.?labels &&
+        object.metadata.?annotations == oldObject.metadata.?annotations &&
+        object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences &&
+        object.metadata.?finalizers == oldObject.metadata.?finalizers)
+      message: Keep policy metadata unchanged.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cluster-desk-namespace-limits
+spec:
+  policyName: cluster-desk-namespace-limits
+  validationActions: [Deny]

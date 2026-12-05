@@ -35,6 +35,7 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `github.com/prometheus/client_golang` | Official Prometheus query client for optional storage metrics. |
 | `github.com/prometheus/common` | Prometheus sample and time series types. |
 | `k8s.io/client-go` | Official Kubernetes typed and dynamic clients, discovery and transports. |
+| `k8s.io/component-helpers` | Official pod resource accounting and required node affinity helpers, pinned with client-go. Scheduling diagnostics report constraints without simulating the entire scheduler. |
 | `k8s.io/api` | Official Kubernetes resource types. |
 | `k8s.io/apimachinery` | Official metadata, validation, serialization and selectors. |
 | `sigs.k8s.io/yaml` | Kubernetes YAML serialization for reviewed policy changes. |

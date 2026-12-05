@@ -27,7 +27,7 @@ func TestDisabledFeaturesHaveNoReadsWatchesOrActions(t *testing.T) {
 	for _, tc := range []struct {
 		method, path string
 		code         int
-	}{{"GET", "storage/claims", 404}, {"GET", "storage/snapshots", 404}, {"GET", "storage/longhorn", 404}, {"GET", "load-balancers", 404}, {"GET", "ingresses", 404}, {"GET", "certificates", 404}, {"POST", "namespaces/lab/ingresses", 404}, {"POST", "namespaces/lab/certificates", 404}, {"GET", "inventory", 200}, {"GET", "modules/workloads", 404}, {"POST", "namespaces/lab/vms/demo/stop", 404}, {"GET", "namespaces/lab/pods/helper/logs", 404}, {"POST", "namespaces/lab/uploads", 404}} {
+	}{{"POST", "operations/node-scheduling", 404}, {"GET", "storage/claims", 404}, {"GET", "storage/snapshots", 404}, {"GET", "storage/longhorn", 404}, {"GET", "load-balancers", 404}, {"GET", "ingresses", 404}, {"GET", "certificates", 404}, {"POST", "namespaces/lab/ingresses", 404}, {"POST", "namespaces/lab/certificates", 404}, {"GET", "inventory", 200}, {"GET", "modules/workloads", 404}, {"POST", "namespaces/lab/vms/demo/stop", 404}, {"GET", "namespaces/lab/pods/helper/logs", 404}, {"POST", "namespaces/lab/uploads", 404}} {
 		r := httptest.NewRequest(tc.method, "/api/v1/"+tc.path, nil)
 		r.Header.Set("Authorization", "Bearer scoped")
 		r.Header.Set("X-ClusterDesk-Request", "1")

@@ -6022,6 +6022,55 @@
           }
         }
       }
+    },
+    "/api/v1/operations/node-scheduling": {
+      "post": {
+        "operationId": "changeNodeScheduling",
+        "description": "Review or apply a single node scheduling change. Existing pods remain in place.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dry-run review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeSchedulingResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeSchedulingResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeSchedulingChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -6360,6 +6409,9 @@
             "type": "boolean"
           },
           "dedicatedArm64": {
+            "type": "boolean"
+          },
+          "nodeMaintenance": {
             "type": "boolean"
           }
         },
@@ -12977,6 +13029,65 @@
           "state",
           "name",
           "namespace",
+          "impact"
+        ]
+      },
+      "NodeSchedulingChange": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "targetUid": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "cordon",
+              "uncordon"
+            ]
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/StorageConfirm"
+          }
+        },
+        "required": [
+          "name",
+          "targetUid",
+          "operation"
+        ]
+      },
+      "NodeSchedulingResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "operation",
           "impact"
         ]
       }

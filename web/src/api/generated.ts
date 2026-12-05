@@ -81,6 +81,7 @@ export type Identity = {
   storageClusterAdmin?: boolean;
   allNamespaceAdmin?: boolean;
   dedicatedArm64?: boolean;
+  nodeMaintenance?: boolean;
 };
 
 export type VMCreate = {
@@ -1699,4 +1700,20 @@ export type StorageChangeResult = {
   reclaimPolicy?: string;
   storageClass?: string;
   volumeName?: string;
+};
+
+export type NodeSchedulingChange = {
+  name: string;
+  targetUid: string;
+  operation: "cordon" | "uncordon";
+  confirm?: StorageConfirm;
+};
+
+export type NodeSchedulingResult = {
+  name: string;
+  state: "review" | "accepted";
+  operation: string;
+  impact: string;
+  token?: string;
+  expires?: number;
 };

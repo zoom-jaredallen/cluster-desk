@@ -114,6 +114,7 @@ type activityWriter struct {
 	scope            string
 	action           string
 	storageOperation string
+	operation        string
 }
 
 func (w *activityWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -166,6 +167,12 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if (strings.Contains(pattern, "/ingresses") || strings.Contains(pattern, "/certificates") || strings.Contains(pattern, "/storage/")) && slices.Contains([]string{"review", "apply"}, w.action) {
 		if strings.Contains(pattern, "/storage/") && slices.Contains([]string{"create", "grow", "delete", "retain", "snapshot", "backup", "restore"}, w.storageOperation) {
 			pattern += "/" + w.storageOperation
+		}
+		pattern += "/" + w.action
+	}
+	if strings.Contains(pattern, "/operations/") && slices.Contains([]string{"review", "apply"}, w.action) {
+		if slices.Contains([]string{"cordon", "uncordon", "restart", "rollback", "resourcequota-create", "resourcequota-update", "resourcequota-delete", "limitrange-create", "limitrange-update", "limitrange-delete"}, w.operation) {
+			pattern += "/" + w.operation
 		}
 		pattern += "/" + w.action
 	}

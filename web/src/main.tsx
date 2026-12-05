@@ -1,3 +1,4 @@
+import { diagnosticBack } from "./diagnostics-navigation";
 import { LoadBalancers, lbLocation, lbBack } from "./load-balancers";
 import { routeFor, groupURL, libraryURL } from "./group-route";
 import { SecurityGroups, VMGroups } from "./security-groups";
@@ -15,6 +16,9 @@ import {
   Database,
   Camera,
   ChartNoAxesCombined,
+  Activity as Pulse,
+  Gauge,
+  ListRestart,
   LayoutDashboard,
   FolderTree,
   FileSliders,
@@ -101,6 +105,46 @@ const Certificates = lazy(() =>
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),
 );
+const OperationsDiagnostics = lazy(() =>
+  import("./diagnostics-operations").then((m) => ({ default: m.Diagnostics })),
+);
+const NodeMaintenance = lazy(() =>
+  import("./node-maintenance").then((m) => ({ default: m.NodeMaintenance })),
+);
+const Limits = lazy(() =>
+  import("./limits").then((m) => ({ default: m.Limits })),
+);
+const Rollouts = lazy(() =>
+  import("./rollouts").then((m) => ({ default: m.Rollouts })),
+);
+function operationsBack(page: Page) {
+  if (page === "diagnostics") return diagnosticBack(location.hash);
+  const q = new URLSearchParams(location.hash.split("?")[1]);
+  for (const key of [
+    "scope",
+    "uid",
+    "node",
+    "pod",
+    "workload",
+    "kind",
+    "tab",
+    "policy",
+  ])
+    q.delete(key);
+  return "#/" + page + (q.size ? "?" + q : "");
+}
+function operationsLink(
+  page: Page,
+  namespace: string,
+  target: Record<string, string>,
+) {
+  return (
+    "#/" +
+    page +
+    "?" +
+    new URLSearchParams({ ...(namespace ? { namespace } : {}), ...target })
+  );
+}
 const Storage = lazy(() =>
   import("./storage").then((m) => ({ default: m.Storage })),
 );
@@ -145,6 +189,10 @@ const descriptions: Partial<Record<Page, string>> = {
   "ssh-keys": "Public keys for first boot and existing guests",
   "load-balancers":
     "Publish workloads and virtual machines through Kubernetes Services",
+  diagnostics:
+    "Inspect node conditions, pending pods and recent cluster events",
+  limits: "Review namespace quotas, usage and container defaults",
+  rollouts: "Track workload progress and recover a failed rollout",
   storage: "Inspect capacity, claims, persistent volumes and storage classes",
   snapshots: "Protect a claim and restore its data to a new volume",
   longhorn: "Inspect volume health, replica placement and I/O history",
@@ -182,6 +230,14 @@ function App() {
   const dirty = useRef<boolean | "saved" | "busy">(false);
   const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
   const networkScope = networkQuery.get("scope") || namespace;
+  const operationsPage =
+    page === "diagnostics" || page === "limits" || page === "rollouts";
+  const operationsDetail =
+    page === "diagnostics"
+      ? networkQuery.get("node") || networkQuery.get("pod")
+      : page === "rollouts"
+        ? networkQuery.get("workload")
+        : networkQuery.get("policy") || networkQuery.get("scope");
   const storagePage =
     page === "storage" || page === "snapshots" || page === "longhorn";
   const storageDetail =
@@ -192,19 +248,21 @@ function App() {
       : page === "snapshots"
         ? networkQuery.get("snapshot")
         : networkQuery.get("volume");
-  const detail = storagePage
-    ? storageDetail || ""
-    : page === "ingresses"
-      ? networkQuery.get("ingress") || ""
-      : page === "certificates"
-        ? networkQuery.get("certificate") || ""
-        : page === "load-balancers"
-          ? lbLocation().name
-          : group
-            ? groupTitle || (group === "new" ? "Create group" : "Group")
-            : page === "namespaces"
-              ? namespace
-              : "";
+  const detail = operationsPage
+    ? operationsDetail || ""
+    : storagePage
+      ? storageDetail || ""
+      : page === "ingresses"
+        ? networkQuery.get("ingress") || ""
+        : page === "certificates"
+          ? networkQuery.get("certificate") || ""
+          : page === "load-balancers"
+            ? lbLocation().name
+            : group
+              ? groupTitle || (group === "new" ? "Create group" : "Group")
+              : page === "namespaces"
+                ? namespace
+                : "";
   useEffect(() => {
     const change = (event: HashChangeEvent) => {
       const previous = new URL(event.oldURL).hash;
@@ -308,6 +366,7 @@ function App() {
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
   const proxyViewer = session.data?.mode === "proxy-viewer";
+  const operationsEnabled = !proxyViewer && known.has("workloads");
   const storageEnabled =
     !proxyViewer && (featureEnabled("disks") || known.has("workloads"));
   const routingEnabled =
@@ -326,6 +385,12 @@ function App() {
   if (manageApps) cluster.push({ page: "namespaces", icon: FolderTree });
   cluster.push(
     { page: "nodes", icon: Server },
+    ...(operationsEnabled
+      ? [
+          { page: "diagnostics" as const, icon: Pulse },
+          { page: "limits" as const, icon: Gauge },
+        ]
+      : []),
     { page: "activity", icon: History },
   );
   const guests: NavItem[] = [];
@@ -335,6 +400,7 @@ function App() {
     guests.push({ page: "ssh-keys", icon: KeyRound });
   const apps: NavItem[] = [];
   if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
+  if (operationsEnabled) apps.push({ page: "rollouts", icon: ListRestart });
   if (manageApps)
     apps.push(
       { page: "helmreleases", icon: Package },
@@ -381,6 +447,7 @@ function App() {
   };
   const watchRevision = useInventoryEvents(
     enabled &&
+      !operationsPage &&
       !storagePage &&
       page !== "load-balancers" &&
       page !== "ingresses" &&
@@ -395,6 +462,7 @@ function App() {
   );
   const inv = useData<Snapshot>(
     enabled &&
+      !operationsPage &&
       !storagePage &&
       page !== "load-balancers" &&
       page !== "ingresses" &&
@@ -789,6 +857,17 @@ function App() {
             <Pair name="Memory capacity (GiB)">{fmt(e.item.memoryGiB)}</Pair>
             <Pair name="CPU usage (cores)">{fmt(e.item.cpuUsedCores)}</Pair>
             <Pair name="Memory usage (GiB)">{fmt(e.item.memoryUsedGiB)}</Pair>
+            {operationsEnabled && (
+              <a
+                className="ns-jump"
+                href={operationsLink("diagnostics", namespace, {
+                  node: e.item.name,
+                  view: "nodes",
+                })}
+              >
+                Scheduling and maintenance
+              </a>
+            )}
             <h3>Visible VMs on this host</h3>
             {s.vms.some((v) => v.node === e.item.name) ? (
               s.vms
@@ -813,6 +892,38 @@ function App() {
         ) : (
           <>
             <Pair name="Kind">{e.item.kind}</Pair>
+            {page === "workloads" &&
+              operationsEnabled &&
+              ["Deployment", "StatefulSet", "DaemonSet"].includes(
+                e.item.kind,
+              ) && (
+                <a
+                  className="ns-jump"
+                  href={operationsLink("rollouts", namespace, {
+                    scope: e.item.namespace,
+                    kind: e.item.kind,
+                    workload: e.item.name,
+                    ...(e.item.uid ? { uid: e.item.uid } : {}),
+                  })}
+                >
+                  Rollout and recovery
+                </a>
+              )}
+            {page === "workloads" &&
+              operationsEnabled &&
+              e.item.kind === "Pod" && (
+                <a
+                  className="ns-jump"
+                  href={operationsLink("diagnostics", namespace, {
+                    view: "pods",
+                    scope: e.item.namespace,
+                    pod: e.item.name,
+                    ...(e.item.uid ? { uid: e.item.uid } : {}),
+                  })}
+                >
+                  Scheduling diagnostics
+                </a>
+              )}
             {page === "workloads" &&
               routingEnabled &&
               admin &&
@@ -1011,18 +1122,34 @@ function App() {
                           namespace,
                           isTemplate ? "Templates" : "Groups",
                         )
-                      : storagePage
-                        ? storageBack(page)
-                        : page === "load-balancers"
-                          ? lbBack()
-                          : page === "ingresses" || page === "certificates"
-                            ? networkBack(page)
-                            : "#/namespaces"
+                      : operationsPage
+                        ? operationsBack(page)
+                        : storagePage
+                          ? storageBack(page)
+                          : page === "load-balancers"
+                            ? lbBack()
+                            : page === "ingresses" || page === "certificates"
+                              ? networkBack(page)
+                              : "#/namespaces"
                   }
                 >
                   {pageName}
                 </a>
                 <ChevronRight size={14} />
+                {page === "limits" &&
+                  networkQuery.get("policy") &&
+                  networkScope && (
+                    <>
+                      <a
+                        href={operationsLink("limits", namespace, {
+                          scope: networkScope,
+                        })}
+                      >
+                        {networkScope}
+                      </a>
+                      <ChevronRight size={14} />
+                    </>
+                  )}
                 {group ? (
                   <a
                     className="group-crumb"
@@ -1197,6 +1324,49 @@ function App() {
                   </p>
                 )}
               </section>
+            ) : enabled && operationsPage ? (
+              operationsEnabled ? (
+                <Suspense
+                  fallback={<p role="status">Loading cluster operations…</p>}
+                >
+                  {page === "diagnostics" ? (
+                    <OperationsDiagnostics
+                      namespace={namespace}
+                      revision={revision}
+                      writable={admin && canWrite(session.data, networkScope)}
+                      nodeActions={
+                        session.data?.nodeMaintenance
+                          ? (node, refresh) => (
+                              <NodeMaintenance
+                                key={node.uid}
+                                node={node}
+                                refresh={refresh}
+                              />
+                            )
+                          : undefined
+                      }
+                    />
+                  ) : page === "limits" ? (
+                    <Limits
+                      namespace={namespace}
+                      revision={revision}
+                      writable={admin && canWrite(session.data, networkScope)}
+                    />
+                  ) : (
+                    <Rollouts
+                      namespace={namespace}
+                      revision={revision}
+                      writable={admin && canWrite(session.data, networkScope)}
+                    />
+                  )}
+                </Suspense>
+              ) : (
+                <p role="status">
+                  {cap.busy
+                    ? "Checking access…"
+                    : "Enable Workloads in a full console session to use cluster operations."}
+                </p>
+              )
             ) : enabled && storagePage ? (
               storageEnabled ? (
                 <Suspense fallback={<p role="status">Loading storage…</p>}>
