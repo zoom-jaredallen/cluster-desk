@@ -2035,3 +2035,57 @@ type DriftComparison struct {
 	Skipped         bool         `json:"skipped"`
 	Fields          []DriftField `json:"fields"`
 }
+
+type LogbookPod struct {
+	Namespace  string   `json:"namespace"`
+	Pod        string   `json:"pod"`
+	UID        string   `json:"uid"`
+	Containers []string `json:"containers"`
+}
+
+type LogbookTargets struct {
+	State   string       `json:"state"`
+	Archive string       `json:"archive"`
+	Pods    []LogbookPod `json:"pods"`
+}
+
+type LogbookTarget struct {
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	Container string `json:"container"`
+	UID       string `json:"uid"`
+}
+
+type LogbookSearchRequest struct {
+	Source    string          `json:"source"`
+	Namespace string          `json:"namespace,omitempty"`
+	Previous  *bool           `json:"previous,omitempty"`
+	Targets   []LogbookTarget `json:"targets,omitempty"`
+	Range     string          `json:"range,omitempty"`
+	Pod       string          `json:"pod,omitempty"`
+	Container string          `json:"container,omitempty"`
+	Text      string          `json:"text,omitempty"`
+}
+
+type LogbookLine struct {
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	Container string `json:"container"`
+	Timestamp string `json:"timestamp"`
+	Text      string `json:"text"`
+}
+
+type LogbookStream struct {
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	Container string `json:"container"`
+	State     string `json:"state"`
+}
+
+type LogbookResult struct {
+	State      string          `json:"state"`
+	ObservedAt string          `json:"observedAt"`
+	Lines      []LogbookLine   `json:"lines"`
+	Streams    []LogbookStream `json:"streams"`
+	Truncated  bool            `json:"truncated"`
+}

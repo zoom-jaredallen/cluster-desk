@@ -2034,3 +2034,57 @@ export type DriftComparison = {
   skipped: boolean;
   fields: Array<DriftField>;
 };
+
+export type LogbookPod = {
+  namespace: string;
+  pod: string;
+  uid: string;
+  containers: Array<string>;
+};
+
+export type LogbookTargets = {
+  state: "available" | "empty" | "partial" | "denied" | "missing" | "stale" | "unavailable";
+  archive: "available" | "disabled" | "denied" | "unavailable";
+  pods: Array<LogbookPod>;
+};
+
+export type LogbookTarget = {
+  namespace: string;
+  pod: string;
+  container: string;
+  uid: string;
+};
+
+export type LogbookSearchRequest = {
+  source: "pods" | "archive";
+  namespace?: string;
+  previous?: boolean;
+  targets?: Array<LogbookTarget>;
+  range?: "15m" | "1h" | "6h" | "24h";
+  pod?: string;
+  container?: string;
+  text?: string;
+};
+
+export type LogbookLine = {
+  namespace: string;
+  pod: string;
+  container: string;
+  timestamp: string;
+  text: string;
+};
+
+export type LogbookStream = {
+  namespace: string;
+  pod: string;
+  container: string;
+  state: "available" | "empty" | "partial" | "denied" | "missing" | "stale" | "unavailable";
+};
+
+export type LogbookResult = {
+  state: "available" | "empty" | "partial" | "denied" | "disabled" | "missing" | "stale" | "unavailable";
+  observedAt: string;
+  lines: Array<LogbookLine>;
+  streams: Array<LogbookStream>;
+  truncated: boolean;
+};
