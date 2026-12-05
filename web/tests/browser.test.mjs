@@ -7489,6 +7489,7 @@ test("advanced certificate issuance carries draft names and applies the reviewed
   await page.getByRole("button", { name: "Open advanced request" }).click();
   assert.equal(await page.getByLabel("Certificate name", { exact: true }).inputValue(), "wildcard");
   assert.equal(await page.getByLabel(/^DNS names/).inputValue(), "*.example.test");
+  await page.getByLabel("Certificate name", { exact: true }).fill(" wildcard ");
   await page.getByText("Key and usage settings", { exact: true }).click();
   await page.getByLabel("Key algorithm").selectOption("ECDSA");
   await page.getByLabel("Key rotation policy").selectOption("Always");
