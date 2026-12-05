@@ -1469,3 +1469,84 @@ type LonghornMetrics struct {
 	End         string                 `json:"end,omitempty"`
 	StepSeconds *int                   `json:"stepSeconds,omitempty"`
 }
+
+type RecoverySnapshot struct {
+	Name            string `json:"name"`
+	Namespace       string `json:"namespace"`
+	UID             string `json:"uid"`
+	SourceClaim     string `json:"sourceClaim,omitempty"`
+	SnapshotClass   string `json:"snapshotClass,omitempty"`
+	Status          string `json:"status"`
+	CreatedAt       string `json:"createdAt,omitempty"`
+	RestoreSize     string `json:"restoreSize,omitempty"`
+	Content         string `json:"content,omitempty"`
+	Driver          string `json:"driver,omitempty"`
+	Kind            string `json:"kind,omitempty"`
+	RetentionPolicy string `json:"retentionPolicy,omitempty"`
+	VolumeMode      string `json:"volumeMode,omitempty"`
+	Binding         string `json:"binding,omitempty"`
+	Message         string `json:"message,omitempty"`
+	Managed         bool   `json:"managed"`
+	Restorable      bool   `json:"restorable"`
+	Deletable       bool   `json:"deletable"`
+}
+
+type RecoverySnapshotList struct {
+	State   string             `json:"state"`
+	Message string             `json:"message,omitempty"`
+	Items   []RecoverySnapshot `json:"items"`
+}
+
+type RecoverySnapshotClass struct {
+	Name            string `json:"name"`
+	Driver          string `json:"driver"`
+	Kind            string `json:"kind"`
+	RetentionPolicy string `json:"retentionPolicy"`
+	IsDefault       bool   `json:"isDefault"`
+}
+
+type RecoverySnapshotClassList struct {
+	State   string                  `json:"state"`
+	Message string                  `json:"message,omitempty"`
+	Items   []RecoverySnapshotClass `json:"items"`
+}
+
+type StorageRecoveryConfirm struct {
+	Name    string `json:"name"`
+	Token   string `json:"token"`
+	Expires int    `json:"expires"`
+}
+
+type StorageRecoveryRequest struct {
+	Operation        string                  `json:"operation"`
+	Name             string                  `json:"name"`
+	SourceClaim      string                  `json:"sourceClaim,omitempty"`
+	SnapshotClass    string                  `json:"snapshotClass,omitempty"`
+	DestinationClaim string                  `json:"destinationClaim,omitempty"`
+	StorageClass     string                  `json:"storageClass,omitempty"`
+	Size             string                  `json:"size,omitempty"`
+	AccessMode       string                  `json:"accessMode,omitempty"`
+	Confirm          *StorageRecoveryConfirm `json:"confirm,omitempty"`
+	SourceClaimUid   string                  `json:"sourceClaimUid,omitempty"`
+	SnapshotUid      string                  `json:"snapshotUid,omitempty"`
+}
+
+type StorageRecoveryResult struct {
+	State           string `json:"state"`
+	Operation       string `json:"operation"`
+	Namespace       string `json:"namespace"`
+	Name            string `json:"name"`
+	UID             string `json:"uid,omitempty"`
+	Snapshot        string `json:"snapshot,omitempty"`
+	SourceClaim     string `json:"sourceClaim,omitempty"`
+	SnapshotClass   string `json:"snapshotClass,omitempty"`
+	StorageClass    string `json:"storageClass,omitempty"`
+	Driver          string `json:"driver,omitempty"`
+	Kind            string `json:"kind,omitempty"`
+	RetentionPolicy string `json:"retentionPolicy,omitempty"`
+	Size            string `json:"size,omitempty"`
+	AccessMode      string `json:"accessMode,omitempty"`
+	VolumeMode      string `json:"volumeMode,omitempty"`
+	Token           string `json:"token,omitempty"`
+	Expires         *int   `json:"expires,omitempty"`
+}
