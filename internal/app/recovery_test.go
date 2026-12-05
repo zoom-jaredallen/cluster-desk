@@ -267,3 +267,29 @@ func TestDisklessDirectClone(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+func TestHeadCannotDispatchRecoveryWrites(t *testing.T) {
+	for _, path := range []string{"/api/v1/namespaces/lab/vms/guest/recovery", "/%61pi/v1/namespaces/lab/vms/guest/recovery/saved"} {
+		t.Run(path, func(t *testing.T) {
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("HEAD reached Kubernetes: %s %s", r.Method, r.URL.Path)
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == recoveryVMs+"guest" {
+					io.WriteString(w, recoveryVMWithDisk)
+					return
+				}
+				io.WriteString(w, "{}")
+			}))
+			defer api.Close()
+			s := Server{Mode: "cluster", Writes: false, Cluster: &kube.Connection{Base: api.URL, Transport: http.DefaultTransport}}
+			r := httptest.NewRequest(http.MethodHead, path, strings.NewReader(`{"action":"snapshot","name":"saved"}`))
+			r.Header.Set("Authorization", "Bearer caller")
+			r.Header.Set("X-ClusterDesk-VM-UID", "original")
+			w := httptest.NewRecorder()
+			s.Handler().ServeHTTP(w, r)
+			if w.Code != 405 || !strings.Contains(w.Header().Get("Allow"), "GET") || !strings.Contains(w.Header().Get("Allow"), "POST") {
+				t.Errorf("unexpected HEAD response %d, Allow %q", w.Code, w.Header().Get("Allow"))
+			}
+		})
+	}
+}

@@ -49,6 +49,8 @@ func TestManagedProfile(t *testing.T) {
 		return w
 	}
 	call("GET", "/healthz", "", false, 200)
+	call("HEAD", "/api/v1/namespaces/lab/vms/guest/recovery", "reader", true, 405)
+	call("HEAD", "/api/v1/namespaces/other/vms/guest/recovery/saved", "owner", true, 405)
 	call("GET", "/api/v1/session", "ops", false, 401)
 	call("GET", "/api/v1/session", "unknown", true, 401)
 	for user, write := range map[string]bool{"reader": false, "ops": true, "owner": true} {

@@ -127,9 +127,20 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /auth/logout", s.Sessions.Logout)
 	}
 	type action = func(http.ResponseWriter, *http.Request, *http.Client) error
+	allowedMethods := map[string][]string{}
 	registerFor := func(required ...string) func(string, bool, action) {
 		return func(pattern string, write bool, a action) {
+			method, path, _ := strings.Cut(pattern, " ")
+			allowedMethods[path] = append(allowedMethods[path], method)
 			mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+				// ServeMux also matches HEAD to GET. A shared handler may select
+				// its write branch for any non-GET request, so require the exact
+				// method whose access policy was registered.
+				if r.Method != method {
+					w.Header().Set("Allow", strings.Join(allowedMethods[path], ", "))
+					fail(w, kube.E(http.StatusMethodNotAllowed, "Unsupported API method"))
+					return
+				}
 				token := s.Sessions.Token(r)
 				if !s.authenticated(token) {
 					fail(w, kube.E(401, "Authenticate with a Kubernetes bearer token or sign in"))
