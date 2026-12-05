@@ -6022,6 +6022,181 @@
           }
         }
       }
+    },
+    "/api/v1/operations/rollouts": {
+      "get": {
+        "operationId": "listRollouts",
+        "description": "List Deployment, StatefulSet and DaemonSet rollout status in the selected namespace.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rollout observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolloutDirectory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/rollouts/{ns}/{kind}/{name}": {
+      "get": {
+        "operationId": "getRollout",
+        "description": "Inspect an individual controller, owned revisions and unhealthy Pods.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Deployment",
+                "StatefulSet",
+                "DaemonSet"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rollout observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolloutDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/rollouts/{kind}/{name}": {
+      "post": {
+        "operationId": "changeRollout",
+        "description": "Review or apply a restart or a Deployment rollback to a verified ReplicaSet.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Deployment",
+                "StatefulSet",
+                "DaemonSet"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admission review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolloutChangeResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted by Kubernetes. Reconciliation remains asynchronous.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RolloutChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RolloutChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -12977,6 +13152,347 @@
           "state",
           "name",
           "namespace",
+          "impact"
+        ]
+      },
+      "RolloutWorkload": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Deployment",
+              "StatefulSet",
+              "DaemonSet"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "Ready",
+              "Progressing",
+              "Failed",
+              "Paused",
+              "Scaled down",
+              "Partitioned",
+              "Manual update",
+              "Terminating",
+              "Unknown"
+            ]
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "desired": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "integer"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "observedGeneration": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "namespace",
+          "kind",
+          "name",
+          "uid",
+          "health",
+          "strategy",
+          "desired",
+          "updated",
+          "ready",
+          "available",
+          "generation",
+          "observedGeneration"
+        ]
+      },
+      "RolloutSource": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Deployment",
+              "StatefulSet",
+              "DaemonSet"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "state"
+        ]
+      },
+      "RolloutDirectory": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RolloutWorkload"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RolloutSource"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items",
+          "sources"
+        ]
+      },
+      "RolloutRevision": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "integer"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "rollback": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "revision",
+          "ready",
+          "current",
+          "rollback"
+        ]
+      },
+      "RolloutPod": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "signal": {
+            "type": "string"
+          },
+          "restarts": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "phase",
+          "signal",
+          "restarts"
+        ]
+      },
+      "RolloutDetail": {
+        "type": "object",
+        "properties": {
+          "workload": {
+            "$ref": "#/components/schemas/RolloutWorkload"
+          },
+          "historyState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "podState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RolloutRevision"
+            }
+          },
+          "pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RolloutPod"
+            }
+          },
+          "restart": {
+            "type": "boolean"
+          },
+          "rollback": {
+            "type": "boolean"
+          },
+          "actionsReason": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workload",
+          "historyState",
+          "podState",
+          "revisions",
+          "pods",
+          "restart",
+          "rollback",
+          "actionsReason"
+        ]
+      },
+      "RolloutChange": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "restart",
+              "rollback"
+            ]
+          },
+          "targetUid": {
+            "type": "string"
+          },
+          "revisionName": {
+            "type": "string"
+          },
+          "revisionUid": {
+            "type": "string"
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/StorageConfirm"
+          }
+        },
+        "required": [
+          "operation",
+          "targetUid"
+        ]
+      },
+      "RolloutChangeResult": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Deployment",
+              "StatefulSet",
+              "DaemonSet"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "restart",
+              "rollback"
+            ]
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revision": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "namespace",
+          "kind",
+          "name",
+          "uid",
+          "operation",
           "impact"
         ]
       }

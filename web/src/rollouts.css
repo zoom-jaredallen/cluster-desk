@@ -1,0 +1,76 @@
+.rollout-navigation,
+.rollout-panel-heading,
+.rollout-tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rollout-navigation,
+.rollout-panel-heading {
+  justify-content: space-between;
+}
+
+.rollout-navigation {
+  margin-block-end: 12px;
+}
+
+.rollout-tabs {
+  gap: 4px;
+}
+
+.rollout-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 8px;
+  border-block-end: 2px solid transparent;
+}
+
+.rollout-tabs a[aria-current="page"] {
+  border-block-end-color: currentColor;
+  font-weight: 600;
+}
+
+.rollout-panel {
+  min-width: 0;
+}
+
+.rollout-panel h3,
+.rollout-notice,
+.rollout-identity {
+  margin-block-start: 0;
+}
+
+.rollout-identity,
+.rollout-review .pair strong,
+.rollout-review label {
+  overflow-wrap: anywhere;
+}
+
+.rollout-identity {
+  margin-block-end: 4px;
+}
+
+.rollout-notice,
+.rollout-sources {
+  margin-block-end: 12px;
+}
+
+.rollout-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  gap: 8px 16px;
+  margin-block: 12px;
+}
+
+.rollout-review {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rollout-review ul {
+  padding-inline-start: 20px;
+}

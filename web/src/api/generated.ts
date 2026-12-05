@@ -1700,3 +1700,80 @@ export type StorageChangeResult = {
   storageClass?: string;
   volumeName?: string;
 };
+
+export type RolloutWorkload = {
+  namespace: string;
+  kind: "Deployment" | "StatefulSet" | "DaemonSet";
+  name: string;
+  uid: string;
+  health: "Ready" | "Progressing" | "Failed" | "Paused" | "Scaled down" | "Partitioned" | "Manual update" | "Terminating" | "Unknown";
+  strategy: string;
+  desired: number;
+  updated: number;
+  ready: number;
+  available: number;
+  generation: number;
+  observedGeneration: number;
+};
+
+export type RolloutSource = {
+  kind: "Deployment" | "StatefulSet" | "DaemonSet";
+  state: "available" | "partial" | "denied" | "missing" | "unavailable";
+  namespace?: string;
+};
+
+export type RolloutDirectory = {
+  state: "available" | "partial" | "denied" | "missing" | "unavailable";
+  items: Array<RolloutWorkload>;
+  sources: Array<RolloutSource>;
+};
+
+export type RolloutRevision = {
+  name: string;
+  uid: string;
+  revision: string;
+  ready: number;
+  current: boolean;
+  rollback: boolean;
+};
+
+export type RolloutPod = {
+  name: string;
+  uid: string;
+  phase: string;
+  signal: string;
+  restarts: number;
+};
+
+export type RolloutDetail = {
+  workload: RolloutWorkload;
+  historyState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  podState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  revisions: Array<RolloutRevision>;
+  pods: Array<RolloutPod>;
+  restart: boolean;
+  rollback: boolean;
+  actionsReason: string;
+  condition?: string;
+};
+
+export type RolloutChange = {
+  operation: "restart" | "rollback";
+  targetUid: string;
+  revisionName?: string;
+  revisionUid?: string;
+  confirm?: StorageConfirm;
+};
+
+export type RolloutChangeResult = {
+  state: "review" | "accepted";
+  namespace: string;
+  kind: "Deployment" | "StatefulSet" | "DaemonSet";
+  name: string;
+  uid: string;
+  operation: "restart" | "rollback";
+  impact: Array<string>;
+  revision?: string;
+  token?: string;
+  expires?: number;
+};

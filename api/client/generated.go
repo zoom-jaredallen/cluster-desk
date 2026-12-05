@@ -1701,3 +1701,80 @@ type StorageChangeResult struct {
 	StorageClass    string   `json:"storageClass,omitempty"`
 	VolumeName      string   `json:"volumeName,omitempty"`
 }
+
+type RolloutWorkload struct {
+	Namespace          string `json:"namespace"`
+	Kind               string `json:"kind"`
+	Name               string `json:"name"`
+	UID                string `json:"uid"`
+	Health             string `json:"health"`
+	Strategy           string `json:"strategy"`
+	Desired            int    `json:"desired"`
+	Updated            int    `json:"updated"`
+	Ready              int    `json:"ready"`
+	Available          int    `json:"available"`
+	Generation         int    `json:"generation"`
+	ObservedGeneration int    `json:"observedGeneration"`
+}
+
+type RolloutSource struct {
+	Kind      string `json:"kind"`
+	State     string `json:"state"`
+	Namespace string `json:"namespace,omitempty"`
+}
+
+type RolloutDirectory struct {
+	State   string            `json:"state"`
+	Items   []RolloutWorkload `json:"items"`
+	Sources []RolloutSource   `json:"sources"`
+}
+
+type RolloutRevision struct {
+	Name     string `json:"name"`
+	UID      string `json:"uid"`
+	Revision string `json:"revision"`
+	Ready    int    `json:"ready"`
+	Current  bool   `json:"current"`
+	Rollback bool   `json:"rollback"`
+}
+
+type RolloutPod struct {
+	Name     string `json:"name"`
+	UID      string `json:"uid"`
+	Phase    string `json:"phase"`
+	Signal   string `json:"signal"`
+	Restarts int    `json:"restarts"`
+}
+
+type RolloutDetail struct {
+	Workload      RolloutWorkload   `json:"workload"`
+	HistoryState  string            `json:"historyState"`
+	PodState      string            `json:"podState"`
+	Revisions     []RolloutRevision `json:"revisions"`
+	Pods          []RolloutPod      `json:"pods"`
+	Restart       bool              `json:"restart"`
+	Rollback      bool              `json:"rollback"`
+	ActionsReason string            `json:"actionsReason"`
+	Condition     string            `json:"condition,omitempty"`
+}
+
+type RolloutChange struct {
+	Operation    string          `json:"operation"`
+	TargetUid    string          `json:"targetUid"`
+	RevisionName string          `json:"revisionName,omitempty"`
+	RevisionUid  string          `json:"revisionUid,omitempty"`
+	Confirm      *StorageConfirm `json:"confirm,omitempty"`
+}
+
+type RolloutChangeResult struct {
+	State     string   `json:"state"`
+	Namespace string   `json:"namespace"`
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	UID       string   `json:"uid"`
+	Operation string   `json:"operation"`
+	Impact    []string `json:"impact"`
+	Revision  string   `json:"revision,omitempty"`
+	Token     string   `json:"token,omitempty"`
+	Expires   *int     `json:"expires,omitempty"`
+}
