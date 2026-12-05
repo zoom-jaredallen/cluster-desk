@@ -72,16 +72,16 @@ type recoveryPlan struct {
 }
 
 func validateRecoveryIntent(in *client.StorageRecoveryRequest) error {
-	if !recoveryName(in.Name) {
+	if !storageValidName(in.Name) {
 		return kube.E(400, "Enter a valid snapshot name.")
 	}
 	switch in.Operation {
 	case "snapshot", "backup":
-		if !recoveryName(in.SourceClaim) || !recoveryName(in.SnapshotClass) || in.DestinationClaim != "" || in.StorageClass != "" || in.Size != "" || in.AccessMode != "" || in.SnapshotUid != "" || len(in.SourceClaimUid) > 128 {
+		if !storageValidName(in.SourceClaim) || !storageValidName(in.SnapshotClass) || in.DestinationClaim != "" || in.StorageClass != "" || in.Size != "" || in.AccessMode != "" || in.SnapshotUid != "" || len(in.SourceClaimUid) > 128 {
 			return kube.E(400, "Supply a source claim and an explicit snapshot class in the selected scope.")
 		}
 	case "restore":
-		if !recoveryName(in.DestinationClaim) || !recoveryName(in.StorageClass) || in.SourceClaim != "" || in.SnapshotClass != "" || in.SourceClaimUid != "" || len(in.SnapshotUid) > 128 || len(in.Size) > 32 {
+		if !storageValidName(in.DestinationClaim) || !storageValidName(in.StorageClass) || in.SourceClaim != "" || in.SnapshotClass != "" || in.SourceClaimUid != "" || len(in.SnapshotUid) > 128 || len(in.Size) > 32 {
 			return kube.E(400, "Supply a new claim name, an explicit storage class and a restoration size.")
 		}
 		qty, err := resource.ParseQuantity(in.Size)
@@ -267,7 +267,7 @@ func (c recoveryClients) resolveSnapshotCreate(ctx context.Context, p *recoveryP
 	if err != nil {
 		return recoveryError(err, "The source claim could not be read in the selected namespace.")
 	}
-	if !recoveryIdentity(claim.ObjectMeta, ns, in.SourceClaim) || claim.DeletionTimestamp != nil || claim.Status.Phase != core.ClaimBound || !recoveryName(claim.Spec.VolumeName) {
+	if !recoveryIdentity(claim.ObjectMeta, ns, in.SourceClaim) || claim.DeletionTimestamp != nil || claim.Status.Phase != core.ClaimBound || !storageValidName(claim.Spec.VolumeName) {
 		return kube.E(409, "Select a bound source claim with a verified identity.")
 	}
 	if in.SourceClaimUid != "" && in.SourceClaimUid != string(claim.UID) {

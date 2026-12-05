@@ -18,7 +18,6 @@ import (
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 const (
@@ -186,12 +185,8 @@ func (s *Server) storageSnapshotClasses(w http.ResponseWriter, r *http.Request, 
 	return nil
 }
 
-func recoveryName(name string) bool {
-	return len(validation.IsDNS1123Subdomain(name)) == 0
-}
-
 func recoveryIdentity(item meta.ObjectMeta, namespace, name string) bool {
-	return recoveryName(name) && item.Name == name && item.Namespace == namespace && item.UID != "" && item.ResourceVersion != ""
+	return storageValidName(name) && item.Name == name && item.Namespace == namespace && item.UID != "" && item.ResourceVersion != ""
 }
 
 func recoveryPolicy(policy snapshot.DeletionPolicy) bool {
@@ -199,7 +194,7 @@ func recoveryPolicy(policy snapshot.DeletionPolicy) bool {
 }
 
 func validRecoveryClass(item *snapshot.VolumeSnapshotClass, name string) bool {
-	return recoveryIdentity(item.ObjectMeta, "", name) && item.DeletionTimestamp == nil && recoveryName(item.Driver) && recoveryPolicy(item.DeletionPolicy)
+	return recoveryIdentity(item.ObjectMeta, "", name) && item.DeletionTimestamp == nil && storageValidName(item.Driver) && recoveryPolicy(item.DeletionPolicy)
 }
 
 func recoveryOwnsSnapshot(item *snapshot.VolumeSnapshot) bool {
@@ -233,10 +228,10 @@ func recoverySnapshotSummary(item *snapshot.VolumeSnapshot) client.RecoverySnaps
 	if !item.CreationTimestamp.IsZero() {
 		result.CreatedAt = item.CreationTimestamp.UTC().Format(time.RFC3339)
 	}
-	if source := item.Spec.Source.PersistentVolumeClaimName; source != nil && recoveryName(*source) {
+	if source := item.Spec.Source.PersistentVolumeClaimName; source != nil && storageValidName(*source) {
 		result.SourceClaim = *source
 	}
-	if name := item.Spec.VolumeSnapshotClassName; name != nil && recoveryName(*name) {
+	if name := item.Spec.VolumeSnapshotClassName; name != nil && storageValidName(*name) {
 		result.SnapshotClass = *name
 	}
 	if item.Status != nil {
@@ -270,7 +265,7 @@ func recoveryReadSnapshot(ctx context.Context, api snapshotclient.SnapshotV1Inte
 func (s *Server) storageSnapshotDetail(w http.ResponseWriter, r *http.Request, h *http.Client) error {
 	w.Header().Set("Cache-Control", "no-store")
 	ctx, ns, name := r.Context(), r.PathValue("ns"), r.PathValue("name")
-	if !kube.Label(ns) || !recoveryName(name) {
+	if !kube.Label(ns) || !storageValidName(name) {
 		return kube.E(400, "Invalid snapshot path.")
 	}
 	api, err := kube.CSISnapshots(s.Cluster.Base, h)
@@ -299,7 +294,7 @@ func recoverySnapshotDetails(ctx context.Context, api snapshotclient.SnapshotV1I
 		return result, nil
 	}
 	name := *item.Status.BoundVolumeSnapshotContentName
-	if !recoveryName(name) {
+	if !storageValidName(name) {
 		result.Binding, result.Message = "mismatch", "Kubernetes reported an invalid snapshot content reference."
 		return result, nil
 	}
@@ -363,7 +358,7 @@ func recoverySnapshotDetails(ctx context.Context, api snapshotclient.SnapshotV1I
 
 func recoveryContentMatches(item *snapshot.VolumeSnapshot, content *snapshot.VolumeSnapshotContent, name string) bool {
 	ref := content.Spec.VolumeSnapshotRef
-	if !recoveryIdentity(content.ObjectMeta, "", name) || !recoveryPolicy(content.Spec.DeletionPolicy) || !recoveryName(content.Spec.Driver) ||
+	if !recoveryIdentity(content.ObjectMeta, "", name) || !recoveryPolicy(content.Spec.DeletionPolicy) || !storageValidName(content.Spec.Driver) ||
 		ref.Namespace != item.Namespace || ref.Name != item.Name || ref.UID != item.UID ||
 		ref.Kind != "" && ref.Kind != "VolumeSnapshot" || ref.APIVersion != "" && ref.APIVersion != recoveryAPIVersion || ref.FieldPath != "" ||
 		!recoveryStringEqual(content.Spec.VolumeSnapshotClassName, item.Spec.VolumeSnapshotClassName) {
@@ -371,7 +366,7 @@ func recoveryContentMatches(item *snapshot.VolumeSnapshot, content *snapshot.Vol
 	}
 	source := item.Spec.Source
 	if source.PersistentVolumeClaimName != nil {
-		if !recoveryName(*source.PersistentVolumeClaimName) || source.VolumeSnapshotContentName != nil || item.Spec.VolumeSnapshotClassName == nil || !recoveryName(*item.Spec.VolumeSnapshotClassName) ||
+		if !storageValidName(*source.PersistentVolumeClaimName) || source.VolumeSnapshotContentName != nil || item.Spec.VolumeSnapshotClassName == nil || !storageValidName(*item.Spec.VolumeSnapshotClassName) ||
 			content.Spec.Source.VolumeHandle == nil || *content.Spec.Source.VolumeHandle == "" || content.Spec.Source.SnapshotHandle != nil {
 			return false
 		}
@@ -417,7 +412,7 @@ func recoveryContentKind(content *snapshot.VolumeSnapshotContent) string {
 	}
 	kind, id, ok := strings.Cut(handle, "://")
 	volume, snapshot, valid := strings.Cut(id, "/")
-	if !ok || !valid || !recoveryName(volume) || !recoveryName(snapshot) || kind == "" ||
+	if !ok || !valid || !storageValidName(volume) || !storageValidName(snapshot) || kind == "" ||
 		content.Spec.Source.VolumeHandle != nil && *content.Spec.Source.VolumeHandle != volume {
 		return "unsupported"
 	}

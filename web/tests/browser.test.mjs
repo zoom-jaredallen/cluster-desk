@@ -5173,6 +5173,10 @@ test("storage follows a claim through reviewed capture and restore at phone widt
   assert.ok(await button("Create snapshot").isDisabled());
   await page.getByLabel("Confirm name").fill("safe");
   await button("Create snapshot").click();
+  const back = await page
+    .getByRole("link", { name: "Back to Volume snapshots" })
+    .getAttribute("href");
+  assert.equal(new URLSearchParams(back.split("?")[1]).get("claim"), "data");
   await button("Restore to new claim").click();
   await page.getByLabel("New claim name").fill("copy");
   await page.getByLabel(/^Storage class/).fill("ssd");

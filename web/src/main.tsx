@@ -55,6 +55,7 @@ import { Recovery } from "./recovery";
 import { ServiceAccess } from "./service-access";
 import { VMNetworksPanel } from "./networks";
 import { useHistory } from "./history-view";
+import { snapshotDirectoryLink } from "./storage-navigation";
 import { totalOrUnknown } from "./model";
 import { Diagnostics } from "./diagnostics";
 import {
@@ -110,6 +111,7 @@ const Longhorn = lazy(() =>
   import("./longhorn").then((m) => ({ default: m.Longhorn })),
 );
 function storageBack(page: Page) {
+  if (page === "snapshots") return snapshotDirectoryLink();
   const q = new URLSearchParams(location.hash.split("?")[1]);
   for (const key of ["scope", "claim", "volume", "class", "snapshot", "create"])
     q.delete(key);
