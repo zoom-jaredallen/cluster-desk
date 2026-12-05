@@ -6819,6 +6819,194 @@
           }
         }
       }
+    },
+    "/api/v1/delivery": {
+      "get": {
+        "operationId": "listDelivery",
+        "description": "List bounded observations of Flux resources visible in the selected scope.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Flux inventory and per-kind coverage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/delivery/{kind}/{name}": {
+      "get": {
+        "operationId": "getDelivery",
+        "description": "Inspect a Flux resource, its revisions and optionally validate its selected UID.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Kustomization",
+                "HelmRelease",
+                "GitRepository",
+                "HelmRepository",
+                "OCIRepository",
+                "HelmChart"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Flux resource observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/delivery/{kind}/{name}/reconcile": {
+      "post": {
+        "operationId": "reconcileDelivery",
+        "description": "Review or apply a manual Flux reconcile request against an exact UID and resourceVersion.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Kustomization",
+                "HelmRelease",
+                "GitRepository",
+                "HelmRepository",
+                "OCIRepository",
+                "HelmChart"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryReconcile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Admission dry run and expiring confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryReconcileResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The annotation was accepted. Reconciliation remains asynchronous.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryReconcileResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -15671,6 +15859,403 @@
           "value": {
             "type": "number",
             "minimum": 0
+          }
+        }
+      },
+      "DeliveryItem": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "kind",
+          "name",
+          "uid",
+          "resourceVersion",
+          "generation",
+          "health"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Kustomization",
+              "HelmRelease",
+              "GitRepository",
+              "HelmRepository",
+              "OCIRepository",
+              "HelmChart"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "observedGeneration": {
+            "type": "integer"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "failed",
+              "reconciling",
+              "suspended",
+              "terminating",
+              "stale",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryKindState": {
+        "type": "object",
+        "required": [
+          "kind",
+          "state"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Kustomization",
+              "HelmRelease",
+              "GitRepository",
+              "HelmRepository",
+              "OCIRepository",
+              "HelmChart"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          }
+        }
+      },
+      "DeliveryInventory": {
+        "type": "object",
+        "required": [
+          "coverage",
+          "kinds",
+          "items"
+        ],
+        "properties": {
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "cluster",
+              "managed-namespaces"
+            ]
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryKindState"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryItem"
+            }
+          }
+        }
+      },
+      "DeliveryReference": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryHistoryEntry": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "chartVersion": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "lastDeployed": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryHelm": {
+        "type": "object",
+        "required": [
+          "history",
+          "historyTruncated"
+        ],
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryHistoryEntry"
+            }
+          },
+          "historyTruncated": {
+            "type": "boolean"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "installFailures": {
+            "type": "integer"
+          },
+          "upgradeFailures": {
+            "type": "integer"
+          },
+          "installRetries": {
+            "type": "integer"
+          },
+          "upgradeRetries": {
+            "type": "integer"
+          },
+          "installStrategy": {
+            "type": "string"
+          },
+          "upgradeStrategy": {
+            "type": "string"
+          },
+          "upgradeRemediation": {
+            "type": "string"
+          },
+          "remediateLastInstall": {
+            "type": "boolean"
+          },
+          "remediateLastUpgrade": {
+            "type": "boolean"
+          },
+          "driftMode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "warn",
+              "enabled",
+              "unknown"
+            ]
+          }
+        }
+      },
+      "DeliveryDetail": {
+        "type": "object",
+        "required": [
+          "item",
+          "dependencies",
+          "dependenciesTruncated",
+          "requestState",
+          "reconcileAllowed"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/DeliveryItem"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DeliveryReference"
+          },
+          "sourceState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "chart": {
+            "$ref": "#/components/schemas/DeliveryReference"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryReference"
+            }
+          },
+          "dependenciesTruncated": {
+            "type": "boolean"
+          },
+          "targetNamespace": {
+            "type": "string"
+          },
+          "desired": {
+            "type": "string"
+          },
+          "desiredBasis": {
+            "type": "string"
+          },
+          "attempted": {
+            "type": "string"
+          },
+          "applied": {
+            "type": "string"
+          },
+          "appliedBasis": {
+            "type": "string"
+          },
+          "artifact": {
+            "type": "string"
+          },
+          "helm": {
+            "$ref": "#/components/schemas/DeliveryHelm"
+          },
+          "requestedAt": {
+            "type": "string"
+          },
+          "handledAt": {
+            "type": "string"
+          },
+          "requestState": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "handled",
+              "unknown"
+            ]
+          },
+          "reconcileAllowed": {
+            "type": "boolean"
+          },
+          "reconcileBlock": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryConfirm": {
+        "type": "object",
+        "required": [
+          "name",
+          "token",
+          "expires",
+          "requestedAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "requestedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryReconcile": {
+        "type": "object",
+        "required": [
+          "uid",
+          "resourceVersion"
+        ],
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/DeliveryConfirm"
+          }
+        }
+      },
+      "DeliveryReconcileResult": {
+        "type": "object",
+        "required": [
+          "state",
+          "namespace",
+          "kind",
+          "name",
+          "uid",
+          "requestedAt"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Kustomization",
+              "HelmRelease",
+              "GitRepository",
+              "HelmRepository",
+              "OCIRepository",
+              "HelmChart"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
           }
         }
       }

@@ -1,0 +1,109 @@
+.delivery-detail {
+  display: grid;
+  gap: 12px;
+}
+
+.delivery-panel,
+.delivery-heading > div {
+  min-width: 0;
+}
+
+.delivery-heading,
+.delivery-breadcrumb,
+.delivery-related {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.delivery-heading {
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-block-end: 12px;
+}
+
+.delivery-heading h2,
+.delivery-heading p {
+  margin: 0;
+}
+
+.delivery-heading p,
+.delivery-panel small {
+  color: var(--muted);
+}
+
+.delivery-breadcrumb {
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.delivery-panel h2,
+.delivery-panel h3,
+.delivery-breadcrumb span,
+.delivery-panel .pair,
+.delivery-panel code,
+.delivery-panel time,
+.delivery-panel a,
+.delivery-review {
+  overflow-wrap: anywhere;
+}
+
+.delivery-coverage {
+  margin-block-end: 12px;
+}
+
+.delivery-coverage summary {
+  cursor: pointer;
+}
+
+.delivery-grid,
+.delivery-revisions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+
+.delivery-revisions {
+  margin: 8px 0;
+}
+
+.delivery-revisions > div {
+  padding: 10px 0;
+  border-block-start: 1px solid var(--line);
+  min-width: 0;
+}
+
+.delivery-revisions dt {
+  font-weight: 600;
+}
+
+.delivery-revisions dd {
+  margin: 4px 0 0;
+}
+
+.delivery-revisions small,
+.delivery-source-state {
+  display: block;
+  margin-block-start: 4px;
+}
+
+.delivery-related {
+  margin-block-start: 16px;
+}
+
+.delivery-related .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.delivery-dependencies,
+.delivery-coverage ul {
+  padding-inline-start: 20px;
+}
+
+.delivery-review label {
+  display: grid;
+  gap: 6px;
+  margin-block: 12px;
+}

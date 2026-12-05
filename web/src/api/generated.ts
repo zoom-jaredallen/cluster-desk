@@ -2134,3 +2134,104 @@ export type ResourceHistorySample = {
   timestamp: string;
   value: number;
 };
+
+export type DeliveryItem = {
+  namespace: string;
+  kind: "Kustomization" | "HelmRelease" | "GitRepository" | "HelmRepository" | "OCIRepository" | "HelmChart";
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  generation: number;
+  observedGeneration?: number;
+  health: "ready" | "failed" | "reconciling" | "suspended" | "terminating" | "stale" | "unknown";
+  reason?: string;
+  guidance?: string;
+};
+
+export type DeliveryKindState = {
+  kind: "Kustomization" | "HelmRelease" | "GitRepository" | "HelmRepository" | "OCIRepository" | "HelmChart";
+  state: "available" | "partial" | "denied" | "missing" | "unavailable";
+};
+
+export type DeliveryInventory = {
+  coverage: "cluster" | "managed-namespaces";
+  kinds: Array<DeliveryKindState>;
+  items: Array<DeliveryItem>;
+};
+
+export type DeliveryReference = {
+  namespace: string;
+  kind: string;
+  name: string;
+  uid?: string;
+};
+
+export type DeliveryHistoryEntry = {
+  version: number;
+  chartVersion?: string;
+  status?: string;
+  action?: string;
+  lastDeployed?: string;
+};
+
+export type DeliveryHelm = {
+  history: Array<DeliveryHistoryEntry>;
+  historyTruncated: boolean;
+  failures?: number;
+  installFailures?: number;
+  upgradeFailures?: number;
+  installRetries?: number;
+  upgradeRetries?: number;
+  installStrategy?: string;
+  upgradeStrategy?: string;
+  upgradeRemediation?: string;
+  remediateLastInstall?: boolean;
+  remediateLastUpgrade?: boolean;
+  driftMode?: "disabled" | "warn" | "enabled" | "unknown";
+};
+
+export type DeliveryDetail = {
+  item: DeliveryItem;
+  source?: DeliveryReference;
+  sourceState?: "available" | "partial" | "denied" | "missing" | "unavailable";
+  chart?: DeliveryReference;
+  dependencies: Array<DeliveryReference>;
+  dependenciesTruncated: boolean;
+  targetNamespace?: string;
+  desired?: string;
+  desiredBasis?: string;
+  attempted?: string;
+  applied?: string;
+  appliedBasis?: string;
+  artifact?: string;
+  helm?: DeliveryHelm;
+  requestedAt?: string;
+  handledAt?: string;
+  requestState: "none" | "pending" | "handled" | "unknown";
+  reconcileAllowed: boolean;
+  reconcileBlock?: string;
+};
+
+export type DeliveryConfirm = {
+  name: string;
+  token: string;
+  expires: number;
+  requestedAt: string;
+};
+
+export type DeliveryReconcile = {
+  uid: string;
+  resourceVersion: string;
+  confirm?: DeliveryConfirm;
+};
+
+export type DeliveryReconcileResult = {
+  state: "review" | "accepted";
+  namespace: string;
+  kind: "Kustomization" | "HelmRelease" | "GitRepository" | "HelmRepository" | "OCIRepository" | "HelmChart";
+  name: string;
+  uid: string;
+  requestedAt: string;
+  token?: string;
+  expires?: number;
+};
