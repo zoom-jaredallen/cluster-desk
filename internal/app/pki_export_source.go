@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/x509"
 	"fmt"
 	"os"
 	"slices"
@@ -129,6 +128,7 @@ func resolveExport(ctx context.Context, clients *kube.Clients, ns, name, uid str
 		return result, badExportSource()
 	}
 	var issued *cm.CertificateRequest
+	history := newExportHistory()
 	err = exportPages(ctx, func(ctx context.Context, o meta.ListOptions) ([]cm.CertificateRequest, string, error) {
 		p, e := manager.CertificateRequests(ns).List(ctx, o)
 		if e != nil {
@@ -138,6 +138,9 @@ func resolveExport(ctx context.Context, clients *kube.Clients, ns, name, uid str
 	}, func(req *cm.CertificateRequest) error {
 		if req.Namespace != ns {
 			return badExportSource()
+		}
+		if len(access.users) > 0 {
+			history.observe(cert, req, revision)
 		}
 		if !meta.IsControlledBy(req, cert) || req.Annotations[cm.CertificateRequestRevisionAnnotationKey] != strconv.Itoa(revision) {
 			return nil
@@ -186,7 +189,12 @@ func resolveExport(ctx context.Context, clients *kube.Clients, ns, name, uid str
 	result.identity = fmt.Sprintf("namespaceUID=%s certificateUID=%s@%s revision=%d requestUID=%s@%s secretUID=%s@%s sha256=%s", namespace.UID, cert.UID, cert.ResourceVersion, revision, issued.UID, issued.ResourceVersion, secret.UID, secret.ResourceVersion, exportDigest(leaf.Raw))
 	result.source = client.PKIExportSource{Secret: destination, Revision: revision, NotBefore: leaf.NotBefore.UTC().Format(time.RFC3339), NotAfter: leaf.NotAfter.UTC().Format(time.RFC3339), Chain: exportFingerprints(material.chain), Ca: exportFingerprints(material.ca), Public: access.public, Exporters: []client.PKIExportExporter{}, PrivateNotice: access.notice}
 	if len(access.users) > 0 {
-		result.source.PrivateNotice = exportPrivateNotice(ctx, clients, cert, issued, material)
+		identity, notice := history.check(revision, leaf)
+		result.identity += identity
+		result.source.PrivateNotice = notice
+		if notice == "" {
+			result.source.PrivateNotice = exportPrivateNotice(ctx, clients, cert, issued, material)
+		}
 		if result.source.PrivateNotice == "" {
 			for _, user := range access.users {
 				result.source.Exporters = append(result.source.Exporters, client.PKIExportExporter{Name: user.Exporter, Approved: user.Credential != nil})
@@ -199,11 +207,15 @@ func resolveExport(ctx context.Context, clients *kube.Clients, ns, name, uid str
 func exportPrivateNotice(ctx context.Context, clients *kube.Clients, cert *cm.Certificate, req *cm.CertificateRequest, m exportMaterial) string {
 	const unsafe = "Private export excludes signing authorities, temporary keys and issuer credentials."
 	leaf := m.chain[0]
-	if cert.Spec.IsCA || req.Spec.IsCA || leaf.IsCA || leaf.KeyUsage&(x509.KeyUsageCertSign|x509.KeyUsageCRLSign) != 0 || slices.Contains(cert.Spec.Usages, cm.UsageCertSign) || slices.Contains(req.Spec.Usages, cm.UsageCertSign) {
+	if cert.Spec.IsCA || req.Spec.IsCA || exportSigningCertificate(leaf) || exportSigningUsage(cert.Spec.Usages) || exportSigningUsage(req.Spec.Usages) {
+		return unsafe
+	}
+	leafKey, ok := exportSPKI(leaf.PublicKey)
+	if !ok {
 		return unsafe
 	}
 	for _, ca := range append(slices.Clone(m.chain[1:]), m.ca...) {
-		if bytes.Equal(ca.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) {
+		if key, ok := exportSPKI(ca.PublicKey); !ok || key == leafKey {
 			return unsafe
 		}
 	}
