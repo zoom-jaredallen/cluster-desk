@@ -1,6 +1,6 @@
 # CSI storage recovery
 
-Open **Storage → Snapshots** to see CSI VolumeSnapshots. Select a snapshot to inspect its source claim, content binding, CSI driver, readiness, minimum restore size and retention policy. Expand **Snapshot classes** to see available drivers and recovery types. Cluster Desk uses the Kubernetes CSI snapshot v1 API. The distribution must provide the snapshot CRDs and controller, and the installed CSI driver must support the operation. K3s local-path volumes do not support this workflow. The Disks screen continues to handle KubeVirt guest recovery.
+Open **Storage → Snapshots** to see CSI VolumeSnapshots. Select a snapshot to inspect its source claim, content binding, CSI driver, readiness, minimum restore size and retention policy. Open the claim’s snapshots from its claim detail to filter the directory by source. Expand **Snapshot classes** to see available drivers and recovery types. Cluster Desk uses the Kubernetes CSI snapshot v1 API. The distribution must provide the snapshot CRDs and controller, and the installed CSI driver must support the operation. K3s local-path volumes do not support this workflow. The Disks screen continues to handle KubeVirt guest recovery.
 
 ## Create a recovery point
 

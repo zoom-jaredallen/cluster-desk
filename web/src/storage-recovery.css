@@ -41,3 +41,13 @@ button.storage-recovery-delete:not(:disabled):hover {
   background: #871b24;
   border-color: #871b24;
 }
+
+.storage-recovery-claim-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
