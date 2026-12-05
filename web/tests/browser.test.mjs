@@ -5466,8 +5466,23 @@ test("operations rolls back only the selected revision after admission and typed
   await page.goto(base + "/#/rollouts?scope=lab&kind=Deployment&workload=web");
   await page.getByRole("link", { name: "Problem Pods", exact: true }).click();
   const placement = await page
-    .getByRole("link", { name: "web-0" })
+    .getByRole("link", { name: "web-0", exact: true })
     .getAttribute("href");
+  for (const [label, pageName] of [
+    ["Logs", "logs"],
+    ["History", "monitoring"],
+  ]) {
+    const href = await page
+      .getByRole("link", { name: label + " for web-0", exact: true })
+      .getAttribute("href");
+    const [path, query] = href.split("?");
+    assert.equal(path, "#/" + pageName);
+    assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
+      scope: "lab",
+      pod: "web-0",
+      uid: "original-pod",
+    });
+  }
   assert.equal(
     new URLSearchParams(placement.split("?")[1]).get("uid"),
     "original-pod",
