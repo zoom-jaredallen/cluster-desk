@@ -6542,6 +6542,98 @@
           }
         }
       }
+    },
+    "/api/v1/logbook/targets": {
+      "get": {
+        "operationId": "logbookTargets",
+        "description": "Lists bounded, scoped Pod identities and reports archive availability. A Pod selection requires namespace and expected UID.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 63
+            }
+          },
+          {
+            "name": "pod",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 253
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogbookTargets"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/logbook/search": {
+      "post": {
+        "operationId": "logbookSearch",
+        "description": "Reads a bounded snapshot of selected Pod streams, or searches the configured Loki archive by namespace. Search text is accepted only in the request body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogbookSearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogbookResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -14747,6 +14839,271 @@
           "impact",
           "entries"
         ]
+      },
+      "LogbookPod": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod",
+          "uid",
+          "containers"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "pod": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "uid": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 63
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "LogbookTargets": {
+        "type": "object",
+        "required": [
+          "state",
+          "archive",
+          "pods"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "empty",
+              "partial",
+              "denied",
+              "missing",
+              "stale",
+              "unavailable"
+            ]
+          },
+          "archive": {
+            "type": "string",
+            "enum": [
+              "available",
+              "disabled",
+              "denied",
+              "unavailable"
+            ]
+          },
+          "pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogbookPod"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "LogbookTarget": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod",
+          "container",
+          "uid"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "pod": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "container": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "uid": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "additionalProperties": false
+      },
+      "LogbookSearchRequest": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "pods",
+              "archive"
+            ]
+          },
+          "namespace": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogbookTarget"
+            },
+            "maxItems": 8
+          },
+          "range": {
+            "type": "string",
+            "enum": [
+              "15m",
+              "1h",
+              "6h",
+              "24h"
+            ]
+          },
+          "pod": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "container": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Case-sensitive literal. The server limits the UTF-8 value to 256 bytes."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Pod searches require explicit targets with UIDs. Archive searches require a namespace and range, and may include exact Pod and container names."
+      },
+      "LogbookLine": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod",
+          "container",
+          "timestamp",
+          "text"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "pod": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "container": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LogbookStream": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod",
+          "container",
+          "state"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "pod": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "container": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "empty",
+              "partial",
+              "denied",
+              "missing",
+              "stale",
+              "unavailable"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "LogbookResult": {
+        "type": "object",
+        "required": [
+          "state",
+          "observedAt",
+          "lines",
+          "streams",
+          "truncated"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "empty",
+              "partial",
+              "denied",
+              "disabled",
+              "missing",
+              "stale",
+              "unavailable"
+            ]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogbookLine"
+            },
+            "maxItems": 300
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogbookStream"
+            },
+            "maxItems": 8
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

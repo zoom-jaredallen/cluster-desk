@@ -1,0 +1,193 @@
+.logbook-workspace {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.logbook-navigation,
+.logbook-sources,
+.logbook-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.logbook-navigation {
+  justify-content: space-between;
+}
+
+.logbook-sources button[aria-pressed="true"] {
+  background: var(--nav);
+  border-color: var(--nav);
+  color: var(--panel);
+}
+
+.logbook-sensitive {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.logbook-sensitive svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.logbook-workspace .panel-head {
+  flex-wrap: wrap;
+}
+
+.logbook-workspace h2,
+.logbook-notice,
+.logbook-stream-status li {
+  overflow-wrap: anywhere;
+}
+
+.logbook-notice {
+  margin: 0;
+  padding: 10px 16px;
+}
+
+.logbook-picker summary {
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.logbook-picker summary .hint {
+  margin-inline-start: 6px;
+  font-weight: 400;
+}
+
+.logbook-picker .pick-cell {
+  width: auto;
+}
+
+.logbook-picker .logbook-pick-heading {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.logbook-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+
+.logbook-picker + .logbook-form {
+  border-top: 1px solid var(--line);
+}
+
+.logbook-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.logbook-form :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.logbook-form .logbook-text {
+  flex: 1 1 14rem;
+}
+
+.logbook-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.logbook-stream-status {
+  border-top: 1px solid var(--line);
+  list-style: none;
+  margin: 0;
+  padding: 5px 16px 10px;
+}
+
+.logbook-stream-status li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 0;
+}
+
+.logbook-stream-status strong {
+  color: var(--muted);
+}
+
+.logbook-lines {
+  overflow: auto;
+  max-height: 34rem;
+  border-top: 1px solid var(--line);
+}
+
+.logbook-lines:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.logbook-lines table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.logbook-lines th {
+  position: sticky;
+  top: 0;
+}
+
+.logbook-lines th:first-child {
+  width: min(31%, 17rem);
+}
+
+.logbook-lines th:nth-child(2) {
+  width: min(29%, 18rem);
+}
+
+.logbook-lines td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.logbook-lines time,
+.logbook-lines code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+
+.logbook-lines time {
+  color: var(--muted);
+}
+
+.logbook-lines code {
+  white-space: pre-wrap;
+}
+
+.logbook-origin small {
+  display: block;
+  margin-top: 2px;
+}
+
+@media (max-width: 600px) {
+  .logbook-form label,
+  .logbook-form .logbook-text {
+    flex: 1 1 100%;
+  }
+
+  .logbook-lines th:first-child,
+  .logbook-lines th:nth-child(2) {
+    width: 30%;
+  }
+
+  .logbook-lines :is(th, td) {
+    padding-inline: 8px;
+  }
+}
