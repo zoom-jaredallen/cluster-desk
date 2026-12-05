@@ -23,6 +23,9 @@ kind: ClusterRole
 metadata:
   name: cluster-desk-delivery-reconcile
 rules:
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [patch]
   - apiGroups: [kustomize.toolkit.fluxcd.io]
     resources: [kustomizations]
     verbs: [patch]

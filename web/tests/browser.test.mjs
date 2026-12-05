@@ -5538,30 +5538,610 @@ test("operations reviews a namespace quota before applying and handles denied pe
   assert.equal(writes[1].confirm.token, "review-token");
 });
 
-test("drift separates ownership, a remembered configuration change and desired fields",async t=>{
- const {page,reply}=await storageFixture(t)
- await reply("capabilities*",{modules:["gitops","workloads"],features:["gitops","workloads"]})
- let hash="one";
- await page.route("**/drift/inventory*",r=>r.fulfill({json:{namespace:"lab",name:"site",uid:"owner",revision:"main@sha1:abcdef",total:2,offset:0,items:[{namespace:"lab",name:"web",kind:"Deployment",uid:"obj",state:"owned",fingerprint:hash},{namespace:"lab",name:"lost",kind:"Service",state:"missing"}]}}))
- await page.route("**/drift/compare",r=>{
- const body=r.request().postDataJSON()
- assert.equal(body.uid,"obj")
- assert.equal(body.name,"web")
- return r.fulfill({json:{namespace:"lab",name:"web",kind:"Deployment",uid:"obj",resourceVersion:"13",matched:0,different:1,skipped:true,fields:[{path:"spec.replicas",desired:"3",live:"1",state:"different"}]}})
- })
- await page.goto(base+"/#/drift?scope=lab&name=site&uid=owner")
- await page.getByText("Missing",{exact:true}).first().waitFor()
- await opButton(page,"Remember this page").click()
- hash="two";await page.reload()
- await page.getByText("Settings changed",{exact:true}).first().waitFor()
- await page.getByRole("link",{name:"Compare web"}).click()
- await page.setViewportSize({width:390,height:844})
- const input=page.getByLabel("Rendered manifest",{exact:true})
- await input.fill("kind: Deployment\n# PRIVATE-MARKER")
- await opButton(page,"Compare with live").click()
- await page.getByText("spec.replicas",{exact:true}).waitFor()
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
- assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,location.href]).includes("PRIVATE-MARKER")),false)
- await input.fill("changed")
- assert.equal(await page.getByText("spec.replicas",{exact:true}).count(),0)
-})
+test("drift separates ownership, a remembered configuration change and desired fields", async (t) => {
+  const { page, reply } = await storageFixture(t);
+  await reply("capabilities*", {
+    modules: ["gitops", "workloads"],
+    features: ["gitops", "workloads"],
+  });
+  let hash = "one";
+  await page.route("**/drift/inventory*", (r) =>
+    r.fulfill({
+      json: {
+        namespace: "lab",
+        name: "site",
+        uid: "owner",
+        revision: "main@sha1:abcdef",
+        total: 2,
+        offset: 0,
+        items: [
+          {
+            namespace: "lab",
+            name: "web",
+            kind: "Deployment",
+            uid: "obj",
+            state: "owned",
+            fingerprint: hash,
+          },
+          { namespace: "lab", name: "lost", kind: "Service", state: "missing" },
+        ],
+      },
+    }),
+  );
+  await page.route("**/drift/compare", (r) => {
+    const body = r.request().postDataJSON();
+    assert.equal(body.uid, "obj");
+    assert.equal(body.name, "web");
+    return r.fulfill({
+      json: {
+        namespace: "lab",
+        name: "web",
+        kind: "Deployment",
+        uid: "obj",
+        resourceVersion: "13",
+        matched: 0,
+        different: 1,
+        skipped: true,
+        fields: [
+          {
+            path: "spec.replicas",
+            desired: "3",
+            live: "1",
+            state: "different",
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/#/drift?scope=lab&name=site&uid=owner");
+  await page.getByText("Missing", { exact: true }).first().waitFor();
+  await opButton(page, "Remember this page").click();
+  hash = "two";
+  await page.reload();
+  await page.getByText("Settings changed", { exact: true }).first().waitFor();
+  await page.getByRole("link", { name: "Compare web" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const input = page.getByLabel("Rendered manifest", { exact: true });
+  await input.fill("kind: Deployment\n# PRIVATE-MARKER");
+  await opButton(page, "Compare with live").click();
+  await page.getByText("spec.replicas", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  assert.equal(
+    await page.evaluate(() =>
+      JSON.stringify([localStorage, sessionStorage, location.href]).includes(
+        "PRIVATE-MARKER",
+      ),
+    ),
+    false,
+  );
+  await input.fill("changed");
+  assert.equal(
+    await page.getByText("spec.replicas", { exact: true }).count(),
+    0,
+  );
+});
+
+test("GitOps follows scoped Flux revisions and distinguishes a queued request from health", async (t) => {
+  const { page, reply } = await storageFixture(t);
+  await reply("session", {
+    mode: "managed",
+    authenticated: true,
+    role: "administrator",
+    writable: true,
+    writeNamespaces: ["lab"],
+    fluxReconcile: true,
+  });
+  await reply("capabilities*", {
+    modules: ["gitops", "workloads"],
+    features: ["gitops", "workloads"],
+  });
+  const item = {
+    namespace: "lab",
+    kind: "Kustomization",
+    name: "checkout",
+    uid: "checkout-uid",
+    resourceVersion: "41",
+    generation: 3,
+    observedGeneration: 3,
+    health: "failed",
+    reason: "BuildFailed",
+    guidance:
+      "Check the manifest path and overlays in the selected source revision.",
+  };
+  const ready = {
+    ...item,
+    name: "reporting",
+    uid: "report-uid",
+    health: "ready",
+  };
+  await reply("delivery?namespace=lab", {
+    coverage: "managed-namespaces",
+    kinds: [
+      { kind: "Kustomization", state: "available" },
+      { kind: "HelmRelease", state: "denied" },
+      { kind: "OCIRepository", state: "missing" },
+    ],
+    items: [item, ready],
+  });
+  const requestedAt = new Date().toISOString();
+  const operations = [];
+  let requestState = "none";
+  let stale = true;
+  const detail = {
+    item,
+    source: {
+      namespace: "lab",
+      kind: "GitRepository",
+      name: "apps",
+      uid: "source-uid",
+    },
+    sourceState: "available",
+    dependencies: [{ namespace: "lab", kind: "Kustomization", name: "base" }],
+    dependenciesTruncated: false,
+    desired: "main@sha1:3333",
+    desiredBasis: "Latest artifact reported ready by GitRepository",
+    attempted: "main@sha1:2222",
+    applied: "main@sha1:1111",
+    reconcileAllowed: true,
+  };
+  await page.route(
+    "**/api/v1/namespaces/lab/delivery/Kustomization/checkout?uid=checkout-uid",
+    (route) =>
+      route.fulfill({
+        json: {
+          ...detail,
+          requestState,
+          ...(requestState === "none" ? {} : { requestedAt }),
+          ...(requestState === "handled" ? { handledAt: requestedAt } : {}),
+        },
+      }),
+  );
+  await page.route(
+    "**/api/v1/namespaces/lab/delivery/Kustomization/checkout/reconcile",
+    (route) => {
+      const body = route.request().postDataJSON();
+      operations.push(body);
+      if (!body.confirm) {
+        return route.fulfill({
+          json: {
+            state: "review",
+            requestedAt,
+            token: "fixture-token",
+            expires: Math.floor(Date.now() / 1000) + 120,
+          },
+        });
+      }
+      if (stale) {
+        stale = false;
+        return route.fulfill({
+          status: 409,
+          json: {
+            message: "The Flux object changed. Refresh and review again.",
+          },
+        });
+      }
+      requestState = "pending";
+      return route.fulfill({
+        status: 202,
+        json: { state: "accepted", requestedAt },
+      });
+    },
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "/#/gitops?namespace=lab");
+  await page.getByRole("link", { name: "checkout", exact: true }).waitFor();
+  await page
+    .getByLabel("Attention", { exact: true })
+    .selectOption("needs-attention");
+  assert.equal(
+    await page.getByRole("link", { name: "reporting", exact: true }).count(),
+    0,
+  );
+  await page.getByText("Incomplete Flux APIs (2)").click();
+  await page.getByText("Kubernetes denied access.", { exact: false }).waitFor();
+  await page.getByRole("link", { name: "checkout", exact: true }).click();
+  await page.getByText("main@sha1:2222", { exact: true }).waitFor();
+  const source = page.getByRole("link", { name: /GitRepository.*apps/ });
+  assert.match(
+    await source.getAttribute("href"),
+    /scope=lab&kind=GitRepository&name=apps&uid=source-uid/,
+  );
+  assert.match(
+    await page
+      .getByRole("link", { name: "Inspect drift" })
+      .getAttribute("href"),
+    /scope=lab&name=checkout&uid=checkout-uid/,
+  );
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  const open = page.getByRole("button", { name: "Review reconcile" });
+  const dialog = page.getByRole("dialog", { name: "Review reconcile" });
+  await open.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  assert(await open.evaluate((node) => node === document.activeElement));
+  await open.click();
+  await dialog.getByRole("button", { name: "Run admission review" }).click();
+  const confirm = dialog.getByRole("button", {
+    name: "Request reconciliation",
+  });
+  await dialog.getByLabel("Type checkout to confirm").fill("other");
+  assert(await confirm.isDisabled());
+  await dialog.getByLabel("Type checkout to confirm").fill("checkout");
+  await confirm.click();
+  await dialog
+    .getByRole("alert")
+    .getByText("The Flux object changed. Refresh and review again.")
+    .waitFor();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await open.click();
+  await dialog.getByRole("button", { name: "Run admission review" }).click();
+  await dialog.getByLabel("Type checkout to confirm").fill("checkout");
+  await confirm.click();
+  await page
+    .getByText("Pending controller acknowledgement", { exact: true })
+    .waitFor();
+  assert.deepEqual(operations[0], {
+    uid: "checkout-uid",
+    resourceVersion: "41",
+  });
+  assert.equal(operations[3].confirm.requestedAt, requestedAt);
+  requestState = "handled";
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByText("Handled by Flux", { exact: true }).waitFor();
+  await page.getByText("BuildFailed", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "All GitOps resources" }).click();
+  await page.getByRole("link", { name: "checkout", exact: true }).waitFor();
+  assert.equal(
+    await page.getByLabel("Attention", { exact: true }).inputValue(),
+    "needs-attention",
+  );
+});
+
+test("Logs combines selected Pod streams and keeps literal text in the request body", async (t) => {
+  const { page, reply } = await storageFixture(t);
+  await reply("logbook/targets?*", {
+    state: "available",
+    archive: "disabled",
+    pods: [
+      {
+        namespace: "lab",
+        pod: "runner",
+        uid: "runner-uid",
+        containers: ["worker"],
+      },
+      {
+        namespace: "lab",
+        pod: "sidecar-test",
+        uid: "sidecar-uid",
+        containers: ["proxy"],
+      },
+    ],
+  });
+  const searches = [];
+  await page.route("**/api/v1/logbook/search", async (r) => {
+    const req = r.request();
+    assert.equal(req.method(), "POST");
+    assert.equal(req.headers()["x-clusterdesk-request"], "1");
+    assert.equal(new URL(req.url()).search, "");
+    searches.push(req.postDataJSON());
+    await r.fulfill({
+      json: {
+        state: "partial",
+        observedAt: "2026-12-03T13:00:00Z",
+        truncated: false,
+        lines: [
+          {
+            namespace: "lab",
+            pod: "runner",
+            container: "worker",
+            timestamp: "2026-12-03T12:00:00Z",
+            text: "fixture | marker",
+          },
+        ],
+        streams: [
+          {
+            namespace: "lab",
+            pod: "sidecar-test",
+            container: "proxy",
+            state: "missing",
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/#/logs?namespace=lab");
+  const find = page.getByRole("textbox", {
+    name: "Search Pods and containers",
+  });
+  await find.fill("worker");
+  await page
+    .getByRole("checkbox", { name: "Select lab/runner/worker" })
+    .check();
+  await find.fill("proxy");
+  await page
+    .getByRole("checkbox", { name: "Select lab/sidecar-test/proxy" })
+    .check();
+  await page.getByLabel("Container instance").selectOption("previous");
+  await page.getByLabel("Text contains").fill("fixture | marker");
+  await page.getByRole("button", { name: "Search Pod logs" }).click();
+  await page.getByText("fixture | marker", { exact: true }).waitFor();
+  await page.getByText("Stream missing", { exact: true }).waitFor();
+  assert.deepEqual(searches[0], {
+    source: "pods",
+    namespace: "lab",
+    previous: true,
+    text: "fixture | marker",
+    targets: [
+      {
+        namespace: "lab",
+        pod: "runner",
+        uid: "runner-uid",
+        container: "worker",
+      },
+      {
+        namespace: "lab",
+        pod: "sidecar-test",
+        uid: "sidecar-uid",
+        container: "proxy",
+      },
+    ],
+  });
+  assert.equal(new URL(page.url()).hash, "#/logs?namespace=lab");
+  await page.getByRole("button", { name: "Start auto-refresh" }).click();
+  await page.getByRole("button", { name: "Pause auto-refresh" }).click();
+  const refreshed = page.waitForResponse("**/api/v1/logbook/search");
+  await page.getByRole("button", { name: "Refresh results" }).click();
+  await refreshed;
+  assert.equal(searches.length, 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+    false,
+  );
+});
+
+test("Logs deep link keeps archive attribution separate when the Pod UID is stale", async (t) => {
+  const { page } = await storageFixture(t);
+  await page.route("**/api/v1/logbook/targets?*", async (r) => {
+    assert.deepEqual(
+      Object.fromEntries(new URL(r.request().url()).searchParams),
+      {
+        namespace: "lab",
+        pod: "runner",
+        uid: "old-uid",
+      },
+    );
+    await r.fulfill({
+      json: { state: "stale", archive: "available", pods: [] },
+    });
+  });
+  await page.route("**/api/v1/logbook/search", async (r) => {
+    const body = r.request().postDataJSON();
+    assert.deepEqual(body, {
+      source: "archive",
+      namespace: "lab",
+      range: "1h",
+      pod: "runner",
+      container: "worker",
+      text: "archive probe",
+    });
+    await r.fulfill({
+      json: {
+        state: "available",
+        observedAt: "2026-12-03T13:00:00Z",
+        truncated: false,
+        streams: [],
+        lines: [
+          {
+            namespace: "lab",
+            pod: "runner",
+            container: "worker",
+            timestamp: "2026-12-03T12:32:00Z",
+            text: "archive probe",
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(
+    base + "/#/logs?scope=lab&pod=runner&uid=old-uid&container=worker",
+  );
+  await page.getByText("The linked Pod was replaced or removed.").waitFor();
+  await page.getByRole("button", { name: "Loki archive" }).click();
+  await page
+    .getByText("Archived records use Pod and container names.")
+    .waitFor();
+  await page.getByLabel("Text contains").fill("archive probe");
+  await page.getByRole("button", { name: "Search archive" }).click();
+  await page.getByText("archive probe", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Pod logs", exact: true }).click();
+  assert.equal(
+    await page.getByText("archive probe", { exact: true }).count(),
+    0,
+  );
+});
+
+test("resource history preserves pod identity and exposes gaps at phone width", async (t) => {
+  const { page } = await storageFixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pod = "api-worker-" + "a".repeat(47);
+  const calls = [];
+  await page.route("**/api/v1/operations/resource-history?*", (route) => {
+    const search = new URL(route.request().url()).searchParams;
+    calls.push(Object.fromEntries(search));
+    if (search.get("window") === "7d") {
+      return route.fulfill({
+        json: {
+          scope: "pod",
+          namespace: "lab",
+          name: pod,
+          uid: "current-pod",
+          state: "noSamples",
+          window: "7d",
+          start: "2026-11-28T02:00:00Z",
+          end: "2026-12-05T02:00:00Z",
+          stepSeconds: 1800,
+          generatedAt: "2026-12-05T02:00:20Z",
+          currentState: "missing",
+          series: [],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        scope: "pod",
+        namespace: "lab",
+        name: pod,
+        uid: "current-pod",
+        state: "partial",
+        window: "1h",
+        start: "2026-12-05T01:00:00Z",
+        end: "2026-12-05T02:00:00Z",
+        stepSeconds: 30,
+        generatedAt: "2026-12-05T02:00:20Z",
+        currentState: "available",
+        current: {
+          timestamp: "2026-12-05T02:00:00Z",
+          cpu: 0.125,
+          memory: 50331648,
+        },
+        capacity: {
+          basis: "podResources",
+          cpuRequest: 0.5,
+          memoryRequest: 67108864,
+          memoryLimit: 134217728,
+        },
+        series: [
+          {
+            metric: "cpu",
+            unit: "cores",
+            state: "available",
+            samples: [
+              { timestamp: "2026-12-05T01:59:00Z", value: 0 },
+              { timestamp: "2026-12-05T02:00:00Z", value: 0.125 },
+            ],
+          },
+          {
+            metric: "memory",
+            unit: "bytes",
+            state: "unavailable",
+            samples: [],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(
+    base +
+      "/#/monitoring?namespace=other&scope=lab&pod=" +
+      pod +
+      "&uid=current-pod",
+  );
+  await page
+    .getByText("Some historical readings are missing or unavailable.")
+    .waitFor();
+  await page.getByText("128 MiB", { exact: true }).waitFor();
+  await page.getByText("119 of 121 intervals have no sample.").waitFor();
+  const expander = page.getByText("View cpu usage samples", { exact: true });
+  await expander.focus();
+  await expander.press("Enter");
+  const table = page.getByRole("table", { name: "CPU usage samples" });
+  await table.getByText("0 cores", { exact: true }).waitFor();
+  await table.getByText("No sample", { exact: true }).first().waitFor();
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Pod logs", exact: true })
+      .getAttribute("href"),
+    "#/logs?scope=lab&pod=" + pod + "&uid=current-pod&namespace=other",
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  );
+  await page.getByLabel("Time range").selectOption("7d");
+  await page
+    .getByText("No historical samples are available for this time range.")
+    .waitFor();
+  assert.equal(
+    await page.getByRole("table", { name: "CPU usage samples" }).count(),
+    0,
+  );
+  for (const call of calls) {
+    assert.equal(call.namespace, "lab");
+    assert.equal(call.uid, "current-pod");
+    assert.equal(call.pod, pod);
+  }
+  assert.deepEqual(
+    [...new Set(calls.map((call) => call.window))],
+    ["1h", "7d"],
+  );
+});
+
+test("resource history keeps current readings when Prometheus is disabled and clears stale links", async (t) => {
+  const { page } = await storageFixture(t);
+  await page.route("**/api/v1/operations/resource-history?*", (route) => {
+    const search = new URL(route.request().url()).searchParams;
+    if (search.has("pod")) {
+      return route.fulfill({
+        status: 409,
+        json: { message: "fixture private upstream detail" },
+      });
+    }
+    return route.fulfill({
+      json: {
+        scope: "node",
+        name: "worker.arm",
+        uid: "node-live",
+        state: "disabled",
+        window: "1h",
+        start: "2026-12-05T01:00:00Z",
+        end: "2026-12-05T02:00:00Z",
+        stepSeconds: 30,
+        generatedAt: "2026-12-05T02:00:00Z",
+        currentState: "available",
+        current: {
+          timestamp: "2026-12-05T01:59:40Z",
+          cpu: 0.7,
+          memory: 1073741824,
+        },
+        capacity: {
+          basis: "nodeAllocatable",
+          cpu: 4,
+          memory: 4294967296,
+          ephemeralStorage: 10737418240,
+        },
+        series: [],
+      },
+    });
+  });
+  await page.goto(base + "/#/monitoring?node=worker.arm");
+  await page.getByText("Prometheus history is not configured.").waitFor();
+  await page.getByText("4 cores", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Dashboard session history" }).waitFor();
+  await page.evaluate(() => {
+    location.hash = "#/monitoring?scope=lab&pod=demo&uid=old";
+  });
+  await page
+    .getByRole("alert")
+    .filter({
+      hasText: "The resource identity changed. Reopen it from the inventory.",
+    })
+    .waitFor();
+  assert.equal(await page.getByText("4 cores", { exact: true }).count(), 0);
+  assert.equal(
+    await page.getByText("fixture private upstream detail").count(),
+    0,
+  );
+});

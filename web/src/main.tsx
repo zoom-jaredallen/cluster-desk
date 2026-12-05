@@ -1252,15 +1252,18 @@ function App() {
             <span>{namespace || "All namespaces"}</span>
             <ChevronDown size={14} />
           </button>
-          {page !== "diagnostics" && page !== "rollouts" && (
-            <button
-              className="refresh"
-              disabled={result.busy || session.busy}
-              onClick={() => setRev((v) => v + 1)}
-            >
-              <RefreshCw size={15} /> Refresh
-            </button>
-          )}
+          {page !== "diagnostics" &&
+            page !== "rollouts" &&
+            page !== "monitoring" &&
+            !(page === "gitops" && deliveryEnabled) && (
+              <button
+                className="refresh"
+                disabled={result.busy || session.busy}
+                onClick={() => setRev((v) => v + 1)}
+              >
+                <RefreshCw size={15} /> Refresh
+              </button>
+            )}
         </header>
         <main id="main" tabIndex={-1}>
           <HeaderTarget.Provider value={headerTarget}>
