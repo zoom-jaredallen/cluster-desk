@@ -113,3 +113,31 @@ input[type="range"] {
     overflow: auto;
   }
 }
+
+#placement {
+  display: block;
+  font-size: 13px;
+  color: #bad2df;
+}
+#placement[hidden] {
+  display: none;
+}
+#recovery {
+  width: min(100%, 36rem);
+  margin: clamp(16px, 10vh, 96px) auto 0;
+  padding: 0 24px;
+  line-height: 1.6;
+}
+#recovery h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+#recovery p {
+  color: #bad2df;
+}
+#recovery a {
+  color: #85d7ff;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

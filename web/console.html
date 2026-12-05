@@ -10,6 +10,7 @@
       <header>
         <div class="identity">
           <strong id="heading">VM console</strong
+          ><span id="placement" hidden></span
           ><span id="status" role="status">Connecting…</span>
         </div>
         <div class="tools">
@@ -51,6 +52,14 @@
         >
       </section>
       <p id="notice" role="alert" hidden></p>
+      <section id="recovery" hidden aria-label="Console recovery">
+        <h1>Console disconnected</h1>
+        <p>
+          Reconnect to the same guest instance. If it restarted or was replaced,
+          select the current VM before opening a new console.
+        </p>
+        <a id="inventory" href="/#/vms">Return to virtual machines</a>
+      </section>
       <div id="screen"></div>
     </main>
     <script type="module" src="/src/viewer.ts"></script>

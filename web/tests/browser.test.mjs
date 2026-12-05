@@ -74,6 +74,7 @@ async function fixture(
       namespace: "lab",
       name: "pi-vm",
       uid: "vm-running",
+      instanceUID: "running-boot",
       guestArch: "arm64",
       hostArch: "arm64",
       node: "pi5",
@@ -320,7 +321,7 @@ test("scope and placement use live fields and expose missing telemetry", async (
     await panel
       .getByRole("link", { name: "Graphical console" })
       .getAttribute("href"),
-    /mode=vnc/,
+    /mode=vnc&uid=vm-running&instanceUID=running-boot/,
   );
   await panel.getByRole("button", { name: "Connect", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -6179,4 +6180,78 @@ test("resource history keeps current readings when Prometheus is disabled and cl
     await page.getByText("fixture private upstream detail").count(),
     0,
   );
+});
+
+test("a replacement guest requires a fresh inventory selection before console access", async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const seen = [];
+  await page.route("**/tickets", (r) => {
+    const h = r.request().headers();
+    seen.push([h["x-clusterdesk-vm-uid"], h["x-clusterdesk-instance-uid"]]);
+    return r.fulfill({
+      status: 409,
+      json: { message: "The running instance changed." },
+    });
+  });
+  await page.goto(
+    base +
+      "/console.html?namespace=lab&vm=pi-vm&mode=serial&uid=vm1&instanceUID=boot1",
+  );
+  await page.getByText("The running instance changed.").waitFor();
+  assert.deepEqual(seen, [["vm1", "boot1"]]);
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Return to virtual machines" })
+      .getAttribute("href"),
+    "/#/vms?namespace=lab",
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "Disconnect" }).count(),
+    0,
+  );
+});
+
+test("VM links open only the named identity and reject replacements", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(base + "/#/vms?namespace=lab&vm=pi-vm&uid=vm-running");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Connect", exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.goto(base + "/#/vms?namespace=lab&vm=pi-vm&uid=replaced");
+  await page.getByText(/selected VM is no longer available/).waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
+});
+test("name-only console bookmarks pin both identities across reconnects", async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const seen = [];
+  await page.route("**/tickets", (r) => {
+    const h = r.request().headers();
+    seen.push([h["x-clusterdesk-vm-uid"], h["x-clusterdesk-instance-uid"]]);
+    return seen.length === 1
+      ? r.fulfill({
+          status: 201,
+          json: {
+            ticket: "unused-test-ticket",
+            uid: "vm1",
+            instanceUID: "boot1",
+            node: "pi5",
+            architecture: "arm64",
+          },
+        })
+      : r.fulfill({ status: 409, json: { message: "Guest changed" } });
+  });
+  await page.routeWebSocket(/\/stream\?ticket=/, (socket) => socket.close());
+  await page.goto(base + "/console.html?namespace=lab&vm=pi-vm&mode=serial");
+  await page.getByText(/pi5.*arm64/i).waitFor();
+  assert(!page.url().includes("unused-test-ticket"));
+  await page.getByRole("button", { name: "Reconnect" }).click();
+  await page.getByText("Guest changed").waitFor();
+  assert.deepEqual(seen, [
+    [undefined, undefined],
+    ["vm1", "boot1"],
+  ]);
 });

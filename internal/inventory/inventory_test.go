@@ -79,7 +79,7 @@ func TestMigrationUsesObservedInstancePlacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal([]byte(`{
-		"metadata":{"namespace":"lab","ownerReferences":[
+		"metadata":{"namespace":"lab","uid":"live-instance","ownerReferences":[
 			{"controller":true,"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","uid":"owner"}
 		]},
 		"status":{"phase":"Running","nodeName":"source","migrationState":{"targetNode":"destination"}}
@@ -90,6 +90,9 @@ func TestMigrationUsesObservedInstancePlacement(t *testing.T) {
 	check := func(node, hostArch string) {
 		t.Helper()
 		row := projectVMs([]object{vm}, []object{instance}, nodes)[0]
+		if (row.InstanceUID == "live-instance") != (node != "") {
+			t.Fatal("unexpected console identity")
+		}
 		if row.Node != node || row.HostArch != hostArch || row.GuestArch != "arm64" {
 			t.Fatalf("expected host %q (%s) and ARM64 guest, got %+v", node, hostArch, row)
 		}

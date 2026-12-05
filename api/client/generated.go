@@ -19,16 +19,17 @@ type Node struct {
 }
 
 type VM struct {
-	Name       string   `json:"name"`
-	Namespace  string   `json:"namespace"`
-	SshGateway string   `json:"sshGateway,omitempty"`
-	RdpGateway string   `json:"rdpGateway,omitempty"`
-	GuestArch  string   `json:"guestArch"`
-	Node       string   `json:"node"`
-	HostArch   string   `json:"hostArch"`
-	Status     string   `json:"status"`
-	DiskNames  []string `json:"diskNames"`
-	UID        string   `json:"uid"`
+	Name        string   `json:"name"`
+	Namespace   string   `json:"namespace"`
+	SshGateway  string   `json:"sshGateway,omitempty"`
+	RdpGateway  string   `json:"rdpGateway,omitempty"`
+	GuestArch   string   `json:"guestArch"`
+	Node        string   `json:"node"`
+	HostArch    string   `json:"hostArch"`
+	Status      string   `json:"status"`
+	DiskNames   []string `json:"diskNames"`
+	UID         string   `json:"uid"`
+	InstanceUID string   `json:"instanceUID,omitempty"`
 }
 
 type Disk struct {
@@ -2236,4 +2237,12 @@ type DeliveryReconcileResult struct {
 	RequestedAt string `json:"requestedAt"`
 	Token       string `json:"token,omitempty"`
 	Expires     *int   `json:"expires,omitempty"`
+}
+
+type ConsoleGrant struct {
+	Ticket       string `json:"ticket"`
+	UID          string `json:"uid"`
+	InstanceUID  string `json:"instanceUID"`
+	Node         string `json:"node,omitempty"`
+	Architecture string `json:"architecture,omitempty"`
 }

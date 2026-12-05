@@ -35,16 +35,17 @@ type Node struct {
 	MemoryUsedGiB *float64 `json:"memoryUsedGiB,omitempty"`
 }
 type VM struct {
-	SSHGateway string   `json:"sshGateway,omitempty"`
-	RDPGateway string   `json:"rdpGateway,omitempty"`
-	UID        string   `json:"uid"`
-	Name       string   `json:"name"`
-	Namespace  string   `json:"namespace"`
-	GuestArch  string   `json:"guestArch"`
-	Node       string   `json:"node"`
-	HostArch   string   `json:"hostArch"`
-	Status     string   `json:"status"`
-	DiskNames  []string `json:"diskNames"`
+	InstanceUID string   `json:"instanceUID,omitempty"`
+	SSHGateway  string   `json:"sshGateway,omitempty"`
+	RDPGateway  string   `json:"rdpGateway,omitempty"`
+	UID         string   `json:"uid"`
+	Name        string   `json:"name"`
+	Namespace   string   `json:"namespace"`
+	GuestArch   string   `json:"guestArch"`
+	Node        string   `json:"node"`
+	HostArch    string   `json:"hostArch"`
+	Status      string   `json:"status"`
+	DiskNames   []string `json:"diskNames"`
 }
 type Disk struct {
 	ImageSource      string `json:"imageSource,omitempty"`
@@ -222,6 +223,7 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 			v.Status = "Unknown"
 		}
 		if v.Status != "Stopped" && i.Status.Phase != "Succeeded" && i.Status.Phase != "Failed" {
+			v.InstanceUID = i.Metadata.UID
 			v.Node = i.Status.NodeName
 			v.HostArch = nodeByName[v.Node]
 		}

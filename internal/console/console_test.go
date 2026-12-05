@@ -39,14 +39,14 @@ func TestTicketBridge(t *testing.T) {
 			fmt.Fprint(w, `{"status":{"allowed":true}}`)
 		case r.URL.Path == "/apis/kubevirt.io/v1/namespaces/lab/virtualmachines/guest":
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"metadata":{"uid":"vm1"}}`)
+			fmt.Fprint(w, `{"metadata":{"name":"guest","namespace":"lab","uid":"vm1"}}`)
 		case r.URL.Path == "/apis/kubevirt.io/v1/namespaces/lab/virtualmachineinstances/guest":
 			w.Header().Set("Content-Type", "application/json")
 			uid := "vmi1"
 			if replaced.Load() {
 				uid = "vmi2"
 			}
-			fmt.Fprintf(w, `{"metadata":{"uid":"%s","ownerReferences":[{"uid":"vm1","controller":true,"kind":"VirtualMachine","apiVersion":"kubevirt.io/v1"}]},"status":{"phase":"Running"}}`, uid)
+			fmt.Fprintf(w, `{"metadata":{"name":"guest","namespace":"lab","uid":"%s","ownerReferences":[{"name":"guest","uid":"vm1","controller":true,"kind":"VirtualMachine","apiVersion":"kubevirt.io/v1"}]},"status":{"phase":"Running"}}`, uid)
 		case r.URL.Path == "/apis/subresources.kubevirt.io/v1/namespaces/lab/virtualmachineinstances/guest/vnc":
 			c, e := up.Upgrade(w, r, nil)
 			if e != nil {
@@ -74,10 +74,10 @@ func TestTicketBridge(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		return k
+		return k.Ticket
 	}
 	denied, e := s.Issue(req, "another-user", "lab", "guest", "vnc")
-	if e == nil || denied != "" {
+	if e == nil || denied.Ticket != "" {
 		t.Fatal("minted ticket without authorization")
 	}
 	handler := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -122,4 +122,19 @@ func TestTicketBridge(t *testing.T) {
 	k = mint()
 	replaced.Store(true)
 	assertDenied(k, "user-a", 409)
+	for _, tc := range []struct {
+		vm, instance string
+		ok           bool
+	}{{"old", "vmi2", false}, {"vm1", "vmi1", false}, {"vm1", "vmi2", true}} {
+		req.Header.Set("X-ClusterDesk-VM-UID", tc.vm)
+		req.Header.Set("X-ClusterDesk-Instance-UID", tc.instance)
+		grant, err := s.Issue(req, "user-a", "lab", "guest", "vnc")
+		if tc.ok {
+			if err != nil || grant.Ticket == "" || grant.UID != "vm1" || grant.InstanceUID != "vmi2" {
+				t.Fatal("matching selection was not bound")
+			}
+		} else if err == nil || grant.Ticket != "" {
+			t.Fatal("minted a ticket for a replacement")
+		}
+	}
 }

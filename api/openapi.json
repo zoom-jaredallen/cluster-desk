@@ -764,6 +764,26 @@
               "type": "string",
               "const": "1"
             }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Instance-UID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -772,12 +792,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ticket": {
-                      "type": "string"
-                    }
-                  }
+                  "$ref": "#/components/schemas/ConsoleGrant"
                 }
               }
             }
@@ -792,7 +807,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Supply the selected VM and instance UIDs to reject name reuse and guest replacement. Reuse the returned identities on reconnect. Each ticket is single-use."
       }
     },
     "/api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream": {
@@ -7131,6 +7147,10 @@
           },
           "uid": {
             "type": "string"
+          },
+          "instanceUID": {
+            "type": "string",
+            "description": "Observed current instance identity when available."
           }
         },
         "required": [
@@ -16260,6 +16280,31 @@
           },
           "expires": {
             "type": "integer"
+          }
+        }
+      },
+      "ConsoleGrant": {
+        "type": "object",
+        "required": [
+          "ticket",
+          "uid",
+          "instanceUID"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
           }
         }
       }

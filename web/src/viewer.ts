@@ -34,6 +34,9 @@ function close(message: string) {
   closed = true;
   status.textContent = message;
   status.dataset.state = "closed";
+  el("recovery").hidden = false;
+  el("settings").hidden = true;
+  button("options").hidden = true;
   again.hidden = false;
   stop.hidden = true;
   keys.hidden = true;
@@ -135,6 +138,8 @@ async function connect() {
     (mode === "vnc" ? "Graphical console" : "Serial console");
   document.title = title + " · Cluster Desk";
   el("heading").textContent = title;
+  const inventory = el("inventory") as HTMLAnchorElement;
+  inventory.href = "/#/vms?" + new URLSearchParams({ namespace: ns });
   const path =
     "/api/v1/namespaces/" +
     encodeURIComponent(ns) +
@@ -152,17 +157,60 @@ async function connect() {
           import("@xterm/xterm/css/xterm.css"),
         ])
       : null;
+  const headers = new Headers({ "X-ClusterDesk-Request": "1" });
+  for (const [key, header] of [
+    ["uid", "X-ClusterDesk-VM-UID"],
+    ["instanceUID", "X-ClusterDesk-Instance-UID"],
+  ]) {
+    if (params.has(key)) headers.set(header, params.get(key)!);
+  }
   const res = await fetch(path + "/tickets", {
     method: "POST",
-    headers: { "X-ClusterDesk-Request": "1" },
+    headers,
+    cache: "no-store",
   });
   if (!res.ok) {
     const problem = await res.json();
     throw Error(problem.message || "Console access denied");
   }
+  const grant: import("./api/generated").ConsoleGrant = await res.json();
+  if (
+    !grant.ticket ||
+    !grant.uid ||
+    !grant.instanceUID ||
+    (params.has("uid") && params.get("uid") !== grant.uid) ||
+    (params.has("instanceUID") &&
+      params.get("instanceUID") !== grant.instanceUID)
+  )
+    throw Error("The console identity could not be verified.");
+  // Keep identity across reloads, never the single-use credential.
+  history.replaceState(
+    null,
+    "",
+    location.pathname +
+      "?" +
+      new URLSearchParams({
+        namespace: ns,
+        vm,
+        mode,
+        uid: grant.uid,
+        instanceUID: grant.instanceUID,
+      }),
+  );
+  const placement = el("placement");
+  placement.textContent = [
+    "At connection",
+    grant.node,
+    grant.architecture?.toUpperCase(),
+    "Instance " + grant.instanceUID.slice(0, 8),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  placement.title = grant.instanceUID;
+  placement.hidden = false;
   const url = new URL(path + "/stream", location.origin);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  url.searchParams.set("ticket", (await res.json()).ticket);
+  url.searchParams.set("ticket", grant.ticket);
   if (closed) return;
   if (viewer) {
     const rfb = new viewer.default(screen, url.href, {

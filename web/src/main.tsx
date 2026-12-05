@@ -564,6 +564,35 @@ function App() {
       setSheet({ type: "item", value: { type: "disks", item: d } });
     }
   }, [focusedDisk, inv.data]);
+  // Consume a deep link once. Never open a replacement on the next watch event.
+  useEffect(() => {
+    if (page !== "vms" || !enabled || !inv.data || inv.busy || inv.error)
+      return;
+    const q = new URLSearchParams(location.hash.split("?")[1]);
+    const name = q.get("vm"),
+      uid = q.get("uid");
+    if (!name) return;
+    const item = inv.data.vms.find(
+      (v) =>
+        namespace &&
+        uid &&
+        v.namespace === namespace &&
+        v.name === name &&
+        v.uid === uid,
+    );
+    q.delete("vm");
+    q.delete("uid");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      "#/vms" + (q.size ? "?" + q : ""),
+    );
+    if (item) setSheet({ type: "item", value: { type: "vms", item } });
+    else
+      setNotice(
+        "The selected VM is no longer available under that identity. Select a VM from the current inventory.",
+      );
+  }, [route, page, namespace, enabled, inv.data, inv.busy, inv.error]);
   const go = (p: Page, ns = namespace) => {
     setMenu(false);
     setSheet(null);

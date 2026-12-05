@@ -28,6 +28,7 @@ export type VM = {
   status: string;
   diskNames: Array<string>;
   uid: string;
+  instanceUID?: string;
 };
 
 export type Disk = {
@@ -2235,4 +2236,12 @@ export type DeliveryReconcileResult = {
   requestedAt: string;
   token?: string;
   expires?: number;
+};
+
+export type ConsoleGrant = {
+  ticket: string;
+  uid: string;
+  instanceUID: string;
+  node?: string;
+  architecture?: string;
 };

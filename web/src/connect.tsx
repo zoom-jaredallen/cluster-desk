@@ -134,7 +134,13 @@ export function Connect({ vm }: { vm: VM }) {
     [panel, show] = useState<"native" | "settings" | null>(null);
   const url = (mode: string) =>
     "/console.html?" +
-    new URLSearchParams({ namespace: vm.namespace, vm: vm.name, mode });
+    new URLSearchParams({
+      namespace: vm.namespace,
+      vm: vm.name,
+      mode,
+      ...(vm.uid ? { uid: vm.uid } : {}),
+      ...(vm.instanceUID ? { instanceUID: vm.instanceUID } : {}),
+    });
   const ssh = gateway(vm.sshGateway),
     rdp = gateway(vm.rdpGateway);
   return (

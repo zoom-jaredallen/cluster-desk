@@ -18,6 +18,13 @@ a fresh connection and requests a new ticket. Opening another viewer can
 interrupt an existing console. Browser consoles use the existing authenticated
 Cluster Desk connection and require no public VNC port.
 
+The viewer shows the host and architecture observed when the ticket was
+issued. A live migration can change that placement. Reconnect to refresh it.
+The viewer keeps the VM and running instance IDs across reloads. After a guest
+restart or replacement, return to **Virtual machines**, check the current
+guest and open a new console. A stale viewer cannot reconnect to a different
+instance with the same name. The viewer URL contains no ticket.
+
 Use **Full screen** or Ctrl+Shift+Enter where supported. The graphical toolbar
 can send Ctrl+Alt+Del, which some guests interpret as a reboot. Under **Display**
 you can send Alt+Tab or Escape, fit the display and adjust quality and

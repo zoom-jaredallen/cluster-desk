@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	virt "kubevirt.io/api/core/v1"
@@ -72,23 +73,41 @@ func bindRequest(r *http.Request, token, ns, name, mode string) binding {
 	return bind(token, ns, name, mode)
 }
 
-// Issue records only a credential fingerprint and the VM/VMI identities.
-func (s *Service) Issue(r *http.Request, token, ns, name, mode string) (string, error) {
+// Issue pins a name-only legacy request on its first connection. Browsers
+// also supply the inventory selection so a restart cannot retarget a tab.
+func (s *Service) Issue(r *http.Request, token, ns, name, mode string) (client.ConsoleGrant, error) {
+	var empty client.ConsoleGrant
 	if !kube.Label(ns) || !kube.Name(name) || subresource(mode) == "" {
-		return "", kube.E(400, "invalid console target")
+		return empty, kube.E(400, "Invalid console target.")
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	c := s.conn.Client(token)
 	b := bindRequest(r, token, ns, name, mode)
-	if e := s.authorize(ctx, c, b); e != nil {
-		return "", e
+	if err := s.authorize(ctx, c, b); err != nil {
+		return empty, err
 	}
-	vm, vmi, e := s.identity(ctx, c, b)
-	if e != nil {
-		return "", e
+	g, err := s.guest(ctx, c, b)
+	if err != nil {
+		return empty, err
 	}
-	return s.issue(b, vm, vmi)
+	for header, current := range map[string]string{"X-ClusterDesk-VM-UID": g.UID, "X-ClusterDesk-Instance-UID": g.InstanceUID} {
+		values := r.Header.Values(header)
+		if len(values) == 0 {
+			continue
+		}
+		if len(values) != 1 || len(values[0]) == 0 || len(values[0]) > 128 {
+			return empty, kube.E(400, "Invalid console identity.")
+		}
+		if values[0] != current {
+			return empty, kube.E(409, "The VM or running instance changed. Select it again in Virtual machines.")
+		}
+	}
+	g.Ticket, err = s.issue(b, g.UID, g.InstanceUID)
+	if err != nil {
+		return empty, err
+	}
+	return g, nil
 }
 func (s *Service) issue(b binding, vm, vmi string) (string, error) {
 	now := time.Now()
@@ -135,23 +154,28 @@ func (s *Service) identity(ctx context.Context, c *http.Client, b binding) (stri
 	if strings.HasPrefix(b.mode, podPrefix) {
 		return s.podIdentity(ctx, c, b)
 	}
+	g, err := s.guest(ctx, c, b)
+	return g.UID, g.InstanceUID, err
+}
+func (s *Service) guest(ctx context.Context, c *http.Client, b binding) (client.ConsoleGrant, error) {
+	var empty client.ConsoleGrant
 	core, err := kube.Core(s.conn.Base, c)
 	if err != nil {
-		return "", "", err
+		return empty, err
 	}
 	vm, err := core.VirtualMachines(b.namespace).Get(ctx, b.name, metav1.GetOptions{})
 	if err != nil {
-		return "", "", kube.SDKError(err)
+		return empty, kube.SDKError(err)
 	}
 	vmi, err := core.VirtualMachineInstances(b.namespace).Get(ctx, b.name, metav1.GetOptions{})
 	if err != nil {
-		return "", "", kube.SDKError(err)
+		return empty, kube.SDKError(err)
 	}
 	owner := metav1.GetControllerOf(vmi)
-	if vm.UID != "" && vmi.UID != "" && vmi.Status.Phase == virt.Running && owner != nil && owner.Kind == "VirtualMachine" && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.UID == vm.UID {
-		return string(vm.UID), string(vmi.UID), nil
+	if vm.DeletionTimestamp == nil && vmi.DeletionTimestamp == nil && vm.Name == b.name && vm.Namespace == b.namespace && vmi.Name == b.name && vmi.Namespace == b.namespace && vm.UID != "" && vmi.UID != "" && vmi.Status.Phase == virt.Running && owner != nil && owner.Name == b.name && owner.Kind == "VirtualMachine" && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.UID == vm.UID {
+		return client.ConsoleGrant{UID: string(vm.UID), InstanceUID: string(vmi.UID), Node: vmi.Status.NodeName, Architecture: vmi.Spec.Architecture}, nil
 	}
-	return "", "", kube.E(409, "VM has no matching running instance")
+	return empty, kube.E(409, "VM has no matching running instance")
 }
 func (s *Service) verify(ctx context.Context, c *http.Client, t ticket) error {
 	if e := s.authorize(ctx, c, t.binding); e != nil {

@@ -312,7 +312,8 @@ func (s *Server) Handler() http.Handler {
 		if err != nil {
 			return err
 		}
-		output(w, 201, map[string]string{"ticket": ticket})
+		w.Header().Set("Cache-Control", "no-store")
+		output(w, 201, ticket)
 		return nil
 	})
 	stream := func(service *console.Service, pod bool) func(http.ResponseWriter, *http.Request, *http.Client) error {
