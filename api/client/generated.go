@@ -2584,3 +2584,31 @@ type PKIExportDownload struct {
 	ConfirmPassword string `json:"confirmPassword,omitempty"`
 	Confirm         string `json:"confirm,omitempty"`
 }
+
+type PKIPlatform struct {
+	Namespace string              `json:"namespace"`
+	Checks    []PKIRecord         `json:"checks"`
+	Resources []PKIRecord         `json:"resources"`
+	Sources   []PKIPlatformSource `json:"sources,omitempty"`
+}
+
+type PKIPlatformIntent struct {
+	Kind           string `json:"kind"`
+	Name           string `json:"name"`
+	Namespace      string `json:"namespace"`
+	TrustNamespace string `json:"trustNamespace,omitempty"`
+	ConfigMap      string `json:"configMap,omitempty"`
+	Days           *int   `json:"days,omitempty"`
+}
+
+type PKIPlatformDraft struct {
+	Manifest string   `json:"manifest"`
+	Checks   []string `json:"checks"`
+}
+
+type PKIPlatformSource struct {
+	UID          string `json:"uid"`
+	Url          string `json:"url"`
+	Revision     string `json:"revision"`
+	ChartVersion string `json:"chartVersion"`
+}

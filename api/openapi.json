@@ -7802,6 +7802,73 @@
           }
         }
       }
+    },
+    "/api/v1/pki/installation": {
+      "get": {
+        "operationId": "pkiInstallation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIPlatform"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pki/installation/review": {
+      "post": {
+        "operationId": "pkiPlatformReview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIPlatformDraft"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Prepare a source review only. Reads live inputs and checks collisions. Does not apply, admit or submit a manifest.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIPlatformIntent"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -18420,6 +18487,110 @@
             "writeOnly": true
           },
           "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIPlatform": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "checks",
+          "resources"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIRecord"
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIRecord"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIPlatformSource"
+            }
+          }
+        }
+      },
+      "PKIPlatformIntent": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "namespace"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Bundle",
+              "PrometheusRule"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "trustNamespace": {
+            "type": "string"
+          },
+          "configMap": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          }
+        }
+      },
+      "PKIPlatformDraft": {
+        "type": "object",
+        "required": [
+          "manifest",
+          "checks"
+        ],
+        "properties": {
+          "manifest": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PKIPlatformSource": {
+        "type": "object",
+        "required": [
+          "uid",
+          "url",
+          "revision",
+          "chartVersion"
+        ],
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "chartVersion": {
             "type": "string"
           }
         }

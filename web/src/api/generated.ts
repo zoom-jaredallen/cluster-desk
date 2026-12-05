@@ -2583,3 +2583,31 @@ export type PKIExportDownload = {
   confirmPassword?: string;
   confirm?: string;
 };
+
+export type PKIPlatform = {
+  namespace: string;
+  checks: Array<PKIRecord>;
+  resources: Array<PKIRecord>;
+  sources?: Array<PKIPlatformSource>;
+};
+
+export type PKIPlatformIntent = {
+  kind: "Bundle" | "PrometheusRule";
+  name: string;
+  namespace: string;
+  trustNamespace?: string;
+  configMap?: string;
+  days?: number;
+};
+
+export type PKIPlatformDraft = {
+  manifest: string;
+  checks: Array<string>;
+};
+
+export type PKIPlatformSource = {
+  uid: string;
+  url: string;
+  revision: string;
+  chartVersion: string;
+};

@@ -45,6 +45,7 @@ func (s *Server) registerCertificates(route func(string, bool, func(http.Respons
 	route("GET "+scoped+"certificates/{name}", false, s.certificateDetail)
 	route("GET "+scoped+"certificate-issuers", false, s.certificateIssuers)
 	route("POST "+scoped+"certificates", true, s.issueCertificate)
+	s.registerPKIPlatform(route)
 	route("GET /api/v1/pki/requests", false, s.pkiRequests)
 	route("GET /api/v1/pki/diagnostics", false, s.pkiDiagnostics)
 	route("GET /api/v1/pki/logs", false, s.pkiLogs)
