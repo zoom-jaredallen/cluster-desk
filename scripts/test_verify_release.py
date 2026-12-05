@@ -55,6 +55,35 @@ class Qualification(unittest.TestCase):
     def check(self):
         return verify(self.repo, self.tag, self.commit, self.root, self.run_command)
 
+    def test_offline_tools_include_signed_viewer_inputs(self):
+        repo = Path(__file__).resolve().parents[1]
+        image = self.root / "image.tar.gz"
+        tag = f"cluster-desk:offline-{self.commit}-arm64"
+        with tarfile.open(image, "w:gz") as archive:
+            for name, obj in [
+                ("manifest.json", [{"Config": "config.json", "RepoTags": [tag]}]),
+                ("config.json", {"os": "linux", "architecture": "arm64"}),
+            ]:
+                data = json.dumps(obj).encode()
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                archive.addfile(item, io.BytesIO(data))
+        inventory = self.root / "inventory.json"
+        inventory.write_text(json.dumps({"spdxVersion": "SPDX-2.3", "packages": [{}]}))
+        (self.root / "tools-arm64.tar.gz").touch()
+        output = self.root / "bundle.tar.gz"
+        subprocess.run([repo / "scripts/package-offline.sh", "arm64", image,
+                        inventory, inventory, output], check=True)
+        viewers = Path("internal/catalog/viewers")
+        expected = [Path("api/module-v2.schema.json"), viewers / "public.pem"]
+        manifests = list((repo / viewers).glob("*.json"))
+        self.assertTrue(manifests)
+        for manifest in manifests:
+            expected.extend([viewers / manifest.name, viewers / (manifest.name + ".sig")])
+        with tarfile.open(output) as bundle:
+            for path in expected:
+                self.assertEqual(bundle.extractfile(str(path)).read(), (repo / path).read_bytes())
+
     def test_binds_all_five_attestations_to_source_and_workflow(self):
         result = self.check()
         self.assertEqual(result["image"], f"ghcr.io/{self.repo}@{self.digest}")

@@ -53,8 +53,13 @@ try:
         if tools.is_file():
             bundle.add(tools, arcname="tools.tar.gz")
             for relative in ("integrations/mcp/README.md", "docs/modules.md", "api/openapi.json",
-                             "api/module-v1.schema.json", "examples/modules", "examples/module-trust"):
+                             "api/module-v1.schema.json", "api/module-v2.schema.json",
+                             "examples/modules", "examples/module-trust", "internal/catalog/viewers/public.pem"):
                 bundle.add(root / relative, arcname=relative)
+            for manifest in sorted((root / "internal/catalog/viewers").glob("*.json")):
+                signature = manifest.with_suffix(".json.sig")
+                bundle.add(manifest, arcname=manifest.relative_to(root))
+                bundle.add(signature, arcname=signature.relative_to(root))
         data = (json.dumps(values, indent=2) + "\n").encode()
         info = tarfile.TarInfo("offline-values.json")
         info.size = len(data)
