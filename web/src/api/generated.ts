@@ -432,6 +432,7 @@ export type MigrationTarget = {
   architecture: string;
   warnings?: Array<string>;
   reason?: string;
+  checks?: Array<MigrationCheck>;
 };
 
 export type LiveDisk = {
@@ -455,6 +456,9 @@ export type VMRuntime = {
   disks: Array<LiveDisk>;
   volumeStatus: Array<string>;
   migration?: MigrationProgress;
+  observedAt?: string;
+  migrationMethod?: string;
+  migrationChecks?: Array<MigrationCheck>;
 };
 
 export type MigrationRequest = {
@@ -793,6 +797,12 @@ export type MigrationProgress = {
   started: string;
   active: boolean;
   cancelReason: string;
+  finished?: string;
+  stage?: string;
+  detail?: string;
+  nextStep?: string;
+  targetPod?: string;
+  requestedHost?: string;
 };
 
 export type CancelMigration = {
@@ -2235,4 +2245,10 @@ export type DeliveryReconcileResult = {
   requestedAt: string;
   token?: string;
   expires?: number;
+};
+
+export type MigrationCheck = {
+  name: string;
+  state: "observed" | "blocked" | "review" | "unknown";
+  detail: string;
 };

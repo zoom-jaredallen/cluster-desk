@@ -64,6 +64,7 @@ func TestRuntime(t *testing.T) {
 		{"kernel drift", "runtime", "", "/api/v1/nodes", `"nodeInfo":{"architecture"`, `"nodeInfo":{"kernelVersion":"6.1","architecture"`, 200, ""},
 		{"failed before handoff", "runtime", "", rtMigrations, "[]", `[{"metadata":{"name":"failed-move","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"vmiName":"guest"},"status":{"phase":"Failed","migrationState":{"failureReason":"Target unavailable"}}}]`, 200, ""},
 		{"late replacement", "migrate", rtMove, "", "", "", 409, ""},
+		{"late transfer", "migrate", rtMove, "", "", "", 409, ""},
 		{"taint", "migrate", rtMove, "/api/v1/nodes", `{"metadata":{"name":"two"`, `{"spec":{"taints":[{"key":"dedicated","effect":"NoSchedule"}]},"metadata":{"name":"two"`, 409, ""},
 		{"selector", "migrate", rtMove, rtVMI, `"architecture"`, `"nodeSelector":{"zone":"west"},"architecture"`, 409, ""},
 		{"missing cpu feature", "migrate", rtMove, rtVMI, `"devices"`, `"cpu":{"features":[{"name":"avx2","policy":"require"}]},"devices"`, 409, ""},
@@ -116,6 +117,7 @@ func TestRuntime(t *testing.T) {
 			}
 			writes := 0
 			reads := 0
+			migrationReads := 0
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Authorization") != "Bearer caller" {
 					t.Error("lost caller identity")
@@ -149,6 +151,12 @@ func TestRuntime(t *testing.T) {
 					reads++
 					if reads > 1 {
 						body = strings.Replace(body, "instance", "replacement", 1)
+					}
+				}
+				if tc.name == "late transfer" && r.URL.Path == rtMigrations {
+					migrationReads++
+					if migrationReads > 1 {
+						body = `{"items":[{"metadata":{"name":"pending-move","uid":"pending"},"spec":{"vmiName":"guest"},"status":{"phase":"Pending"}}]}`
 					}
 				}
 				if r.URL.Path == rtSSAR {
@@ -193,7 +201,7 @@ func TestRuntime(t *testing.T) {
 			if tc.name == "feature gate" && !strings.Contains(w.Body.String(), "Hotplug disabled") {
 				t.Fatal(w.Body)
 			}
-			if tc.name == "failed before handoff" && !strings.Contains(w.Body.String(), "Target unavailable") {
+			if tc.name == "failed before handoff" && (!strings.Contains(w.Body.String(), "could not be placed") || strings.Contains(w.Body.String(), "Target unavailable")) {
 				t.Fatal(w.Body)
 			}
 			if tc.name == "cancelled target" && (!strings.Contains(w.Body.String(), "Cancelled") || strings.Contains(w.Body.String(), "obsolete failure")) {

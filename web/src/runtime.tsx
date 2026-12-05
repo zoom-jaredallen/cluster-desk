@@ -1,9 +1,10 @@
 import { PermissionButton } from "./permission-button";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   VM,
   VMRuntime,
   MigrationRequest,
+  MigrationCheck,
   CancelMigration,
   HotplugRequest,
 } from "./api/generated";
@@ -26,6 +27,7 @@ async function request(
   const response = await fetch(url, {
     method,
     signal,
+    cache: "no-store",
     headers: {
       "X-ClusterDesk-VM-UID": uid,
       ...(body && {
@@ -67,24 +69,41 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
   const [confirm, setConfirm] = useState<"migration" | "attach" | "detach">();
   const [cancelling, setCancelling] = useState(false);
   const [unmounted, setUnmounted] = useState(false);
+  const [previousTransferUID, setPreviousTransferUID] = useState<string>();
+  const [watchUntil, setWatchUntil] = useState(0);
+  const readInFlight = useRef<AbortController>(undefined);
+  const transfer = review?.migration;
+  const awaitingTransfer =
+    previousTransferUID !== undefined &&
+    (!transfer?.uid || transfer.uid === previousTransferUID) &&
+    Date.now() < watchUntil;
 
   useEffect(() => {
-    if (cancelling || confirm) return;
+    if (busy || cancelling || confirm || error) return;
     const controller = new AbortController();
+    readInFlight.current = controller;
     void request(url + "/runtime", vm.uid, controller.signal)
       .then((r) => r.json())
       .then((data) => {
-        if (!controller.signal.aborted) setReview(data);
+        if (!controller.signal.aborted) {
+          setReview(data);
+          setError("");
+        }
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) {
+          setReview(undefined);
+          setError(e.message);
+        }
+      })
+      .finally(() => {
+        if (readInFlight.current === controller) readInFlight.current = undefined;
       });
     return () => controller.abort();
-  }, [url, vm.uid, revision, cancelling, confirm]);
+  }, [url, vm.uid, revision, busy, cancelling, confirm, error]);
 
   // Keep reviewed revisions stable while the operator decides. Poll only while
   // a transfer is active or we are waiting for KubeVirt to publish its state.
-  const [watchUntil, setWatchUntil] = useState(0);
   useEffect(() => {
     if (
       busy ||
@@ -95,7 +114,7 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
     )
       return;
     const timer = window.setInterval(() => {
-      if (!document.hidden) refresh((n) => n + 1);
+      if (!document.hidden && !readInFlight.current) refresh((n) => n + 1);
     }, 5000);
     return () => window.clearInterval(timer);
   }, [busy, cancelling, confirm, error, review, watchUntil]);
@@ -160,7 +179,7 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
     let body: MigrationRequest | HotplugRequest;
     let message: string;
     if (confirm === "migration") {
-      if (!destination) return;
+      if (!destination || awaitingTransfer || review.migrationReason) return;
       body = { ...version, node: destination.name, nodeUID: destination.uid };
       message = `Migration to ${destination.name} requested for ${vm.name}.`;
     } else {
@@ -190,14 +209,18 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
         undefined,
         body,
       );
-      if (confirm === "migration") setWatchUntil(Date.now() + 60000);
-      setAccepted(message + " Refresh to check progress.");
+      if (confirm === "migration") {
+        setPreviousTransferUID(transfer?.uid ?? "");
+        setWatchUntil(Date.now() + 60000);
+      }
+      setAccepted(message);
       reload();
       notify(message);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not submit the request.",
       );
+      if (confirm === "migration") setReview(undefined);
       setConfirm(undefined);
       setUnmounted(false);
     } finally {
@@ -214,51 +237,73 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
         </p>
       )}
       {!review && !error && <p role="status">Checking the running instance…</p>}
-      {(review || error) && (
-        <button disabled={busy} onClick={reload}>
-          Refresh live operations
-        </button>
-      )}
+      <button disabled={busy} onClick={reload}>
+        Refresh live operations
+      </button>
       {review && (
         <>
           {!writable && <p>This session is read-only.</p>}
           <h3>Live migration</h3>
-          <p>
-            Current host · {review.node} (
-            {review.architecture || "architecture unknown"})
-          </p>
-          {review.migration && (
+          <dl className="runtime-facts">
+            <div>
+              <dt>Guest</dt>
+              <dd>{vm.namespace}/{vm.name}</dd>
+            </div>
+            <div>
+              <dt>Current host</dt>
+              <dd>{review.node} ({review.architecture || "architecture unknown"})</dd>
+            </div>
+            {review.observedAt && (
+              <div>
+                <dt>Observed</dt>
+                <dd><RuntimeTime stamp={review.observedAt} /></dd>
+              </div>
+            )}
+            {review.migrationMethod && (
+              <div>
+                <dt>KubeVirt method</dt>
+                <dd>{review.migrationMethod === "BlockMigration" ? "Memory and disk copy" : "Memory transfer"}</dd>
+              </div>
+            )}
+          </dl>
+          {awaitingTransfer && !transfer?.active && (
+            <p role="status">Waiting for KubeVirt to report the requested transfer.</p>
+          )}
+          {transfer && (
             <section className="transfer" aria-label="Migration progress">
-              <strong>
-                {review.migration.name} · {review.migration.phase}
-              </strong>
-              {review.migration.mode && (
-                <p>
-                  {review.migration.mode} ·{" "}
-                  {review.migration.source || "Source pending"} →{" "}
-                  {review.migration.target || "Destination pending"}
-                </p>
-              )}
-              {review.migration.started && (
-                <p>
-                  Started {new Date(review.migration.started).toLocaleString()}
-                </p>
-              )}
-              {review.migration.active && (
-                <>
+              <div aria-live="polite">
+                <strong>
+                  {transfer.stage || transfer.phase}
+                </strong>
+                {transfer.name && (
+                  <p>{transfer.name}{transfer.stage && ` · ${transfer.phase}`}</p>
+                )}
+                {(transfer.source || transfer.target || transfer.mode) && (
                   <p>
-                    Active transfers refresh every five seconds outside
-                    confirmation.
+                    {transfer.source || "Source unknown"} →{" "}
+                    {transfer.target || "Destination unknown"}
+                    {transfer.mode && ` · ${transfer.mode}`}
                   </p>
-                  {review.migration.cancelReason ? (
-                    <p>{review.migration.cancelReason}</p>
+                )}
+                {!transfer.target && transfer.requestedHost && <p>Requested hostname {transfer.requestedHost}</p>}
+                {transfer.targetPod && <p>Destination launcher {transfer.targetPod}</p>}
+                {transfer.started && <p>Started <RuntimeTime stamp={transfer.started} /></p>}
+                {transfer.finished && <p>Finished <RuntimeTime stamp={transfer.finished} /></p>}
+                {transfer.detail && <p>{transfer.detail}</p>}
+                {transfer.nextStep && <p>{transfer.nextStep}</p>}
+              </div>
+              {transfer.active && (
+                <>
+                  <p>Transfer status refreshes while this panel is open.</p>
+                  {transfer.cancelReason ? (
+                    <p>{transfer.cancelReason}</p>
                   ) : (
                     admin &&
                     writable &&
                     (cancelling ? (
                       <div className="runtime-confirm">
                         <p>
-                          Request cancellation of {review.migration.name} for{" "}
+                          Request cancellation of {transfer.name} for{" "}
                           {vm.namespace}/{vm.name}? The guest may already have
                           moved. Check its final host before retrying.
                         </p>
@@ -272,7 +317,7 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
                           <PermissionButton
                             namespace={vm.namespace}
                             permission="cancelMigration"
-                            resourceName={review.migration.name}
+                            resourceName={transfer.name}
                             className="primary"
                             disabled={busy}
                             onClick={() => void cancelTransfer()}
@@ -285,7 +330,7 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
                       <PermissionButton
                         namespace={vm.namespace}
                         permission="cancelMigration"
-                        resourceName={review.migration.name}
+                        resourceName={transfer.name}
                         disabled={busy}
                         onClick={() => setCancelling(true)}
                       >
@@ -297,18 +342,20 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
               )}
             </section>
           )}
-          {review.migrationStatus && (
+          {!transfer && review.migrationStatus && (
             <p role="status">{review.migrationStatus}</p>
           )}
           {review.migrationReason && <p>{review.migrationReason}</p>}
+          <MigrationChecks checks={review.migrationChecks} />
           {excluded.length > 0 && (
             <details>
               <summary>Excluded nodes ({excluded.length})</summary>
-              <ul>
+              <ul className="migration-exclusions">
                 {excluded.map((t) => (
                   <li key={t.name}>
-                    <strong>{t.name}</strong> ({t.architecture || "unknown"}) ·{" "}
-                    {t.reason}
+                    <strong>{t.name}</strong> ({t.architecture || "unknown"})
+                    <p>{t.reason}</p>
+                    <MigrationChecks checks={t.checks?.filter((c) => c.detail !== t.reason)} />
                   </li>
                 ))}
               </ul>
@@ -332,23 +379,19 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
                   ))}
                 </select>
               </label>
-              <div role="status">
-                {destination?.warnings?.length ? (
-                  <div className="notice">
-                    <strong>Before moving to {destination.name}</strong>
-                    {destination.warnings.map((warning) => (
-                      <p key={warning}>{warning}</p>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              <p>
-                KubeVirt and the scheduler still check CPU compatibility,
-                storage, networking and capacity.
-              </p>
+              {destination && (
+                <section className="migration-destination" aria-label="Destination checks">
+                  <strong>Destination checks for {destination.name}</strong>
+                  {destination.warnings?.map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                  <MigrationChecks checks={destination.checks} />
+                  <p>KubeVirt and the scheduler make the final placement decision.</p>
+                </section>
+              )}
               {writable && (
                 <button
-                  disabled={busy || !!confirm || !destination}
+                  disabled={busy || !!confirm || !destination || awaitingTransfer}
                   onClick={() => setConfirm("migration")}
                 >
                   Migrate live
@@ -450,4 +493,32 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
       </div>
     );
   }
+}
+
+
+function MigrationChecks({ checks }: { checks?: MigrationCheck[] }) {
+  if (!checks?.length) return null;
+  const states = {
+    observed: "Observed",
+    blocked: "Blocked",
+    review: "Review",
+    unknown: "Unknown",
+  };
+  return (
+    <ul className="migration-checks" aria-label="Migration checks">
+      {checks.map((check) => (
+        <li key={`${check.name}:${check.detail}`}>
+          <div>
+            <strong>{check.name}</strong>
+            <span data-state={check.state}>{states[check.state] || "Unknown"}</span>
+          </div>
+          <p>{check.detail}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RuntimeTime({ stamp }: { stamp: string }) {
+  return <time dateTime={stamp}>{new Date(stamp).toLocaleString()}</time>;
 }

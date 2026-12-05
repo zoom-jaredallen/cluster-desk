@@ -8805,6 +8805,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "description": "Destination-specific observations. The scheduler and KubeVirt make the final placement decision.",
+            "items": {
+              "$ref": "#/components/schemas/MigrationCheck"
+            }
           }
         },
         "required": [
@@ -8892,6 +8899,22 @@
           },
           "migration": {
             "$ref": "#/components/schemas/MigrationProgress"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Timestamp at which collection of live migration evidence began."
+          },
+          "migrationMethod": {
+            "type": "string",
+            "description": "Migration method reported for the current KubeVirt instance."
+          },
+          "migrationChecks": {
+            "type": "array",
+            "description": "Evidence for the running guest and volumes, independent of a destination.",
+            "items": {
+              "$ref": "#/components/schemas/MigrationCheck"
+            }
           }
         },
         "required": [
@@ -10228,6 +10251,31 @@
           },
           "cancelReason": {
             "type": "string"
+          },
+          "finished": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Observed end time or terminal migration phase transition."
+          },
+          "stage": {
+            "type": "string",
+            "description": "Operator-facing translation of the observed transfer stage."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Safe summary of observed transfer evidence."
+          },
+          "nextStep": {
+            "type": "string",
+            "description": "How to follow progress or recover after the observed result."
+          },
+          "targetPod": {
+            "type": "string",
+            "description": "Verified destination launcher name when the caller can read it."
+          },
+          "requestedHost": {
+            "type": "string",
+            "description": "Hostname label requested by the migration selector when supplied. The actual target node is reported separately."
           }
         },
         "required": [
@@ -16262,6 +16310,34 @@
             "type": "integer"
           }
         }
+      },
+      "MigrationCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Observed migration constraint or dependency."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "blocked",
+              "review",
+              "unknown"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "What the evidence shows and how to follow up."
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "additionalProperties": false
       }
     }
   }

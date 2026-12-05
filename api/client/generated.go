@@ -428,11 +428,12 @@ type TemplatePreview struct {
 }
 
 type MigrationTarget struct {
-	Name         string   `json:"name"`
-	UID          string   `json:"uid"`
-	Architecture string   `json:"architecture"`
-	Warnings     []string `json:"warnings,omitempty"`
-	Reason       string   `json:"reason,omitempty"`
+	Name         string           `json:"name"`
+	UID          string           `json:"uid"`
+	Architecture string           `json:"architecture"`
+	Warnings     []string         `json:"warnings,omitempty"`
+	Reason       string           `json:"reason,omitempty"`
+	Checks       []MigrationCheck `json:"checks,omitempty"`
 }
 
 type LiveDisk struct {
@@ -456,6 +457,9 @@ type VMRuntime struct {
 	Disks           []LiveDisk         `json:"disks"`
 	VolumeStatus    []string           `json:"volumeStatus"`
 	Migration       *MigrationProgress `json:"migration,omitempty"`
+	ObservedAt      string             `json:"observedAt,omitempty"`
+	MigrationMethod string             `json:"migrationMethod,omitempty"`
+	MigrationChecks []MigrationCheck   `json:"migrationChecks,omitempty"`
 }
 
 type MigrationRequest struct {
@@ -794,6 +798,12 @@ type MigrationProgress struct {
 	Started         string `json:"started"`
 	Active          bool   `json:"active"`
 	CancelReason    string `json:"cancelReason"`
+	Finished        string `json:"finished,omitempty"`
+	Stage           string `json:"stage,omitempty"`
+	Detail          string `json:"detail,omitempty"`
+	NextStep        string `json:"nextStep,omitempty"`
+	TargetPod       string `json:"targetPod,omitempty"`
+	RequestedHost   string `json:"requestedHost,omitempty"`
 }
 
 type CancelMigration struct {
@@ -2236,4 +2246,10 @@ type DeliveryReconcileResult struct {
 	RequestedAt string `json:"requestedAt"`
 	Token       string `json:"token,omitempty"`
 	Expires     *int   `json:"expires,omitempty"`
+}
+
+type MigrationCheck struct {
+	Name   string `json:"name"`
+	State  string `json:"state"`
+	Detail string `json:"detail"`
 }
