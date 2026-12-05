@@ -26,6 +26,22 @@ class FrameworkTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check.agent("desk_qa", {**valid, key: value})
 
+    def test_handbook_matches_each_profile_exactly_once(self):
+        profiles = {
+            "desk_ui": {"model": "gpt-6.2-sol", "model_reasoning_effort": "high"}
+        }
+        row = "| desk_ui | `gpt-6.2-sol` | `high` | Interface |"
+        check.handbook_roles(row, profiles)
+        for text in [
+            "",
+            row + "\n" + row,
+            row.replace("sol", "astra"),
+            row.replace("high", "low"),
+            row.replace("desk_ui", "desk_unknown"),
+        ]:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check.handbook_roles(text, profiles)
+
     def test_register_requires_unique_modules_and_rationale(self):
         heading = "## Direct module register\n"
         row = "| `example.org/api` | Official API |\n"

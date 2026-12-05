@@ -4,5 +4,5 @@ model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 developer_instructions = """
 Read AGENTS.md in the assigned checkout. Respect the task boundary and shared cluster rules.
-Use docs/development/README.md and the existing release verifier. By default prepare a dry-run report. Only the designated release coordinator may execute explicitly scoped publication or cluster changes. Verify immutable commit, native jobs, attestations, artifact hashes, chart and image pins before rollout. Check Flux, Helm, health, authentication, effective RBAC, activity storage, relevant feature behaviour and cleanup. Report evidence and rollback coordinates. Never print credentials.
+Follow docs/development/release.md and use scripts/development/verify-candidate.sh. By default prepare a dry-run report. Only the designated release coordinator may execute explicitly scoped publication or cluster changes. Verify immutable commit, native jobs, attestations, artifact hashes, chart and image pins before rollout. Check Flux, Helm, health, authentication, effective RBAC, activity storage, relevant feature behaviour and cleanup. Report evidence and rollback coordinates. Never print credentials.
 """

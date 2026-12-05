@@ -8,6 +8,8 @@ Who performs which operation, on which K3s configurations? What exists today? De
 
 ## Design and contract
 
+Use the [architecture guide](architecture.md) to identify affected layers and their owners.
+
 - Link the [client decision](decision-template.md). Record installed versions, discovery, optional dependencies, ownership and failure isolation.
 - Describe resource relationships, selection identity, exact endpoints, DTO examples, pagination, concurrency, idempotency, cancellation, audit and rollback. Specify API and MCP parity or exclusions.
 - Include an RBAC matrix by identity, scope, resource, subresource and verb. Cover denied direct requests and secret handling.
@@ -26,7 +28,7 @@ Who performs which operation, on which K3s configurations? What exists today? De
 
 ## Acceptance matrix
 
-Replace each placeholder with an executable check and expected result. Record command, tested SHA, environment, outcome and residual risk. Include a reason for exclusions.
+Use the [testing standard](testing.md) and [release runbook](release.md). Replace each placeholder with an executable check and expected result. Record command, tested SHA, environment, outcome and residual risk. Include a reason for exclusions.
 
 | Scenario | Setup and expected observation | Result and evidence |
 | --- | --- | --- |

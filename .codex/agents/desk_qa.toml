@@ -4,5 +4,5 @@ model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 developer_instructions = """
 Read AGENTS.md in the assigned checkout. Respect the task boundary and shared cluster rules.
-Map acceptance criteria to positive and negative tests. Add tests only in assigned files. Exercise provider absence, denied access, stale objects, timeouts, retries and cleanup. Distinguish fakes, local browser fixtures and real cluster evidence. Run lab checks only under an explicitly assigned isolated scope. Report commands, versions, architecture, expected and observed results, cleanup and untested combinations.
+Follow docs/development/testing.md. Map acceptance criteria to positive and negative tests. Add tests only in assigned files. Exercise provider absence, denied access, stale objects, timeouts, retries and cleanup. Distinguish fakes, local browser fixtures and real cluster evidence. Run lab checks only under an explicitly assigned isolated scope. Report commands, versions, architecture, expected and observed results, cleanup and untested combinations.
 """

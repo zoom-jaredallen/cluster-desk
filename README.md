@@ -84,6 +84,8 @@ Use an HTTPS ingress or native TLS before transmitting credentials. `tls.secretN
 
 ## Verification and release
 
+Follow the [architecture guidelines](docs/development/architecture.md), [testing standard](docs/development/testing.md) and [release and rollback runbook](docs/development/release.md).
+
 `make test` builds the web assets, runs root Go race tests, nested MCP race tests and frontend unit tests. Browser acceptance tests live under web/tests. `make lint` uses go vet. To probe a disposable or approved cluster without persisting resources, run `KUBECONFIG=/path/to/config go run ./scripts/admission-check -namespace NS -disk READY_DV`; it appends dryRun=All to every create. `scripts/bench-local.sh SERVER_PID` samples an existing local app. For pod RSS, CPU, browser sessions and the 8 GiB upload scenario, use the [performance harness](docs/performance.md).
 
 GitHub Actions tests each architecture on its native standard runner. Version tags trigger publication after the contract, browser and native checks pass. The [implementation plan](docs/implementation-plan.md) tracks qualification against the [validation record](docs/validation.md).

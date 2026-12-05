@@ -33,6 +33,26 @@ def agent(name, config):
         raise ValueError(f"{name}: invalid model_reasoning_effort")
 
 
+def handbook_roles(text, profiles):
+    """Match the human routing table against the actual Codex defaults."""
+    documented = {}
+    for name, model, effort in re.findall(
+        r"^\| (desk_\w+) \| `([^`]+)` \| `([^`]+)` \|", text, re.MULTILINE
+    ):
+        if name in documented:
+            raise ValueError(f"Duplicate handbook role: {name}")
+        documented[name] = (model, effort)
+    for name in sorted(set(profiles) | set(documented)):
+        profile = profiles.get(name)
+        if not profile or documented.get(name) != (
+            profile["model"],
+            profile["model_reasoning_effort"],
+        ):
+            raise ValueError(
+                f"Reconcile the handbook and .codex/agents profile for {name}"
+            )
+
+
 def coverage(required, registered):
     if required != registered:
         raise ValueError(
@@ -89,14 +109,16 @@ def direct_modules(root=ROOT):
 
 
 def main():
-    roles = set()
+    roles = {}
     for path in (ROOT / ".codex/agents").glob("*.toml"):
-        agent(path.stem, tomllib.loads(path.read_text()))
-        roles.add(path.stem)
-    if ROLES - roles:
-        raise ValueError(f"Missing roles: {sorted(ROLES - roles)}")
+        profile = tomllib.loads(path.read_text())
+        agent(path.stem, profile)
+        roles[path.stem] = profile
+    if ROLES - roles.keys():
+        raise ValueError(f"Missing roles: {sorted(ROLES - roles.keys())}")
     modules = direct_modules()
     docs = ROOT / "docs/development"
+    handbook_roles((docs / "README.md").read_text(), roles)
     coverage(modules, register((docs / "clients.md").read_text()))
     for path in [
         ROOT / name for name in ("AGENTS.md", "PRODUCT.md", "DESIGN.md")
