@@ -1550,3 +1550,153 @@ type StorageRecoveryResult struct {
 	Token           string `json:"token,omitempty"`
 	Expires         *int   `json:"expires,omitempty"`
 }
+
+type StorageClaim struct {
+	Name         string   `json:"name"`
+	Namespace    string   `json:"namespace"`
+	UID          string   `json:"uid"`
+	Phase        string   `json:"phase"`
+	StorageClass string   `json:"storageClass"`
+	Requested    string   `json:"requested"`
+	Capacity     string   `json:"capacity"`
+	VolumeName   string   `json:"volumeName"`
+	AccessModes  []string `json:"accessModes"`
+	VolumeMode   string   `json:"volumeMode"`
+	Managed      bool     `json:"managed"`
+}
+
+type StorageVolume struct {
+	Name          string   `json:"name"`
+	UID           string   `json:"uid"`
+	Phase         string   `json:"phase"`
+	StorageClass  string   `json:"storageClass"`
+	Capacity      string   `json:"capacity"`
+	ReclaimPolicy string   `json:"reclaimPolicy"`
+	Driver        string   `json:"driver"`
+	AccessModes   []string `json:"accessModes"`
+	VolumeMode    string   `json:"volumeMode"`
+}
+
+type StorageClassSummary struct {
+	Name           string `json:"name"`
+	UID            string `json:"uid"`
+	Provisioner    string `json:"provisioner"`
+	AllowExpansion bool   `json:"allowExpansion"`
+	ReclaimPolicy  string `json:"reclaimPolicy"`
+	BindingMode    string `json:"bindingMode"`
+	IsDefault      bool   `json:"isDefault"`
+	Managed        bool   `json:"managed"`
+}
+
+type StorageConsumer struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Phase     string `json:"phase"`
+	Node      string `json:"node"`
+}
+
+type StorageAttachment struct {
+	Name     string `json:"name"`
+	Node     string `json:"node"`
+	Attacher string `json:"attacher"`
+	Attached bool   `json:"attached"`
+	Deleting bool   `json:"deleting"`
+}
+
+type StorageClaimList struct {
+	State string         `json:"state"`
+	Items []StorageClaim `json:"items"`
+}
+
+type StorageVolumeList struct {
+	State string          `json:"state"`
+	Items []StorageVolume `json:"items"`
+}
+
+type StorageClassDirectory struct {
+	State string                `json:"state"`
+	Items []StorageClassSummary `json:"items"`
+}
+
+type StorageConsumerList struct {
+	State string            `json:"state"`
+	Items []StorageConsumer `json:"items"`
+}
+
+type StorageAttachmentList struct {
+	State string              `json:"state"`
+	Items []StorageAttachment `json:"items"`
+}
+
+type StorageCapacityLine struct {
+	StorageClass  string `json:"storageClass"`
+	Requested     string `json:"requested"`
+	Provisioned   string `json:"provisioned"`
+	Available     string `json:"available"`
+	Claims        int    `json:"claims"`
+	Volumes       int    `json:"volumes"`
+	PendingClaims int    `json:"pendingClaims"`
+}
+
+type StorageCapacity struct {
+	ClaimsState  string                `json:"claimsState"`
+	VolumesState string                `json:"volumesState"`
+	Totals       StorageCapacityLine   `json:"totals"`
+	Classes      []StorageCapacityLine `json:"classes"`
+}
+
+type StorageClaimDetail struct {
+	Claim          StorageClaim           `json:"claim"`
+	BindingState   string                 `json:"bindingState"`
+	Volume         *StorageVolume         `json:"volume,omitempty"`
+	ClassState     string                 `json:"classState"`
+	StorageClass   *StorageClassSummary   `json:"storageClass,omitempty"`
+	Consumers      StorageConsumerList    `json:"consumers"`
+	Attachments    *StorageAttachmentList `json:"attachments,omitempty"`
+	EventsState    string                 `json:"eventsState"`
+	Conditions     []string               `json:"conditions"`
+	Observations   []string               `json:"observations"`
+	LonghornVolume string                 `json:"longhornVolume,omitempty"`
+}
+
+type StorageVolumeDetail struct {
+	Volume         StorageVolume         `json:"volume"`
+	BindingState   string                `json:"bindingState"`
+	Claim          *StorageClaim         `json:"claim,omitempty"`
+	Attachments    StorageAttachmentList `json:"attachments"`
+	LonghornVolume string                `json:"longhornVolume,omitempty"`
+	CanRetain      bool                  `json:"canRetain"`
+}
+
+type StorageConfirm struct {
+	Name    string `json:"name"`
+	Token   string `json:"token"`
+	Expires int    `json:"expires"`
+}
+
+type StorageChange struct {
+	Action        string          `json:"action"`
+	Name          string          `json:"name"`
+	StorageClass  string          `json:"storageClass,omitempty"`
+	Capacity      string          `json:"capacity,omitempty"`
+	AccessMode    string          `json:"accessMode,omitempty"`
+	VolumeMode    string          `json:"volumeMode,omitempty"`
+	Profile       string          `json:"profile,omitempty"`
+	ReclaimPolicy string          `json:"reclaimPolicy,omitempty"`
+	Confirm       *StorageConfirm `json:"confirm,omitempty"`
+}
+
+type StorageChangeResult struct {
+	State           string   `json:"state"`
+	Name            string   `json:"name"`
+	Namespace       string   `json:"namespace"`
+	Impact          []string `json:"impact"`
+	Token           string   `json:"token,omitempty"`
+	Expires         *int     `json:"expires,omitempty"`
+	Requested       string   `json:"requested,omitempty"`
+	PreviousRequest string   `json:"previousRequest,omitempty"`
+	ReclaimPolicy   string   `json:"reclaimPolicy,omitempty"`
+	StorageClass    string   `json:"storageClass,omitempty"`
+	VolumeName      string   `json:"volumeName,omitempty"`
+}

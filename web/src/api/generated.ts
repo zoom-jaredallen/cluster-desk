@@ -1549,3 +1549,153 @@ export type StorageRecoveryResult = {
   token?: string;
   expires?: number;
 };
+
+export type StorageClaim = {
+  name: string;
+  namespace: string;
+  uid: string;
+  phase: string;
+  storageClass: string;
+  requested: string;
+  capacity: string;
+  volumeName: string;
+  accessModes: Array<string>;
+  volumeMode: string;
+  managed: boolean;
+};
+
+export type StorageVolume = {
+  name: string;
+  uid: string;
+  phase: string;
+  storageClass: string;
+  capacity: string;
+  reclaimPolicy: string;
+  driver: string;
+  accessModes: Array<string>;
+  volumeMode: string;
+};
+
+export type StorageClassSummary = {
+  name: string;
+  uid: string;
+  provisioner: string;
+  allowExpansion: boolean;
+  reclaimPolicy: string;
+  bindingMode: string;
+  isDefault: boolean;
+  managed: boolean;
+};
+
+export type StorageConsumer = {
+  kind: string;
+  name: string;
+  namespace: string;
+  phase: string;
+  node: string;
+};
+
+export type StorageAttachment = {
+  name: string;
+  node: string;
+  attacher: string;
+  attached: boolean;
+  deleting: boolean;
+};
+
+export type StorageClaimList = {
+  state: "available" | "denied" | "missing" | "partial" | "unavailable";
+  items: Array<StorageClaim>;
+};
+
+export type StorageVolumeList = {
+  state: "available" | "denied" | "missing" | "partial" | "unavailable";
+  items: Array<StorageVolume>;
+};
+
+export type StorageClassDirectory = {
+  state: "available" | "denied" | "missing" | "partial" | "unavailable";
+  items: Array<StorageClassSummary>;
+};
+
+export type StorageConsumerList = {
+  state: "available" | "denied" | "missing" | "partial" | "unavailable";
+  items: Array<StorageConsumer>;
+};
+
+export type StorageAttachmentList = {
+  state: "available" | "denied" | "missing" | "partial" | "unavailable";
+  items: Array<StorageAttachment>;
+};
+
+export type StorageCapacityLine = {
+  storageClass: string;
+  requested: string;
+  provisioned: string;
+  available: string;
+  claims: number;
+  volumes: number;
+  pendingClaims: number;
+};
+
+export type StorageCapacity = {
+  claimsState: "available" | "denied" | "missing" | "partial" | "unavailable";
+  volumesState: "available" | "denied" | "missing" | "partial" | "unavailable";
+  totals: StorageCapacityLine;
+  classes: Array<StorageCapacityLine>;
+};
+
+export type StorageClaimDetail = {
+  claim: StorageClaim;
+  bindingState: "bound" | "unbound" | "stale" | "denied" | "missing" | "unavailable";
+  volume?: StorageVolume;
+  classState: "available" | "denied" | "missing" | "partial" | "unavailable";
+  storageClass?: StorageClassSummary;
+  consumers: StorageConsumerList;
+  attachments?: StorageAttachmentList;
+  eventsState: "available" | "denied" | "missing" | "partial" | "unavailable";
+  conditions: Array<string>;
+  observations: Array<string>;
+  longhornVolume?: string;
+};
+
+export type StorageVolumeDetail = {
+  volume: StorageVolume;
+  bindingState: "bound" | "unbound" | "stale" | "denied" | "missing" | "unavailable";
+  claim?: StorageClaim;
+  attachments: StorageAttachmentList;
+  longhornVolume?: string;
+  canRetain: boolean;
+};
+
+export type StorageConfirm = {
+  name: string;
+  token: string;
+  expires: number;
+};
+
+export type StorageChange = {
+  action: "create" | "grow" | "delete" | "retain";
+  name: string;
+  storageClass?: string;
+  capacity?: string;
+  accessMode?: "ReadWriteOnce" | "ReadWriteMany" | "ReadOnlyMany" | "ReadWriteOncePod";
+  volumeMode?: "Filesystem" | "Block";
+  profile?: "local-path" | "longhorn";
+  reclaimPolicy?: "Delete" | "Retain";
+  confirm?: StorageConfirm;
+};
+
+export type StorageChangeResult = {
+  state: "review" | "accepted";
+  name: string;
+  namespace: string;
+  impact: Array<string>;
+  token?: string;
+  expires?: number;
+  requested?: string;
+  previousRequest?: string;
+  reclaimPolicy?: string;
+  storageClass?: string;
+  volumeName?: string;
+};
