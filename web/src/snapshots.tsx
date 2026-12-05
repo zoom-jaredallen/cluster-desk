@@ -26,21 +26,30 @@ export function snapshotLocation() {
   return { name: query.get("snapshot") || "", ns: query.get("scope") || "" };
 }
 
-export function snapshotBack() {
+function directoryLink(clearClaim = false) {
   const query = params();
-  for (const key of ["snapshot", "scope", "create", "claim"]) query.delete(key);
+  query.delete("snapshot");
+  query.delete("create");
+  if (clearClaim || !query.get("claim")) {
+    query.delete("scope");
+    query.delete("claim");
+  }
   return "#/snapshots" + (query.size ? "?" + query : "");
 }
 
+export function snapshotBack() {
+  return directoryLink();
+}
+
 function snapshotLink(ns: string, name: string) {
-  const query = new URLSearchParams(snapshotBack().split("?")[1]);
+  const query = new URLSearchParams(directoryLink().split("?")[1]);
   query.set("scope", ns);
   query.set("snapshot", name);
   return "#/snapshots?" + query;
 }
 
-function storageLink(namespace: string, scope: string, key: "claim" | "volume" | "class", name: string) {
-  const query = new URLSearchParams({ scope, [key]: name });
+function claimLink(namespace: string, scope: string, name: string) {
+  const query = new URLSearchParams({ scope, claim: name });
   if (namespace) query.set("namespace", namespace);
   return "#/storage?" + query;
 }
@@ -81,9 +90,11 @@ function SnapshotClasses({ revision }: { revision: number }) {
 function SnapshotDirectory({ namespace, revision, writable }: Props) {
   const query = params();
   const linkedCreate = query.get("create") === "1";
-  const linkedScope = query.get("scope") || namespace;
+  const scope = query.get("scope") || "";
+  const linkedScope = scope || namespace;
   const linkedClaim = query.get("claim") || "";
-  const inventoryScope = linkedCreate ? linkedScope : namespace;
+  const claimFilter = !linkedCreate && scope ? linkedClaim : "";
+  const inventoryScope = linkedCreate || claimFilter ? linkedScope : namespace;
   const [action, setAction] = useState<"snapshot" | "backup">();
   const [classesOpen, setClassesOpen] = useState(false);
   const result = useData<RecoverySnapshotList>(
@@ -93,7 +104,7 @@ function SnapshotDirectory({ namespace, revision, writable }: Props) {
   const list = result.data;
   const rows = useRows<RecoverySnapshot>({
     name: "Volume snapshots",
-    rows: list?.items ?? [],
+    rows: claimFilter ? (list?.items ?? []).filter((item) => item.sourceClaim === claimFilter) : list?.items ?? [],
     searchLabel: "Search snapshots",
     placeholder: "Search names, claims or classes",
     initialOrder: "name:asc",
@@ -122,13 +133,19 @@ function SnapshotDirectory({ namespace, revision, writable }: Props) {
         </PageActions>
       )}
       <section className="panel storage-recovery-inventory" aria-busy={result.busy}>
+        {claimFilter && (
+          <div className="storage-recovery-claim-filter">
+            <span>Source claim <a href={claimLink(namespace, scope, claimFilter)}>{scope}/{claimFilter}</a></span>
+            <a href={directoryLink(true)}>Clear claim filter</a>
+          </div>
+        )}
         {list?.state === "partial" && <p className="storage-recovery-notice" role="status">{list.message}</p>}
         {available ? (
-          <RowTable view={rows} rowKey={(item) => `${item.namespace}/${item.name}/${item.uid}`} empty="No volume snapshots in this scope." />
+          <RowTable view={rows} rowKey={(item) => `${item.namespace}/${item.name}/${item.uid}`} empty={claimFilter ? "No volume snapshots for this claim." : "No volume snapshots in this scope."} />
         ) : (
           <p className="empty" role={result.busy ? "status" : "alert"}>
             {result.error || list?.message || "Loading volume snapshots…"}
-            {list?.state === "denied" && !namespace && " Select a namespace to check its access."}
+            {list?.state === "denied" && !inventoryScope && " Select a namespace to check its access."}
           </p>
         )}
         {linkedCreate && (!available || !writable) && !result.busy && (
@@ -142,8 +159,8 @@ function SnapshotDirectory({ namespace, revision, writable }: Props) {
       {writable && available && (action || linkedCreate) && (
         <StorageRecoveryDrawer
           key={`${action || "snapshot"}/${linkedScope}/${linkedClaim}`}
-          namespace={linkedCreate ? linkedScope : namespace}
-          initialClaim={linkedCreate ? linkedClaim : ""}
+          namespace={linkedCreate || claimFilter ? linkedScope : namespace}
+          initialClaim={linkedCreate || claimFilter ? linkedClaim : ""}
           operation={action || "snapshot"}
           revision={revision}
           close={close}
@@ -189,7 +206,7 @@ function SnapshotDetail({ namespace, revision, writable, ns, name }: Props & { n
       {notice && (
         <p className="panel storage-recovery-wide" role="status">
           {notice.text}
-          {notice.claim && <> <a href={storageLink(namespace, ns, "claim", notice.claim)}>View restored claim {notice.claim}</a>.</>}
+          {notice.claim && <> <a href={claimLink(namespace, ns, notice.claim)}>View restored claim {notice.claim}</a>.</>}
         </p>
       )}
       {!item ? (
@@ -200,7 +217,7 @@ function SnapshotDetail({ namespace, revision, writable, ns, name }: Props & { n
         <>
           <section className="panel" aria-label="Snapshot source">
             <h3>Source</h3>
-            <Pair name="Source claim">{item.sourceClaim ? <a href={storageLink(namespace, ns, "claim", item.sourceClaim)}>{item.sourceClaim}</a> : "Pre-provisioned content"}</Pair>
+            <Pair name="Source claim">{item.sourceClaim ? <a href={claimLink(namespace, ns, item.sourceClaim)}>{item.sourceClaim}</a> : "Pre-provisioned content"}</Pair>
             <Pair name="Snapshot class">{item.snapshotClass || "—"}</Pair>
             <Pair name="Created">{snapshotTime(item.createdAt)}</Pair>
             <Pair name="Managed by">{item.managed ? "Cluster Desk" : "External"}</Pair>
