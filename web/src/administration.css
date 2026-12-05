@@ -154,6 +154,9 @@ button.destroy:hover {
   padding: 15px 18px;
   border-bottom: 1px solid var(--line);
 }
+.activity-list details[open] {
+  grid-column: 1 / -1;
+}
 .activity-list summary {
   cursor: pointer;
   color: var(--accent);

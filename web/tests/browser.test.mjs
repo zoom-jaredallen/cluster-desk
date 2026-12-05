@@ -7373,6 +7373,12 @@ test("Activity distinguishes a viewer review from activation and exposes the rea
   assert.equal(await page.getByText("Viewer change review").count(), 1);
   await page.getByText(/gitrepositories.source.toolkit.fluxcd.io/).waitFor();
   await page.getByText(/condition.Ready/).waitFor();
+  const details = page.locator(".activity-list details[open]");
+  assert.ok(
+    await details.evaluate(
+      (el) => el.clientWidth > 0.8 * el.parentElement.clientWidth,
+    ),
+  );
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
