@@ -760,6 +760,69 @@ export type PoolChange = {
   paused?: boolean;
 };
 
+export type PoolPlacement = {
+  namespace: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  observedAt: string;
+  desired: number;
+  current: number;
+  ready: number;
+  memberState: "available" | "partial" | "denied" | "missing" | "unavailable" | "not-needed";
+  instanceState: "available" | "partial" | "denied" | "missing" | "unavailable" | "not-needed";
+  launcherState: "available" | "partial" | "denied" | "missing" | "unavailable" | "not-needed";
+  nodeState: "available" | "partial" | "denied" | "missing" | "unavailable" | "not-needed";
+  usageState: "available" | "partial" | "denied" | "missing" | "unavailable" | "not-needed";
+  template: PoolPlacementTemplate;
+  issues: Array<string>;
+  members: Array<PoolPlacementMember>;
+  nodes: Array<PoolPlacementNode>;
+};
+
+export type PoolPlacementTemplate = {
+  architecture?: string;
+  vcpus?: number;
+  guestMemory?: string;
+  dedicatedCPU: boolean;
+  requests: Array<PoolPlacementRequest>;
+  unknowns: Array<string>;
+};
+
+export type PoolPlacementRequest = {
+  name: string;
+  quantity: string;
+  source: "template" | "dedicated-cpu" | "pod-slot";
+};
+
+export type PoolPlacementMember = {
+  name: string;
+  uid: string;
+  instanceUID?: string;
+  node?: string;
+  phase: string;
+  readiness: "ready" | "not-ready" | "unknown";
+  issues: Array<string>;
+};
+
+export type PoolPlacementNode = {
+  name: string;
+  uid: string;
+  architecture: string;
+  state: "excluded" | "unknown" | "no-observed-blocker";
+  members: number;
+  ready: number;
+  issues: Array<string>;
+  resources: Array<PoolPlacementResource>;
+};
+
+export type PoolPlacementResource = {
+  name: string;
+  allocatable: string;
+  requested?: string;
+  headroom?: string;
+};
+
 export type PoolSummary = {
   name: string;
   uid: string;

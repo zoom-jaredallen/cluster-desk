@@ -761,6 +761,69 @@ type PoolChange struct {
 	Paused          *bool  `json:"paused,omitempty"`
 }
 
+type PoolPlacement struct {
+	Namespace       string                `json:"namespace"`
+	Name            string                `json:"name"`
+	UID             string                `json:"uid"`
+	ResourceVersion string                `json:"resourceVersion"`
+	ObservedAt      string                `json:"observedAt"`
+	Desired         int                   `json:"desired"`
+	Current         int                   `json:"current"`
+	Ready           int                   `json:"ready"`
+	MemberState     string                `json:"memberState"`
+	InstanceState   string                `json:"instanceState"`
+	LauncherState   string                `json:"launcherState"`
+	NodeState       string                `json:"nodeState"`
+	UsageState      string                `json:"usageState"`
+	Template        PoolPlacementTemplate `json:"template"`
+	Issues          []string              `json:"issues"`
+	Members         []PoolPlacementMember `json:"members"`
+	Nodes           []PoolPlacementNode   `json:"nodes"`
+}
+
+type PoolPlacementTemplate struct {
+	Architecture string                 `json:"architecture,omitempty"`
+	Vcpus        *int                   `json:"vcpus,omitempty"`
+	GuestMemory  string                 `json:"guestMemory,omitempty"`
+	DedicatedCPU bool                   `json:"dedicatedCPU"`
+	Requests     []PoolPlacementRequest `json:"requests"`
+	Unknowns     []string               `json:"unknowns"`
+}
+
+type PoolPlacementRequest struct {
+	Name     string `json:"name"`
+	Quantity string `json:"quantity"`
+	Source   string `json:"source"`
+}
+
+type PoolPlacementMember struct {
+	Name        string   `json:"name"`
+	UID         string   `json:"uid"`
+	InstanceUID string   `json:"instanceUID,omitempty"`
+	Node        string   `json:"node,omitempty"`
+	Phase       string   `json:"phase"`
+	Readiness   string   `json:"readiness"`
+	Issues      []string `json:"issues"`
+}
+
+type PoolPlacementNode struct {
+	Name         string                  `json:"name"`
+	UID          string                  `json:"uid"`
+	Architecture string                  `json:"architecture"`
+	State        string                  `json:"state"`
+	Members      int                     `json:"members"`
+	Ready        int                     `json:"ready"`
+	Issues       []string                `json:"issues"`
+	Resources    []PoolPlacementResource `json:"resources"`
+}
+
+type PoolPlacementResource struct {
+	Name        string `json:"name"`
+	Allocatable string `json:"allocatable"`
+	Requested   string `json:"requested,omitempty"`
+	Headroom    string `json:"headroom,omitempty"`
+}
+
 type PoolSummary struct {
 	Name            string   `json:"name"`
 	UID             string   `json:"uid"`

@@ -1,0 +1,68 @@
+.pool-placement {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.pool-placement-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.drawer-body .pool-placement-heading h3 {
+  margin: 0;
+}
+.pool-placement .resource-grid table {
+  white-space: normal;
+}
+.pool-placement .resource-grid th,
+.pool-placement .resource-grid td {
+  padding-inline: 8px;
+  vertical-align: top;
+}
+.pool-placement .resource-grid .status {
+  white-space: normal;
+}
+.pool-placement .resource-grid footer {
+  padding-inline: 8px;
+}
+.pool-placement-signal {
+  display: block;
+  margin-top: 4px;
+}
+.pool-placement .pool-placement-issues {
+  margin: 5px 0;
+  padding-inline-start: 16px;
+}
+.pool-placement-template {
+  padding: 8px 0;
+}
+.pool-placement-template summary,
+.pool-placement-resources summary {
+  color: var(--accent);
+  cursor: pointer;
+  padding-block: 6px;
+}
+.pool-placement dl {
+  margin: 6px 0;
+}
+.pool-placement dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pool-placement dd {
+  margin: 0;
+  text-align: right;
+}
+@media (max-width: 480px) {
+  .pool-placement summary {
+    min-height: 44px;
+    align-content: center;
+  }
+  .pool-placement a {
+    display: inline-grid;
+    align-content: center;
+    min-height: 44px;
+  }
+}

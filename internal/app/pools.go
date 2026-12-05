@@ -84,15 +84,11 @@ func stateless(spec *virt.VirtualMachineSpec) bool {
 }
 
 func poolSummary(p *pool.VirtualMachinePool) client.PoolSummary {
-	v := client.PoolSummary{Name: p.Name, UID: string(p.UID), ResourceVersion: p.ResourceVersion, Replicas: 1, Current: int(p.Status.Replicas), Ready: int(p.Status.ReadyReplicas), Paused: p.Spec.Paused, Conditions: []string{}, Members: []string{}}
+	v := client.PoolSummary{Name: p.Name, UID: string(p.UID), ResourceVersion: p.ResourceVersion, Replicas: 1, Current: int(p.Status.Replicas), Ready: int(p.Status.ReadyReplicas), Paused: p.Spec.Paused, Members: []string{}}
 	if p.Spec.Replicas != nil {
 		v.Replicas = int(*p.Spec.Replicas)
 	}
-	for _, c := range p.Status.Conditions {
-		if c.Status == v1.ConditionTrue {
-			v.Conditions = append(v.Conditions, strings.TrimSpace(string(c.Type)+" "+c.Reason+" "+c.Message))
-		}
-	}
+	v.Conditions = poolPlacementConditions(p)
 	t := p.Spec.VirtualMachineTemplate
 	if t != nil && t.Spec.Template != nil {
 		v.Readiness = probeDescription(t.Spec.Template.Spec.ReadinessProbe)

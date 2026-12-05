@@ -1,5 +1,5 @@
 import { PermissionButton } from "./permission-button";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import { Badge, Drawer, Pair, Status } from "./components";
 import { canAdminister, canWrite } from "./access";
@@ -14,6 +14,8 @@ import type {
 import { NodePlacement } from "./placement";
 import type { Node, Placement } from "./api/generated";
 import "./pools.css";
+
+const PoolPlacementPanel = lazy(() => import("./pool-placement"));
 
 type Props = {
   nodes: Node[];
@@ -49,6 +51,7 @@ export function PoolsDrawer({
   const [ns, setNS] = useState(namespace || options[0] || "default");
   const [view, setView] = useState<"list" | "create" | "detail">("list");
   const [selected, select] = useState("");
+  const [showPlacement, setShowPlacement] = useState(false);
   const [revision, tick] = useState(0);
   const [draft, edit] = useState<PoolCreate>({
     name: "",
@@ -157,6 +160,20 @@ export function PoolsDrawer({
       : view === "create"
         ? "New stateless pool"
         : pool?.name || "Pool details";
+  const memberNames = pool && (
+    <>
+      <h3>Member VMs</h3>
+      {pool.members.length ? (
+        <ul>
+          {pool.members.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>No members observed.</p>
+      )}
+    </>
+  );
   return (
     <Drawer title="VM pools" onClose={close}>
       <div className="pool-panel">
@@ -293,6 +310,7 @@ export function PoolsDrawer({
                   key={p.uid}
                   onClick={() => {
                     select(p.uid);
+                    setShowPlacement(false);
                     setCount(String(p.replicas));
                     setView("detail");
                     setNotice("");
@@ -332,40 +350,42 @@ export function PoolsDrawer({
             </p>
           ) : (
             <>
-              <Status
-                value={
-                  pool.paused
-                    ? "Paused"
-                    : pool.ready === pool.replicas &&
-                        pool.current === pool.replicas
-                      ? "Ready"
-                      : "Waiting"
-                }
-              />
-              <a
-                href={
-                  "#/load-balancers?namespace=" +
-                  encodeURIComponent(ns) +
-                  "&q=" +
-                  encodeURIComponent(pool.name)
-                }
-                onClick={close}
-              >
-                View pool services
-              </a>
-              {write && (
+              <div className="pool-links">
+                <Status
+                  value={
+                    pool.paused
+                      ? "Paused"
+                      : pool.ready === pool.replicas &&
+                          pool.current === pool.replicas
+                        ? "Ready"
+                        : "Waiting"
+                  }
+                />
                 <a
                   href={
                     "#/load-balancers?namespace=" +
                     encodeURIComponent(ns) +
-                    "&create=1&target=" +
-                    encodeURIComponent("VirtualMachinePool/" + pool.name)
+                    "&q=" +
+                    encodeURIComponent(pool.name)
                   }
                   onClick={close}
                 >
-                  Publish pool service
+                  View pool services
                 </a>
-              )}
+                {write && (
+                  <a
+                    href={
+                      "#/load-balancers?namespace=" +
+                      encodeURIComponent(ns) +
+                      "&create=1&target=" +
+                      encodeURIComponent("VirtualMachinePool/" + pool.name)
+                    }
+                    onClick={close}
+                  >
+                    Publish pool service
+                  </a>
+                )}
+              </div>
               <Pair name="Readiness">{pool.readiness || "No guest probe"}</Pair>
               <Pair name="Guest architecture">
                 <Badge value={pool.architecture} />
@@ -377,15 +397,28 @@ export function PoolsDrawer({
               {pool.conditions.map((c) => (
                 <p key={c}>{c}</p>
               ))}
-              <h3>Member VMs</h3>
-              {pool.members.length ? (
-                <ul>
-                  {pool.members.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
+              <button
+                type="button"
+                aria-expanded={showPlacement}
+                aria-controls={showPlacement ? "pool-placement" : undefined}
+                onClick={() => setShowPlacement((shown) => !shown)}
+              >
+                {showPlacement ? "Hide placement" : "Inspect placement"}
+              </button>
+              {showPlacement ? (
+                <Suspense fallback={<p role="status">Loading placement…</p>}>
+                  <PoolPlacementPanel
+                    key={pool.uid}
+                    path={url + "/" + encodeURIComponent(pool.name)}
+                    namespace={ns}
+                    poolName={pool.name}
+                    uid={pool.uid}
+                    fallback={memberNames}
+                    close={close}
+                  />
+                </Suspense>
               ) : (
-                <p>No members observed.</p>
+                memberNames
               )}
               {!pool.manageable ? (
                 <p>{pool.reason}</p>
@@ -710,7 +743,7 @@ function ReviewDetails({ review: r }: { review: Review }) {
           <p>
             {r.replicas < p.replicas
               ? "KubeVirt chooses which guests to remove. Their active sessions and local changes will be lost. Save any work before scaling down."
-              : "New guests start automatically. Check node capacity and image availability."}
+              : "New guests start automatically. Use Inspect placement in pool settings to check hosts and launch blockers."}
           </p>
         </>
       ) : (
