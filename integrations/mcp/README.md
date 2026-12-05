@@ -34,10 +34,19 @@ Every tool call requires a namespace. Setting `CLUSTERDESK_NAMESPACE` additional
 | `get_disk_status` | namespace, name | CDI phase, capacity and storage class |
 | `get_certificate_status` | namespace, name | One certificate’s issuer, readiness, expiration and renewal |
 | `list_certificates` | namespace, optional limit and after | Issuer, readiness, expiration and renewal when provided by cert-manager |
+| `list_modules` | namespace | Enabled module names and origins, external viewer versions, verification status and configured signer fingerprint |
+| `get_module_capabilities` | namespace, module | Resource APIs, their effective list access in the namespace and declared external projection columns |
+| `list_module_resources` | namespace, module, optional limit and after | Projected resource summaries from workloads, GitOps, certificates or an enabled external viewer |
 
-Lists default to 25 objects with a maximum of 100. Pass the response's `nextAfter` into the next call. Cursors resume in name order against the latest inventory. Responses include warnings for partially visible or unavailable resources. The upstream inventory has a 4 MiB cap and each structured tool result a 48 KiB cap.
+Lists default to 25 objects with a maximum of 100. Pass `nextAfter` back as `after` to continue against the latest inventory. VM and certificate lists resume in name order. Module resource lists resume in kind and name order with an opaque cursor tied to the module and namespace. Module inventory contains the fields selected by the server's module projection. Responses include warnings for partially visible or unavailable resources. Upstream responses have a 4 MiB cap and structured tool results have a 48 KiB cap.
 
-Each item includes a readable resource URI such as `clusterdesk://lab/team-a/certificate/ingress`. Resource reads use the same identity and namespace checks as tool calls. Set `CLUSTERDESK_CLUSTER_ID` in stdio mode to identify the installation. It defaults to `local`.
+Use `list_modules` to find configured viewers, then `get_module_capabilities` to check whether their APIs are installed and the caller can list resources. Earlier Cluster Desk versions supply module names and projections with a warning that extension trust metadata is unavailable.
+
+VM, disk and certificate tool results include a readable resource URI such as `clusterdesk://lab/team-a/certificate/ingress`. Resource reads use the same identity and namespace checks as tool calls. Set `CLUSTERDESK_CLUSTER_ID` in stdio mode to identify the installation. It defaults to `local`.
+
+## Go extension client
+
+For typed extension REST requests, call `Extensions(ctx)` to read the inventory, then supply its revision in an `ExtensionRequest` to `ReviewExtension(ctx, request)`. A review sends exact UTF-8 manifest text and a detached base64 signature. A removal review uses the module name. The review returns the plan, ConfigMap and Helm values for Git. Cluster Desk authorizes the review using the configured caller transport. The Go client keeps HTTP status available through `*client.HTTPError` and limits JSON responses to 4 MiB. [Go client](../../api/client)
 
 ## Remote OAuth profile
 
@@ -66,8 +75,8 @@ Create a configuration file using deployment-specific values.
 }
 ```
 
-Use the issuer's immutable subject identifier. Mount a separate, rotating Kubernetes-audience credential for each user with that user's intended RBAC permissions. Cluster Desk forwards the mapped credential to Kubernetes for authorization on every read. The adapter rereads the credential files and introspects each authenticated MCP request. Before each resource read, it checks the Cluster Desk session is authenticated and running in cluster mode. Protect the TLS key, introspection secret and mapped credentials with filesystem permissions. The adapter uses system TLS trust roots for the issuer and Cluster Desk.
+Use the issuer's immutable subject identifier. Mount a separate, rotating Kubernetes-audience credential for each user with that user's intended RBAC permissions. Cluster Desk forwards the mapped credential to Kubernetes for authorization on every read. The adapter rereads the credential files and introspects each authenticated MCP request. Before each tool call or resource read, it checks the Cluster Desk session is authenticated and running in cluster mode. Protect the TLS key, introspection secret and mapped credentials with filesystem permissions. The adapter uses system TLS trust roots for the issuer and Cluster Desk.
 
 Start the binary with `clusterdesk-mcp -remote-config /etc/clusterdesk/mcp.json` and configure an OAuth-capable MCP host with the public `resource` URL. Preserve the public Host header when deploying behind a TLS proxy. On a missing or invalid bearer token, the response advertises `/.well-known/oauth-protected-resource/mcp`. Tool calls and resource reads use stateless Streamable HTTP, accept only the configured origin when a browser sends Origin, and cap incoming requests at 64 KiB. The server grants read access only to mapped subjects in their assigned namespace.
 
-To run the two-identity REST and MCP parity test, use `go test -race -run TestRemoteParityAndAuthorization` in this directory. It exercises HTTPS and the production application handler with an isolated authorization-server and Kubernetes fixture.
+To run the two-identity REST and MCP parity test, use `go test -race -run TestRemoteParityAndAuthorization` in this directory. It exercises HTTPS and the production application handler with an isolated authorization-server and Kubernetes fixture, including reads from the example signed viewer.

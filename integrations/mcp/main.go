@@ -89,18 +89,25 @@ type output struct {
 	NextAfter string   `json:"nextAfter,omitempty"`
 }
 
-func (b *backend) fetch(ctx context.Context, kind, ns string) ([]item, []string, error) {
+func (b *backend) checkScope(ctx context.Context, ns string) error {
 	if !validNamespace(ns) || (b.namespace != "" && b.namespace != ns) {
-		return nil, nil, errors.New("invalid or disallowed namespace")
+		return errors.New("invalid or disallowed namespace")
 	}
 	if b.requireCluster {
 		identity, err := b.client.Session(ctx)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
 		if identity.Mode != "cluster" || !identity.Authenticated {
-			return nil, nil, errors.New("remote MCP requires a caller-authenticated cluster backend")
+			return errors.New("remote MCP requires a caller-authenticated cluster backend")
 		}
+	}
+	return nil
+}
+
+func (b *backend) fetch(ctx context.Context, kind, ns string) ([]item, []string, error) {
+	if err := b.checkScope(ctx, ns); err != nil {
+		return nil, nil, err
 	}
 	var items []item
 	var warnings []string
@@ -167,25 +174,34 @@ func (b *backend) fetch(ctx context.Context, kind, ns string) ([]item, []string,
 	}
 	return visible, warnings, nil
 }
-func bounded(result output) (output, error) {
+func bounded[T any](result T) (T, error) {
+	var empty T
 	encoded, err := json.Marshal(result)
 	if err != nil {
-		return output{}, err
+		return empty, err
 	}
 	if len(encoded) > maxResult {
-		return output{}, errors.New("tool output exceeds 48 KiB; retry with a smaller limit")
+		return empty, errors.New("tool output exceeds 48 KiB; retry with a smaller limit")
 	}
 	return result, nil
 }
+func listLimit(limit int) (int, error) {
+	if limit == 0 {
+		return 25, nil
+	}
+	if limit < 1 || limit > maxItems {
+		return 0, errors.New("limit must be between 1 and 100")
+	}
+	return limit, nil
+}
+
 func (b *backend) list(ctx context.Context, kind string, in listInput) (output, error) {
 	if in.After != "" && !validName(in.After) {
 		return output{}, errors.New("invalid after cursor")
 	}
-	if in.Limit == 0 {
-		in.Limit = 25
-	}
-	if in.Limit < 1 || in.Limit > maxItems {
-		return output{}, errors.New("limit must be between 1 and 100")
+	limit, err := listLimit(in.Limit)
+	if err != nil {
+		return output{}, err
 	}
 	items, warnings, err := b.fetch(ctx, kind, in.Namespace)
 	if err != nil {
@@ -194,9 +210,9 @@ func (b *backend) list(ctx context.Context, kind string, in listInput) (output, 
 	start := sort.Search(len(items), func(i int) bool { return items[i].Name > in.After })
 	page := items[start:]
 	result := output{Items: page, Warnings: warnings}
-	if len(page) > in.Limit {
-		result.Items = page[:in.Limit]
-		result.NextAfter = result.Items[in.Limit-1].Name
+	if len(page) > limit {
+		result.Items = page[:limit]
+		result.NextAfter = result.Items[limit-1].Name
 	}
 	return bounded(result)
 }
@@ -241,6 +257,7 @@ func newServer(api *backend) *mcp.Server {
 			})
 		}
 	}
+	addModuleTools(server, api)
 	server.AddResourceTemplate(&mcp.ResourceTemplate{Name: "Cluster Desk resource", URITemplate: "clusterdesk://" + api.cluster + "/{namespace}/{kind}/{name}", MIMEType: "application/json"}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		prefix := "clusterdesk://" + api.cluster + "/"
 		uri := req.Params.URI

@@ -46,16 +46,26 @@ func TestRemoteParityAndAuthorization(t *testing.T) {
 			w.WriteHeader(401)
 			return
 		}
-		path := "/apis/cert-manager.io/v1/namespaces/" + sub + "/certificates"
-		if r.URL.Path != path || revoked.Load() {
-			w.WriteHeader(403)
+		if revoked.Load() {
+			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"apiVersion":"cert-manager.io/v1","kind":"CertificateList","items":[{"metadata":{"name":"leaf","namespace":%q},"spec":{"issuerRef":{"name":"ca"}},"status":{"conditions":[{"type":"Ready","status":"True"}]}}]}`, sub)
+		switch r.Method + " " + r.URL.Path {
+		case "GET /apis/cert-manager.io/v1/namespaces/" + sub + "/certificates":
+			fmt.Fprintf(w, `{"apiVersion":"cert-manager.io/v1","kind":"CertificateList","items":[{"metadata":{"name":"leaf","namespace":%q},"spec":{"issuerRef":{"name":"ca"}},"status":{"conditions":[{"type":"Ready","status":"True"}]}}]}`, sub)
+		case "GET /apis/velero.io/v1":
+			io.WriteString(w, `{"apiVersion":"v1","kind":"APIResourceList","groupVersion":"velero.io/v1","resources":[{"name":"backups","namespaced":true,"kind":"Backup","verbs":["list"]}]}`)
+		case "GET /apis/velero.io/v1/namespaces/" + sub + "/backups":
+			fmt.Fprintf(w, `{"apiVersion":"velero.io/v1","kind":"BackupList","items":[{"metadata":{"name":%q,"namespace":%q},"spec":{"credential":"raw-backup-content"},"status":{"phase":"Completed","message":"raw-provider-message"}}]}`, "nightly-"+sub, sub)
+		case "POST /apis/authentication.k8s.io/v1/selfsubjectreviews":
+			fmt.Fprintf(w, `{"apiVersion":"authentication.k8s.io/v1","kind":"SelfSubjectReview","status":{"userInfo":{"username":%q}}}`, sub)
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
 	}))
 	defer k8s.Close()
-	reg, err := modules.New("")
+	reg, err := modules.NewVerified("../../examples/modules", "../../examples/module-trust/example.pem")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +213,26 @@ func TestRemoteParityAndAuthorization(t *testing.T) {
 			if err != nil || len(resource.Contents) != 1 || !strings.Contains(resource.Contents[0].Text, sub) {
 				t.Fatalf("resource read: %v", err)
 			}
+			moduleCall := func(ns string) *mcp.CallToolResult {
+				t.Helper()
+				result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_module_resources", Arguments: map[string]string{"namespace": ns, "module": "velero-backups"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return result
+			}
+			result = moduleCall(sub)
+			projectedJSON := result.Content[0].(*mcp.TextContent).Text
+			var backups modulePage
+			if result.IsError || json.Unmarshal([]byte(projectedJSON), &backups) != nil || len(backups.Items) != 1 || backups.Items[0].Name != "nightly-"+sub ||
+				backups.Items[0].Namespace != sub || backups.Items[0].Fields["Phase"] != "Completed" ||
+				strings.Contains(projectedJSON, "raw-backup-content") || strings.Contains(projectedJSON, "raw-provider-message") {
+				t.Fatalf("signed module projection: %s", projectedJSON)
+			}
+			directory, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_modules", Arguments: map[string]string{"namespace": sub}})
+			if err != nil || directory.IsError || !strings.Contains(directory.Content[0].(*mcp.TextContent).Text, "velero-backups") {
+				t.Fatalf("remote module directory: %v, %v", directory, err)
+			}
 			other := "alice"
 			if sub == "alice" {
 				other = "bob"
@@ -213,13 +243,13 @@ func TestRemoteParityAndAuthorization(t *testing.T) {
 				}
 				_, err := external.Module(ctx, ns, "certificates")
 				var denied *client.HTTPError
-				if !errors.As(err, &denied) || denied.Status != 403 || !call(ns).IsError {
+				if !errors.As(err, &denied) || denied.Status != 403 || !call(ns).IsError || !moduleCall(ns).IsError {
 					t.Fatalf("expected both surfaces to deny access to %s", ns)
 				}
 			}
 			revoked.Store(false)
 			localMode.Store(true)
-			if !call(sub).IsError {
+			if !call(sub).IsError || !moduleCall(sub).IsError {
 				t.Fatal("remote profile accepted a local kubeconfig backend")
 			}
 			localMode.Store(false)
