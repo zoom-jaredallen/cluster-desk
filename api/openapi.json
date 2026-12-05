@@ -6246,6 +6246,206 @@
           }
         }
       }
+    },
+    "/api/v1/operations/nodes": {
+      "get": {
+        "operationId": "operationNodes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationNodeList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/nodes/{name}": {
+      "get": {
+        "operationId": "operationNode",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationNodeDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/pods": {
+      "get": {
+        "operationId": "operationPendingPods",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationPodList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/pods/{name}": {
+      "get": {
+        "operationId": "operationPod",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationPodDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/events": {
+      "get": {
+        "operationId": "operationEvents",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationEventList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -13605,6 +13805,565 @@
           "uid",
           "operation",
           "impact"
+        ]
+      },
+      "OperationNode": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "string",
+            "enum": [
+              "Ready",
+              "Not ready",
+              "Unknown"
+            ]
+          },
+          "unschedulable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "architecture",
+          "ready",
+          "unschedulable"
+        ]
+      },
+      "OperationPod": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "scheduling": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "uid",
+          "phase",
+          "scheduling"
+        ]
+      },
+      "OperationCondition": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "True",
+              "False",
+              "Unknown"
+            ]
+          },
+          "observedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status"
+        ]
+      },
+      "OperationTaint": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "effect"
+        ]
+      },
+      "OperationCapacity": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "string"
+          },
+          "allocatable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "OperationBudget": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "current",
+              "stale"
+            ]
+          },
+          "disruptionsAllowed": {
+            "type": "integer"
+          },
+          "currentHealthy": {
+            "type": "integer"
+          },
+          "desiredHealthy": {
+            "type": "integer"
+          },
+          "expectedPods": {
+            "type": "integer"
+          },
+          "matchingNodePods": {
+            "type": "integer"
+          },
+          "unhealthyPolicy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "uid",
+          "state",
+          "disruptionsAllowed",
+          "currentHealthy",
+          "desiredHealthy",
+          "expectedPods",
+          "matchingNodePods",
+          "unhealthyPolicy"
+        ]
+      },
+      "OperationNodePod": {
+        "type": "object",
+        "properties": {
+          "pod": {
+            "$ref": "#/components/schemas/OperationPod"
+          },
+          "evictionState": {
+            "type": "string",
+            "enum": [
+              "blocked",
+              "unknown",
+              "budget-available",
+              "budget-exempt",
+              "no-matching-budget",
+              "overlap",
+              "daemon",
+              "mirror",
+              "deleting",
+              "terminal",
+              "pending"
+            ]
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationBudget"
+            }
+          }
+        },
+        "required": [
+          "pod",
+          "evictionState",
+          "risks",
+          "budgets"
+        ]
+      },
+      "OperationNodeList": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationNode"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "OperationNodeDetail": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "$ref": "#/components/schemas/OperationNode"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationCondition"
+            }
+          },
+          "taints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationTaint"
+            }
+          },
+          "capacity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationCapacity"
+            }
+          },
+          "podsState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "podCoverage": {
+            "type": "string",
+            "enum": [
+              "cluster",
+              "managed-namespaces"
+            ]
+          },
+          "pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationNodePod"
+            }
+          },
+          "budgetsState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "node",
+          "conditions",
+          "taints",
+          "capacity",
+          "podsState",
+          "podCoverage",
+          "pods",
+          "budgetsState"
+        ]
+      },
+      "OperationPodList": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationPod"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "OperationFinding": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "blocker",
+              "unknown"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "nextStep": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "state",
+          "message",
+          "nextStep"
+        ]
+      },
+      "OperationCandidate": {
+        "type": "object",
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationFinding"
+            }
+          }
+        },
+        "required": [
+          "node",
+          "uid",
+          "architecture",
+          "findings"
+        ]
+      },
+      "OperationEvent": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "objectName": {
+            "type": "string"
+          },
+          "objectKind": {
+            "type": "string"
+          },
+          "objectUID": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Normal",
+              "Warning",
+              "Unknown"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "Scheduler",
+              "Kubernetes"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "uid",
+          "namespace",
+          "type",
+          "source",
+          "summary",
+          "count",
+          "codes"
+        ]
+      },
+      "OperationEventList": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationEvent"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "OperationPodDetail": {
+        "type": "object",
+        "properties": {
+          "pod": {
+            "$ref": "#/components/schemas/OperationPod"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationCondition"
+            }
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationCapacity"
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationFinding"
+            }
+          },
+          "nodesState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "capacityState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "podCoverage": {
+            "type": "string",
+            "enum": [
+              "cluster",
+              "managed-namespaces"
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationCandidate"
+            }
+          },
+          "eventsState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationEvent"
+            }
+          }
+        },
+        "required": [
+          "pod",
+          "conditions",
+          "requests",
+          "findings",
+          "nodesState",
+          "capacityState",
+          "podCoverage",
+          "candidates",
+          "eventsState",
+          "events"
         ]
       }
     }

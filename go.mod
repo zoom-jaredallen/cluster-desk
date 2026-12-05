@@ -11,6 +11,7 @@ require (
 	k8s.io/api v0.34.3
 	k8s.io/apimachinery v0.34.3
 	k8s.io/client-go v0.34.3
+	k8s.io/component-helpers v0.34.3
 	kubevirt.io/api v0.0.0-20261012145757-2a729f1ab6b0
 	kubevirt.io/client-go v1.9.1
 	kubevirt.io/containerized-data-importer-api v1.64.0

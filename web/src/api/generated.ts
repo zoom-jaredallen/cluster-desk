@@ -1794,3 +1794,126 @@ export type RolloutChangeResult = {
   token?: string;
   expires?: number;
 };
+
+export type OperationNode = {
+  name: string;
+  uid: string;
+  architecture: string;
+  ready: "Ready" | "Not ready" | "Unknown";
+  unschedulable: boolean;
+};
+
+export type OperationPod = {
+  name: string;
+  namespace: string;
+  uid: string;
+  phase: string;
+  node?: string;
+  scheduling: string;
+  createdAt?: string;
+};
+
+export type OperationCondition = {
+  type: string;
+  status: "True" | "False" | "Unknown";
+  observedAt?: string;
+};
+
+export type OperationTaint = {
+  key: string;
+  value?: string;
+  effect: string;
+};
+
+export type OperationCapacity = {
+  name: string;
+  requested?: string;
+  allocatable?: string;
+};
+
+export type OperationBudget = {
+  name: string;
+  namespace: string;
+  uid: string;
+  state: "current" | "stale";
+  disruptionsAllowed: number;
+  currentHealthy: number;
+  desiredHealthy: number;
+  expectedPods: number;
+  matchingNodePods: number;
+  unhealthyPolicy: string;
+};
+
+export type OperationNodePod = {
+  pod: OperationPod;
+  evictionState: "blocked" | "unknown" | "budget-available" | "budget-exempt" | "no-matching-budget" | "overlap" | "daemon" | "mirror" | "deleting" | "terminal" | "pending";
+  risks: Array<string>;
+  budgets: Array<OperationBudget>;
+};
+
+export type OperationNodeList = {
+  state: "available" | "partial" | "denied" | "missing" | "unavailable";
+  items: Array<OperationNode>;
+};
+
+export type OperationNodeDetail = {
+  node: OperationNode;
+  conditions: Array<OperationCondition>;
+  taints: Array<OperationTaint>;
+  capacity: Array<OperationCapacity>;
+  podsState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  podCoverage: "cluster" | "managed-namespaces";
+  pods: Array<OperationNodePod>;
+  budgetsState: "available" | "partial" | "denied" | "missing" | "unavailable";
+};
+
+export type OperationPodList = {
+  state: "available" | "partial" | "denied" | "missing" | "unavailable";
+  items: Array<OperationPod>;
+};
+
+export type OperationFinding = {
+  code: string;
+  state: "blocker" | "unknown";
+  message: string;
+  nextStep: string;
+};
+
+export type OperationCandidate = {
+  node: string;
+  uid: string;
+  architecture: string;
+  findings: Array<OperationFinding>;
+};
+
+export type OperationEvent = {
+  uid: string;
+  namespace: string;
+  objectName?: string;
+  objectKind?: string;
+  objectUID?: string;
+  type: "Normal" | "Warning" | "Unknown";
+  source: "Scheduler" | "Kubernetes";
+  summary: string;
+  observedAt?: string;
+  count: number;
+  codes: Array<string>;
+};
+
+export type OperationEventList = {
+  state: "available" | "partial" | "denied" | "missing" | "unavailable";
+  items: Array<OperationEvent>;
+};
+
+export type OperationPodDetail = {
+  pod: OperationPod;
+  conditions: Array<OperationCondition>;
+  requests: Array<OperationCapacity>;
+  findings: Array<OperationFinding>;
+  nodesState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  capacityState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  podCoverage: "cluster" | "managed-namespaces";
+  candidates: Array<OperationCandidate>;
+  eventsState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  events: Array<OperationEvent>;
+};

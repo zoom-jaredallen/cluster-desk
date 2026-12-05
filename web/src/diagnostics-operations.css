@@ -1,0 +1,98 @@
+.operation-diagnostics {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.operation-diagnostic-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.operation-diagnostic-tabs a {
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  margin-bottom: -1px;
+  padding: 0.5rem 0.25rem;
+  text-decoration: none;
+}
+
+.operation-diagnostic-tabs a[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: inherit;
+  font-weight: 650;
+}
+
+.operation-diagnostic-back {
+  justify-self: start;
+}
+
+.operation-diagnostic-section small,
+.operation-diagnostics .cell-content small {
+  display: block;
+}
+
+.operation-diagnostic-notice {
+  color: var(--muted);
+  margin: 0;
+  padding: 0.75rem 1rem;
+}
+
+.operation-diagnostic-pairs,
+.operation-diagnostic-pair-block {
+  padding: 0 1rem;
+  margin: 0;
+}
+
+.operation-diagnostic-pairs > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  padding: 0.75rem 0;
+}
+
+.operation-diagnostic-pairs > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.operation-diagnostic-pairs dd {
+  margin: 0;
+}
+
+.operation-diagnostic-budget {
+  margin-top: 0.4rem;
+}
+
+.operation-diagnostic-budget summary {
+  cursor: pointer;
+}
+
+.operation-diagnostic-budget ul,
+.operation-diagnostic-findings {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.operation-diagnostic-section > .operation-diagnostic-findings {
+  margin: 0 1rem;
+}
+
+.operation-diagnostic-findings li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+}
+
+@media (max-width: 600px) {
+  .operation-diagnostic-findings li {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
