@@ -7269,6 +7269,305 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/pki/certificates/{name}/export/inspect": {
+      "post": {
+        "operationId": "pkiExportInspect",
+        "description": "Check export permissions and verify the current issued revision.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIExportTarget"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Check export permissions and verify the current issued revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIExportSource"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/certificates/{name}/export/review": {
+      "post": {
+        "operationId": "pkiExportReview",
+        "description": "Review one file and request fresh user verification for private material.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIExportIntent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review one file and request fresh user verification for private material.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIExportReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/certificates/{name}/export/enroll": {
+      "post": {
+        "operationId": "pkiExportEnroll",
+        "description": "Begin passkey registration for a named exporter.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIExportEnrollment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Begin passkey registration for a named exporter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIExportReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/certificates/{name}/export/register": {
+      "post": {
+        "operationId": "pkiExportRegister",
+        "description": "Verify registration and return public data for separate trust approval.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIExportRegistration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verify registration and return public data for separate trust approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIExportApproval"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/certificates/{name}/export/download": {
+      "post": {
+        "operationId": "pkiExportDownload",
+        "description": "Consume one review, verify any required assertion and return the authorized attachment.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIExportDownload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consume one review, verify any required assertion and return the authorized attachment.",
+            "content": {
+              "application/pem-certificate-chain": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pkix-cert": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/x-pem-file": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/x-pkcs12": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -17319,6 +17618,212 @@
           "baseRevision",
           "targetRevision"
         ]
+      },
+      "PKIExportTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uid"
+        ],
+        "properties": {
+          "uid": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIExportExporter": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "approved"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PKIExportSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "secret",
+          "revision",
+          "notBefore",
+          "notAfter",
+          "chain",
+          "ca",
+          "public",
+          "exporters"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "notBefore": {
+            "type": "string"
+          },
+          "notAfter": {
+            "type": "string"
+          },
+          "chain": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ca": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "exporters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIExportExporter"
+            }
+          },
+          "privateNotice": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIExportIntent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uid",
+          "format"
+        ],
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pem",
+              "der",
+              "chain",
+              "ca",
+              "pkcs8",
+              "pfx"
+            ]
+          },
+          "exporter": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIExportEnrollment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uid",
+          "exporter"
+        ],
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "exporter": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIExportReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket",
+          "expires",
+          "source"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PKIExportSource"
+          },
+          "options": {
+            "type": "string",
+            "description": "WebAuthn options serialized as JSON when verification is required."
+          }
+        }
+      },
+      "PKIExportRegistration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket",
+          "response"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIExportApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "credential",
+          "fingerprint"
+        ],
+        "properties": {
+          "credential": {
+            "type": "string",
+            "description": "Public credential JSON for independent administrator approval."
+          },
+          "fingerprint": {
+            "type": "string"
+          }
+        }
+      },
+      "PKIExportDownload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "confirmPassword": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "confirm": {
+            "type": "string"
+          }
+        }
       }
     }
   }

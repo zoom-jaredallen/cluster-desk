@@ -1,0 +1,43 @@
+#certificate-export {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#certificate-export .pair strong {
+  min-width: 0;
+}
+#certificate-export fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 1.25rem 0;
+  border: 0;
+}
+#certificate-export legend {
+  font-weight: 650;
+  padding: 0 0 0.5rem;
+}
+.export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border, #d9e4ea);
+  font-weight: 600;
+}
+.export-option input {
+  flex: none;
+  margin: 0.25rem 0 0;
+}
+.export-option small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+#certificate-export textarea {
+  width: 100%;
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.export-warning {
+  border-left: 3px solid #a96a09;
+  padding-left: 0.75rem;
+}

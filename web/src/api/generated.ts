@@ -2423,3 +2423,60 @@ export type ExtensionReviewRecord = {
   current?: ExtensionInfo;
   candidate?: ExtensionInfo;
 };
+
+export type PKIExportTarget = {
+  uid: string;
+};
+
+export type PKIExportExporter = {
+  name: string;
+  approved: boolean;
+};
+
+export type PKIExportSource = {
+  secret: string;
+  revision: number;
+  notBefore: string;
+  notAfter: string;
+  chain: Array<string>;
+  ca: Array<string>;
+  public: boolean;
+  exporters: Array<PKIExportExporter>;
+  privateNotice?: string;
+};
+
+export type PKIExportIntent = {
+  uid: string;
+  format: "pem" | "der" | "chain" | "ca" | "pkcs8" | "pfx";
+  exporter?: string;
+};
+
+export type PKIExportEnrollment = {
+  uid: string;
+  exporter: string;
+};
+
+export type PKIExportReview = {
+  ticket: string;
+  expires: number;
+  source: PKIExportSource;
+  options?: string;
+};
+
+export type PKIExportRegistration = {
+  ticket: string;
+  response: string;
+};
+
+export type PKIExportApproval = {
+  credential: string;
+  fingerprint: string;
+};
+
+export type PKIExportDownload = {
+  ticket: string;
+  response?: string;
+  password?: string;
+  confirmPassword?: string;
+  confirm?: string;
+};
