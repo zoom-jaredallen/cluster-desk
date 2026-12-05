@@ -36,6 +36,14 @@ def exercise(lab):
                 return obj
 
             def change(action, **fields):
+                if action in ("restart", "rollback"):
+                    controller = {"deployments": "Deployment", "daemonsets": "DaemonSet"}[kind]
+                    endpoint = f"/operations/rollouts/{controller}/{name}"
+                    body = dict(operation=action, targetUid=uid, **fields)
+                    checked = lab.api(endpoint, "POST", body)
+                    body["confirm"] = dict(name=name, token=checked["token"], expires=checked["expires"])
+                    return lab.api(endpoint, "POST", body, status=202)
+
                 for attempt in range(4):
                     obj = review()
                     require(action in obj["actions"], f"{kind} cannot {action}: {obj['reason']}")
@@ -79,12 +87,16 @@ def exercise(lab):
                 lab.wait("two replicas", lambda: status().get("readyReplicas") == 2)
                 change("pause")
                 change("resume")
+                def revisions():
+                    return lab.api(f"/operations/rollouts/{ns}/Deployment/{name}", global_path=True)["revisions"]
+
+                rev = next(r for r in revisions() if r["current"])
                 alt = image.replace("@", ":stable@")
                 change("image", container="main", image=alt)
                 lab.wait("image rollout", lambda: status().get("updatedReplicas") == 2 and
-                         status().get("availableReplicas") == 2 and review()["revisions"])
-                rev = next(r for r in review()["revisions"] if r["images"] == image)
-                change("rollback", revisionUID=rev["uid"])
+                         status().get("availableReplicas") == 2 and
+                         any(r["uid"] == rev["uid"] and r["rollback"] for r in revisions()))
+                change("rollback", revisionName=rev["name"], revisionUid=rev["uid"])
                 lab.wait("restored template", lambda: review()["containers"][0]["image"] == image)
                 change("restart")
                 change("scale", replicas=0)

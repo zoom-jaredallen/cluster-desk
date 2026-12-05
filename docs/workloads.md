@@ -17,7 +17,7 @@ The form creates one regular container with optional arguments, port and CPU/mem
 | CronJob | Suspend or resume scheduling, edit a five-field schedule, change future images, run an independent Job immediately |
 | Standalone Pod | Inspect status, read logs and open a terminal when eligible |
 
-A Deployment rollback replaces the **entire Pod template**, including configuration references. It leaves replica count and persistent data alone. Restart changes the Pod template. OnDelete strategies still require separate Pod replacement. Suspension can terminate active Job Pods. Suspending a CronJob leaves running Jobs alone. Check missed schedules before resuming. Review PVC retention before scaling or deleting a StatefulSet.
+Use [Rollouts](rollouts.md) for reviewed restarts and rollback. A Deployment rollback replaces the **entire Pod template**, including configuration references. It leaves replica count and persistent data alone. Restart changes the Pod template. OnDelete strategies still require separate Pod replacement. Suspension can terminate active Job Pods. Suspending a CronJob leaves running Jobs alone. Check missed schedules before resuming. Review PVC retention before scaling or deleting a StatefulSet.
 
 Changes check object identity and version. Refresh and review again on conflict. Deletion requires the exact name and runs in the background. Edit controller-owned objects through their owner. Recognized Flux, Argo CD and Helm markers also block direct changes. Unmarked managed resources can still be reconciled externally. Keep their source of truth up to date.
 
@@ -31,7 +31,8 @@ Enable writes explicitly. In managed mode only administrators in configured name
 | core | pods/log | get |
 | core | pods/exec | get, create |
 | apps | deployments, statefulsets, daemonsets | get, list, create, patch, delete |
-| apps | replicasets | list for rollback |
+| apps | replicasets | get and list for rollback |
+| apps | controllerrevisions | list for StatefulSet and DaemonSet history |
 | batch | jobs, cronjobs | get, list, create, patch, delete |
 
 Allow SelfSubjectAccessReview creation. Optional node review needs get on nodes. Workload access is powerful even without direct Secret reads. Images, logs and shells can access data and permissions mounted in Pods. Use trusted administrators, admission controls, quotas and separate namespaces. Omit exec permissions where shells are inappropriate.
