@@ -60,8 +60,7 @@ func (q *runtimeReview) observeMigration(ctx context.Context, latest *virt.Virtu
 		return
 	}
 	p := &client.MigrationProgress{Phase: "Running", CancelReason: "The matching migration request is unavailable."}
-	if state != nil && !state.Completed && !state.Failed && state.AbortStatus != virt.MigrationAbortSucceeded &&
-		latest != nil && latest.IsFinal() && latest.UID != state.MigrationUID {
+	if preferInstanceMigration(state, latest) {
 		latest = nil
 	}
 	if latest == nil && state != nil {
@@ -77,7 +76,9 @@ func (q *runtimeReview) observeMigration(ctx context.Context, latest *virt.Virtu
 		} else {
 			p.CancelReason = cancelReason(q.instance, latest, state)
 		}
-		p.Finished = migrationFinished(latest)
+		if finished := migrationFinished(latest); !finished.IsZero() {
+			p.Finished = finished.UTC().Format(time.RFC3339)
+		}
 	}
 	if state != nil {
 		p.Source, p.Target = migrationNodeName(state.SourceNode), migrationNodeName(state.TargetNode)
@@ -87,7 +88,7 @@ func (q *runtimeReview) observeMigration(ctx context.Context, latest *virt.Virtu
 		if state.StartTimestamp != nil {
 			p.Started = state.StartTimestamp.UTC().Format(time.RFC3339)
 		}
-		if state.EndTimestamp != nil {
+		if state.EndTimestamp != nil && !state.EndTimestamp.IsZero() {
 			p.Finished = state.EndTimestamp.UTC().Format(time.RFC3339)
 		}
 		switch {
@@ -141,9 +142,32 @@ func migrationPhase(phase virt.VirtualMachineInstanceMigrationPhase) string {
 	}
 }
 
-func migrationFinished(m *virt.VirtualMachineInstanceMigration) string {
+// A deleted request can leave its outcome on the instance. A different
+// terminal request supersedes that state only when its evidence is newer.
+func preferInstanceMigration(state *virt.VirtualMachineInstanceMigrationState, m *virt.VirtualMachineInstanceMigration) bool {
+	if state == nil || m == nil || !m.IsFinal() || m.UID != "" && m.UID == state.MigrationUID {
+		return false
+	}
+	if !state.Completed && !state.Failed && state.AbortStatus != virt.MigrationAbortSucceeded {
+		return true
+	}
+	recorded := migrationFinished(m)
+	if recorded.IsZero() {
+		recorded = m.CreationTimestamp.Time
+	}
+	retained := state.EndTimestamp
+	if retained.IsZero() {
+		retained = state.StartTimestamp
+	}
+	return retained.IsZero() || !recorded.After(retained.Time)
+}
+
+func migrationFinished(m *virt.VirtualMachineInstanceMigration) time.Time {
 	if !m.IsFinal() {
-		return ""
+		return time.Time{}
+	}
+	if state := m.Status.MigrationState; state != nil && !state.EndTimestamp.IsZero() {
+		return state.EndTimestamp.Time
 	}
 	var stamp time.Time
 	for _, p := range m.Status.PhaseTransitionTimestamps {
@@ -151,10 +175,7 @@ func migrationFinished(m *virt.VirtualMachineInstanceMigration) string {
 			stamp = p.PhaseTransitionTimestamp.Time
 		}
 	}
-	if stamp.IsZero() {
-		return ""
-	}
-	return stamp.UTC().Format(time.RFC3339)
+	return stamp
 }
 
 func migrationStage(p *client.MigrationProgress, state *virt.VirtualMachineInstanceMigrationState) {
