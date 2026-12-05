@@ -52,6 +52,7 @@ func (s *Server) registerCertificates(route func(string, bool, func(http.Respons
 	route("GET "+scoped+"pki/certificates/{name}/trace", false, s.pkiTrace)
 	route("POST "+scoped+"pki/change", true, s.pkiChange)
 	s.registerPKIExport(route)
+	s.registerPKIIssuers(route)
 }
 
 func (res certResource) served(ctx context.Context, c *kube.Clients, verbs ...string) error {
