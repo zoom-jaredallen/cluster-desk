@@ -1,0 +1,502 @@
+import { useState } from "react";
+import { RefreshCw } from "lucide-react";
+import type {
+  RolloutChangeResult,
+  RolloutDetail,
+  RolloutDirectory,
+  RolloutPod,
+  RolloutRevision,
+  RolloutWorkload,
+} from "./api/generated";
+import { PageActions, Pair, Status } from "./components";
+import { RowTable, useRows } from "./resource-table";
+import { RolloutReview } from "./rollouts-review";
+import { useData } from "./use-data";
+import "./rollouts.css";
+
+type Props = { namespace: string; revision: number; writable: boolean };
+type Selection = Pick<RolloutWorkload, "namespace" | "kind" | "name">;
+type Review = { workload: RolloutWorkload } & (
+  | { operation: "restart" }
+  | { operation: "rollback"; revision: RolloutRevision }
+);
+const root = "/api/v1/operations/rollouts";
+const kinds = ["Deployment", "StatefulSet", "DaemonSet"] as const;
+const sections = [
+  { tab: "", label: "Overview" },
+  { tab: "history", label: "Revision history" },
+  { tab: "pods", label: "Problem Pods" },
+];
+
+function routeQuery() {
+  return new URLSearchParams(location.hash.split("?")[1]);
+}
+
+function rolloutLink(selection?: Selection, tab = "") {
+  const q = routeQuery();
+  for (const key of ["scope", "kind", "workload", "tab"]) q.delete(key);
+  if (selection) {
+    q.set("scope", selection.namespace);
+    q.set("kind", selection.kind);
+    q.set("workload", selection.name);
+    if (tab) q.set("tab", tab);
+  }
+  return "#/rollouts" + (q.size ? "?" + q : "");
+}
+
+function diagnosticLink(namespace: string, pod: string) {
+  const q = new URLSearchParams({ view: "pods", scope: namespace, pod });
+  const global = routeQuery().get("namespace");
+  if (global) q.set("namespace", global);
+  return "#/diagnostics?" + q;
+}
+
+const readMessages: Record<RolloutDirectory["state"], string> = {
+  available: "",
+  partial:
+    "Showing a partial inventory. Refresh or narrow the namespace scope.",
+  denied: "Kubernetes denied access.",
+  missing: "This Kubernetes API is unavailable.",
+  unavailable: "Kubernetes could not complete this read. Refresh to retry.",
+};
+
+function ReadNotice({
+  label,
+  state,
+}: {
+  label: string;
+  state: RolloutDirectory["state"];
+}) {
+  if (state === "available") return null;
+  return (
+    <p className="rollout-notice" role="status">
+      {label}. {readMessages[state]}
+    </p>
+  );
+}
+
+function Refresh({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+  return (
+    <button disabled={busy} onClick={onClick}>
+      <RefreshCw size={16} aria-hidden /> Refresh
+    </button>
+  );
+}
+
+function RolloutDirectoryView({ namespace, revision }: Props) {
+  const [refreshed, setRefreshed] = useState(0);
+  const result = useData<RolloutDirectory>(
+    root + (namespace ? "?" + new URLSearchParams({ namespace }) : ""),
+    revision + refreshed,
+  );
+  const report = result.data;
+  const rows = useRows<RolloutWorkload>({
+    name: "Rollouts",
+    rows: report?.items ?? [],
+    searchLabel: "Search rollouts",
+    placeholder: "Search rollouts",
+    initialOrder: "name:asc",
+    share: true,
+    facets: [
+      {
+        key: "rolloutKind",
+        label: "Kind",
+        all: "All kinds",
+        value: (workload) => workload.kind,
+        options: [...kinds],
+      },
+      {
+        key: "health",
+        label: "Health",
+        all: "All health states",
+        value: (workload) => workload.health,
+      },
+    ],
+    columns: [
+      {
+        key: "name",
+        label: "Workload",
+        value: (workload) => workload.name,
+        render: (workload) => (
+          <a href={rolloutLink(workload)}>{workload.name}</a>
+        ),
+      },
+      {
+        key: "namespace",
+        label: "Namespace",
+        value: (workload) => workload.namespace,
+      },
+      { key: "kind", label: "Kind", value: (workload) => workload.kind },
+      {
+        key: "health",
+        label: "Health",
+        value: (workload) => workload.health,
+        render: (workload) => <Status value={workload.health} />,
+      },
+      {
+        key: "ready",
+        label: "Ready / desired",
+        sort: (workload) => workload.ready,
+        value: (workload) => workload.ready + " / " + workload.desired,
+      },
+    ],
+  });
+  const incomplete =
+    report?.sources.filter((source) => source.state !== "available") ?? [];
+  return (
+    <>
+      <PageActions>
+        <Refresh
+          busy={result.busy}
+          onClick={() => setRefreshed((n) => n + 1)}
+        />
+      </PageActions>
+      <section
+        className="panel rollout-panel"
+        aria-label="Rollouts"
+        aria-busy={result.busy}
+      >
+        {!report && (
+          <p className="empty" role={result.error ? "alert" : "status"}>
+            {result.error || "Loading rollouts…"}
+          </p>
+        )}
+        {report && (
+          <ReadNotice label="Rollout inventory" state={report.state} />
+        )}
+        {incomplete.length > 0 && (
+          <details className="rollout-sources">
+            <summary>Incomplete sources ({incomplete.length})</summary>
+            <ul>
+              {incomplete.map(({ namespace, kind, state }) => (
+                <li key={namespace + "/" + kind}>
+                  {namespace ? namespace + " / " : ""}
+                  {kind}. {readMessages[state]}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {report &&
+          (report.state === "available" || report.items.length > 0) && (
+            <RowTable
+              view={rows}
+              rowKey={(workload) => workload.uid}
+              empty="No rollouts in this scope."
+            />
+          )}
+      </section>
+    </>
+  );
+}
+
+function RevisionHistory({
+  detail,
+  writable,
+  review,
+}: {
+  detail: RolloutDetail;
+  writable: boolean;
+  review: (revision: RolloutRevision) => void;
+}) {
+  const { workload } = detail;
+  const canRollback = writable && detail.rollback;
+  const rows = useRows<RolloutRevision>({
+    name: "Revision history",
+    rows: detail.revisions,
+    searchLabel: "Search revisions",
+    initialSize: 10,
+    columns: [
+      {
+        key: "revision",
+        label: "Revision",
+        value: (item) => item.revision,
+        render: (item) => (
+          <>
+            {item.revision}
+            {item.current && (
+              <small>
+                {workload.kind === "StatefulSet"
+                  ? "Update revision"
+                  : "Current revision"}
+              </small>
+            )}
+          </>
+        ),
+      },
+      {
+        key: "source",
+        label:
+          workload.kind === "Deployment" ? "ReplicaSet" : "ControllerRevision",
+        value: (item) => item.name,
+      },
+      ...(workload.kind === "Deployment"
+        ? [
+            {
+              key: "ready",
+              label: "Ready replicas",
+              value: (item: RolloutRevision) => item.ready,
+            },
+          ]
+        : []),
+      ...(canRollback
+        ? [
+            {
+              key: "action",
+              label: "Action",
+              value: (item: RolloutRevision) =>
+                item.rollback ? "Review rollback" : null,
+              render: (item: RolloutRevision) =>
+                item.rollback && (
+                  <button
+                    onClick={() => review(item)}
+                    aria-label={"Review rollback to revision " + item.revision}
+                  >
+                    Review rollback
+                  </button>
+                ),
+            },
+          ]
+        : []),
+    ],
+  });
+  return (
+    <section className="panel rollout-panel" aria-labelledby="rollout-history">
+      <h3 id="rollout-history">Revision history</h3>
+      <ReadNotice label="Revision history" state={detail.historyState} />
+      {detail.historyState === "available" &&
+        workload.kind === "Deployment" &&
+        !detail.rollback &&
+        !detail.actionsReason && (
+          <p className="hint">
+            No retained earlier revision is eligible for rollback.
+          </p>
+        )}
+      {(detail.historyState === "available" || detail.revisions.length > 0) && (
+        <RowTable
+          view={rows}
+          rowKey={(item) => item.uid}
+          empty="No retained revisions."
+        />
+      )}
+    </section>
+  );
+}
+
+function ProblemPods({ detail }: { detail: RolloutDetail }) {
+  const namespace = detail.workload.namespace;
+  const rows = useRows<RolloutPod>({
+    name: "Problem Pods",
+    rows: detail.pods,
+    searchLabel: "Search problem Pods",
+    initialSize: 10,
+    columns: [
+      {
+        key: "name",
+        label: "Pod",
+        value: (pod) => pod.name,
+        render: (pod) => (
+          <a href={diagnosticLink(namespace, pod.name)}>{pod.name}</a>
+        ),
+      },
+      {
+        key: "phase",
+        label: "Phase",
+        value: (pod) => pod.phase,
+        render: (pod) => <Status value={pod.phase} />,
+      },
+      { key: "signal", label: "Signal", value: (pod) => pod.signal },
+      { key: "restarts", label: "Restarts", value: (pod) => pod.restarts },
+    ],
+  });
+  return (
+    <section className="panel rollout-panel" aria-labelledby="rollout-pods">
+      <h3 id="rollout-pods">Problem Pods</h3>
+      <ReadNotice label="Owned Pod inventory" state={detail.podState} />
+      {(detail.podState === "available" || detail.pods.length > 0) && (
+        <RowTable
+          view={rows}
+          rowKey={(pod) => pod.uid}
+          empty="No problem Pods in the verified inventory."
+        />
+      )}
+    </section>
+  );
+}
+
+function RolloutDetailView({
+  selection,
+  revision,
+  writable,
+  tab,
+}: {
+  selection: Selection;
+  revision: number;
+  writable: boolean;
+  tab: string;
+}) {
+  const [refreshed, setRefreshed] = useState(0);
+  const [review, setReview] = useState<Review>();
+  const [accepted, setAccepted] = useState<RolloutChangeResult>();
+  const path = [selection.namespace, selection.kind, selection.name]
+    .map(encodeURIComponent)
+    .join("/");
+  const result = useData<RolloutDetail>(
+    root + "/" + path,
+    revision + refreshed,
+  );
+  const detail = result.data;
+  const refresh = () => setRefreshed((n) => n + 1);
+  const canRestart = writable && detail?.restart;
+
+  return (
+    <>
+      <PageActions>
+        <Refresh busy={result.busy} onClick={refresh} />
+        {canRestart && (
+          <button
+            className="primary"
+            onClick={() =>
+              setReview({ operation: "restart", workload: detail.workload })
+            }
+          >
+            Review restart
+          </button>
+        )}
+      </PageActions>
+      <div className="rollout-navigation">
+        <a href={rolloutLink()}>All rollouts</a>
+        <nav className="rollout-tabs" aria-label="Rollout views">
+          {sections.map((section) => (
+            <a
+              key={section.tab}
+              href={rolloutLink(selection, section.tab)}
+              aria-current={section.tab === tab ? "page" : undefined}
+            >
+              {section.label}
+            </a>
+          ))}
+        </nav>
+      </div>
+      {accepted && (
+        <p className="panel rollout-notice" role="status">
+          Kubernetes accepted the {accepted.operation}
+          {accepted.revision ? " to revision " + accepted.revision : ""}.
+          Refresh to check progress and Pod readiness.
+        </p>
+      )}
+      {!detail ? (
+        <p className="panel empty" role={result.error ? "alert" : "status"}>
+          {result.error || "Loading rollout details…"}
+        </p>
+      ) : (
+        <>
+          {detail.actionsReason && (
+            <p className="rollout-notice" role="status">
+              {detail.actionsReason}
+            </p>
+          )}
+          {tab === "history" && (
+            <RevisionHistory
+              detail={detail}
+              writable={writable}
+              review={(revision) =>
+                setReview({
+                  operation: "rollback",
+                  workload: detail.workload,
+                  revision,
+                })
+              }
+            />
+          )}
+          {tab === "pods" && <ProblemPods detail={detail} />}
+          {tab === "" && (
+            <section
+              className="panel rollout-panel"
+              aria-labelledby="rollout-progress"
+              aria-busy={result.busy}
+            >
+              <div className="rollout-panel-heading">
+                <div>
+                  <h3 id="rollout-progress">Rollout progress</h3>
+                  <p className="rollout-identity">
+                    {detail.workload.namespace} / {detail.workload.name}
+                  </p>
+                </div>
+                <Status value={detail.workload.health} />
+              </div>
+              {detail.condition && (
+                <p className="rollout-notice" role="status">
+                  {detail.condition}
+                </p>
+              )}
+              {detail.workload.generation >
+                detail.workload.observedGeneration && (
+                <p className="rollout-notice" role="status">
+                  The controller has yet to observe this workload generation.
+                </p>
+              )}
+              <div className="rollout-progress">
+                <Pair name="Desired">{detail.workload.desired}</Pair>
+                <Pair name="Updated">{detail.workload.updated}</Pair>
+                <Pair name="Ready">{detail.workload.ready}</Pair>
+                <Pair name="Available">{detail.workload.available}</Pair>
+              </div>
+              <Pair name="Update strategy">{detail.workload.strategy}</Pair>
+              <Pair name="Generation">
+                {detail.workload.observedGeneration} observed /{" "}
+                {detail.workload.generation} desired
+              </Pair>
+              <p>
+                <a href={rolloutLink(selection, "pods")}>
+                  Inspect problem Pods
+                </a>
+              </p>
+            </section>
+          )}
+          {review && writable && (
+            <RolloutReview
+              workload={review.workload}
+              operation={review.operation}
+              revision={
+                review.operation === "rollback" ? review.revision : undefined
+              }
+              close={() => setReview(undefined)}
+              accepted={(change) => {
+                setAccepted(change);
+                setReview(undefined);
+                refresh();
+              }}
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+export function Rollouts(props: Props) {
+  const params = routeQuery();
+  const name = params.get("workload");
+  if (name === null) return <RolloutDirectoryView {...props} />;
+  const namespace = params.get("scope") || props.namespace;
+  const kind = kinds.find((value) => value === params.get("kind"));
+  if (!kind || !namespace || !name) {
+    return (
+      <section className="panel empty" role="alert">
+        Choose a Deployment, StatefulSet or DaemonSet.{" "}
+        <a href={rolloutLink()}>All rollouts</a>
+      </section>
+    );
+  }
+  const tab = params.get("tab");
+  return (
+    <RolloutDetailView
+      key={namespace + "/" + kind + "/" + name}
+      selection={{ namespace, kind, name }}
+      revision={props.revision}
+      writable={props.writable}
+      tab={tab === "history" || tab === "pods" ? tab : ""}
+    />
+  );
+}

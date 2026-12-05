@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -17,7 +16,6 @@ import (
 	auth "k8s.io/api/authorization/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
@@ -140,17 +138,6 @@ func (s *Server) workloads(w http.ResponseWriter, r *http.Request, c *http.Clien
 		}
 	}
 	if r.Method == http.MethodGet {
-		if slices.Contains(review.Actions, "rollback") {
-			revisions, err := q.revisions(current)
-			if err == nil {
-				for _, v := range revisions {
-					review.Revisions = append(review.Revisions, v.summary)
-				}
-			}
-			if len(review.Revisions) == 0 {
-				review.Actions = slices.DeleteFunc(review.Actions, func(a string) bool { return a == "rollback" })
-			}
-		}
 		output(w, 200, review)
 		return nil
 	}
@@ -204,6 +191,9 @@ func (s *Server) workloads(w http.ResponseWriter, r *http.Request, c *http.Clien
 		var in client.WorkloadChange
 		if err := decode(w, r, &in); err != nil {
 			return err
+		}
+		if in.Action == "rollback" || in.Action == "restart" {
+			return kube.E(409, "Use Rollouts to review and confirm a restart or rollback.")
 		}
 		if in.ConfirmName != q.name {
 			return kube.E(400, "Confirm the exact workload name.")
@@ -367,7 +357,7 @@ func (q workloadRequest) describe(o *u.Unstructured, r *client.WorkloadReview) [
 	a := []string{"delete"}
 	switch q.resource {
 	case "deployments", "statefulsets", "daemonsets":
-		a = append(a, "image", "restart", "configure")
+		a = append(a, "image", "configure")
 		if q.resource != "daemonsets" {
 			a = append(a, "scale")
 		}
@@ -376,7 +366,7 @@ func (q workloadRequest) describe(o *u.Unstructured, r *client.WorkloadReview) [
 			if paused {
 				a = append(a, "resume")
 			} else {
-				a = append(a, "pause", "rollback")
+				a = append(a, "pause")
 			}
 		}
 	case "jobs", "cronjobs":
@@ -393,56 +383,6 @@ func (q workloadRequest) describe(o *u.Unstructured, r *client.WorkloadReview) [
 	return a
 }
 
-type priorTemplate struct {
-	summary  client.WorkloadRevision
-	template object
-}
-
-func (q workloadRequest) revisions(o *u.Unstructured) ([]priorTemplate, error) {
-	opts := meta.ListOptions{Limit: 50}
-	// Narrow the list on busy clusters. Owner UID remains authoritative.
-	if selector, ok, _ := u.NestedMap(o.Object, "spec", "selector"); ok {
-		var labels meta.LabelSelector
-		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(selector, &labels); err != nil {
-			return nil, err
-		}
-		match, err := meta.LabelSelectorAsSelector(&labels)
-		if err != nil {
-			return nil, err
-		}
-		opts.LabelSelector = match.String()
-	}
-	var out []priorTemplate
-	const revision = "deployment.kubernetes.io/revision"
-	for {
-		sets, err := q.collection("apps", "replicasets").List(q.ctx, opts)
-		if err != nil {
-			return nil, workErr(err)
-		}
-		for i := range sets.Items {
-			rs := &sets.Items[i]
-			owner := meta.GetControllerOf(rs)
-			number := rs.GetAnnotations()[revision]
-			if owner == nil || owner.UID != o.GetUID() || owner.Kind != "Deployment" || number == "" || number == o.GetAnnotations()[revision] || rs.GetUID() == "" {
-				continue
-			}
-			template, ok, _ := u.NestedMap(rs.Object, "spec", "template")
-			if !ok {
-				continue
-			}
-			u.RemoveNestedField(template, "metadata", "labels", "pod-template-hash")
-			var images []string
-			for _, c := range containers(podSpec(rs, "deployments")) {
-				images = append(images, c.Image)
-			}
-			out = append(out, priorTemplate{client.WorkloadRevision{UID: string(rs.GetUID()) + "@" + rs.GetResourceVersion(), Revision: number, Images: strings.Join(images, ", ")}, template})
-		}
-		opts.Continue = sets.GetContinue()
-		if opts.Continue == "" {
-			return out, nil
-		}
-	}
-}
 func (q workloadRequest) change(o *u.Unstructured, in client.WorkloadChange) (*u.Unstructured, error) {
 	api := q.collection(q.typ.group, q.resource)
 	ops := []object{{"op": "test", "path": "/metadata/uid", "value": in.UID}, {"op": "test", "path": "/metadata/resourceVersion", "value": in.ResourceVersion}}
@@ -464,16 +404,6 @@ func (q workloadRequest) change(o *u.Unstructured, in client.WorkloadChange) (*u
 			return nil, kube.E(400, "Choose 0–1000 replicas.")
 		}
 		add("/spec/replicas", *in.Replicas)
-	case "restart":
-		annotations, _, _ := u.NestedStringMap(o.Object, "spec", "template", "metadata", "annotations")
-		if annotations == nil {
-			annotations = map[string]string{}
-		}
-		annotations["kubectl.kubernetes.io/restartedAt"] = time.Now().UTC().Format(time.RFC3339Nano)
-		if _, ok, _ := u.NestedMap(o.Object, "spec", "template", "metadata"); !ok {
-			add("/spec/template/metadata", object{})
-		}
-		add("/spec/template/metadata/annotations", annotations)
 	case "pause", "resume", "suspend":
 		field := "suspend"
 		if q.resource == "deployments" {
@@ -494,16 +424,6 @@ func (q workloadRequest) change(o *u.Unstructured, in client.WorkloadChange) (*u
 			return nil, kube.E(409, "Select a current container.")
 		}
 		add("/"+strings.Join(podPath(q.resource), "/")+fmt.Sprintf("/spec/containers/%d/image", idx), in.Image)
-	case "rollback":
-		revs, err := q.revisions(o)
-		if err != nil {
-			return nil, err
-		}
-		i := slices.IndexFunc(revs, func(v priorTemplate) bool { return v.summary.UID == in.RevisionUID })
-		if i < 0 {
-			return nil, kube.E(409, "Revision changed or is no longer available.")
-		}
-		add("/spec/template", revs[i].template)
 	case "run":
 		spec, ok, _ := u.NestedMap(o.Object, "spec", "jobTemplate", "spec")
 		if !ok {

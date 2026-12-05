@@ -29,13 +29,11 @@ const labels: Record<string, string> = {
   configure: "Configure container",
   scale: "Scale",
   image: "Update image",
-  restart: "Restart rollout",
   pause: "Pause rollout",
   resume: "Resume",
   suspend: "Suspend",
   schedule: "Edit schedule",
   run: "Run now",
-  rollback: "Roll back",
   delete: "Delete",
 };
 function path(ns: string, kind: string) {
@@ -396,9 +394,7 @@ export function WorkloadActions({
         ? String(review.replicas)
         : a === "schedule"
           ? review.schedule
-          : a === "rollback"
-            ? review.revisions[0]?.uid || ""
-            : "",
+          : "",
     );
   }
   async function apply(review: WorkloadReview) {
@@ -414,7 +410,6 @@ export function WorkloadActions({
       ...(action === "scale" ? { replicas: Number(value) } : {}),
       ...(action === "image" ? { container, image: value } : {}),
       ...(action === "schedule" ? { schedule: value } : {}),
-      ...(action === "rollback" ? { revisionUID: value } : {}),
     };
     try {
       const result = await submit<WorkloadResult>(url + "/actions", change);
@@ -567,27 +562,7 @@ export function WorkloadActions({
               />
             </label>
           )}
-          {action === "rollback" && (
-            <label>
-              Restore Pod template
-              <select
-                required
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              >
-                {r.revisions.map((v) => (
-                  <option key={v.uid} value={v.uid}>
-                    Revision {v.revision} · {v.images}
-                  </option>
-                ))}
-              </select>
-              <small>
-                Restores the entire previous Pod template, including
-                configuration and volume references.
-              </small>
-            </label>
-          )}
-          {["image", "restart"].includes(action) && (
+          {action === "image" && (
             <small>
               The controller applies its configured update strategy. OnDelete
               requires manual Pod replacement. CronJob changes affect future
