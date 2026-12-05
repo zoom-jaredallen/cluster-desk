@@ -7151,6 +7151,74 @@
           }
         }
       }
+    },
+    "/api/v1/extensions": {
+      "get": {
+        "operationId": "listExtensions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "List loaded external viewers and declared namespaced read projections. Empty signer means no trust anchor. Review availability depends on caller and configuration."
+      }
+    },
+    "/api/v1/extensions/review": {
+      "post": {
+        "operationId": "reviewExtension",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Review the complete loaded set at the supplied revision. For review send exact UTF-8 manifest text and detached base64 signature. For removal send name. Returns an immutable ConfigMap manifest and Helm values for Git review. Requires write-enabled local or cluster-wide managed administration and a trusted signer. Records review only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -16936,6 +17004,201 @@
           "target",
           "claim",
           "state"
+        ]
+      },
+      "ExtensionPermission": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "verb": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "group",
+          "version",
+          "resource",
+          "kind",
+          "verb",
+          "columns"
+        ]
+      },
+      "ExtensionInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "apiVersion": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPermission"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "apiVersion",
+          "digest",
+          "verified",
+          "enabled",
+          "permissions"
+        ]
+      },
+      "ExtensionInventory": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "canReview": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionInfo"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "signer",
+          "canReview",
+          "items"
+        ]
+      },
+      "ExtensionRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "review",
+              "remove"
+            ]
+          },
+          "revision": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "revision"
+        ]
+      },
+      "ExtensionPlan": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "upgrade",
+              "rollback",
+              "replace",
+              "remove",
+              "unchanged"
+            ]
+          },
+          "revision": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/ExtensionInfo"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ExtensionInfo"
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPermission"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPermission"
+            }
+          },
+          "retained": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "configMap": {
+            "type": "string"
+          },
+          "values": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "action",
+          "revision",
+          "signer",
+          "added",
+          "removed",
+          "retained",
+          "configMap",
+          "values",
+          "warnings"
         ]
       }
     }

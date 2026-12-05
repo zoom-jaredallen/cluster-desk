@@ -2355,3 +2355,51 @@ export type VMRecoveryDiskRestore = {
   claim: string;
   state: "complete" | "pending" | "failed" | "deleting";
 };
+
+export type ExtensionPermission = {
+  group: string;
+  version: string;
+  resource: string;
+  kind: string;
+  verb: string;
+  columns: Record<string, string>;
+};
+
+export type ExtensionInfo = {
+  name: string;
+  version: string;
+  apiVersion: string;
+  digest: string;
+  verified: boolean;
+  enabled: boolean;
+  permissions: Array<ExtensionPermission>;
+};
+
+export type ExtensionInventory = {
+  revision: string;
+  signer: string;
+  canReview: boolean;
+  items: Array<ExtensionInfo>;
+};
+
+export type ExtensionRequest = {
+  action: "review" | "remove";
+  revision: string;
+  manifest?: string;
+  signature?: string;
+  name?: string;
+};
+
+export type ExtensionPlan = {
+  action: "install" | "upgrade" | "rollback" | "replace" | "remove" | "unchanged";
+  revision: string;
+  signer: string;
+  current?: ExtensionInfo;
+  candidate?: ExtensionInfo;
+  added: Array<ExtensionPermission>;
+  removed: Array<ExtensionPermission>;
+  retained: Array<string>;
+  configMap: string;
+  values: string;
+  warnings: Array<string>;
+};

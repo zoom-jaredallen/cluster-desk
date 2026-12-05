@@ -2356,3 +2356,51 @@ type VMRecoveryDiskRestore struct {
 	Claim  string `json:"claim"`
 	State  string `json:"state"`
 }
+
+type ExtensionPermission struct {
+	Group    string            `json:"group"`
+	Version  string            `json:"version"`
+	Resource string            `json:"resource"`
+	Kind     string            `json:"kind"`
+	Verb     string            `json:"verb"`
+	Columns  map[string]string `json:"columns"`
+}
+
+type ExtensionInfo struct {
+	Name        string                `json:"name"`
+	Version     string                `json:"version"`
+	ApiVersion  string                `json:"apiVersion"`
+	Digest      string                `json:"digest"`
+	Verified    bool                  `json:"verified"`
+	Enabled     bool                  `json:"enabled"`
+	Permissions []ExtensionPermission `json:"permissions"`
+}
+
+type ExtensionInventory struct {
+	Revision  string          `json:"revision"`
+	Signer    string          `json:"signer"`
+	CanReview bool            `json:"canReview"`
+	Items     []ExtensionInfo `json:"items"`
+}
+
+type ExtensionRequest struct {
+	Action    string `json:"action"`
+	Revision  string `json:"revision"`
+	Manifest  string `json:"manifest,omitempty"`
+	Signature string `json:"signature,omitempty"`
+	Name      string `json:"name,omitempty"`
+}
+
+type ExtensionPlan struct {
+	Action    string                `json:"action"`
+	Revision  string                `json:"revision"`
+	Signer    string                `json:"signer"`
+	Current   *ExtensionInfo        `json:"current,omitempty"`
+	Candidate *ExtensionInfo        `json:"candidate,omitempty"`
+	Added     []ExtensionPermission `json:"added"`
+	Removed   []ExtensionPermission `json:"removed"`
+	Retained  []string              `json:"retained"`
+	ConfigMap string                `json:"configMap"`
+	Values    string                `json:"values"`
+	Warnings  []string              `json:"warnings"`
+}
