@@ -5324,6 +5324,7 @@ async function networkFixture(t, role = "administrator") {
     clusterIssuers: { state: "denied", items: [] },
   });
   await reply(ns + "certificates/leaf", certificate);
+  await reply(ns + "pki/certificates/*/trace?*", { items: [], warnings: [] });
   await reply(ns + "ingresses/front", ingress);
   await reply(ns + "ingress-options", {
     classes: [
@@ -7385,4 +7386,223 @@ test("Activity distinguishes a viewer review from activation and exposes the rea
     ),
     true,
   );
+});
+
+test("certificate renewal calendar keeps filters, uses UTC boundaries and downloads a scoped snapshot", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t, "viewer");
+  await reply("certificates?*", {
+    state: "partial",
+    message: "One namespace denied",
+    items: [
+      { ...certificate, revision: 7, renewalTime: "2027-01-08T00:15:00Z", notAfter: "2027-02-08T00:15:00Z" },
+      { ...certificate, name: "secondary", uid: "another-cert", renewalTime: "2027-01-09T23:45:00Z" },
+    ],
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&tab=calendar&day=2027-01-08");
+  await page.getByRole("heading", { name: "January 2027" }).waitFor();
+  await page.getByText("One namespace denied").waitFor();
+  const selectedDay = page.getByRole("button", { name: /January 8, 2027, 1 event/ });
+  await selectedDay.press("ArrowRight");
+  await page.waitForURL(/day=2027-01-09/);
+  await page.waitForFunction(() => document.activeElement?.classList.contains("certificate-day") &&
+    document.activeElement?.getAttribute("aria-pressed") === "true" &&
+    document.activeElement?.getAttribute("aria-label")?.includes("January 9, 2027"));
+  await page.getByRole("button", { name: "Agenda", exact: true }).click();
+  await page.getByRole("heading", { name: "Renewal agenda", exact: true }).waitFor();
+  await page.getByLabel("Through", { exact: true }).fill("2027-01-08");
+  await page.getByLabel("Event type", { exact: true }).selectOption("Renewal");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download calendar snapshot" }).click();
+  const calendar = await readFile(await (await download).path(), "utf8");
+  assert.match(calendar, /UID:cert-id-renewal@cluster-desk\r\n/);
+  assert.match(calendar, /SEQUENCE:7\r\n/);
+  assert.match(calendar, /DTSTART:20270108T001500Z\r\n/);
+  assert.doesNotMatch(calendar, /another-cert|tls-leaf|BEGIN CERTIFICATE/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await page.getByRole("heading", { name: "January 2027" }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.CERTIFICATE_SCREENSHOTS)
+    await page.screenshot({ path: resolve(process.env.CERTIFICATE_SCREENSHOTS, "renewals-mobile.png"), fullPage: true });
+});
+
+test("certificate investigation follows a blocked challenge, requests separate log access and verifies current delivery", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t);
+  const c = { ...certificate, status: "failed", renewal: "retrying", resourceVersion: "3", revision: 6, owner: "Flux", notAfter: "2040-01-03T00:00:00Z", policy: { issuerName: "private", rotation: "Always" } };
+  const trace = [
+    { kind: "CertificateRequest", name: "leaf-7", namespace: "lab", uid: "req", state: "Approved", revision: 7, issuer: "private" },
+    { kind: "Order", name: "leaf-order", namespace: "lab", uid: "ord", state: "pending", parent: "leaf-7" },
+    { kind: "Challenge", name: "leaf-challenge", namespace: "lab", uid: "chall", state: "pending", parent: "leaf-order", solver: "DNS-01", dnsName: "web.example.test", detail: "Waiting for TXT propagation" },
+    { kind: "Event", name: "event", namespace: "lab", uid: "evt", state: "Warning", parent: "leaf-challenge", reason: "DNS self-check pending", time: "2026-12-05T14:06:00Z" },
+  ];
+  await reply("certificates?*", { state: "available", items: [c] });
+  await reply("namespaces/lab/certificates/leaf", c);
+  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id", { items: trace, warnings: [] });
+  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id&material=1", {
+    items: [
+      ...trace,
+      { kind: "Certificate", name: "tls-leaf", namespace: "lab", uid: "public", state: "Within validity window", detail: "Serial A7 · Public key SHA-256 55" },
+      { kind: "Secret", name: "tls-leaf", namespace: "lab", uid: "secret", state: "Present" },
+      { kind: "Endpoint", name: "web.example.test", namespace: "lab", uid: "endpoint", state: "Matches", detail: "Served fingerprint matches the TLS Secret" },
+    ],
+    warnings: [],
+  });
+  await reply("pki/logs?*", {
+    items: [{ pod: "controller-one", time: "2026-12-05T14:06:00Z", text: "Warning: DNS validation pending" }],
+    warnings: ["Namespace and name text match"],
+  });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  await page.getByRole("link", { name: "Investigate renewal" }).click();
+  await page.getByRole("heading", { name: "DNS-01 validation" }).waitFor();
+  await page.getByText("Waiting for TXT propagation", { exact: true }).first().waitFor();
+  if (process.env.CERTIFICATE_SCREENSHOTS)
+    await page.screenshot({ path: resolve(process.env.CERTIFICATE_SCREENSHOTS, "issuance-desktop.png"), fullPage: true });
+  await page.getByRole("link", { name: "Inspect related logs", exact: true }).click();
+  await page.getByRole("button", { name: "Load logs", exact: true }).click();
+  await page.getByLabel("Level", { exact: true }).selectOption("Warning");
+  await page.getByText("Namespace and name text match").waitFor();
+  await page.getByRole("region", { name: "Redacted log excerpt" }).getByText(/DNS validation pending/).waitFor();
+  await page.getByLabel("Search these lines").fill("no-match");
+  await page.getByText(/0 matching lines/).waitFor();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect public certificate" }).click();
+  await page.getByText("Serial A7 · Public key SHA-256 55").waitFor();
+  await page.getByText("Within validity window", { exact: true }).waitFor();
+  await page.getByText("Served fingerprint matches the TLS Secret", { exact: true }).waitFor();
+});
+
+test("advanced certificate issuance carries draft names and applies the reviewed policy", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t);
+  await reply("namespaces/lab/certificates/wildcard", { ...certificate, name: "wildcard", status: "pending" });
+  const posts = [];
+  await page.route("**/api/v1/namespaces/lab/pki/change", (request) => {
+    const body = request.request().postDataJSON();
+    posts.push(body);
+    return request.fulfill({ json: body.confirm
+      ? { state: "accepted", summary: "Waiting for issuance", warnings: [] }
+      : { state: "review", summary: "Kubernetes admitted the request", warnings: [], token: "policy-token", expires: Math.floor(Date.now() / 1000) + 180, secretName: "wildcard-ab12" } });
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&testIssuer=private&testIssuerKind=Issuer");
+  await page.getByLabel("Certificate name", { exact: true }).fill("wildcard");
+  await page.getByLabel(/^DNS names/).fill("*.example.test");
+  assert.equal(await page.getByRole("combobox", { name: /^Issuer/ }).inputValue(), "Issuer/private");
+  await page.getByRole("button", { name: "Open advanced request" }).click();
+  assert.equal(await page.getByLabel("Certificate name", { exact: true }).inputValue(), "wildcard");
+  assert.equal(await page.getByLabel(/^DNS names/).inputValue(), "*.example.test");
+  await page.getByText("Key and usage settings", { exact: true }).click();
+  await page.getByLabel("Key algorithm").selectOption("ECDSA");
+  await page.getByLabel("Key rotation policy").selectOption("Always");
+  await page.getByRole("button", { name: "Review request", exact: true }).click();
+  await page.getByText("wildcard-ab12").waitFor();
+  await page.getByLabel("Confirm certificate name").fill("wildcard");
+  await page.getByRole("button", { name: "Request certificate", exact: true }).click();
+  await page.getByRole("heading", { name: "wildcard", exact: true }).waitFor();
+  assert.deepEqual(posts.map((body) => body.action), ["create", "create"]);
+  assert.deepEqual(posts[0].policy.dnsNames, ["*.example.test"]);
+  assert.equal(posts[0].policy.algorithm, "ECDSA");
+  assert.equal(posts[1].confirm.token, "policy-token");
+});
+
+test("batch certificate renewal confirms only reviewed items and shows partial results", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t);
+  const c = { ...certificate, resourceVersion: "3", owner: "Direct" };
+  const secondary = { ...c, name: "second", uid: "cert-two" };
+  await reply("certificates?*", { state: "available", items: [c, secondary] });
+  await reply("namespaces/lab/certificates/leaf", c);
+  await reply("namespaces/lab/certificates/second", secondary);
+  const writes = [];
+  await page.route("**/api/v1/namespaces/lab/pki/change", (request) => {
+    const body = request.request().postDataJSON();
+    writes.push(body);
+    if (body.name === "second") return request.fulfill({ status: 409, json: { message: "The renewal policy changed" } });
+    return request.fulfill({ json: body.confirm
+      ? { state: "accepted", summary: "Replacement requested", warnings: [] }
+      : { state: "review", summary: "Plan", warnings: [], token: "leaf-renew", expires: Math.floor(Date.now() / 1000) + 180 } });
+  });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  await page.getByLabel("Select leaf in lab").check();
+  await page.getByLabel("Select second in lab").check();
+  await page.getByRole("button", { name: "Review batch renewal" }).click();
+  const dialog = page.getByRole("dialog", { name: "Batch renewal" });
+  await dialog.getByRole("button", { name: "Review selected certificates" }).click();
+  await dialog.getByText("The renewal policy changed").waitFor();
+  await dialog.getByLabel(/Type renew 1/).fill("renew 1");
+  await dialog.getByRole("button", { name: "Renew 1 certificate" }).click();
+  await dialog.getByText("Replacement requested").waitFor();
+  assert.deepEqual(writes.map((body) => [body.name, !!body.confirm]), [["leaf", false], ["second", false], ["leaf", true]]);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "Review batch renewal" }).evaluate((el) => document.activeElement === el), true);
+});
+
+test("Git-owned certificate changes use a fresh browser handoff and no apply step", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t);
+  await reply("namespaces/lab/certificates/leaf", {
+    ...certificate, owner: "Flux", resourceVersion: "11", policy: { issuerName: "private", renewBefore: "24h" },
+  });
+  await reply("namespaces/lab/pki/certificates/leaf/trace?*", { items: [], warnings: [], source: "Flux Kustomization tenants", revision: "main@sha1:abc" });
+  const posts = [];
+  await page.route("**/api/v1/namespaces/lab/pki/change", (request) => {
+    posts.push(request.request().postDataJSON());
+    return request.fulfill({ json: {
+      state: "git", summary: "Change the controlling source", source: "Flux Kustomization tenants",
+      revision: "main@sha1:abc", url: "https://github.com/example/repo/tree/main/tenants",
+      before: "renewBefore: 24h\n", after: "renewBefore: 48h\n", warnings: [],
+    } });
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&scope=lab&certificate=leaf");
+  await page.getByRole("button", { name: "Review source change", exact: true }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByLabel(/^Renew before expiry/).fill("48h");
+  await drawer.getByRole("button", { name: "Review policy", exact: true }).click();
+  const source = drawer.getByRole("link", { name: "Open source in repository" });
+  assert.equal(await source.getAttribute("href"), "https://github.com/example/repo/tree/main/tenants");
+  const download = page.waitForEvent("download");
+  await drawer.getByRole("button", { name: "Download configuration" }).click();
+  assert.equal(await readFile(await (await download).path(), "utf8"), "renewBefore: 48h\n");
+  assert.deepEqual(posts.map((body) => [body.action, body.policy.renewBefore, body.confirm]), [["edit", "48h", undefined], ["edit", "48h", undefined]]);
+});
+
+test("certificate request approval verifies signing details and removes final-decision controls", async (t) => {
+  const { page } = await networkFixture(t);
+  let applied = false;
+  const request = {
+    kind: "CertificateRequest",
+    name: "test-signer",
+    namespace: "lab",
+    uid: "csr-1",
+    resourceVersion: "7",
+    issuer: "private",
+    issuerKind: "Issuer",
+    detail: "Requester operator · CSR signature verified · DNS names api.example.test · Server auth",
+  };
+  const writes = [];
+  await page.route("**/api/v1/pki/requests?*", (route) =>
+    route.fulfill({ json: {
+      items: [{ ...request, state: applied ? "Approved" : "Pending", canDecide: !applied }],
+      warnings: [],
+    } }),
+  );
+  await page.route("**/api/v1/namespaces/lab/pki/change", (route) => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    applied = !!body.confirm;
+    return route.fulfill({ json: applied
+      ? { state: "accepted", summary: "Approval submitted", warnings: [] }
+      : { state: "review", summary: "Approve the signing request", warnings: [], token: "approve-csr", expires: Math.floor(Date.now() / 1000) + 180 } });
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&tab=requests");
+  await page.getByRole("link", { name: "test-signer", exact: true }).click();
+  await page.getByText(/CSR signature verified/).waitFor();
+  await page.getByRole("button", { name: "Approve request", exact: true }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByLabel("Decision reason").fill("Approved workload identity");
+  await drawer.getByRole("button", { name: "Review decision" }).click();
+  await drawer.getByLabel("Confirm request name").fill("test-signer");
+  await drawer.getByRole("button", { name: "Approve request", exact: true }).click();
+  await page.getByText("Approved", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Deny request", exact: true }).count(), 0);
+  assert.equal(writes[0].uid, request.uid);
+  assert.equal(writes[0].resourceVersion, request.resourceVersion);
+  assert.equal(writes[0].reason, "Approved workload identity");
+  assert.equal(writes[1].confirm.token, "approve-csr");
 });

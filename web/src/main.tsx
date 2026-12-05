@@ -1,3 +1,4 @@
+import { certificateBack, certificateURL } from "./certificate-navigation";
 import { diagnosticBack } from "./diagnostics-navigation";
 import { LoadBalancers, lbLocation, lbBack } from "./load-balancers";
 import { routeFor, groupURL, libraryURL } from "./group-route";
@@ -174,7 +175,7 @@ function storageBack(page: Page) {
     q.delete(key);
   return "#/" + page + (q.size ? "?" + q : "");
 }
-function networkBack(page: "certificates" | "ingresses") {
+function networkBack(page: "ingresses") {
   const q = new URLSearchParams(location.hash.split("?")[1]);
   for (const k of [
     "scope",
@@ -195,7 +196,7 @@ const descriptions: Partial<Record<Page, string>> = {
   vms: "Guest configuration and host placement",
   disks: "CDI DataVolumes and attached virtual machines",
   nodes: "Host architecture, capacity and utilization",
-  certificates: "Issuance and renewal status from cert-manager",
+  certificates: "Issuance, renewal and trust across the cluster",
   workloads: "Pods, controllers and scheduled jobs",
   gitops: "Trace Flux sources, revisions and release health",
   drift:
@@ -283,7 +284,11 @@ function App() {
         : page === "ingresses"
           ? networkQuery.get("ingress") || ""
           : page === "certificates"
-            ? networkQuery.get("certificate") || ""
+            ? networkQuery.get("certificate") ||
+              networkQuery.get("request") ||
+              networkQuery.get("issuer") ||
+              (networkQuery.get("create") === "advanced" ? "Request certificate" :
+                networkQuery.get("create") === "csr" ? "Submit signing request" : "")
             : page === "load-balancers"
               ? lbLocation().name
               : group
@@ -1217,10 +1222,11 @@ function App() {
                               ? storageBack(page)
                               : page === "load-balancers"
                                 ? lbBack()
-                                : page === "ingresses" ||
-                                    page === "certificates"
-                                  ? networkBack(page)
-                                  : "#/namespaces"
+                                : page === "certificates"
+                                  ? certificateBack()
+                                  : page === "ingresses"
+                                    ? networkBack(page)
+                                    : "#/namespaces"
                   }
                 >
                   {pageName}
@@ -1552,10 +1558,15 @@ function App() {
                 ) : (
                   <Certificates
                     ingressesEnabled={routingEnabled}
-                    key={namespace + "/" + networkScope + "/" + detail}
+                    key={namespace}
                     namespace={namespace}
                     revision={revision}
-                    writable={admin && canWrite(session.data, networkScope)}
+                    writable={admin && canWrite(session.data, networkQuery.get("issuerNamespace") || networkScope)}
+                    canWrite={(ns) => admin && canWrite(session.data, ns)}
+                    logAccess={
+                      admin && !!session.data?.writable &&
+                      (session.data.mode !== "managed" || !!session.data.allNamespaceAdmin)
+                    }
                   />
                 )}
               </Suspense>
@@ -1768,6 +1779,13 @@ function App() {
             if (group) {
               setSheet(null);
               location.hash = groupURL(ns, group, tab);
+            } else if (page === "certificates") {
+              setSheet(null);
+              const query = new URLSearchParams(certificateBack().split("?")[1]);
+              for (const key of ["page", "requests-page", "focusCertificate"]) query.delete(key);
+              if (ns) query.set("namespace", ns);
+              else query.delete("namespace");
+              location.hash = certificateURL(query);
             } else if (page === "limits" && ns) {
               setSheet(null);
               location.hash = operationsLink("limits", ns, { scope: ns });

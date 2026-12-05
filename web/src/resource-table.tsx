@@ -45,6 +45,8 @@ type Options<T> = {
   placeholder?: string;
   searchLabel?: string;
   share?: boolean;
+  sharePage?: boolean;
+  queryPrefix?: string;
   initialSize?: number;
   initialOrder?: string;
   alwaysOrder?: boolean;
@@ -58,27 +60,34 @@ export function useRows<T>({
   placeholder,
   searchLabel,
   share,
+  sharePage,
+  queryPrefix,
   initialSize = 50,
   initialOrder = "",
   alwaysOrder,
 }: Options<T>) {
   const keys = ["q", "sort", "size", ...facets.map((f) => f.key)];
+  const queryKey = (key: string) => queryPrefix ? queryPrefix + "-" + key : key;
   const [settings, setSettings] = useState<Settings>(() => {
     const params = new URLSearchParams(location.hash.split("?")[1]);
     return share
-      ? Object.fromEntries(keys.map((k) => [k, params.get(k) || ""]))
+      ? Object.fromEntries(keys.map((k) => [k, params.get(queryKey(k)) || ""]))
       : {};
   });
-  const [page, move] = useState(0);
-  function change(patch: Settings) {
-    setSettings((prev) => ({ ...prev, ...patch }));
-    move(0);
+  const [page, setPage] = useState(() => {
+    const params = new URLSearchParams(location.hash.split("?")[1]);
+    const initial = Number(params.get(queryKey("page")));
+    return share && sharePage && Number.isSafeInteger(initial) && initial > 0
+      ? initial - 1
+      : 0;
+  });
+  function shareSettings(patch: Settings) {
     if (share) {
       const [path, query] = location.hash.split("?");
       const params = new URLSearchParams(query);
       for (const [key, value] of Object.entries(patch)) {
-        if (value) params.set(key, value);
-        else params.delete(key);
+        if (value) params.set(queryKey(key), value);
+        else params.delete(queryKey(key));
       }
       history.replaceState(
         history.state,
@@ -86,6 +95,15 @@ export function useRows<T>({
         path + (params.size ? "?" + params : ""),
       );
     }
+  }
+  function change(patch: Settings) {
+    setSettings((prev) => ({ ...prev, ...patch }));
+    setPage(0);
+    shareSettings(sharePage ? { ...patch, page: "" } : patch);
+  }
+  function move(next: number) {
+    setPage(next);
+    if (sharePage) shareSettings({ page: next ? String(next + 1) : "" });
   }
   const sizes = [10, 25, 50, 100],
     size = sizes.includes(Number(settings.size))

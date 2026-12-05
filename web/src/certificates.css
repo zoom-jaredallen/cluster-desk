@@ -1,23 +1,217 @@
-.certificates-directory .cell-content,
+.certificate-workspace,
+.certificate-detail,
+.certificate-stack {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-content: start;
+}
+
+.certificate-workspace,
+.certificate-detail,
 #certificate-request {
+  overflow-wrap: anywhere;
+}
+
+.certificate-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.certificate-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: -1px;
+  padding: 0.6rem 0.2rem;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+}
+
+.certificate-tabs a:hover,
+.certificate-tabs a[aria-current="page"] {
+  color: var(--accent);
+}
+
+.certificate-tabs a[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  font-weight: 650;
+}
+
+.certificate-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+}
+
+.certificate-detail-head h2,
+.certificate-detail-head p {
+  margin: 0;
+}
+
+.certificate-detail-head p,
+.certificate-muted {
+  color: var(--muted);
+}
+
+.certificate-split,
+.certificate-calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.certificate-calendar-layout {
+  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+}
+
+.certificate-panel {
+  padding: 1rem 1.15rem;
+  min-width: 0;
+}
+
+.certificate-panel h2 {
+  margin-bottom: 0.55rem;
+}
+
+.certificate-panel .pair:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.certificate-panel .pair strong,
+.certificates-directory .cell-content {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.certificates-directory .cell-content small {
+.certificates-directory .cell-content small,
+.certificate-panel .pair small,
+.certificate-agenda-entry small,
+.certificate-trace-heading small,
+.certificate-timeline small {
   display: block;
   color: var(--muted);
 }
 
-.certificate-notice {
-  padding: 0 0.75rem;
+.certificate-panel a svg,
+.certificate-callout a svg {
+  vertical-align: middle;
+}
+
+.certificate-callout {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.8rem 1rem;
+  background: #fff8e9;
+  border: 1px solid #ead8aa;
+  border-radius: 6px;
+}
+
+.certificate-callout > svg {
+  color: #976007;
+  flex: 0 0 auto;
+}
+
+.certificate-callout p {
+  margin: 0.15rem 0 0;
+}
+
+.certificate-callout a {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.certificate-notice,
+.certificate-warnings {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+}
+
+.certificate-warnings {
+  padding-left: 2rem;
+  background: #fff8e9;
+  border-radius: 6px;
+  color: #634708;
+}
+
+.certificates-directory .certificate-warnings {
+  border-radius: 0;
 }
 
 .certificate-condition {
   font-weight: 500;
 }
 
-#certificate-request textarea {
+.certificate-action-row,
+.certificate-selection,
+.certificate-calendar-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.certificate-action-row {
+  margin-top: 0.8rem;
+}
+
+.certificate-selection {
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.certificate-pick-heading {
+  padding: 0 0.25rem;
+}
+
+.certificate-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.certificate-fieldset legend {
+  font-weight: 650;
+  padding: 0;
+}
+
+.certificate-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 0.75rem;
+}
+
+.certificate-form-settings {
+  margin: 0.8rem 0;
+}
+
+.certificate-form-settings summary {
+  padding: 0.55rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.certificate-check {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0;
+}
+
+#certificate-request textarea,
+.certificate-panel textarea,
+.certificate-change-form textarea {
   display: block;
   width: 100%;
   resize: vertical;
@@ -30,11 +224,331 @@
   border-radius: 6px;
 }
 
-#certificate-request textarea:focus-visible {
+#certificate-request textarea:focus-visible,
+.certificate-panel textarea:focus-visible,
+.certificate-change-form textarea:focus-visible {
   outline: 3px solid #189cc6;
   outline-offset: 3px;
 }
 
-#certificate-request .pair strong {
+.certificate-leaf-metadata,
+.certificate-manifest {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.certificate-manifest {
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-muted, #f3f6f8);
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.certificate-plain-list,
+.certificate-agenda,
+.certificate-trace,
+.certificate-timeline,
+.certificate-link-list,
+.certificate-batch-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.certificate-plain-list li,
+.certificate-batch-results li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.65rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.certificate-batch-results small {
+  flex-basis: 100%;
+}
+
+.certificate-weekday {
+  padding: 0.48rem 0.25rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.certificate-month header,
+.certificate-month footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.certificate-month header {
+  justify-content: space-between;
+}
+
+.certificate-month footer,
+.certificate-month-grid {
+  border-top: 1px solid var(--line);
+}
+
+.certificate-calendar-tools p {
+  margin: 0.35rem 0.85rem 0.7rem;
+}
+
+.certificate-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.certificate-day {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  gap: 0.22rem;
   min-width: 0;
+  min-height: 5.3rem;
+  padding: 0.35rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: white;
+  text-align: left;
+}
+
+.certificate-day:nth-child(7n) {
+  border-right: 0;
+}
+
+.certificate-day.outside {
+  color: var(--muted);
+  background: #f7f9fa;
+}
+
+.certificate-day[aria-current="date"] strong {
+  color: var(--accent);
+}
+
+.certificate-day[aria-pressed="true"],
+.certificate-calendar-mode [aria-pressed="true"] {
+  background: #e8f5fa;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.certificate-day:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline-offset: -3px;
+}
+
+.certificate-mark {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  padding: 0.08rem 0.3rem;
+  font-size: 0.73rem;
+  line-height: 1.35;
+  color: #075575;
+  background: #dff2fa;
+}
+
+.certificate-mark.expiry {
+  color: #77490b;
+  background: #fff0d4;
+}
+
+.certificate-expiry-icon {
+  color: #976007;
+}
+
+.certificate-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 600;
+  font-size: 0.79rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.certificate-calendar-tools .toolbar,
+.certificate-log-tools {
+  align-items: end;
+}
+
+.certificate-control select {
+  min-width: 0;
+  max-width: 12rem;
+}
+
+.certificate-control input[type="date"],
+.certificate-calendar-mode input[type="date"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.certificate-agenda h4 {
+  margin: 0.75rem 0 0.1rem;
+}
+
+.certificate-agenda-entry {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.certificate-agenda-entry > svg,
+.certificate-timeline svg {
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+}
+
+.certificate-trace {
+  margin: 0.65rem 0;
+}
+
+.certificate-trace .certificate-trace {
+  margin: 0.6rem 0 0 0.25rem;
+  border-left: 1px solid var(--line);
+  padding-left: 0.65rem;
+}
+
+.certificate-trace-step {
+  padding: 0.55rem 0;
+}
+
+.certificate-trace-heading {
+  display: flex;
+  gap: 0.35rem 0.65rem;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.certificate-trace-heading strong {
+  display: block;
+}
+
+.certificate-record-detail {
+  margin-top: 0.35rem;
+  color: var(--muted);
+}
+
+.certificate-record-detail span {
+  display: block;
+}
+
+.certificate-timeline li {
+  display: flex;
+  align-items: start;
+  gap: 0.7rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.certificate-timeline p {
+  margin: 0.2rem 0;
+}
+
+.certificate-link-list li {
+  padding: 0.45rem 0;
+}
+
+.certificate-log-tools {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.certificate-log-lines {
+  background: #152f41;
+  color: #e9f3f8;
+  border-radius: 6px;
+  font:
+    0.78rem/1.6 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  max-height: 32rem;
+  overflow: auto;
+  padding: 0.75rem;
+}
+
+.certificate-log-lines time {
+  color: #9ec9df;
+}
+
+.certificate-log-lines strong {
+  color: #cae9f7;
+}
+
+@media (max-width: 1020px) {
+  .certificate-calendar-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 780px) {
+  .certificate-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .certificate-tabs {
+    gap: 0.15rem 0.65rem;
+  }
+  .certificate-tabs a {
+    padding: 0.45rem 0.15rem;
+  }
+  .certificate-tabs svg {
+    width: 0.9rem;
+  }
+  .certificate-callout {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+  .certificate-callout > div {
+    flex: 1 1 calc(100% - 2rem);
+  }
+  .certificate-callout a {
+    margin-left: 1.9rem;
+  }
+  .certificate-panel .pair {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.2rem;
+  }
+  .certificate-panel .pair strong {
+    text-align: left;
+  }
+  .certificate-month header,
+  .certificate-month footer {
+    padding: 0.65rem;
+  }
+  .certificate-day {
+    min-height: 3.9rem;
+    padding: 0.23rem;
+  }
+  .certificate-day .certificate-mark {
+    width: 100%;
+    height: 0.26rem;
+    font-size: 0;
+    padding: 0;
+  }
+  .certificate-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
