@@ -135,6 +135,12 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
 		return false
 	}
+	if strings.HasPrefix(pattern, "POST /api/v1/pki/") {
+		return s.Mode != "managed" || s.allNamespaceAdmin(r)
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/pki/") {
+		return s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns"))
+	}
 	if pattern == extensionReviewRoute {
 		return s.canReviewExtensions(r)
 	}

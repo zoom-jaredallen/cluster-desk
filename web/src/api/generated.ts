@@ -1349,6 +1349,9 @@ export type Certificate = {
   failedIssuanceAttempts?: number;
   lastFailureTime?: string;
   issuerStatus?: CertificateIssuerStatus;
+  owner?: string;
+  resourceVersion?: string;
+  policy?: PKIPolicy;
 };
 
 export type CertificateList = {
@@ -2422,4 +2425,104 @@ export type ExtensionReviewRecord = {
   targetRevision: string;
   current?: ExtensionInfo;
   candidate?: ExtensionInfo;
+};
+
+export type PKIPolicy = {
+  dnsNames?: Array<string>;
+  ipAddresses?: Array<string>;
+  uris?: Array<string>;
+  emails?: Array<string>;
+  commonName?: string;
+  organizations?: Array<string>;
+  duration?: string;
+  renewBefore?: string;
+  renewPercent?: number;
+  algorithm?: string;
+  size?: number;
+  encoding?: string;
+  rotation?: string;
+  usages?: Array<string>;
+  isCA?: boolean;
+  revisionLimit?: number;
+  issuerKind?: string;
+  issuerName?: string;
+  issuerGroup?: string;
+  secretName?: string;
+  countries?: Array<string>;
+  localities?: Array<string>;
+  provinces?: Array<string>;
+  organizationalUnits?: Array<string>;
+  outputFormats?: Array<string>;
+  secretLabels?: Record<string, string>;
+  secretAnnotations?: Record<string, string>;
+};
+
+export type PKIRecord = {
+  kind: string;
+  name: string;
+  namespace: string;
+  state: string;
+  uid?: string;
+  resourceVersion?: string;
+  parent?: string;
+  certificate?: string;
+  issuer?: string;
+  issuerKind?: string;
+  reason?: string;
+  detail?: string;
+  time?: string;
+  dnsName?: string;
+  solver?: string;
+  revision?: number;
+  canDecide?: boolean;
+};
+
+export type PKIReport = {
+  items: Array<PKIRecord>;
+  warnings: Array<string>;
+  source?: string;
+  url?: string;
+  revision?: string;
+};
+
+export type PKILog = {
+  pod: string;
+  time: string;
+  text: string;
+};
+
+export type PKILogs = {
+  items: Array<PKILog>;
+  warnings: Array<string>;
+};
+
+export type PKIConfirm = {
+  name: string;
+  token: string;
+  expires: number;
+};
+
+export type PKIChange = {
+  action: string;
+  name: string;
+  uid?: string;
+  resourceVersion?: string;
+  policy?: PKIPolicy;
+  reason?: string;
+  csr?: string;
+  confirm?: PKIConfirm;
+};
+
+export type PKIResult = {
+  state: string;
+  summary: string;
+  warnings: Array<string>;
+  before?: string;
+  after?: string;
+  source?: string;
+  url?: string;
+  revision?: string;
+  token?: string;
+  expires?: number;
+  secretName?: string;
 };

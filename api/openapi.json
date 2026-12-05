@@ -7269,6 +7269,240 @@
           }
         }
       }
+    },
+    "/api/v1/pki/requests": {
+      "get": {
+        "operationId": "pkiRequests",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pki/diagnostics": {
+      "get": {
+        "operationId": "pkiDiagnostics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pki/logs": {
+      "get": {
+        "operationId": "pkiLogs",
+        "parameters": [
+          {
+            "name": "component",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "previous",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "certificate",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKILogs"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/certificates/{name}/trace": {
+      "get": {
+        "operationId": "pkiTrace",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "material",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/pki/change": {
+      "post": {
+        "operationId": "pkiChange",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PKIResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PKIChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -12667,6 +12901,15 @@
           },
           "issuerStatus": {
             "$ref": "#/components/schemas/CertificateIssuerStatus"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PKIPolicy"
           }
         }
       },
@@ -17319,6 +17562,362 @@
           "baseRevision",
           "targetRevision"
         ]
+      },
+      "PKIPolicy": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "dnsNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ipAddresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "commonName": {
+            "type": "string"
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "duration": {
+            "type": "string"
+          },
+          "renewBefore": {
+            "type": "string"
+          },
+          "renewPercent": {
+            "type": "integer"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "encoding": {
+            "type": "string"
+          },
+          "rotation": {
+            "type": "string"
+          },
+          "usages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isCA": {
+            "type": "boolean"
+          },
+          "revisionLimit": {
+            "type": "integer"
+          },
+          "issuerKind": {
+            "type": "string"
+          },
+          "issuerName": {
+            "type": "string"
+          },
+          "issuerGroup": {
+            "type": "string"
+          },
+          "secretName": {
+            "type": "string"
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "localities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "provinces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "organizationalUnits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outputFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "secretLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "secretAnnotations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PKIRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "namespace",
+          "state"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "certificate": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "issuerKind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "dnsName": {
+            "type": "string"
+          },
+          "solver": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "canDecide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PKIReport": {
+        "type": "object",
+        "required": [
+          "items",
+          "warnings"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKIRecord"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "PKILog": {
+        "type": "object",
+        "required": [
+          "pod",
+          "time",
+          "text"
+        ],
+        "properties": {
+          "pod": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "PKILogs": {
+        "type": "object",
+        "required": [
+          "items",
+          "warnings"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PKILog"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PKIConfirm": {
+        "type": "object",
+        "required": [
+          "name",
+          "token",
+          "expires"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        }
+      },
+      "PKIChange": {
+        "type": "object",
+        "required": [
+          "action",
+          "name"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PKIPolicy"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "csr": {
+            "type": "string"
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/PKIConfirm"
+          }
+        }
+      },
+      "PKIResult": {
+        "type": "object",
+        "required": [
+          "state",
+          "summary",
+          "warnings"
+        ],
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "secretName": {
+            "type": "string"
+          }
+        }
       }
     }
   }

@@ -45,6 +45,11 @@ func (s *Server) registerCertificates(route func(string, bool, func(http.Respons
 	route("GET "+scoped+"certificates/{name}", false, s.certificateDetail)
 	route("GET "+scoped+"certificate-issuers", false, s.certificateIssuers)
 	route("POST "+scoped+"certificates", true, s.issueCertificate)
+	route("GET /api/v1/pki/requests", false, s.pkiRequests)
+	route("GET /api/v1/pki/diagnostics", false, s.pkiDiagnostics)
+	route("GET /api/v1/pki/logs", false, s.pkiLogs)
+	route("GET "+scoped+"pki/certificates/{name}/trace", false, s.pkiTrace)
+	route("POST "+scoped+"pki/change", true, s.pkiChange)
 }
 
 func (res certResource) open(ctx context.Context, c *kube.Clients, ns string, verbs ...string) (dynamic.ResourceInterface, error) {
@@ -195,6 +200,7 @@ func (s *Server) certificateDetail(w http.ResponseWriter, r *http.Request, h *ht
 		return certError(err, "The Certificate could not be read. Check namespace access and refresh.")
 	}
 	report := certSummary(v, time.Now())
+	report.Policy = pkiReadPolicy(v)
 	report.IssuerStatus, _, _ = readCertIssuer(ctx, c, report.Issuer)
 	output(w, http.StatusOK, report)
 	return nil
@@ -297,7 +303,7 @@ func certSummary(v *unstructured.Unstructured, now time.Time) client.Certificate
 		ref.Namespace = ns
 	}
 	report := client.Certificate{
-		Name: v.GetName(), Namespace: ns, UID: string(v.GetUID()),
+		Name: v.GetName(), Namespace: ns, UID: string(v.GetUID()), Owner: pkiOwner(v), ResourceVersion: v.GetResourceVersion(),
 		DnsNames: []string{}, SecretName: certString(v.Object, "spec", "secretName"),
 		Issuer: ref, Status: "unknown", Renewal: "unknown", Source: "external",
 		Conditions:             certConditions(v, false),

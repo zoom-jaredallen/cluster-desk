@@ -1350,6 +1350,9 @@ type Certificate struct {
 	FailedIssuanceAttempts *int                     `json:"failedIssuanceAttempts,omitempty"`
 	LastFailureTime        string                   `json:"lastFailureTime,omitempty"`
 	IssuerStatus           *CertificateIssuerStatus `json:"issuerStatus,omitempty"`
+	Owner                  string                   `json:"owner,omitempty"`
+	ResourceVersion        string                   `json:"resourceVersion,omitempty"`
+	Policy                 *PKIPolicy               `json:"policy,omitempty"`
 }
 
 type CertificateList struct {
@@ -2423,4 +2426,104 @@ type ExtensionReviewRecord struct {
 	TargetRevision string         `json:"targetRevision"`
 	Current        *ExtensionInfo `json:"current,omitempty"`
 	Candidate      *ExtensionInfo `json:"candidate,omitempty"`
+}
+
+type PKIPolicy struct {
+	DnsNames            []string          `json:"dnsNames,omitempty"`
+	IpAddresses         []string          `json:"ipAddresses,omitempty"`
+	Uris                []string          `json:"uris,omitempty"`
+	Emails              []string          `json:"emails,omitempty"`
+	CommonName          string            `json:"commonName,omitempty"`
+	Organizations       []string          `json:"organizations,omitempty"`
+	Duration            string            `json:"duration,omitempty"`
+	RenewBefore         string            `json:"renewBefore,omitempty"`
+	RenewPercent        *int              `json:"renewPercent,omitempty"`
+	Algorithm           string            `json:"algorithm,omitempty"`
+	Size                *int              `json:"size,omitempty"`
+	Encoding            string            `json:"encoding,omitempty"`
+	Rotation            string            `json:"rotation,omitempty"`
+	Usages              []string          `json:"usages,omitempty"`
+	IsCA                *bool             `json:"isCA,omitempty"`
+	RevisionLimit       *int              `json:"revisionLimit,omitempty"`
+	IssuerKind          string            `json:"issuerKind,omitempty"`
+	IssuerName          string            `json:"issuerName,omitempty"`
+	IssuerGroup         string            `json:"issuerGroup,omitempty"`
+	SecretName          string            `json:"secretName,omitempty"`
+	Countries           []string          `json:"countries,omitempty"`
+	Localities          []string          `json:"localities,omitempty"`
+	Provinces           []string          `json:"provinces,omitempty"`
+	OrganizationalUnits []string          `json:"organizationalUnits,omitempty"`
+	OutputFormats       []string          `json:"outputFormats,omitempty"`
+	SecretLabels        map[string]string `json:"secretLabels,omitempty"`
+	SecretAnnotations   map[string]string `json:"secretAnnotations,omitempty"`
+}
+
+type PKIRecord struct {
+	Kind            string `json:"kind"`
+	Name            string `json:"name"`
+	Namespace       string `json:"namespace"`
+	State           string `json:"state"`
+	UID             string `json:"uid,omitempty"`
+	ResourceVersion string `json:"resourceVersion,omitempty"`
+	Parent          string `json:"parent,omitempty"`
+	Certificate     string `json:"certificate,omitempty"`
+	Issuer          string `json:"issuer,omitempty"`
+	IssuerKind      string `json:"issuerKind,omitempty"`
+	Reason          string `json:"reason,omitempty"`
+	Detail          string `json:"detail,omitempty"`
+	Time            string `json:"time,omitempty"`
+	DnsName         string `json:"dnsName,omitempty"`
+	Solver          string `json:"solver,omitempty"`
+	Revision        *int   `json:"revision,omitempty"`
+	CanDecide       *bool  `json:"canDecide,omitempty"`
+}
+
+type PKIReport struct {
+	Items    []PKIRecord `json:"items"`
+	Warnings []string    `json:"warnings"`
+	Source   string      `json:"source,omitempty"`
+	Url      string      `json:"url,omitempty"`
+	Revision string      `json:"revision,omitempty"`
+}
+
+type PKILog struct {
+	Pod  string `json:"pod"`
+	Time string `json:"time"`
+	Text string `json:"text"`
+}
+
+type PKILogs struct {
+	Items    []PKILog `json:"items"`
+	Warnings []string `json:"warnings"`
+}
+
+type PKIConfirm struct {
+	Name    string `json:"name"`
+	Token   string `json:"token"`
+	Expires int    `json:"expires"`
+}
+
+type PKIChange struct {
+	Action          string      `json:"action"`
+	Name            string      `json:"name"`
+	UID             string      `json:"uid,omitempty"`
+	ResourceVersion string      `json:"resourceVersion,omitempty"`
+	Policy          *PKIPolicy  `json:"policy,omitempty"`
+	Reason          string      `json:"reason,omitempty"`
+	Csr             string      `json:"csr,omitempty"`
+	Confirm         *PKIConfirm `json:"confirm,omitempty"`
+}
+
+type PKIResult struct {
+	State      string   `json:"state"`
+	Summary    string   `json:"summary"`
+	Warnings   []string `json:"warnings"`
+	Before     string   `json:"before,omitempty"`
+	After      string   `json:"after,omitempty"`
+	Source     string   `json:"source,omitempty"`
+	Url        string   `json:"url,omitempty"`
+	Revision   string   `json:"revision,omitempty"`
+	Token      string   `json:"token,omitempty"`
+	Expires    *int     `json:"expires,omitempty"`
+	SecretName string   `json:"secretName,omitempty"`
 }
