@@ -5627,6 +5627,10 @@
               "type": "string"
             }
           },
+          "storageClusterAdmin": {
+            "type": "boolean",
+            "description": "Cluster storage operations enabled for this session. Kubernetes authorization still applies."
+          },
           "allNamespaceAdmin": {
             "type": "boolean"
           },

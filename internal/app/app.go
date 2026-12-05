@@ -151,7 +151,7 @@ func (s *Server) Handler() http.Handler {
 					return
 				}
 				for _, key := range []string{"ns", "name"} {
-					if val := r.PathValue(key); val != "" && ((key == "ns" && !kube.Label(val)) || (key == "name" && !kube.Name(val))) {
+					if val := r.PathValue(key); val != "" && ((key == "ns" && !kube.Label(val)) || (key == "name" && !validRouteName(pattern, val))) {
 						fail(w, kube.E(400, "Invalid resource path"))
 						return
 					}
@@ -200,6 +200,14 @@ func (s *Server) Handler() http.Handler {
 			})
 		}
 	}
+	storageFeature := "disks"
+	if !s.Modules.Enabled(storageFeature) {
+		storageFeature = "workloads"
+	}
+	storageRoute := consoleRoutes(storageFeature)
+	s.registerStorage(storageRoute)
+	s.registerStorageRecovery(storageRoute)
+	s.registerStorageProvider(storageRoute)
 	networkRoute := consoleRoutes(networkFeature)
 	s.registerIngresses(networkRoute)
 	s.registerCertificates(consoleRoutes("certificates"))
@@ -633,4 +641,11 @@ func ValidatePublic(raw string) error {
 		return errors.New("public URL must be an HTTPS origin")
 	}
 	return nil
+}
+
+func validRouteName(pattern, name string) bool {
+	if strings.Contains(pattern, "/storage/") {
+		return storageValidName(name)
+	}
+	return kube.Name(name)
 }

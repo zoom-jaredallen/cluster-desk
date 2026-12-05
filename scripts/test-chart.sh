@@ -120,3 +120,16 @@ grep -q 'resourceNames: \["desk-verification"\]' "$out/runner"
 grep -q 'automountServiceAccountToken: false' "$out/runner"
 test "$(grep -c 'mountPath: /var/run/secrets/kubernetes.io/serviceaccount' "$out/runner")" = 1
 if helm template desk "$chart" --set verification.enabled=true --set verification.intervalMinutes=59 >/dev/null 2>&1; then exit 1; fi
+
+# Provider access and cluster-scoped storage changes require installation choices.
+if grep -Eq 'CLUSTERDESK_(STORAGE_|LONGHORN_)' "$out/rendered"; then
+  echo 'Unexpected default storage integration'
+  exit 1
+fi
+helm template desk "$chart" -f "$values" --set allowWrites=true \
+  --set storage.clusterAdministration=true \
+  --set storage.longhornNamespace=provider-system \
+  --set storage.prometheusURL=http://metrics.monitoring.svc:9090 >"$out/storage"
+grep -Fq 'CLUSTERDESK_STORAGE_CLUSTER_ADMIN' "$out/storage"
+grep -Fq 'provider-system' "$out/storage"
+grep -Fq 'http://metrics.monitoring.svc:9090' "$out/storage"

@@ -1,0 +1,77 @@
+# Optional and unbound. Bind namespaced roles only where intended.
+# Cluster-wide lists need ClusterRoleBindings. Restrict writes separately.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-storage-read
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims, persistentvolumes, namespaces]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods, events, replicationcontrollers]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [list]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [list]
+  # Installed virtualization controllers also participate in consumer checks.
+  - apiGroups: [kubevirt.io]
+    resources: [virtualmachines, virtualmachineinstances]
+    verbs: [list]
+  - apiGroups: [pool.kubevirt.io]
+    resources: [virtualmachinepools]
+    verbs: [list]
+  - apiGroups: [cdi.kubevirt.io]
+    resources: [datavolumes]
+    verbs: [list]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses, volumeattachments, csidrivers]
+    verbs: [get, list]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots, volumesnapshotclasses]
+    verbs: [get, list]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshotcontents]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-storage-write
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [create, patch, delete]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [create, delete]
+---
+# Grant only to trusted cluster administrators. PV patch is broader than
+# changing reclaim policy. Constrain it with admission on shared clusters.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-storage-cluster
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumes]
+    verbs: [patch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cluster-desk-longhorn
+  namespace: longhorn-system
+rules:
+  - apiGroups: [longhorn.io]
+    resources: [volumes]
+    verbs: [get, list]
+  - apiGroups: [longhorn.io]
+    resources: [nodes, replicas, backups]
+    verbs: [list]

@@ -71,16 +71,17 @@ type ModuleResult struct {
 }
 
 type Identity struct {
-	Mode              string   `json:"mode"`
-	Authenticated     bool     `json:"authenticated"`
-	Writable          bool     `json:"writable"`
-	LoginURL          string   `json:"loginURL"`
-	UploadConfigured  bool     `json:"uploadConfigured"`
-	Username          string   `json:"username,omitempty"`
-	Role              string   `json:"role,omitempty"`
-	WriteNamespaces   []string `json:"writeNamespaces,omitempty"`
-	AllNamespaceAdmin *bool    `json:"allNamespaceAdmin,omitempty"`
-	DedicatedArm64    *bool    `json:"dedicatedArm64,omitempty"`
+	Mode                string   `json:"mode"`
+	Authenticated       bool     `json:"authenticated"`
+	Writable            bool     `json:"writable"`
+	LoginURL            string   `json:"loginURL"`
+	UploadConfigured    bool     `json:"uploadConfigured"`
+	Username            string   `json:"username,omitempty"`
+	Role                string   `json:"role,omitempty"`
+	WriteNamespaces     []string `json:"writeNamespaces,omitempty"`
+	StorageClusterAdmin *bool    `json:"storageClusterAdmin,omitempty"`
+	AllNamespaceAdmin   *bool    `json:"allNamespaceAdmin,omitempty"`
+	DedicatedArm64      *bool    `json:"dedicatedArm64,omitempty"`
 }
 
 type VMCreate struct {

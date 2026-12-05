@@ -39,6 +39,7 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 ## What works
 
+- **[Storage](docs/storage.md)** — trace claims to volumes, consumers and attachments, review expansion and retention, [restore snapshots and backups](docs/storage-recovery.md) into new claims and inspect [Longhorn replicas and I/O](docs/longhorn.md).
 - **[Application networking](docs/ingresses.md)** — publish a Deployment or StatefulSet, request a certificate from an existing issuer and route HTTP or HTTPS to a Service. Review the [optional permissions](examples/managed/networking-roles.yaml) before enabling writes.
 - **[Snapshots and clones](docs/recovery.md)** — take a native KubeVirt snapshot, clone a VM or restore a ready snapshot to a separate VM.
 - **[Reusable VM templates](docs/templates.md)** — save hardware and boot presets in this browser or share versioned JSON files. Select storage and placement for each guest.

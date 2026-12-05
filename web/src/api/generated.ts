@@ -78,6 +78,7 @@ export type Identity = {
   username?: string;
   role?: "viewer" | "operator" | "administrator";
   writeNamespaces?: Array<string>;
+  storageClusterAdmin?: boolean;
   allNamespaceAdmin?: boolean;
   dedicatedArm64?: boolean;
 };

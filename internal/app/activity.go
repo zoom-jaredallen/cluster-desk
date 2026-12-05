@@ -109,10 +109,11 @@ func (a *Activity) record(e ActivityEntry) {
 // route and resource identifiers only. Never record bodies, URLs or headers.
 type activityWriter struct {
 	http.ResponseWriter
-	status   int
-	resource string
-	scope    string
-	action   string
+	status           int
+	resource         string
+	scope            string
+	action           string
+	storageOperation string
 }
 
 func (w *activityWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -159,10 +160,13 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if !kube.Label(ns) {
 		ns = ""
 	}
-	if !kube.Name(name) {
+	if !validRouteName(pattern, name) {
 		name = ""
 	}
-	if (strings.Contains(pattern, "/ingresses") || strings.Contains(pattern, "/certificates")) && slices.Contains([]string{"review", "apply"}, w.action) {
+	if (strings.Contains(pattern, "/ingresses") || strings.Contains(pattern, "/certificates") || strings.Contains(pattern, "/storage/")) && slices.Contains([]string{"review", "apply"}, w.action) {
+		if strings.Contains(pattern, "/storage/") && slices.Contains([]string{"create", "grow", "delete", "retain", "snapshot", "backup", "restore"}, w.storageOperation) {
+			pattern += "/" + w.storageOperation
+		}
 		pattern += "/" + w.action
 	}
 	if strings.Contains(pattern, "/load-balancers") && w.action != "" {

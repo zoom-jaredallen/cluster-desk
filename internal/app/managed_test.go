@@ -91,8 +91,13 @@ func TestManagedProfile(t *testing.T) {
 	if err != nil || len(reopened.list("owner", true)) != 6 {
 		t.Fatal("activity persistence", err)
 	}
+	for _, path := range []string{"classes", "volumes"} {
+		call("POST", "/api/v1/storage/"+path+"/change", "owner", true, 403)
+	}
 	// Exercise registered routes so policy changes stay aligned with URL templates.
 	for _, action := range []struct{ method, path string }{
+		{"POST", "storage/claims/change"},
+		{"POST", "storage/snapshots"},
 		{"POST", "certificates"},
 		{"POST", "ingresses"},
 		{"DELETE", "ingresses/web"},
@@ -160,5 +165,39 @@ func TestClusterWideAdministrator(t *testing.T) {
 	t.Setenv("CLUSTERDESK_ALL_NAMESPACE_ADMINS", "false")
 	if _, err := NewManaged("peer", `{"owner":"administrator"}`, "[]"); err == nil {
 		t.Fatal("empty restricted scope accepted")
+	}
+}
+
+func TestStorageWriteBoundaries(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		for _, enabled := range []bool{false, true} {
+			flag := "false"
+			if enabled {
+				flag = "true"
+			}
+			t.Setenv("CLUSTERDESK_STORAGE_CLUSTER_ADMIN", flag)
+			for _, role := range []string{"administrator", "operator", "viewer"} {
+				s := Server{Mode: "managed", Writes: true, Managed: &Managed{namespaces: []string{"lab"}, allAdmins: all}}
+				r := httptest.NewRequest("POST", "/", nil).WithContext(context.WithValue(context.Background(), principalKey{}, principal{"user", role}))
+				admin := role == "administrator"
+				if s.permitWrite(r, "POST /api/v1/storage/classes/change") != (enabled && all && admin) {
+					t.Errorf("cluster write role=%s all=%v enabled=%v", role, all, enabled)
+				}
+				for _, ns := range []string{"lab", "elsewhere"} {
+					r.SetPathValue("ns", ns)
+					if s.permitWrite(r, "POST /api/v1/namespaces/{ns}/storage/snapshots") != (admin && (all || ns == "lab")) {
+						t.Errorf("snapshot write role=%s ns=%s all=%v", role, ns, all)
+					}
+				}
+			}
+		}
+	}
+	t.Setenv("CLUSTERDESK_STORAGE_CLUSTER_ADMIN", "false")
+	r := httptest.NewRequest("POST", "/", nil)
+	for _, mode := range []string{"cluster", "local"} {
+		s := Server{Mode: mode, Writes: true}
+		if s.permitWrite(r, "POST /api/v1/storage/volumes/change") {
+			t.Errorf("%s ignored cluster opt-in", mode)
+		}
 	}
 }

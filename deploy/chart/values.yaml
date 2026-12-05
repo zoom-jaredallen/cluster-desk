@@ -76,3 +76,12 @@ verification:
   runnerImage: ""
   # Optional non-sensitive fixture settings, mounted read-only at /fixture.
   runnerConfigMap: ""
+
+# These settings grant no Kubernetes permissions. See examples/managed/storage-roles.yaml.
+storage:
+  # Also requires writes and, for managed sessions, an unrestricted administrator.
+  clusterAdministration: false
+  # Leave empty for longhorn-system. Longhorn is discovered on demand.
+  longhornNamespace: ""
+  # Trusted Prometheus origin for optional volume metrics. Do not embed credentials.
+  prometheusURL: ""

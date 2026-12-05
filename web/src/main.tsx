@@ -12,6 +12,9 @@ import { createRoot } from "react-dom/client";
 import {
   Network,
   Globe,
+  Database,
+  Camera,
+  ChartNoAxesCombined,
   LayoutDashboard,
   FolderTree,
   FileSliders,
@@ -97,6 +100,21 @@ const Certificates = lazy(() =>
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),
 );
+const Storage = lazy(() =>
+  import("./storage").then((m) => ({ default: m.Storage })),
+);
+const Snapshots = lazy(() =>
+  import("./snapshots").then((m) => ({ default: m.Snapshots })),
+);
+const Longhorn = lazy(() =>
+  import("./longhorn").then((m) => ({ default: m.Longhorn })),
+);
+function storageBack(page: Page) {
+  const q = new URLSearchParams(location.hash.split("?")[1]);
+  for (const key of ["scope", "claim", "volume", "class", "snapshot", "create"])
+    q.delete(key);
+  return "#/" + page + (q.size ? "?" + q : "");
+}
 function networkBack(page: "certificates" | "ingresses") {
   const q = new URLSearchParams(location.hash.split("?")[1]);
   for (const k of [
@@ -125,6 +143,9 @@ const descriptions: Partial<Record<Page, string>> = {
   "ssh-keys": "Public keys for first boot and existing guests",
   "load-balancers":
     "Publish workloads and virtual machines through Kubernetes Services",
+  storage: "Inspect capacity, claims, persistent volumes and storage classes",
+  snapshots: "Protect a claim and restore its data to a new volume",
+  longhorn: "Inspect volume health, replica placement and I/O history",
   ingresses: "Route HTTP and HTTPS traffic to Services",
   "security-groups":
     "Shared traffic rules across namespaces. Review and apply changes in Rollout.",
@@ -159,8 +180,19 @@ function App() {
   const dirty = useRef<boolean | "saved" | "busy">(false);
   const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
   const networkScope = networkQuery.get("scope") || namespace;
-  const detail =
-    page === "ingresses"
+  const storagePage =
+    page === "storage" || page === "snapshots" || page === "longhorn";
+  const storageDetail =
+    page === "storage"
+      ? networkQuery.get("claim") ||
+        networkQuery.get("volume") ||
+        networkQuery.get("class")
+      : page === "snapshots"
+        ? networkQuery.get("snapshot")
+        : networkQuery.get("volume");
+  const detail = storagePage
+    ? storageDetail || ""
+    : page === "ingresses"
       ? networkQuery.get("ingress") || ""
       : page === "certificates"
         ? networkQuery.get("certificate") || ""
@@ -274,6 +306,8 @@ function App() {
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
   const proxyViewer = session.data?.mode === "proxy-viewer";
+  const storageEnabled =
+    !proxyViewer && (featureEnabled("disks") || known.has("workloads"));
   const routingEnabled =
     !proxyViewer && (featureEnabled("vms") || known.has("workloads"));
   const certificateWorkspace = page === "certificates" && !proxyViewer;
@@ -319,6 +353,13 @@ function App() {
   const navigation = {
     Cluster: cluster,
     Virtualization: guests,
+    Storage: storageEnabled
+      ? [
+          { page: "storage" as const, icon: Database },
+          { page: "snapshots" as const, icon: Camera },
+          { page: "longhorn" as const, icon: ChartNoAxesCombined },
+        ]
+      : [],
     Networking: [
       ...(routingEnabled
         ? [
@@ -338,6 +379,7 @@ function App() {
   };
   const watchRevision = useInventoryEvents(
     enabled &&
+      !storagePage &&
       page !== "load-balancers" &&
       page !== "ingresses" &&
       page !== "security-groups" &&
@@ -351,6 +393,7 @@ function App() {
   );
   const inv = useData<Snapshot>(
     enabled &&
+      !storagePage &&
       page !== "load-balancers" &&
       page !== "ingresses" &&
       page !== "security-groups" &&
@@ -654,7 +697,24 @@ function App() {
             </Pair>
             {e.item.format && <Pair name="Image format">{e.item.format}</Pair>}
             {e.item.claimRequest && (
-              <Pair name="PVC request">{e.item.claimRequest}</Pair>
+              <Pair name="PVC request">
+                {storageEnabled ? (
+                  <a
+                    href={
+                      "#/storage?" +
+                      new URLSearchParams({
+                        ...(namespace ? { namespace } : {}),
+                        scope: e.item.namespace,
+                        claim: e.item.name,
+                      })
+                    }
+                  >
+                    {e.item.claimRequest} · View claim
+                  </a>
+                ) : (
+                  e.item.claimRequest
+                )}
+              </Pair>
             )}
             {writable && (
               <ManageDisk
@@ -949,11 +1009,13 @@ function App() {
                           namespace,
                           isTemplate ? "Templates" : "Groups",
                         )
-                      : page === "load-balancers"
-                        ? lbBack()
-                        : page === "ingresses" || page === "certificates"
-                          ? networkBack(page)
-                          : "#/namespaces"
+                      : storagePage
+                        ? storageBack(page)
+                        : page === "load-balancers"
+                          ? lbBack()
+                          : page === "ingresses" || page === "certificates"
+                            ? networkBack(page)
+                            : "#/namespaces"
                   }
                 >
                   {pageName}
@@ -1133,6 +1195,33 @@ function App() {
                   </p>
                 )}
               </section>
+            ) : enabled && storagePage ? (
+              storageEnabled ? (
+                <Suspense fallback={<p role="status">Loading storage…</p>}>
+                  {page === "storage" ? (
+                    <Storage
+                      namespace={namespace}
+                      revision={revision}
+                      writable={admin && canWrite(session.data, networkScope)}
+                      clusterWritable={!!session.data?.storageClusterAdmin}
+                    />
+                  ) : page === "snapshots" ? (
+                    <Snapshots
+                      namespace={namespace}
+                      revision={revision}
+                      writable={admin && canWrite(session.data, networkScope)}
+                    />
+                  ) : (
+                    <Longhorn namespace={namespace} revision={revision} />
+                  )}
+                </Suspense>
+              ) : (
+                <p role="status">
+                  {cap.busy
+                    ? "Checking access…"
+                    : "Enable Workloads or Disks in a full console session to use storage management."}
+                </p>
+              )
             ) : enabled &&
               (page === "ingresses" || page === "load-balancers") &&
               !routingEnabled ? (

@@ -116,12 +116,24 @@ func (s *Server) allNamespaceAdmin(r *http.Request) bool {
 func (s *Server) managesNamespace(r *http.Request, ns string) bool {
 	return kube.Label(ns) && (s.allNamespaceAdmin(r) || slices.Contains(s.Managed.namespaces, ns))
 }
+
+// PV and class changes are cluster-scoped. Never infer that authority
+// from permission to write one or more namespaces.
+func (s *Server) storageClusterAdmin(r *http.Request) bool {
+	return s.writable(r) && os.Getenv("CLUSTERDESK_STORAGE_CLUSTER_ADMIN") == "true" && (s.Mode != "managed" || s.allNamespaceAdmin(r))
+}
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
 		return false
 	}
+	if strings.HasPrefix(pattern, "POST /api/v1/storage/") {
+		return s.storageClusterAdmin(r)
+	}
 	if s.Mode != "managed" {
 		return true
+	}
+	if strings.Contains(pattern, "/{ns}/storage/") {
+		return s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns"))
 	}
 	if pattern == "POST /api/v1/security-groups" {
 		return s.principal(r).role == "administrator"
@@ -150,7 +162,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if s.Sessions != nil {
 		login = "/auth/login"
 	}
-	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "dedicatedArm64": storage.DedicatedARM()}
+	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "storageClusterAdmin": s.storageClusterAdmin(r), "dedicatedArm64": storage.DedicatedARM()}
 	if s.Mode == "managed" || s.Mode == "proxy-viewer" {
 		p := s.principal(r)
 		v["role"], v["username"], v["writeNamespaces"] = p.role, p.actor, []string{}

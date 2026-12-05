@@ -84,8 +84,17 @@ spec:
             - secretRef:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
-          {{- if or .Values.verification.enabled .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
+          {{- if or .Values.storage.clusterAdministration .Values.storage.longhornNamespace .Values.storage.prometheusURL .Values.verification.enabled .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            {{- if .Values.storage.clusterAdministration }}
+            - {name: CLUSTERDESK_STORAGE_CLUSTER_ADMIN, value: "true"}
+            {{- end }}
+            {{- with .Values.storage.longhornNamespace }}
+            - {name: CLUSTERDESK_LONGHORN_NAMESPACE, value: {{ . | quote }}}
+            {{- end }}
+            {{- with .Values.storage.prometheusURL }}
+            - {name: CLUSTERDESK_STORAGE_PROMETHEUS, value: {{ . | quote }}}
+            {{- end }}
             {{- if .Values.verification.enabled }}
             - {name: CLUSTERDESK_CHECK_OUTPUT, value: {{ printf "%s-verification" (include "cluster-desk.name" .) | quote }}}
             - {name: CLUSTERDESK_CHECK_NAMESPACE, value: {{ .Release.Namespace | quote }}}
