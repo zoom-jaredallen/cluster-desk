@@ -1918,3 +1918,70 @@ type OperationPodDetail struct {
 	EventsState   string               `json:"eventsState"`
 	Events        []OperationEvent     `json:"events"`
 }
+
+type NamespacePolicyEntry struct {
+	Resource string `json:"resource"`
+	Value    string `json:"value"`
+	Type     string `json:"type,omitempty"`
+	Field    string `json:"field,omitempty"`
+	Editable *bool  `json:"editable,omitempty"`
+}
+
+type NamespaceQuotaResource struct {
+	Resource string `json:"resource"`
+	Hard     string `json:"hard,omitempty"`
+	Enforced string `json:"enforced,omitempty"`
+	Used     string `json:"used,omitempty"`
+	Headroom string `json:"headroom,omitempty"`
+	Editable *bool  `json:"editable,omitempty"`
+}
+
+type NamespacePolicy struct {
+	Kind            string                   `json:"kind"`
+	Namespace       string                   `json:"namespace"`
+	Name            string                   `json:"name"`
+	UID             string                   `json:"uid"`
+	ResourceVersion string                   `json:"resourceVersion"`
+	Managed         bool                     `json:"managed"`
+	Terminating     *bool                    `json:"terminating,omitempty"`
+	Scoped          *bool                    `json:"scoped,omitempty"`
+	Quota           []NamespaceQuotaResource `json:"quota,omitempty"`
+	Entries         []NamespacePolicyEntry   `json:"entries,omitempty"`
+}
+
+type NamespacePolicyInventory struct {
+	QuotaState      string            `json:"quotaState"`
+	LimitRangeState string            `json:"limitRangeState"`
+	Items           []NamespacePolicy `json:"items"`
+	Writable        bool              `json:"writable"`
+}
+
+type NamespacePolicyChange struct {
+	Kind           string                       `json:"kind"`
+	Action         string                       `json:"action"`
+	Name           string                       `json:"name"`
+	TargetUid      string                       `json:"targetUid,omitempty"`
+	TargetRevision string                       `json:"targetRevision,omitempty"`
+	Entries        []NamespacePolicyChangeEntry `json:"entries,omitempty"`
+	Confirm        *StorageConfirm              `json:"confirm,omitempty"`
+}
+
+type NamespacePolicyChangeEntry struct {
+	Resource string `json:"resource"`
+	Value    string `json:"value"`
+	Type     string `json:"type,omitempty"`
+	Field    string `json:"field,omitempty"`
+}
+
+type NamespacePolicyChangeResult struct {
+	State     string                 `json:"state"`
+	Kind      string                 `json:"kind"`
+	Action    string                 `json:"action"`
+	Namespace string                 `json:"namespace"`
+	Name      string                 `json:"name"`
+	Impact    []string               `json:"impact"`
+	Entries   []NamespacePolicyEntry `json:"entries"`
+	Previous  []NamespacePolicyEntry `json:"previous,omitempty"`
+	Token     string                 `json:"token,omitempty"`
+	Expires   *int                   `json:"expires,omitempty"`
+}
