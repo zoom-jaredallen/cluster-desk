@@ -1,6 +1,7 @@
 """Exercise KubeVirt snapshot, clone and restore to a new VM in a disposable namespace."""
 from contextlib import ExitStack
 import json
+import re
 import subprocess
 from urllib.parse import urlencode
 
@@ -15,15 +16,47 @@ def check(ok, message):
 def grant_snapshot_reads(box, ns, snapshots, cleanup):
     """Grant the fixture caller only the exact CSI objects named by its snapshots."""
     csi_names, binding_names = set(), set()
-    for snapshot in snapshots:
-        content_name = snapshot["status"]["virtualMachineSnapshotContentName"]
-        content = json.loads(box.kube("-n", ns, "get", "virtualmachinesnapshotcontent/" + content_name, "-o", "json"))
-        for backup in content["spec"]["volumeBackups"]:
-            name = backup["volumeSnapshotName"]
-            csi = json.loads(box.kube("-n", ns, "get", "volumesnapshot/" + name, "-o", "json"))
-            csi_names.add(name)
-            binding_names.add(csi["status"]["boundVolumeSnapshotContentName"])
 
+    def read(kind, name):
+        check(re.fullmatch(r"[a-z0-9][a-z0-9.-]*", name or ""), "Invalid fixture reference")
+        obj = json.loads(box.kube("-n", ns, "get", kind + "/" + name, "-o", "json"))
+        meta = obj["metadata"]
+        check(meta["name"] == name and not meta.get("deletionTimestamp"), "Fixture identity changed")
+        if kind != "volumesnapshotcontent":
+            check(meta["namespace"] == ns and meta["uid"], "Unexpected fixture namespace or UID")
+        return obj
+
+    for snapshot in snapshots:
+        snap = snapshot["metadata"]
+        content_name = snapshot["status"]["virtualMachineSnapshotContentName"]
+        check(snap["namespace"] == ns and snap["uid"] and content_name == "vmsnapshot-content-" + snap["uid"],
+              "Unexpected KubeVirt content reference")
+        content = read("virtualmachinesnapshotcontent", content_name)
+        spec = content["spec"]
+        vm = spec["source"]["virtualMachine"]["metadata"]
+        check(spec["virtualMachineSnapshotName"] == snap["name"] and vm["namespace"] == ns
+              and vm["name"] == "guest" and vm["uid"] == snapshot["status"]["sourceUID"],
+              "Unexpected captured VM")
+        backups = spec.get("volumeBackups") or []
+        check(len(backups) == 1 and backups[0]["volumeName"] == "root"
+              and backups[0]["persistentVolumeClaim"]["metadata"]["name"] == "original",
+              "Expected exactly the trial root claim")
+        name = backups[0]["volumeSnapshotName"]
+        csi = read("volumesnapshot", name)
+        check(any(o.get("controller") and o["kind"] == "VirtualMachineSnapshotContent"
+                  and o["name"] == content_name and o["uid"] == content["metadata"]["uid"]
+                  for o in csi["metadata"].get("ownerReferences", []))
+              and csi["spec"]["source"]["persistentVolumeClaimName"] == "original",
+              "Unexpected CSI snapshot owner or claim")
+        binding = csi["status"]["boundVolumeSnapshotContentName"]
+        ref = read("volumesnapshotcontent", binding)["spec"]["volumeSnapshotRef"]
+        check(ref["namespace"] == ns and ref["name"] == name and ref["uid"] == csi["metadata"]["uid"],
+              "CSI content no longer belongs to the trial snapshot")
+        csi_names.add(name)
+        binding_names.add(binding)
+
+    # Kubernetes interprets an empty resourceNames list as unrestricted.
+    check(csi_names and binding_names, "Refusing unscoped CSI access")
     group = "snapshot.storage.k8s.io"
     rbac = "rbac.authorization.k8s.io"
     meta = {"name": "recovery-csi-read", "namespace": ns}
