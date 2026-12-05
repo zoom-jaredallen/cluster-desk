@@ -1988,3 +1988,104 @@ type NamespacePolicyChangeResult struct {
 	Token     string                 `json:"token,omitempty"`
 	Expires   *int                   `json:"expires,omitempty"`
 }
+
+type DeliveryItem struct {
+	Namespace          string `json:"namespace"`
+	Kind               string `json:"kind"`
+	Name               string `json:"name"`
+	UID                string `json:"uid"`
+	ResourceVersion    string `json:"resourceVersion"`
+	Generation         int    `json:"generation"`
+	ObservedGeneration *int   `json:"observedGeneration,omitempty"`
+	Health             string `json:"health"`
+	Reason             string `json:"reason,omitempty"`
+	Guidance           string `json:"guidance,omitempty"`
+}
+
+type DeliveryKindState struct {
+	Kind  string `json:"kind"`
+	State string `json:"state"`
+}
+
+type DeliveryInventory struct {
+	Coverage string              `json:"coverage"`
+	Kinds    []DeliveryKindState `json:"kinds"`
+	Items    []DeliveryItem      `json:"items"`
+}
+
+type DeliveryReference struct {
+	Namespace string `json:"namespace"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	UID       string `json:"uid,omitempty"`
+}
+
+type DeliveryHistoryEntry struct {
+	Version      int    `json:"version"`
+	ChartVersion string `json:"chartVersion,omitempty"`
+	Status       string `json:"status,omitempty"`
+	Action       string `json:"action,omitempty"`
+	LastDeployed string `json:"lastDeployed,omitempty"`
+}
+
+type DeliveryHelm struct {
+	History              []DeliveryHistoryEntry `json:"history"`
+	HistoryTruncated     bool                   `json:"historyTruncated"`
+	Failures             *int                   `json:"failures,omitempty"`
+	InstallFailures      *int                   `json:"installFailures,omitempty"`
+	UpgradeFailures      *int                   `json:"upgradeFailures,omitempty"`
+	InstallRetries       *int                   `json:"installRetries,omitempty"`
+	UpgradeRetries       *int                   `json:"upgradeRetries,omitempty"`
+	InstallStrategy      string                 `json:"installStrategy,omitempty"`
+	UpgradeStrategy      string                 `json:"upgradeStrategy,omitempty"`
+	UpgradeRemediation   string                 `json:"upgradeRemediation,omitempty"`
+	RemediateLastInstall *bool                  `json:"remediateLastInstall,omitempty"`
+	RemediateLastUpgrade *bool                  `json:"remediateLastUpgrade,omitempty"`
+	DriftMode            string                 `json:"driftMode,omitempty"`
+}
+
+type DeliveryDetail struct {
+	Item                  DeliveryItem        `json:"item"`
+	Source                *DeliveryReference  `json:"source,omitempty"`
+	SourceState           string              `json:"sourceState,omitempty"`
+	Chart                 *DeliveryReference  `json:"chart,omitempty"`
+	Dependencies          []DeliveryReference `json:"dependencies"`
+	DependenciesTruncated bool                `json:"dependenciesTruncated"`
+	TargetNamespace       string              `json:"targetNamespace,omitempty"`
+	Desired               string              `json:"desired,omitempty"`
+	DesiredBasis          string              `json:"desiredBasis,omitempty"`
+	Attempted             string              `json:"attempted,omitempty"`
+	Applied               string              `json:"applied,omitempty"`
+	AppliedBasis          string              `json:"appliedBasis,omitempty"`
+	Artifact              string              `json:"artifact,omitempty"`
+	Helm                  *DeliveryHelm       `json:"helm,omitempty"`
+	RequestedAt           string              `json:"requestedAt,omitempty"`
+	HandledAt             string              `json:"handledAt,omitempty"`
+	RequestState          string              `json:"requestState"`
+	ReconcileAllowed      bool                `json:"reconcileAllowed"`
+	ReconcileBlock        string              `json:"reconcileBlock,omitempty"`
+}
+
+type DeliveryConfirm struct {
+	Name        string `json:"name"`
+	Token       string `json:"token"`
+	Expires     int    `json:"expires"`
+	RequestedAt string `json:"requestedAt"`
+}
+
+type DeliveryReconcile struct {
+	UID             string           `json:"uid"`
+	ResourceVersion string           `json:"resourceVersion"`
+	Confirm         *DeliveryConfirm `json:"confirm,omitempty"`
+}
+
+type DeliveryReconcileResult struct {
+	State       string `json:"state"`
+	Namespace   string `json:"namespace"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	UID         string `json:"uid"`
+	RequestedAt string `json:"requestedAt"`
+	Token       string `json:"token,omitempty"`
+	Expires     *int   `json:"expires,omitempty"`
+}
