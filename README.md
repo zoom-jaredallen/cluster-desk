@@ -10,12 +10,12 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 - [Search, filter and sort resource tables](docs/table-controls.md).
 - [Manage Helm releases, ConfigMaps, Secrets, namespaces and advanced container settings](docs/platform.md).
 - [Manage container workloads, rollouts, schedules, Pod logs and terminals](docs/workloads.md).
-- [Manage disks and images](docs/disk-management.md) and [restore snapshots](docs/recovery.md).
+- [Manage disks and images](docs/disk-management.md) and [check disk coverage before restoring snapshots](docs/recovery.md).
 - [Balance TCP and UDP traffic across VM pool replicas](docs/networks.md#load-balancers).
 - [Manage guest networking and publish Services](docs/networks.md).
 - [Publish a workload](docs/workload-services.md), [request a certificate](docs/certificates.md) and [route HTTP or HTTPS](docs/ingresses.md).
 - [Investigate launch failures and collect metrics](docs/monitoring.md).
-- [Manage stateless VM pools](docs/vm-pools.md) and [review live migrations](docs/runtime.md).
+- [Check VM pool placement and capacity](docs/vm-pools.md), [review migration destinations and progress](docs/runtime.md) and [reconnect to the selected guest](docs/connections.md).
 - [Operate and roll back the application](docs/operations.md) and [repeat the lab checks](docs/milestone-testing.md).
 
 See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history. See [permission checks](docs/permissions.md) for disabled controls and Kubernetes access reviews.
