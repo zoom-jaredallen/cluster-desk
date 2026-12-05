@@ -86,7 +86,7 @@ func migrationEvidenceFixture(change string) map[string]string {
 		fixture["/api/v1/nodes"] = strings.ReplaceAll(fixture["/api/v1/nodes"], `"memory":"8Gi"`, `"memory":"1Gi"`)
 	case "used":
 		fixture["/api/v1/pods"] = `{"items":[{"metadata":{"namespace":"work","name":"other","uid":"other","resourceVersion":"1"},"spec":{"nodeName":"two","containers":[{"name":"work","resources":{"requests":{"cpu":"3"}}}]},"status":{"phase":"Running"}}]}`
-	case "ReadWriteOnce", "local", "rebound", "topology", "driver missing", "denied":
+	case "ReadWriteOnce", "local", "rebound", "topology", "driver missing", "denied", "shared":
 		fixture[rtVMI] = strings.Replace(fixture[rtVMI], `"containerDisk":{"image":"test"}`, `"persistentVolumeClaim":{"claimName":"boot-pvc"}`, 1)
 		mode := "ReadWriteMany"
 		if change == "ReadWriteOnce" {
@@ -186,5 +186,39 @@ func TestMigrationDeniedListKeepsMatchedInstanceState(t *testing.T) {
 	status, body, writes := migrationEvidenceRequest(t, fixture, http.MethodPost)
 	if status != 403 || writes != 0 || strings.Contains(body, "private-marker") {
 		t.Fatalf("status=%d body=%s writes=%d", status, body, writes)
+	}
+}
+
+func TestMigrationStorageUsesVolumeSourceSemantics(t *testing.T) {
+	for _, tc := range []struct {
+		name, fixture, source, status, want string
+	}{
+		{
+			"ephemeral PVC overlay", "ReadWriteOnce",
+			`"ephemeral":{"persistentVolumeClaim":{"claimName":"boot-pvc"}}`,
+			"", "Ephemeral backing claim",
+		},
+		{
+			"host disk translated from PVC", "shared",
+			`"hostDisk":{"path":"/private-marker","type":"Disk"}`,
+			`"volumeStatus":[{"name":"boot","persistentVolumeClaimInfo":{"claimName":"boot-pvc","accessModes":["ReadWriteMany"]}}]`,
+			"The claim is bound",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := migrationEvidenceFixture(tc.fixture)
+			fixture[rtVMI] = strings.Replace(fixture[rtVMI], `"persistentVolumeClaim":{"claimName":"boot-pvc"}`, tc.source, 1)
+			if tc.status != "" {
+				fixture[rtVMI] = strings.Replace(fixture[rtVMI], `"volumeStatus":[]`, tc.status, 1)
+			}
+			code, body, writes := migrationEvidenceRequest(t, fixture, http.MethodGet)
+			if code != 200 || writes != 0 || !strings.Contains(body, tc.want) || strings.Contains(body, "private-marker") {
+				t.Fatalf("status=%d writes=%d body=%s, want %q", code, writes, body, tc.want)
+			}
+			code, body, writes = migrationEvidenceRequest(t, fixture, http.MethodPost)
+			if code != 202 || writes != 1 {
+				t.Fatalf("status=%d writes=%d body=%s", code, writes, body)
+			}
+		})
 	}
 }

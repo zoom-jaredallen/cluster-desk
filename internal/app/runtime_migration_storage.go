@@ -30,8 +30,15 @@ func (q *runtimeReview) migrationVolumes(ctx context.Context, api coreclient.Cor
 		checks = append(checks, migrationCheck("Persistent EFI state", "unknown", "Check whether KubeVirt can move the backend storage claim for EFI variables."))
 	}
 	seen := map[string]bool{}
+	claimStatus := map[string]*virt.PersistentVolumeClaimInfo{}
+	for _, status := range q.instance.Status.VolumeStatus {
+		if status.PersistentVolumeClaimInfo != nil {
+			claimStatus[status.Name] = status.PersistentVolumeClaimInfo
+		}
+	}
 	for _, v := range q.instance.Spec.Volumes {
 		var claim string
+		sharedClaimRequired := true
 		switch {
 		case v.PersistentVolumeClaim != nil:
 			claim = v.PersistentVolumeClaim.ClaimName
@@ -39,23 +46,31 @@ func (q *runtimeReview) migrationVolumes(ctx context.Context, api coreclient.Cor
 			claim = v.DataVolume.Name
 		case v.Ephemeral != nil && v.Ephemeral.PersistentVolumeClaim != nil:
 			claim = v.Ephemeral.PersistentVolumeClaim.ClaimName
+			sharedClaimRequired = false
+			checks = append(checks, migrationCheck("Ephemeral backing claim", "review", "KubeVirt can copy the ephemeral disk overlay. Check that the destination can access its backing claim."))
 		case v.MemoryDump != nil:
-			claim = v.MemoryDump.ClaimName
+			checks = append(checks, migrationCheck("Volume "+v.Name, "unknown", "Check the memory dump claim and any active dump before moving."))
 		case v.HostDisk != nil:
-			if v.HostDisk.Shared == nil || !*v.HostDisk.Shared {
+			if info := claimStatus[v.Name]; info != nil {
+				claim = info.ClaimName
+				if claim == "" {
+					checks = append(checks, migrationCheck("Volume "+v.Name, "unknown", "KubeVirt reports a PVC-backed host disk without a claim name. Check the disk's binding."))
+				}
+			} else if v.HostDisk.Shared == nil || !*v.HostDisk.Shared {
 				checks = append(checks, migrationCheck("Volume "+v.Name, "blocked", "This host disk requires shared storage for live migration. Use a supported storage migration or plan a stopped move."))
 			} else {
 				checks = append(checks, migrationCheck("Volume "+v.Name, "unknown", "The host disk is declared shared. Verify the same storage is mounted on the destination."))
 			}
 		}
-		if claim == "" || seen[claim] {
+		checkedShared, checked := seen[claim]
+		if claim == "" || checked && (checkedShared || !sharedClaimRequired) {
 			continue
 		}
-		if len(seen) >= 32 {
+		if !checked && len(seen) >= 32 {
 			checks = append(checks, migrationCheck("Storage coverage", "unknown", "Only the first 32 claim references could be checked."))
 			break
 		}
-		seen[claim] = true
+		seen[claim] = sharedClaimRequired
 		name := "Claim " + claim
 		if slices.ContainsFunc(q.instance.Status.MigratedVolumes, func(m virt.StorageMigratedVolumeInfo) bool {
 			return m.VolumeName == v.Name && m.SourcePVCInfo != nil && m.DestinationPVCInfo != nil &&
@@ -79,7 +94,7 @@ func (q *runtimeReview) migrationVolumes(ctx context.Context, api coreclient.Cor
 		}
 		if len(p.Spec.AccessModes) == 0 {
 			checks = append(checks, migrationCheck(name, "unknown", "The claim's access modes are unavailable. Verify shared storage before moving."))
-		} else if !slices.Contains(p.Spec.AccessModes, v1.ReadWriteMany) {
+		} else if sharedClaimRequired && !slices.Contains(p.Spec.AccessModes, v1.ReadWriteMany) {
 			checks = append(checks, migrationCheck(name, "blocked", "The claim lacks ReadWriteMany access for a shared-disk transfer. Use a supported storage migration or plan a stopped move."))
 			continue
 		}
