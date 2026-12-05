@@ -1,6 +1,32 @@
-# Cluster Desk qualification · 5 December 2026
+# Cluster Desk qualification · 6 December 2026
 
-## Current candidate · v1.5.0-rc.17
+## Current candidate · v1.5.0-rc.18
+
+[RC18 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.18) · [Signed builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47564900752) · [Flux promotion](https://github.com/zoom-jaredallen/kubelab/commit/caaa5f53fb98da3699f3769cb5bd483538ec23ec)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/865dbd9b34145e42ee4c71e86a1e1e3328565734) passed the [main workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47564514665) and local `make verify-development`. Both native jobs and the tag publication succeeded. Independent verification matched the workflow report, image index, signed provenance, chart, pinned values, offline distributions and hosted asset hashes.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:74886915b0f4ab6f276e6f96ad2e77aef46a2e7ea16f10935e7901c73ae50712` |
+| amd64 | `sha256:d984c00762f4fd7163afb99e575a9652ddd305786133045053e228a762147124` |
+| arm64 | `sha256:2968ed69981507916bd69c8f0375a1feee229111f16e15f59cd2cc9a5a78109b` |
+| cluster-desk-1.5.0-rc.18.tgz | `cf69e9ee487fbb300647660e27523f82b711160dd7c0fffe08ba5f5404c6d9f2` |
+| cluster-desk-values.yaml | `654f336c56bab24fe30269e28abfef59e38a776cd2e2fcfb6404be070402c4d0` |
+| offline-amd64.tar.gz | `29f8748f994fa430d44da0b047c11bd4fe65b4116141608790ee69504161bb22` |
+| offline-arm64.tar.gz | `27f54fc8019772f921a50ec8d2a77b38ed2d97e8be4231ae3511396e618cc08c` |
+
+Kubelab reconciled Helm revision 60 on arm64. The running image matched the verified release. The prepared signer settings mirror the existing admission policy. The Activity claim, effective grants, existing certificate revisions, signer identities and VM identities were unchanged after testing. The scheduled verification job completed on RC18.
+
+The authenticated desktop and phone checks covered inventory, Health, History and iCalendar export. The public PEM matched the trusted leaf served by ingress. Controller health and log access worked. Private export remained disabled and its review was refused. The registered production signer stayed protected. No public ACME order or DNS change was made. The installation had no configured endpoint targets, so the ingress comparison ran independently.
+
+In an isolated namespace, a disposable self-signed ClusterIssuer issued a wildcard and apex certificate after name cleanup, preflight and review. Renewal and rotation reached ready revisions 2 and 3 with new serials and public keys. The stored leaf matched its owned request. A Flux label on this fixture routed an edit to Git without issuing a write token or changing the spec. No Git change was submitted. Retirement retained the TLS Secret until namespace cleanup. The temporary signer and namespace were removed.
+
+The single-replica replacement briefly interrupted access. Three-second sampling saw two intervals of HTTP 503 within a roughly 26-second window before sustained HTTP 200. Anonymous access still returned 401. All 14 Kubelab application configuration tests passed after correcting stale expectations for Flux, scope and Service permissions. Effective grant comparisons ignore verb order.
+
+See the [mixed-host qualification and limitations](certificate-workspace-qualification.md). To restore RC17, revert the [promotion commit](https://github.com/zoom-jaredallen/kubelab/commit/caaa5f53fb98da3699f3769cb5bd483538ec23ec) in Kubelab and reconcile the source, application and operations Kustomizations. Keep the independent admission policy, public export grants and Activity claim. Confirm the chart returns to `1.5.0-rc.17+c9d6a05db718` and verify readiness, authentication and the retained data.
+
+## Previous candidate · v1.5.0-rc.17
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.17) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47506861985) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/b078b5c4e8932ed8e4540cda12831ad319136fb1)
 

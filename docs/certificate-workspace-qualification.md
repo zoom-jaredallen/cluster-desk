@@ -1,6 +1,6 @@
 # Certificate workspace qualification
 
-On 5 December 2026 the source committed as `6a23999` was tested in Kubelab. This is a local candidate for RC18. The installed release, production signers, DNS, ingress and Flux configuration were left in place.
+On 5 December 2026 the source committed as `6a23999` was tested in Kubelab. These initial tests ran alongside RC17. The [RC18 publication and rollout record](validation.md) covers subsequent testing on the installed release.
 
 ## Changes under test
 
@@ -30,4 +30,4 @@ Both the first pass and final build used fresh fixtures on each architecture. Af
 - Mirror the existing lab admission policy with `pki.managedIssuersOnly` and the reserved production name in `pki.reservedIssuerNames` when updating the HelmRelease. Retain Kubernetes admission. The UI cannot predict arbitrary webhook decisions.
 - No external ACME order, live Traefik certificate replacement, private trust anchor installation or production private export was attempted. Live endpoint coverage requires approved SNI and literal address pairs. TLS fixtures cover matching, mismatching, untrusted and incomplete handshakes.
 - The dashboard is an on-demand view. History and delivery evidence are bounded. Inventory still caps reads at 2,000 and reports incomplete coverage. Scheduled probing, long-term history, alert routing and tracking a Git change through reconciliation remain future work.
-- The candidate has no published tag or signed release image. A release requires the usual native build and Flux promotion checks.
+- The local binary hashes above identify the qualification fixtures. Use the separately attested release artifacts for deployment.
