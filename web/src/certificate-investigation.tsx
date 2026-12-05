@@ -213,7 +213,7 @@ export function CertificateIssuance({
               TLS Secret delivery awaits public leaf inspection.
             </p>
           )}
-          <a className="button" href={openLogs}>
+          <a className="certificate-button" href={openLogs}>
             Inspect related logs <ArrowRight size={15} aria-hidden />
           </a>
         </section>

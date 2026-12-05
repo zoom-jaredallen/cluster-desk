@@ -444,7 +444,12 @@ function GitHandoff({
           </>
         )}
         {url && (
-          <a className="button" href={url} target="_blank" rel="noreferrer">
+          <a
+            className="certificate-button"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+          >
             Open source in repository
           </a>
         )}
@@ -621,7 +626,7 @@ export function CertificateChange({
       );
       if (controller.signal.aborted) return;
       if (result.state === "accepted" || result.state === "active") {
-        accepted(ns, name, result);
+        accepted(review?.ns || ns, body.name, result);
       } else if (
         result.state === "git" ||
         (result.state === "review" && result.token && result.expires)

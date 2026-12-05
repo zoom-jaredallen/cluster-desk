@@ -768,6 +768,12 @@ function CertificateOverview({
               <Pair key={endpoint.uid || endpoint.name} name={endpoint.name}>
                 <Status value={endpoint.state} />
                 {endpoint.detail && <small>{endpoint.detail}</small>}
+                {endpoint.time && (
+                  <small>
+                    Checked from Cluster Desk ·{" "}
+                    <CertificateTime value={endpoint.time} />
+                  </small>
+                )}
               </Pair>
             ))}
             {!endpoints.length && (
@@ -947,7 +953,7 @@ function CertificateDetail({
     <div className="certificate-detail">
       <PageActions>
         {ingressURL && (
-          <a className="button" href={ingressURL}>
+          <a className="certificate-button" href={ingressURL}>
             Create ingress
           </a>
         )}
@@ -1065,7 +1071,10 @@ function CertificateDetail({
                   </button>
                 )}
                 {c.policy && (
-                  <a className="button" href={certificateURL(duplicateQuery)}>
+                  <a
+                    className="certificate-button"
+                    href={certificateURL(duplicateQuery)}
+                  >
                     Duplicate certificate
                   </a>
                 )}
