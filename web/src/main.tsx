@@ -1,9 +1,13 @@
+import { VMPanels } from "./vm-panels";
+import { VMWorkspace, VMCrumbs, Theme } from "./vm-workspace";
+import { VMTasks } from "./vm-tasks";
+import { guestURL } from "./vm-route";
 import { certificateBack, certificateURL } from "./certificate-navigation";
 import { diagnosticBack } from "./diagnostics-navigation";
 import { LoadBalancers, lbLocation, lbBack } from "./load-balancers";
 import { routeFor, groupURL, libraryURL } from "./group-route";
-import { SecurityGroups, VMGroups } from "./security-groups";
-import { KeyLibrary, VMKeys } from "./ssh-keys";
+import { SecurityGroups } from "./security-groups";
+import { KeyLibrary } from "./ssh-keys";
 import { NamespaceDiscovery } from "./access";
 import { NamespaceScope } from "./namespace-scope";
 import { Namespaces } from "./namespaces";
@@ -58,19 +62,10 @@ import {
   Warnings,
 } from "./components";
 import { Marketplace } from "./marketplace";
-import { Recovery } from "./recovery";
-import { ServiceAccess } from "./service-access";
-import { VMNetworksPanel } from "./networks";
 import { useHistory } from "./history-view";
 import { snapshotDirectoryLink } from "./storage-navigation";
 import { totalOrUnknown } from "./model";
-import { Diagnostics } from "./diagnostics";
-import {
-  BlankDiskDrawer,
-  BlankDiskInfo,
-  DetachDisk,
-  canAttachDisk,
-} from "./disk-actions";
+import { BlankDiskDrawer, BlankDiskInfo, canAttachDisk } from "./disk-actions";
 import { ImportDrawer, ManageDisk } from "./disk-management";
 import { Dashboard } from "./dashboard";
 import { Catalog } from "./catalog";
@@ -78,11 +73,7 @@ import { lookupSelection } from "./catalog";
 import type { Selection } from "./catalog";
 import { BindUpload } from "./placement";
 import { CreateVM } from "./create-vm";
-import { TemplateYAML } from "./template-yaml";
-import { GuestPanel } from "./guest";
 import { PoolsDrawer } from "./pools";
-import { RuntimePanel } from "./runtime";
-import { VMActions } from "./vm-actions";
 import { AttachDrawer, UploadDrawer } from "./actions";
 import type { KnownDisk } from "./actions";
 import { useInventoryEvents } from "./use-inventory-events";
@@ -232,7 +223,10 @@ type Sheet =
   | { type: "upload"; resume?: KnownDisk }
   | { type: "attach"; disk: Disk };
 function App() {
-  const [route, setRoute] = useState(() => routeFor(location.hash)),
+  const [route, setRoute] = useState(() => ({
+      ...routeFor(location.hash),
+      navKey: location.hash,
+    })),
     [revision, setRev] = useState(0),
     [sheet, setSheet] = useState<Sheet | null>(null),
     [menu, setMenu] = useState(false);
@@ -271,31 +265,37 @@ function App() {
     page === "monitoring" ||
     page === "drift" ||
     page === "gitops";
-  const detail = observePage
-    ? networkQuery.get("name") ||
-      networkQuery.get("pod") ||
-      networkQuery.get("node") ||
-      networkQuery.get("scope") ||
-      ""
-    : operationsPage
-      ? operationsDetail || ""
-      : storagePage
-        ? storageDetail || ""
-        : page === "ingresses"
-          ? networkQuery.get("ingress") || ""
-          : page === "certificates"
-            ? networkQuery.get("certificate") ||
-              networkQuery.get("request") ||
-              networkQuery.get("issuer") ||
-              (networkQuery.get("create") === "advanced" ? "Request certificate" :
-                networkQuery.get("create") === "csr" ? "Submit signing request" : "")
-            : page === "load-balancers"
-              ? lbLocation().name
-              : group
-                ? groupTitle || (group === "new" ? "Create group" : "Group")
-                : page === "namespaces"
-                  ? namespace
-                  : "";
+  const detail =
+    page === "vms"
+      ? networkQuery.get("vm") || ""
+      : observePage
+        ? networkQuery.get("name") ||
+          networkQuery.get("pod") ||
+          networkQuery.get("node") ||
+          networkQuery.get("scope") ||
+          ""
+        : operationsPage
+          ? operationsDetail || ""
+          : storagePage
+            ? storageDetail || ""
+            : page === "ingresses"
+              ? networkQuery.get("ingress") || ""
+              : page === "certificates"
+                ? networkQuery.get("certificate") ||
+                  networkQuery.get("request") ||
+                  networkQuery.get("issuer") ||
+                  (networkQuery.get("create") === "advanced"
+                    ? "Request certificate"
+                    : networkQuery.get("create") === "csr"
+                      ? "Submit signing request"
+                      : "")
+                : page === "load-balancers"
+                  ? lbLocation().name
+                  : group
+                    ? groupTitle || (group === "new" ? "Create group" : "Group")
+                    : page === "namespaces"
+                      ? namespace
+                      : "";
   useEffect(() => {
     const change = (event: HashChangeEvent) => {
       const previous = new URL(event.oldURL).hash;
@@ -314,7 +314,7 @@ function App() {
         setGroupTitle("");
         setTemplate(false);
       }
-      setRoute(next);
+      setRoute({ ...next, navKey: location.hash });
       setSheet(null);
       setMenu(false);
       setNotice("");
@@ -558,41 +558,19 @@ function App() {
       setSheet({ type: "item", value: { type: "disks", item: d } });
     }
   }, [focusedDisk, inv.data]);
-  // Consume a deep link once. Never open a replacement on the next watch event.
-  useEffect(() => {
-    if (page !== "vms" || !enabled || !inv.data || inv.busy || inv.error)
-      return;
-    const q = new URLSearchParams(location.hash.split("?")[1]);
-    const name = q.get("vm"),
-      uid = q.get("uid");
-    if (!name) return;
-    const item = inv.data.vms.find(
-      (v) =>
-        namespace &&
-        uid &&
-        v.namespace === namespace &&
-        v.name === name &&
-        v.uid === uid,
-    );
-    q.delete("vm");
-    q.delete("uid");
-    window.history.replaceState(
-      window.history.state,
-      "",
-      "#/vms" + (q.size ? "?" + q : ""),
-    );
-    if (item) setSheet({ type: "item", value: { type: "vms", item } });
-    else
-      setNotice(
-        "The selected VM is no longer available under that identity. Select a VM from the current inventory.",
-      );
-  }, [route, page, namespace, enabled, inv.data, inv.busy, inv.error]);
   const go = (p: Page, ns = namespace) => {
     setMenu(false);
     setSheet(null);
     location.hash = "/" + p + namespaced(ns);
   };
-  const pick = (s: Selection) => setSheet({ type: "item", value: s });
+  const pick = (s: Selection) => {
+    if (s.type === "vms") {
+      setSheet(null);
+      location.hash = guestURL(s.item);
+      return;
+    }
+    setSheet({ type: "item", value: s });
+  };
   const allowed = session.data?.writeNamespaces;
   const admin = canAdminister(session.data);
   const writable = canWrite(session.data, namespace) && !moduleMissing,
@@ -658,157 +636,7 @@ function App() {
           </p>
         )}
         {e.type === "vms" ? (
-          <>
-            <Pair name="Status">
-              <Status value={e.item.status} />
-            </Pair>
-            <h3>Placement</h3>
-            <Pair name="Guest architecture">
-              <Badge value={e.item.guestArch} />
-            </Pair>
-            <Pair name="Host architecture">
-              {e.item.hostArch ? (
-                <Badge value={e.item.hostArch} />
-              ) : e.item.node ? (
-                "Unknown"
-              ) : (
-                "Unassigned"
-              )}
-            </Pair>
-            <Pair name="Host node">
-              {s.nodes.some((n) => n.name === e.item.node) ? (
-                <button
-                  className="text"
-                  onClick={() =>
-                    pick({
-                      type: "nodes",
-                      item: s.nodes.find((n) => n.name === e.item.node)!,
-                    })
-                  }
-                >
-                  {e.item.node}
-                </button>
-              ) : (
-                e.item.node || "Unassigned"
-              )}
-            </Pair>
-            {writable && (
-              <VMActions
-                key={e.item.uid + "/" + e.item.status + "/" + admin}
-                admin={admin}
-                vm={e.item}
-                notify={(msg) => {
-                  setSheet(null);
-                  setNotice(msg);
-                  setRev((v) => v + 1);
-                }}
-              />
-            )}
-            {showGuestAdministration && (
-              <VMGroups
-                key={"groups/" + e.item.uid}
-                vm={e.item}
-                writable={writable}
-              />
-            )}
-            {showGuestAdministration && (
-              <VMKeys
-                key={"ssh/" + e.item.uid}
-                vm={e.item}
-                writable={canWrite(session.data, e.item.namespace)}
-              />
-            )}
-            {e.item.status === "Running" && (
-              <GuestPanel key={"guest/" + e.item.uid} vm={e.item} />
-            )}
-            {["Running", "Migrating"].includes(e.item.status) && (
-              <RuntimePanel
-                key={"live/" + e.item.uid}
-                admin={admin}
-                vm={e.item}
-                writable={writable}
-                notify={(msg) => {
-                  setNotice(msg);
-                  setRev((v) => v + 1);
-                }}
-              />
-            )}
-            <VMNetworksPanel
-              admin={admin}
-              key={e.item.uid + "/" + e.item.status}
-              vm={e.item}
-              writable={writable}
-            />
-            <ServiceAccess
-              key={
-                "access/" +
-                e.item.uid +
-                "/" +
-                e.item.status +
-                "/" +
-                admin +
-                "/" +
-                writable
-              }
-              vm={e.item}
-              writable={writable && admin}
-            />
-            <h3>Attached storage</h3>
-            {e.item.diskNames?.length ? (
-              e.item.diskNames.map((n) => {
-                const volume = s.disks.find(
-                  (d) => d.name === n && d.namespace === e.item.namespace,
-                );
-                return (
-                  <Pair
-                    key={n}
-                    name={volume ? "DataVolume" : "Volume reference"}
-                  >
-                    {volume ? (
-                      <button
-                        className="text"
-                        onClick={() => pick({ type: "disks", item: volume })}
-                      >
-                        {n} <ArrowUpRight size={13} />
-                      </button>
-                    ) : (
-                      n
-                    )}
-                    {writable && featureEnabled("disks") && volume && (
-                      <DetachDisk
-                        vm={e.item}
-                        disk={volume}
-                        onDone={() => {
-                          setSheet(null);
-                          setNotice("Disk detached. Storage retained.");
-                          setRev((v) => v + 1);
-                        }}
-                      />
-                    )}
-                  </Pair>
-                );
-              })
-            ) : (
-              <p className="hint">No disk references reported.</p>
-            )}
-            <Recovery
-              admin={admin}
-              key={"recovery/" + e.item.uid}
-              vm={e.item}
-              writable={writable}
-            />
-            <TemplateYAML
-              key={"yaml/" + e.item.uid}
-              vm={e.item}
-              writable={writable && admin}
-              notify={(msg) => {
-                setSheet(null);
-                setNotice(msg);
-                setRev((v) => v + 1);
-              }}
-            />
-            <Diagnostics key={e.item.uid} vm={e.item} />
-          </>
+          <a href={guestURL(e.item)}>Open virtual machine</a>
         ) : e.type === "disks" ? (
           <>
             <BlankDiskInfo disk={e.item} />
@@ -941,6 +769,17 @@ function App() {
               </a>
             )}
             <h3>Visible VMs on this host</h3>
+            {s.vms.some((v) => v.node === e.item.name) &&
+              e.item.arch &&
+              !s.nodes.some(
+                (n) => n.name !== e.item.name && n.arch === e.item.arch,
+              ) && (
+                <p className="hint">
+                  No second {e.item.arch.toUpperCase()} host is visible. Review
+                  the guests below before maintenance. Moving them may require
+                  downtime.
+                </p>
+              )}
             {s.vms.some((v) => v.node === e.item.name) ? (
               s.vms
                 .filter((v) => v.node === e.item.name)
@@ -1075,8 +914,11 @@ function App() {
     (session.busy && !session.data) ||
     (enabled &&
       ((optional && cap.busy && !cap.data) || (result.busy && !result.data)));
+  const [compactNav, collapseNav] = useState(false);
   const layout = (
-    <div className="layout">
+    <div
+      className={page === "vms" && compactNav ? "layout compact-nav" : "layout"}
+    >
       <a
         inert={menu}
         className="skip"
@@ -1123,6 +965,8 @@ function App() {
                   {items.map(({ page: p, icon: Icon }) => (
                     <a
                       key={p}
+                      aria-label={pages[p] ?? p.slice(7)}
+                      title={pages[p] ?? p.slice(7)}
                       className={page === p ? "current" : ""}
                       href={
                         "#/" +
@@ -1189,7 +1033,12 @@ function App() {
           >
             <PanelLeft />
           </button>
-          <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <nav
+            className={
+              page === "vms" ? "breadcrumbs guest-crumbs" : "breadcrumbs"
+            }
+            aria-label="Breadcrumb"
+          >
             {page !== "dashboard" && (
               <>
                 <a
@@ -1202,7 +1051,9 @@ function App() {
                 <ChevronRight size={14} />
               </>
             )}
-            {detail ? (
+            {page === "vms" ? (
+              <VMCrumbs />
+            ) : detail ? (
               <>
                 <a
                   aria-label={"Back to " + pageName}
@@ -1270,6 +1121,24 @@ function App() {
               <span aria-current="page">{pageName}</span>
             )}
           </nav>
+          {page === "vms" && (
+            <>
+              <button
+                className="compact-toggle"
+                aria-label={
+                  compactNav
+                    ? "Expand main navigation"
+                    : "Collapse main navigation"
+                }
+                title="Toggle main navigation"
+                aria-pressed={compactNav}
+                onClick={() => collapseNav(!compactNav)}
+              >
+                <PanelLeft size={17} />
+              </button>
+              <Theme />
+            </>
+          )}
           <button
             className="scope"
             onClick={() => {
@@ -1295,6 +1164,7 @@ function App() {
         <main id="main" tabIndex={-1}>
           <HeaderTarget.Provider value={headerTarget}>
             {page !== "namespaces" &&
+              !(page === "vms" && detail) &&
               !(group && enabled && showGuestAdministration) && (
                 <div className="pagehead">
                   <div>
@@ -1561,11 +1431,19 @@ function App() {
                     key={namespace}
                     namespace={namespace}
                     revision={revision}
-                    writable={admin && canWrite(session.data, networkQuery.get("issuerNamespace") || networkScope)}
+                    writable={
+                      admin &&
+                      canWrite(
+                        session.data,
+                        networkQuery.get("issuerNamespace") || networkScope,
+                      )
+                    }
                     canWrite={(ns) => admin && canWrite(session.data, ns)}
                     logAccess={
-                      admin && !!session.data?.writable &&
-                      (session.data.mode !== "managed" || !!session.data.allNamespaceAdmin)
+                      admin &&
+                      !!session.data?.writable &&
+                      (session.data.mode !== "managed" ||
+                        !!session.data.allNamespaceAdmin)
                     }
                   />
                 )}
@@ -1720,6 +1598,33 @@ function App() {
                     go={go}
                     nodeDetail={(h) => pick({ type: "nodes", item: h })}
                   />
+                ) : page === "vms" ? (
+                  <VMWorkspace
+                    listKey={route.navKey}
+                    key={namespace}
+                    actor={
+                      session.data?.username || session.data?.mode || "local"
+                    }
+                    s={s}
+                    pick={pick}
+                    canManage={(ns) => canWrite(session.data, ns)}
+                    refresh={() => setRev((v) => v + 1)}
+                    panel={(vm, pane) => (
+                      <VMPanels
+                        vm={vm}
+                        pane={pane}
+                        s={s}
+                        pick={pick}
+                        writable={
+                          canWrite(session.data, vm.namespace) && !moduleMissing
+                        }
+                        admin={admin}
+                        showGuestAdministration={showGuestAdministration}
+                        disks={featureEnabled("disks")}
+                        notify={workloadDone}
+                      />
+                    )}
+                  />
                 ) : (
                   <Catalog
                     key={page + namespace}
@@ -1781,8 +1686,11 @@ function App() {
               location.hash = groupURL(ns, group, tab);
             } else if (page === "certificates") {
               setSheet(null);
-              const query = new URLSearchParams(certificateBack().split("?")[1]);
-              for (const key of ["page", "requests-page", "focusCertificate"]) query.delete(key);
+              const query = new URLSearchParams(
+                certificateBack().split("?")[1],
+              );
+              for (const key of ["page", "requests-page", "focusCertificate"])
+                query.delete(key);
               if (ns) query.set("namespace", ns);
               else query.delete("namespace");
               location.hash = certificateURL(query);
@@ -1903,7 +1811,19 @@ function App() {
   );
   return (
     <NamespaceDiscovery.Provider value={!!session.data?.allNamespaceAdmin}>
-      {layout}
+      <VMTasks
+        key={
+          enabled
+            ? session.data?.username || session.data?.mode || "local"
+            : "signed-out"
+        }
+        actor={
+          enabled ? session.data?.username || session.data?.mode || "local" : ""
+        }
+        show={page === "vms"}
+      >
+        {layout}
+      </VMTasks>
     </NamespaceDiscovery.Provider>
   );
 }

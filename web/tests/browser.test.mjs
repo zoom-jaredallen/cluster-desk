@@ -131,6 +131,18 @@ async function fixture(
       csrf: request.headers()["x-clusterdesk-request"],
       bytes: request.postDataBuffer(),
     });
+    if (
+      request.method() === "GET" &&
+      vms.some(
+        (vm) =>
+          path === `/api/v1/namespaces/${vm.namespace}/vms/${vm.name}/networks`,
+      )
+    )
+      return send(200, {
+        resourceVersion: "1",
+        interfaces: [],
+        attachments: [],
+      });
     if (path.endsWith("/instance-types"))
       return send(200, { items: [], warnings: [] });
     if (path.endsWith("/storage-classes")) return send(200, { items: [] });
@@ -273,6 +285,18 @@ async function fixture(
   });
   return { page, calls, vms, disks, nodes };
 }
+async function vmTab(page, name) {
+  await page
+    .getByRole("navigation", { name: "VM sections" })
+    .getByRole("link", { name, exact: true })
+    .click();
+}
+async function inventoryBack(page) {
+  await page
+    .locator(".vm-detail")
+    .getByRole("link", { name: /Virtual machines/ })
+    .click();
+}
 async function nextVM(page) {
   await page
     .getByRole("dialog")
@@ -291,9 +315,10 @@ for (const status of ["Starting", "CrashLoopBackOff"]) {
     vms[0].status = status;
     await page.goto(base + "/#/vms?namespace=lab");
     await page.getByRole("button", { name: "pi-vm", exact: true }).click();
-    const panel = page.getByRole("dialog");
+    await vmTab(page, "Settings");
+    const panel = page.locator(".vm-detail");
     assert.equal(
-      await panel.getByRole("link", { name: /console/i }).count(),
+      await panel.getByRole("button", { name: "Open serial" }).count(),
       0,
     );
     const stop = panel.getByRole("button", { name: "Stop VM" });
@@ -320,17 +345,29 @@ test("scope and placement use live fields and expose missing telemetry", async (
   assert.equal(await page.locator("tbody tr").count(), 1);
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
   const panel = page.getByRole("dialog");
-  await panel.getByRole("button", { name: "root" }).click();
+  await vmTab(page, "Hardware");
+  await page
+    .locator(".vm-detail")
+    .getByRole("button", { name: "root" })
+    .click();
   assert.match(await panel.innerText(), /24Gi/);
   await panel.getByRole("button", { name: "pi-vm" }).click();
-  await panel.getByRole("button", { name: "Connect", exact: true }).click();
+  await vmTab(page, "Console");
+  await page
+    .locator(".vm-detail")
+    .getByRole("button", { name: "Connect", exact: true })
+    .click();
   assert.match(
-    await panel
+    await page
+      .locator(".vm-detail")
       .getByRole("link", { name: "Graphical console" })
       .getAttribute("href"),
     /mode=vnc&uid=vm-running&instanceUID=running-boot/,
   );
-  await panel.getByRole("button", { name: "Connect", exact: true }).click();
+  await page
+    .locator(".vm-detail")
+    .getByRole("button", { name: "Connect", exact: true })
+    .click();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "All namespaces" }).click();
   await page.getByRole("searchbox", { name: "Search namespaces" }).fill("lab");
@@ -1014,7 +1051,7 @@ for (const format of ["QCOW2", "ISO"]) {
         calls.filter((c) => c.method === "POST").every((c) => c.csrf === "1"),
       );
       await page.keyboard.press("Escape");
-      await page.getByRole("link", { name: "Virtual machines" }).click();
+      await inventoryBack(page);
       await page.getByRole("button", { name: "Create VM" }).click();
       await page.getByLabel("VM name").fill("new-guest");
       await nextVM(page);
@@ -1140,10 +1177,10 @@ test("large inventory is paginated and preserves selection and shareable filters
   await page.reload();
   await page.getByRole("button", { name: "worker-0999" }).click();
   await page
-    .getByRole("dialog")
+    .locator(".vm-detail")
     .getByRole("heading", { name: "worker-0999" })
     .waitFor();
-  await page.keyboard.press("Escape");
+  await inventoryBack(page);
   assert.equal(
     await page
       .getByRole("button", { name: "worker-0999" })
@@ -1370,20 +1407,23 @@ test("stopped VM edits preserve identity, handle conflicts and set boot priority
   );
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
-  const panel = page.getByRole("dialog");
+  await vmTab(page, "Settings");
+  const panel = page.locator(".vm-detail");
   const edit = panel.getByRole("button", { name: "Edit VM settings" });
   assert.equal(await edit.count(), 0);
-  await page.keyboard.press("Escape");
+  await inventoryBack(page);
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   await edit.click();
-  const save = panel.getByRole("button", { name: "Save settings" });
-  await panel.getByLabel("CPU cores").fill("4");
-  await panel.getByLabel("Memory (MiB)").fill("4096");
-  await panel.getByLabel("Disk boot", { exact: true }).selectOption("1");
+  const editor = page.getByRole("dialog");
+  const save = editor.getByRole("button", { name: "Save settings" });
+  await editor.getByLabel("CPU cores").fill("4");
+  await editor.getByLabel("Memory (MiB)").fill("4096");
+  await editor.getByLabel("Disk boot", { exact: true }).selectOption("1");
   assert.equal(await save.isDisabled(), true);
-  await panel.getByLabel("Disk installer", { exact: true }).selectOption("0");
+  await editor.getByLabel("Disk installer", { exact: true }).selectOption("0");
   await save.click();
-  await panel.getByText("Reopen settings").waitFor();
+  await editor.getByText("Reopen settings").waitFor();
   assert.deepEqual(writes, [
     {
       resourceVersion: "82",
@@ -1396,9 +1436,9 @@ test("stopped VM edits preserve identity, handle conflicts and set boot priority
       },
     },
   ]);
-  await panel.getByRole("button", { name: "Cancel edits" }).click();
+  await editor.getByRole("button", { name: "Cancel edits" }).click();
   await edit.click();
-  await panel.getByLabel("CPU cores").fill("3");
+  await editor.getByLabel("CPU cores").fill("3");
   await save.click();
   await page.getByText(/Settings saved for debian-test/).waitFor();
   assert.deepEqual(writes[1], { resourceVersion: "82", cpu: 3 });
@@ -1485,7 +1525,10 @@ test("blank disk discovery, delayed binding and confirmed detach preserve storag
   await panel.getByRole("button", { name: "Attach to VM" }).click();
   await panel.getByLabel("Stopped VM").selectOption({ label: "debian-test" });
   await panel.getByRole("button", { name: "Attach to VM" }).click();
-  const detach = panel.getByRole("button", { name: "Detach scratch" });
+  await vmTab(page, "Hardware");
+  const detach = page
+    .locator(".vm-detail")
+    .getByRole("button", { name: "Detach scratch" });
   await detach.waitFor();
   assert.equal(
     calls.find((c) => c.path.endsWith("/attachments")).body.format,
@@ -1653,6 +1696,7 @@ test("a read-only operator can investigate a failed launch and export the report
   );
   await page.goto(base);
   await page.getByRole("button", { name: /Investigate pi-vm/ }).click();
+  await vmTab(page, "Events");
   await page
     .getByText(/Previous launch/)
     .first()
@@ -1825,8 +1869,9 @@ test("VM networks preserve the default and update one secondary bridge at a time
   });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
-  const panel = page.getByRole("dialog");
-  await panel.getByRole("button", { name: "View networks" }).click();
+  await vmTab(page, "Network");
+  const panel = page.locator(".vm-detail");
+  await panel.getByRole("button", { name: "Refresh networks" }).waitFor();
   await panel.getByText("Default network").waitFor();
   assert.equal(
     await panel.getByRole("button", { name: /Remove interface/ }).count(),
@@ -1890,8 +1935,9 @@ test("read-only VM networks remain visible without Multus discovery", async (t) 
   );
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
-  const panel = page.getByRole("dialog");
-  await panel.getByRole("button", { name: "View networks" }).click();
+  await vmTab(page, "Network");
+  const panel = page.locator(".vm-detail");
+  await panel.getByRole("button", { name: "Refresh networks" }).waitFor();
   await panel.getByText("Default network").waitFor();
   await panel.getByText("Cannot list attachments").waitFor();
   assert.equal(
@@ -1952,6 +1998,7 @@ test("VM recovery submits named copies and restores only a ready snapshot by UID
   );
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Recovery");
   await page.getByText("Snapshots and clones", { exact: true }).click();
   const panel = page.locator(".vm-recovery");
   await panel.getByText(/Excluded volumes.*seed/).waitFor();
@@ -2024,6 +2071,7 @@ test("read-only recovery shows partial access and controller failures without wr
   );
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Recovery");
   await page.getByText("Snapshots and clones", { exact: true }).click();
   const panel = page.locator(".vm-recovery");
   await panel.getByText(/Listing denied/).waitFor();
@@ -2251,6 +2299,7 @@ test("template YAML requires an admission preview and invalidates it after edits
   });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   await page.getByRole("button", { name: "View template YAML" }).click();
   const input = page.getByLabel("Guest template YAML");
   const preview = page.getByRole("button", { name: "Preview changes" });
@@ -2315,6 +2364,7 @@ test("running VM reports guest networking and confirms a same-architecture migra
   await page.getByText("Guest details", { exact: true }).click();
   await page.getByText("Alpine guest").waitFor();
   await page.getByText(/192\.0\.2\.7/).waitFor();
+  await vmTab(page, "Hardware");
   await page.getByText("Live operations", { exact: true }).click();
   const select = page.getByLabel("Destination node");
   await select.selectOption("two");
@@ -2370,6 +2420,7 @@ test("reviewed hot removal requires guest unmount acknowledgement", async (t) =>
   });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Hardware");
   await page.getByText("Live operations", { exact: true }).click();
   await page.locator(".runtime select").selectOption("data");
   await page.getByRole("button", { name: "Detach live" }).click();
@@ -2406,6 +2457,7 @@ test("advanced hardware sends the reviewed topology and firmware together", asyn
   });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   await page.getByRole("button", { name: "Edit VM settings" }).click();
   await page.getByLabel("Sockets").fill("2");
   await page.getByLabel("Threads per core").fill("2");
@@ -2478,7 +2530,7 @@ test("write scope includes an empty namespace and excludes existing foreign VMs 
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
   await page.getByText(/read-only in lab/i).waitFor();
   assert.equal(await page.getByRole("button", { name: "Stop VM" }).count(), 0);
-  await page.keyboard.press("Escape");
+  await inventoryBack(page);
   await page.getByRole("button", { name: "Create VM" }).click();
   assert.deepEqual(
     await page
@@ -2514,6 +2566,7 @@ test("operator reviews running actions with the current instance identity", asyn
   });
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Settings");
   await page.getByRole("button", { name: "More power actions" }).click();
   await page.getByRole("button", { name: "Pause VM", exact: true }).click();
   assert.equal(writes.length, 0);
@@ -2531,7 +2584,9 @@ test("operator reviews running actions with the current instance identity", asyn
       },
     },
   ]);
+  await inventoryBack(page);
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   assert.equal(
     await page.getByRole("button", { name: "Manage VM" }).count(),
     0,
@@ -2544,6 +2599,7 @@ test("administrator reviews run strategy, priority and label edits on mobile", a
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   await page.getByRole("button", { name: "Manage VM" }).click();
   await page.getByLabel("Run strategy", { exact: true }).selectOption("Always");
   await page.getByLabel("Priority class", { exact: true }).fill("normal");
@@ -2555,7 +2611,7 @@ test("administrator reviews run strategy, priority and label edits on mobile", a
   assert.equal(writes.length, 0);
   assert.equal(
     await page
-      .locator(".drawer-body")
+      .locator(".vm-content")
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
     true,
   );
@@ -2574,6 +2630,7 @@ test("VM deletion defaults to retaining disks and requires exact name confirmati
   const writes = await administration(page);
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   await page.getByRole("button", { name: "Manage VM" }).click();
   await page.getByRole("button", { name: "Review deletion" }).click();
   const del = page.getByRole("button", { name: "Delete VM", exact: true });
@@ -2610,6 +2667,7 @@ test("bulk power accepts eligible VMs and keeps rejected requests visible", asyn
   });
   await page.goto(base + "/#/vms");
   await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByLabel("Bulk power action").selectOption("start");
   await page.getByRole("button", { name: "Review selection" }).click();
   assert.equal(requests.length, 0);
@@ -2674,6 +2732,7 @@ test("deleting owned disks needs a second acknowledgement and respects storage r
     await page
       .getByRole("button", { name: "debian-test", exact: true })
       .click();
+    await vmTab(page, "Settings");
     await page.getByRole("button", { name: "Manage VM" }).click();
     await page.getByRole("button", { name: "Review deletion" }).click();
   };
@@ -2682,7 +2741,7 @@ test("deleting owned disks needs a second acknowledgement and respects storage r
   await page.getByText(report.cascadeReason).waitFor();
   const cascade = page.getByLabel("Also delete VM-owned disks");
   assert.equal(await cascade.count(), 0);
-  await page.keyboard.press("Escape");
+  await inventoryBack(page);
   report.cascadeReason = "";
   await open();
   await cascade.check();
@@ -2705,6 +2764,7 @@ test("bulk review skips a replaced selection even when the name still matches", 
     () =>
       !document.querySelector('[aria-label="Select lab/debian-test"]')?.checked,
   );
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Review selection" }).click();
   await page.getByText(/VM changed, disappeared/).waitFor();
   assert.equal(
@@ -2716,6 +2776,7 @@ test("bulk review skips a replaced selection even when the name still matches", 
 test("bulk resume reviews one paused instance and skips the stopped VM", async (t) => {
   const { page, vms } = await fixture(t);
   vms[0].status = "Paused";
+  vms[0].instanceUID = "paused";
   const writes = await administration(page, {
     ...adminReport,
     instanceUID: "paused",
@@ -2727,6 +2788,7 @@ test("bulk resume reviews one paused instance and skips the stopped VM", async (
   );
   await page.goto(base + "/#/vms");
   await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByLabel("Bulk power action").selectOption("resume");
   await page.getByRole("button", { name: "Review selection" }).click();
   await page.getByText("Unavailable for this VM.").waitFor();
@@ -2760,6 +2822,7 @@ test("a rejected restart requires a fresh review", async (t) => {
   });
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Settings");
   await page.getByRole("button", { name: "More power actions" }).click();
   await page.getByRole("button", { name: "Restart VM", exact: true }).click();
   await page.getByRole("button", { name: "Confirm restart" }).click();
@@ -2775,6 +2838,7 @@ test("metadata review shows removed labels and added annotations before submissi
   const writes = await administration(page);
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   await page.getByRole("button", { name: "Manage VM" }).click();
   await page.getByRole("button", { name: "Remove label 1" }).click();
   await page.getByRole("button", { name: "Add annotation" }).click();
@@ -2821,6 +2885,7 @@ test("an operator can start a managed VM but can only read its template YAML", a
   );
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Settings");
   await page
     .getByRole("button", { name: "Start VM", exact: true })
     .click({ trial: true });
@@ -2872,6 +2937,7 @@ test("snapshot review binds rollback and removal to separate confirmations", asy
   });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Recovery");
   await page.getByText("Snapshots and clones", { exact: true }).click();
   await page
     .getByRole("button", { name: "Review snapshot before" })
@@ -3027,8 +3093,9 @@ const serviceFixture = {
 async function openAccess(page, guest = "pi-vm") {
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: guest, exact: true }).click();
+  await vmTab(page, "Network");
   await page.getByRole("button", { name: "View service access" }).click();
-  return page.getByRole("dialog");
+  return page.locator(".vm-detail");
 }
 test("guest service publication and withdrawal bind both reviewed identities", async (t) => {
   const { page } = await fixture(t);
@@ -3194,6 +3261,7 @@ test("bridge definitions require reviewed names and exact removal identity", asy
   );
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Network");
   await page
     .getByRole("button", { name: "Namespace networks" })
     .click({ timeout: 2000 });
@@ -3260,6 +3328,7 @@ test("bridge management hides mutations for operators and unavailable APIs", asy
   );
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Network");
   await page
     .getByRole("button", { name: "Namespace networks" })
     .click({ timeout: 2000 });
@@ -3454,6 +3523,7 @@ test("migration cancellation binds the reviewed transfer and instance", async (t
   });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Hardware");
   await page.getByText("Live operations", { exact: true }).click();
   await page.getByRole("button", { name: "Cancel migration" }).click();
   assert.equal(writes.length, 0);
@@ -3555,6 +3625,7 @@ test("Connect scopes native commands and separate browser gateways to the select
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Console");
   const trigger = page.getByRole("button", { name: "Connect", exact: true });
   await trigger.click();
   for (const [name, suffix] of [
@@ -3611,6 +3682,7 @@ test("mobile connection preferences persist and invalid gateway destinations sta
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Console");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   assert.equal(
     await page
@@ -4454,8 +4526,9 @@ test("security groups review shared assignments and distinguish Multus from prim
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Network");
   await page
-    .getByRole("dialog")
+    .locator(".vm-detail")
     .getByRole("button", { name: "Security groups" })
     .click();
   const drawer = page.getByRole("dialog", { name: "VM security groups" });
@@ -6839,8 +6912,9 @@ test("a replacement guest requires a fresh inventory selection before console ac
 test("VM links open only the named identity and reject replacements", async (t) => {
   const { page } = await fixture(t);
   await page.goto(base + "/#/vms?namespace=lab&vm=pi-vm&uid=vm-running");
+  await vmTab(page, "Console");
   await page
-    .getByRole("dialog")
+    .locator(".vm-detail")
     .getByRole("button", { name: "Connect", exact: true })
     .waitFor();
   await page.keyboard.press("Escape");
@@ -7033,7 +7107,7 @@ test("pool placement inspects one UID on demand and handles replacement", async 
   await members
     .getByRole("link", { name: "pi-vm", exact: true })
     .press("Enter");
-  const guest = page.getByRole("dialog", { name: "pi-vm", exact: true });
+  const guest = page.locator(".vm-detail");
   await guest.getByRole("button", { name: "pi5", exact: true }).waitFor();
   assert.equal(await drawer.count(), 0);
 });
@@ -7114,6 +7188,7 @@ test("RC15 migration review shows destination evidence and a failed handoff", as
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  await vmTab(page, "Hardware");
   const live = page.locator(".runtime");
   await live.getByText("Live operations", { exact: true }).press("Enter");
   await live.getByText("The boot claim is bound.").waitFor();
@@ -7248,6 +7323,7 @@ test("RC15 recovery traces partial disk evidence and resets copy acknowledgement
   });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Recovery");
   await page.getByText("Snapshots and clones", { exact: true }).click();
   const inspect = page.getByText("Inspect snapshot disks", { exact: true });
   await inspect.waitFor();
@@ -7394,25 +7470,48 @@ test("certificate renewal calendar keeps filters, uses UTC boundaries and downlo
     state: "partial",
     message: "One namespace denied",
     items: [
-      { ...certificate, revision: 7, renewalTime: "2027-01-08T00:15:00Z", notAfter: "2027-02-08T00:15:00Z" },
-      { ...certificate, name: "secondary", uid: "another-cert", renewalTime: "2027-01-09T23:45:00Z" },
+      {
+        ...certificate,
+        revision: 7,
+        renewalTime: "2027-01-08T00:15:00Z",
+        notAfter: "2027-02-08T00:15:00Z",
+      },
+      {
+        ...certificate,
+        name: "secondary",
+        uid: "another-cert",
+        renewalTime: "2027-01-09T23:45:00Z",
+      },
     ],
   });
-  await page.goto(base + "/#/certificates?namespace=lab&tab=calendar&day=2027-01-08");
+  await page.goto(
+    base + "/#/certificates?namespace=lab&tab=calendar&day=2027-01-08",
+  );
   await page.getByRole("heading", { name: "January 2027" }).waitFor();
   await page.getByText("One namespace denied").waitFor();
-  const selectedDay = page.getByRole("button", { name: /January 8, 2027, 1 event/ });
+  const selectedDay = page.getByRole("button", {
+    name: /January 8, 2027, 1 event/,
+  });
   await selectedDay.press("ArrowRight");
   await page.waitForURL(/day=2027-01-09/);
-  await page.waitForFunction(() => document.activeElement?.classList.contains("certificate-day") &&
-    document.activeElement?.getAttribute("aria-pressed") === "true" &&
-    document.activeElement?.getAttribute("aria-label")?.includes("January 9, 2027"));
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.classList.contains("certificate-day") &&
+      document.activeElement?.getAttribute("aria-pressed") === "true" &&
+      document.activeElement
+        ?.getAttribute("aria-label")
+        ?.includes("January 9, 2027"),
+  );
   await page.getByRole("button", { name: "Agenda", exact: true }).click();
-  await page.getByRole("heading", { name: "Renewal agenda", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Renewal agenda", exact: true })
+    .waitFor();
   await page.getByLabel("Through", { exact: true }).fill("2027-01-08");
   await page.getByLabel("Event type", { exact: true }).selectOption("Renewal");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download calendar snapshot" }).click();
+  await page
+    .getByRole("button", { name: "Download calendar snapshot" })
+    .click();
   const calendar = await readFile(await (await download).path(), "utf8");
   assert.match(calendar, /UID:cert-id-renewal@cluster-desk\r\n/);
   assert.match(calendar, /SEQUENCE:7\r\n/);
@@ -7421,94 +7520,236 @@ test("certificate renewal calendar keeps filters, uses UTC boundaries and downlo
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Month", exact: true }).click();
   await page.getByRole("heading", { name: "January 2027" }).waitFor();
-  const toggle = page.getByRole("button", {name:"Filters (1)",exact:true});
+  const toggle = page.getByRole("button", { name: "Filters (1)", exact: true });
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   await toggle.click();
-  assert.equal(await page.getByLabel("Event type", {exact:true}).inputValue(), "Renewal");
+  assert.equal(
+    await page.getByLabel("Event type", { exact: true }).inputValue(),
+    "Renewal",
+  );
   await toggle.click();
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   if (process.env.CERTIFICATE_SCREENSHOTS)
-    await page.screenshot({ path: resolve(process.env.CERTIFICATE_SCREENSHOTS, "renewals-mobile.png"), fullPage: true });
+    await page.screenshot({
+      path: resolve(process.env.CERTIFICATE_SCREENSHOTS, "renewals-mobile.png"),
+      fullPage: true,
+    });
 });
 
 test("certificate investigation follows a blocked challenge, requests separate log access and verifies current delivery", async (t) => {
   const { page, reply, certificate } = await networkFixture(t);
-  const c = { ...certificate, status: "failed", renewal: "retrying", resourceVersion: "3", revision: 6, owner: "Flux", notAfter: "2040-01-03T00:00:00Z", policy: { issuerName: "private", rotation: "Always" } };
+  const c = {
+    ...certificate,
+    status: "failed",
+    renewal: "retrying",
+    resourceVersion: "3",
+    revision: 6,
+    owner: "Flux",
+    notAfter: "2040-01-03T00:00:00Z",
+    policy: { issuerName: "private", rotation: "Always" },
+  };
   const trace = [
-    { kind: "CertificateRequest", name: "leaf-7", namespace: "lab", uid: "req", state: "Approved", revision: 7, issuer: "private" },
-    { kind: "Order", name: "leaf-order", namespace: "lab", uid: "ord", state: "pending", parent: "leaf-7" },
-    { kind: "Challenge", name: "leaf-challenge", namespace: "lab", uid: "chall", state: "pending", parent: "leaf-order", solver: "DNS-01", dnsName: "web.example.test", detail: "Waiting for TXT propagation" },
-    { kind: "Event", name: "event", namespace: "lab", uid: "evt", state: "Warning", parent: "leaf-challenge", reason: "DNS self-check pending", time: "2026-12-05T14:06:00Z" },
+    {
+      kind: "CertificateRequest",
+      name: "leaf-7",
+      namespace: "lab",
+      uid: "req",
+      state: "Approved",
+      revision: 7,
+      issuer: "private",
+    },
+    {
+      kind: "Order",
+      name: "leaf-order",
+      namespace: "lab",
+      uid: "ord",
+      state: "pending",
+      parent: "leaf-7",
+    },
+    {
+      kind: "Challenge",
+      name: "leaf-challenge",
+      namespace: "lab",
+      uid: "chall",
+      state: "pending",
+      parent: "leaf-order",
+      solver: "DNS-01",
+      dnsName: "web.example.test",
+      detail: "Waiting for TXT propagation",
+    },
+    {
+      kind: "Event",
+      name: "event",
+      namespace: "lab",
+      uid: "evt",
+      state: "Warning",
+      parent: "leaf-challenge",
+      reason: "DNS self-check pending",
+      time: "2026-12-05T14:06:00Z",
+    },
   ];
   await reply("certificates?*", { state: "available", items: [c] });
   await reply("namespaces/lab/certificates/leaf", c);
-  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id", { items: trace, warnings: [] });
-  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id&material=1", {
-    items: [
-      ...trace,
-      { kind: "Certificate", name: "tls-leaf", namespace: "lab", uid: "public", state: "Within validity window", detail: "Serial A7 · Public key SHA-256 55" },
-      { kind: "Secret", name: "tls-leaf", namespace: "lab", uid: "secret", state: "Present" },
-      { kind: "Endpoint", name: "web.example.test", namespace: "lab", uid: "endpoint", state: "Matches", detail: "Served fingerprint matches the TLS Secret" },
-    ],
+  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id", {
+    items: trace,
     warnings: [],
   });
+  await reply(
+    "namespaces/lab/pki/certificates/leaf/trace?uid=cert-id&material=1",
+    {
+      items: [
+        ...trace,
+        {
+          kind: "Certificate",
+          name: "tls-leaf",
+          namespace: "lab",
+          uid: "public",
+          state: "Within validity window",
+          detail: "Serial A7 · Public key SHA-256 55",
+        },
+        {
+          kind: "Secret",
+          name: "tls-leaf",
+          namespace: "lab",
+          uid: "secret",
+          state: "Present",
+        },
+        {
+          kind: "Endpoint",
+          name: "web.example.test",
+          namespace: "lab",
+          uid: "endpoint",
+          state: "Matches",
+          detail: "Served fingerprint matches the TLS Secret",
+        },
+      ],
+      warnings: [],
+    },
+  );
   await reply("pki/logs?*", {
-    items: [{ pod: "controller-one", time: "2026-12-05T14:06:00Z", text: "Warning: DNS validation pending" }],
+    items: [
+      {
+        pod: "controller-one",
+        time: "2026-12-05T14:06:00Z",
+        text: "Warning: DNS validation pending",
+      },
+    ],
     warnings: ["Namespace and name text match"],
   });
   await page.goto(base + "/#/certificates?namespace=lab");
   await page.getByRole("link", { name: "Investigate renewal" }).click();
   await page.getByRole("heading", { name: "DNS-01 validation" }).waitFor();
-  await page.getByText("Waiting for TXT propagation", { exact: true }).first().waitFor();
+  await page
+    .getByText("Waiting for TXT propagation", { exact: true })
+    .first()
+    .waitFor();
   if (process.env.CERTIFICATE_SCREENSHOTS)
-    await page.screenshot({ path: resolve(process.env.CERTIFICATE_SCREENSHOTS, "issuance-desktop.png"), fullPage: true });
-  await page.getByRole("link", { name: "Inspect related logs", exact: true }).click();
+    await page.screenshot({
+      path: resolve(
+        process.env.CERTIFICATE_SCREENSHOTS,
+        "issuance-desktop.png",
+      ),
+      fullPage: true,
+    });
+  await page
+    .getByRole("link", { name: "Inspect related logs", exact: true })
+    .click();
   await page.getByRole("button", { name: "Load logs", exact: true }).click();
   await page.getByLabel("Level", { exact: true }).selectOption("Warning");
   await page.getByText("Namespace and name text match").waitFor();
-  await page.getByRole("region", { name: "Redacted log excerpt" }).getByText(/DNS validation pending/).waitFor();
+  await page
+    .getByRole("region", { name: "Redacted log excerpt" })
+    .getByText(/DNS validation pending/)
+    .waitFor();
   await page.getByLabel("Search these lines").fill("no-match");
   await page.getByText(/0 matching lines/).waitFor();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("button", { name: "Inspect public certificate" }).click();
+  await page
+    .getByRole("button", { name: "Inspect public certificate" })
+    .click();
   await page.getByText("Serial A7 · Public key SHA-256 55").waitFor();
   await page.getByText("Within validity window", { exact: true }).waitFor();
-  await page.getByText("Served fingerprint matches the TLS Secret", { exact: true }).waitFor();
+  await page
+    .getByText("Served fingerprint matches the TLS Secret", { exact: true })
+    .waitFor();
 });
 
 test("advanced certificate issuance carries draft names and applies the reviewed policy", async (t) => {
   const { page, reply, certificate } = await networkFixture(t);
-  await reply("namespaces/lab/certificates/wildcard", { ...certificate, name: "wildcard", status: "pending" });
+  await reply("namespaces/lab/certificates/wildcard", {
+    ...certificate,
+    name: "wildcard",
+    status: "pending",
+  });
   const posts = [];
   await page.route("**/api/v1/namespaces/lab/pki/change", (request) => {
     const body = request.request().postDataJSON();
     posts.push(body);
-    return request.fulfill({ json: body.confirm
-      ? { state: "accepted", summary: "Waiting for issuance", warnings: [] }
-      : { state: "review", summary: "Kubernetes admitted the request", warnings: [], token: "policy-token", expires: Math.floor(Date.now() / 1000) + 180, secretName: "wildcard-ab12" } });
+    return request.fulfill({
+      json: body.confirm
+        ? { state: "accepted", summary: "Waiting for issuance", warnings: [] }
+        : {
+            state: "review",
+            summary: "Kubernetes admitted the request",
+            warnings: [],
+            token: "policy-token",
+            expires: Math.floor(Date.now() / 1000) + 180,
+            secretName: "wildcard-ab12",
+          },
+    });
   });
-  await page.goto(base + "/#/certificates?namespace=lab&testIssuer=private&testIssuerKind=Issuer");
+  await page.goto(
+    base +
+      "/#/certificates?namespace=lab&testIssuer=private&testIssuerKind=Issuer",
+  );
   await page.getByLabel("Certificate name", { exact: true }).fill("wildcard");
   await page.getByLabel(/^DNS names/).fill("*.example.test");
-  assert.equal(await page.getByRole("combobox", { name: /^Issuer/ }).inputValue(), "Issuer/private");
+  assert.equal(
+    await page.getByRole("combobox", { name: /^Issuer/ }).inputValue(),
+    "Issuer/private",
+  );
   await page.getByRole("button", { name: "Open advanced request" }).click();
-  assert.equal(await page.getByLabel("Certificate name", { exact: true }).inputValue(), "wildcard");
-  assert.equal(await page.getByLabel(/^DNS names/).inputValue(), "*.example.test");
-  await page.getByLabel(/^DNS names/).fill("*.example.test, app.example.test, example.test, deep.app.example.test");
-  await page.getByRole("button",{name:"Remove covered names"}).click();
-  assert.equal(await page.getByLabel(/^DNS names/).inputValue(),"*.example.test\nexample.test\ndeep.app.example.test");
+  assert.equal(
+    await page.getByLabel("Certificate name", { exact: true }).inputValue(),
+    "wildcard",
+  );
+  assert.equal(
+    await page.getByLabel(/^DNS names/).inputValue(),
+    "*.example.test",
+  );
+  await page
+    .getByLabel(/^DNS names/)
+    .fill(
+      "*.example.test, app.example.test, example.test, deep.app.example.test",
+    );
+  await page.getByRole("button", { name: "Remove covered names" }).click();
+  assert.equal(
+    await page.getByLabel(/^DNS names/).inputValue(),
+    "*.example.test\nexample.test\ndeep.app.example.test",
+  );
   await page.getByLabel(/^DNS names/).fill("*.example.test");
-  assert.equal(posts.length,0);
+  assert.equal(posts.length, 0);
   await page.getByLabel("Certificate name", { exact: true }).fill(" wildcard ");
   await page.getByText("Key and usage settings", { exact: true }).click();
   await page.getByLabel("Key algorithm").selectOption("ECDSA");
   await page.getByLabel("Key rotation policy").selectOption("Always");
-  await page.getByRole("button", { name: "Review request", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review request", exact: true })
+    .click();
   await page.getByText("wildcard-ab12").waitFor();
   await page.getByLabel("Confirm certificate name").fill("wildcard");
-  await page.getByRole("button", { name: "Request certificate", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Request certificate", exact: true })
+    .click();
   await page.getByRole("heading", { name: "wildcard", exact: true }).waitFor();
-  assert.deepEqual(posts.map((body) => body.action), ["create", "create"]);
+  assert.deepEqual(
+    posts.map((body) => body.action),
+    ["create", "create"],
+  );
   assert.deepEqual(posts[0].policy.dnsNames, ["*.example.test"]);
   assert.equal(posts[0].policy.algorithm, "ECDSA");
   assert.equal(posts[1].confirm.token, "policy-token");
@@ -7525,52 +7766,113 @@ test("batch certificate renewal confirms only reviewed items and shows partial r
   await page.route("**/api/v1/namespaces/lab/pki/change", (request) => {
     const body = request.request().postDataJSON();
     writes.push(body);
-    if (body.name === "second") return request.fulfill({ status: 409, json: { message: "The renewal policy changed" } });
-    return request.fulfill({ json: body.confirm
-      ? { state: "accepted", summary: "Replacement requested", warnings: [] }
-      : { state: "review", summary: "Plan", warnings: [], token: "leaf-renew", expires: Math.floor(Date.now() / 1000) + 180 } });
+    if (body.name === "second")
+      return request.fulfill({
+        status: 409,
+        json: { message: "The renewal policy changed" },
+      });
+    return request.fulfill({
+      json: body.confirm
+        ? { state: "accepted", summary: "Replacement requested", warnings: [] }
+        : {
+            state: "review",
+            summary: "Plan",
+            warnings: [],
+            token: "leaf-renew",
+            expires: Math.floor(Date.now() / 1000) + 180,
+          },
+    });
   });
   await page.goto(base + "/#/certificates?namespace=lab");
   await page.getByLabel("Select leaf in lab").check();
   await page.getByLabel("Select second in lab").check();
   await page.getByRole("button", { name: "Review batch renewal" }).click();
   const dialog = page.getByRole("dialog", { name: "Batch renewal" });
-  await dialog.getByRole("button", { name: "Review selected certificates" }).click();
+  await dialog
+    .getByRole("button", { name: "Review selected certificates" })
+    .click();
   await dialog.getByText("The renewal policy changed").waitFor();
   await dialog.getByLabel(/Type renew 1/).fill("renew 1");
   await dialog.getByRole("button", { name: "Renew 1 certificate" }).click();
   await dialog.getByText("Replacement requested").waitFor();
-  assert.deepEqual(writes.map((body) => [body.name, !!body.confirm]), [["leaf", false], ["second", false], ["leaf", true]]);
+  assert.deepEqual(
+    writes.map((body) => [body.name, !!body.confirm]),
+    [
+      ["leaf", false],
+      ["second", false],
+      ["leaf", true],
+    ],
+  );
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  assert.equal(await page.getByRole("button", { name: "Review batch renewal" }).evaluate((el) => document.activeElement === el), true);
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Review batch renewal" })
+      .evaluate((el) => document.activeElement === el),
+    true,
+  );
 });
 
 test("Git-owned certificate changes use a fresh browser handoff and no apply step", async (t) => {
   const { page, reply, certificate } = await networkFixture(t);
   await reply("namespaces/lab/certificates/leaf", {
-    ...certificate, owner: "Flux", resourceVersion: "11", policy: { issuerName: "private", renewBefore: "24h" },
+    ...certificate,
+    owner: "Flux",
+    resourceVersion: "11",
+    policy: { issuerName: "private", renewBefore: "24h" },
   });
-  await reply("namespaces/lab/pki/certificates/leaf/trace?*", { items: [], warnings: [], source: "Flux Kustomization tenants", revision: "main@sha1:abc" });
+  await reply("namespaces/lab/pki/certificates/leaf/trace?*", {
+    items: [],
+    warnings: [],
+    source: "Flux Kustomization tenants",
+    revision: "main@sha1:abc",
+  });
   const posts = [];
   await page.route("**/api/v1/namespaces/lab/pki/change", (request) => {
     posts.push(request.request().postDataJSON());
-    return request.fulfill({ json: {
-      state: "git", summary: "Change the controlling source", source: "Flux Kustomization tenants",
-      revision: "main@sha1:abc", url: "https://github.com/example/repo/tree/main/tenants",
-      before: "renewBefore: 24h\n", after: "renewBefore: 48h\n", warnings: [],
-    } });
+    return request.fulfill({
+      json: {
+        state: "git",
+        summary: "Change the controlling source",
+        source: "Flux Kustomization tenants",
+        revision: "main@sha1:abc",
+        url: "https://github.com/example/repo/tree/main/tenants",
+        before: "renewBefore: 24h\n",
+        after: "renewBefore: 48h\n",
+        warnings: [],
+      },
+    });
   });
-  await page.goto(base + "/#/certificates?namespace=lab&scope=lab&certificate=leaf");
-  await page.getByRole("button", { name: "Review source change", exact: true }).click();
+  await page.goto(
+    base + "/#/certificates?namespace=lab&scope=lab&certificate=leaf",
+  );
+  await page
+    .getByRole("button", { name: "Review source change", exact: true })
+    .click();
   const drawer = page.getByRole("dialog");
   await drawer.getByLabel(/^Renew before expiry/).fill("48h");
-  await drawer.getByRole("button", { name: "Review policy", exact: true }).click();
-  const source = drawer.getByRole("link", { name: "Open source in repository" });
-  assert.equal(await source.getAttribute("href"), "https://github.com/example/repo/tree/main/tenants");
+  await drawer
+    .getByRole("button", { name: "Review policy", exact: true })
+    .click();
+  const source = drawer.getByRole("link", {
+    name: "Open source in repository",
+  });
+  assert.equal(
+    await source.getAttribute("href"),
+    "https://github.com/example/repo/tree/main/tenants",
+  );
   const download = page.waitForEvent("download");
   await drawer.getByRole("button", { name: "Download configuration" }).click();
-  assert.equal(await readFile(await (await download).path(), "utf8"), "renewBefore: 48h\n");
-  assert.deepEqual(posts.map((body) => [body.action, body.policy.renewBefore, body.confirm]), [["edit", "48h", undefined], ["edit", "48h", undefined]]);
+  assert.equal(
+    await readFile(await (await download).path(), "utf8"),
+    "renewBefore: 48h\n",
+  );
+  assert.deepEqual(
+    posts.map((body) => [body.action, body.policy.renewBefore, body.confirm]),
+    [
+      ["edit", "48h", undefined],
+      ["edit", "48h", undefined],
+    ],
+  );
 });
 
 test("certificate request approval verifies signing details and removes final-decision controls", async (t) => {
@@ -7584,34 +7886,60 @@ test("certificate request approval verifies signing details and removes final-de
     resourceVersion: "7",
     issuer: "private",
     issuerKind: "Issuer",
-    detail: "Requester operator · CSR signature verified · DNS names api.example.test · Server auth",
+    detail:
+      "Requester operator · CSR signature verified · DNS names api.example.test · Server auth",
   };
   const writes = [];
   await page.route("**/api/v1/pki/requests?*", (route) =>
-    route.fulfill({ json: {
-      items: [{ ...request, state: applied ? "Approved" : "Pending", canDecide: !applied }],
-      warnings: [],
-    } }),
+    route.fulfill({
+      json: {
+        items: [
+          {
+            ...request,
+            state: applied ? "Approved" : "Pending",
+            canDecide: !applied,
+          },
+        ],
+        warnings: [],
+      },
+    }),
   );
   await page.route("**/api/v1/namespaces/lab/pki/change", (route) => {
     const body = route.request().postDataJSON();
     writes.push(body);
     applied = !!body.confirm;
-    return route.fulfill({ json: applied
-      ? { state: "accepted", summary: "Approval submitted", warnings: [] }
-      : { state: "review", summary: "Approve the signing request", warnings: [], token: "approve-csr", expires: Math.floor(Date.now() / 1000) + 180 } });
+    return route.fulfill({
+      json: applied
+        ? { state: "accepted", summary: "Approval submitted", warnings: [] }
+        : {
+            state: "review",
+            summary: "Approve the signing request",
+            warnings: [],
+            token: "approve-csr",
+            expires: Math.floor(Date.now() / 1000) + 180,
+          },
+    });
   });
   await page.goto(base + "/#/certificates?namespace=lab&tab=requests");
   await page.getByRole("link", { name: "test-signer", exact: true }).click();
   await page.getByText(/CSR signature verified/).waitFor();
-  await page.getByRole("button", { name: "Approve request", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Approve request", exact: true })
+    .click();
   const drawer = page.getByRole("dialog");
   await drawer.getByLabel("Decision reason").fill("Approved workload identity");
   await drawer.getByRole("button", { name: "Review decision" }).click();
   await drawer.getByLabel("Confirm request name").fill("test-signer");
-  await drawer.getByRole("button", { name: "Approve request", exact: true }).click();
+  await drawer
+    .getByRole("button", { name: "Approve request", exact: true })
+    .click();
   await page.getByText("Approved", { exact: true }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "Deny request", exact: true }).count(), 0);
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Deny request", exact: true })
+      .count(),
+    0,
+  );
   assert.equal(writes[0].uid, request.uid);
   assert.equal(writes[0].resourceVersion, request.resourceVersion);
   assert.equal(writes[0].reason, "Approved workload identity");
@@ -7621,14 +7949,31 @@ test("certificate request approval verifies signing details and removes final-de
 test("issuer setup reviews the exact namespace, provider and name before applying", async (t) => {
   const { page, reply } = await networkFixture(t);
   const options = { namespaced: true, cluster: true, credentials: false };
-  const issuer = { name: "bootstrap", kind: "Issuer", namespace: "lab", provider: "selfSigned", owner: "Direct", state: "pending" };
+  const issuer = {
+    name: "bootstrap",
+    kind: "Issuer",
+    namespace: "lab",
+    provider: "selfSigned",
+    owner: "Direct",
+    state: "pending",
+  };
   const config = { provider: "selfSigned", settings: {} };
   const changes = [];
   await reply("pki/issuers?*", {
-    items: [], issuerState: "available", clusterState: "available", dependencyState: "available", options,
+    items: [],
+    issuerState: "available",
+    clusterState: "available",
+    dependencyState: "available",
+    options,
   });
   await reply("namespaces/lab/pki/issuers/bootstrap", {
-    issuer, config, dependentCertificates: [], dependencyState: "available", editable: true, options, credentials: [],
+    issuer,
+    config,
+    dependentCertificates: [],
+    dependencyState: "available",
+    editable: true,
+    options,
+    credentials: [],
   });
   await page.route("**/api/v1/namespaces/lab/pki/issuers", async (route) => {
     assert.equal(route.request().method(), "POST");
@@ -7637,9 +7982,16 @@ test("issuer setup reviews the exact namespace, provider and name before applyin
     changes.push(change);
     await route.fulfill({
       status: change.confirm ? 202 : 200,
-      json: change.confirm ?
-        { issuer, config, warnings: [], state: "accepted" } :
-        { issuer, config, warnings: [], state: "review", token: "issuer-review", expires: 9999999999 },
+      json: change.confirm
+        ? { issuer, config, warnings: [], state: "accepted" }
+        : {
+            issuer,
+            config,
+            warnings: [],
+            state: "review",
+            token: "issuer-review",
+            expires: 9999999999,
+          },
     });
   });
   await page.goto(base + "/#/certificates?namespace=lab&tab=issuers");
@@ -7654,12 +8006,18 @@ test("issuer setup reviews the exact namespace, provider and name before applyin
   await page.getByLabel("Confirm issuer name").fill("bootstrap");
   await button("Create issuer").click();
   await page.waitForURL(/issuer=bootstrap/);
-  await page.getByText("Waiting for cert-manager to reconcile this issuer.").waitFor();
+  await page
+    .getByText("Waiting for cert-manager to reconcile this issuer.")
+    .waitFor();
   assert.deepEqual(changes[0], { action: "create", name: "bootstrap", config });
   assert.equal(changes[1].confirm.token, "issuer-review");
   assert.equal(changes[1].confirm.name, "bootstrap");
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
 });
 
 test("issuer edit review retains the object the operator opened after a refresh", async (t) => {
@@ -7667,9 +8025,18 @@ test("issuer edit review retains the object the operator opened after a refresh"
   const observed = { uid: "issuer-opened", resourceVersion: "12" };
   let current = observed;
   const detail = {
-    issuer: { name: "authority", kind: "Issuer", namespace: "lab", provider: "selfSigned", owner: "Direct", state: "ready" },
+    issuer: {
+      name: "authority",
+      kind: "Issuer",
+      namespace: "lab",
+      provider: "selfSigned",
+      owner: "Direct",
+      state: "ready",
+    },
     config: { provider: "selfSigned", settings: {} },
-    dependentCertificates: [], dependencyState: "available", editable: true,
+    dependentCertificates: [],
+    dependencyState: "available",
+    editable: true,
     options: { namespaced: true, cluster: false, credentials: false },
     credentials: [],
   };
@@ -7679,19 +8046,31 @@ test("issuer edit review retains the object the operator opened after a refresh"
   let intent;
   await page.route("**/api/v1/namespaces/lab/pki/issuers", async (route) => {
     intent = route.request().postDataJSON();
-    await route.fulfill({ status: 409, json: { message: "Reopen this issuer before reviewing." } });
+    await route.fulfill({
+      status: 409,
+      json: { message: "Reopen this issuer before reviewing." },
+    });
   });
-  await page.goto(base + "/#/certificates?namespace=lab&tab=issuers&issuer=authority&issuerNamespace=lab");
+  await page.goto(
+    base +
+      "/#/certificates?namespace=lab&tab=issuers&issuer=authority&issuerNamespace=lab",
+  );
   await page.getByRole("link", { name: "Edit issuer", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByText("Advanced provider settings", { exact: true }).click();
-  await page.getByLabel("CRL distribution point URLs").fill("https://example.test/crl");
+  await page
+    .getByLabel("CRL distribution point URLs")
+    .fill("https://example.test/crl");
   current = { uid: "issuer-replaced", resourceVersion: "13" };
   await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/pki/issuers/authority") && r.ok()),
+    page.waitForResponse(
+      (r) => r.url().endsWith("/pki/issuers/authority") && r.ok(),
+    ),
     page.locator("button.refresh").click(),
   ]);
-  await page.getByRole("button", { name: "Review issuer", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review issuer", exact: true })
+    .click();
   await page.getByText("Reopen this issuer before reviewing.").waitFor();
   assert.deepEqual(intent?.identity, observed);
   assert.equal(intent?.config?.settings?.crl, "https://example.test/crl");
@@ -7880,4 +8259,140 @@ test("certificate history includes only actions bound to a visible object identi
   await page.getByText(/HTTP 200 · operator/).waitFor();
   assert.equal(await page.getByText(/other-user/).count(), 0);
   await page.getByText("Last reported issuance failure").waitFor();
+});
+
+test("RC19 explorer, saved views, inspector, direct links and stale identities", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].application = "edge-gateway-qualification-long-name";
+  vms[0].interfaces = [{ name: "default", address: "192.0.2.11" }];
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "Toggle lab" }).click();
+  await page.locator(".vm-app").filter({ hasText: "edge" }).click();
+  await page.getByRole("button", { name: "Views", exact: true }).click();
+  await page.getByLabel("View name").fill("Edge guests");
+  await page.getByRole("button", { name: "Save current view" }).click();
+  await page.getByRole("link", { name: "Edge guests" }).click();
+  await page.getByRole("button", { name: "Inspector", exact: true }).click();
+  await page.getByText(/No second ARM64/).waitFor();
+  await page.setViewportSize({ width: 320, height: 760 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("link", { name: "Full page" }).click();
+  await vmTab(page, "Hardware");
+  await page.reload();
+  await page.getByRole("heading", { name: "Compute and placement" }).waitFor();
+  assert.match(page.url(), /uid=vm-running/);
+  vms[0].uid = "replacement";
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByText(/no longer available under that identity/).waitFor();
+  assert.equal(await page.locator(".vm-tabs").count(), 0);
+});
+test("RC19 restart stays requested until a ready replacement is observed across navigation", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].ready = true;
+  const writes = await administration(page, {
+    ...adminReport,
+    instanceUID: "running-boot",
+    instanceVersion: "21",
+    actions: ["restart"],
+  });
+  await page.goto(base + "/#/vms");
+  await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByRole("button", { name: "Restart", exact: true }).click();
+  await page.getByText("1 eligible · 1 skipped").waitFor();
+  await page.getByRole("button", { name: "Restart 1 VM" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: /Recent tasks/ }).click();
+  await page
+    .locator(".task-row")
+    .getByText("Requested", { exact: true })
+    .waitFor();
+  await page
+    .locator(".sidebar")
+    .getByRole("link", { name: "Dashboard" })
+    .click();
+  await page.reload();
+  await page.getByRole("button", { name: /Recent tasks/ }).click();
+  await page
+    .locator(".task-row")
+    .getByText("Requested", { exact: true })
+    .waitFor();
+  vms[0].instanceUID = "new-boot";
+  await page
+    .locator(".task-row")
+    .getByText("Observed", { exact: true })
+    .waitFor({ timeout: 16000 });
+  assert.equal(writes.length, 1);
+});
+test("RC19 bulk permission refusal and explicit embedded console on mobile", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/permissions/stop**", (r) =>
+    r.fulfill({
+      json: { allowed: false, state: "denied", reason: "Stop denied here" },
+    }),
+  );
+  await page.goto(base + "/#/vms");
+  await page.getByLabel("Select lab/pi-vm").check();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByText("Stop denied here").waitFor();
+  assert.ok(
+    await page.getByRole("button", { name: "Stop 0 VMs" }).isDisabled(),
+  );
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Console", exact: true }).click();
+  assert.equal(await page.locator("iframe").count(), 0);
+  await page.route("**/console.html?**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "Console fixture" }),
+  );
+  await page.getByRole("button", { name: "Open serial" }).click();
+  assert.match(
+    await page.locator("iframe").getAttribute("src"),
+    /instanceUID=running-boot/,
+  );
+  await vmTab(page, "Overview");
+  await page.locator("iframe").waitFor({ state: "detached" });
+  assert.equal(await page.locator("iframe").count(), 0);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+});
+
+test("RC19 honors disabled devices on the running instance in both console menus", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].graphicsDisabled = true;
+  const url =
+    base + "/#/vms?namespace=lab&vm=pi-vm&uid=vm-running&pane=Console";
+  await page.goto(url);
+  await page
+    .getByText("Graphical access is disabled on this instance.")
+    .waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Open graphical" }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: "Open serial" }).waitFor();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByRole("link", { name: /Serial console/ }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: /Graphical console/ }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: "Native viewer and virtctl" }).click();
+  await page.getByText("virtctl console -n lab pi-vm").waitFor();
+  assert.equal(await page.getByText(/virtctl vnc/).count(), 0);
+  vms[0].serialDisabled = true;
+  await page.reload();
+  await page.getByText("Serial access is disabled on this instance.").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Open serial" }).count(),
+    0,
+  );
+  assert.equal(await page.locator("iframe").count(), 0);
 });

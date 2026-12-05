@@ -18,18 +18,33 @@ type Node struct {
 	CapacityBasis string   `json:"capacityBasis,omitempty"`
 }
 
+type ObservedNIC struct {
+	Name    string `json:"name"`
+	Device  string `json:"device,omitempty"`
+	Address string `json:"address,omitempty"`
+	Mac     string `json:"mac,omitempty"`
+	Source  string `json:"source,omitempty"`
+}
+
 type VM struct {
-	Name        string   `json:"name"`
-	Namespace   string   `json:"namespace"`
-	SshGateway  string   `json:"sshGateway,omitempty"`
-	RdpGateway  string   `json:"rdpGateway,omitempty"`
-	GuestArch   string   `json:"guestArch"`
-	Node        string   `json:"node"`
-	HostArch    string   `json:"hostArch"`
-	Status      string   `json:"status"`
-	DiskNames   []string `json:"diskNames"`
-	UID         string   `json:"uid"`
-	InstanceUID string   `json:"instanceUID,omitempty"`
+	Application      string        `json:"application,omitempty"`
+	GuestMemory      string        `json:"guestMemory,omitempty"`
+	Vcpus            *int          `json:"vcpus,omitempty"`
+	Ready            *bool         `json:"ready,omitempty"`
+	Interfaces       []ObservedNIC `json:"interfaces,omitempty"`
+	Name             string        `json:"name"`
+	Namespace        string        `json:"namespace"`
+	SshGateway       string        `json:"sshGateway,omitempty"`
+	RdpGateway       string        `json:"rdpGateway,omitempty"`
+	GuestArch        string        `json:"guestArch"`
+	Node             string        `json:"node"`
+	HostArch         string        `json:"hostArch"`
+	Status           string        `json:"status"`
+	DiskNames        []string      `json:"diskNames"`
+	UID              string        `json:"uid"`
+	GraphicsDisabled *bool         `json:"graphicsDisabled,omitempty"`
+	SerialDisabled   *bool         `json:"serialDisabled,omitempty"`
+	InstanceUID      string        `json:"instanceUID,omitempty"`
 }
 
 type Disk struct {
@@ -314,6 +329,7 @@ type VMEvent struct {
 }
 
 type Launcher struct {
+	UID       string   `json:"uid,omitempty"`
 	Name      string   `json:"name"`
 	Node      string   `json:"node"`
 	Phase     string   `json:"phase"`

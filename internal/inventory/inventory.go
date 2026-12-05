@@ -34,18 +34,32 @@ type Node struct {
 	CPUUsedCores  *float64 `json:"cpuUsedCores,omitempty"`
 	MemoryUsedGiB *float64 `json:"memoryUsedGiB,omitempty"`
 }
+type ObservedNIC struct {
+	Name    string `json:"name"`
+	Device  string `json:"device,omitempty"`
+	Address string `json:"address,omitempty"`
+	MAC     string `json:"mac,omitempty"`
+	Source  string `json:"source,omitempty"`
+}
 type VM struct {
-	InstanceUID string   `json:"instanceUID,omitempty"`
-	SSHGateway  string   `json:"sshGateway,omitempty"`
-	RDPGateway  string   `json:"rdpGateway,omitempty"`
-	UID         string   `json:"uid"`
-	Name        string   `json:"name"`
-	Namespace   string   `json:"namespace"`
-	GuestArch   string   `json:"guestArch"`
-	Node        string   `json:"node"`
-	HostArch    string   `json:"hostArch"`
-	Status      string   `json:"status"`
-	DiskNames   []string `json:"diskNames"`
+	Application      string        `json:"application,omitempty"`
+	GuestMemory      string        `json:"guestMemory,omitempty"`
+	VCPUs            int           `json:"vcpus,omitempty"`
+	Ready            bool          `json:"ready"`
+	Interfaces       []ObservedNIC `json:"interfaces,omitempty"`
+	GraphicsDisabled bool          `json:"graphicsDisabled,omitempty"`
+	SerialDisabled   bool          `json:"serialDisabled,omitempty"`
+	InstanceUID      string        `json:"instanceUID,omitempty"`
+	SSHGateway       string        `json:"sshGateway,omitempty"`
+	RDPGateway       string        `json:"rdpGateway,omitempty"`
+	UID              string        `json:"uid"`
+	Name             string        `json:"name"`
+	Namespace        string        `json:"namespace"`
+	GuestArch        string        `json:"guestArch"`
+	Node             string        `json:"node"`
+	HostArch         string        `json:"hostArch"`
+	Status           string        `json:"status"`
+	DiskNames        []string      `json:"diskNames"`
 }
 type Disk struct {
 	ImageSource      string `json:"imageSource,omitempty"`
@@ -213,6 +227,16 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 	for _, o := range vmObjects {
 		i := instances[o.Metadata.Namespace+"/"+o.Metadata.UID]
 		v := VM{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
+		v.Application = o.Metadata.Labels.Application
+		if v.Application == "" {
+			v.Application = o.Metadata.Labels.App
+		}
+		domain := o.Spec.Template.Spec.Domain
+		v.GuestMemory = domain.Memory.Guest
+		if c := domain.CPU; c != nil {
+			v.VCPUs = max(1, c.Cores) * max(1, c.Sockets) * max(1, c.Threads)
+		}
+		v.Ready = o.Status.Ready
 		if v.GuestArch == "" {
 			v.GuestArch = i.Spec.Architecture
 		}
@@ -224,6 +248,16 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 		}
 		if v.Status != "Stopped" && i.Status.Phase != "Succeeded" && i.Status.Phase != "Failed" {
 			v.InstanceUID = i.Metadata.UID
+			devices := i.Spec.Domain.Devices
+			v.GraphicsDisabled = devices.AutoattachGraphicsDevice != nil && !*devices.AutoattachGraphicsDevice
+			v.SerialDisabled = devices.AutoattachSerialConsole != nil && !*devices.AutoattachSerialConsole
+			for _, nic := range i.Status.Interfaces {
+				address := nic.IPAddress
+				if len(nic.IPAddresses) > 0 {
+					address = strings.Join(nic.IPAddresses, ", ")
+				}
+				v.Interfaces = append(v.Interfaces, ObservedNIC{Name: nic.Name, Device: nic.InterfaceName, Address: address, MAC: nic.MAC, Source: nic.InfoSource})
+			}
 			v.Node = i.Status.NodeName
 			v.HostArch = nodeByName[v.Node]
 		}

@@ -1,3 +1,4 @@
+import { useTasks } from "./vm-tasks";
 import { PermissionButton } from "./permission-button";
 import {
   useEffect,
@@ -200,6 +201,7 @@ function Review({
   const [cascade, setCascade] = useState(false),
     [ack, setAck] = useState(false),
     [name, setName] = useState("");
+  const tasks = useTasks();
   const target = vm.namespace + "/" + vm.name;
   async function submit(fn: () => Promise<unknown>, message: string) {
     if (busy || error) return;
@@ -246,7 +248,12 @@ function Review({
             disabled={busy}
             onClick={() =>
               submit(
-                () => powerVM(vm, action, r),
+                () =>
+                  tasks.send(
+                    { ...vm, instanceUID: r.instanceUID },
+                    action,
+                    () => powerVM(vm, action, r),
+                  ),
                 title(action) +
                   " requested for " +
                   vm.name +

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Cpu, Monitor } from "lucide-react";
+import { guestURL } from "./vm-route";
+import { Monitor } from "lucide-react";
 import { Badge, Status } from "./components";
 import { arch, fmt, quantityGiB, displayCapacity } from "./model";
 import type { Snapshot, VM, Disk, Host, ModuleItem, Page } from "./model";
@@ -12,6 +12,12 @@ export type Selection =
   | { type: "nodes"; item: Host }
   | { type: "module"; item: ModuleItem };
 type Props = {
+  fleet?: {
+    selection: VM[];
+    setSelection: (v: VM[]) => void;
+    cols: string[];
+    inventory: VM[];
+  };
   canManage: (ns: string) => boolean;
   refresh: () => void;
   page: Page;
@@ -19,7 +25,15 @@ type Props = {
   items: ModuleItem[];
   select: (s: Selection) => void;
 };
-export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
+export function Catalog({
+  page,
+  s,
+  items,
+  select,
+  canManage,
+  refresh,
+  fleet,
+}: Props) {
   const entries: Selection[] =
     page === "vms"
       ? s.vms.map((item) => ({ type: "vms", item }))
@@ -56,7 +70,11 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
         <div className="name-cell">
           {e.type === "vms" && <Monitor size={17} />}
           <div>
-            <button className="resource-name" onClick={() => select(e)}>
+            <button
+              className="resource-name"
+              data-guest={e.type === "vms" ? e.item.uid : undefined}
+              onClick={() => select(e)}
+            >
               {e.item.name}
             </button>
             {scope(e) && <small>{scope(e)}</small>}
@@ -88,7 +106,25 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
       value: host,
       display: (v) => (["Unassigned", "Unknown"].includes(v) ? v : arch(v)),
     });
-    if (page === "vms") columns.push(status);
+    if (page === "vms")
+      columns.push({
+        ...status,
+        render: (e) => (
+          <>
+            <Status value={state(e)} />
+            {e.type === "vms" &&
+              e.item.uid &&
+              (/error|failed|failure|backoff|unschedulable|unknown|notfound|waitingforvolume|invalid/i.test(
+                e.item.status,
+              ) ||
+                (e.item.status === "Running" && e.item.ready === false)) && (
+                <small>
+                  <a href={guestURL(e.item, "Events")}>Check events</a>
+                </small>
+              )}
+          </>
+        ),
+      });
     columns.push({
       key: "arch",
       label: page === "vms" ? "Host architecture" : "Architecture",
@@ -215,6 +251,34 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
       all: "All statuses",
       value: state,
     });
+  if (fleet) {
+    const value = (key: string, e: Selection) => {
+      if (e.type !== "vms") return "";
+      const v = e.item;
+      switch (key) {
+        case "application":
+          return v.application;
+        case "address":
+          return v.interfaces
+            ?.map((i) => i.address)
+            .filter(Boolean)
+            .join(", ");
+        case "compute":
+          return [v.vcpus ? v.vcpus + " vCPU" : "", v.guestMemory]
+            .filter(Boolean)
+            .join(" · ");
+        case "disks":
+          return v.diskNames?.length;
+      }
+    };
+    for (const [key, label] of Object.entries({
+      application: "Application",
+      address: "IP addresses",
+      compute: "Configured compute",
+      disks: "Disks",
+    }))
+      columns.push({ key, label, value: (e) => value(key, e) });
+  }
   const view = useRows({
     name:
       page === "vms"
@@ -225,7 +289,13 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
             ? "nodes"
             : "resources",
     rows: entries,
-    columns,
+    columns: fleet
+      ? columns.filter(
+          (c) =>
+            ["name", "status"].includes(c.key) || fleet.cols.includes(c.key),
+        )
+      : columns,
+    sharePage: !!fleet,
     facets,
     share: true,
     searchLabel: "Search resources",
@@ -236,7 +306,14 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
       ...(e.type === "module"
         ? Object.values(e.item.fields || {})
         : e.type === "vms"
-          ? e.item.diskNames || []
+          ? [
+              ...(e.item.diskNames || []),
+              e.item.application,
+              e.item.node,
+              e.item.guestArch,
+              e.item.hostArch,
+              ...(e.item.interfaces || []).map((i) => i.address),
+            ]
           : e.type === "disks"
             ? [
                 capacity(e),
@@ -248,7 +325,8 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
     ],
   });
   const shown = view.shown;
-  const [selection, setSelection] = useState<VM[]>([]);
+  const selection = fleet?.selection ?? [],
+    setSelection = fleet?.setSelection ?? (() => {});
   const selectable = shown.flatMap((e) =>
     e.type === "vms" && e.item.uid && canManage(e.item.namespace)
       ? [e.item]
@@ -273,36 +351,11 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
   return (
     <>
       {page === "vms" && (
-        <section className="placement panel">
-          <div>
-            <h2>
-              <Cpu /> Running VM placement
-            </h2>
-            <small>{running.length} running in this scope</small>
-          </div>
-          <div>
-            <div className="legend">
-              <span>
-                <i />
-                ARM64 <b>{arm}</b>
-              </span>
-              <span>
-                <i />
-                AMD64 <b>{amd}</b>
-              </span>
-              {other > 0 && (
-                <span>
-                  Other / unknown <b>{other}</b>
-                </span>
-              )}
-            </div>
-            <div className="placement-bar">
-              {arm > 0 && <i style={{ flex: arm }} />}
-              {amd > 0 && <i className="amd" style={{ flex: amd }} />}
-              {other > 0 && <i className="other" style={{ flex: other }} />}
-            </div>
-          </div>
-        </section>
+        <div className="fleet-stats" aria-label="Running VM placement">
+          Running VM placement <span>ARM64 {arm}</span>
+          <span>AMD64 {amd}</span>
+          {other > 0 && <span>Unknown {other}</span>}
+        </div>
       )}
       <section className="panel">
         <RowTable
@@ -316,10 +369,14 @@ export function Catalog({ page, s, items, select, canManage, refresh }: Props) {
           }
           empty="No resources visible in this scope."
           above={
-            selection.length > 0 && (
+            multiselect && (
               <BulkPower
+                hidden={
+                  selection.filter((v) => !selectable.some((x) => sameVM(x, v)))
+                    .length
+                }
                 selection={selection}
-                inventory={s.vms}
+                inventory={fleet?.inventory ?? s.vms}
                 canManage={canManage}
                 clear={() => setSelection([])}
                 refresh={refresh}

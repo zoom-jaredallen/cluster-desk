@@ -1,6 +1,6 @@
 import { NameList } from "./components";
 import { BridgeNetworks } from "./bridge-networks";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { VM, VMNetworkChange, VMNetworks } from "./api/generated";
 import "./networks.css";
 
@@ -47,6 +47,9 @@ export function VMNetworksPanel({
   const duplicate = data?.interfaces.some((nic) => nic.name === name);
   const editable = writable && vm.status === "Stopped" && !data?.readOnlyReason;
 
+  useEffect(() => {
+    void refresh();
+  }, [vm.uid]);
   async function refresh(change?: VMNetworkChange) {
     if (busy) return;
     setBusy(true);
@@ -99,6 +102,24 @@ export function VMNetworksPanel({
                   {[nic.network, nic.binding, nic.model, nic.macAddress]
                     .filter(Boolean)
                     .join(" · ")}
+                </small>
+                {vm.interfaces
+                  ?.filter((i) => i.name === nic.name)
+                  .map((i, j) => (
+                    <small key={j}>
+                      Observed · {i.device || "Device unknown"} ·{" "}
+                      {i.mac || "MAC unavailable"} ·{" "}
+                      {i.address || "Address unknown"} ·{" "}
+                      {i.source || "VMI status"}
+                    </small>
+                  ))}
+                {!vm.interfaces?.some((i) => i.name === nic.name) && (
+                  <small>No live interface report.</small>
+                )}
+                <small>
+                  {nic.primary
+                    ? "Primary network · Review selected pod policies for coverage."
+                    : "Secondary attachment · Policy enforcement is unverified. Multus alone does not enforce pod policy."}
                 </small>
                 {nic.reason && <small>{nic.reason}</small>}
               </div>

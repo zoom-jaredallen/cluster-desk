@@ -66,9 +66,15 @@ function Native({ vm }: { vm: VM }) {
   const [message, notice] = useState("");
   const args = "-n " + vm.namespace + " " + vm.name;
   const commands = [
-    ["Graphical viewer", "virtctl vnc " + args],
-    ["Local VNC proxy", "virtctl vnc --proxy-only " + args],
-    ["Serial terminal", "virtctl console " + args],
+    ...(vm.graphicsDisabled
+      ? []
+      : [
+          ["Graphical viewer", "virtctl vnc " + args],
+          ["Local VNC proxy", "virtctl vnc --proxy-only " + args],
+        ]),
+    ...(vm.serialDisabled
+      ? []
+      : [["Serial terminal", "virtctl console " + args]]),
   ];
   const uri =
     "clusterdesk://vnc?" +
@@ -88,23 +94,25 @@ function Native({ vm }: { vm: VM }) {
         before running a command. The graphical viewer requires virtctl and a
         compatible desktop viewer.
       </p>
-      {vm.uid && (
+      {vm.uid && !vm.graphicsDisabled && (
         <a className="launch-native" href={uri}>
           <AppWindow size={17} />
           Open native viewer
         </a>
       )}
-      <small>
-        Requires the optional{" "}
-        <a
-          target="_blank"
-          rel="noreferrer"
-          href="https://github.com/zoom-jaredallen/cluster-desk/blob/main/docs/connections.md"
-        >
-          Cluster Desk launcher
-        </a>{" "}
-        on this workstation. You can always run a command below.
-      </small>
+      {!vm.graphicsDisabled && (
+        <small>
+          Requires the optional{" "}
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href="https://github.com/zoom-jaredallen/cluster-desk/blob/main/docs/connections.md"
+          >
+            Cluster Desk launcher
+          </a>{" "}
+          on this workstation. You can always run a command below.
+        </small>
+      )}
       {commands.map(([label, value]) => (
         <div key={label}>
           <strong>{label}</strong>
@@ -119,10 +127,12 @@ function Native({ vm }: { vm: VM }) {
           </div>
         </div>
       ))}
-      <small>
-        The proxy prints a local port. Connect your VNC viewer to that port on
-        127.0.0.1 and leave the command running.
-      </small>
+      {!vm.graphicsDisabled && (
+        <small>
+          The proxy prints a local port. Connect your VNC viewer to that port on
+          127.0.0.1 and leave the command running.
+        </small>
+      )}
       <p role="status">{message}</p>
     </div>
   );
@@ -143,6 +153,7 @@ export function Connect({ vm }: { vm: VM }) {
     });
   const ssh = gateway(vm.sshGateway),
     rdp = gateway(vm.rdpGateway);
+  if (vm.graphicsDisabled && vm.serialDisabled && !ssh && !rdp) return null;
   return (
     <div
       className="connect-box"
@@ -169,34 +180,39 @@ export function Connect({ vm }: { vm: VM }) {
       <div id={id} hidden={!open} className="connect-list">
         {open && (
           <>
-            {" "}
-            <ConsoleLink
-              mode="vnc"
-              namespace={vm.namespace}
-              name={vm.name}
-              href={url("vnc")}
-            >
-              <Monitor />
-              Graphical console
-              <ExternalLink />
-            </ConsoleLink>
-            <ConsoleLink
-              mode="serial"
-              namespace={vm.namespace}
-              name={vm.name}
-              href={url("serial")}
-            >
-              <SquareTerminal />
-              Serial console
-              <ExternalLink />
-            </ConsoleLink>
+            {!vm.graphicsDisabled && (
+              <ConsoleLink
+                mode="vnc"
+                namespace={vm.namespace}
+                name={vm.name}
+                href={url("vnc")}
+              >
+                <Monitor />
+                Graphical console
+                <ExternalLink />
+              </ConsoleLink>
+            )}
+            {!vm.serialDisabled && (
+              <ConsoleLink
+                mode="serial"
+                namespace={vm.namespace}
+                name={vm.name}
+                href={url("serial")}
+              >
+                <SquareTerminal />
+                Serial console
+                <ExternalLink />
+              </ConsoleLink>
+            )}
           </>
         )}{" "}
-        <button onClick={() => show("native")}>
-          <AppWindow />
-          Native viewer and virtctl
-          <ChevronRight />
-        </button>
+        {(!vm.graphicsDisabled || !vm.serialDisabled) && (
+          <button onClick={() => show("native")}>
+            <AppWindow />
+            Native viewer and virtctl
+            <ChevronRight />
+          </button>
+        )}
         {ssh && (
           <a href={ssh.href} target="_blank" rel="noreferrer">
             <SquareTerminal />
@@ -215,11 +231,13 @@ export function Connect({ vm }: { vm: VM }) {
             <ExternalLink />
           </a>
         )}
-        <button onClick={() => show("settings")}>
-          <Settings2 />
-          Connection settings
-          <ChevronRight />
-        </button>
+        {!vm.graphicsDisabled && (
+          <button onClick={() => show("settings")}>
+            <Settings2 />
+            Connection settings
+            <ChevronRight />
+          </button>
+        )}
       </div>
       {panel && (
         <Drawer

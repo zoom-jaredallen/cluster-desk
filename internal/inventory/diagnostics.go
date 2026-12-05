@@ -222,7 +222,7 @@ func (d diagnosticReader) instance(vmi diagnosticObject) {
 		if !p.ownedBy("VirtualMachineInstance", vmi.Metadata.UID) || !kube.Name(p.Metadata.Name) {
 			continue
 		}
-		pod := client.Launcher{Name: p.Metadata.Name, Node: p.Spec.NodeName, Phase: p.Status.Phase}
+		pod := client.Launcher{UID: p.Metadata.UID, Name: p.Metadata.Name, Node: p.Spec.NodeName, Phase: p.Status.Phase}
 		if pod.Phase == "Running" || pod.Phase == "" {
 			d.usage(&pod)
 		}

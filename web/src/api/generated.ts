@@ -17,7 +17,20 @@ export type Node = {
   capacityBasis?: "allocatable" | "capacity";
 };
 
+export type ObservedNIC = {
+  name: string;
+  device?: string;
+  address?: string;
+  mac?: string;
+  source?: string;
+};
+
 export type VM = {
+  application?: string;
+  guestMemory?: string;
+  vcpus?: number;
+  ready?: boolean;
+  interfaces?: Array<ObservedNIC>;
   name: string;
   namespace: string;
   sshGateway?: string;
@@ -28,6 +41,8 @@ export type VM = {
   status: string;
   diskNames: Array<string>;
   uid: string;
+  graphicsDisabled?: boolean;
+  serialDisabled?: boolean;
   instanceUID?: string;
 };
 
@@ -313,6 +328,7 @@ export type VMEvent = {
 };
 
 export type Launcher = {
+  uid?: string;
   name: string;
   node: string;
   phase: string;

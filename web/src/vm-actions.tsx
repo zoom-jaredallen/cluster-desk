@@ -1,3 +1,5 @@
+import { Drawer } from "./components";
+import { useTasks } from "./vm-tasks";
 import { PermissionButton } from "./permission-button";
 import { useState } from "react";
 import { Connect } from "./connect";
@@ -21,6 +23,7 @@ export function VMActions({
   const running = vm.status === "Running",
     stopped = vm.status === "Stopped";
 
+  const tasks = useTasks();
   const action = stopped ? "Start" : "Stop";
   async function power() {
     if (!stopped && !confirm("Stop " + vm.name + " in " + vm.namespace + "?"))
@@ -28,7 +31,9 @@ export function VMActions({
     setBusy(true);
     setError("");
     try {
-      await powerVM(vm, stopped ? "start" : "stop");
+      await tasks.send(vm, stopped ? "start" : "stop", () =>
+        powerVM(vm, stopped ? "start" : "stop"),
+      );
       notify(
         action +
           " requested for " +
@@ -79,12 +84,17 @@ export function VMActions({
         </PermissionButton>
       )}
       {stopped && editing && (
-        <VMSettingsEditor
-          key={vm.uid}
-          vm={vm}
-          cancel={() => setEditing(false)}
-          notify={notify}
-        />
+        <Drawer title={"Edit " + vm.name} onClose={() => setEditing(false)}>
+          <VMSettingsEditor
+            key={vm.uid}
+            vm={vm}
+            cancel={() => setEditing(false)}
+            notify={(msg) => {
+              setEditing(false);
+              notify(msg);
+            }}
+          />
+        </Drawer>
       )}
       {!editing && !panel && (
         <div className="op-buttons">
@@ -111,7 +121,10 @@ export function VMActions({
           vm={vm}
           mode={panel}
           close={() => setPanel(null)}
-          notify={notify}
+          notify={(msg) => {
+            setPanel(null);
+            notify(msg);
+          }}
         />
       )}
       {error && (

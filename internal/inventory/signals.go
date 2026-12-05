@@ -55,7 +55,10 @@ var signals = []signal{
 	{"architecture", "Image or executable architecture mismatch", "Compare guest architecture, host placement and the image platform. Check the executable format before replacing the disk.", []string{"exec format error", "no matching manifest"}},
 	{"memory", "Container exceeded available memory", "Compare launcher memory limits, guest memory and node pressure. Allow for virtualization overhead.", []string{"oomkilled", "out of memory"}},
 	{"image", "Image download failed", "Check the image reference, registry reachability and configured pull access on the assigned node.", []string{"errimagepull", "imagepullbackoff", "failed to pull image", "invalidimagename"}},
-	{"volume", "Storage is blocking launch", "Check claim binding, CSI attachment and storage topology. Verify that another guest is not using an exclusive disk.", []string{"failedmount", "failedattachvolume", "datavolumeerror", "multi-attach", "unbound immediate persistentvolumeclaims", "failedbinding"}},
+	{"missing-claim", "A required disk claim is missing", "Check the claim name in the VM volumes and look for that PVC in this namespace. If an import should create it, inspect the DataVolume before changing the guest.", []string{"pvcnotfound"}},
+	{"data-volume", "Disk preparation failed", "Inspect the DataVolume conditions and events. Check its source, destination claim and available storage before retrying.", []string{"datavolumeerror"}},
+	{"import", "Disk import failed", "Inspect the DataVolume conditions and importer events. Check the source, credentials and destination capacity before retrying.", []string{"datavolumeimportfailed", "importfailed"}},
+	{"volume", "Storage is blocking launch", "Check claim binding, CSI attachment and storage topology. Verify that another guest is not using an exclusive disk.", []string{"failedmount", "failedattachvolume", "multi-attach", "unbound immediate persistentvolumeclaims", "failedbinding"}},
 	{"placement", "No eligible placement", "Compare guest architecture, node selectors, taints, KVM availability and allocatable CPU and memory.", []string{"failedscheduling", "unschedulable", "insufficient devices.kubevirt.io/kvm"}},
 	{"network", "Guest network setup failed", "Check the referenced network attachment in this namespace and the CNI configuration on the selected node.", []string{"failedcreatepodsandbox", "networkattachmentdefinition", "failed to set up sandbox network"}},
 	{"quota", "Namespace quota blocked the request", "Review resource quota and limits in the guest namespace before retrying.", []string{"exceeded quota", "failedquota"}},
@@ -63,6 +66,11 @@ var signals = []signal{
 
 func identify(v *client.VMDiagnostics, source, at, text string) {
 	text = strings.ToLower(text)
+	// KubeVirt also reports a missing PVC as Unschedulable. Direct the
+	// operator to the missing claim before suggesting changes to placement.
+	if strings.Contains(text, "pvcnotfound") || (strings.Contains(text, "pvc ") && strings.Contains(text, "does not exist")) {
+		text = "pvcnotfound"
+	}
 	for _, s := range signals {
 		matched := false
 		for _, term := range s.terms {
@@ -87,6 +95,9 @@ func identify(v *client.VMDiagnostics, source, at, text string) {
 	}
 }
 func diagnose(v *client.VMDiagnostics) {
+	if v.Status == "ErrorPvcNotFound" || v.Status == "DataVolumeError" {
+		identify(v, "Current VM status", "", v.Status)
+	}
 	for _, e := range v.Events {
 		if e.Type == "Warning" {
 			identify(v, e.Source, e.Time, e.Reason+" "+e.Message)

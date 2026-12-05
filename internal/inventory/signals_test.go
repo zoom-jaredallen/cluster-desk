@@ -87,3 +87,14 @@ func TestMigrationOutcomes(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingClaimTakesPriorityOverGenericSchedulingAdvice(t *testing.T) {
+	report := client.VMDiagnostics{Status: "ErrorPvcNotFound", Conditions: []client.VMCondition{
+		{Source: "Instance", Status: "False", Reason: "Unschedulable", Message: "PVC lab/data does not exist, waiting for it to appear"},
+		{Source: "Instance", Status: "False", Reason: "FailedPvcNotFound"},
+	}}
+	diagnose(&report)
+	if len(report.Findings) != 2 || report.Findings[0].Code != "missing-claim" || report.Findings[1].Code != "missing-claim" {
+		t.Fatalf("unexpected advice %+v", report.Findings)
+	}
+}

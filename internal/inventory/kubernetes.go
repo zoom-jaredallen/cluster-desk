@@ -31,17 +31,30 @@ type storageSpec struct {
 type object struct {
 	Metadata struct {
 		Name, Namespace, UID string
-		OwnerReferences      []ownerReference
-		Annotations          struct {
+		Labels               struct {
+			Application string `json:"app.kubernetes.io/name"`
+			App         string `json:"app"`
+		}
+		OwnerReferences []ownerReference
+		Annotations     struct {
 			Format string `json:"clusterdesk.local/format"`
 		}
 	}
 	Spec struct {
 		Architecture string
-		Template     struct {
+		Domain       struct {
+			Devices struct {
+				AutoattachGraphicsDevice, AutoattachSerialConsole *bool
+			}
+		}
+		Template struct {
 			Spec struct {
 				Architecture string
 				Volumes      []volume
+				Domain       struct {
+					CPU    *struct{ Cores, Sockets, Threads int }
+					Memory struct{ Guest string }
+				}
 			}
 		}
 		StorageClassName string
@@ -51,8 +64,13 @@ type object struct {
 	}
 	Status struct {
 		NodeName, Phase, PrintableStatus, Progress string
-		NodeInfo                                   struct{ Architecture string }
-		Capacity, Allocatable                      map[string]string
+		Ready                                      bool
+		Interfaces                                 []struct {
+			Name, InterfaceName, IPAddress, MAC, InfoSource string
+			IPAddresses                                     []string
+		}
+		NodeInfo              struct{ Architecture string }
+		Capacity, Allocatable map[string]string
 	}
 	Usage map[string]string
 }

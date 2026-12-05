@@ -112,3 +112,19 @@ func TestKubeVirtLifecycleAcceptsEmptyResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyConsoleAllowsSameOriginEmbedding(t *testing.T) {
+	registry, err := modules.New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := (&Server{Mode: "cluster", Modules: registry}).Handler()
+	for path, want := range map[string]string{"/console.html?mode=serial": "frame-ancestors 'self'", "/": "frame-ancestors 'none'", "/api/v1/session": "frame-ancestors 'none'"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		policy := w.Header().Get("Content-Security-Policy")
+		if !strings.Contains(policy, want) || !strings.Contains(policy, "connect-src 'self'") {
+			t.Errorf("%s: %s", path, policy)
+		}
+	}
+}

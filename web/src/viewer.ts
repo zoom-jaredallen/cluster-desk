@@ -139,6 +139,7 @@ async function connect() {
   document.title = title + " · Cluster Desk";
   el("heading").textContent = title;
   const inventory = el("inventory") as HTMLAnchorElement;
+  if (window.parent !== window) inventory.target = "_top";
   inventory.href = "/#/vms?" + new URLSearchParams({ namespace: ns });
   const path =
     "/api/v1/namespaces/" +

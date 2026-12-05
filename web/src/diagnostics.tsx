@@ -1,3 +1,4 @@
+import { guestURL, query } from "./vm-route";
 import { PodHistory } from "./history-view";
 import { useEffect, useState } from "react";
 import { Download, RefreshCw, TriangleAlert, ChevronRight } from "lucide-react";
@@ -94,7 +95,13 @@ function download(report: VMDiagnostics) {
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
-export function Diagnostics({ vm }: { vm: VM }) {
+export function Diagnostics({
+  vm,
+  summary = false,
+}: {
+  vm: VM;
+  summary?: boolean;
+}) {
   const [rev, setRev] = useState(0);
   useEffect(() => {
     const refresh = () => {
@@ -117,6 +124,70 @@ export function Diagnostics({ vm }: { vm: VM }) {
     : "";
   const { data: d, error, busy } = useData<VMDiagnostics>(url, rev);
   if (!url) return null;
+  if (summary)
+    return (
+      <>
+        <h2>Health and utilization</h2>
+        {error && <p role="alert">{error}</p>}
+        {!d && busy && <p>Reading guest status…</p>}
+        {d && (
+          <>
+            <p>
+              {d.findings?.[0]?.title ||
+                guidance(d) ||
+                "Reported state · " + d.status}
+            </p>
+            {d.findings?.[0] && <p>{d.findings[0].nextStep}</p>}
+            <small>Observed {stamp(d.sampledAt)}</small>
+            {!d.launchers.length && <p>No launcher metrics reported.</p>}
+            {d.launchers.map((p) => (
+              <section key={p.uid || p.name}>
+                <h3>Launcher pod · {p.phase}</h3>
+                <small>{p.name} · Includes virtualization overhead</small>
+                <Pair name="CPU">
+                  {p.cpuCores == null
+                    ? "Unavailable"
+                    : Math.round(p.cpuCores * 1000) + " mCPU"}
+                </Pair>
+                <Pair name="Memory">
+                  {p.memoryMiB == null
+                    ? "Unavailable"
+                    : Math.round(p.memoryMiB) + " MiB"}
+                </Pair>
+                {p.sampledAt && (
+                  <small>Metrics sampled {stamp(p.sampledAt)}</small>
+                )}
+                <PodHistory
+                  at={p.sampledAt || d.sampledAt}
+                  cpu={p.cpuCores}
+                  memory={p.memoryMiB}
+                />
+                {p.uid && (
+                  <a
+                    href={
+                      "#/monitoring?" +
+                      new URLSearchParams({
+                        namespace: vm.namespace,
+                        scope: vm.namespace,
+                        pod: p.name,
+                        uid: p.uid,
+                      })
+                    }
+                  >
+                    Historical resource usage
+                  </a>
+                )}
+              </section>
+            ))}
+          </>
+        )}
+        <p>
+          <a href={guestURL(vm, "Events", query().get("inspect") === "1")}>
+            View conditions and events
+          </a>
+        </p>
+      </>
+    );
   const hint = d && guidance(d);
   return (
     <section className="diagnostics" aria-label="VM diagnostics">

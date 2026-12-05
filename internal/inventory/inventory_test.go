@@ -144,3 +144,21 @@ func TestInvalidNamespace(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestWorkspaceProjection(t *testing.T) {
+	var vm, instance object
+	if err := json.Unmarshal([]byte(`{"metadata":{"name":"edge","namespace":"lab","uid":"v","labels":{"app.kubernetes.io/name":"gateway","unrelated":"private"}},"spec":{"template":{"spec":{"domain":{"cpu":{"cores":2,"sockets":2},"memory":{"guest":"4Gi"}}}}},"status":{"printableStatus":"Running","ready":true}}`), &vm); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(`{"metadata":{"namespace":"lab","uid":"i","ownerReferences":[{"controller":true,"kind":"VirtualMachine","apiVersion":"kubevirt.io/v1","uid":"v"}]},"spec":{"domain":{"devices":{"autoattachGraphicsDevice":false,"autoattachSerialConsole":true}}},"status":{"interfaces":[{"name":"lan","ipAddress":"192.0.2.1","infoSource":"guest-agent"}]}}`), &instance); err != nil {
+		t.Fatal(err)
+	}
+	row := projectVMs([]object{vm}, []object{instance}, nil)[0]
+	if !row.GraphicsDisabled || row.SerialDisabled || row.Application != "gateway" || row.VCPUs != 4 || row.GuestMemory != "4Gi" || !row.Ready || len(row.Interfaces) != 1 || row.Interfaces[0].Address != "192.0.2.1" {
+		t.Fatalf("missing inventory evidence %+v", row)
+	}
+	vm.Status.PrintableStatus = "Stopped"
+	if got := projectVMs([]object{vm}, []object{instance}, nil)[0]; got.GraphicsDisabled || got.SerialDisabled || len(got.Interfaces) != 0 || got.InstanceUID != "" {
+		t.Fatal("stale instance exposed")
+	}
+}

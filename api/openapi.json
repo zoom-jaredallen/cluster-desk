@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.18",
+    "version": "1.5.0-rc.19",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -8288,9 +8288,50 @@
           "memoryGiB"
         ]
       },
+      "ObservedNIC": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "VM": {
         "type": "object",
         "properties": {
+          "application": {
+            "type": "string"
+          },
+          "guestMemory": {
+            "type": "string"
+          },
+          "vcpus": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservedNIC"
+            }
+          },
           "name": {
             "type": "string"
           },
@@ -8325,6 +8366,14 @@
           },
           "uid": {
             "type": "string"
+          },
+          "graphicsDisabled": {
+            "type": "boolean",
+            "description": "True when the current instance explicitly disables its graphics device."
+          },
+          "serialDisabled": {
+            "type": "boolean",
+            "description": "True when the current instance explicitly disables its serial console."
           },
           "instanceUID": {
             "type": "string",
@@ -9474,6 +9523,9 @@
           "sampledAt"
         ],
         "properties": {
+          "uid": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
