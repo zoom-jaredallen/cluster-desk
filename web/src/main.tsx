@@ -16,6 +16,9 @@ import {
   Database,
   Camera,
   ChartNoAxesCombined,
+  FileSearch,
+  GitCompare,
+  ChartLine,
   Activity as Pulse,
   Gauge,
   ListRestart,
@@ -145,6 +148,16 @@ function operationsLink(
     new URLSearchParams({ ...(namespace ? { namespace } : {}), ...target })
   );
 }
+const Delivery = lazy(() =>
+  import("./delivery").then((m) => ({ default: m.Delivery })),
+);
+const Drift = lazy(() => import("./drift").then((m) => ({ default: m.Drift })));
+const Logbook = lazy(() =>
+  import("./logbook").then((m) => ({ default: m.Logbook })),
+);
+const ResourceHistory = lazy(() =>
+  import("./resource-history").then((m) => ({ default: m.ResourceHistory })),
+);
 const Storage = lazy(() =>
   import("./storage").then((m) => ({ default: m.Storage })),
 );
@@ -184,7 +197,11 @@ const descriptions: Partial<Record<Page, string>> = {
   nodes: "Host architecture, capacity and utilization",
   certificates: "Issuance and renewal status from cert-manager",
   workloads: "Pods, controllers and scheduled jobs",
-  gitops: "Flux reconciliation status",
+  gitops: "Trace Flux sources, revisions and release health",
+  drift:
+    "Check Flux ownership and compare desired settings with live resources",
+  logs: "Search container output and inspect recent failures",
+  monitoring: "Explore resource usage over time",
   marketplace: "Add-ons and cluster compatibility",
   "ssh-keys": "Public keys for first boot and existing guests",
   "load-balancers":
@@ -248,21 +265,32 @@ function App() {
       : page === "snapshots"
         ? networkQuery.get("snapshot")
         : networkQuery.get("volume");
-  const detail = operationsPage
-    ? operationsDetail || ""
-    : storagePage
-      ? storageDetail || ""
-      : page === "ingresses"
-        ? networkQuery.get("ingress") || ""
-        : page === "certificates"
-          ? networkQuery.get("certificate") || ""
-          : page === "load-balancers"
-            ? lbLocation().name
-            : group
-              ? groupTitle || (group === "new" ? "Create group" : "Group")
-              : page === "namespaces"
-                ? namespace
-                : "";
+  const observePage =
+    page === "logs" ||
+    page === "monitoring" ||
+    page === "drift" ||
+    page === "gitops";
+  const detail = observePage
+    ? networkQuery.get("name") ||
+      networkQuery.get("pod") ||
+      networkQuery.get("node") ||
+      networkQuery.get("scope") ||
+      ""
+    : operationsPage
+      ? operationsDetail || ""
+      : storagePage
+        ? storageDetail || ""
+        : page === "ingresses"
+          ? networkQuery.get("ingress") || ""
+          : page === "certificates"
+            ? networkQuery.get("certificate") || ""
+            : page === "load-balancers"
+              ? lbLocation().name
+              : group
+                ? groupTitle || (group === "new" ? "Create group" : "Group")
+                : page === "namespaces"
+                  ? namespace
+                  : "";
   useEffect(() => {
     const change = (event: HashChangeEvent) => {
       const previous = new URL(event.oldURL).hash;
@@ -366,6 +394,7 @@ function App() {
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
   const proxyViewer = session.data?.mode === "proxy-viewer";
+  const deliveryEnabled = !proxyViewer && known.has("gitops");
   const operationsEnabled = !proxyViewer && known.has("workloads");
   const storageEnabled =
     !proxyViewer && (featureEnabled("disks") || known.has("workloads"));
@@ -387,6 +416,8 @@ function App() {
     { page: "nodes", icon: Server },
     ...(operationsEnabled
       ? [
+          { page: "monitoring" as const, icon: ChartLine },
+          { page: "logs" as const, icon: FileSearch },
           { page: "diagnostics" as const, icon: Pulse },
           { page: "limits" as const, icon: Gauge },
         ]
@@ -410,6 +441,7 @@ function App() {
   const services: NavItem[] = [];
 
   if (known.has("gitops")) services.push({ page: "gitops", icon: GitFork });
+  if (deliveryEnabled) services.push({ page: "drift", icon: GitCompare });
   for (const id of [...known].sort()) {
     if (
       !["workloads", "certificates", "gitops"].includes(id) &&
@@ -447,6 +479,7 @@ function App() {
   };
   const watchRevision = useInventoryEvents(
     enabled &&
+      !observePage &&
       !operationsPage &&
       !storagePage &&
       page !== "load-balancers" &&
@@ -462,6 +495,7 @@ function App() {
   );
   const inv = useData<Snapshot>(
     enabled &&
+      !observePage &&
       !operationsPage &&
       !storagePage &&
       page !== "load-balancers" &&
@@ -477,7 +511,11 @@ function App() {
     revision + watchRevision,
   );
   const mod = useData<ModuleList>(
-    enabled && optional && !certificateWorkspace && known.has(moduleID)
+    enabled &&
+      optional &&
+      (!observePage || proxyViewer) &&
+      !certificateWorkspace &&
+      known.has(moduleID)
       ? "/api/v1/modules/" +
           encodeURIComponent(moduleID) +
           namespaced(namespace)
@@ -868,6 +906,17 @@ function App() {
                 Scheduling and maintenance
               </a>
             )}
+            {operationsEnabled && (
+              <a
+                className="ns-jump"
+                href={operationsLink("monitoring", namespace, {
+                  node: e.item.name,
+                  ...(e.item.uid ? { uid: e.item.uid } : {}),
+                })}
+              >
+                Node resource history
+              </a>
+            )}
             <h3>Visible VMs on this host</h3>
             {s.vms.some((v) => v.node === e.item.name) ? (
               s.vms
@@ -909,6 +958,24 @@ function App() {
                   Rollout and recovery
                 </a>
               )}
+            {page === "workloads" &&
+              operationsEnabled &&
+              e.item.kind === "Pod" &&
+              (["logs", "monitoring"] as const).map((destination) => (
+                <a
+                  className="ns-jump"
+                  key={destination}
+                  href={operationsLink(destination, namespace, {
+                    scope: e.item.namespace,
+                    pod: e.item.name,
+                    ...(e.item.uid ? { uid: e.item.uid } : {}),
+                  })}
+                >
+                  {destination === "logs"
+                    ? "Search pod logs"
+                    : "Pod resource history"}
+                </a>
+              ))}
             {page === "workloads" &&
               operationsEnabled &&
               e.item.kind === "Pod" && (
@@ -1122,15 +1189,17 @@ function App() {
                           namespace,
                           isTemplate ? "Templates" : "Groups",
                         )
-                      : operationsPage
-                        ? operationsBack(page)
-                        : storagePage
-                          ? storageBack(page)
-                          : page === "load-balancers"
-                            ? lbBack()
-                            : page === "ingresses" || page === "certificates"
-                              ? networkBack(page)
-                              : "#/namespaces"
+                      : observePage
+                        ? operationsLink(page, namespace, {})
+                        : operationsPage
+                          ? operationsBack(page)
+                          : storagePage
+                            ? storageBack(page)
+                            : page === "load-balancers"
+                              ? lbBack()
+                              : page === "ingresses" || page === "certificates"
+                                ? networkBack(page)
+                                : "#/namespaces"
                   }
                 >
                   {pageName}
@@ -1326,6 +1395,46 @@ function App() {
                   </p>
                 )}
               </section>
+            ) : enabled && observePage && !proxyViewer ? (
+              (
+                page === "gitops" || page === "drift"
+                  ? deliveryEnabled
+                  : operationsEnabled
+              ) ? (
+                <Suspense fallback={<p role="status">Loading workspace…</p>}>
+                  {page === "gitops" ? (
+                    <Delivery
+                      namespace={namespace}
+                      revision={revision}
+                      writable={
+                        !!session.data?.fluxReconcile &&
+                        admin &&
+                        canWrite(session.data, networkScope)
+                      }
+                    />
+                  ) : page === "drift" ? (
+                    <Drift revision={revision} />
+                  ) : page === "logs" ? (
+                    <Logbook
+                      namespace={namespace}
+                      revision={revision}
+                      writable={!!session.data?.writable}
+                    />
+                  ) : (
+                    <ResourceHistory
+                      namespace={namespace}
+                      revision={revision}
+                      writable={false}
+                    />
+                  )}
+                </Suspense>
+              ) : (
+                <p role="status">
+                  {cap.busy
+                    ? "Checking access…"
+                    : "This workspace requires the corresponding module in a full console session."}
+                </p>
+              )
             ) : enabled && operationsPage ? (
               operationsEnabled ? (
                 <Suspense
@@ -1497,6 +1606,7 @@ function App() {
             ) : platform && enabled ? (
               admin && session.data?.writable && known.has("workloads") ? (
                 <Platform
+                  deliveryEnabled={deliveryEnabled}
                   key={platform + "/" + namespace}
                   kind={platform}
                   ns={namespace}
@@ -1557,6 +1667,7 @@ function App() {
                   />
                 ) : page === "dashboard" ? (
                   <Dashboard
+                    monitoring={operationsEnabled}
                     history={history}
                     vmDetail={(vm) => pick({ type: "vms", item: vm })}
                     featureEnabled={featureEnabled}

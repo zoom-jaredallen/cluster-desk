@@ -4,6 +4,7 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,7 +67,10 @@ func helmSummary(o *u.Unstructured, v *client.ManagedItem, owned bool) {
 	if suspended {
 		v.Actions = append(v.Actions, "resume")
 	} else {
-		v.Actions = append(v.Actions, "suspend", "reconcile")
+		v.Actions = append(v.Actions, "suspend")
+		if os.Getenv("CLUSTERDESK_FLUX_RECONCILE") != "true" {
+			v.Actions = append(v.Actions, "reconcile")
+		}
 		if len(v.History) > 0 {
 			v.Actions = append(v.Actions, "rollback")
 		}
@@ -81,6 +85,9 @@ func helmFields(ns string, in client.ManagedChange, o *u.Unstructured) (object, 
 		case "suspend", "resume":
 			return object{"spec/suspend": in.Action == "suspend"}, nil
 		case "reconcile":
+			if os.Getenv("CLUSTERDESK_FLUX_RECONCILE") == "true" {
+				return nil, kube.E(409, "Review and request reconciliation in GitOps.")
+			}
 			a := o.GetAnnotations()
 			if a == nil {
 				a = map[string]string{}

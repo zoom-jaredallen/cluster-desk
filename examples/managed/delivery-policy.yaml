@@ -1,0 +1,48 @@
+# Match the managed service account. Install before binding delivery writes.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cluster-desk-delivery
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [kustomizations]
+      - apiGroups: [source.toolkit.fluxcd.io]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [gitrepositories, helmrepositories, ocirepositories, helmcharts]
+  matchConditions:
+    - name: desk
+      expression: "request.userInfo.username == 'system:serviceaccount:cluster-desk:cluster-desk'"
+  validations:
+    - expression: >-
+        request.operation == 'UPDATE' &&
+        object.spec == oldObject.spec &&
+        object.metadata.?labels == oldObject.metadata.?labels &&
+        object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences &&
+        object.metadata.?finalizers == oldObject.metadata.?finalizers &&
+        object.metadata.?generateName == oldObject.metadata.?generateName &&
+        !has(oldObject.metadata.deletionTimestamp) &&
+        !('clusterdesk.local/protected' in oldObject.metadata.?labels.orValue({})) &&
+        !('clusterdesk.local/protected' in oldObject.metadata.?annotations.orValue({})) &&
+        has(object.metadata.annotations) &&
+        [object.metadata.annotations].all(a,
+          [oldObject.metadata.?annotations.orValue({})].all(b,
+            ['reconcile.fluxcd.io/requestedAt'].all(k,
+              k in a && a[k] != (k in b ? b[k] : '') &&
+              a[k].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$') &&
+              a.all(x, x == k || (x in b && a[x] == b[x])) &&
+              b.all(x, x == k || x in a))))
+      message: Cluster Desk may only request reconciliation of an unprotected Flux object.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cluster-desk-delivery
+spec:
+  policyName: cluster-desk-delivery
+  validationActions: [Deny]

@@ -5537,3 +5537,31 @@ test("operations reviews a namespace quota before applying and handles denied pe
   await page.getByText(/Kubernetes accepted pod-budget/).waitFor();
   assert.equal(writes[1].confirm.token, "review-token");
 });
+
+test("drift separates ownership, a remembered configuration change and desired fields",async t=>{
+ const {page,reply}=await storageFixture(t)
+ await reply("capabilities*",{modules:["gitops","workloads"],features:["gitops","workloads"]})
+ let hash="one";
+ await page.route("**/drift/inventory*",r=>r.fulfill({json:{namespace:"lab",name:"site",uid:"owner",revision:"main@sha1:abcdef",total:2,offset:0,items:[{namespace:"lab",name:"web",kind:"Deployment",uid:"obj",state:"owned",fingerprint:hash},{namespace:"lab",name:"lost",kind:"Service",state:"missing"}]}}))
+ await page.route("**/drift/compare",r=>{
+ const body=r.request().postDataJSON()
+ assert.equal(body.uid,"obj")
+ assert.equal(body.name,"web")
+ return r.fulfill({json:{namespace:"lab",name:"web",kind:"Deployment",uid:"obj",resourceVersion:"13",matched:0,different:1,skipped:true,fields:[{path:"spec.replicas",desired:"3",live:"1",state:"different"}]}})
+ })
+ await page.goto(base+"/#/drift?scope=lab&name=site&uid=owner")
+ await page.getByText("Missing",{exact:true}).first().waitFor()
+ await opButton(page,"Remember this page").click()
+ hash="two";await page.reload()
+ await page.getByText("Settings changed",{exact:true}).first().waitFor()
+ await page.getByRole("link",{name:"Compare web"}).click()
+ await page.setViewportSize({width:390,height:844})
+ const input=page.getByLabel("Rendered manifest",{exact:true})
+ await input.fill("kind: Deployment\n# PRIVATE-MARKER")
+ await opButton(page,"Compare with live").click()
+ await page.getByText("spec.replicas",{exact:true}).waitFor()
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+ assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,location.href]).includes("PRIVATE-MARKER")),false)
+ await input.fill("changed")
+ assert.equal(await page.getByText("spec.replicas",{exact:true}).count(),0)
+})

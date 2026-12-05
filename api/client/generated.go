@@ -83,6 +83,7 @@ type Identity struct {
 	AllNamespaceAdmin   *bool    `json:"allNamespaceAdmin,omitempty"`
 	DedicatedArm64      *bool    `json:"dedicatedArm64,omitempty"`
 	NodeMaintenance     *bool    `json:"nodeMaintenance,omitempty"`
+	FluxReconcile       *bool    `json:"fluxReconcile,omitempty"`
 }
 
 type VMCreate struct {
@@ -1987,4 +1988,50 @@ type NamespacePolicyChangeResult struct {
 	Previous  []NamespacePolicyEntry `json:"previous,omitempty"`
 	Token     string                 `json:"token,omitempty"`
 	Expires   *int                   `json:"expires,omitempty"`
+}
+
+type DriftItem struct {
+	Namespace   string `json:"namespace"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	State       string `json:"state"`
+	UID         string `json:"uid,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+type DriftInventory struct {
+	Namespace string      `json:"namespace"`
+	Name      string      `json:"name"`
+	UID       string      `json:"uid"`
+	Revision  string      `json:"revision"`
+	Total     int         `json:"total"`
+	Offset    int         `json:"offset"`
+	Items     []DriftItem `json:"items"`
+}
+
+type DriftInput struct {
+	Manifest  string `json:"manifest"`
+	UID       string `json:"uid,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	Name      string `json:"name,omitempty"`
+}
+
+type DriftField struct {
+	Path    string `json:"path"`
+	Desired string `json:"desired"`
+	Live    string `json:"live"`
+	State   string `json:"state"`
+}
+
+type DriftComparison struct {
+	Namespace       string       `json:"namespace"`
+	Name            string       `json:"name"`
+	Kind            string       `json:"kind"`
+	UID             string       `json:"uid"`
+	ResourceVersion string       `json:"resourceVersion"`
+	Matched         int          `json:"matched"`
+	Different       int          `json:"different"`
+	Skipped         bool         `json:"skipped"`
+	Fields          []DriftField `json:"fields"`
 }

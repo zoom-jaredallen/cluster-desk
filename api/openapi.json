@@ -6542,6 +6542,106 @@
           }
         }
       }
+    },
+    "/api/v1/drift/inventory": {
+      "get": {
+        "operationId": "inspectDriftInventory",
+        "description": "Check one page of Flux inventory ownership and selected live settings.",
+        "responses": {
+          "200": {
+            "description": "Check one page of Flux inventory ownership and selected live settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriftInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/drift/compare": {
+      "post": {
+        "operationId": "compareDesiredResource",
+        "description": "Read-only comparison of supported fields in one rendered, namespaced manifest.",
+        "responses": {
+          "200": {
+            "description": "Read-only comparison of supported fields in one rendered, namespaced manifest.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriftComparison"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriftInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -6883,6 +6983,9 @@
             "type": "boolean"
           },
           "nodeMaintenance": {
+            "type": "boolean"
+          },
+          "fluxReconcile": {
             "type": "boolean"
           }
         },
@@ -14746,6 +14849,166 @@
           "name",
           "impact",
           "entries"
+        ]
+      },
+      "DriftItem": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "name",
+          "kind",
+          "state"
+        ]
+      },
+      "DriftInventory": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriftItem"
+            }
+          }
+        },
+        "required": [
+          "namespace",
+          "name",
+          "uid",
+          "revision",
+          "total",
+          "offset",
+          "items"
+        ]
+      },
+      "DriftInput": {
+        "type": "object",
+        "properties": {
+          "manifest": {
+            "type": "string",
+            "maxLength": 131072
+          },
+          "uid": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "manifest"
+        ]
+      },
+      "DriftField": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "desired": {
+            "type": "string"
+          },
+          "live": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "desired",
+          "live",
+          "state"
+        ]
+      },
+      "DriftComparison": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "matched": {
+            "type": "integer"
+          },
+          "different": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriftField"
+            }
+          }
+        },
+        "required": [
+          "namespace",
+          "name",
+          "kind",
+          "uid",
+          "resourceVersion",
+          "matched",
+          "different",
+          "skipped",
+          "fields"
         ]
       }
     }

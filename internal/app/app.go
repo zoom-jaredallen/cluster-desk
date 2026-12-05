@@ -204,7 +204,11 @@ func (s *Server) Handler() http.Handler {
 	if !s.Modules.Enabled(storageFeature) {
 		storageFeature = "workloads"
 	}
+	s.registerDrift(consoleRoutes("gitops"))
+	s.registerDelivery(consoleRoutes("gitops"))
 	operations := consoleRoutes("workloads")
+	s.registerLogbook(operations)
+	s.registerResourceHistory(operations)
 	s.registerDiagnostics(operations)
 	s.registerLimits(operations)
 	s.registerRollouts(operations)
@@ -649,7 +653,7 @@ func ValidatePublic(raw string) error {
 }
 
 func validRouteName(pattern, name string) bool {
-	if strings.Contains(pattern, "/storage/") || strings.Contains(pattern, "/operations/") {
+	if strings.Contains(pattern, "/delivery/") || strings.Contains(pattern, "/storage/") || strings.Contains(pattern, "/operations/") {
 		return storageValidName(name)
 	}
 	return kube.Name(name)

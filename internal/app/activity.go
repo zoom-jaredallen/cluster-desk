@@ -170,6 +170,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 		}
 		pattern += "/" + w.action
 	}
+	if strings.Contains(pattern, "/delivery/") && w.operation == "reconcile" && slices.Contains([]string{"review", "apply"}, w.action) {
+		pattern += "/" + w.action
+	}
 	if strings.Contains(pattern, "/operations/") && slices.Contains([]string{"review", "apply"}, w.action) {
 		if slices.Contains([]string{"cordon", "uncordon", "restart", "rollback", "resourcequota-create", "resourcequota-update", "resourcequota-delete", "limitrange-create", "limitrange-update", "limitrange-delete"}, w.operation) {
 			pattern += "/" + w.operation

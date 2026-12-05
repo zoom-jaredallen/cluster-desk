@@ -1,0 +1,59 @@
+.drift {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drift-section {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 26px);
+}
+.drift-section h2 {
+  margin: 0;
+  font-size: 1.14rem;
+}
+.drift-section p {
+  color: var(--muted);
+  max-width: 85ch;
+  line-height: 1.55;
+}
+.drift-section small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.drift-section summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.drift-section .field {
+  margin: 18px 0 12px;
+}
+.drift-section textarea {
+  width: 100%;
+  min-height: 180px;
+  font:
+    0.9rem/1.55 ui-monospace,
+    monospace;
+  resize: vertical;
+}
+.drift-bar,
+.drift-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.drift-bar {
+  justify-content: space-between;
+}
+.drift-section .drift-bar {
+  margin: 12px 0;
+}
+.drift-section .drift-bar:first-child {
+  margin-top: 0;
+}
+.drift-section .resource-grid {
+  margin-top: 18px;
+}

@@ -19,6 +19,7 @@ function storageSize(gib: number) {
   return gib >= 1024 ? fmt(gib / 1024) + " TiB" : fmt(gib) + " GiB";
 }
 export function Dashboard({
+  monitoring,
   history,
   snapshot,
   featureEnabled,
@@ -27,6 +28,7 @@ export function Dashboard({
   nodeDetail,
   namespace,
 }: {
+  monitoring?: boolean;
   history: Sample[];
   snapshot: Snapshot;
   featureEnabled: (id: string) => boolean;
@@ -197,6 +199,11 @@ export function Dashboard({
         open={nodeDetail}
         disks={() => go("disks")}
       />
+      {monitoring && (
+        <button className="text" onClick={() => go("monitoring")}>
+          Open resource history
+        </button>
+      )}
       <History
         rows={history}
         metrics={[

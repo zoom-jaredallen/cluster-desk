@@ -77,6 +77,16 @@ verification:
   # Optional non-sensitive fixture settings, mounted read-only at /fixture.
   runnerConfigMap: ""
 
+# Bind restricted Flux patch rights only after installing admission controls.
+delivery:
+  reconcile: false
+
+# Trusted single-cluster origins without credentials, paths or query parameters.
+# Shared data is available only to local or unrestricted managed administrators.
+observability:
+  prometheusURL: ""
+  lokiURL: ""
+
 # Cordon and uncordon only. Install restricted node patch admission before granting RBAC.
 operations:
   nodeMaintenance: false

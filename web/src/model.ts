@@ -28,6 +28,9 @@ export type Page =
   | "namespaces"
   | "workloads"
   | "certificates"
+  | "logs"
+  | "monitoring"
+  | "drift"
   | "gitops"
   | "marketplace"
   | `module/${string}`;
@@ -54,6 +57,9 @@ export const pages: Partial<Record<Page, string>> = {
   workloads: "Workloads",
   certificates: "Certificates",
   gitops: "GitOps",
+  logs: "Logs",
+  monitoring: "Resource history",
+  drift: "Configuration drift",
   marketplace: "Marketplace",
 };
 export const namespaced = (ns: string) =>

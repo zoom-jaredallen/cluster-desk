@@ -125,9 +125,18 @@ func (s *Server) storageClusterAdmin(r *http.Request) bool {
 func (s *Server) nodeMaintenance(r *http.Request) bool {
 	return s.writable(r) && os.Getenv("CLUSTERDESK_NODE_MAINTENANCE") == "true" && (s.Mode != "managed" || s.allNamespaceAdmin(r))
 }
+func (s *Server) sharedObservability(r *http.Request) bool {
+	return s.Mode == "local" || s.allNamespaceAdmin(r)
+}
+func (s *Server) fluxReconcile(r *http.Request) bool {
+	return s.writable(r) && os.Getenv("CLUSTERDESK_FLUX_RECONCILE") == "true" && (s.Mode != "managed" || s.principal(r).role == "administrator")
+}
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
 		return false
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/delivery/") {
+		return s.fluxReconcile(r) && (s.Mode != "managed" || s.managesNamespace(r, r.PathValue("ns")))
 	}
 	if strings.HasPrefix(pattern, "POST /api/v1/operations/") {
 		return pattern == "POST /api/v1/operations/node-scheduling" && s.nodeMaintenance(r)
@@ -168,7 +177,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if s.Sessions != nil {
 		login = "/auth/login"
 	}
-	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "storageClusterAdmin": s.storageClusterAdmin(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
+	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
 	if s.Mode == "managed" || s.Mode == "proxy-viewer" {
 		p := s.principal(r)
 		v["role"], v["username"], v["writeNamespaces"] = p.role, p.actor, []string{}

@@ -29,6 +29,7 @@ export const guidance: Record<Kind, string> = {
   secrets: "Manage Opaque Secrets. Stored values stay hidden.",
 };
 export function Platform({
+  deliveryEnabled,
   kind,
   ns,
   choose,
@@ -39,6 +40,7 @@ export function Platform({
   ns: string;
   choose: () => void;
   allowed?: string[];
+  deliveryEnabled?: boolean;
   revision: number;
 }) {
   const [rev, refresh] = useState(0),
@@ -101,6 +103,7 @@ export function Platform({
       </div>
       {selected !== undefined && (
         <ResourceDrawer
+          deliveryEnabled={deliveryEnabled}
           kind={kind}
           url={url}
           ns={ns}
@@ -120,6 +123,7 @@ export function Platform({
   );
 }
 function ResourceDrawer({
+  deliveryEnabled,
   sources,
   kind,
   url,
@@ -132,6 +136,7 @@ function ResourceDrawer({
   url: string;
   ns: string;
   sources: string[];
+  deliveryEnabled?: boolean;
   selected: ManagedItem | null;
   close: () => void;
   done: (name: string) => void;
@@ -270,6 +275,24 @@ function ResourceDrawer({
               {item.detail && <p>{item.detail}</p>}
               {helm && (
                 <>
+                  {deliveryEnabled && (
+                    <a
+                      className="ns-jump"
+                      onClick={close}
+                      href={
+                        "#/gitops?" +
+                        new URLSearchParams({
+                          namespace: ns,
+                          scope: ns,
+                          kind: "HelmRelease",
+                          name: item.name,
+                          uid: item.uid,
+                        })
+                      }
+                    >
+                      Release diagnostics and reconciliation
+                    </a>
+                  )}
                   <Pair name="Repository">{item.source}</Pair>
                   <Pair name="Chart">
                     {item.chart} {item.version}

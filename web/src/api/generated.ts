@@ -82,6 +82,7 @@ export type Identity = {
   allNamespaceAdmin?: boolean;
   dedicatedArm64?: boolean;
   nodeMaintenance?: boolean;
+  fluxReconcile?: boolean;
 };
 
 export type VMCreate = {
@@ -1986,4 +1987,50 @@ export type NamespacePolicyChangeResult = {
   previous?: Array<NamespacePolicyEntry>;
   token?: string;
   expires?: number;
+};
+
+export type DriftItem = {
+  namespace: string;
+  name: string;
+  kind: string;
+  state: string;
+  uid?: string;
+  fingerprint?: string;
+};
+
+export type DriftInventory = {
+  namespace: string;
+  name: string;
+  uid: string;
+  revision: string;
+  total: number;
+  offset: number;
+  items: Array<DriftItem>;
+};
+
+export type DriftInput = {
+  manifest: string;
+  uid?: string;
+  namespace?: string;
+  kind?: string;
+  name?: string;
+};
+
+export type DriftField = {
+  path: string;
+  desired: string;
+  live: string;
+  state: string;
+};
+
+export type DriftComparison = {
+  namespace: string;
+  name: string;
+  kind: string;
+  uid: string;
+  resourceVersion: string;
+  matched: number;
+  different: number;
+  skipped: boolean;
+  fields: Array<DriftField>;
 };

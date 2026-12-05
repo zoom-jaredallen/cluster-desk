@@ -84,8 +84,19 @@ spec:
             - secretRef:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
-          {{- if or .Values.operations.nodeMaintenance .Values.storage.clusterAdministration .Values.storage.longhornNamespace .Values.storage.prometheusURL .Values.verification.enabled .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
+          {{- if or .Values.delivery.reconcile .Values.observability.prometheusURL .Values.observability.lokiURL .Values.operations.nodeMaintenance .Values.storage.clusterAdministration .Values.storage.longhornNamespace .Values.storage.prometheusURL .Values.verification.enabled .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            {{- if .Values.delivery.reconcile }}
+            - {name: CLUSTERDESK_FLUX_RECONCILE, value: "true"}
+            {{- end }}
+            {{- range $key, $url := dict "PROMETHEUS" .Values.observability.prometheusURL "LOKI" .Values.observability.lokiURL }}
+            {{- if $url }}
+            {{- if not (regexMatch "^https?://([a-zA-Z0-9.-]+|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/?$" $url) }}
+            {{- fail "Use an HTTP(S) observability origin without credentials, path or query" }}
+            {{- end }}
+            - {name: CLUSTERDESK_{{ $key }}_URL, value: {{ $url | quote }}}
+            {{- end }}
+            {{- end }}
             {{- if .Values.operations.nodeMaintenance }}
             - {name: CLUSTERDESK_NODE_MAINTENANCE, value: "true"}
             {{- end }}
