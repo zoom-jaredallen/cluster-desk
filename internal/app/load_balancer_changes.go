@@ -233,10 +233,6 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		return e
 	}
 	svc := api.Services(ns)
-	a, e := s.lbInventory(ctx, h, ns)
-	if e != nil {
-		return e
-	}
 	var old, v *v1.Service
 	var b lbBinding
 	out := client.LBReview{Warnings: []string{}}
@@ -244,6 +240,13 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		t := in.Target
 		if t == nil {
 			return kube.E(400, "Select a target.")
+		}
+		if t.Kind == "VirtualMachineInstance" {
+			return kube.E(400, "Select a VM, pool, Deployment or StatefulSet.")
+		}
+		a, e := s.lbInventoryFor(ctx, h, ns, t.Kind)
+		if e != nil {
+			return e
 		}
 		b = a.binding(t.Kind, t.Name, false)
 		if t.UID == "" || t.UID != b.target.UID || t.Version != b.target.Version || t.Instance != b.target.Instance {
@@ -258,8 +261,15 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		if e != nil {
 			return kube.SDKError(e)
 		}
-		if in.UID != string(old.UID) || in.Version != old.ResourceVersion {
+		if old.Namespace != ns || old.Name != in.Name || in.UID != string(old.UID) || in.Version != old.ResourceVersion {
 			return kube.E(409, "The Service changed. Refresh and review again.")
+		}
+		if err := lbManageable(old); err != nil {
+			return err
+		}
+		a, e := s.lbInventoryFor(ctx, h, ns, old.OwnerReferences[0].Kind)
+		if e != nil {
+			return e
 		}
 		b, e = a.owned(old)
 		if e != nil {
@@ -299,7 +309,7 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 			return e
 		}
 		out.Manifest = lbPortable(v)
-		out.Warnings = append(out.Warnings, b.target.Name+" · "+b.target.Summary, "Publication does not open a firewall or security group. Verify the guest listener, source addresses and target ports.")
+		out.Warnings = append(out.Warnings, b.target.Name+" · "+b.target.Summary, "Verify the backend listener, source addresses, target ports and firewall rules.")
 		if v.Spec.Type != "ClusterIP" {
 			out.Warnings = append(out.Warnings, "This can expose the application outside the cluster. Address assignment and reachable nodes depend on the cluster network.")
 		}
@@ -307,7 +317,7 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 			out.Warnings = append(out.Warnings, "Local traffic requires a ready backend on the receiving node.")
 		}
 	} else {
-		out.Warnings = append(out.Warnings, "Withdraw this Service and its addresses. Guest workloads remain running.")
+		out.Warnings = append(out.Warnings, "Withdraw this Service and its addresses. Backend workloads remain running.")
 	}
 	if b.template != nil && create {
 		out.Warnings = append(out.Warnings, "Persistent access adds the VM identity label to its template. The label remains if Service creation fails or the Service is withdrawn.")

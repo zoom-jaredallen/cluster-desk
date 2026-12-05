@@ -219,7 +219,7 @@ export function ServiceEditor({
               {ns}/{name}
             </strong>{" "}
             and release its addresses. Existing connections may close. The
-            guests will keep running.
+            backend workloads will keep running.
           </p>
         ) : (
           <>
@@ -243,29 +243,32 @@ export function ServiceEditor({
                 <label>
                   Backend target
                   <select value={key} onChange={(e) => select(e.target.value)}>
-                    <option value="">Choose a VM or pool</option>
+                    <option value="">Choose a backend</option>
                     {targets.data?.items.map((t) => (
                       <option
                         key={t.kind + t.name}
                         value={t.kind + "/" + t.name}
                         disabled={!!t.reason}
                       >
-                        {t.kind === "VirtualMachinePool" ? "Pool" : "VM"} ·{" "}
+                        {t.kind === "VirtualMachinePool"
+                          ? "VM pool"
+                          : t.kind === "VirtualMachine"
+                            ? "VM"
+                            : t.kind} ·{" "}
                         {t.name}
                         {t.reason ? " · " + t.reason : ""}
                       </option>
                     ))}
                   </select>
                 </label>
+                {targets.busy && <p role="status">Loading targets…</p>}
                 {targets.error && <p role="alert">{targets.error}</p>}
                 <Warnings items={targets.data?.warnings || []} />
                 {target && <small>{target.reason || target.summary}</small>}
-                {targets.data && !targets.data.items.some((t) => !t.reason) && (
-                  <p>
-                    No eligible targets here. Choose a VM on the primary pod
-                    network or start a managed pool with masquerade networking.
-                  </p>
-                )}
+                {targets.data?.items.length === 0 &&
+                  targets.data.warnings.length === 0 && (
+                    <p>No supported backend targets in this namespace.</p>
+                  )}
               </>
             ) : (
               <strong>
@@ -323,7 +326,7 @@ export function ServiceEditor({
                     />
                   </label>
                   <label>
-                    Guest port
+                    Target port
                     <input
                       type="number"
                       min={1}

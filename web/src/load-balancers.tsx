@@ -40,14 +40,47 @@ const port = (p: LBPort) =>
   (p.nodePort ? " · node " + p.nodePort : "");
 const counts = (s: LBService) =>
   s.known ? s.ready + " / " + s.total : "Unknown";
+
+const isWorkload = (kind: string) =>
+  kind === "Deployment" || kind === "StatefulSet";
+
+function ServiceTarget({
+  service,
+  workloadsEnabled,
+}: {
+  service: LBService;
+  workloadsEnabled: boolean;
+}) {
+  if (!service.target) return <>See selector</>;
+  if (isWorkload(service.kind)) {
+    const label = service.kind + " " + service.target;
+    const q = new URLSearchParams({
+      namespace: service.namespace,
+      q: service.target,
+      kind: service.kind,
+    });
+    return workloadsEnabled ? (
+      <a href={"#/workloads?" + q}>{label}</a>
+    ) : (
+      <>{label}</>
+    );
+  }
+  return (
+    <>
+      {service.kind} {service.target}
+    </>
+  );
+}
 function Directory({
   ns,
   revision,
   paused,
+  workloadsEnabled,
 }: {
   ns: string;
   revision: number;
   paused: boolean;
+  workloadsEnabled: boolean;
 }) {
   const [items, set] = useState<LBService[]>([]),
     [warnings, warn] = useState<string[]>([]),
@@ -117,6 +150,7 @@ function Directory({
   }, [ns, revision, paused]);
   const targets = items.filter(
     (s) =>
+      isWorkload(s.kind) ||
       [
         "VirtualMachine",
         "VirtualMachineInstance",
@@ -124,7 +158,9 @@ function Directory({
       ].includes(s.kind) ||
       Object.keys(s.selector).some(
         (k) =>
-          k.startsWith("kubevirt.io/") || k === "clusterdesk.local/pool-id",
+          k.startsWith("kubevirt.io/") ||
+          k === "clusterdesk.local/pool-id" ||
+          k === "clusterdesk.local/vm-uid",
       ),
   );
   const table = useRows({
@@ -174,7 +210,17 @@ function Directory({
       },
       { key: "ns", label: "Namespace", value: (s) => s.namespace },
       { key: "type", label: "Type", value: (s) => s.type },
-      { key: "target", label: "Target", value: (s) => s.target || "—" },
+      {
+        key: "target",
+        label: "Target",
+        value: (s) => (s.target ? s.kind + " " + s.target : "—"),
+        render: (s) =>
+          s.target ? (
+            <ServiceTarget service={s} workloadsEnabled={workloadsEnabled} />
+          ) : (
+            "—"
+          ),
+      },
       {
         key: "address",
         label: "Address",
@@ -215,11 +261,12 @@ function Directory({
             onClick={() => {
               show(v);
               const q = query();
-              q.set("view", v ? "all" : "vm");
+              if (v) q.set("view", "all");
+              else q.delete("view");
               history.replaceState(history.state, "", url(q));
             }}
           >
-            {v ? "All Services" : "VM services"} ·{" "}
+            {v ? "All Services" : "Workload and VM Services"} ·{" "}
             {v ? items.length : targets.length}
           </button>
         ))}
@@ -234,7 +281,7 @@ function Directory({
               ? "Loading Services…"
               : all
                 ? "No matching Services."
-                : "No matching VM services. Choose All Services to inspect other workloads."
+                : "No matching workload or VM Services. Choose All Services to see the full inventory."
           }
         />
       </section>
@@ -262,7 +309,17 @@ function Address({ value }: { value: string }) {
     </span>
   );
 }
-function Detail({ s, tab }: { s: LBService; tab: string }) {
+function Detail({
+  s,
+  tab,
+  workloadsEnabled,
+  createIngress,
+}: {
+  s: LBService;
+  tab: string;
+  workloadsEnabled: boolean;
+  createIngress: string;
+}) {
   const backends = useRows<LBBackend>({
     name: "Backends",
     rows: s.backends,
@@ -335,13 +392,13 @@ function Detail({ s, tab }: { s: LBService; tab: string }) {
       )}
       {s.status === "None ready" && (
         <p>
-          Check the guest listener and readiness probe under Backends. A running
-          VM can still fail its application check.
+          Inspect Backends for readiness and check that the application is
+          listening on the target port.
         </p>
       )}
       {s.status === "No endpoints" && (
         <p>
-          Check the selector against launcher labels and confirm a replica is
+          Check that the selector matches pod labels and confirm a backend is
           running.
         </p>
       )}
@@ -388,7 +445,7 @@ function Detail({ s, tab }: { s: LBService; tab: string }) {
             </Pair>
             <Pair name="Owner">{s.owner}</Pair>
             <Pair name="Target">
-              {s.kind} {s.target || "See selector"}
+              <ServiceTarget service={s} workloadsEnabled={workloadsEnabled} />
             </Pair>
             <Pair name="Session affinity">{s.affinity || "None"}</Pair>
             <Pair name="External traffic policy">{s.traffic || "—"}</Pair>
@@ -399,6 +456,11 @@ function Detail({ s, tab }: { s: LBService; tab: string }) {
             </Pair>
             <p>{s.reason}</p>
             {s.note && <p>{s.note}</p>}
+            {createIngress && (
+              <p>
+                <a href={createIngress}>Create ingress</a>
+              </p>
+            )}
             {s.manifest && (
               <details>
                 <summary>Portable Service manifest</summary>
@@ -419,7 +481,7 @@ function Detail({ s, tab }: { s: LBService; tab: string }) {
               </details>
             )}
             <p>
-              Endpoint readiness comes from Kubernetes. Verify guest application
+              Endpoint readiness comes from Kubernetes. Verify application
               responses and network policy separately.
             </p>
           </div>
@@ -432,10 +494,14 @@ export function LoadBalancers({
   namespace,
   revision,
   writable,
+  workloadsEnabled = false,
+  ingressesEnabled = false,
 }: {
   namespace: string;
   revision: number;
   writable: boolean;
+  workloadsEnabled?: boolean;
+  ingressesEnabled?: boolean;
 }) {
   const { ns, name, tab } = lbLocation();
   const [tick, set] = useState(0);
@@ -478,6 +544,21 @@ export function LoadBalancers({
       location.hash = lbBack();
     }
   }, [withdrawing, ns, name, detail]);
+  const service = detail.data;
+  const createIngress =
+    writable &&
+    ingressesEnabled &&
+    service &&
+    service.status !== "Withdrawing" &&
+    service.type !== "ExternalName" &&
+    service.ports.some((p) => p.protocol === "TCP")
+      ? "#/ingresses?" +
+        new URLSearchParams({
+          scope: service.namespace,
+          create: "1",
+          service: service.name,
+        })
+      : "";
   return (
     <div className="lb-page">
       {writable && !withdrawing && (
@@ -507,7 +588,7 @@ export function LoadBalancers({
       )}
       {writable && editor && (
         <ServiceEditor
-          namespace={editor.initial?.namespace || namespace}
+          namespace={editor.initial?.namespace || ns || namespace}
           selection={query().get("target") || ""}
           initial={editor.initial}
           remove={editor.remove}
@@ -526,7 +607,12 @@ export function LoadBalancers({
       )}
       {name ? (
         detail.data ? (
-          <Detail s={detail.data} tab={tab} />
+          <Detail
+            s={detail.data}
+            tab={tab}
+            workloadsEnabled={workloadsEnabled}
+            createIngress={createIngress}
+          />
         ) : (
           <p>{detail.error || "Loading Service…"}</p>
         )
@@ -536,6 +622,7 @@ export function LoadBalancers({
           key={namespace}
           ns={namespace}
           revision={revision + tick}
+          workloadsEnabled={workloadsEnabled}
         />
       )}
     </div>

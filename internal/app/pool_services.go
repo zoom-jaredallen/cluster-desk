@@ -4,6 +4,7 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"context"
+	"errors"
 	"fmt"
 	v1 "k8s.io/api/core/v1"
 	m "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -17,11 +18,16 @@ import (
 )
 
 type lbInventory struct {
-	pools     map[string]*pool.VirtualMachinePool
-	vms       map[string]*virt.VirtualMachine
-	instances map[string]*virt.VirtualMachineInstance
-	pods      []v1.Pod
-	warnings  []string
+	namespace    string
+	deployments  map[string]lbWorkload
+	statefulSets map[string]lbWorkload
+	replicaSets  map[string]m.ObjectMeta
+	templates    []lbPodTemplate
+	pools        map[string]*pool.VirtualMachinePool
+	vms          map[string]*virt.VirtualMachine
+	instances    map[string]*virt.VirtualMachineInstance
+	pods         []v1.Pod
+	warnings     []string
 }
 type lbBinding struct {
 	target           client.LBTarget
@@ -30,6 +36,7 @@ type lbBinding struct {
 	ports            [][]virt.Port
 	template         *virt.VirtualMachine
 	members          []string
+	scaledToZero     bool
 }
 
 func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*lbInventory, error) {
@@ -117,6 +124,9 @@ func lbMasquerade(spec *virt.VirtualMachineInstanceSpec) bool {
 func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 	b := lbBinding{target: client.LBTarget{Kind: kind, Name: name}, labels: map[string]string{serviceManager: "cluster-desk"}}
 	fail := func(reason string) lbBinding { b.target.Reason = reason; return b }
+	if lbWorkloadKind(kind) {
+		return a.workloadBinding(b)
+	}
 	var p *pool.VirtualMachinePool
 	var vm *virt.VirtualMachine
 	switch kind {
@@ -146,6 +156,7 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 			desired = *p.Spec.Replicas
 		}
 		b.target.Summary = fmt.Sprintf("%d desired · %s", desired, t.Spec.Template.Spec.Architecture)
+		b.scaledToZero = desired == 0
 		for _, other := range a.pools {
 			if t := other.Spec.VirtualMachineTemplate; other.UID != p.UID && t != nil && (t.ObjectMeta.Labels[poolLabel] == id || t.Spec.Template != nil && t.Spec.Template.ObjectMeta.Labels[poolLabel] == id) {
 				return fail("Conflicting pool template on " + other.Name)
@@ -251,23 +262,65 @@ func (s *Server) lbTargets(w http.ResponseWriter, r *http.Request, h *http.Clien
 	if !s.permitWrite(r, "POST /api/v1/namespaces/{ns}/load-balancers") {
 		return kube.E(403, "Choose a writable namespace.")
 	}
-	a, e := s.lbInventory(r.Context(), h, ns)
-	if e != nil {
-		return e
+	if !s.Modules.Enabled("workloads") && !s.Modules.Enabled("vms") {
+		return kube.E(404, "Feature disabled.")
 	}
-	out := client.LBTargets{Items: []client.LBTarget{}, Warnings: a.warnings}
-	for _, n := range sortedSGKeys(a.pools) {
-		b := a.binding("VirtualMachinePool", n, false)
-		if len(b.members) == 0 && b.target.Reason == "" {
-			b.target.Reason = "Start a replica to verify launcher membership first."
+	w.Header().Set("Cache-Control", "no-store")
+	out := client.LBTargets{Items: []client.LBTarget{}, Warnings: []string{}}
+	if s.Modules.Enabled("workloads") {
+		a, err := s.lbWorkloadInventory(r.Context(), h, ns)
+		if err != nil {
+			out.Warnings = append(out.Warnings, lbInventoryWarning("Workload", err))
 		}
-		out.Items = append(out.Items, b.target)
+		if a != nil {
+			for _, kind := range []string{"Deployment", "StatefulSet"} {
+				workloads := a.deployments
+				if kind == "StatefulSet" {
+					workloads = a.statefulSets
+				}
+				for _, name := range sortedSGKeys(workloads) {
+					b := a.binding(kind, name, false)
+					if err != nil {
+						b.target.Reason = "Complete workload inventory is required to verify this selector."
+					}
+					out.Items = append(out.Items, b.target)
+				}
+			}
+		}
 	}
-	for _, n := range sortedSGKeys(a.vms) {
-		out.Items = append(out.Items, a.binding("VirtualMachine", n, false).target)
+	if s.Modules.Enabled("vms") {
+		a, err := s.lbInventory(r.Context(), h, ns)
+		if err != nil {
+			out.Warnings = append(out.Warnings, lbInventoryWarning("VM", err))
+		} else {
+			out.Warnings = append(out.Warnings, a.warnings...)
+			for _, name := range sortedSGKeys(a.pools) {
+				b := a.binding("VirtualMachinePool", name, false)
+				if len(b.members) == 0 && b.target.Reason == "" {
+					b.target.Reason = "Start a replica to verify launcher membership first."
+				}
+				out.Items = append(out.Items, b.target)
+			}
+			for _, name := range sortedSGKeys(a.vms) {
+				out.Items = append(out.Items, a.binding("VirtualMachine", name, false).target)
+			}
+		}
 	}
 	output(w, 200, out)
 	return nil
+}
+
+func lbInventoryWarning(kind string, err error) string {
+	var upstream *kube.Error
+	if errors.As(err, &upstream) {
+		switch upstream.Code {
+		case http.StatusForbidden:
+			return kind + " inventory access was denied. Check namespace list permissions."
+		case http.StatusNotFound:
+			return kind + " inventory API is unavailable."
+		}
+	}
+	return kind + " inventory could not be read. Refresh and try again."
 }
 
 func lbExternal(s *v1.Service) bool {
@@ -275,10 +328,19 @@ func lbExternal(s *v1.Service) bool {
 	delete(copy.Labels, serviceManager)
 	return externallyManaged(*copy)
 }
-func (a *lbInventory) owned(s *v1.Service) (lbBinding, error) {
-	bad := kube.E(409, "External, changed or unsupported Service. Manage it at its source.")
+
+var lbOwnershipConflict = kube.E(409, "External, changed or unsupported Service. Manage it at its source.")
+
+func lbManageable(s *v1.Service) error {
 	if s.UID == "" || s.ResourceVersion == "" || s.Labels[serviceManager] != "cluster-desk" || len(s.OwnerReferences) != 1 || lbExternal(s) || !lbSupported(s) {
-		return lbBinding{}, bad
+		return lbOwnershipConflict
+	}
+	return nil
+}
+
+func (a *lbInventory) owned(s *v1.Service) (lbBinding, error) {
+	if err := lbManageable(s); err != nil {
+		return lbBinding{}, err
 	}
 	ref := s.OwnerReferences[0]
 	kind := ref.Kind
@@ -287,11 +349,11 @@ func (a *lbInventory) owned(s *v1.Service) (lbBinding, error) {
 	}
 	b := a.binding(kind, ref.Name, ref.Kind == "VirtualMachine")
 	if ref.UID == "" || ref.UID != b.owner.UID || ref.Kind != b.owner.Kind || ref.APIVersion != b.owner.APIVersion || ref.Controller != nil && *ref.Controller || len(b.selector) == 0 || !maps.Equal(s.Spec.Selector, b.selector) {
-		return b, bad
+		return b, lbOwnershipConflict
 	}
 	for k, v := range b.labels {
 		if s.Labels[k] != v {
-			return b, bad
+			return b, lbOwnershipConflict
 		}
 	}
 	return b, nil

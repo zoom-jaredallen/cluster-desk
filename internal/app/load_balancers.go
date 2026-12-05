@@ -245,30 +245,41 @@ func (s *Server) loadBalancers(w http.ResponseWriter, r *http.Request, h *http.C
 		}
 	}
 	row.Reason = "Read-only. Manage this Service at its source."
-	if svc.Labels[serviceManager] == "cluster-desk" && len(svc.OwnerReferences) == 1 {
-		a, e := s.lbInventory(ctx, h, ns)
-		if e == nil {
-			inventory = a
-		}
-		if e != nil {
-			row.Warnings = append(row.Warnings, "Cannot verify ownership. Check VM and pod inventory permissions.")
-		} else if b, e := a.owned(svc); e == nil {
-			row.Managed = true
-			row.Editable = lbSupported(svc) && b.target.Reason == "" && b.template == nil
-			row.Reason = b.target.Summary
-			row.Manifest = lbPortable(svc)
-			if b.target.Reason != "" {
-				row.Warnings = append(row.Warnings, b.target.Reason)
-			}
-			if !row.Editable {
-				row.Reason += " · Review the source before editing."
-			}
-			if b.target.Kind == "VirtualMachinePool" && strings.HasPrefix(b.target.Summary, "0 desired") && row.Total == 0 && row.Known {
-				row.Status = "Scaled to zero"
+	if lbManageable(svc) == nil {
+		kind := svc.OwnerReferences[0].Kind
+		switch {
+		case lbWorkloadKind(kind) && !s.Modules.Enabled("workloads"), lbGuestKind(kind) && !s.Modules.Enabled("vms"):
+			row.Reason = "The target feature is disabled."
+		case lbWorkloadKind(kind) || lbGuestKind(kind):
+			a, err := s.lbInventoryFor(ctx, h, ns, kind)
+			if err != nil {
+				target := "VM"
+				if lbWorkloadKind(kind) {
+					target = "Workload"
+				}
+				row.Warnings = append(row.Warnings, lbInventoryWarning(target, err))
+			} else {
+				inventory = a
+				if b, err := a.owned(svc); err == nil {
+					row.Managed = true
+					row.Editable = b.target.Reason == "" && b.template == nil
+					row.Reason = b.target.Summary
+					row.Manifest = lbPortable(svc)
+					if b.target.Reason != "" {
+						row.Warnings = append(row.Warnings, b.target.Reason)
+						row.Reason = b.target.Reason
+					}
+					if !row.Editable {
+						row.Reason += " Review the target before editing."
+					}
+					if b.scaledToZero && row.Total == 0 && row.Known {
+						row.Status = "Scaled to zero"
+					}
+				}
 			}
 		}
 	}
-	if len(row.Backends) > 0 {
+	if len(row.Backends) > 0 && s.Modules.Enabled("vms") && !lbWorkloadKind(row.Kind) {
 		if inventory == nil {
 			s.lbGuests(ctx, h, c, &row)
 		} else {
@@ -289,34 +300,68 @@ func (s *Server) loadBalancers(w http.ResponseWriter, r *http.Request, h *http.C
 	output(w, 200, row)
 	return nil
 }
+func lbGuestService(row client.LBService) bool {
+	if lbGuestKind(row.Kind) {
+		return true
+	}
+	for key := range row.Selector {
+		if strings.HasPrefix(key, "kubevirt.io/") || key == poolLabel || key == serviceVMLabel {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) lbGuests(ctx context.Context, h *http.Client, c *kube.Clients, row *client.LBService) {
 	core, _ := c.CoreV1()
-	kv, err := kube.Core(s.Cluster.Base, h)
-	if err != nil {
-		row.Warnings = append(row.Warnings, "Guest inventory unavailable.")
+	backends := map[types.UID]bool{}
+	for _, b := range row.Backends {
+		if b.UID != "" {
+			backends[types.UID(b.UID)] = true
+		}
+	}
+	if len(backends) == 0 {
 		return
 	}
 	pods := map[types.UID]*m.OwnerReference{}
-	instances := map[types.UID]*virt.VirtualMachineInstance{}
-	err = sgPages(func(o m.ListOptions) ([]v1.Pod, string, error) {
+	err := sgPages(func(o m.ListOptions) ([]v1.Pod, string, error) {
 		o.LabelSelector = "kubevirt.io=virt-launcher"
 		l, e := core.Pods(row.Namespace).List(ctx, o)
 		if e != nil {
 			return nil, "", e
 		}
 		return l.Items, l.Continue, nil
-	}, func(p *v1.Pod) { pods[p.UID] = m.GetControllerOf(p) })
-	if err == nil {
-		err = sgPages(func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
-			l, e := kv.VirtualMachineInstances(row.Namespace).List(ctx, o)
-			if e != nil {
-				return nil, "", e
+	}, func(p *v1.Pod) {
+		if backends[p.UID] && p.Namespace == row.Namespace {
+			if ref := m.GetControllerOf(p); ref != nil && ref.Kind == "VirtualMachineInstance" {
+				pods[p.UID] = ref
 			}
-			return l.Items, l.Continue, nil
-		}, func(v *virt.VirtualMachineInstance) { instances[v.UID] = v })
-	}
+		}
+	})
 	if err != nil {
-		row.Warnings = append(row.Warnings, "Guest identities unavailable. Check launcher and instance access.")
+		if lbGuestService(*row) {
+			row.Warnings = append(row.Warnings, "Guest launcher identities unavailable.")
+		}
+		return
+	}
+	if len(pods) == 0 {
+		return
+	}
+	kv, err := kube.Core(s.Cluster.Base, h)
+	if err != nil {
+		row.Warnings = append(row.Warnings, "Guest inventory unavailable.")
+		return
+	}
+	instances := map[types.UID]*virt.VirtualMachineInstance{}
+	err = sgPages(func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
+		l, e := kv.VirtualMachineInstances(row.Namespace).List(ctx, o)
+		if e != nil {
+			return nil, "", e
+		}
+		return l.Items, l.Continue, nil
+	}, func(v *virt.VirtualMachineInstance) { instances[v.UID] = v })
+	if err != nil {
+		row.Warnings = append(row.Warnings, "Guest identities unavailable. Check instance access.")
 		return
 	}
 	lbJoinGuests(row, pods, instances)
