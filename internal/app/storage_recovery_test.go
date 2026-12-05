@@ -176,6 +176,7 @@ type recoveryFixtureWrite struct {
 }
 
 type recoveryFixture struct {
+	alias                                              string
 	t                                                  *testing.T
 	upstream                                           *httptest.Server
 	writes                                             []recoveryFixtureWrite
@@ -283,8 +284,18 @@ func (f *recoveryFixture) serve(w http.ResponseWriter, r *http.Request) {
 			owned = fmt.Sprintf(`,"labels":{"clusterdesk.local/storage-managed":"true"},"annotations":{"clusterdesk.local/snapshot-kind":"backup","clusterdesk.local/snapshot-source":%q},"managedFields":[{"manager":"cluster-desk-storage","apiVersion":"snapshot.storage.k8s.io/v1","operation":"Update","fieldsType":"FieldsV1","fieldsV1":{"f:metadata":{"f:labels":{"f:clusterdesk.local/storage-managed":{}}}}}]`, recoverySourceDigest("driver.longhorn.io", "provider-volume"))
 		}
 		fmt.Fprintf(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshot","metadata":{"name":"saved","namespace":"field","uid":"snapshot-uid","resourceVersion":%q%s},"spec":{"volumeSnapshotClassName":"capture","source":{"persistentVolumeClaimName":"source"}},"status":{"boundVolumeSnapshotContentName":"content","readyToUse":true,"restoreSize":"1Gi"}}`, f.version, owned)
+	case "/apis/snapshot.storage.k8s.io/v1/volumesnapshotcontents":
+		if f.alias == "denied" {
+			recoveryFixtureError(w, 403)
+			return
+		}
+		fmt.Fprintf(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshotContentList","items":[{"metadata":{"name":"alias","uid":"alias-uid","resourceVersion":"8"},"spec":{"deletionPolicy":"Retain","driver":"driver.longhorn.io","source":{"snapshotHandle":%q}}}]}`, f.alias)
 	case "/apis/snapshot.storage.k8s.io/v1/volumesnapshotcontents/content":
-		fmt.Fprintf(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshotContent","metadata":{"name":"content","uid":"content-uid","resourceVersion":%q},"spec":{"volumeSnapshotRef":{"name":"saved","namespace":%q,"uid":%q},"driver":"driver.longhorn.io","deletionPolicy":"Retain","volumeSnapshotClassName":"capture","source":{"volumeHandle":"provider-volume"},"sourceVolumeMode":"Filesystem"},"status":{"snapshotHandle":"bak://provider-volume/backup-1","readyToUse":true,"restoreSize":1073741824%s}}`, f.version, f.contentNamespace, f.contentSnapshotUID, f.contentError)
+		policy := "Retain"
+		if f.alias != "" {
+			policy = "Delete"
+		}
+		fmt.Fprintf(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshotContent","metadata":{"name":"content","uid":"content-uid","resourceVersion":%q},"spec":{"volumeSnapshotRef":{"name":"saved","namespace":%q,"uid":%q},"driver":"driver.longhorn.io","deletionPolicy":%q,"volumeSnapshotClassName":"capture","source":{"volumeHandle":"provider-volume"},"sourceVolumeMode":"Filesystem"},"status":{"snapshotHandle":"bak://provider-volume/backup-1","readyToUse":true,"restoreSize":1073741824%s}}`, f.version, f.contentNamespace, f.contentSnapshotUID, policy, f.contentError)
 	case "/api/v1/persistentvolumeclaims":
 		items := `[]`
 		if f.pendingRestore {
@@ -303,5 +314,21 @@ func TestStorageRecoveryAcceptsLongDNSSubdomain(t *testing.T) {
 	name := strings.Repeat("a", 68) + ".recovery"
 	if err := validateRecoveryIntent(&generated.StorageRecoveryRequest{Operation: "snapshot", Name: name, SourceClaim: name, SnapshotClass: name}); err != nil {
 		t.Fatalf("Kubernetes accepts long DNS-subdomain segments: %v", err)
+	}
+}
+
+func TestStorageRecoverySharedHandle(t *testing.T) {
+	for _, tc := range []struct {
+		handle string
+		want   int
+	}{{"bs://provider-volume/backup-1", 409}, {"bak://provider-volume/backup-1", 409}, {"denied", 403}, {"bak://provider-volume/other", 200}} {
+		t.Run(tc.handle, func(t *testing.T) {
+			f := newRecoveryFixture(t)
+			f.alias = tc.handle
+			status, _ := f.change(`{"operation":"delete","name":"saved"}`, "operator-a")
+			if status != tc.want || status != 200 && len(f.writes) != 0 {
+				t.Fatalf("status %d, writes %d", status, len(f.writes))
+			}
+		})
 	}
 }

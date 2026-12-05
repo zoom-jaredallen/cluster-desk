@@ -159,3 +159,52 @@ func (a storageAPI) checkSnapshotContents(ctx context.Context, src *core.CSIPers
 	}
 	return nil
 }
+
+// CSI content names and retention policies are independent of the provider
+// object. Imported content in a second namespace may share the same bytes.
+func physicalSnapshot(driver, handle string) string {
+	if driver != longhornDriver {
+		return handle
+	}
+	kind, id, ok := strings.Cut(handle, "://")
+	if !ok {
+		return handle
+	}
+	if kind == "bs" {
+		kind = "bak"
+	}
+	// Longhorn's controller decodes the first two path components.
+	parts := strings.SplitN(id, "/", 3)
+	if len(parts) < 2 {
+		return handle
+	}
+	return kind + "://" + parts[0] + "/" + parts[1]
+}
+
+func (c recoveryClients) checkSnapshotAliases(ctx context.Context, target *snapshot.VolumeSnapshotContent) error {
+	if target.Spec.DeletionPolicy != snapshot.VolumeSnapshotContentDelete {
+		return nil
+	}
+	driver := target.Spec.Driver
+	id := physicalSnapshot(driver, recoverySnapshotHandle(target))
+	if id == "" {
+		return kube.E(409, "Wait for a verified provider snapshot identity before removal.")
+	}
+	err := storageScan(ctx, c.snapshots.VolumeSnapshotContents(), v1.ListOptions{}, false, func(obj runtime.Object) error {
+		other := obj.(*snapshot.VolumeSnapshotContent)
+		if !storageIdentity(other, "", "") {
+			return kube.E(502, "Unexpected snapshot content identity.")
+		}
+		if other.UID == target.UID || other.Spec.Driver != driver {
+			return nil
+		}
+		if physicalSnapshot(driver, recoverySnapshotHandle(other)) == id || other.Status != nil && other.Status.SnapshotHandle != nil && physicalSnapshot(driver, *other.Status.SnapshotHandle) == id {
+			return kube.E(409, "Shared provider snapshot.")
+		}
+		return nil
+	})
+	if err != nil {
+		return storageError(err, "Another content may share this provider snapshot. Check imported recovery points and permission to list snapshot contents.")
+	}
+	return nil
+}

@@ -389,6 +389,9 @@ func (c recoveryClients) resolveSnapshotDelete(ctx context.Context, p *recoveryP
 	if !info.Deletable {
 		return recoveryUnverified(info, "The snapshot and its retention policy could not be verified for removal.")
 	}
+	if err := c.checkSnapshotAliases(ctx, content); err != nil {
+		return err
+	}
 	if err := (storageSource{ns: ns, name: name, snapshot: true}).check(ctx, c.base, c.caller); err != nil {
 		return err
 	}
