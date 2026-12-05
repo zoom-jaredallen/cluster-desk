@@ -5297,6 +5297,416 @@
           }
         }
       }
+    },
+    "/api/v1/storage/capacity": {
+      "get": {
+        "operationId": "getStorageCapacity",
+        "description": "Summarize requested, provisioned and unbound PV capacity.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storage observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCapacity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/claims": {
+      "get": {
+        "operationId": "listStorageClaims",
+        "description": "List PVCs in the selected namespace.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storage observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageClaimList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/volumes": {
+      "get": {
+        "operationId": "listStorageVolumes",
+        "description": "List cluster-scoped PVs.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Storage observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageVolumeList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/classes": {
+      "get": {
+        "operationId": "listStorageClasses",
+        "description": "List cluster-scoped StorageClasses.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Storage observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageClassDirectory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/volumes/{name}": {
+      "get": {
+        "operationId": "getStorageVolume",
+        "description": "Read a PV and its verified binding and attachments.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storage observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageVolumeDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/classes/{name}": {
+      "get": {
+        "operationId": "getStorageClass",
+        "description": "Read a StorageClass without provider parameters.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storage observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageClassSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/storage/claims/{name}": {
+      "get": {
+        "operationId": "getStorageClaim",
+        "description": "Trace a PVC to its verified volume, class, consumers and optional provider.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storage observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageClaimDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/storage/claims/change": {
+      "post": {
+        "operationId": "changeStorageClaim",
+        "description": "Review or apply PVC creation, growth or deletion.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dry-run review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/classes/change": {
+      "post": {
+        "operationId": "changeStorageClass",
+        "description": "Review or apply managed StorageClass creation or deletion.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dry-run review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/volumes/change": {
+      "post": {
+        "operationId": "changeStorageVolume",
+        "description": "Review or apply retention of a managed claim's bound PV.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dry-run review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -10788,6 +11198,642 @@
             "type": "string"
           }
         }
+      },
+      "StorageClaim": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "string"
+          },
+          "volumeName": {
+            "type": "string"
+          },
+          "accessModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "volumeMode": {
+            "type": "string"
+          },
+          "managed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "namespace",
+          "uid",
+          "phase",
+          "storageClass",
+          "requested",
+          "capacity",
+          "volumeName",
+          "accessModes",
+          "volumeMode",
+          "managed"
+        ]
+      },
+      "StorageVolume": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "string"
+          },
+          "reclaimPolicy": {
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "accessModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "volumeMode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "phase",
+          "storageClass",
+          "capacity",
+          "reclaimPolicy",
+          "driver",
+          "accessModes",
+          "volumeMode"
+        ]
+      },
+      "StorageClassSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "provisioner": {
+            "type": "string"
+          },
+          "allowExpansion": {
+            "type": "boolean"
+          },
+          "reclaimPolicy": {
+            "type": "string"
+          },
+          "bindingMode": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "managed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "provisioner",
+          "allowExpansion",
+          "reclaimPolicy",
+          "bindingMode",
+          "isDefault",
+          "managed"
+        ]
+      },
+      "StorageConsumer": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "namespace",
+          "phase",
+          "node"
+        ]
+      },
+      "StorageAttachment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "attacher": {
+            "type": "string"
+          },
+          "attached": {
+            "type": "boolean"
+          },
+          "deleting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "node",
+          "attacher",
+          "attached",
+          "deleting"
+        ]
+      },
+      "StorageClaimList": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageClaim"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "StorageVolumeList": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageVolume"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "StorageClassDirectory": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageClassSummary"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "StorageConsumerList": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageConsumer"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "StorageAttachmentList": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageAttachment"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "items"
+        ]
+      },
+      "StorageCapacityLine": {
+        "type": "object",
+        "properties": {
+          "storageClass": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "string"
+          },
+          "provisioned": {
+            "type": "string"
+          },
+          "available": {
+            "type": "string"
+          },
+          "claims": {
+            "type": "integer"
+          },
+          "volumes": {
+            "type": "integer"
+          },
+          "pendingClaims": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "storageClass",
+          "requested",
+          "provisioned",
+          "available",
+          "claims",
+          "volumes",
+          "pendingClaims"
+        ]
+      },
+      "StorageCapacity": {
+        "type": "object",
+        "properties": {
+          "claimsState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "volumesState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StorageCapacityLine"
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageCapacityLine"
+            }
+          }
+        },
+        "required": [
+          "claimsState",
+          "volumesState",
+          "totals",
+          "classes"
+        ]
+      },
+      "StorageClaimDetail": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "$ref": "#/components/schemas/StorageClaim"
+          },
+          "bindingState": {
+            "type": "string",
+            "enum": [
+              "bound",
+              "unbound",
+              "stale",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "volume": {
+            "$ref": "#/components/schemas/StorageVolume"
+          },
+          "classState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "storageClass": {
+            "$ref": "#/components/schemas/StorageClassSummary"
+          },
+          "consumers": {
+            "$ref": "#/components/schemas/StorageConsumerList"
+          },
+          "attachments": {
+            "$ref": "#/components/schemas/StorageAttachmentList"
+          },
+          "eventsState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "denied",
+              "missing",
+              "partial",
+              "unavailable"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Current PVC resize condition types."
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "longhornVolume": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim",
+          "bindingState",
+          "classState",
+          "consumers",
+          "eventsState",
+          "conditions",
+          "observations"
+        ]
+      },
+      "StorageVolumeDetail": {
+        "type": "object",
+        "properties": {
+          "volume": {
+            "$ref": "#/components/schemas/StorageVolume"
+          },
+          "bindingState": {
+            "type": "string",
+            "enum": [
+              "bound",
+              "unbound",
+              "stale",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "claim": {
+            "$ref": "#/components/schemas/StorageClaim"
+          },
+          "attachments": {
+            "$ref": "#/components/schemas/StorageAttachmentList"
+          },
+          "longhornVolume": {
+            "type": "string"
+          },
+          "canRetain": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "volume",
+          "bindingState",
+          "attachments",
+          "canRetain"
+        ]
+      },
+      "StorageConfirm": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "token",
+          "expires"
+        ]
+      },
+      "StorageChange": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "grow",
+              "delete",
+              "retain"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "string"
+          },
+          "accessMode": {
+            "type": "string",
+            "enum": [
+              "ReadWriteOnce",
+              "ReadWriteMany",
+              "ReadOnlyMany",
+              "ReadWriteOncePod"
+            ]
+          },
+          "volumeMode": {
+            "type": "string",
+            "enum": [
+              "Filesystem",
+              "Block"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "local-path",
+              "longhorn"
+            ]
+          },
+          "reclaimPolicy": {
+            "type": "string",
+            "enum": [
+              "Delete",
+              "Retain"
+            ]
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/StorageConfirm"
+          }
+        },
+        "required": [
+          "action",
+          "name"
+        ]
+      },
+      "StorageChangeResult": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "requested": {
+            "type": "string"
+          },
+          "previousRequest": {
+            "type": "string"
+          },
+          "reclaimPolicy": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "volumeName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "name",
+          "namespace",
+          "impact"
+        ]
       }
     }
   }
