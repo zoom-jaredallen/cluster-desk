@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC13 cluster operations
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.13) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47480794283) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/b83fa523a835a218e3d33db47c8bf9056f60ed83)
+
+[Validation and rollback](validation.md) · [Reproduce the trial](cluster-operations.md#qualification)
+
+Qualified reviewed namespace policies, scheduler evidence, disruption visibility and controller recovery on disposable mixed-lab workloads. Cordon and uncordon were tested in isolation. This candidate introduces a [restart and rollback API migration](rollouts.md#api-migration) and optional incremental permissions. It adds no drain, forced eviction or persistent background inventory.
+
 ## 1.5 RC12 storage management
 
 [Release and checksums](validation.md) · [Reproduce the trial](development/storage.md) · [Flux deployment](https://github.com/zoom-jaredallen/kubelab/commit/0562d0987c64f5831d23def2769ca9ac429fb484)

@@ -6,22 +6,24 @@ For password-based administration with the chart, see [managed ingress](managed-
 
 Review the [operations guide](operations.md) before an upgrade. It covers readiness, signed release verification, persistent history and rollback.
 
+For reviewed namespace policy changes and optional node scheduling, follow the [operations installation order](cluster-operations.md#managed-installation). Install and verify the admission bindings before granting write access. The old workload restart and rollback actions require [client migration](rollouts.md#api-migration).
+
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.12). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.13). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.12
+tag=v1.5.0-rc.13
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.12.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.13.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-83d4cd5396c71aafa2e4bacdb59ca23787dc2d078d54d56017922ad367cd94e8  cluster-desk-1.5.0-rc.12.tgz
-e3ce020efbc3426f9d98f8e9f473c811f039957c285ab2f224bebcd6f281b626  cluster-desk-values.yaml
+4577a3589c92ef7d45de92accc77e14d9e8e6d186849333c190f308021f6902f  cluster-desk-1.5.0-rc.13.tgz
+c47afacc9042811ef3de9c4d0c8b23062f761299c278b31437b634ca29a23265  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.12.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.13.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk

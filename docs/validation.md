@@ -1,6 +1,49 @@
 # Cluster Desk qualification · 5 December 2026
 
-## Current candidate · v1.5.0-rc.12
+## Current candidate · v1.5.0-rc.13
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.13) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47480794283) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/b83fa523a835a218e3d33db47c8bf9056f60ed83)
+
+The cluster operations candidate is `e15e59527ab312d0dae3e58507c94b220d990890`. Independent checks matched the release artifacts and attestations to this commit, verified the image index and checked the published asset hashes. The GitOps source pins that commit and the workload pins `ghcr.io/zoom-jaredallen/cluster-desk@sha256:1905b2a97513f882b6e7ffe1c1fe03f1dfc1ab19bb3f988f2708fb8973af3369`.
+
+| Platform | Image digest |
+| --- | --- |
+| linux/arm64 | `sha256:22c5262e9ead35574ec67cadfd293b52f66c0b6467f7f5d2354a3e6071e00af6` |
+| linux/amd64 | `sha256:7d55a85a37905ca0f167777eb828ab6742b57c43583d1b4a685ccf9d9ab7e10a` |
+
+### Published files
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `cluster-desk-1.5.0-rc.13.tgz` | `4577a3589c92ef7d45de92accc77e14d9e8e6d186849333c190f308021f6902f` |
+| `cluster-desk-values.yaml` | `c47afacc9042811ef3de9c4d0c8b23062f761299c278b31437b634ca29a23265` |
+| `offline-amd64.tar.gz` | `3aa7a8c4c2cd21a45c47081f9d90dd809f7197aecdad8d37f33b3bdeacd6a822` |
+| `offline-arm64.tar.gz` | `dee5d66dd9a2df8b2424482bef36c0abf3139f909592ced755f200ed49ba1da5` |
+
+### Local checks
+
+- `make verify-development` passed, including Go race tests, the MCP integration, contract regeneration, chart checks and 109 Chromium tests. OpenAPI comparison against `3586015` found no structural break. **Behavior change** — legacy workload restart and rollback requests return 409. [Migrate clients](rollouts.md#api-migration).
+- Tested search over 500 nodes, keyboard confirmation, stale admission and scoped reads. Inspected scheduling, policy and recovery views at 1440 and 390 pixels. The initial compressed JS measured 172,422 bytes versus 169,845 in RC12.
+- A disposable ARM64 K3s v1.34.13+k3s1 node passed cordon, uncordon and replay rejection. Admission refused unrelated node metadata and taint edits. A Flux-labeled namespace admitted an independent quota, then rejected it after explicit protection.
+
+The server uses the existing Kubernetes client-go transport and the matching official `k8s.io/component-helpers` v0.34.3 package for pod requests and required node affinity. The workspaces load on demand.
+
+### Mixed lab
+
+The [qualification harness](cluster-operations.md#qualification) used the candidate on loopback with the deployed Kubernetes service account impersonated for application calls. Fixture setup and independent checks used the lab coordinator. Six ARM64 and one AMD64 nodes were available.
+
+- Verified LimitRange defaulting, quota rejection on a second pod, successful admission after increasing the budget, and reviewed removal of both policies.
+- Deliberately missed a Deployment progress deadline, restored the chosen ReplicaSet template and verified a replacement pod on restart. StatefulSet and single-node DaemonSet restarts each produced a ready replacement. The latter exposed Kubernetes' template-generation increment. A regression test checks the permitted increment and rejection of unrelated edits.
+- A pending ARM64 pod exposed insufficient CPU, the AMD64 architecture mismatch and actual scheduler evidence. The healthy replica's disruption budget reported zero voluntary disruptions. No live node was cordoned or drained.
+- Flux held the grant layer while admission health evaluation was invalid. Corrected the expression, verified both layers and checked positive and negative server dry runs under the application identity. Existing grants must be withdrawn before removing protections.
+- Helm revision 49 ran on ARM64 with zero restarts at verification. The administrator has reviewed node scheduling enabled in Kubelab. The chart defaults to disabled. The authenticated operator saw placement evidence, reviewed and cancelled a quota with no persisted object, and restarted the disposable Deployment. Kubernetes observed the desired generation and a new ready pod UID. Health and readiness returned 200, anonymous ingress returned 401, and the scheduled verification Job `cluster-desk-verification-29940780` succeeded. Job success alone does not establish new network enforcement coverage.
+- All disposable namespaces were removed after identity checks. Seven node identities and scheduling states, three running guest identities and the activity volume were preserved. A single post-rollout sample was 6m CPU and 14Mi memory, compared with 7m CPU and 15Mi before. These samples do not establish peak usage or a Raspberry Pi performance budget.
+
+### Recovery and limits
+
+Withdraw the operations grants through Git before removing admission guards. Disable node maintenance and restore RC12 chart commit `27db9421967c8cd12eb1abbb37500eac5d727ff1` with image `ghcr.io/zoom-jaredallen/cluster-desk@sha256:f8139316bb058123ef7a66f77ba6c34e0b75a5a5e046c7e3820b4edde1bb4d18`. Check both Flux layers and the Helm rollout. Review persistent Kubernetes changes separately. No live downgrade was performed. Placement checks cannot predict every scheduler plugin. Only Deployment rollback is available. See [operations](cluster-operations.md).
+
+## Previous candidate · v1.5.0-rc.12
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.12) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47476103377) · [Lab results](candidate-qualification.md)
 
