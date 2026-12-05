@@ -61,7 +61,10 @@ def run(args):
                 apiVersion="instancetype.kubevirt.io/v1beta1",
                 kind="VirtualMachineInstancetype",
                 metadata=dict(name="small"),
-                spec=dict(cpu=dict(guest=1), memory=dict(guest="512Mi")),
+                spec=dict(
+                    cpu=dict(guest=1, dedicatedCPUPlacement=args.dedicated_cpu),
+                    memory=dict(guest="512Mi"),
+                ),
             ),
             ns,
         )
@@ -328,7 +331,7 @@ if __name__ == "__main__":
     cli.add_argument("--storage-class", required=True)
     cli.add_argument("--prefer-node", help="Soft source host preference that still permits migration")
     cli.add_argument(
-        "--dedicated-cpu", action="store_true", help="Require a CPU Manager node for the boot probe"
+        "--dedicated-cpu", action="store_true", help="Request dedicated CPUs for the instance type and boot probe"
     )
     cli.add_argument("--destination", help="Require this eligible migration target")
     cli.add_argument("--migrate", action="store_true")
