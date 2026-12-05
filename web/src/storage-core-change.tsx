@@ -15,11 +15,12 @@ export type StorageEdit =
       action: "grow" | "delete";
       namespace: string;
       name: string;
+      uid: string;
       requested: string;
     }
   | { kind: "class"; action: "create" }
-  | { kind: "class"; action: "delete"; name: string }
-  | { kind: "volume"; action: "retain"; name: string };
+  | { kind: "class"; action: "delete"; uid: string; name: string }
+  | { kind: "volume"; action: "retain"; uid: string; name: string };
 
 export const storageBase = "/api/v1/storage";
 export const scopedStorage = (namespace: string) =>
@@ -121,7 +122,11 @@ export function StorageChangeDrawer({
   }
 
   function draft(): StorageChange {
-    const common = { action: edit.action, name };
+    const common = {
+      action: edit.action,
+      name,
+      targetUid: edit.action === "create" ? undefined : edit.uid,
+    };
     if (edit.action === "create" && edit.kind === "claim") {
       return {
         ...common,

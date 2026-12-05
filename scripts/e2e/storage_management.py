@@ -179,6 +179,17 @@ class Trial:
         )["metadata"]
         self.state["uid"] = meta["uid"]
         self.save()
+        for kind, name in [
+            ("serviceaccount", "default"),
+            ("configmap", "kube-root-ca.crt"),
+        ]:
+            wait(
+                name,
+                lambda kind=kind, name=name: self.k(
+                    "get", kind, name, "--ignore-not-found", "-o", "name"
+                ),
+            )
+            self.remember(kind, name)
         print("Created", self.ns)
 
     def create_claim(self, name, storage_class):
@@ -326,7 +337,9 @@ class Trial:
             "Trial class became a default",
         )
         self.owned("storageclass", name)
-        self.reviewed(path, {"action": "delete", "name": name})
+        self.reviewed(
+            path, {"action": "delete", "name": name, "targetUid": sc["metadata"]["uid"]}
+        )
         self.k("wait", "--for=delete", "storageclass/" + name, "--timeout=90s")
         print("Non-default class created and removed")
 
@@ -336,7 +349,10 @@ class Trial:
         pv = self.bound("local")
         name = pv["metadata"]["name"]
         uid = pv["metadata"]["uid"]
-        self.reviewed("storage/volumes/change", {"action": "retain", "name": name})
+        self.reviewed(
+            "storage/volumes/change",
+            {"action": "retain", "name": name, "targetUid": uid},
+        )
         live = self.get("pv", name)
         require(
             live["metadata"]["uid"] == uid
@@ -422,7 +438,12 @@ class Trial:
         self.owned("pvc", "source")
         self.reviewed(
             self.root + "claims/change",
-            {"action": "grow", "name": "source", "capacity": "2Gi"},
+            {
+                "action": "grow",
+                "name": "source",
+                "targetUid": self.state["objects"]["pvc/source"],
+                "capacity": "2Gi",
+            },
         )
         self.finish_growth()
 
@@ -493,7 +514,11 @@ class Trial:
         )
         self.api(
             self.root + "claims/change",
-            {"action": "delete", "name": "local"},
+            {
+                "action": "delete",
+                "name": "local",
+                "targetUid": self.state["objects"]["pvc/local"],
+            },
             expected=(400, 409, 422),
         )
         print("Rejected local-path snapshot and deletion of a mounted claim")
@@ -510,6 +535,7 @@ class Trial:
                 "operation": kind,
                 "name": kind,
                 "sourceClaim": "source",
+                "sourceClaimUid": self.state["objects"]["pvc/source"],
                 "snapshotClass": cls,
             },
         )
@@ -563,6 +589,7 @@ class Trial:
                 "operation": "restore",
                 "name": kind,
                 "destinationClaim": name,
+                "snapshotUid": self.state["objects"]["volumesnapshot/" + kind],
                 "storageClass": "longhorn",
                 "size": "2Gi",
             },
@@ -574,6 +601,7 @@ class Trial:
                 "operation": "restore",
                 "name": kind,
                 "destinationClaim": name,
+                "snapshotUid": self.state["objects"]["volumesnapshot/" + kind],
                 "storageClass": "longhorn",
                 "size": "2Gi",
             },
@@ -604,7 +632,14 @@ class Trial:
                 )
             ),
         )
-        self.reviewed(self.root + "claims/change", {"action": "delete", "name": name})
+        self.reviewed(
+            self.root + "claims/change",
+            {
+                "action": "delete",
+                "name": name,
+                "targetUid": self.state["objects"]["pvc/" + name],
+            },
+        )
         self.k("wait", "--for=delete", "pvc/" + name, "--timeout=240s")
         self.k(
             "wait",
@@ -614,14 +649,51 @@ class Trial:
         )
 
     def withdraw(self):
+        # A Bound destination can still be copying. Never discard the recovery
+        # point while its restored claim references it.
+        self.api(
+            self.root + "snapshots",
+            {
+                "operation": "delete",
+                "name": "snapshot",
+                "snapshotUid": self.state["objects"]["volumesnapshot/snapshot"],
+            },
+            expected=(409,),
+        )
         for name in ["restored-backup", "restored-snapshot", "local", "source"]:
             self.unmount(name)
             if name != "source":
                 self.remove_claim(name)
+        wait(
+            "Source detached",
+            lambda: (
+                not any(
+                    v["spec"]["source"].get("persistentVolumeName")
+                    == self.state["volumes"]["source"]
+                    for v in json.loads(
+                        self.k("get", "volumeattachments", "-o", "json")
+                    )["items"]
+                )
+            ),
+        )
+        self.api(
+            self.root + "claims/change",
+            {
+                "action": "delete",
+                "name": "source",
+                "targetUid": self.state["objects"]["pvc/source"],
+            },
+            expected=(409,),
+        )
         for kind in ["backup", "snapshot"]:
             self.owned("volumesnapshot", kind)
             self.reviewed(
-                self.root + "snapshots", {"operation": "delete", "name": kind}
+                self.root + "snapshots",
+                {
+                    "operation": "delete",
+                    "name": kind,
+                    "snapshotUid": self.state["objects"]["volumesnapshot/" + kind],
+                },
             )
             self.k("wait", "--for=delete", "volumesnapshot/" + kind, "--timeout=240s")
             self.k(
@@ -651,10 +723,36 @@ class Trial:
 
     def cleanup(self):
         self.guard()
-        require(
-            not self.k("get", "pvc,pod,volumesnapshot", "-o", "name"),
-            "Remove trial resources before cleanup",
+        kinds = set(
+            self.k(
+                "api-resources", "--namespaced", "--verbs=list", "-o", "name"
+            ).split()
         )
+        require(
+            {
+                "configmaps",
+                "serviceaccounts",
+                "secrets",
+                "pods",
+                "persistentvolumeclaims",
+            }
+            <= kinds,
+            "Incomplete API discovery",
+        )
+        # Events are ephemeral controller records. Check identity even for
+        # the two objects Kubernetes populated when the namespace was new.
+        remaining = sorted(kinds - {"events", "events.events.k8s.io"})
+        expected = {"serviceaccount/default", "configmap/kube-root-ca.crt"}
+        for i in range(0, len(remaining), 15):
+            names = self.k(
+                "get", ",".join(remaining[i : i + 15]), "-o", "name"
+            ).splitlines()
+            require(
+                set(names) <= expected,
+                "Unexpected objects remain. Inspect the trial namespace.",
+            )
+        for key in expected:
+            self.owned(*key.split("/"))
         self.delete("/api/v1/namespaces/" + self.ns, self.state["uid"])
         self.k("wait", "--for=delete", "namespace/" + self.ns, "--timeout=300s")
 

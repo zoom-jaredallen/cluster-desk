@@ -80,11 +80,15 @@ func TestStorageCreateReviewRejectsReplacedClass(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/v1/namespaces/lab":
 			fmt.Fprint(w, `{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"lab","uid":"ns-uid","resourceVersion":"5"},"status":{"phase":"Active"}}`)
+		case "/apis/storage.k8s.io/v1/storageclasses/seeded":
+			fmt.Fprint(w, `{"apiVersion":"storage.k8s.io/v1","kind":"StorageClass","metadata":{"name":"seeded","uid":"seed","resourceVersion":"6"},"provisioner":"driver.longhorn.io","parameters":{"fromBackup":"PRIVATE"}}`)
 		case "/apis/storage.k8s.io/v1/storageclasses/local-path":
 			fmt.Fprintf(w, `{"apiVersion":"storage.k8s.io/v1","kind":"StorageClass","metadata":{"name":"local-path","uid":%q,"resourceVersion":"6"},"provisioner":"rancher.io/local-path","volumeBindingMode":"WaitForFirstConsumer","reclaimPolicy":"Delete"}`, classUID)
 		case "/api/v1/namespaces/lab/persistentvolumeclaims/data":
 			w.WriteHeader(404)
 			fmt.Fprint(w, `{"apiVersion":"v1","kind":"Status","status":"Failure","code":404,"reason":"NotFound"}`)
+		case "/api/v1/persistentvolumeclaims":
+			fmt.Fprint(w, `{"kind":"PersistentVolumeClaimList","apiVersion":"v1","items":[]}`)
 		case "/api/v1/namespaces/lab/persistentvolumeclaims":
 			if r.Method != "POST" {
 				t.Errorf("unexpected method %s", r.Method)
@@ -108,6 +112,10 @@ func TestStorageCreateReviewRejectsReplacedClass(t *testing.T) {
 	defer upstream.Close()
 	const path = "/api/v1/namespaces/lab/storage/claims/change"
 	const input = `{"action":"create","name":"data","storageClass":"local-path","capacity":"1Gi","accessMode":"ReadWriteOnce","volumeMode":"Filesystem"}`
+	bad := storageRequest(t, upstream, "POST", path, "caller", strings.Replace(input, "local-path", "seeded", 1))
+	if bad.Code != 422 || strings.Contains(bad.Body.String(), "PRIVATE") {
+		t.Fatalf("unsafe preloaded class response %d", bad.Code)
+	}
 	got := storageRequest(t, upstream, "POST", path, "caller", input)
 	var review struct {
 		Token   string
@@ -158,12 +166,15 @@ func TestStorageAttachmentLongName(t *testing.T) {
 }
 
 func TestStorageDeleteRechecksConsumersAndRetainsVolume(t *testing.T) {
-	for _, scenario := range []string{"retained", "late consumer", "denied attachment check", "pending detach"} {
+	for _, scenario := range []string{"retained", "late consumer", "denied attachment check", "pending detach", "ready snapshot", "late snapshot", "bound clone"} {
 		t.Run(scenario, func(t *testing.T) {
 			persisted, dryRuns := 0, 0
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch r.URL.Path {
+				case "/apis/kubevirt.io/v1/virtualmachines", "/apis/pool.kubevirt.io/v1beta1/virtualmachinepools", "/apis/cdi.kubevirt.io/v1beta1/datavolumes", "/apis/cdi.kubevirt.io/v1beta1/datasources":
+					w.WriteHeader(404)
+					fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","code":404,"reason":"NotFound"}`)
 				case "/api/v1/namespaces/lab":
 					fmt.Fprint(w, `{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"lab","uid":"ns-uid","resourceVersion":"1"},"status":{"phase":"Active"}}`)
 				case "/api/v1/namespaces/lab/persistentvolumeclaims/data":
@@ -206,6 +217,20 @@ func TestStorageDeleteRechecksConsumersAndRetainsVolume(t *testing.T) {
 						return
 					}
 					fmt.Fprint(w, `{"apiVersion":"storage.k8s.io/v1","kind":"VolumeAttachmentList","items":[]}`)
+				case "/apis/snapshot.storage.k8s.io/v1/namespaces/lab/volumesnapshots":
+					if scenario == "ready snapshot" || scenario == "late snapshot" && dryRuns == 2 {
+						fmt.Fprint(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshotList","items":[{"metadata":{"name":"local","namespace":"lab","uid":"snap-id","resourceVersion":"4"},"spec":{"source":{"persistentVolumeClaimName":"data"}},"status":{"readyToUse":true}}]}`)
+					} else {
+						emptyStorageDependents(t, w, r)
+					}
+				case "/api/v1/persistentvolumeclaims":
+					fmt.Fprint(w, `{"kind":"PersistentVolumeClaimList","apiVersion":"v1","items":[]}`)
+				case "/api/v1/namespaces/lab/persistentvolumeclaims":
+					if scenario == "bound clone" {
+						fmt.Fprint(w, `{"apiVersion":"v1","kind":"PersistentVolumeClaimList","items":[{"metadata":{"name":"copy","namespace":"lab","uid":"copy-id","resourceVersion":"4"},"spec":{"dataSource":{"kind":"PersistentVolumeClaim","name":"data"}},"status":{"phase":"Bound"}}]}`)
+					} else {
+						emptyStorageDependents(t, w, r)
+					}
 				case "/api/v1/namespaces/lab/pods":
 					if scenario == "late consumer" && dryRuns == 2 {
 						fmt.Fprint(w, `{"apiVersion":"v1","kind":"PodList","items":[{"metadata":{"name":"using-claim","namespace":"lab","uid":"pod-uid","resourceVersion":"4"},"spec":{"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"data"}}]},"status":{"phase":"Running"}}]}`)
@@ -218,16 +243,20 @@ func TestStorageDeleteRechecksConsumersAndRetainsVolume(t *testing.T) {
 			}))
 			defer upstream.Close()
 			const path = "/api/v1/namespaces/lab/storage/claims/change"
-			got := storageRequest(t, upstream, "POST", path, "caller", `{"action":"delete","name":"data"}`)
+			stale := storageRequest(t, upstream, "POST", path, "caller", `{"action":"delete","targetUid":"old","name":"data"}`)
+			if stale.Code != 409 || dryRuns != 0 || persisted != 0 {
+				t.Fatal("replacement accepted", stale.Code)
+			}
+			got := storageRequest(t, upstream, "POST", path, "caller", `{"action":"delete","targetUid":"claim-uid","name":"data"}`)
 			if scenario == "denied attachment check" {
 				if got.Code != http.StatusForbidden || dryRuns != 0 || persisted != 0 {
 					t.Fatalf("attachment denial did not block deletion: %d %s", got.Code, got.Body)
 				}
 				return
 			}
-			if scenario == "pending detach" {
+			if scenario == "pending detach" || scenario == "ready snapshot" || scenario == "bound clone" {
 				if got.Code != http.StatusConflict || dryRuns != 0 || persisted != 0 {
-					t.Fatalf("a remaining VolumeAttachment did not block deletion: %d %s", got.Code, got.Body)
+					t.Fatalf("a remaining dependency did not block deletion: %d %s", got.Code, got.Body)
 				}
 				return
 			}
@@ -241,9 +270,9 @@ func TestStorageDeleteRechecksConsumersAndRetainsVolume(t *testing.T) {
 				review.ReclaimPolicy != "Retain" || len(review.Impact) == 0 || review.Token == "" || dryRuns != 1 || persisted != 0 {
 				t.Fatalf("expected retained data review before any persistent operation, got %d %s (dry runs %d, writes %d, err %v)", got.Code, got.Body, dryRuns, persisted, err)
 			}
-			body := fmt.Sprintf(`{"action":"delete","name":"data","confirm":{"name":"data","token":%q,"expires":%d}}`, review.Token, review.Expires)
+			body := fmt.Sprintf(`{"action":"delete","targetUid":"claim-uid","name":"data","confirm":{"name":"data","token":%q,"expires":%d}}`, review.Token, review.Expires)
 			got = storageRequest(t, upstream, "POST", path, "caller", body)
-			if scenario == "late consumer" {
+			if scenario == "late consumer" || scenario == "late snapshot" {
 				if got.Code != http.StatusConflict || persisted != 0 || dryRuns != 2 {
 					t.Fatalf("consumer appeared between dry run and apply: %d %s (dry runs %d, writes %d)", got.Code, got.Body, dryRuns, persisted)
 				}
@@ -273,7 +302,7 @@ func emptyStorageDependents(t *testing.T, w http.ResponseWriter, r *http.Request
 		return
 	}
 	switch base[1] {
-	case "virtualmachines", "virtualmachineinstances", "virtualmachinepools", "datavolumes", "volumesnapshots":
+	case "virtualmachineinstancereplicasets", "virtualmachines", "virtualmachineinstances", "virtualmachinepools", "datavolumes", "volumesnapshots":
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(w, `{"apiVersion":"v1","kind":"Status","status":"Failure","code":404,"reason":"NotFound"}`)
 	default:
@@ -286,6 +315,8 @@ func TestStorageCapacityUsesClaimBindingAndClusterAvailability(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/api/v1/persistentvolumeclaims":
+			fmt.Fprint(w, `{"kind":"PersistentVolumeClaimList","apiVersion":"v1","items":[]}`)
 		case "/api/v1/namespaces/lab/persistentvolumeclaims":
 			fmt.Fprint(w, `{"apiVersion":"v1","kind":"PersistentVolumeClaimList","items":[
 			  {"metadata":{"name":"one","namespace":"lab","uid":"claim-one","resourceVersion":"4"},"spec":{"volumeName":"pv-one","storageClassName":"class-one","resources":{"requests":{"storage":"1Gi"}}},"status":{"phase":"Bound"}},
@@ -319,5 +350,18 @@ func TestStorageCapacityUsesClaimBindingAndClusterAvailability(t *testing.T) {
 		capacity.Totals.Requested != "7Gi" || capacity.Totals.Provisioned != "2Gi" || capacity.Totals.Available != "6Gi" ||
 		capacity.Totals.Claims != 3 || capacity.Totals.Volumes != 1 || capacity.Totals.PendingClaims != 1 {
 		t.Fatalf("incorrect scoped totals: %d %s, err %v", got.Code, got.Body, err)
+	}
+}
+
+func TestStorageQuantityExponent(t *testing.T) {
+	for _, s := range []string{"1e-2147483647", "1E+4294967296", "1e-9999999999999999999999", "1e129"} {
+		if _, err := parseStorageQuantity(s); err == nil {
+			t.Fatalf("accepted unsafe exponent %q", s)
+		}
+	}
+	for _, s := range []string{"2Gi", "1E", "1Ei", "12e+6", "100e-2"} {
+		if _, err := parseStorageQuantity(s); err != nil {
+			t.Errorf("rejected %q: %v", s, err)
+		}
 	}
 }

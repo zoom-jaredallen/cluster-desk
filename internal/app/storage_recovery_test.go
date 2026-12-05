@@ -153,6 +153,8 @@ func TestStorageRecoveryRefusesUnsafeObjects(t *testing.T) {
 		{"too small", `{"operation":"restore","name":"saved","destinationClaim":"fresh","storageClass":"volumes","size":"512Mi"}`, func(f *recoveryFixture) {}, 422},
 		{"new claim name already used", `{"operation":"restore","name":"saved","destinationClaim":"source","storageClass":"volumes","size":"2Gi"}`, func(f *recoveryFixture) {}, 409},
 		{"retained but externally managed", `{"operation":"delete","name":"saved"}`, func(f *recoveryFixture) { f.unowned = true }, 409},
+		{"remote CDI restore without a PVC", `{"operation":"delete","name":"saved"}`, func(f *recoveryFixture) { f.remoteRestore = true }, 409},
+		{"remote discovery denied", `{"operation":"delete","name":"saved"}`, func(f *recoveryFixture) { f.denyRemote = true }, 403},
 		{"pending restore consumes snapshot", `{"operation":"delete","name":"saved"}`, func(f *recoveryFixture) { f.pendingRestore = true }, 409},
 		{"local-path source", `{"operation":"backup","name":"new-point","sourceClaim":"source","snapshotClass":"capture"}`, func(f *recoveryFixture) { f.localPath = true }, 422},
 		{"volume belongs to another claim", `{"operation":"backup","name":"new-point","sourceClaim":"source","snapshotClass":"capture"}`, func(f *recoveryFixture) { f.claimUID = "another" }, 409},
@@ -180,6 +182,7 @@ type recoveryFixture struct {
 	version                                            string
 	claimUID                                           string
 	contentNamespace, contentSnapshotUID, contentError string
+	remoteRestore, denyRemote                          bool
 	unowned, pendingRestore, localPath                 bool
 }
 
@@ -247,6 +250,19 @@ func (f *recoveryFixture) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/apis/cdi.kubevirt.io/v1beta1/datavolumes":
+		if f.denyRemote {
+			recoveryFixtureError(w, 403)
+			return
+		}
+		if f.remoteRestore {
+			fmt.Fprint(w, `{"apiVersion":"cdi.kubevirt.io/v1beta1","kind":"DataVolumeList","items":[{"metadata":{"name":"copy","namespace":"remote","uid":"remote-uid","resourceVersion":"1"},"spec":{"source":{"snapshot":{"name":"saved","namespace":"field"}}}}]}`)
+			return
+		}
+		recoveryFixtureError(w, 404)
+	case "/apis/kubevirt.io/v1/virtualmachines", "/apis/pool.kubevirt.io/v1beta1/virtualmachinepools", "/apis/cdi.kubevirt.io/v1beta1/datasources":
+		w.WriteHeader(404)
+		fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","code":404,"reason":"NotFound"}`)
 	case "/api/v1/namespaces/field":
 		fmt.Fprintf(w, `{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"field","uid":"namespace-uid","resourceVersion":%q},"status":{"phase":"Active"}}`, f.version)
 	case "/api/v1/namespaces/field/persistentvolumeclaims/source":
@@ -269,7 +285,7 @@ func (f *recoveryFixture) serve(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshot","metadata":{"name":"saved","namespace":"field","uid":"snapshot-uid","resourceVersion":%q%s},"spec":{"volumeSnapshotClassName":"capture","source":{"persistentVolumeClaimName":"source"}},"status":{"boundVolumeSnapshotContentName":"content","readyToUse":true,"restoreSize":"1Gi"}}`, f.version, owned)
 	case "/apis/snapshot.storage.k8s.io/v1/volumesnapshotcontents/content":
 		fmt.Fprintf(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshotContent","metadata":{"name":"content","uid":"content-uid","resourceVersion":%q},"spec":{"volumeSnapshotRef":{"name":"saved","namespace":%q,"uid":%q},"driver":"driver.longhorn.io","deletionPolicy":"Retain","volumeSnapshotClassName":"capture","source":{"volumeHandle":"provider-volume"},"sourceVolumeMode":"Filesystem"},"status":{"snapshotHandle":"bak://provider-volume/backup-1","readyToUse":true,"restoreSize":1073741824%s}}`, f.version, f.contentNamespace, f.contentSnapshotUID, f.contentError)
-	case "/api/v1/namespaces/field/persistentvolumeclaims":
+	case "/api/v1/persistentvolumeclaims":
 		items := `[]`
 		if f.pendingRestore {
 			items = `[{"metadata":{"name":"fresh","namespace":"field","uid":"another","resourceVersion":"1"},"spec":{"dataSource":{"apiGroup":"snapshot.storage.k8s.io","kind":"VolumeSnapshot","name":"saved"}},"status":{"phase":"Pending"}}]`

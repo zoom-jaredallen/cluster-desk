@@ -612,6 +612,7 @@ function ClaimDetail({
       action,
       namespace: claim.namespace,
       name: claim.name,
+      uid: claim.uid,
       requested: claim.requested,
     });
   const activeNodes = new Set(
@@ -801,7 +802,9 @@ function VolumeDetail({
         <PageActions>
           <button
             className="primary"
-            onClick={() => edit({ kind: "volume", action: "retain", name })}
+            onClick={() =>
+              edit({ kind: "volume", action: "retain", uid: volume.uid, name })
+            }
           >
             Set reclaim policy to Retain
           </button>
@@ -880,7 +883,9 @@ function ClassDetail({
       {writable && detail.managed && (
         <PageActions>
           <button
-            onClick={() => edit({ kind: "class", action: "delete", name })}
+            onClick={() =>
+              edit({ kind: "class", action: "delete", uid: detail.uid, name })
+            }
           >
             Delete StorageClass
           </button>

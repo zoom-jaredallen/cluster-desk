@@ -1685,6 +1685,7 @@ type StorageChange struct {
 	Profile       string          `json:"profile,omitempty"`
 	ReclaimPolicy string          `json:"reclaimPolicy,omitempty"`
 	Confirm       *StorageConfirm `json:"confirm,omitempty"`
+	TargetUid     string          `json:"targetUid,omitempty"`
 }
 
 type StorageChangeResult struct {

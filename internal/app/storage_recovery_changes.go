@@ -57,6 +57,8 @@ func (r *recoveryReview) bind(items ...meta.ObjectMeta) {
 }
 
 type recoveryClients struct {
+	base      string
+	caller    *http.Client
 	snapshots snapshotclient.SnapshotV1Interface
 	core      coreclient.CoreV1Interface
 	storage   storageclient.StorageV1Interface
@@ -84,7 +86,7 @@ func validateRecoveryIntent(in *client.StorageRecoveryRequest) error {
 		if !storageValidName(in.DestinationClaim) || !storageValidName(in.StorageClass) || in.SourceClaim != "" || in.SnapshotClass != "" || in.SourceClaimUid != "" || len(in.SnapshotUid) > 128 || len(in.Size) > 32 {
 			return kube.E(400, "Supply a new claim name, an explicit storage class and a restoration size.")
 		}
-		qty, err := resource.ParseQuantity(in.Size)
+		qty, err := parseStorageQuantity(in.Size)
 		if err != nil || qty.Sign() <= 0 || qty.Cmp(*resource.NewQuantity(qty.Value(), resource.DecimalSI)) != 0 {
 			return kube.E(400, "Enter a positive Kubernetes quantity in whole bytes, such as 20Gi.")
 		}
@@ -195,7 +197,7 @@ func (s *Server) changeStorageRecovery(w http.ResponseWriter, r *http.Request, h
 
 func (s *Server) recoveryClients(h *http.Client, usesStorage bool) (recoveryClients, error) {
 	base := s.Cluster.Base
-	var c recoveryClients
+	c := recoveryClients{base: base, caller: h}
 	var err error
 	c.snapshots, err = kube.CSISnapshots(base, h)
 	if err != nil {
@@ -387,7 +389,7 @@ func (c recoveryClients) resolveSnapshotDelete(ctx context.Context, p *recoveryP
 	if !info.Deletable {
 		return recoveryUnverified(info, "The snapshot and its retention policy could not be verified for removal.")
 	}
-	if err := c.checkRecoveryConsumers(ctx, ns, name); err != nil {
+	if err := (storageSource{ns: ns, name: name, snapshot: true}).check(ctx, c.base, c.caller); err != nil {
 		return err
 	}
 	p.review.bind(item.ObjectMeta, content.ObjectMeta)
@@ -408,34 +410,6 @@ func recoveryUnverified(info client.RecoverySnapshot, fallback string) error {
 		return kube.E(409, info.Message)
 	}
 	return kube.E(409, fallback)
-}
-
-func (c recoveryClients) checkRecoveryConsumers(ctx context.Context, ns, name string) error {
-	inUse := kube.E(409, "A claim is still restoring from this snapshot. Wait for it to bind before removing the snapshot.")
-	err := recoveryEach(func(opts meta.ListOptions) ([]core.PersistentVolumeClaim, string, error) {
-		page, err := c.core.PersistentVolumeClaims(ns).List(ctx, opts)
-		if err != nil {
-			return nil, "", err
-		}
-		return page.Items, page.Continue, nil
-	}, func(item core.PersistentVolumeClaim) error {
-		if !recoveryIdentity(item.ObjectMeta, ns, item.Name) {
-			return kube.E(502, "Kubernetes returned an unexpected claim identity.")
-		}
-		if item.Status.Phase == core.ClaimBound {
-			return nil
-		}
-		source, ref := item.Spec.DataSource, item.Spec.DataSourceRef
-		if source != nil && recoveryReferencesSnapshot(source.APIGroup, source.Kind, source.Name, name) ||
-			ref != nil && (ref.Namespace == nil || *ref.Namespace == "" || *ref.Namespace == ns) && recoveryReferencesSnapshot(ref.APIGroup, ref.Kind, ref.Name, name) {
-			return inUse
-		}
-		return nil
-	})
-	if err == nil || err == inUse {
-		return err
-	}
-	return recoveryError(err, "Claims restoring from this snapshot could not be checked. Refresh to retry.")
 }
 
 func recoveryReferencesSnapshot(group *string, kind, got, name string) bool {

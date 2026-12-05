@@ -34,3 +34,32 @@ class StorageTrialTests(unittest.TestCase):
         for original, copy in [(source, "0" * 64), ("", ""), ("bad", "bad")]:
             with self.assertRaises(RuntimeError):
                 sm.compare(original, copy)
+
+    def test_cleanup_refuses_unknown_objects_or_incomplete_inventory(self):
+        for extra in ["configmap/foreign", RuntimeError("denied")]:
+            t = sm.Trial.__new__(sm.Trial)
+            t.ns = "desk-storage-0123456789ab"
+            t.state = {
+                "uid": "ns",
+                "objects": {
+                    "configmap/kube-root-ca.crt": "cm",
+                    "serviceaccount/default": "sa",
+                },
+            }
+            t.guard = Mock()
+            t.owned = Mock()
+            t.delete = Mock()
+
+            def response(*args, extra=extra):
+                if args[0] == "api-resources":
+                    return "configmaps\nserviceaccounts\nsecrets\npods\npersistentvolumeclaims"
+                if args[0] == "get" and "configmaps" in args[1]:
+                    if isinstance(extra, Exception):
+                        raise extra
+                    return extra
+                return ""
+
+            t.k = Mock(side_effect=response)
+            with self.assertRaises(RuntimeError):
+                t.cleanup()
+            t.delete.assert_not_called()

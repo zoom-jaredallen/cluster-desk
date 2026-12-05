@@ -175,6 +175,9 @@ func (r storageReference) visitor(visit func(client.StorageConsumer) error) func
 		case *virt.VirtualMachine:
 			out.Kind = "VirtualMachine"
 			used = r.virtualMachine(&obj.Spec, ns)
+		case *virt.VirtualMachineInstanceReplicaSet:
+			out.Kind = "VirtualMachineInstanceReplicaSet"
+			used = obj.Spec.Template != nil && r.virtVolumes(&obj.Spec.Template.Spec)
 		case *virt.VirtualMachineInstance:
 			out.Kind, out.Node = "VirtualMachineInstance", storageName(obj.Status.NodeName)
 			out.Phase = storagePhase(obj.ObjectMeta, string(obj.Status.Phase), "Pending", "Scheduling", "Scheduled", "Running", "Failed", "Succeeded", "Unknown")
@@ -188,17 +191,17 @@ func (r storageReference) visitor(visit func(client.StorageConsumer) error) func
 		case *core.PersistentVolumeClaim:
 			out.Kind = "PersistentVolumeClaim"
 			ref := obj.Spec.DataSourceRef
-			used = r.claim != "" && obj.Status.Phase != core.ClaimBound && ref != nil &&
+			used = r.claim != "" && ref != nil &&
 				ref.Kind == "PersistentVolumeClaim" && (ref.APIGroup == nil || *ref.APIGroup == "") &&
 				ref.Name == r.claim && (ref.Namespace == nil || *ref.Namespace == ns)
 			source := obj.Spec.DataSource
-			used = used || r.claim != "" && obj.Status.Phase != core.ClaimBound && source != nil &&
+			used = used || r.claim != "" && source != nil &&
 				source.Kind == "PersistentVolumeClaim" && (source.APIGroup == nil || *source.APIGroup == "") && source.Name == r.claim
+			// Ready snapshots can still depend on their source (e.g. Longhorn snap).
 		case *snapshot.VolumeSnapshot:
 			out.Kind = "VolumeSnapshot"
 			used = r.claim != "" && obj.Spec.Source.PersistentVolumeClaimName != nil &&
-				*obj.Spec.Source.PersistentVolumeClaimName == r.claim &&
-				(obj.Status == nil || obj.Status.ReadyToUse == nil || !*obj.Status.ReadyToUse)
+				*obj.Spec.Source.PersistentVolumeClaimName == r.claim
 		default:
 			return kube.E(http.StatusBadGateway, "Unexpected dependent resource type.")
 		}
@@ -258,7 +261,7 @@ func (a storageAPI) storageConsumers(ctx context.Context, ref storageReference, 
 		return out, err
 	}
 	if !accept(storageScan(ctx, k.VirtualMachines(ns), opts, true, visit)) ||
-		!accept(storageScan(ctx, k.VirtualMachineInstances(ns), opts, true, visit)) {
+		!accept(storageScan(ctx, k.VirtualMachineInstances(ns), opts, true, visit)) || !accept(storageScan(ctx, k.VirtualMachineInstanceReplicaSets(ns), opts, true, visit)) {
 		return out, firstError
 	}
 	p, err := kube.Pools(a.base, a.caller)

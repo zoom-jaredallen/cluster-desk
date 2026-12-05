@@ -1684,6 +1684,7 @@ export type StorageChange = {
   profile?: "local-path" | "longhorn";
   reclaimPolicy?: "Delete" | "Retain";
   confirm?: StorageConfirm;
+  targetUid?: string;
 };
 
 export type StorageChangeResult = {

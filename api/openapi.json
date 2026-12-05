@@ -12918,6 +12918,10 @@
           },
           "confirm": {
             "$ref": "#/components/schemas/StorageConfirm"
+          },
+          "targetUid": {
+            "type": "string",
+            "description": "Required for existing resources. UID displayed when selecting the target."
           }
         },
         "required": [

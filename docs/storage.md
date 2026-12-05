@@ -1,6 +1,6 @@
 # Storage
 
-Open Storage to find persistent volume claims, persistent volumes, and StorageClasses. Select a namespace to narrow the claim directory and capacity totals. PVs, StorageClasses, and available PV capacity have cluster scope.
+Open **Storage → Volumes and claims** to find persistent volume claims, persistent volumes, and StorageClasses. Select a namespace to narrow the claim directory and capacity totals. PVs, StorageClasses, and available PV capacity have cluster scope.
 
 ## Trace a claim
 
@@ -24,7 +24,7 @@ Select a specific namespace before creating a claim. Choose a named StorageClass
 
 A managed claim can grow when its verified CSI binding and live class support expansion. The requested capacity increases first. The provisioner and kubelet update reported size asynchronously. Repeated growth is blocked while an earlier resize remains incomplete.
 
-Deleting a claim requires verified Cluster Desk ownership and a complete dependency check. Existing workloads, claim clones, unfinished snapshots, attachments, and controller protection can block removal. Check the PV reclaim policy before confirming. Delete permits the provisioner to remove the PV and its data. Retain leaves both for manual reclamation.
+Deleting a claim requires verified Cluster Desk ownership and a complete dependency check. Existing workloads, claim clones, snapshots including ready recovery points, attachments, and controller protection can block removal. Check the PV reclaim policy before confirming. Delete permits the provisioner to remove the PV and its data. Retain leaves both for manual reclamation.
 
 With cluster storage writes enabled, an unrestricted administrator can create a non-default StorageClass from the installed local-path or Longhorn provisioner profile. The source class identifies the provisioner. The new class uses the provisioner's defaults with the reviewed reclaim policy and the profile's binding and expansion settings. A verified Cluster Desk class can be removed after the claim, volume, and workload-template checks find no references. A PV provisioned for a verified Cluster Desk claim can be switched from Delete to Retain.
 
@@ -34,6 +34,6 @@ A storage review runs Kubernetes admission in dry-run mode and expires after fiv
 
 Managed namespace writes require an administrator and a writable namespace. Cluster writes also require an unrestricted administrator and the installation's cluster storage opt-in. Caller-token mode uses the caller's Kubernetes RBAC. The proxy viewer has no Storage workspace.
 
-PVC removal checks the selected namespace's pods, built-in controllers, KubeVirt guests and pools, CDI DataVolumes, claim clones, and CSI snapshots where the APIs are served. It checks PV attachments at cluster scope. Other Kubernetes or third-party resources may refer to a claim indirectly, and controllers may create a reference after the final check. Kubernetes admission and storage protection remain authoritative. The console performs no PV deletion and leaves existing reclaim policy unchanged when removing a claim.
+PVC removal checks the selected namespace's pods, built-in controllers, KubeVirt guests and pools, CDI DataVolumes, claim clones, and CSI snapshots where the APIs are served. It also checks cluster-wide PVC, CDI DataVolume and DataSource references, VM templates, attachments and retained CSI contents. A ready local snapshot can still depend on the source volume. Keep independent backups. Native provider snapshots outside CSI can be lost with the source. Other Kubernetes or third-party resources may refer to a claim indirectly, and controllers may create a reference after the final check. Kubernetes admission and storage protection remain authoritative. The console performs no PV deletion and leaves existing reclaim policy unchanged when removing a claim.
 
 Inventory requests stop after twenty pages of at most one hundred resources per collection. A larger or inaccessible inventory can prevent a safe review.

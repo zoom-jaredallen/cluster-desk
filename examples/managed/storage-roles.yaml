@@ -19,7 +19,7 @@ rules:
     verbs: [list]
   # Installed virtualization controllers also participate in consumer checks.
   - apiGroups: [kubevirt.io]
-    resources: [virtualmachines, virtualmachineinstances]
+    resources: [virtualmachines, virtualmachineinstances, virtualmachineinstancereplicasets]
     verbs: [list]
   - apiGroups: [pool.kubevirt.io]
     resources: [virtualmachinepools]
@@ -35,7 +35,11 @@ rules:
     verbs: [get, list]
   - apiGroups: [snapshot.storage.k8s.io]
     resources: [volumesnapshotcontents]
-    verbs: [get]
+    verbs: [get, list]
+  # Check cross-namespace dependencies before destructive operations.
+  - apiGroups: [cdi.kubevirt.io]
+    resources: [datasources]
+    verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole

@@ -10,6 +10,8 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -98,7 +100,7 @@ func (b storageReviewBinding) token() string {
 func storageValidateChange(kind string, in *client.StorageChange) (resource.Quantity, error) {
 	bad := kube.E(http.StatusBadRequest, "Supply an allowed storage action with a valid resource name and the fields required for that action.")
 	var q resource.Quantity
-	if !storageValidName(in.Name) {
+	if !storageValidName(in.Name) || len(in.TargetUid) > 128 || (in.Action == "create") != (in.TargetUid == "") {
 		return q, bad
 	}
 	switch kind {
@@ -145,7 +147,7 @@ func storageValidateChange(kind string, in *client.StorageChange) (resource.Quan
 		if len(in.Capacity) > 48 {
 			return q, bad
 		}
-		parsed, err := resource.ParseQuantity(in.Capacity)
+		parsed, err := parseStorageQuantity(in.Capacity)
 		max := resource.NewQuantity(math.MaxInt64, resource.DecimalSI)
 		if err != nil || parsed.Sign() <= 0 || parsed.Cmp(*max) > 0 ||
 			parsed.Cmp(*resource.NewQuantity(parsed.Value(), resource.DecimalSI)) != 0 {
@@ -338,6 +340,9 @@ func (a storageAPI) planClaim(ctx context.Context, ns string, in client.StorageC
 	if err != nil {
 		return plan, storageError(err, "Could not verify the storage claim.")
 	}
+	if string(pvc.UID) != in.TargetUid {
+		return plan, kube.E(409, "The selected resource was replaced. Refresh its details and review again.")
+	}
 	if !storageOwned(pvc.ObjectMeta) {
 		return plan, kube.E(http.StatusConflict, "The claim is externally managed or its ownership could not be verified.")
 	}
@@ -373,6 +378,9 @@ func (a storageAPI) planClaimCreate(ctx context.Context, ns string, in client.St
 	sc, err := a.class(ctx, in.StorageClass)
 	if err != nil {
 		return plan, storageError(err, "Could not verify the requested StorageClass.")
+	}
+	if sc.Provisioner == longhornDriver && (sc.Parameters["fromBackup"] != "" || sc.Parameters["dataSource"] != "") {
+		return plan, kube.E(422, "Select a Longhorn storage class without a preconfigured data source.")
 	}
 	if sc.DeletionTimestamp != nil || storageDriverName(sc.Provisioner) == "" {
 		return plan, kube.E(http.StatusConflict, "The selected StorageClass is unavailable for new claims.")
@@ -508,6 +516,15 @@ func (a storageAPI) planClaimDelete(ctx context.Context, pvc *core.PersistentVol
 		var status = storageError(err, "Could not verify all claim consumers, or a workload, clone, or snapshot still references the claim.")
 		return plan, status
 	}
+	if err := (storageSource{ns: pvc.Namespace, name: pvc.Name}).check(ctx, a.base, a.caller); err != nil {
+		return plan, err
+	}
+	if pv != nil && pv.Spec.CSI != nil {
+		if err := a.checkSnapshotContents(ctx, pv.Spec.CSI); err != nil {
+			return plan, err
+		}
+		plan.result.Impact = append(plan.result.Impact, "Verify independent recovery data first. Provider snapshots outside CSI and application-specific references may depend on this volume.")
+	}
 	plan.result.Impact = append(plan.result.Impact, "The checked dependency inventories are clear. Kubernetes still enforces claim protection as controllers reconcile.")
 	plan.execute = func(ctx context.Context, dry bool) error {
 		err := a.core.PersistentVolumeClaims(pvc.Namespace).Delete(ctx, pvc.Name, storageDeleteOptions(pvc, dry))
@@ -521,7 +538,7 @@ func (a storageAPI) planClaimDelete(ctx context.Context, pvc *core.PersistentVol
 
 func (a storageAPI) planClass(ctx context.Context, in client.StorageChange) (storageCorePlan, error) {
 	if in.Action == "delete" {
-		return a.planClassDelete(ctx, in.Name)
+		return a.planClassDelete(ctx, in.Name, in.TargetUid)
 	}
 	plan := storageCorePlan{}
 	provisioner, binding, expansion := storageLocalPath, storage.VolumeBindingWaitForFirstConsumer, false
@@ -574,11 +591,14 @@ func (a storageAPI) planClass(ctx context.Context, in client.StorageChange) (sto
 	return plan, nil
 }
 
-func (a storageAPI) planClassDelete(ctx context.Context, name string) (storageCorePlan, error) {
+func (a storageAPI) planClassDelete(ctx context.Context, name, uid string) (storageCorePlan, error) {
 	plan := storageCorePlan{}
 	sc, err := a.class(ctx, name)
 	if err != nil {
 		return plan, storageError(err, "Could not verify the StorageClass.")
+	}
+	if string(sc.UID) != uid {
+		return plan, kube.E(409, "The selected resource was replaced. Refresh its details and review again.")
 	}
 	if !storageOwned(sc.ObjectMeta) || storageDefault(sc) || len(sc.Finalizers) != 0 {
 		return plan, kube.E(http.StatusConflict, "Only a verified, non-default Cluster Desk class can be removed.")
@@ -623,6 +643,9 @@ func (a storageAPI) planVolume(ctx context.Context, in client.StorageChange) (st
 	if err != nil {
 		return plan, storageError(err, "Could not verify the persistent volume.")
 	}
+	if string(pv.UID) != in.TargetUid {
+		return plan, kube.E(409, "The selected resource was replaced. Refresh its details and review again.")
+	}
 	ref := pv.Spec.ClaimRef
 	if ref == nil || ref.UID == "" || !kube.Label(ref.Namespace) || !storageValidName(ref.Name) {
 		return plan, kube.E(http.StatusConflict, "The persistent volume has no verified claim reference.")
@@ -652,4 +675,15 @@ func (a storageAPI) planVolume(ctx context.Context, in client.StorageChange) (st
 			equality.Semantic.DeepEqual(want.Finalizers, got.Finalizers))
 	}
 	return plan, nil
+}
+
+// Bound decimal scale before apimachinery rounds tiny numbers using big.Int.
+// E and Ei without an exponent are ordinary Kubernetes size suffixes.
+func parseStorageQuantity(raw string) (resource.Quantity, error) {
+	if i := strings.IndexAny(raw, "eE"); i >= 0 && raw[i:] != "E" && raw[i:] != "Ei" {
+		if _, err := strconv.ParseInt(raw[i+1:], 10, 8); err != nil {
+			return resource.Quantity{}, resource.ErrFormatWrong
+		}
+	}
+	return resource.ParseQuantity(raw)
 }
