@@ -1,6 +1,22 @@
 # Cluster Desk qualification · 5 December 2026
 
-## Current candidate · v1.5.0-rc.11
+## Current candidate · v1.5.0-rc.12
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.12) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47476103377) · [Lab results](candidate-qualification.md)
+
+Commit `27db9421967c8cd12eb1abbb37500eac5d727ff1` adds storage administration, CSI recovery and optional Longhorn diagnostics. Independent verification matched the native workflow report, provenance and all four hosted asset digests.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:f8139316bb058123ef7a66f77ba6c34e0b75a5a5e046c7e3820b4edde1bb4d18` |
+| amd64 | `sha256:67427e6da471c5ead9cb85e3a7cd5dc41d9d47342776aeba059e591f4e5ef25d` |
+| arm64 | `sha256:6cb959389ee2163ba22a19c18b596e114b6e2704765499f407f16bb3136a4226` |
+| cluster-desk-1.5.0-rc.12.tgz | `83d4cd5396c71aafa2e4bacdb59ca23787dc2d078d54d56017922ad367cd94e8` |
+| cluster-desk-values.yaml | `e3ce020efbc3426f9d98f8e9f473c811f039957c285ab2f224bebcd6f281b626` |
+| offline-amd64.tar.gz | `976a0db65146a9c8d2316808a6fab208ce9279a82739dfdc80a7724b7be41f87` |
+| offline-arm64.tar.gz | `73682b7f958fe6d7623092d9e2e741bb19673f01fbea665f1c47e99972d401a4` |
+
+## Previous candidate · v1.5.0-rc.11
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.11) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47471136390) · [Lab results](candidate-qualification.md)
 

@@ -1,6 +1,6 @@
 # K3s management roadmap
 
-The first coordinated milestone shipped in [RC11](../candidate-qualification.md). Later milestones remain proposals. Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
+Application networking and storage shipped in [RC11 and RC12](../candidate-qualification.md). Later milestones remain proposals. Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
 
 ## Target architecture
 
@@ -23,14 +23,17 @@ Use [official Go clients](clients.md) for compiled operations. Keep read-only re
 
 B1, B2 and B3 can run concurrently after A. Use the [brief](feature-template.md) to assign concrete files before launch. Shared API, generated outputs, main navigation, common browser harness, RBAC and dependency changes stay with the lead. Start with read-only diagnostics where provider compatibility is uncertain.
 
+## Storage · RC12
+
+[Storage administration](../storage.md) traces claims to their consumers and attachments. [CSI recovery](../storage-recovery.md) restores to fresh claims. [Longhorn diagnostics](../longhorn.md) adds optional replica and I/O inspection. See the [trial](storage.md) for scope and remaining provider limits.
+
 ## Subsequent milestones
 
 | Priority | Operator outcome | First proof |
 | --- | --- | --- |
-| 1 · Storage | Trace a claim through PV, class, node, consumer, CSI snapshot and optional Longhorn volume. Add reviewed backup and recovery only after validating the supported owner API. | Read-only degradation on local-path storage. Restore disposable data and compare a source checksum. Check capacity and attachment conflicts. |
-| 2 · Cluster operations | Improve node conditions, events, scheduling explanations, namespace quotas, resource limits, workload rollout and recovery. Scope maintenance actions separately. | Diagnose a pending ARM64 pod, insufficient capacity and disruption budgets. Confirm least privilege and cancellation. |
-| 3 · Delivery and observability | Connect existing Flux and Helm workflows to source ownership, drift, logs, optional metrics and actionable alerts. | Compare desired and observed revisions. Work without metrics. Keep time ranges bounded on small nodes. |
-| 4 · Virtualization depth | Close remaining multi-replica ARM64, storage, console, migration and recovery gaps using real guests. | Record hardware and architecture per path. Verify recovery and limits on heterogeneous hosts. |
-| 5 · Extensions and automation | Expand signed modules, API and MCP coverage. Evaluate a curated marketplace using the [existing design](../marketplace.md), versioned permissions, previews, upgrades and explicit uninstall retention. | Reject unsigned or incompatible packages, audit privilege changes and demonstrate rollback without losing user data. |
+| 1 · Cluster operations | Improve node conditions, events, scheduling explanations, namespace quotas, resource limits, workload rollout and recovery. Scope maintenance actions separately. | Diagnose a pending ARM64 pod, insufficient capacity and disruption budgets. Confirm least privilege and cancellation. |
+| 2 · Delivery and observability | Connect existing Flux and Helm workflows to source ownership, drift, logs, optional metrics and actionable alerts. | Compare desired and observed revisions. Work without metrics. Keep time ranges bounded on small nodes. |
+| 3 · Virtualization depth | Close remaining multi-replica ARM64, storage, console, migration and recovery gaps using real guests. | Record hardware and architecture per path. Verify recovery and limits on heterogeneous hosts. |
+| 4 · Extensions and automation | Expand signed modules, API and MCP coverage. Evaluate a curated marketplace using the [existing design](../marketplace.md), versioned permissions, previews, upgrades and explicit uninstall retention. | Reject unsigned or incompatible packages, audit privilege changes and demonstrate rollback without losing user data. |
 
 Revisit ordering after each milestone. Keep release evidence separate from proposals. Use a stock container-only lab, a mixed KubeVirt lab and a constrained ARM board as distinct qualification profiles.

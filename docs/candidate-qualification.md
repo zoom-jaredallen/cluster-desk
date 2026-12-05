@@ -2,6 +2,32 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC12 storage management
+
+[Release and checksums](validation.md) · [Reproduce the trial](development/storage.md) · [Flux deployment](https://github.com/zoom-jaredallen/kubelab/commit/0562d0987c64f5831d23def2769ca9ac429fb484)
+
+The release commit passed `make verify-development`, including Go and MCP race tests, generated contracts, Helm checks and 104 Chromium tests. OpenAPI comparison against RC11 found no breaking changes. The new browser cases cover a 500-volume directory, keyboard navigation, optional APIs, separate cluster privileges and reviewed capture and restore at phone width. Live data was inspected at 1440 and 390 pixels.
+
+| Mixed K3s test | Observation |
+| --- | --- |
+| Claim lifecycle | A disposable ARM64 Longhorn filesystem grew from 1 GiB to 2 GiB. The mounted size increased and the synthetic source file retained its hash. |
+| Recovery | A Longhorn local CSI snapshot and a backup to the configured target each restored into a separate 2 GiB claim. Both read-only mounts matched the original 4 MiB file, SHA-256 `229407912fa848e6e71169c81a32980e18e4e336d1550094dd022fee85bcab39`. A Bound claim could precede a successful mount. |
+| Local-path | An AMD64 writer bound successfully. The console rejected a CSI snapshot and removal while mounted. It created and removed a non-default class and switched the trial PV to Retain. The fixture administrator restored Delete on that PV for cleanup. |
+| Diagnostics | Verified PVC and PV identity, consumer, CSI attachment, provider replicas and six Prometheus I/O series. The live trial caught valid CSI attachment names with a segment longer than 63 characters. |
+| Protection | Admission dry runs denied unrelated PV changes, foreign claim deletion and unsupported class settings. The console refused to remove a referenced recovery point and a detached source still referenced by snapshots. All three trials were cleaned up. Longhorn retained empty backup volume records after the backups disappeared. The fixture administrator verified zero stored data and removed those three records separately. |
+| Rollout | Flux applied Helm revision 47 on ARM64. Health and readiness returned 200, anonymous ingress returned 401 and the scheduled verification job succeeded. The activity volume and three original running VM identities were preserved. |
+| Footprint | Initial compressed JavaScript including preloads was 169,845 bytes, up 0.84% from 168,425 in RC11. Kubernetes reported 2 millicores and 13 MiB in a quiet sample and 2 millicores and 12 MiB after the operator restore. These are spot samples. |
+
+The automated trial ran a local build of the tagged source with the permissions of the deployed Kubelab service account. A separate fixture identity created test pods and checked bytes. After rollout, the authenticated operator session through Traefik showed the expanded claim, recorded events, attachment, three healthy replicas, both ready recovery points and live I/O history. A third restore submitted through the deployed UI produced distinct review and apply audit entries. Its read-only mount matched the same source SHA-256.
+
+The server checks for resource replacement between selection and review, cross-namespace references, shared provider snapshot handles and unsafe size exponents. Deletion fails closed when required inventories are incomplete. References from bound restores also block removal. Independent writers can still race multi-resource checks. Check provider-native dependencies and maintain independent backups.
+
+The [Longhorn adapter](longhorn.md) uses client-go dynamic reads because the generated client selects a Kubernetes family incompatible with this KubeVirt pin. Native artifacts cover both architectures. Longhorn recovery ran on ARM64. This exercise did not qualify raw block restore, other CSI providers, application quiescing, disaster recovery from a lost cluster or Raspberry Pi performance.
+
+### Rollback
+
+Use Kubelab commit `4fd1aa7c` as the RC11 reference. Revert the console pins and storage settings through Git. Remove added grants before withdrawing admission controls. Keep the local snapshot class while recovery data depends on it. Reconcile and verify the image, activity claim and original guests. Downgrading the console does not undo snapshots, backups, retention or expansion. A rollback drill was outside this trial.
+
 ## 1.5 RC11 application networking
 
 [Release and checksums](validation.md) · [Reproduce the trial](development/application-networking.md) · [Flux change](https://github.com/zoom-jaredallen/kubelab/commit/4fd1aa7c372161a402f6076fc60e6bd77b68a2b3)
