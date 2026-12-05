@@ -80,6 +80,22 @@ func (a *Activity) save() error {
 	}
 	return os.Rename(f.Name(), a.path)
 }
+
+func (a *Activity) recordExportStart(entry ActivityEntry, durable bool) error {
+	if err := a.record(entry); err != nil || !durable {
+		return err
+	}
+	if a.path == "" {
+		return errors.New("persistent Activity required")
+	}
+	// Persist the rename as well as the file before acknowledging an audit start.
+	dir, err := os.Open(filepath.Dir(a.path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
 func (a *Activity) list(actor string, all bool) []ActivityEntry {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -91,7 +107,7 @@ func (a *Activity) list(actor string, all bool) []ActivityEntry {
 	}
 	return items
 }
-func (a *Activity) record(e ActivityEntry) {
+func (a *Activity) record(e ActivityEntry) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.items = slices.Insert(a.items, 0, e)
@@ -105,6 +121,7 @@ func (a *Activity) record(e ActivityEntry) {
 	}
 	b, _ := json.Marshal(e)
 	log.Printf("activity %s", b)
+	return err
 }
 
 // Capture the HTTP decision, including protocol upgrades. Store the registered
@@ -116,6 +133,7 @@ type activityWriter struct {
 	resource         string
 	scope            string
 	action           string
+	exportDetail     string
 	storageOperation string
 	operation        string
 }
@@ -172,6 +190,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 			pattern += "/" + w.storageOperation
 		}
 		pattern += "/" + w.action
+	}
+	if strings.Contains(pattern, "/export/") && w.exportDetail != "" {
+		pattern += " " + w.exportDetail
 	}
 	if pattern == deliveryReconcileRoute {
 		if k, ok := deliveryKindFor(r.PathValue("kind")); ok {

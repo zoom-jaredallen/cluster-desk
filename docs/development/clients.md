@@ -49,6 +49,10 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `kubevirt.io/containerized-data-importer-api` | Official import and upload types. |
 | `github.com/modelcontextprotocol/go-sdk` | Official MCP implementation in the optional integration. |
 | `clusterdesk.local/clusterdesk` | Local REST client reused by MCP. Its module replacement points at the repository root. |
+| `github.com/go-webauthn/webauthn` | [Certificate export](certificate-export-decision.md) registration and fresh user verification. |
+| `github.com/youmark/pkcs8` | Password-encrypted PKCS#8 output unavailable in the Go standard library. |
+| `software.sslmate.com/src/go-pkcs12` | Modern password-protected PKCS#12 encoding for certificate export. |
+| `github.com/fxamacker/cbor/v2` | Constructs WebAuthn authenticator responses in isolated tests. |
 | `github.com/coreos/go-oidc/v3` | OIDC discovery and token verification for optional sign-in. |
 | `github.com/gorilla/websocket` | WebSocket transport for interactive sessions. |
 | `go.yaml.in/yaml/v3` | YAML node parsing and validation for templates and read-only drift comparisons. |

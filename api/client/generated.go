@@ -2527,3 +2527,60 @@ type PKIResult struct {
 	Expires    *int     `json:"expires,omitempty"`
 	SecretName string   `json:"secretName,omitempty"`
 }
+
+type PKIExportTarget struct {
+	UID string `json:"uid"`
+}
+
+type PKIExportExporter struct {
+	Name     string `json:"name"`
+	Approved bool   `json:"approved"`
+}
+
+type PKIExportSource struct {
+	Secret        string              `json:"secret"`
+	Revision      int                 `json:"revision"`
+	NotBefore     string              `json:"notBefore"`
+	NotAfter      string              `json:"notAfter"`
+	Chain         []string            `json:"chain"`
+	Ca            []string            `json:"ca"`
+	Public        bool                `json:"public"`
+	Exporters     []PKIExportExporter `json:"exporters"`
+	PrivateNotice string              `json:"privateNotice,omitempty"`
+}
+
+type PKIExportIntent struct {
+	UID      string `json:"uid"`
+	Format   string `json:"format"`
+	Exporter string `json:"exporter,omitempty"`
+}
+
+type PKIExportEnrollment struct {
+	UID      string `json:"uid"`
+	Exporter string `json:"exporter"`
+}
+
+type PKIExportReview struct {
+	Ticket  string          `json:"ticket"`
+	Expires int             `json:"expires"`
+	Source  PKIExportSource `json:"source"`
+	Options string          `json:"options,omitempty"`
+}
+
+type PKIExportRegistration struct {
+	Ticket   string `json:"ticket"`
+	Response string `json:"response"`
+}
+
+type PKIExportApproval struct {
+	Credential  string `json:"credential"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+type PKIExportDownload struct {
+	Ticket          string `json:"ticket"`
+	Response        string `json:"response,omitempty"`
+	Password        string `json:"password,omitempty"`
+	ConfirmPassword string `json:"confirmPassword,omitempty"`
+	Confirm         string `json:"confirm,omitempty"`
+}
