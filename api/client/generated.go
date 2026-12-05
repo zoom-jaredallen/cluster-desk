@@ -1701,3 +1701,126 @@ type StorageChangeResult struct {
 	StorageClass    string   `json:"storageClass,omitempty"`
 	VolumeName      string   `json:"volumeName,omitempty"`
 }
+
+type OperationNode struct {
+	Name          string `json:"name"`
+	UID           string `json:"uid"`
+	Architecture  string `json:"architecture"`
+	Ready         string `json:"ready"`
+	Unschedulable bool   `json:"unschedulable"`
+}
+
+type OperationPod struct {
+	Name       string `json:"name"`
+	Namespace  string `json:"namespace"`
+	UID        string `json:"uid"`
+	Phase      string `json:"phase"`
+	Node       string `json:"node,omitempty"`
+	Scheduling string `json:"scheduling"`
+	CreatedAt  string `json:"createdAt,omitempty"`
+}
+
+type OperationCondition struct {
+	Type       string `json:"type"`
+	Status     string `json:"status"`
+	ObservedAt string `json:"observedAt,omitempty"`
+}
+
+type OperationTaint struct {
+	Key    string `json:"key"`
+	Value  string `json:"value,omitempty"`
+	Effect string `json:"effect"`
+}
+
+type OperationCapacity struct {
+	Name        string `json:"name"`
+	Requested   string `json:"requested,omitempty"`
+	Allocatable string `json:"allocatable,omitempty"`
+}
+
+type OperationBudget struct {
+	Name               string `json:"name"`
+	Namespace          string `json:"namespace"`
+	UID                string `json:"uid"`
+	State              string `json:"state"`
+	DisruptionsAllowed int    `json:"disruptionsAllowed"`
+	CurrentHealthy     int    `json:"currentHealthy"`
+	DesiredHealthy     int    `json:"desiredHealthy"`
+	ExpectedPods       int    `json:"expectedPods"`
+	MatchingNodePods   int    `json:"matchingNodePods"`
+	UnhealthyPolicy    string `json:"unhealthyPolicy"`
+}
+
+type OperationNodePod struct {
+	Pod           OperationPod      `json:"pod"`
+	EvictionState string            `json:"evictionState"`
+	Risks         []string          `json:"risks"`
+	Budgets       []OperationBudget `json:"budgets"`
+}
+
+type OperationNodeList struct {
+	State string          `json:"state"`
+	Items []OperationNode `json:"items"`
+}
+
+type OperationNodeDetail struct {
+	Node         OperationNode        `json:"node"`
+	Conditions   []OperationCondition `json:"conditions"`
+	Taints       []OperationTaint     `json:"taints"`
+	Capacity     []OperationCapacity  `json:"capacity"`
+	PodsState    string               `json:"podsState"`
+	PodCoverage  string               `json:"podCoverage"`
+	Pods         []OperationNodePod   `json:"pods"`
+	BudgetsState string               `json:"budgetsState"`
+}
+
+type OperationPodList struct {
+	State string         `json:"state"`
+	Items []OperationPod `json:"items"`
+}
+
+type OperationFinding struct {
+	Code     string `json:"code"`
+	State    string `json:"state"`
+	Message  string `json:"message"`
+	NextStep string `json:"nextStep"`
+}
+
+type OperationCandidate struct {
+	Node         string             `json:"node"`
+	UID          string             `json:"uid"`
+	Architecture string             `json:"architecture"`
+	Findings     []OperationFinding `json:"findings"`
+}
+
+type OperationEvent struct {
+	UID        string   `json:"uid"`
+	Namespace  string   `json:"namespace"`
+	ObjectName string   `json:"objectName,omitempty"`
+	ObjectKind string   `json:"objectKind,omitempty"`
+	ObjectUID  string   `json:"objectUID,omitempty"`
+	Type       string   `json:"type"`
+	Source     string   `json:"source"`
+	Summary    string   `json:"summary"`
+	ObservedAt string   `json:"observedAt,omitempty"`
+	Count      int      `json:"count"`
+	Codes      []string `json:"codes"`
+}
+
+type OperationEventList struct {
+	State string           `json:"state"`
+	Items []OperationEvent `json:"items"`
+}
+
+type OperationPodDetail struct {
+	Pod           OperationPod         `json:"pod"`
+	Conditions    []OperationCondition `json:"conditions"`
+	Requests      []OperationCapacity  `json:"requests"`
+	Findings      []OperationFinding   `json:"findings"`
+	NodesState    string               `json:"nodesState"`
+	CapacityState string               `json:"capacityState"`
+	PodCoverage   string               `json:"podCoverage"`
+	Candidates    []OperationCandidate `json:"candidates"`
+	EventsState   string               `json:"eventsState"`
+	Events        []OperationEvent     `json:"events"`
+}
