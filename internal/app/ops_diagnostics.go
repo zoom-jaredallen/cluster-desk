@@ -157,8 +157,8 @@ func diagnosticPodList[T any](ctx context.Context, api coreclient.CoreV1Interfac
 		if err != nil {
 			return nil, "", err
 		}
-		if len(page.Items) > diagnosticPageSize {
-			return nil, "", kube.E(502, "Unexpected pod page size.")
+		if page.Items == nil || len(page.Items) > diagnosticPageSize {
+			return nil, "", kube.E(502, "Invalid pod inventory page.")
 		}
 		for i := range page.Items {
 			p := &page.Items[i]

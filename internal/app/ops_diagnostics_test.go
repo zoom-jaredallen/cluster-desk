@@ -319,3 +319,28 @@ func TestDiagnosticPagesReleasePodPayloads(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectedInventoryDistinguishesMissingAndEmptyPages(t *testing.T) {
+	for _, resource := range []string{"pods", "events"} {
+		for _, items := range []string{"", `,"items":null`, `,"items":[]`} {
+			t.Run(resource+items, func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprintf(w, `{"apiVersion":"v1"%s}`, items)
+				}))
+				defer server.Close()
+				s := &Server{Cluster: &kube.Connection{Base: server.URL}}
+				w := diagnosticResponse(t, s, server.Client(), "/api/v1/operations/"+resource+"?namespace=lab")
+				var result struct{ State string }
+				diagnosticDecode(t, w, &result)
+				want := "unavailable"
+				if items == `,"items":[]` {
+					want = "available"
+				}
+				if result.State != want {
+					t.Fatalf("got %s, want %s", result.State, want)
+				}
+			})
+		}
+	}
+}

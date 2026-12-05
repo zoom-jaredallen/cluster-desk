@@ -38,8 +38,8 @@ func diagnosticEventList(ctx context.Context, api coreclient.CoreV1Interface, ac
 		if err != nil {
 			return nil, "", err
 		}
-		if len(page.Items) > diagnosticPageSize {
-			return nil, "", kube.E(502, "Unexpected event page size.")
+		if page.Items == nil || len(page.Items) > diagnosticPageSize {
+			return nil, "", kube.E(502, "Invalid event inventory page.")
 		}
 		for i := range page.Items {
 			e := &page.Items[i]
