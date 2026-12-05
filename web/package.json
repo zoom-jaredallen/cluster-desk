@@ -1,6 +1,6 @@
 {
   "name": "cluster-desk-web",
-  "version": "1.5.0-rc.16",
+  "version": "1.5.0-rc.17",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "npm run build:ui && sh scripts/ssh-worker.sh",
     "build:ui": "tsc --noEmit && vite build && node scripts/assets.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:browser": "npm run build && node --test tests/browser.test.mjs"
+    "test:browser": "npm run build && node --test tests/browser.test.mjs && node --test tests/certificate-platform.test.mjs"
   },
   "engines": {
     "node": ">=22.18"
