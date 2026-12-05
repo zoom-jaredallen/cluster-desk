@@ -1205,3 +1205,84 @@ type PoolProbe struct {
 	Kind     string `json:"kind"`
 	Path     string `json:"path"`
 }
+
+type CertificateCondition struct {
+	Type               string `json:"type"`
+	Status             string `json:"status"`
+	Current            bool   `json:"current"`
+	Reason             string `json:"reason,omitempty"`
+	LastTransitionTime string `json:"lastTransitionTime,omitempty"`
+}
+
+type CertificateIssuer struct {
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Group     string `json:"group"`
+	Namespace string `json:"namespace,omitempty"`
+}
+
+type CertificateIssuerStatus struct {
+	State     string                `json:"state"`
+	Reference CertificateIssuer     `json:"reference"`
+	Condition *CertificateCondition `json:"condition,omitempty"`
+	Message   string                `json:"message,omitempty"`
+}
+
+type Certificate struct {
+	Name                   string                   `json:"name"`
+	Namespace              string                   `json:"namespace"`
+	DnsNames               []string                 `json:"dnsNames"`
+	SecretName             string                   `json:"secretName"`
+	Issuer                 CertificateIssuer        `json:"issuer"`
+	Status                 string                   `json:"status"`
+	Renewal                string                   `json:"renewal"`
+	Source                 string                   `json:"source"`
+	Conditions             []CertificateCondition   `json:"conditions"`
+	UID                    string                   `json:"uid,omitempty"`
+	NotBefore              string                   `json:"notBefore,omitempty"`
+	NotAfter               string                   `json:"notAfter,omitempty"`
+	RenewalTime            string                   `json:"renewalTime,omitempty"`
+	Revision               *int                     `json:"revision,omitempty"`
+	FailedIssuanceAttempts *int                     `json:"failedIssuanceAttempts,omitempty"`
+	LastFailureTime        string                   `json:"lastFailureTime,omitempty"`
+	IssuerStatus           *CertificateIssuerStatus `json:"issuerStatus,omitempty"`
+}
+
+type CertificateList struct {
+	State   string        `json:"state"`
+	Items   []Certificate `json:"items"`
+	Message string        `json:"message,omitempty"`
+}
+
+type CertificateIssuerList struct {
+	State   string                    `json:"state"`
+	Items   []CertificateIssuerStatus `json:"items"`
+	Message string                    `json:"message,omitempty"`
+}
+
+type CertificateIssuers struct {
+	Issuers        CertificateIssuerList `json:"issuers"`
+	ClusterIssuers CertificateIssuerList `json:"clusterIssuers"`
+}
+
+type CertificateConfirmation struct {
+	Name       string `json:"name"`
+	SecretName string `json:"secretName"`
+	Expires    int    `json:"expires"`
+	Token      string `json:"token"`
+}
+
+type CertificateIssue struct {
+	Name       string                   `json:"name"`
+	DnsNames   []string                 `json:"dnsNames"`
+	IssuerKind string                   `json:"issuerKind"`
+	IssuerName string                   `json:"issuerName"`
+	Confirm    *CertificateConfirmation `json:"confirm,omitempty"`
+}
+
+type CertificateIssueResult struct {
+	State       string      `json:"state"`
+	Certificate Certificate `json:"certificate"`
+	Expires     *int        `json:"expires,omitempty"`
+	Token       string      `json:"token,omitempty"`
+}

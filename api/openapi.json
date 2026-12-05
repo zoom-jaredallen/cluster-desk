@@ -4895,6 +4895,185 @@
           }
         }
       }
+    },
+    "/api/v1/certificates": {
+      "get": {
+        "operationId": "listCertificates",
+        "description": "List projected cert-manager Certificates in the requested scope.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Certificate inventory and availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/certificates/{name}": {
+      "get": {
+        "operationId": "getCertificate",
+        "description": "Read a Certificate with issuance, renewal and issuer diagnostics.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Certificate details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/certificate-issuers": {
+      "get": {
+        "operationId": "listCertificateIssuers",
+        "description": "Read namespaced Issuers and separately authorized ClusterIssuers.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Independent issuer inventories and availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateIssuers"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/certificates": {
+      "post": {
+        "operationId": "requestCertificate",
+        "description": "Dry-run a new Certificate. Submit the same request with its review confirmation to request issuance.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review with the new TLS Secret destination and its short-lived confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateIssueResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Certificate created and pending reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateIssueResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateIssue"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -5255,11 +5434,11 @@
           },
           "cpu": {
             "type": "integer",
-            "description": "Use 1–128 virtual CPUs for manual sizing or 0 with instanceType."
+            "description": "Use 1\u2013128 virtual CPUs for manual sizing or 0 with instanceType."
           },
           "memoryGiB": {
             "type": "integer",
-            "description": "Use 1–1024 whole GiB for manual sizing or 0 with instanceType."
+            "description": "Use 1\u20131024 whole GiB for manual sizing or 0 with instanceType."
           },
           "disk": {
             "type": "string"
@@ -9695,6 +9874,346 @@
           "kind",
           "path"
         ]
+      },
+      "CertificateCondition": {
+        "type": "object",
+        "required": [
+          "type",
+          "status",
+          "current"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "Ready",
+              "Issuing"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "True",
+              "False",
+              "Unknown"
+            ]
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "lastTransitionTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CertificateIssuer": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "group"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          }
+        }
+      },
+      "CertificateIssuerStatus": {
+        "type": "object",
+        "required": [
+          "state",
+          "reference"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "notReady",
+              "unknown",
+              "missing",
+              "denied",
+              "unsupported",
+              "unavailable"
+            ]
+          },
+          "reference": {
+            "$ref": "#/components/schemas/CertificateIssuer"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/CertificateCondition"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Certificate": {
+        "type": "object",
+        "required": [
+          "name",
+          "namespace",
+          "dnsNames",
+          "secretName",
+          "issuer",
+          "status",
+          "renewal",
+          "source",
+          "conditions"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "dnsNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "secretName": {
+            "type": "string"
+          },
+          "issuer": {
+            "$ref": "#/components/schemas/CertificateIssuer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "pending",
+              "failed",
+              "expired",
+              "notReady",
+              "unknown",
+              "deleting"
+            ]
+          },
+          "renewal": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "due",
+              "renewing",
+              "retrying",
+              "unknown"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "clusterDesk",
+              "external"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateCondition"
+            }
+          },
+          "uid": {
+            "type": "string"
+          },
+          "notBefore": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notAfter": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "renewalTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "failedIssuanceAttempts": {
+            "type": "integer"
+          },
+          "lastFailureTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuerStatus": {
+            "$ref": "#/components/schemas/CertificateIssuerStatus"
+          }
+        }
+      },
+      "CertificateList": {
+        "type": "object",
+        "required": [
+          "state",
+          "items"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "missing",
+              "denied",
+              "unsupported",
+              "unavailable",
+              "partial"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Certificate"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CertificateIssuerList": {
+        "type": "object",
+        "required": [
+          "state",
+          "items"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "missing",
+              "denied",
+              "unsupported",
+              "unavailable",
+              "partial"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CertificateIssuerStatus"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CertificateIssuers": {
+        "type": "object",
+        "required": [
+          "issuers",
+          "clusterIssuers"
+        ],
+        "properties": {
+          "issuers": {
+            "$ref": "#/components/schemas/CertificateIssuerList"
+          },
+          "clusterIssuers": {
+            "$ref": "#/components/schemas/CertificateIssuerList"
+          }
+        }
+      },
+      "CertificateConfirmation": {
+        "type": "object",
+        "required": [
+          "name",
+          "secretName",
+          "expires",
+          "token"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "secretName": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "CertificateIssue": {
+        "type": "object",
+        "required": [
+          "name",
+          "dnsNames",
+          "issuerKind",
+          "issuerName"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "dnsNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 32
+          },
+          "issuerKind": {
+            "type": "string",
+            "enum": [
+              "Issuer",
+              "ClusterIssuer"
+            ]
+          },
+          "issuerName": {
+            "type": "string"
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/CertificateConfirmation"
+          }
+        }
+      },
+      "CertificateIssueResult": {
+        "type": "object",
+        "required": [
+          "state",
+          "certificate"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/Certificate"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
       }
     }
   }
