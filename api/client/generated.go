@@ -1205,3 +1205,92 @@ type PoolProbe struct {
 	Kind     string `json:"kind"`
 	Path     string `json:"path"`
 }
+
+type IngressRule struct {
+	Host       string `json:"host"`
+	Path       string `json:"path"`
+	PathType   string `json:"pathType"`
+	Service    string `json:"service"`
+	Port       int    `json:"port"`
+	PortName   string `json:"portName"`
+	Resource   string `json:"resource,omitempty"`
+	Diagnostic string `json:"diagnostic,omitempty"`
+}
+
+type IngressTLS struct {
+	Hosts  []string `json:"hosts"`
+	Secret string   `json:"secret"`
+}
+
+type IngressSummary struct {
+	Name        string        `json:"name"`
+	Namespace   string        `json:"namespace"`
+	UID         string        `json:"uid"`
+	Version     string        `json:"version"`
+	ClassName   string        `json:"className"`
+	Rules       []IngressRule `json:"rules"`
+	Tls         []IngressTLS  `json:"tls"`
+	Addresses   []string      `json:"addresses"`
+	Managed     bool          `json:"managed"`
+	Withdrawing bool          `json:"withdrawing"`
+	Certificate string        `json:"certificate,omitempty"`
+}
+
+type IngressList struct {
+	Items []IngressSummary `json:"items"`
+}
+
+type IngressClassOption struct {
+	Name       string `json:"name"`
+	Controller string `json:"controller"`
+	Default    bool   `json:"default"`
+}
+
+type IngressServicePort struct {
+	Name string `json:"name"`
+	Port int    `json:"port"`
+}
+
+type IngressServiceOption struct {
+	Name  string               `json:"name"`
+	Ports []IngressServicePort `json:"ports"`
+}
+
+type IngressOptions struct {
+	Classes            []IngressClassOption   `json:"classes"`
+	Services           []IngressServiceOption `json:"services"`
+	Warnings           []string               `json:"warnings"`
+	CertificateEnabled bool                   `json:"certificateEnabled"`
+}
+
+type IngressCreate struct {
+	Name        string `json:"name"`
+	ClassName   string `json:"className"`
+	Host        string `json:"host"`
+	Path        string `json:"path"`
+	PathType    string `json:"pathType"`
+	Service     string `json:"service"`
+	Port        int    `json:"port"`
+	Certificate string `json:"certificate,omitempty"`
+	Secret      string `json:"secret,omitempty"`
+	ConfirmName string `json:"confirmName,omitempty"`
+	Token       string `json:"token,omitempty"`
+	Expires     *int   `json:"expires,omitempty"`
+}
+
+type IngressWithdraw struct {
+	Name        string `json:"name"`
+	UID         string `json:"uid"`
+	Version     string `json:"version"`
+	ConfirmName string `json:"confirmName,omitempty"`
+	Token       string `json:"token,omitempty"`
+	Expires     *int   `json:"expires,omitempty"`
+}
+
+type IngressReview struct {
+	Ingress  IngressSummary `json:"ingress"`
+	Warnings []string       `json:"warnings"`
+	Token    string         `json:"token"`
+	Expires  int            `json:"expires"`
+	Applied  bool           `json:"applied"`
+}

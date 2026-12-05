@@ -4895,6 +4895,229 @@
           }
         }
       }
+    },
+    "/api/v1/ingresses": {
+      "get": {
+        "operationId": "listIngresses",
+        "description": "List standard Ingress resources.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngressList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/ingress-options": {
+      "get": {
+        "operationId": "getIngressOptions",
+        "description": "List available Ingress classes and same-namespace TCP Service backends.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngressOptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/ingresses": {
+      "post": {
+        "operationId": "createIngress",
+        "description": "Review or confirm creation of a standard Ingress.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngressReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngressCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/ingresses/{name}": {
+      "get": {
+        "operationId": "getIngress",
+        "description": "Read an Ingress and its observed backend readiness.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngressSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "withdrawIngress",
+        "description": "Review or confirm withdrawal of a Cluster Desk Ingress.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngressReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngressWithdraw"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -9695,6 +9918,357 @@
           "kind",
           "path"
         ]
+      },
+      "IngressRule": {
+        "type": "object",
+        "required": [
+          "host",
+          "path",
+          "pathType",
+          "service",
+          "port",
+          "portName"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pathType": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "portName": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "diagnostic": {
+            "type": "string"
+          }
+        }
+      },
+      "IngressTLS": {
+        "type": "object",
+        "required": [
+          "hosts",
+          "secret"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "secret": {
+            "type": "string"
+          }
+        }
+      },
+      "IngressSummary": {
+        "type": "object",
+        "required": [
+          "name",
+          "namespace",
+          "uid",
+          "version",
+          "className",
+          "rules",
+          "tls",
+          "addresses",
+          "managed",
+          "withdrawing"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngressRule"
+            }
+          },
+          "tls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngressTLS"
+            }
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "managed": {
+            "type": "boolean"
+          },
+          "withdrawing": {
+            "type": "boolean"
+          },
+          "certificate": {
+            "type": "string"
+          }
+        }
+      },
+      "IngressList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngressSummary"
+            }
+          }
+        }
+      },
+      "IngressClassOption": {
+        "type": "object",
+        "required": [
+          "name",
+          "controller",
+          "default"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "controller": {
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IngressServicePort": {
+        "type": "object",
+        "required": [
+          "name",
+          "port"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        }
+      },
+      "IngressServiceOption": {
+        "type": "object",
+        "required": [
+          "name",
+          "ports"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngressServicePort"
+            }
+          }
+        }
+      },
+      "IngressOptions": {
+        "type": "object",
+        "required": [
+          "classes",
+          "services",
+          "warnings",
+          "certificateEnabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngressClassOption"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngressServiceOption"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "certificateEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IngressCreate": {
+        "type": "object",
+        "required": [
+          "name",
+          "className",
+          "host",
+          "path",
+          "pathType",
+          "service",
+          "port"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "className": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "pathType": {
+            "type": "string",
+            "enum": [
+              "Prefix",
+              "Exact"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "maxLength": 63
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "certificate": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "secret": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "confirmName": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "expires": {
+            "type": "integer"
+          }
+        }
+      },
+      "IngressWithdraw": {
+        "type": "object",
+        "required": [
+          "name",
+          "uid",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "uid": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "expires": {
+            "type": "integer"
+          }
+        }
+      },
+      "IngressReview": {
+        "type": "object",
+        "required": [
+          "ingress",
+          "warnings",
+          "token",
+          "expires",
+          "applied"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ingress": {
+            "$ref": "#/components/schemas/IngressSummary"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

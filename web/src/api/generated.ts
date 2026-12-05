@@ -1204,3 +1204,92 @@ export type PoolProbe = {
   kind: "TCP" | "HTTP";
   path: string;
 };
+
+export type IngressRule = {
+  host: string;
+  path: string;
+  pathType: string;
+  service: string;
+  port: number;
+  portName: string;
+  resource?: string;
+  diagnostic?: string;
+};
+
+export type IngressTLS = {
+  hosts: Array<string>;
+  secret: string;
+};
+
+export type IngressSummary = {
+  name: string;
+  namespace: string;
+  uid: string;
+  version: string;
+  className: string;
+  rules: Array<IngressRule>;
+  tls: Array<IngressTLS>;
+  addresses: Array<string>;
+  managed: boolean;
+  withdrawing: boolean;
+  certificate?: string;
+};
+
+export type IngressList = {
+  items: Array<IngressSummary>;
+};
+
+export type IngressClassOption = {
+  name: string;
+  controller: string;
+  default: boolean;
+};
+
+export type IngressServicePort = {
+  name: string;
+  port: number;
+};
+
+export type IngressServiceOption = {
+  name: string;
+  ports: Array<IngressServicePort>;
+};
+
+export type IngressOptions = {
+  classes: Array<IngressClassOption>;
+  services: Array<IngressServiceOption>;
+  warnings: Array<string>;
+  certificateEnabled: boolean;
+};
+
+export type IngressCreate = {
+  name: string;
+  className: string;
+  host: string;
+  path: string;
+  pathType: "Prefix" | "Exact";
+  service: string;
+  port: number;
+  certificate?: string;
+  secret?: string;
+  confirmName?: string;
+  token?: string;
+  expires?: number;
+};
+
+export type IngressWithdraw = {
+  name: string;
+  uid: string;
+  version: string;
+  confirmName?: string;
+  token?: string;
+  expires?: number;
+};
+
+export type IngressReview = {
+  ingress: IngressSummary;
+  warnings: Array<string>;
+  token: string;
+  expires: number;
+  applied: boolean;
+};

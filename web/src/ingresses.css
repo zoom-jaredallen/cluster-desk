@@ -1,0 +1,53 @@
+.ingress-page {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ingress-page .grid-name small {
+  display: block;
+}
+
+.ingress-details {
+  align-items: start;
+}
+
+.ingress-details .pair {
+  min-width: 0;
+}
+
+.ingress-details h2 {
+  margin-top: 0;
+}
+
+.ingress-rules,
+.ingress-review-warnings {
+  margin: 0;
+  padding-inline-start: 1.2em;
+}
+
+.ingress-rules li + li,
+.ingress-review-warnings li + li {
+  margin-top: 0.7rem;
+}
+
+.ingress-rules li > * {
+  display: block;
+}
+
+.ingress-form {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ingress-form p {
+  margin: 0;
+}
+
+.ingress-form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
