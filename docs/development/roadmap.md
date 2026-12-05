@@ -1,6 +1,6 @@
 # K3s management roadmap
 
-Application networking, storage, cluster operations, delivery, observability and advanced virtualization shipped in [RC11 through RC15](../candidate-qualification.md). Later milestones remain proposals. Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
+Application networking, storage, cluster operations, delivery, observability, advanced virtualization, extensions and automation shipped in [RC11 through RC16](../candidate-qualification.md). Later milestones remain proposals. Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
 
 ## Target architecture
 
@@ -39,10 +39,10 @@ B1, B2 and B3 can run concurrently after A. Use the [brief](feature-template.md)
 
 [Pool placement, migration review, recovery evidence and console identity](advanced-virtualization.md) shipped with mixed-lab qualification. Keep RK3588 migration experimental. Repeat with a second AMD64 host, shared CSI storage on both architectures and more guest CPU combinations before broadening the support claim.
 
-## Subsequent milestones
+## Extensions and automation · RC16
 
-| Priority | Operator outcome | First proof |
-| --- | --- | --- |
-| 1 · Extensions and automation | Expand signed modules, API and MCP coverage. Evaluate a curated marketplace using the [existing design](../marketplace.md), versioned permissions, previews, upgrades and explicit uninstall retention. | Reject unsigned or incompatible packages, audit privilege changes and demonstrate rollback without losing user data. |
+[Signed resource viewers](extensions.md) add versioned projections, live access checks, GitOps export, review history and scoped MCP discovery. The curated Flux source pair exercised installation, upgrade, rollback and removal on both architectures. See [qualification](../validation.md) for the deployment and limits.
 
-Revisit ordering after each milestone. Keep release evidence separate from proposals. Use a stock container-only lab, a mixed KubeVirt lab and a constrained ARM board as distinct qualification profiles.
+## Further work
+
+Evaluate independent publisher key rotation, additional curated packages and controller lifecycle qualification against the [marketplace design](../marketplace.md). Keep controller deletion and retention decisions explicit. Revisit ordering after each milestone. Keep release evidence separate from proposals. Use a stock container-only lab, a mixed KubeVirt lab and a constrained ARM board as distinct qualification profiles.

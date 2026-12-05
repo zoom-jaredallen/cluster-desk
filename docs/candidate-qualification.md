@@ -2,11 +2,17 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC16 extensions and automation
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.16) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47497888632) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/4a307c719023664448620f3df8ca58de4a7c1d28)
+
+Kubelab runs Helm revision 56 from `33f227cdc4c94ef4c61bd1acf353cea818ec98b2` with the signed Flux sources 1.1.0 viewer. Both native architectures exercised install, upgrade, rollback and removal in isolated namespaces. Source identities, specs and independent ConfigMap checksums survived. Read the [qualification evidence, constraints and recovery coordinates](validation.md) and [viewer migration guide](modules.md) before upgrading deployments with external packages.
+
 ## 1.5 RC15 advanced virtualization
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.15) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47493283293) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/24c19b0d099c20b1f63188f44ad7e6d9b27ec3bd)
 
-Kubelab runs Helm revision 53 from reviewed commit `8b7b82e3d9f45385c57714407a5e251c7e636f60`. See the [release record](validation.md) for artifact hashes, the API method security update and downgrade precautions. The [repeatable guest checks](development/advanced-virtualization.md) distinguish transport, guest continuity and disk integrity.
+Kubelab ran Helm revision 53 from reviewed commit `8b7b82e3d9f45385c57714407a5e251c7e636f60`. See the [release record](validation.md) for artifact hashes, the API method security update and downgrade precautions. The [repeatable guest checks](development/advanced-virtualization.md) distinguish transport, guest continuity and disk integrity.
 
 - **Pool placement.** K3s ran KubeVirt 1.9.1 across six ARM64 nodes and one AMD64 host. Two ARM64 members landed on separate CPU Manager hosts. Both AMD64 members shared the only matching host. Opposite-architecture readers reached both distinct guest boot IDs through TCP and UDP ClusterIP services. Separate application-created pools on each architecture paused, resumed and scaled from zero to two. Placement matched the observed VM and instance UIDs, readiness and host names. Stale pool reads failed closed. A Kubernetes Ready condition alone cannot establish guest login readiness.
 - **Migration.** A dedicated one-vCPU ARM64 CirrOS guest moved from node 6 to 5 and back with unchanged instance and Linux boot IDs. Both directions rejected a stale target UID and an AMD64 target. The app reported transfer progress and completion. Serial and VNC reconnected on both hosts. Earlier RK3588 failures still matter. Two successful moves on one guest do not qualify every core pairing, persistent disk migration, cancellation under load or a second AMD64 destination.

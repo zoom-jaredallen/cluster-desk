@@ -1,6 +1,56 @@
 # Cluster Desk qualification · 5 December 2026
 
-## Current candidate · v1.5.0-rc.15
+## Current candidate · v1.5.0-rc.16
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.16) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47497888632) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/4a307c719023664448620f3df8ca58de4a7c1d28)
+
+The [extensions and automation](development/extensions.md) candidate is [33f227cd](https://github.com/zoom-jaredallen/cluster-desk/commit/33f227cdc4c94ef4c61bd1acf353cea818ec98b2). The [main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47497557594) and the tagged native jobs passed. Independent verification matched both architecture manifests, the index and all four hosted artifacts to the workflow and commit.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| OCI index | `sha256:e7ed1588cd5fd4cf97757364dff45d4b01d21513c92708ae3039e810197db9e5` |
+| linux/arm64 | `sha256:70a001651ddc6c59b224c37b258086e65e7977bbf075d55ac79e81dc345efcfb` |
+| linux/amd64 | `sha256:ef103d81120a393dce00321d293b65d6338333f2a83b42fc38e5a8080796956b` |
+| cluster-desk-1.5.0-rc.16.tgz | `e83593c90c11c9dd14c5d9e9d1fa455be802b23583cf77458678130f130177b3` |
+| cluster-desk-values.yaml | `7b366144476b6969f1fe099ab932988e30bcbfdc8fd83188f1db85629a21e38e` |
+| offline-amd64.tar.gz | `5ee9ef9393d3c9d58ff454f0258af353d9d28880b759c7fa25c050ff4a030629` |
+| offline-arm64.tar.gz | `026e36d2132faeefe74f0ff43c56dcde74fb48591b178e8b12f008a042ce61f4` |
+
+Before upgrading, check the [viewer migration steps](modules.md#before-upgrading). Installations older than RC15 should also review the request authorization advisory in the RC15 record below.
+
+### Qualification
+
+- `make verify-development` passed on the tagged source, including both Go race suites, vet, generation, module and chart checks, 16 frontend unit tests and 133 Chromium scenarios. Both Go module trees verified and stayed tidy. The contract comparison against `2dd2a98` reported no breaking API changes. Deployed unsigned v1 directories require migration or explicit compatibility opt-in.
+- Independent review caught case-insensitive projection, implicit legacy status reads, long object names, stale downloads, rollout refresh and disabled removal guidance. Regressions covered exact-case JSON keys, unrelated types, the complete projection vocabulary, legacy permission changes, 253-character object pagination and managed role changes during review. The follow-up review cleared the findings.
+- Browser checks used the lab service account through a local server to exercise Marketplace, rollback, resource navigation and Activity at widths of 390, 720 and 1440 pixels. Both downloads matched the expected snapshot at every width. Expanded history now uses the whole row. The Go MCP adapter discovered the signed viewer, checked both resource permissions, read the Ready Git source and rejected all three tools outside the configured namespace. The two-identity HTTPS/OAuth test used fixtures.
+- The [isolated trial](development/extensions.md#repeat-the-release-trial) ran with the verified chart and digest. Each host loaded a trust-only snapshot, installed 1.0.0, upgraded to 1.1.0, restored Helm revision 2 and removed the last viewer. The reviewed rollback files matched the original export. Each loaded hash matched the proposed revision. On each host the service account, Role and binding UIDs remained stable. The viewer could read its namespace, received a denial outside it and could no longer read through the removed route. Tampered input, stale revisions and direct viewer review were rejected.
+- The trial hashed the suspended Git and OCI source UIDs and specs together with an independent ConfigMap UID and data. Each digest matched at all five stages. All three temporary namespaces were removed by UID. The trial measured Kubernetes object retention. The live rollout separately checked the existing activity PVC.
+
+| Trial host | Architecture | Unchanged fixture SHA-256 |
+| --- | --- | --- |
+| k3svmhost1 | AMD64 | `7f8af9f4f21426cc599933eb40fd9feb5aad34c7d409796fe878b81c14c1126c` |
+| radxa-cm5-4 | ARM64 | `b62306666a3ce5df643fbe316e70e7d83cca771d93e1d6143ec9e9177ed065bd` |
+| radxa-cm5-6 | ARM64 | `36257e990e5dc8ae5407f6631da3f1016edc3b16662a40c27b0ab109e7b72729` |
+
+Node 6 briefly reported NotReady and a probe timed out. Kubelet statistics were intermittently unavailable. Its trial recovered and completed. Node 4 independently passed the same steps with an explicit hostname selector. Kubelab now gives the console Deployment a soft preference for other hosts. Node 6 stays eligible.
+
+In the deployed Marketplace, the administrator saw Flux sources 1.1.0 as enabled and verified. The server loaded revision `bfaf7ad813b407ecb370137b8289e07421fa851e9ec4a8ad856a61d22a9b2f60`. Previewing 1.0.0 showed the removal of the OCIRepository list permission from the viewer and offered both GitOps downloads. Activity recorded the review. The installed viewer still showed the live Cluster Desk GitRepository as Ready. The deployment reused existing Flux read permissions.
+
+### Kubelab
+
+The application pin landed in `7224dec43981390d12880f616c6689105b7d6c10`. Flux applied the signed viewer configuration at `4a307c719023664448620f3df8ca58de4a7c1d28`. Helm revision 56 ran on ARM64 host `radxa-cm5-5` with zero restarts at verification. Both Flux layers reconciled. The serving pod matched the verified image and the original activity volume remained bound. Health and readiness returned 200 and anonymous ingress returned 401. The seven original nodes were Ready and all three running VMI identities matched the baseline. Scheduled verification Job `cluster-desk-verification-29940990` succeeded. A point sample measured 5m CPU and 11Mi memory. The compressed initial scripts totalled 176,648 bytes, up 849 bytes from RC15.
+
+### Offline tooling
+
+The published archives contain the native binaries. For disconnected viewer authoring, stage the schema and public examples from the tagged source using the [offline instructions](offline.md). The packaging fix on main includes those files for subsequent builds. Repacking both architectures locally reproduced the viewer files byte for byte and preserved each image, tools archive, SPDX inventory and installation values. The table above identifies the original attested archives.
+
+### Recovery and limits
+
+Review exports require local write access or a cluster-wide managed administrator. Only one viewer signing key is active at a time. The lab uses the two-version snapshot key. Custom publishing needs an operator-controlled signer. The MCP adapter reads bounded current inventory and requires a separate stdio or OAuth setup. Git authorizes changes. A viewer removal retains controller data and independent grants. This trial covers declarative viewers on mixed K3s with Flux. Controller upgrades and constrained Raspberry Pi performance need separate qualification.
+
+To undo the rollout, revert the viewer references and reconcile RC16 first. Then restore the previous application pin from Kubelab `24c19b0d099c20b1f63188f44ad7e6d9b27ec3bd`, chart commit `8b7b82e3d9f45385c57714407a5e251c7e636f60` and index `sha256:0b14294b504ace6b8b5c256ad3ad31a0e833c985dfb4e2d3f333ddab461ecf29`. Verify readiness, activity history and existing workloads. See [migration and recovery](modules.md).
+
+## Previous candidate · v1.5.0-rc.15
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.15) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47493283293) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/24c19b0d099c20b1f63188f44ad7e6d9b27ec3bd)
 
