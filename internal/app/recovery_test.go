@@ -14,7 +14,7 @@ import (
 const recoveryVMs = "/apis/kubevirt.io/v1/namespaces/lab/virtualmachines/"
 const recoverySnapshots = "/apis/snapshot.kubevirt.io/v1beta1/namespaces/lab/virtualmachinesnapshots"
 const recoveryClones = "/apis/clone.kubevirt.io/v1beta1/namespaces/lab/virtualmachineclones"
-const savedSnapshot = `{"apiVersion":"snapshot.kubevirt.io/v1beta1","kind":"VirtualMachineSnapshot","metadata":{"name":"saved","uid":"snap-id","annotations":{"clusterdesk.local/source-vm-uid":"original"},"creationTimestamp":"2026-04-01T05:06:07Z"},"spec":{"source":{"apiGroup":"kubevirt.io","kind":"VirtualMachine","name":"guest"}},"status":{"phase":"Succeeded","sourceUID":"original","readyToUse":true,"snapshotVolumes":{"excludedVolumes":["seed"]}}}`
+const savedSnapshot = `{"apiVersion":"snapshot.kubevirt.io/v1beta1","kind":"VirtualMachineSnapshot","metadata":{"namespace":"lab","name":"saved","uid":"snap-id","resourceVersion":"22","annotations":{"clusterdesk.local/source-vm-uid":"original"},"creationTimestamp":"2026-04-01T05:06:07Z"},"spec":{"source":{"apiGroup":"kubevirt.io","kind":"VirtualMachine","name":"guest"}},"status":{"phase":"Succeeded","sourceUID":"original","readyToUse":true,"snapshotVolumes":{"excludedVolumes":["seed"]}}}`
 
 func recoveryFailure(w http.ResponseWriter, code int) {
 	reason := map[int]string{403: "Forbidden", 404: "NotFound"}[code]
@@ -30,7 +30,7 @@ func serveRecovery(t *testing.T, uid, body string, writes bool, upstream http.Ha
 			t.Error("missing caller identity")
 		}
 		if r.Method == "GET" && r.URL.Path == recoveryVMs+"guest" {
-			w.Write([]byte(editableGuest))
+			w.Write([]byte(strings.Replace(editableGuest, `"metadata":{`, `"metadata":{"name":"guest","namespace":"lab",`, 1)))
 			return
 		}
 		upstream(w, r)
@@ -145,8 +145,8 @@ func TestRecoverySubmit(t *testing.T) {
 					t.Errorf("unexpected %s %s", r.Method, r.URL)
 				}
 			})
-			if tc.want == http.StatusForbidden && tc.name != "read only" && !strings.Contains(w.Body.String(), "upstream Forbidden") {
-				t.Errorf("lost upstream error: %s", w.Body)
+			if strings.Contains(w.Body.String(), "upstream Forbidden") {
+				t.Errorf("exposed raw upstream error: %s", w.Body)
 			}
 			if w.Code != tc.want || (posts == 1) != (tc.want == 202 || tc.name == "denied create") || posts > 1 {
 				t.Fatalf("status %d, %d writes, %s", w.Code, posts, w.Body)
@@ -188,7 +188,7 @@ func TestRecoveryList(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(body, `"restorable":true`) || !strings.Contains(body, `"created":"2026-04-01T05:06:07Z"`) || !strings.Contains(body, "seed") || strings.Contains(body, "unrelated") {
 			t.Fatalf("snapshot listing %d %s", w.Code, body)
 		}
-		if code == 200 && (!strings.Contains(body, "Storage failed") || !strings.Contains(body, `"action":"restore"`)) {
+		if code == 200 && (!strings.Contains(body, "KubeVirt reported a copy failure") || !strings.Contains(body, `"action":"restore"`)) {
 			t.Fatal(body)
 		}
 		if code == 403 && !strings.Contains(body, "Listing denied in this namespace.") || code == 404 && !strings.Contains(body, "The KubeVirt v1beta1 API is unavailable.") {
@@ -238,7 +238,7 @@ func TestDisklessDirectClone(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "GET " + recoveryVMs + "guest":
-			w.Write([]byte(`{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","metadata":{"name":"guest","uid":"original"},"spec":{"template":{"spec":{"domain":{"devices":{}}}}}}`))
+			w.Write([]byte(`{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","metadata":{"namespace":"lab","name":"guest","uid":"original","resourceVersion":"1"},"spec":{"template":{"spec":{"domain":{"devices":{}}}}}}`))
 		case "GET " + recoveryVMs + "copy":
 			recoveryFailure(w, 404)
 		case "POST " + recoveryClones:

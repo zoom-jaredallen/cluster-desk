@@ -17,7 +17,7 @@ func TestReviewedSnapshot(t *testing.T) {
 		want                int
 	}{
 		{"replaced during review", "POST", "race", 409}, {"detached template", "POST", "detached", 409},
-		{"changed claim", "POST", "changedClaim", 409}, {"captured claim", "POST", "sameClaim", 202},
+		{"changed claim", "POST", "changedClaim", 409}, {"captured claim", "POST", "sameClaim", 202}, {"CSI unready", "POST", "pendingClaim", 409}, {"CSI denied", "POST", "deniedClaim", 409},
 		{"review", "GET", "", 200}, {"rollback", "POST", "", 202}, {"remove", "DELETE", "", 202}, {"wrong confirmation", "DELETE", "confirmation", 409}, {"stale", "POST", "stale", 409}, {"replaced snapshot", "DELETE", "replaced", 409}, {"partial", "POST", "partial", 409}, {"active restore", "DELETE", "busy", 409}, {"copy in progress", "DELETE", "clone", 409}, {"running", "POST", "running", 409}, {"cannot establish consumers", "DELETE", "denied", 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,23 +58,34 @@ func TestReviewedSnapshot(t *testing.T) {
 						result = strings.Replace(result, "Stopped", "Running", 1)
 					}
 				case recoverySnapshots + "/saved":
-					result = strings.Replace(savedSnapshot, `"uid":"snap-id"`, `"uid":"snap-id","resourceVersion":"22"`, 1)
+					result = savedSnapshot
 					if tc.block != "partial" {
 						result = strings.Replace(result, `"excludedVolumes":["seed"]`, `"includedVolumes":[]`, 1)
 					}
 					if strings.HasSuffix(tc.block, "Claim") {
-						result = strings.Replace(result, `"snapshotVolumes":{"includedVolumes":[]}`, `"virtualMachineSnapshotContentName":"content","snapshotVolumes":{"includedVolumes":["root"]}`, 1)
+						result = strings.Replace(result, `"snapshotVolumes":{"includedVolumes":[]}`, `"virtualMachineSnapshotContentName":"vmsnapshot-content-snap-id","snapshotVolumes":{"includedVolumes":["root"]}`, 1)
 					}
 					reads++
 					if reads > 1 && tc.block == "race" {
 						result = strings.Replace(result, "snap-id", "different", 1)
 					}
-				case "/apis/snapshot.kubevirt.io/v1beta1/namespaces/lab/virtualmachinesnapshotcontents/content":
-					result = `{"spec":{"virtualMachineSnapshotName":"saved","volumeBackups":[{"volumeName":"root","persistentVolumeClaim":{"metadata":{"name":"disk","uid":"old"}}}]}}`
+				case recoveryContentsPath:
+					result = strings.Replace(recoveryCapturedRoot, `,{"name":"extra","persistentVolumeClaim":{"claimName":"extra-data"}}`, "", 1)
+				case recoveryCSIPath:
+					result = recoveryCSIRoot
+					if tc.block == "pendingClaim" {
+						result = strings.Replace(result, `"readyToUse":true`, `"readyToUse":false`, 1)
+					}
+					if tc.block == "deniedClaim" {
+						recoveryFailure(w, 403)
+						return
+					}
+				case recoveryCSIBindingPath:
+					result = recoveryCSIRootBinding
 				case "/api/v1/namespaces/lab/persistentvolumeclaims/disk":
-					result = `{"metadata":{"uid":"old"}}`
+					result = `{"metadata":{"namespace":"lab","name":"disk","uid":"claim-id","resourceVersion":"1"}}`
 					if tc.block == "changedClaim" {
-						result = `{"metadata":{"uid":"new"}}`
+						result = strings.Replace(result, "claim-id", "changed", 1)
 					}
 				case restores:
 					result = `{"items":[]}`

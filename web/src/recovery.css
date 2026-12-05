@@ -57,3 +57,29 @@
   color: white;
   border-color: #9d3025;
 }
+.recovery-disk-details summary {
+  padding: 8px 0;
+}
+.recovery-disk-evidence {
+  margin: 12px 0;
+}
+.recovery-disk-evidence table {
+  width: 100%;
+  table-layout: fixed;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-collapse: collapse;
+  text-align: left;
+}
+.recovery-disk-evidence th,
+.recovery-disk-evidence td {
+  padding: 8px 6px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.recovery-disk-evidence th:first-child {
+  width: 34%;
+}
+.recovery-disk-evidence small {
+  margin-bottom: 0;
+}

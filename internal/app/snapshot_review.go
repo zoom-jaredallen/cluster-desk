@@ -1,9 +1,9 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"slices"
-	"strings"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -11,6 +11,7 @@ import (
 	clone "kubevirt.io/api/clone/v1beta1"
 	virt "kubevirt.io/api/core/v1"
 	snapshot "kubevirt.io/api/snapshot/v1beta1"
+	snapshotclient "kubevirt.io/client-go/kubevirt/typed/snapshot/v1beta1"
 )
 
 // Review uses the same reads on submission. Kubernetes can condition deletion
@@ -30,7 +31,7 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 	}
 	q.core = core
 	if err = a.read(ctx); err != nil {
-		return err
+		return recoveryError(err, "The current VM and instance could not be reviewed.")
 	}
 	sc, err := kube.Snapshots(q.base, c)
 	if err != nil {
@@ -43,9 +44,9 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 	snaps, restores := sc.VirtualMachineSnapshots(q.ns), sc.VirtualMachineRestores(q.ns)
 	snap, err := snaps.Get(ctx, name, meta.GetOptions{})
 	if err != nil {
-		return kube.SDKError(err)
+		return recoveryError(err, "The selected snapshot could not be read.")
 	}
-	if !snapshotBelongsTo(snap, q.name, q.uid) || snap.UID == "" || snap.ResourceVersion == "" || snap.DeletionTimestamp != nil {
+	if !recoveryIdentity(snap.ObjectMeta, q.ns, name) || !snapshotBelongsTo(snap, q.name, q.uid) || snap.DeletionTimestamp != nil {
 		return kube.E(409, "Snapshot identity changed. Refresh the VM.")
 	}
 	v := client.SnapshotReview{VmVersion: q.vm.ResourceVersion, SnapshotUID: string(snap.UID), SnapshotVersion: snap.ResourceVersion, Policy: "Delete", Restores: []string{}, CurrentDisks: []string{}, RollbackReason: a.report.EditReason}
@@ -55,71 +56,63 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 	if len(snap.OwnerReferences) > 0 || snap.Status == nil || snap.Status.SourceUID == nil || string(*snap.Status.SourceUID) != q.uid || (snap.Status.Phase != snapshot.Succeeded && snap.Status.Phase != snapshot.Failed) {
 		v.DeleteReason = "Only finished, independently owned snapshots with a verified source can be removed."
 	}
-	if err = runtimePages(func(o meta.ListOptions) (string, error) {
-		page, e := restores.List(ctx, o)
-		if e != nil {
-			return "", e
+	if err = recoveryEach(func(opts meta.ListOptions) ([]snapshot.VirtualMachineRestore, string, error) {
+		page, err := restores.List(ctx, opts)
+		if err != nil {
+			return nil, "", err
 		}
-		if page.Items == nil {
-			return "", kube.E(502, "Incomplete restore inventory")
+		return page.Items, page.Continue, nil
+	}, func(item snapshot.VirtualMachineRestore) error {
+		same := item.Spec.VirtualMachineSnapshotName == name
+		target := item.Spec.Target.Name == q.name
+		if !same && !target {
+			return nil
 		}
-		for i := range page.Items {
-			item := &page.Items[i]
-			same := item.Spec.VirtualMachineSnapshotName == name
-			target := item.Spec.Target.Name == q.name
-			if !same && !target {
-				continue
-			}
-			done := item.Status != nil && item.Status.Complete != nil && *item.Status.Complete
-			state := "Pending"
-			if item.Status != nil {
-				for _, cond := range item.Status.Conditions {
-					if cond.Status == "True" {
-						state = strings.TrimSpace(cond.Reason + " " + cond.Message)
-					}
-				}
-			}
-			if done {
+		done := item.Status != nil && item.Status.Complete != nil && *item.Status.Complete
+		state := "Pending"
+		if item.Status != nil {
+			switch recoveryRestoreState(&item) {
+			case "complete":
 				state = "Complete"
-			} else {
-				if same {
-					v.DeleteReason = "A restore still references this snapshot. Wait for completion."
-				}
-				if target {
-					v.RollbackReason = "Another restore targets this VM. Resolve it first."
-				}
+			case "failed":
+				state = "Failed"
+			case "deleting":
+				state = "Deleting"
 			}
+		}
+		if !done {
 			if same {
-				v.Restores = append(v.Restores, item.Name+" → "+item.Spec.Target.Name+" · "+state)
+				v.DeleteReason = "A restore still references this snapshot. Wait for completion."
+			}
+			if target {
+				v.RollbackReason = "Another restore targets this VM. Resolve it first."
 			}
 		}
-		return page.Continue, nil
+		if same {
+			v.Restores = append(v.Restores, item.Name+" → "+item.Spec.Target.Name+" · "+state)
+		}
+		return nil
 	}); err != nil {
-		return err
+		return recoveryError(err, "The restore inventory could not be verified. Check access and refresh.")
 	}
-	if err = runtimePages(func(o meta.ListOptions) (string, error) {
-		page, e := cc.VirtualMachineClones(q.ns).List(ctx, o)
-		if e != nil {
-			return "", e
+	if err = recoveryEach(func(opts meta.ListOptions) ([]clone.VirtualMachineClone, string, error) {
+		page, err := cc.VirtualMachineClones(q.ns).List(ctx, opts)
+		if err != nil {
+			return nil, "", err
 		}
-		if page.Items == nil {
-			return "", kube.E(502, "Incomplete clone inventory")
+		return page.Items, page.Continue, nil
+	}, func(cl clone.VirtualMachineClone) error {
+		src := cl.Spec.Source
+		if src != nil && src.Kind == "VirtualMachineSnapshot" && src.Name == name && cl.Status.Phase != clone.Succeeded {
+			v.DeleteReason = "A clone still depends on this snapshot. Resolve the copy first."
 		}
-		for i := range page.Items {
-			cl := &page.Items[i]
-			src := cl.Spec.Source
-			if src != nil && src.Kind == "VirtualMachineSnapshot" && src.Name == name && cl.Status.Phase != clone.Succeeded {
-				v.DeleteReason = "A clone still depends on this snapshot. Resolve the copy first."
-			}
-		}
-		return page.Continue, nil
+		return nil
 	}); err != nil {
-		return err
+		return recoveryError(err, "The clone inventory could not be verified. Check access and refresh.")
 	}
 	if v.RollbackReason == "" {
 		v.RollbackReason = rollbackCoverage(q, snap, &v)
 		if v.RollbackReason == "" && len(v.CurrentDisks) > 0 {
-			v.RollbackReason = verifySnapshotClaims(r, q, snap)
 			used, e := q.diskConsumersExcept(ctx, q.uid)
 			if e != nil {
 				v.RollbackReason = "Cannot verify disk consumers. Restore to a new VM instead."
@@ -133,6 +126,9 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 		}
 	}
 	if r.Method == "GET" {
+		if v.RollbackReason == "" {
+			v.RollbackReason = verifySnapshotClaims(ctx, q, sc, snap, v.CurrentDisks)
+		}
 		output(w, 200, v)
 		return nil
 	}
@@ -157,23 +153,26 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 			return kube.E(409, v.RollbackReason)
 		}
 		if err = a.read(ctx); err != nil {
-			return err
+			return recoveryError(err, "The current VM and instance could not be rechecked.")
 		}
 		if a.report.EditReason != "" || q.vm.ResourceVersion != v.VmVersion {
 			return kube.E(409, "The VM changed during review. Refresh before restoring.")
 		}
 		latest, e := snaps.Get(ctx, name, meta.GetOptions{})
 		if e != nil {
-			return kube.SDKError(e)
+			return recoveryError(e, "The selected snapshot could not be rechecked.")
 		}
-		if latest.UID != snap.UID || latest.ResourceVersion != snap.ResourceVersion || !restorable(latest, q.name, q.uid) {
+		if !recoveryIdentity(latest.ObjectMeta, q.ns, name) || latest.UID != snap.UID || latest.ResourceVersion != snap.ResourceVersion || !restorable(latest, q.name, q.uid) {
 			return kube.E(409, "The snapshot changed during review. Refresh before restoring.")
 		}
+		if reason := verifySnapshotClaims(ctx, q, sc, latest, v.CurrentDisks); reason != "" {
+			return kube.E(409, reason)
+		}
 		readiness, volumes := snapshot.VirtualMachineRestoreFailImmediate, snapshot.VolumeRestorePolicyRandomizeNames
-		_, err = restores.Create(ctx, &snapshot.VirtualMachineRestore{ObjectMeta: meta.ObjectMeta{GenerateName: "desk-restore-", Namespace: q.ns, Annotations: map[string]string{sourceVMUID: q.uid, "clusterdesk.local/source-snapshot-uid": v.SnapshotUID}}, Spec: snapshot.VirtualMachineRestoreSpec{Target: recoveryRef("kubevirt.io", "VirtualMachine", q.name), VirtualMachineSnapshotName: name, TargetReadinessPolicy: &readiness, VolumeRestorePolicy: &volumes}}, meta.CreateOptions{})
+		_, err = restores.Create(ctx, &snapshot.VirtualMachineRestore{ObjectMeta: meta.ObjectMeta{GenerateName: "desk-restore-", Namespace: q.ns, Annotations: map[string]string{sourceVMUID: q.uid, recoverySnapshotUIDAnnotation: v.SnapshotUID}}, Spec: snapshot.VirtualMachineRestoreSpec{Target: recoveryRef("kubevirt.io", "VirtualMachine", q.name), VirtualMachineSnapshotName: name, TargetReadinessPolicy: &readiness, VolumeRestorePolicy: &volumes}}, meta.CreateOptions{})
 	}
 	if err != nil {
-		return kube.SDKError(err)
+		return recoveryError(err, "KubeVirt did not confirm the snapshot change. Refresh its status before retrying.")
 	}
 	w.WriteHeader(http.StatusAccepted)
 	return nil
@@ -184,7 +183,7 @@ func rollbackCoverage(q *runtimeReview, snap *snapshot.VirtualMachineSnapshot, v
 		return "Wait for a ready snapshot of this VM."
 	}
 	volumes := snap.Status.SnapshotVolumes
-	if volumes != nil && len(volumes.ExcludedVolumes) > 0 {
+	if volumes != nil && len(volumes.ExcludedVolumes) > 0 && snap.Status.VirtualMachineSnapshotContentName == nil {
 		return "The snapshot excludes volumes. Review a separate copy instead."
 	}
 	if q.vm.Spec.Template == nil {
@@ -221,31 +220,29 @@ func rollbackCoverage(q *runtimeReview, snap *snapshot.VirtualMachineSnapshot, v
 
 // Volume aliases can be reused. Verify the actual claim captured behind
 // each alias, including its UID, before replacing the guest configuration.
-func verifySnapshotClaims(r *http.Request, q *runtimeReview, snap *snapshot.VirtualMachineSnapshot) string {
-	const blocked = "Cannot match every current disk to its captured claim identity. Check snapshot content permissions or restore to a new VM."
-	ref := snap.Status.VirtualMachineSnapshotContentName
-	if ref == nil || !kube.Name(*ref) {
-		return blocked
+func verifySnapshotClaims(ctx context.Context, q *runtimeReview, sc snapshotclient.SnapshotV1beta1Interface, snap *snapshot.VirtualMachineSnapshot, currentDisks []string) string {
+	reported := snap.Status.SnapshotVolumes
+	if reported == nil {
+		return "KubeVirt has not reported disk coverage. Review a separate copy instead."
 	}
-	var content struct {
-		Spec struct {
-			VirtualMachineSnapshotName string
-			VolumeBackups              []struct {
-				VolumeName            string
-				PersistentVolumeClaim struct{ Metadata meta.ObjectMeta }
-			}
-		}
+	if len(currentDisks) == 0 && len(reported.IncludedVolumes) == 0 && snap.Status.VirtualMachineSnapshotContentName == nil {
+		return ""
 	}
-	if kube.JSON(r.Context(), q.http, "GET", q.base+"/apis/snapshot.kubevirt.io/v1beta1/namespaces/"+q.ns+"/virtualmachinesnapshotcontents/"+*ref, "", nil, &content) != nil || content.Spec.VirtualMachineSnapshotName != snap.Name {
-		return blocked
+
+	ctx, cancel := context.WithTimeout(ctx, recoveryDiskBudget)
+	defer cancel()
+	inspection := inspectRecoveryDisks(ctx, q.base, q.http, sc, q.ns, snap)
+	if inspection.report.Coverage != "complete" || inspection.report.CopyBlockReason != "" {
+		return "Every captured disk must have a verified, ready CSI snapshot. Inspect snapshot disks before rolling back."
 	}
-	captured := map[string]meta.ObjectMeta{}
-	for _, backup := range content.Spec.VolumeBackups {
-		if _, duplicate := captured[backup.VolumeName]; duplicate {
-			return blocked
-		}
-		captured[backup.VolumeName] = backup.PersistentVolumeClaim.Metadata
+	if len(currentDisks) == 0 {
+		return ""
 	}
+	core, err := kube.NewClients(q.base, q.http).CoreV1()
+	if err != nil {
+		return "Cannot read current claim identities. Review a separate copy instead."
+	}
+	const blocked = "Cannot match every current disk to its captured claim identity. Review a separate copy instead."
 	for _, vol := range q.vm.Spec.Template.Spec.Volumes {
 		var name string
 		if vol.DataVolume != nil {
@@ -255,12 +252,12 @@ func verifySnapshotClaims(r *http.Request, q *runtimeReview, snap *snapshot.Virt
 		} else {
 			continue
 		}
-		old := captured[vol.Name]
-		if !kube.Name(name) || old.Name != name || old.UID == "" {
+		backup, ok := inspection.backups[vol.Name]
+		if !ok || backup.PersistentVolumeClaim.Name != name {
 			return blocked
 		}
-		var current struct{ Metadata meta.ObjectMeta }
-		if kube.JSON(r.Context(), q.http, "GET", q.base+"/api/v1/namespaces/"+q.ns+"/persistentvolumeclaims/"+name, "", nil, &current) != nil || current.Metadata.UID != old.UID || current.Metadata.DeletionTimestamp != nil {
+		current, err := core.PersistentVolumeClaims(q.ns).Get(ctx, name, meta.GetOptions{})
+		if err != nil || !recoveryIdentity(current.ObjectMeta, q.ns, name) || current.UID != backup.PersistentVolumeClaim.UID || current.DeletionTimestamp != nil {
 			return blocked
 		}
 	}

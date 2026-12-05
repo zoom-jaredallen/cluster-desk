@@ -2325,3 +2325,34 @@ type MigrationCheck struct {
 	State  string `json:"state"`
 	Detail string `json:"detail"`
 }
+
+type VMRecoveryDisks struct {
+	Snapshot        string           `json:"snapshot"`
+	SnapshotUID     string           `json:"snapshotUID"`
+	ObservedAt      string           `json:"observedAt"`
+	Coverage        string           `json:"coverage"`
+	Content         string           `json:"content,omitempty"`
+	Message         string           `json:"message,omitempty"`
+	CopyBlockReason string           `json:"copyBlockReason,omitempty"`
+	RestoreIssue    string           `json:"restoreIssue,omitempty"`
+	Volumes         []VMRecoveryDisk `json:"volumes"`
+}
+
+type VMRecoveryDisk struct {
+	Name        string                  `json:"name"`
+	State       string                  `json:"state"`
+	SourceClaim string                  `json:"sourceClaim,omitempty"`
+	CsiSnapshot string                  `json:"csiSnapshot,omitempty"`
+	CsiContent  string                  `json:"csiContent,omitempty"`
+	Driver      string                  `json:"driver,omitempty"`
+	RestoreSize string                  `json:"restoreSize,omitempty"`
+	Message     string                  `json:"message,omitempty"`
+	Restores    []VMRecoveryDiskRestore `json:"restores,omitempty"`
+}
+
+type VMRecoveryDiskRestore struct {
+	Name   string `json:"name"`
+	Target string `json:"target"`
+	Claim  string `json:"claim"`
+	State  string `json:"state"`
+}

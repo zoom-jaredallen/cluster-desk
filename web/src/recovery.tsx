@@ -1,4 +1,9 @@
 import { PermissionButton } from "./permission-button";
+import {
+  RecoveryDiskEvidence,
+  SnapshotDiskEvidence,
+  useRecoveryDisks,
+} from "./recovery-disks";
 import { SnapshotActions } from "./snapshot-review";
 import { useEffect, useState } from "react";
 import type { RecoveryRequest, VM, VMRecovery } from "./api/generated";
@@ -53,7 +58,9 @@ export function Recovery({ vm, writable, admin }: Props) {
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary>Snapshots and clones</summary>
-      {open && <RecoveryPanel vm={vm} writable={writable} admin={admin} />}
+      {open && (
+        <RecoveryPanel key={vm.uid} vm={vm} writable={writable} admin={admin} />
+      )}
     </details>
   );
 }
@@ -68,6 +75,7 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [acknowledged, setAcknowledged] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     let timer: number;
@@ -107,11 +115,12 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
   function select(next?: Selection) {
     choose(next);
     setName("");
+    setAcknowledged("");
     setError("");
     setNotice("");
   }
   async function submit() {
-    if (!choice || saving) return;
+    if (!choice || saving || (!snapshot && !copyReady)) return;
     setSaving(true);
     setError("");
     try {
@@ -132,6 +141,16 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
   const source = ready.find(
     (o) => o.uid === choice?.snapshotUID && o.name === choice.snapshot,
   );
+  const diskEvidence = useRecoveryDisks(url, vm.uid, source, revision);
+  const reviewKey = `${source?.uid}/${revision}`;
+  const needsAcknowledgement =
+    !!source && diskEvidence.report?.coverage !== "complete";
+  const copyReady =
+    !!source &&
+    !diskEvidence.loading &&
+    !diskEvidence.stale &&
+    !diskEvidence.report?.copyBlockReason &&
+    (!needsAcknowledgement || acknowledged === reviewKey);
   const sameTarget = !snapshot && name === vm.name;
   return (
     <>
@@ -184,6 +203,7 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
                 value={source?.uid ?? ""}
                 onChange={(e) => {
                   const selected = ready.find((o) => o.uid === e.target.value);
+                  setAcknowledged("");
                   choose({
                     action: "clone",
                     snapshot: selected?.name,
@@ -205,7 +225,9 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
               ? "Capture the VM configuration and supported volumes. Check which disks were included before restoring."
               : source
                 ? `Create a separate VM in ${vm.namespace} from ${source.name}. Keep this snapshot until you verify the new disks. Review guest identity and networking before running both copies.`
-                : "For a current copy, cancel and take a fresh snapshot first. Select it once it is ready."}
+                : choice.action === "clone"
+                  ? "For a current copy, cancel and take a fresh snapshot first. Select it once it is ready."
+                  : "The selected snapshot is no longer ready. Refresh recovery status and select it again."}
           </p>
           <label className="field">
             {snapshot ? "Snapshot name" : "New VM name"}
@@ -220,11 +242,26 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {!!source?.excludedVolumes?.length && (
-            <p role="alert">
-              Excluded from this copy · {source.excludedVolumes.join(", ")}
-            </p>
-          )}
+          {source && <RecoveryDiskEvidence evidence={diskEvidence} />}
+          {source &&
+            needsAcknowledgement &&
+            !diskEvidence.loading &&
+            !diskEvidence.stale &&
+            !diskEvidence.report?.copyBlockReason && (
+              <label className="snapshot-consent">
+                <input
+                  type="checkbox"
+                  required
+                  disabled={saving}
+                  checked={acknowledged === reviewKey}
+                  onChange={(event) =>
+                    setAcknowledged(event.target.checked ? reviewKey : "")
+                  }
+                />
+                I reviewed the disk coverage and accept that some disk data may
+                be missing.
+              </label>
+            )}
           {sameTarget && <p>Choose a different VM name.</p>}
           {error && (
             <p className="error" role="alert">
@@ -242,7 +279,7 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
                 !name ||
                 sameTarget ||
                 !report ||
-                (!snapshot && !source)
+                (!snapshot && !copyReady)
               }
             >
               {saving ? "Submitting…" : submitLabels[choice.action]}
@@ -295,6 +332,9 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
             >
               Restore to new VM
             </PermissionButton>
+          )}
+          {op.action === "snapshot" && !choice && (
+            <SnapshotDiskEvidence url={url} vmUID={vm.uid} snapshot={op} />
           )}
           {op.action === "snapshot" && (
             <SnapshotActions

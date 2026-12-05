@@ -7079,6 +7079,78 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}/disks": {
+      "get": {
+        "operationId": "getVMRecoveryDisks",
+        "description": "Inspect the selected VM snapshot by UID. View captured and omitted volumes, live CSI bindings and available restore controller evidence.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "snapshotUID",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Observed disk coverage and restore evidence. Optional reads can be missing or denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMRecoveryDisks"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -16737,6 +16809,134 @@
           "detail"
         ],
         "additionalProperties": false
+      },
+      "VMRecoveryDisks": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "snapshot": {
+            "type": "string"
+          },
+          "snapshotUID": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "copyBlockReason": {
+            "type": "string"
+          },
+          "restoreIssue": {
+            "type": "string"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VMRecoveryDisk"
+            }
+          }
+        },
+        "required": [
+          "snapshot",
+          "snapshotUID",
+          "observedAt",
+          "coverage",
+          "volumes"
+        ]
+      },
+      "VMRecoveryDisk": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "omitted",
+              "configuration",
+              "unknown",
+              "pending",
+              "error",
+              "deleting"
+            ]
+          },
+          "sourceClaim": {
+            "type": "string"
+          },
+          "csiSnapshot": {
+            "type": "string"
+          },
+          "csiContent": {
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "restoreSize": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "restores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VMRecoveryDiskRestore"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ]
+      },
+      "VMRecoveryDiskRestore": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "pending",
+              "failed",
+              "deleting"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "target",
+          "claim",
+          "state"
+        ]
       }
     }
   }

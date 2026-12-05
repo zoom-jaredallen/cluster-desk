@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"sort"
@@ -59,15 +60,6 @@ func recoveryOperation(m *metav1.ObjectMeta, action, phase string) client.Recove
 	return op
 }
 
-func addRecoveryCondition(op *client.RecoveryOperation, reason, message string) {
-	if detail := strings.TrimSpace(reason + " " + message); detail != "" {
-		if op.Message != "" {
-			op.Message += " · "
-		}
-		op.Message += detail
-	}
-}
-
 func snapshotOperation(o *snapshot.VirtualMachineSnapshot, vm, uid string) client.RecoveryOperation {
 	s := o.Status
 	if s == nil {
@@ -86,11 +78,8 @@ func snapshotOperation(o *snapshot.VirtualMachineSnapshot, vm, uid string) clien
 		op.IncludedVolumes = v.IncludedVolumes
 		op.ExcludedVolumes = v.ExcludedVolumes
 	}
-	for _, condition := range s.Conditions {
-		addRecoveryCondition(&op, condition.Reason, condition.Message)
-	}
-	if s.Error != nil && s.Error.Message != nil {
-		op.Message = *s.Error.Message
+	if s.Error != nil || s.Phase == snapshot.Failed {
+		op.Message = "KubeVirt reported a snapshot failure. Check snapshot events and storage support."
 	}
 	return op
 }
@@ -106,15 +95,15 @@ func cloneOperation(o *clone.VirtualMachineClone) client.RecoveryOperation {
 		}
 		op.Snapshot = source.Name
 	}
-	for _, condition := range o.Status.Conditions {
-		addRecoveryCondition(&op, condition.Reason, condition.Message)
+	if o.Status.Phase == clone.Failed {
+		op.Message = "KubeVirt reported a copy failure. Check clone and restore events, storage readiness and namespace quota."
 	}
 	return op
 }
 
 func readRecovery(page func(metav1.ListOptions) (string, error)) (string, error) {
 	opts := metav1.ListOptions{Limit: 100}
-	for {
+	for range recoveryMaxPages {
 		next, err := page(opts)
 		if err != nil {
 			err = kube.SDKError(err)
@@ -127,13 +116,17 @@ func readRecovery(page func(metav1.ListOptions) (string, error)) (string, error)
 					return "The KubeVirt v1beta1 API is unavailable.", nil
 				}
 			}
-			return "", err
+			return "", recoveryError(err, "KubeVirt recovery inventory could not be read.")
 		}
 		if next == "" {
 			return "", nil
 		}
+		if next == opts.Continue {
+			break
+		}
 		opts.Continue = next
 	}
+	return "The recovery list is incomplete. Its page limit or continuation failed.", nil
 }
 
 func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Client) error {
@@ -151,9 +144,9 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 	vms := core.VirtualMachines(ns)
 	current, err := vms.Get(ctx, vm, metav1.GetOptions{})
 	if err != nil {
-		return kube.SDKError(err)
+		return recoveryError(err, "The source VM could not be read. Check namespace access and refresh.")
 	}
-	if string(current.UID) != uid || current.DeletionTimestamp != nil {
+	if !recoveryIdentity(current.ObjectMeta, ns, vm) || string(current.UID) != uid || current.DeletionTimestamp != nil {
 		return kube.E(409, "The VM changed or is being deleted. Refresh inventory.")
 	}
 	snapshotClient, err := kube.Snapshots(s.Cluster.Base, c)
@@ -228,6 +221,7 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 		if req.Name == vm {
 			return kube.E(400, "Choose a different VM name")
 		}
+		var reviewed *snapshot.VirtualMachineSnapshot
 		// Keep direct clone support for diskless clients. A temporary clone
 		// snapshot can disappear before asynchronous CSI restore finishes.
 		if req.Action == "clone" && req.Snapshot == "" && req.SnapshotUID == "" {
@@ -241,13 +235,22 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 			}
 			snap, getErr := snapshots.Get(ctx, req.Snapshot, metav1.GetOptions{})
 			if getErr != nil {
-				return kube.SDKError(getErr)
+				return recoveryError(getErr, "The selected snapshot could not be read.")
 			}
-			if string(snap.UID) != req.SnapshotUID || !restorable(snap, vm, uid) {
+			if !recoveryIdentity(snap.ObjectMeta, ns, req.Snapshot) || string(snap.UID) != req.SnapshotUID || !restorable(snap, vm, uid) {
 				return kube.E(409, "Select a ready snapshot of this VM and check its identity again")
 			}
+			if snap.Status.VirtualMachineSnapshotContentName != nil {
+				diskCtx, cancel := context.WithTimeout(ctx, recoveryDiskBudget)
+				evidence := inspectRecoveryDisks(diskCtx, s.Cluster.Base, c, snapshotClient, ns, snap)
+				cancel()
+				if evidence.report.CopyBlockReason != "" {
+					return kube.E(409, evidence.report.CopyBlockReason)
+				}
+			}
+			reviewed = snap
 			source = recoveryRef(snapshot.SchemeGroupVersion.Group, "VirtualMachineSnapshot", req.Snapshot)
-			annotations["clusterdesk.local/source-snapshot-uid"] = req.SnapshotUID
+			annotations[recoverySnapshotUIDAnnotation] = req.SnapshotUID
 			annotations["clusterdesk.local/copy-action"] = req.Action
 		}
 		// The native clone controller resolves references by name. Reject existing
@@ -259,7 +262,23 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 		getErr = kube.SDKError(getErr)
 		var upstream *kube.Error
 		if !errors.As(getErr, &upstream) || upstream.Code != http.StatusNotFound {
-			return getErr
+			return recoveryError(getErr, "The destination VM name could not be checked.")
+		}
+		live, getErr := vms.Get(ctx, vm, metav1.GetOptions{})
+		if getErr != nil {
+			return recoveryError(getErr, "The source VM could not be rechecked.")
+		}
+		if !recoveryIdentity(live.ObjectMeta, ns, vm) || live.UID != current.UID || live.ResourceVersion != current.ResourceVersion || live.DeletionTimestamp != nil {
+			return kube.E(409, "The source VM changed during recovery review. Refresh before submitting.")
+		}
+		if reviewed != nil {
+			live, getErr := snapshots.Get(ctx, reviewed.Name, metav1.GetOptions{})
+			if getErr != nil {
+				return recoveryError(getErr, "The selected snapshot could not be rechecked.")
+			}
+			if !recoveryIdentity(live.ObjectMeta, ns, reviewed.Name) || live.UID != reviewed.UID || live.ResourceVersion != reviewed.ResourceVersion || !restorable(live, vm, uid) {
+				return kube.E(409, "The selected snapshot changed during review. Refresh before submitting.")
+			}
 		}
 		target := recoveryRef(kind.Group, kind.Kind, req.Name)
 		_, err = clones.Create(ctx, &clone.VirtualMachineClone{
@@ -270,7 +289,7 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 		return kube.E(400, "Choose snapshot, clone or restore")
 	}
 	if err != nil {
-		return kube.SDKError(err)
+		return recoveryError(err, "KubeVirt did not confirm the recovery request. Check permissions and existing operations before retrying.")
 	}
 	w.WriteHeader(http.StatusAccepted)
 	return nil
