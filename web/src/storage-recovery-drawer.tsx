@@ -290,6 +290,9 @@ function RecoveryReview({ change }: { change: StorageRecoveryResult }) {
       <Pair name="Recovery type">{recoveryKind(change.kind)}</Pair>
       <Pair name="CSI driver">{change.driver}</Pair>
       {change.retentionPolicy && <p>{retentionText(change.retentionPolicy, change.kind === "backup")}</p>}
+      {change.operation === "delete" && change.retentionPolicy === "Delete" && (
+        <p>Verify that existing restores can read their data before deleting this recovery point. A bound claim can still be restoring at the storage provider.</p>
+      )}
       {change.operation === "backup" && <p>Longhorn uploads the backup to the volume’s configured backup target. Wait for readiness before restoring.</p>}
       {change.operation === "snapshot" && <p>The CSI driver captures the source volume. Wait for readiness before restoring.</p>}
     </>

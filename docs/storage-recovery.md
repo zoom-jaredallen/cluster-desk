@@ -20,7 +20,7 @@ The controller provisions a fresh volume from the snapshot. A restore needs veri
 
 ## Delete a recovery point
 
-Cluster Desk deletes snapshots it manages whose bound content and policy it can verify. The content controls what happens next even if the original class was replaced. With **Delete**, the CSI controller attempts to remove the content and underlying recovery data. With **Retain**, the content and physical recovery data remain after the namespaced snapshot is removed. The storage administrator manages retained content and provider data through their existing tools. Cluster Desk checks for ongoing restores in the snapshot namespace. Kubernetes and the CSI controller own finalizers and reconciliation.
+Cluster Desk deletes snapshots it manages whose bound content and policy it can verify. The content controls what happens next even if the original class was replaced. With **Delete**, the CSI controller attempts to remove the content and underlying recovery data. With **Retain**, the content and physical recovery data remain after the namespaced snapshot is removed. The storage administrator manages retained content and provider data through their existing tools. Cluster Desk checks for claims still waiting to bind in the snapshot namespace. A provider such as Longhorn can continue restoring after Kubernetes reports a bound claim. Verify the restored data before deleting a recovery point with the **Delete** policy. Kubernetes and the CSI controller own finalizers and reconciliation.
 
 ## Access and review
 
