@@ -7656,3 +7656,38 @@ test("issuer setup reviews the exact namespace, provider and name before applyin
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
+
+test("issuer edit review retains the object the operator opened after a refresh", async (t) => {
+  const { page } = await networkFixture(t);
+  const observed = { uid: "issuer-opened", resourceVersion: "12" };
+  let current = observed;
+  const detail = {
+    issuer: { name: "authority", kind: "Issuer", namespace: "lab", provider: "selfSigned", owner: "Direct", state: "ready" },
+    config: { provider: "selfSigned", settings: {} },
+    dependentCertificates: [], dependencyState: "available", editable: true,
+    options: { namespaced: true, cluster: false, credentials: false },
+    credentials: [],
+  };
+  await page.route("**/api/v1/namespaces/lab/pki/issuers/authority", (route) =>
+    route.fulfill({ json: { ...detail, identity: current } }),
+  );
+  let intent;
+  await page.route("**/api/v1/namespaces/lab/pki/issuers", async (route) => {
+    intent = route.request().postDataJSON();
+    await route.fulfill({ status: 409, json: { message: "Reopen this issuer before reviewing." } });
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&tab=issuers&issuer=authority&issuerNamespace=lab");
+  await page.getByRole("link", { name: "Edit issuer", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByText("Advanced provider settings", { exact: true }).click();
+  await page.getByLabel("CRL distribution point URLs").fill("https://example.test/crl");
+  current = { uid: "issuer-replaced", resourceVersion: "13" };
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/pki/issuers/authority") && r.ok()),
+    page.locator("button.refresh").click(),
+  ]);
+  await page.getByRole("button", { name: "Review issuer", exact: true }).click();
+  await page.getByText("Reopen this issuer before reviewing.").waitFor();
+  assert.deepEqual(intent?.identity, observed);
+  assert.equal(intent?.config?.settings?.crl, "https://example.test/crl");
+});

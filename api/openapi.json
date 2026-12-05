@@ -19085,11 +19085,28 @@
           }
         }
       },
+      "PKIIssuerIdentity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uid",
+          "resourceVersion"
+        ],
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        }
+      },
       "PKIIssuerDetail": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "issuer",
+          "identity",
           "config",
           "dependentCertificates",
           "dependencyState",
@@ -19100,6 +19117,9 @@
         "properties": {
           "issuer": {
             "$ref": "#/components/schemas/PKIIssuerSummary"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/PKIIssuerIdentity"
           },
           "config": {
             "$ref": "#/components/schemas/PKIIssuerConfig"
@@ -19186,6 +19206,14 @@
           },
           "config": {
             "$ref": "#/components/schemas/PKIIssuerConfig"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/PKIIssuerIdentity",
+            "description": "The issuer UID and resourceVersion shown to the operator. Required for edit and retire."
+          },
+          "sourceIdentity": {
+            "$ref": "#/components/schemas/PKIIssuerIdentity",
+            "description": "The source issuer UID and resourceVersion shown to the operator. Required for clone."
           },
           "sourceName": {
             "type": "string"

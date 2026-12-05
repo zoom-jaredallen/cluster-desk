@@ -124,7 +124,7 @@ func pkiReadSettings(raw map[string]any, shape pkiIssuerShape) map[string]string
 			}
 		default:
 			v := certString(raw, path...)
-			if v != "" && pkiFieldValue(f.kind, v, false) == nil {
+			if v != "" && pkiFieldValue(f.kind, v) == nil {
 				out[f.key] = v
 			}
 		}
@@ -254,19 +254,23 @@ func pkiRef(value string) (name, key string) {
 	return
 }
 
-func pkiEndpointAllowed(v string) bool {
-	if v == pkiLEStaging || v == pkiLEProduction || v == "https://api.venafi.cloud/" {
-		return true
+func pkiEndpointAllowed(provider, endpoint string) bool {
+	switch endpoint {
+	case pkiLEStaging, pkiLEProduction:
+		return provider == "acme"
+	case "https://api.venafi.cloud/":
+		return provider == "venafiCloud"
 	}
-	for _, allowed := range strings.Split(os.Getenv("CLUSTERDESK_PKI_ISSUER_ENDPOINTS"), ",") {
-		if v == strings.TrimSpace(allowed) {
+	for _, entry := range strings.Split(os.Getenv("CLUSTERDESK_PKI_ISSUER_ENDPOINTS"), ",") {
+		key, allowed, found := strings.Cut(strings.TrimSpace(entry), "=")
+		if found && key == provider && allowed == endpoint {
 			return true
 		}
 	}
 	return false
 }
 
-func pkiFieldValue(kind, value string, enforceEndpoint bool) error {
+func pkiFieldValue(kind, value string) error {
 	if len(value) > 1024 && kind != "bundle" || strings.ContainsFunc(value, unicode.IsControl) {
 		return errors.New("value exceeds field limits")
 	}
@@ -285,9 +289,6 @@ func pkiFieldValue(kind, value string, enforceEndpoint bool) error {
 		if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil ||
 			endpoint.RawQuery != "" || strings.ContainsAny(value, "?#\\") {
 			return errors.New("use an HTTPS endpoint without credentials, query parameters or a fragment")
-		}
-		if enforceEndpoint && !pkiEndpointAllowed(value) {
-			return errors.New("the endpoint requires an administrator allowlist entry")
 		}
 	case "email":
 		addr, err := mail.ParseAddress(value)
@@ -334,7 +335,7 @@ func pkiSetSettings(raw map[string]any, shape pkiIssuerShape, settings map[strin
 			u.RemoveNestedField(raw, path...)
 			continue
 		}
-		if err := pkiFieldValue(f.kind, value, true); err != nil {
+		if err := pkiFieldValue(f.kind, value); err != nil {
 			return kube.E(400, f.key+": "+err.Error()+".")
 		}
 		var fieldValue any = value
@@ -385,6 +386,9 @@ func pkiIssuerSpec(config client.PKIIssuerConfig, previous map[string]any) (map[
 	shape, ok := pkiIssuerProviders[config.Provider]
 	if !ok || len(config.Settings) > 20 {
 		return nil, kube.E(400, "Select a supported issuer provider.")
+	}
+	if server := strings.TrimSpace(config.Settings["server"]); server != "" && !pkiEndpointAllowed(config.Provider, server) {
+		return nil, kube.E(400, "Choose a directory or server URL approved for this issuer provider.")
 	}
 	raw, found, _ := u.NestedMap(previous, shape.path)
 	if !found {

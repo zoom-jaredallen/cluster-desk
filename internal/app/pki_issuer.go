@@ -65,7 +65,7 @@ func (s *Server) pkiIssuerCanManage(r *http.Request, ns string) bool {
 	if ns == "" {
 		return s.allNamespaceAdmin(r)
 	}
-	return s.principal(r).role == "administrator" && s.managesNamespace(r, ns)
+	return s.Managed != nil && s.principal(r).role == "administrator" && s.managesNamespace(r, ns)
 }
 
 func (s *Server) pkiIssuerOptions(r *http.Request, ns string) client.PKIIssuerOptions {
@@ -189,14 +189,14 @@ func (s *Server) pkiIssuerDetail(w http.ResponseWriter, r *http.Request, h *http
 	_, owner, link, revision := pkiSource(ctx, c, live, s.pkiSourceAccess(r))
 	credentialNamespace := pkiCredentialNamespace(ns)
 	refsToCheck := pkiIssuerCredentials(cfg, false)
-	creds := pkiCredentialStates(ctx, c, credentialNamespace, refsToCheck, s.pkiIssuerCanManage(r, ns))
+	creds := pkiCredentialStates(ctx, c, credentialNamespace, refsToCheck, s.pkiIssuerCredentialAllowed(r, ns, credentialNamespace))
 	<-deps
 	if state == "available" {
 		count := len(refs)
 		issuer.Dependants = &count
 	}
 	output(w, http.StatusOK, client.PKIIssuerDetail{
-		Issuer: issuer, Config: cfg, DependentCertificates: refs, DependencyState: state,
+		Issuer: issuer, Identity: pkiIssuerIdentity(live), Config: cfg, DependentCertificates: refs, DependencyState: state,
 		Options: s.pkiIssuerOptions(r, ns), Credentials: creds,
 		Editable: compatible && s.pkiIssuerCanManage(r, ns),
 		Source:   owner, SourceUrl: link, SourceRevision: revision,
@@ -368,6 +368,26 @@ func pkiIssuerNamespace(ctx context.Context, c *kube.Clients, ns string) (string
 	return string(res.UID), nil
 }
 
+func pkiIssuerIdentity(live *u.Unstructured) client.PKIIssuerIdentity {
+	return client.PKIIssuerIdentity{UID: string(live.GetUID()), ResourceVersion: live.GetResourceVersion()}
+}
+
+func pkiIssuerMatchesObservation(live *u.Unstructured, observed *client.PKIIssuerIdentity) bool {
+	return observed != nil && observed.UID != "" && observed.ResourceVersion != "" &&
+		live.GetDeletionTimestamp() == nil && pkiIssuerIdentity(live) == *observed
+}
+
+func pkiIssuerCloneSource(ctx context.Context, c *kube.Clients, in client.PKIIssuerChange) (*u.Unstructured, error) {
+	source, _, err := pkiIssuerGet(ctx, c, pkiIssuerScope(in.SourceNamespace), in.SourceNamespace, in.SourceName)
+	if err != nil {
+		return nil, certError(err, "The source issuer could not be verified. Reopen the source issuer before reviewing the change.")
+	}
+	if !pkiIssuerMatchesObservation(source, in.SourceIdentity) {
+		return nil, kube.E(409, "The source issuer changed. Close this editor and reopen the source issuer before reviewing.")
+	}
+	return source, nil
+}
+
 func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http.Client) error {
 	w.Header().Set("Cache-Control", "no-store")
 	var in client.PKIIssuerChange
@@ -383,8 +403,14 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 			in.SourceNamespace != "" && !kube.Label(in.SourceNamespace) {
 			return kube.E(400, "Select a valid source Issuer or ClusterIssuer.")
 		}
-	} else if in.SourceName != "" || in.SourceNamespace != "" || in.SourceKind != "" {
+		if s.Mode == "managed" && !s.pkiIssuerCanManage(r, in.SourceNamespace) {
+			return kube.E(403, "The source issuer is outside the current administrative scope.")
+		}
+	} else if in.SourceName != "" || in.SourceNamespace != "" || in.SourceKind != "" || in.SourceIdentity != nil {
 		return kube.E(400, "A source issuer is only used for duplication.")
+	}
+	if (in.Action == "create" || in.Action == "clone") && in.Identity != nil {
+		return kube.E(400, "Use an issuer identity only when editing or retiring an existing issuer.")
 	}
 	created(w, in.Name)
 	confirm := in.Confirm
@@ -409,12 +435,9 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 		return err
 	}
 	if in.Action == "clone" {
-		source, _, err := pkiIssuerGet(ctx, c, pkiIssuerScope(in.SourceNamespace), in.SourceNamespace, in.SourceName)
+		source, err := pkiIssuerCloneSource(ctx, c, in)
 		if err != nil {
-			return certError(err, "The source issuer could not be verified.")
-		}
-		if source.GetUID() == "" || source.GetResourceVersion() == "" || source.GetDeletionTimestamp() != nil {
-			return kube.E(409, "The source issuer is being replaced or is unavailable.")
+			return err
 		}
 		binding.SourceUID, binding.SourceVersion = string(source.GetUID()), source.GetResourceVersion()
 	}
@@ -431,8 +454,8 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 		if err != nil {
 			return certError(err, "The issuer could not be verified.")
 		}
-		if live.GetUID() == "" || live.GetResourceVersion() == "" || live.GetDeletionTimestamp() != nil {
-			return kube.E(409, "The issuer is being replaced or its identity is unavailable.")
+		if !pkiIssuerMatchesObservation(live, in.Identity) {
+			return kube.E(409, "The issuer changed. Close this editor and reopen the issuer before reviewing.")
 		}
 		binding.TargetUID, binding.TargetVersion = string(live.GetUID()), live.GetResourceVersion()
 	}
@@ -476,6 +499,10 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 	var credentials []pkiIssuerCredential
 	if in.Config != nil {
 		credentials = pkiIssuerCredentials(*in.Config, creating)
+		nsForCredentials := pkiCredentialNamespace(ns)
+		if len(credentials) > 0 && s.Mode == "managed" && nsForCredentials != "" && !s.pkiIssuerCredentialAllowed(r, ns, nsForCredentials) {
+			return kube.E(403, "The issuer credential namespace is outside the current administrative scope.")
+		}
 		binding.Dependencies, err = pkiCheckCredentialBindings(ctx, c, pkiCredentialNamespace(ns), credentials)
 		if err != nil {
 			return err
@@ -510,6 +537,11 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 	}
 	if err := pkiIssuerVerifyReview(binding, confirm); err != nil {
 		return err
+	}
+	if in.Action == "clone" {
+		if _, err := pkiIssuerCloneSource(ctx, c, in); err != nil {
+			return err
+		}
 	}
 	if live != nil {
 		current, err := certGet(ctx, api, res, ns, in.Name)

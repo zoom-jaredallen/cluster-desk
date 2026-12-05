@@ -199,6 +199,11 @@ func pkiCredentialRead(ctx context.Context, api coreclient.SecretInterface, ns, 
 	return obj, nil
 }
 
+func (s *Server) pkiIssuerCredentialAllowed(r *http.Request, issuerScope, credentialNamespace string) bool {
+	return kube.Label(credentialNamespace) && s.pkiIssuerCanManage(r, issuerScope) &&
+		(s.Mode != "managed" || s.managesNamespace(r, credentialNamespace))
+}
+
 func pkiCredentialStates(ctx context.Context, c *kube.Clients, ns string, refs []pkiIssuerCredential, allow bool) []client.PKIIssuerCredentialRef {
 	out := make([]client.PKIIssuerCredentialRef, 0, len(refs))
 	var api coreclient.SecretInterface
@@ -275,6 +280,9 @@ func (s *Server) pkiIssuerCredentialChange(w http.ResponseWriter, r *http.Reques
 	if ns == "" {
 		return kube.E(409, "Configure the cert-manager cluster resource namespace before managing ClusterIssuer credentials.")
 	}
+	if s.Mode == "managed" && !s.pkiIssuerCredentialAllowed(r, scope, ns) {
+		return kube.E(403, "The issuer credential namespace is outside the current administrative scope.")
+	}
 	var in client.PKIIssuerCredentialChange
 	if err := decodeLimit(w, r, &in, 160<<10); err != nil {
 		return err
@@ -311,6 +319,7 @@ func (s *Server) pkiIssuerCredentialChange(w http.ResponseWriter, r *http.Reques
 	in.Confirm = nil
 	if a, ok := w.(*activityWriter); ok {
 		a.scope = ns
+		a.operation = in.Action
 		a.action = "review"
 		if confirm != nil {
 			a.action = "apply"

@@ -18,6 +18,7 @@ import "./certificate-issuers.css";
 
 type Props = { namespace: string; revision: number; writable: boolean };
 type Action = PKIIssuerChange["action"];
+type ExistingAction = Exclude<Action, "create">;
 type Kind = PKIIssuerSummary["kind"];
 
 const issuerActions: Record<Action, string> = {
@@ -244,6 +245,8 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
 }) {
   const [tick, setTick] = useState(0);
   const [credential, setCredential] = useState(false);
+  const [editor, setEditor] = useState<{ action: ExistingAction; initial: PKIIssuerDetail }>();
+  const lastAction = useRef<ExistingAction | undefined>(undefined);
   const scoped = useData<PKIIssuerDetail>(issuerAPI(ns) + "issuers/" + encodeURIComponent(name), revision + tick);
   const detail = scoped.data;
   const issuer = detail?.issuer;
@@ -264,15 +267,32 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
     };
   }, [observing, tick]);
 
-  if (detail && canManage && (
-    action === "retire" && detail.dependencyState === "available" && !detail.dependentCertificates.length ||
-    action === "edit" && detail.editable || action === "clone" && detail.editable
-  )) {
-    const finish = (result: PKIIssuerChangeResult) => {
-      setTick((previous) => previous + 1);
-      accepted(result);
-    };
-    return <IssuerWizard key={action} action={action} initial={detail} namespace={namespace} options={detail.options} accepted={finish} />;
+  const editAction = action === "edit" || action === "clone" || action === "retire" ? action : undefined;
+  const canOpen = !!detail?.identity?.uid && !!detail.identity.resourceVersion && canManage && !scoped.busy;
+  const canEdit = canOpen && !!detail?.editable;
+  const canRetire = canOpen && detail?.dependencyState === "available" && !detail.dependentCertificates.length;
+  useEffect(() => {
+    const previousAction = lastAction.current;
+    lastAction.current = editAction;
+    if (!editAction) {
+      if (previousAction && editor) {
+        setEditor(undefined);
+        setTick((previous) => previous + 1);
+      }
+    } else if (editor?.action !== editAction && detail && (editAction === "retire" ? canRetire : canEdit)) {
+      setEditor({ action: editAction, initial: detail });
+    }
+  }, [editAction, editor, detail, canRetire, canEdit]);
+
+  function openEditor(next: ExistingAction) {
+    if (detail && (next === "retire" ? canRetire : canEdit)) {
+      setEditor({ action: next, initial: detail });
+    }
+  }
+
+  if (editor && editor.action === editAction) {
+    return <IssuerWizard key={editor.action} action={editor.action} initial={editor.initial} namespace={namespace}
+      options={detail?.options ?? editor.initial.options} blocked={!canManage} accepted={accepted} />;
   }
   return (
     <div className="pki-issuer-view">
@@ -287,15 +307,14 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
               <button onClick={() => setTick((old) => old + 1)} disabled={scoped.busy}>
                 <RefreshCw size={15} aria-hidden /> Refresh
               </button>
-              {canManage && detail.editable && <a className="button-link" href={issuerLink(name, ns, "edit")}>
+              {canEdit && <a className="button-link" href={issuerLink(name, ns, "edit")} onClick={() => openEditor("edit")}>
                 {issuer.owner === "Direct" ? "Edit issuer" : "Review source change"}
               </a>}
-              {canManage && detail.editable && <a className="button-link" href={issuerLink(name, ns, "clone")}>Create replacement</a>}
-              {canManage && detail.dependencyState === "available" && !detail.dependentCertificates.length &&
-                <a className="button-link" href={issuerLink(name, ns, "retire")}>Retire issuer</a>}
+              {canEdit && <a className="button-link" href={issuerLink(name, ns, "clone")} onClick={() => openEditor("clone")}>Create replacement</a>}
+              {canRetire && <a className="button-link" href={issuerLink(name, ns, "retire")} onClick={() => openEditor("retire")}>Retire issuer</a>}
             </div>
           </div>
-          {action && <p role="alert">That action is unavailable for this issuer. Review its permissions, dependencies and provider.</p>}
+          {action && !(editAction === "retire" ? canRetire : canEdit) && <p role="alert">That action is unavailable for this issuer. Review its permissions, dependencies and provider.</p>}
           <div className="pki-issuer-columns">
             <div className="pki-issuer-view">
               <section className="panel pki-issuer-panel">
@@ -374,11 +393,12 @@ function IssuerDetails({ namespace, revision, writable, name, ns, action, notice
   );
 }
 
-function IssuerWizard({ action, initial, namespace, options, accepted }: {
+function IssuerWizard({ action, initial, namespace, options, blocked = false, accepted }: {
   action: Action;
   initial?: PKIIssuerDetail;
   namespace: string;
   options: PKIIssuerOptions;
+  blocked?: boolean;
   accepted: (r: PKIIssuerChangeResult) => void;
 }) {
   const creating = action === "create" || action === "clone";
@@ -401,7 +421,7 @@ function IssuerWizard({ action, initial, namespace, options, accepted }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const scope = kind === "Issuer" ? ns : "";
   const secretNamespace = kind === "Issuer" ? ns : options.clusterCredentialNamespace;
-  const editable = (!scope || validNamespace(scope)) && (kind === "Issuer" ? !!scope && options.namespaced : options.cluster);
+  const editable = !blocked && (!scope || validNamespace(scope)) && (kind === "Issuer" ? !!scope && options.namespaced : options.cluster);
   const back = original ? issuerLink(original.name, original.namespace) : issuerDirectory();
   const activeStep = action === "retire" ? (step === 1 ? "Retirement impact" : "Review issuer") :
     ["Issuer details", "Signing configuration", "Review issuer"][step];
@@ -428,7 +448,13 @@ function IssuerWizard({ action, initial, namespace, options, accepted }: {
           settings: Object.fromEntries(Object.entries(solver.settings).filter(([, v]) => v.trim()).map(([key, v]) => [key, v.trim()])),
         })) }),
       } }),
-      ...(action === "clone" && original && { sourceName: original.name, sourceKind: original.kind, sourceNamespace: original.namespace }),
+      ...((action === "edit" || action === "retire") && initial && { identity: initial.identity }),
+      ...(action === "clone" && original && initial && {
+        sourceName: original.name,
+        sourceKind: original.kind,
+        sourceNamespace: original.namespace,
+        sourceIdentity: initial.identity,
+      }),
       ...(review?.state === "review" && review.token && review.expires && { confirm: { name: typed, token: review.token, expires: review.expires } }),
     };
     setError("");
@@ -545,6 +571,7 @@ function IssuerWizard({ action, initial, namespace, options, accepted }: {
               )}
             </>
           )}
+          {blocked && <p role="alert">Issuer administration access could not be confirmed. Refresh to check again.</p>}
           {error && <p role="alert" className="pki-issuer-error">{error}</p>}
           <div className="pki-issuer-actions pki-issuer-footer">
             <a className="button-link" href={back}>Cancel</a>
