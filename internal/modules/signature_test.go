@@ -50,21 +50,25 @@ func TestSchemaFieldSet(t *testing.T) {
 			}
 		}
 	}
-	data, err := os.ReadFile("../../api/module-v1.schema.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = json.Unmarshal(data, &schema); err != nil {
-		t.Fatal(err)
-	}
-	paths := schema.Properties.Resources.Items.Properties.Columns.AdditionalProperties.Enum
-	if len(paths) != len(fields) {
-		t.Fatal("schema field count differs from server")
-	}
-	for _, p := range paths {
-		if fields[p] == nil {
-			t.Errorf("unrecognized schema path %s", p)
-		}
+	for _, v := range []string{"v1", "v2"} {
+		t.Run(v, func(t *testing.T) {
+			data, err := os.ReadFile("../../api/module-" + v + ".schema.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = json.Unmarshal(data, &schema); err != nil {
+				t.Fatal(err)
+			}
+			paths := schema.Properties.Resources.Items.Properties.Columns.AdditionalProperties.Enum
+			if len(paths) != len(fields) {
+				t.Fatal("schema field count differs from server")
+			}
+			for _, p := range paths {
+				if fields[p] == nil {
+					t.Errorf("unrecognized schema path %s", p)
+				}
+			}
+		})
 	}
 }
 func TestWorkloadRolloutAndOwner(t *testing.T) {

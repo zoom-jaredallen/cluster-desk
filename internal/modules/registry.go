@@ -3,12 +3,9 @@
 package modules
 
 import (
-	"bytes"
 	"crypto/ed25519"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,18 +20,14 @@ type resource struct {
 	Kind     string            `json:"kind"`
 	Columns  map[string]string `json:"columns"`
 }
-type manifest struct {
-	APIVersion string     `json:"apiVersion"`
-	Name       string     `json:"name"`
-	Resources  []resource `json:"resources"`
-}
 type module struct {
 	resources []resource
-	custom    bool
+	viewer    *viewerPackage
 }
 type Registry struct {
 	modules  map[string]module
 	disabled map[string]bool
+	key      ed25519.PublicKey
 }
 type APIError struct {
 	StatusCode int
@@ -50,6 +43,13 @@ var (
 	kindName   = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,62}$`)
 	columnName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 ]{0,30}$`)
 )
+
+const maxPackages = 32
+
+func (r *Registry) reservedName(name string) bool {
+	m, ok := r.modules[name]
+	return ok && m.viewer == nil || slices.Contains([]string{"dashboard", "nodes", "vms", "disks", "marketplace"}, name)
+}
 
 func builtins() map[string]module {
 	replicas := map[string]string{"Desired": "spec.replicas", "Ready": "status.readyReplicas", "Owner": "metadata.controller", "Rollout": "status.rollout"}
@@ -68,9 +68,10 @@ func New(dir string) (*Registry, error) {
 }
 
 // NewVerified accepts only manifests signed by the administrator-selected key.
+// With no directory, it enables just built-ins and retains the trust anchor.
 func NewVerified(dir, keyFile string) (*Registry, error) {
-	if dir == "" || keyFile == "" {
-		return nil, errors.New("signed modules require a directory and public key")
+	if keyFile == "" {
+		return nil, errors.New("signed modules require an Ed25519 public key")
 	}
 	key, err := readPublicKey(keyFile)
 	if err != nil {
@@ -79,7 +80,7 @@ func NewVerified(dir, keyFile string) (*Registry, error) {
 	return loadDirectory(dir, key)
 }
 func loadDirectory(dir string, key ed25519.PublicKey) (*Registry, error) {
-	r := &Registry{modules: builtins()}
+	r := &Registry{modules: builtins(), key: key}
 	if dir == "" {
 		return r, nil
 	}
@@ -87,11 +88,12 @@ func loadDirectory(dir string, key ed25519.PublicKey) (*Registry, error) {
 	if e != nil {
 		return nil, e
 	}
+	builtInCount := len(r.modules)
 	for _, entry := range entries {
 		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || filepath.Ext(entry.Name()) != ".json" {
 			continue
 		}
-		if len(r.modules) >= 35 {
+		if len(r.modules)-builtInCount >= maxPackages {
 			return nil, errors.New("at most 32 external modules are supported")
 		}
 		p := filepath.Join(dir, entry.Name())
@@ -99,76 +101,12 @@ func loadDirectory(dir string, key ed25519.PublicKey) (*Registry, error) {
 		if e != nil {
 			return nil, fmt.Errorf("%s: %w", entry.Name(), e)
 		}
-		if _, exists := r.modules[m.Name]; exists || slices.Contains([]string{"dashboard", "nodes", "vms", "disks", "marketplace"}, m.Name) {
+		if _, exists := r.modules[m.Name]; exists || r.reservedName(m.Name) {
 			return nil, fmt.Errorf("duplicate module name %q", m.Name)
 		}
-		r.modules[m.Name] = module{m.Resources, true}
+		r.modules[m.Name] = module{resources: m.Resources, viewer: m}
 	}
 	return r, nil
-}
-func loadManifest(path string, key ed25519.PublicKey) (manifest, error) {
-	var m manifest
-	f, e := os.Open(path)
-	if e != nil {
-		return m, e
-	}
-	defer f.Close()
-	st, e := f.Stat()
-	if e != nil {
-		return m, e
-	}
-	if !st.Mode().IsRegular() || st.Size() > 64<<10 {
-		return m, errors.New("manifest must be a regular JSON file under 64 KiB")
-	}
-	data, err := io.ReadAll(io.LimitReader(f, (64<<10)+1))
-	if err != nil || len(data) > 64<<10 {
-		return m, errors.New("could not read bounded module manifest")
-	}
-	if key != nil {
-		if err := verifySignature(key, path+".sig", data); err != nil {
-			return m, err
-		}
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if e = dec.Decode(&m); e != nil {
-		return m, e
-	}
-	if e = dec.Decode(new(any)); e != io.EOF {
-		return m, errors.New("trailing JSON in manifest")
-	}
-	if m.APIVersion != "clusterdesk.local/v1" || !label.MatchString(m.Name) || len(m.Resources) < 1 || len(m.Resources) > 4 {
-		return m, errors.New("invalid module version, name or resource count")
-	}
-	seen := map[string]bool{}
-	for _, res := range m.Resources {
-		group := strings.Split(res.Group, ".")
-		if len(group) < 2 || len(res.Group) > 253 || res.Group == "k8s.io" || strings.HasSuffix(res.Group, ".k8s.io") || res.Group == "kubernetes.io" || strings.HasSuffix(res.Group, ".kubernetes.io") {
-			return m, errors.New("custom resources require a non-reserved DNS group")
-		}
-		for _, part := range group {
-			if len(part) > 63 || !dnsLabel.MatchString(part) {
-				return m, errors.New("invalid group name")
-			}
-		}
-		if !plural.MatchString(res.Version) || !plural.MatchString(res.Resource) || !kindName.MatchString(res.Kind) || res.Resource == "secrets" || strings.EqualFold(res.Kind, "Secret") {
-			return m, errors.New("invalid or reserved resource")
-		}
-		key := res.Group + "/" + res.Version + "/" + res.Resource
-		if seen[key] {
-			return m, errors.New("duplicate resource")
-		}
-		seen[key] = true
-		if len(res.Columns) == 0 || len(res.Columns) > 8 {
-			return m, errors.New("expected one to eight columns")
-		}
-		for title, path := range res.Columns {
-			if !columnName.MatchString(title) || fields[path] == nil {
-				return m, fmt.Errorf("unsupported column %q or field %q", title, path)
-			}
-		}
-	}
-	return m, nil
 }
 func (r *Registry) Names() []string {
 	names := make([]string, 0, len(r.modules))

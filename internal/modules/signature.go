@@ -2,8 +2,10 @@ package modules
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -17,9 +19,16 @@ func smallFile(path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, errors.New("expected a regular file within the package size limit")
+	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if int64(len(data)) > limit {
-		return nil, errors.New("module trust file exceeds its size limit")
+		return nil, errors.New("module file exceeds its size limit")
 	}
 	return data, err
 }
@@ -44,14 +53,24 @@ func readPublicKey(path string) (ed25519.PublicKey, error) {
 	return key, nil
 }
 
-func verifySignature(key ed25519.PublicKey, path string, data []byte) error {
-	encoded, err := smallFile(path, 256)
-	if err != nil {
-		return err
+// Fingerprint is the SHA-256 digest of the raw Ed25519 public key in
+// lowercase hex. A missing key has no fingerprint.
+func Fingerprint(key ed25519.PublicKey) string {
+	if len(key) == 0 {
+		return ""
 	}
-	sig, err := base64.StdEncoding.Strict().DecodeString(strings.TrimSpace(string(encoded)))
-	if err != nil || !ed25519.Verify(key, data, sig) {
-		return errors.New("module signature verification failed")
+	return digest(key)
+}
+
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func validSignature(key ed25519.PublicKey, data []byte, encoded string) bool {
+	if len(encoded) > maxSignature {
+		return false
 	}
-	return nil
+	sig, err := base64.StdEncoding.Strict().DecodeString(strings.TrimSpace(encoded))
+	return err == nil && ed25519.Verify(key, data, sig)
 }

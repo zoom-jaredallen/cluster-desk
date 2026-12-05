@@ -146,3 +146,10 @@ func TestBatchActiveProjection(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectAmbiguousLegacyManifest(t *testing.T) {
+	m := strings.Replace(example, `"name":`, `"name":"other","name":`, 1)
+	if _, err := custom(t, m); err == nil {
+		t.Fatal("accepted duplicate name in a legacy manifest")
+	}
+}

@@ -192,6 +192,10 @@ func summarize(res resource, o resourceObject, values map[string]string) (string
 	if len(runes) > 64 {
 		status = string(runes[:64]) + "…"
 	}
+	return status, describeFields(values)
+}
+
+func describeFields(values map[string]string) string {
 	lines := make([]string, 0, len(values))
 	for k, v := range values {
 		if v != "" {
@@ -199,7 +203,29 @@ func summarize(res resource, o resourceObject, values map[string]string) (string
 		}
 	}
 	slices.Sort(lines)
-	return status, strings.Join(lines, " · ")
+	return strings.Join(lines, " · ")
+}
+
+func projectedStatus(columns, values map[string]string) string {
+	status := "Unknown"
+	for title, path := range columns {
+		switch path {
+		case "status.phase":
+			if val := []rune(values[title]); len(val) > 64 {
+				return string(val[:64]) + "…"
+			} else if len(val) > 0 {
+				return values[title]
+			}
+		case "condition.Ready":
+			switch values[title] {
+			case "True":
+				status = "Ready"
+			case "False":
+				status = "Not ready"
+			}
+		}
+	}
+	return status
 }
 
 // Read lists typed summaries under the caller's transport and namespace. For
@@ -218,7 +244,7 @@ func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, na
 	available, denied := false, false
 	clients := kube.NewClients(base, c)
 	for _, res := range m.resources {
-		err := readResource(ctx, clients, namespace, res, m.custom, &out)
+		err := readResource(ctx, clients, namespace, res, m.viewer, &out)
 		code := 200
 		if err != nil {
 			var status *kube.Error
@@ -258,8 +284,8 @@ func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, na
 func (res resource) gvr() schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: res.Group, Version: res.Version, Resource: res.Resource}
 }
-func readResource(ctx context.Context, c *kube.Clients, namespace string, res resource, custom bool, out *Result) error {
-	if custom {
+func readResource(ctx context.Context, c *kube.Clients, namespace string, res resource, viewer *viewerPackage, out *Result) error {
+	if viewer != nil {
 		if err := c.CheckList(ctx, res.gvr(), res.Kind); err != nil {
 			return err
 		}
@@ -289,7 +315,14 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 				}
 				fs[title] = v
 			}
-			status, detail := summarize(res, o, fs)
+			var status, detail string
+			if viewer != nil && viewer.APIVersion == manifestV2 {
+				// The signed declaration is the complete v2 projection;
+				// do not include legacy implicit phase or readiness fields.
+				status, detail = projectedStatus(res.Columns, fs), describeFields(fs)
+			} else {
+				status, detail = summarize(res, o, fs)
+			}
 			items = append(items, Item{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Kind: res.Kind, Status: status, Detail: detail, Fields: fs})
 			if len(items) == limit {
 				break
