@@ -31,6 +31,9 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 
 | Module | Role and rationale |
 | --- | --- |
+| `github.com/kubernetes-csi/external-snapshotter/client/v8` | Official Kubernetes CSI typed snapshot v1 client. |
+| `github.com/prometheus/client_golang` | Official Prometheus query client for optional storage metrics. |
+| `github.com/prometheus/common` | Prometheus sample and time series types. |
 | `k8s.io/client-go` | Official Kubernetes typed and dynamic clients, discovery and transports. |
 | `k8s.io/api` | Official Kubernetes resource types. |
 | `k8s.io/apimachinery` | Official metadata, validation, serialization and selectors. |
