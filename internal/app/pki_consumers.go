@@ -39,7 +39,10 @@ func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, 
 			if err := c.ListPage(ctx, gvr, ns, o.Continue, o.Limit, &list); err != nil {
 				return nil, "", err
 			}
-			var rows []client.PKIRecord
+			if list.Items == nil {
+				return nil, "", pkiStale()
+			}
+			rows := []client.PKIRecord{}
 			for i := range list.Items {
 				item := &list.Items[i]
 				if !diagnosticIdentity(item, ns, item.Name) {
@@ -65,7 +68,10 @@ func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, 
 			if err != nil {
 				return nil, "", err
 			}
-			var rows []client.PKIRecord
+			if list.Items == nil {
+				return nil, "", pkiStale()
+			}
+			rows := []client.PKIRecord{}
 			for i := range list.Items {
 				v := &list.Items[i]
 				if v.Spec.CA != nil && v.Spec.CA.SecretName == secret {
@@ -88,7 +94,10 @@ func pkiOtherConsumers(ctx context.Context, c *kube.Clients, ns, secret string, 
 		if err := c.ListPage(ctx, gvr, ns, o.Continue, o.Limit, &list); err != nil {
 			return nil, "", err
 		}
-		var rows []client.PKIRecord
+		if list.Items == nil {
+			return nil, "", pkiStale()
+		}
+		rows := []client.PKIRecord{}
 		for i := range list.Items {
 			v := &list.Items[i]
 			if !diagnosticIdentity(v, ns, v.Name) {

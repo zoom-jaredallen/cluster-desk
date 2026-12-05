@@ -128,3 +128,24 @@ func TestPKISourceScope(t *testing.T) {
 		}
 	}
 }
+
+func TestPKIEmptyConsumerCoverage(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/apis/gateway.networking.k8s.io/v1" {
+			fmt.Fprint(w, `{"groupVersion":"gateway.networking.k8s.io/v1","resources":[{"name":"gateways"}]}`)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/issuers") {
+			fmt.Fprint(w, `{"apiVersion":"cert-manager.io/v1","kind":"IssuerList","items":[]}`)
+			return
+		}
+		fmt.Fprint(w, `{"apiVersion":"v1","kind":"List","items":[]}`)
+	}))
+	defer up.Close()
+	report := newPKIReport()
+	pkiOtherConsumers(context.Background(), kube.NewClients(up.URL, up.Client()), "lab", "tls", &report)
+	if len(report.Items) != 0 || len(report.Warnings) != 0 {
+		t.Fatal(report)
+	}
+}

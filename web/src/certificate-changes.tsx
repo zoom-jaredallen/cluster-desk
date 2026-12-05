@@ -294,6 +294,9 @@ function PolicyFields({
               label: "Retained request revisions",
             })}
           </div>
+          <p className="certificate-muted">
+            Protected key downloads require every issued request revision. Set retention before the first renewal if you need this option.
+          </p>
           <details className="certificate-form-settings">
             <summary>Subject and alternative names</summary>
             {stringField({ key: "commonName", label: "Common name" })}

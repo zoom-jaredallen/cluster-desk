@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,5 +29,25 @@ func TestPKIServingEndpoint(t *testing.T) {
 		copy := *leaf
 		copy.Raw = []byte("replacement")
 		leaf = &copy
+	}
+}
+
+func TestPKIIncompleteTLSHandshake(t *testing.T) {
+	// Present a valid public leaf with a different signing key of the same type.
+	good := httptest.NewTLSServer(nil)
+	defer good.Close()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair := good.TLS.Certificates[0]
+	pair.PrivateKey = key
+	wrong := httptest.NewUnstartedServer(nil)
+	wrong.TLS = &tls.Config{Certificates: []tls.Certificate{pair}}
+	wrong.StartTLS()
+	defer wrong.Close()
+	row := pkiCompareTLS(context.Background(), good.Certificate().DNSNames[0], wrong.Listener.Addr().String(), good.Certificate())
+	if row.State != "Unreachable" {
+		t.Fatal("reported an unverified handshake", row)
 	}
 }
