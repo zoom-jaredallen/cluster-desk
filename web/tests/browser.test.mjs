@@ -1330,6 +1330,17 @@ test("VM recovery submits named copies and restores only a ready snapshot by UID
     });
     return route.fulfill({ status: 202 });
   });
+  await page.route("**/lab/vms/debian-test/recovery/before/disks?*", (route) =>
+    route.fulfill({
+      json: {
+        snapshot: "before",
+        snapshotUID: "saved-id",
+        observedAt: "2026-11-25T09:12:00Z",
+        coverage: "partial",
+        volumes: [{ name: "seed", state: "omitted" }],
+      },
+    }),
+  );
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
   await page.getByText("Snapshots and clones", { exact: true }).click();
@@ -1338,7 +1349,9 @@ test("VM recovery submits named copies and restores only a ready snapshot by UID
   const restore = panel.getByRole("button", { name: /Restore to new VM/ });
   assert.equal(await restore.count(), 1);
   await restore.click();
+  const consent = panel.getByLabel(/I reviewed the disk coverage/);
   await panel.getByLabel("New VM name").fill("taken");
+  await consent.check();
   await panel.getByRole("button", { name: "Restore snapshot" }).click();
   await panel.getByText("Target exists").waitFor();
   await panel.getByLabel("New VM name").fill("from-before");
@@ -1351,6 +1364,7 @@ test("VM recovery submits named copies and restores only a ready snapshot by UID
     true,
   );
   await panel.getByLabel("Source snapshot").selectOption("saved-id");
+  await consent.check();
   await panel.getByRole("button", { name: "Create clone" }).click();
   await panel.getByText(/Request accepted for duplicate/).waitFor();
   await panel.getByRole("button", { name: "Take snapshot" }).click();
@@ -6397,7 +6411,9 @@ test("pool placement inspects one UID on demand and handles replacement", async 
     });
   replaced = false;
   await page.getByRole("button", { name: "Refresh placement" }).press("Enter");
-  await members.getByRole("link", { name: "pi-vm", exact: true }).press("Enter");
+  await members
+    .getByRole("link", { name: "pi-vm", exact: true })
+    .press("Enter");
   const guest = page.getByRole("dialog", { name: "pi-vm", exact: true });
   await guest.getByRole("button", { name: "pi5", exact: true }).waitFor();
   assert.equal(await drawer.count(), 0);
@@ -6415,7 +6431,11 @@ test("RC15 migration review shows destination evidence and a failed handoff", as
     observedAt: "2026-12-05T01:00:00Z",
     migrationMethod: "LiveMigration",
     migrationChecks: [
-      { name: "Claim boot", state: "observed", detail: "The boot claim is bound." },
+      {
+        name: "Claim boot",
+        state: "observed",
+        detail: "The boot claim is bound.",
+      },
     ],
     disks: [],
     volumeStatus: [],
@@ -6425,7 +6445,11 @@ test("RC15 migration review shows destination evidence and a failed handoff", as
         architecture: "arm64",
         uid: "two",
         checks: [
-          { name: "Requested capacity", state: "unknown", detail: "Destination pod requests are unavailable." },
+          {
+            name: "Requested capacity",
+            state: "unknown",
+            detail: "Destination pod requests are unavailable.",
+          },
         ],
       },
       {
@@ -6455,7 +6479,8 @@ test("RC15 migration review shows destination evidence and a failed handoff", as
               cancelReason: "",
               stage: "Transfer failed",
               detail: "KVM could not initialize guest CPU registers.",
-              nextStep: "Verify the current host and guest connectivity before retrying.",
+              nextStep:
+                "Verify the current host and guest connectivity before retrying.",
             },
           }
         : runtime,
@@ -6473,29 +6498,212 @@ test("RC15 migration review shows destination evidence and a failed handoff", as
   const live = page.locator(".runtime");
   await live.getByText("Live operations", { exact: true }).press("Enter");
   await live.getByText("The boot claim is bound.").waitFor();
-  assert.equal(await live.locator("time").first().getAttribute("datetime"), runtime.observedAt);
+  assert.equal(
+    await live.locator("time").first().getAttribute("datetime"),
+    runtime.observedAt,
+  );
   await live.getByText("Excluded nodes (1)", { exact: true }).press("Enter");
-  await live.getByText("Dedicated CPU placement requires CPU Manager.").waitFor();
-  assert.equal(await live.getByLabel("Destination node").locator('option[value="three"]').count(), 0);
+  await live
+    .getByText("Dedicated CPU placement requires CPU Manager.")
+    .waitFor();
+  assert.equal(
+    await live
+      .getByLabel("Destination node")
+      .locator('option[value="three"]')
+      .count(),
+    0,
+  );
   await live.getByLabel("Destination node").selectOption("two");
   await live.getByText("Destination pod requests are unavailable.").waitFor();
-  assert.equal(await live.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  assert.equal(
+    await live.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
   await page.setViewportSize({ width: 1440, height: 900 });
-  assert.equal(await live.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  assert.equal(
+    await live.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
 
   await live.getByRole("button", { name: "Migrate live" }).press("Enter");
   assert.equal(writes.length, 0);
   await live.getByRole("button", { name: "Confirm migration" }).press("Enter");
   const progress = live.getByRole("region", { name: "Migration progress" });
   await progress.getByText("Transfer failed", { exact: true }).waitFor();
-  await progress.getByText("KVM could not initialize guest CPU registers.").waitFor();
-  await progress.getByText("Verify the current host and guest connectivity before retrying.").waitFor();
-  assert.equal(await progress.locator("time").getAttribute("datetime"), "2026-12-05T01:01:00Z");
-  assert.deepEqual(writes, [{
-    resourceVersion: "5",
-    instanceUID: "live",
-    instanceVersion: "9",
-    node: "other-arm",
-    nodeUID: "two",
-  }]);
+  await progress
+    .getByText("KVM could not initialize guest CPU registers.")
+    .waitFor();
+  await progress
+    .getByText(
+      "Verify the current host and guest connectivity before retrying.",
+    )
+    .waitFor();
+  assert.equal(
+    await progress.locator("time").getAttribute("datetime"),
+    "2026-12-05T01:01:00Z",
+  );
+  assert.deepEqual(writes, [
+    {
+      resourceVersion: "5",
+      instanceUID: "live",
+      instanceVersion: "9",
+      node: "other-arm",
+      nodeUID: "two",
+    },
+  ]);
+});
+
+test("RC15 recovery traces partial disk evidence and resets copy acknowledgement on refresh", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 850 });
+  const resource = "**/lab/vms/debian-test/recovery";
+  const writes = [];
+  let reads = 0,
+    denied = false;
+  await page.route(resource, (route) => {
+    const request = route.request();
+    if (request.method() === "GET")
+      return route.fulfill({
+        json: {
+          operations: [
+            {
+              action: "snapshot",
+              name: "disk-trace",
+              uid: "trace-uid",
+              phase: "Ready",
+              restorable: true,
+            },
+          ],
+        },
+      });
+    writes.push(request.postDataJSON());
+    return route.fulfill({ status: 202 });
+  });
+  await page.route(resource + "/disk-trace/disks?*", (route) => {
+    const request = route.request();
+    assert.equal(request.method(), "GET");
+    assert.equal(request.headers()["x-clusterdesk-vm-uid"], "vm-stopped");
+    assert.equal(
+      new URL(request.url()).searchParams.get("snapshotUID"),
+      "trace-uid",
+    );
+    reads++;
+    if (denied)
+      return route.fulfill({
+        status: 403,
+        json: { message: "Private upstream diagnostic" },
+      });
+    return route.fulfill({
+      json: {
+        snapshot: "disk-trace",
+        snapshotUID: "trace-uid",
+        observedAt: "2026-11-25T09:12:00Z",
+        coverage: "partial",
+        content: "vmsnapshot-content-trace-uid",
+        volumes: [
+          {
+            name: "root",
+            state: "ready",
+            sourceClaim: "debian-root-data-volume",
+            csiSnapshot: "vmsnapshot-trace-uid-volume-root",
+            csiContent: "snapcontent-root",
+            driver: "driver.longhorn.io",
+            restoreSize: "10Gi",
+            restores: [
+              {
+                name: "verify-copy",
+                target: "copy",
+                claim: "copy-root",
+                state: "complete",
+              },
+            ],
+          },
+          {
+            name: "data",
+            state: "omitted",
+            message: "KubeVirt did not capture this volume.",
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await page.getByText("Snapshots and clones", { exact: true }).click();
+  const inspect = page.getByText("Inspect snapshot disks", { exact: true });
+  await inspect.waitFor();
+  assert.equal(reads, 0);
+  await inspect.press("Enter");
+  const table = page.getByRole("table", { name: "Snapshot volumes" });
+  await table.getByText("Controller complete · copy / copy-root").waitFor();
+  assert.equal(
+    await table.getByText("Omitted from recovery", { exact: true }).count(),
+    1,
+  );
+  assert.equal(
+    await table.evaluate(
+      (node) => node.scrollWidth <= node.parentElement.clientWidth + 1,
+    ),
+    true,
+  );
+  if (process.env.DESK_CAPTURE) {
+    await table.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: process.env.DESK_CAPTURE + "/recovery-disks-390.png",
+    });
+  }
+  await inspect.press("Enter");
+  await table.waitFor({ state: "hidden" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page
+    .getByRole("button", { name: "Restore to new VM from disk-trace" })
+    .press("Enter");
+  await page.getByLabel("New VM name", { exact: true }).fill("checked-copy");
+  const consent = page.getByLabel(
+    "I reviewed the disk coverage and accept that some disk data may be missing.",
+  );
+  const submit = page.getByRole("button", {
+    name: "Restore snapshot",
+    exact: true,
+  });
+  await consent.waitFor();
+  assert.ok(await submit.isDisabled());
+  await consent.check();
+  assert.ok(await submit.isEnabled());
+  if (process.env.DESK_CAPTURE) {
+    await consent.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: process.env.DESK_CAPTURE + "/recovery-disks-1440.png",
+    });
+  }
+
+  denied = true;
+  await page
+    .getByRole("button", { name: "Refresh status", exact: true })
+    .click();
+  await page
+    .getByText(
+      "Disk coverage could not be verified. Check read permissions or refresh.",
+      { exact: true },
+    )
+    .waitFor();
+  assert.ok(await submit.isDisabled());
+  assert.equal(await consent.isChecked(), false);
+  assert.equal(await page.getByText("Private upstream diagnostic").count(), 0);
+  await consent.check();
+  await submit.press("Enter");
+  await page
+    .getByText("Request accepted for checked-copy. Check its status below.", {
+      exact: true,
+    })
+    .waitFor();
+  assert.deepEqual(writes, [
+    {
+      action: "restore",
+      name: "checked-copy",
+      snapshot: "disk-trace",
+      snapshotUID: "trace-uid",
+    },
+  ]);
 });

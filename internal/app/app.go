@@ -268,6 +268,7 @@ func (s *Server) Handler() http.Handler {
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/template-yaml", true, s.templateYAML)
 	vmRoute("PATCH /api/v1/namespaces/{ns}/vms/{name}/template-yaml", true, s.templateYAML)
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/recovery", false, s.vmRecovery)
+	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}/disks", false, s.recoveryDisks)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/recovery", true, s.vmRecovery)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		vmRoute(method+" /api/v1/namespaces/{ns}/bridge-networks", method != "GET", s.bridgeNetworks)
