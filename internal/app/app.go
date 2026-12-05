@@ -231,6 +231,7 @@ func (s *Server) Handler() http.Handler {
 		vmRoute(method+" /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}", method != "GET", s.snapshotReview)
 	}
 	vmRoute("GET /api/v1/namespaces/{ns}/pools", false, s.pools)
+	vmRoute("GET /api/v1/namespaces/{ns}/pools/{name}/placement", false, s.poolPlacement)
 	vmRoute("POST /api/v1/namespaces/{ns}/pools", true, s.pools)
 	vmRoute("PATCH /api/v1/namespaces/{ns}/pools/{name}", true, s.pools)
 	vmRoute("DELETE /api/v1/namespaces/{ns}/pools/{name}", true, s.pools)

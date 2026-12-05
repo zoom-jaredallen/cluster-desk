@@ -6255,3 +6255,247 @@ test("name-only console bookmarks pin both identities across reconnects", async 
     ["vm1", "boot1"],
   ]);
 });
+
+test("pool placement inspects one UID on demand and handles replacement", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const placementPool = { ...samplePool, members: ["pi-vm", "workers-1"] };
+  await page.route("**/namespaces/lab/pools", (route) =>
+    route.fulfill({ json: { available: true, items: [placementPool] } }),
+  );
+  const requests = [];
+  let replaced = false;
+  await page.route("**/namespaces/lab/pools/workers/placement?*", (route) => {
+    requests.push(new URL(route.request().url()).searchParams.get("uid"));
+    if (replaced)
+      return route.fulfill({ status: 409, json: { message: "Replaced" } });
+    return route.fulfill({
+      json: {
+        namespace: "lab",
+        name: "workers",
+        uid: "pool",
+        resourceVersion: "5",
+        observedAt: "2026-12-05T04:05:00Z",
+        desired: 2,
+        current: 2,
+        ready: 1,
+        memberState: "available",
+        instanceState: "available",
+        launcherState: "available",
+        nodeState: "available",
+        usageState: "denied",
+        template: {
+          architecture: "arm64",
+          vcpus: 2,
+          guestMemory: "512Mi",
+          dedicatedCPU: true,
+          requests: [{ name: "cpu", quantity: "2", source: "dedicated-cpu" }],
+          unknowns: ["Free pinned cores are unknown."],
+        },
+        issues: [],
+        members: [
+          {
+            name: "pi-vm",
+            uid: "vm-running",
+            instanceUID: "live",
+            node: "pi5",
+            phase: "Running",
+            readiness: "ready",
+            issues: [],
+          },
+          {
+            name: "workers-1",
+            uid: "vm-next",
+            instanceUID: "pending",
+            phase: "Scheduling",
+            readiness: "not-ready",
+            issues: ["The launcher is unschedulable."],
+          },
+        ],
+        nodes: [
+          {
+            name: "pi5",
+            uid: "node-1",
+            architecture: "arm64",
+            state: "unknown",
+            members: 1,
+            ready: 1,
+            issues: [],
+            resources: [{ name: "cpu", allocatable: "4" }],
+          },
+          {
+            name: "pi4",
+            uid: "node-2",
+            architecture: "arm64",
+            state: "excluded",
+            members: 0,
+            ready: 0,
+            issues: [
+              "Dedicated CPU requires a node marked for KubeVirt CPU Manager.",
+            ],
+            resources: [],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "VM pools" }).click();
+  await page.getByRole("button", { name: /^workers/ }).click();
+  assert.deepEqual(requests, []);
+  await page.getByRole("button", { name: "Inspect placement" }).press("Enter");
+  const members = page.getByRole("table", { name: "Pool members" });
+  await members.getByText("The launcher is unschedulable.").waitFor();
+  await page
+    .getByText("Bound Pod requests: access denied.", { exact: true })
+    .waitFor();
+  assert.deepEqual(requests, ["pool"]);
+  assert.equal(
+    await members
+      .getByRole("link", { name: "pi-vm", exact: true })
+      .getAttribute("href"),
+    "#/vms?namespace=lab&vm=pi-vm&uid=vm-running",
+  );
+  await page
+    .getByText("Dedicated CPU requires a node marked for KubeVirt CPU Manager.")
+    .waitFor();
+  if (process.env.DESK_CAPTURE)
+    await page.screenshot({
+      path: process.env.DESK_CAPTURE + "/pool-placement-desktop.png",
+      animations: "disabled",
+    });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("heading", { name: "Node headroom" })
+    .scrollIntoViewIfNeeded();
+  if (process.env.DESK_CAPTURE)
+    await page.screenshot({
+      path: process.env.DESK_CAPTURE + "/pool-placement-mobile.png",
+      animations: "disabled",
+    });
+  const drawer = page.getByRole("dialog", { name: "VM pools" });
+  assert.equal(
+    await drawer.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+    true,
+  );
+  replaced = true;
+  await page.getByRole("button", { name: "Refresh placement" }).press("Enter");
+  await page
+    .getByText(
+      "The selected pool changed. Return to All pools to select it again.",
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(await members.count(), 0);
+  assert.deepEqual(requests, ["pool", "pool"]);
+  if (process.env.DESK_CAPTURE)
+    await page.screenshot({
+      path: process.env.DESK_CAPTURE + "/pool-placement-mobile-error.png",
+      animations: "disabled",
+    });
+  replaced = false;
+  await page.getByRole("button", { name: "Refresh placement" }).press("Enter");
+  await members.getByRole("link", { name: "pi-vm", exact: true }).press("Enter");
+  const guest = page.getByRole("dialog", { name: "pi-vm", exact: true });
+  await guest.getByRole("button", { name: "pi5", exact: true }).waitFor();
+  assert.equal(await drawer.count(), 0);
+});
+test("RC15 migration review shows destination evidence and a failed handoff", async (t) => {
+  const { page } = await fixture(t);
+  const writes = [];
+  let attempted = false;
+  const runtime = {
+    resourceVersion: "5",
+    instanceUID: "live",
+    instanceVersion: "9",
+    node: "pi5",
+    architecture: "arm64",
+    observedAt: "2026-12-05T01:00:00Z",
+    migrationMethod: "LiveMigration",
+    migrationChecks: [
+      { name: "Claim boot", state: "observed", detail: "The boot claim is bound." },
+    ],
+    disks: [],
+    volumeStatus: [],
+    targets: [
+      {
+        name: "other-arm",
+        architecture: "arm64",
+        uid: "two",
+        checks: [
+          { name: "Requested capacity", state: "unknown", detail: "Destination pod requests are unavailable." },
+        ],
+      },
+      {
+        name: "small-arm",
+        architecture: "arm64",
+        uid: "three",
+        reason: "Dedicated CPU placement requires CPU Manager.",
+      },
+    ],
+  };
+  await page.route("**/vms/pi-vm/runtime", (r) =>
+    r.fulfill({
+      json: attempted
+        ? {
+            ...runtime,
+            migration: {
+              name: "transfer-rc15",
+              uid: "transfer-uid",
+              resourceVersion: "10",
+              phase: "Failed",
+              source: "pi5",
+              target: "other-arm",
+              mode: "",
+              started: "",
+              finished: "2026-12-05T01:01:00Z",
+              active: false,
+              cancelReason: "",
+              stage: "Transfer failed",
+              detail: "KVM could not initialize guest CPU registers.",
+              nextStep: "Verify the current host and guest connectivity before retrying.",
+            },
+          }
+        : runtime,
+    }),
+  );
+  await page.route("**/vms/pi-vm/migrate", (r) => {
+    writes.push(r.request().postDataJSON());
+    attempted = true;
+    return r.fulfill({ status: 202 });
+  });
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  const live = page.locator(".runtime");
+  await live.getByText("Live operations", { exact: true }).press("Enter");
+  await live.getByText("The boot claim is bound.").waitFor();
+  assert.equal(await live.locator("time").first().getAttribute("datetime"), runtime.observedAt);
+  await live.getByText("Excluded nodes (1)", { exact: true }).press("Enter");
+  await live.getByText("Dedicated CPU placement requires CPU Manager.").waitFor();
+  assert.equal(await live.getByLabel("Destination node").locator('option[value="three"]').count(), 0);
+  await live.getByLabel("Destination node").selectOption("two");
+  await live.getByText("Destination pod requests are unavailable.").waitFor();
+  assert.equal(await live.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await live.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+
+  await live.getByRole("button", { name: "Migrate live" }).press("Enter");
+  assert.equal(writes.length, 0);
+  await live.getByRole("button", { name: "Confirm migration" }).press("Enter");
+  const progress = live.getByRole("region", { name: "Migration progress" });
+  await progress.getByText("Transfer failed", { exact: true }).waitFor();
+  await progress.getByText("KVM could not initialize guest CPU registers.").waitFor();
+  await progress.getByText("Verify the current host and guest connectivity before retrying.").waitFor();
+  assert.equal(await progress.locator("time").getAttribute("datetime"), "2026-12-05T01:01:00Z");
+  assert.deepEqual(writes, [{
+    resourceVersion: "5",
+    instanceUID: "live",
+    instanceVersion: "9",
+    node: "other-arm",
+    nodeUID: "two",
+  }]);
+});
