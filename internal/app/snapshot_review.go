@@ -14,6 +14,8 @@ import (
 	snapshotclient "kubevirt.io/client-go/kubevirt/typed/snapshot/v1beta1"
 )
 
+const managedRollbackReason = "The VM is protected or managed externally. Review its ownership before rolling back."
+
 // Review uses the same reads on submission. Kubernetes can condition deletion
 // on the exact snapshot. Restore references resolve by name in the controller.
 func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.Client) error {
@@ -110,6 +112,9 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 	}); err != nil {
 		return recoveryError(err, "The clone inventory could not be verified. Check access and refresh.")
 	}
+	if externallyManaged(snap.ObjectMeta) {
+		v.DeleteReason = "The snapshot is protected or managed externally. Review its ownership before removing it."
+	}
 	if v.RollbackReason == "" {
 		v.RollbackReason = rollbackCoverage(q, snap, &v)
 		if v.RollbackReason == "" && len(v.CurrentDisks) > 0 {
@@ -152,8 +157,16 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 		if v.RollbackReason != "" {
 			return kube.E(409, v.RollbackReason)
 		}
+		// CSI and claim reads can take seconds. Recheck both names afterward
+		// because the restore controller resolves its references by name.
+		if reason := verifySnapshotClaims(ctx, q, sc, snap, v.CurrentDisks); reason != "" {
+			return kube.E(409, reason)
+		}
 		if err = a.read(ctx); err != nil {
 			return recoveryError(err, "The current VM and instance could not be rechecked.")
+		}
+		if externallyManaged(q.vm.ObjectMeta) {
+			return kube.E(409, managedRollbackReason)
 		}
 		if a.report.EditReason != "" || q.vm.ResourceVersion != v.VmVersion {
 			return kube.E(409, "The VM changed during review. Refresh before restoring.")
@@ -164,9 +177,6 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 		}
 		if !recoveryIdentity(latest.ObjectMeta, q.ns, name) || latest.UID != snap.UID || latest.ResourceVersion != snap.ResourceVersion || !restorable(latest, q.name, q.uid) {
 			return kube.E(409, "The snapshot changed during review. Refresh before restoring.")
-		}
-		if reason := verifySnapshotClaims(ctx, q, sc, latest, v.CurrentDisks); reason != "" {
-			return kube.E(409, reason)
 		}
 		readiness, volumes := snapshot.VirtualMachineRestoreFailImmediate, snapshot.VolumeRestorePolicyRandomizeNames
 		_, err = restores.Create(ctx, &snapshot.VirtualMachineRestore{ObjectMeta: meta.ObjectMeta{GenerateName: "desk-restore-", Namespace: q.ns, Annotations: map[string]string{sourceVMUID: q.uid, recoverySnapshotUIDAnnotation: v.SnapshotUID}}, Spec: snapshot.VirtualMachineRestoreSpec{Target: recoveryRef("kubevirt.io", "VirtualMachine", q.name), VirtualMachineSnapshotName: name, TargetReadinessPolicy: &readiness, VolumeRestorePolicy: &volumes}}, meta.CreateOptions{})
@@ -179,6 +189,9 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 }
 
 func rollbackCoverage(q *runtimeReview, snap *snapshot.VirtualMachineSnapshot, v *client.SnapshotReview) string {
+	if externallyManaged(q.vm.ObjectMeta) {
+		return managedRollbackReason
+	}
 	if !restorable(snap, q.name, q.uid) {
 		return "Wait for a ready snapshot of this VM."
 	}
