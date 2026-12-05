@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -19,11 +20,12 @@ import (
 
 type runtimeReview struct {
 	client.VMRuntime
-	base, ns, name, uid string
-	http                *http.Client
-	core                *sdk.KubevirtV1Client
-	vm                  *virt.VirtualMachine
-	instance            *virt.VirtualMachineInstance
+	base, ns, name, uid      string
+	http                     *http.Client
+	core                     *sdk.KubevirtV1Client
+	vm                       *virt.VirtualMachine
+	instance                 *virt.VirtualMachineInstance
+	migrationClusterCapacity bool
 }
 
 func runtimeReason(err error) string {
@@ -38,8 +40,10 @@ func runtimeReason(err error) string {
 }
 
 func (s *Server) vmRuntime(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-	ctx := r.Context()
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
 	q := runtimeReview{base: s.Cluster.Base, ns: r.PathValue("ns"), name: r.PathValue("name"), uid: r.Header.Get("X-ClusterDesk-VM-UID"), http: c}
+	q.migrationClusterCapacity = s.Mode == "local" || s.Mode == "cluster" || s.allNamespaceAdmin(r)
 	if q.uid == "" {
 		return kube.E(400, "Select a VM with a known UID")
 	}
@@ -76,17 +80,24 @@ func (s *Server) vmRuntime(w http.ResponseWriter, r *http.Request, c *http.Clien
 		return kube.E(400, "Review the VM and running instance before making changes")
 	}
 	if err := q.read(ctx); err != nil {
+		if action != "hotplug" {
+			return diagnosticReadError(err, "Cannot review this running guest. Check its identity, state and your access.")
+		}
 		return err
+	}
+	q.ObservedAt = time.Now().UTC().Format(time.RFC3339)
+	if method := q.instance.Status.MigrationMethod; method == virt.LiveMigration || method == virt.BlockMigration {
+		q.MigrationMethod = string(method)
 	}
 	q.Targets = []client.MigrationTarget{}
 	q.Disks = []client.LiveDisk{}
 	q.VolumeStatus = []string{}
 	for _, v := range q.instance.Status.VolumeStatus {
 		if v.HotplugVolume != nil {
-			q.VolumeStatus = append(q.VolumeStatus, strings.TrimSpace(fmt.Sprintf("%s %s %s %s %s", v.Name, v.Target, v.Phase, v.Reason, v.Message)))
+			q.VolumeStatus = append(q.VolumeStatus, strings.TrimSpace(fmt.Sprintf("%s %s %s", v.Name, v.Target, v.Phase)))
 		}
 	}
-	blocked := q.busy(ctx)
+	blocked := q.busy(ctx, action == "runtime")
 	if action != "runtime" && blocked != nil {
 		return blocked
 	}
@@ -114,10 +125,13 @@ func (s *Server) vmRuntime(w http.ResponseWriter, r *http.Request, c *http.Clien
 		// KubeVirt subresources address the VM by name and have no UID precondition.
 		// Re-read both revisions after inventory and permission checks to narrow the race.
 		if err := q.read(ctx); err != nil {
+			return diagnosticReadError(err, "Cannot recheck the running guest. Refresh and review its current instance.")
+		}
+		if err := q.busy(ctx, false); err != nil {
 			return err
 		}
 		if err := q.core.VirtualMachines(q.ns).Migrate(ctx, q.name, &virt.MigrateOptions{AddedNodeSelector: selector}); err != nil {
-			return kube.SDKError(err)
+			return diagnosticReadError(err, "KubeVirt did not confirm the migration request. Refresh live operations and check for a pending transfer before retrying.")
 		}
 	case "hotplug":
 		if err := q.disks(ctx, disk); err != nil {
@@ -166,71 +180,17 @@ func (q *runtimeReview) read(ctx context.Context) error {
 	return nil
 }
 
-func (q *runtimeReview) busy(ctx context.Context) error {
+func (q *runtimeReview) busy(ctx context.Context, observe bool) error {
 	state := q.instance.Status.MigrationState
-	active := state != nil && !state.Completed && !state.Failed
-	if state != nil {
-		phase, detail := "In progress", ""
-		if state.Completed {
-			phase = "Succeeded"
-		}
-		if state.Failed {
-			phase = "Failed"
-			detail = "Review Last migration in Diagnostics before retrying."
-		}
-		if state.AbortStatus == virt.MigrationAbortSucceeded {
-			phase, detail = "Cancelled", ""
-		}
-		q.MigrationStatus = strings.TrimSpace(fmt.Sprintf("%s · %s → %s %s", phase, state.SourceNode, state.TargetNode, detail))
+	active := state != nil && !state.Completed && !state.Failed && state.AbortStatus != virt.MigrationAbortSucceeded
+	latest, err := q.latestMigration(ctx)
+	if observe {
+		q.observeMigration(ctx, latest, state)
 	}
-	// A scheduling failure may finish before the VMI records a migration.
-	// Prefer the current request, then the newest result from this instance.
-	var latest *virt.VirtualMachineInstanceMigration
-	err := runtimePages(func(opts meta.ListOptions) (string, error) {
-		list, err := q.core.VirtualMachineInstanceMigrations(q.ns).List(ctx, opts)
-		if err != nil {
-			return "", err
-		}
-		for i := range list.Items {
-			m := &list.Items[i]
-			if m.Spec.VMIName != q.name {
-				continue
-			}
-			if !m.IsFinal() {
-				latest = m
-				active = true
-				return "", nil
-			}
-			if m.CreationTimestamp.Before(&q.instance.CreationTimestamp) {
-				continue
-			}
-			if latest == nil || latest.CreationTimestamp.Before(&m.CreationTimestamp) {
-				latest = m
-			}
-		}
-		return list.Continue, nil
-	})
 	if err != nil {
 		return err
 	}
-	if latest != nil {
-		q.Migration = migrationProgress(q.instance, latest)
-	}
-	if latest != nil && (!latest.IsFinal() || !active && (state == nil || latest.UID != state.MigrationUID)) {
-		phase := string(latest.Status.Phase)
-		if phase == "" {
-			phase = "Requested"
-		}
-		q.MigrationStatus = strings.TrimSpace(latest.Name + " " + phase)
-		if result := latest.Status.MigrationState; result != nil && result.FailureReason != "" {
-			q.MigrationStatus += " · " + result.FailureReason
-		}
-		for _, c := range latest.Status.Conditions {
-			if c.Status == v1.ConditionTrue {
-				q.MigrationStatus += " · " + strings.TrimSpace(c.Reason+" "+c.Message)
-			}
-		}
-	}
+	active = active || latest != nil && !latest.IsFinal()
 	if active || q.vm.Status.PrintableStatus == virt.VirtualMachineStatusMigrating {
 		return kube.E(409, "Wait for the current migration to finish.")
 	}

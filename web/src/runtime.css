@@ -54,3 +54,45 @@
   border-block: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+.runtime-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px 16px;
+  margin: 8px 0 12px;
+}
+.runtime-facts dt {
+  color: var(--muted);
+}
+.runtime-facts dd {
+  margin: 0;
+}
+.migration-checks,
+.migration-exclusions {
+  padding: 0;
+  list-style: none;
+}
+.runtime .migration-checks > li,
+.runtime .migration-exclusions > li {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  margin: 0;
+}
+.runtime .migration-checks > li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.runtime .migration-checks > li p,
+.runtime .migration-exclusions > li p {
+  margin: 4px 0 0;
+}
+.migration-checks span {
+  color: var(--muted);
+}
+.migration-checks span[data-state="blocked"] {
+  color: #76372d;
+}
+.migration-destination {
+  margin: 12px 0;
+}

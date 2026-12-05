@@ -2,7 +2,6 @@ package app
 
 import (
 	"net/http"
-	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -10,27 +9,6 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	virt "kubevirt.io/api/core/v1"
 )
-
-func migrationProgress(i *virt.VirtualMachineInstance, m *virt.VirtualMachineInstanceMigration) *client.MigrationProgress {
-	p := &client.MigrationProgress{Name: m.Name, UID: string(m.UID), ResourceVersion: m.ResourceVersion, Phase: string(m.Status.Phase), Active: !m.IsFinal()}
-	if p.Phase == "" {
-		p.Phase = "Requested"
-	}
-	state := i.Status.MigrationState
-	if state == nil || state.MigrationUID != m.UID || m.UID == "" {
-		p.CancelReason = "Waiting for a matching migration on this instance."
-		return p
-	}
-	if m.IsFinal() && state.AbortStatus == virt.MigrationAbortSucceeded {
-		p.Phase = "Cancelled"
-	}
-	p.Source, p.Target, p.Mode = state.SourceNode, state.TargetNode, string(state.Mode)
-	if state.StartTimestamp != nil {
-		p.Started = state.StartTimestamp.UTC().Format(time.RFC3339)
-	}
-	p.CancelReason = cancelReason(i, m, state)
-	return p
-}
 
 // A migration can cross into post-copy independently of this request. Limit
 // cancellation to matched pre-copy transfers without an enabled transition.
@@ -77,19 +55,23 @@ func (s *Server) cancelMigration(w http.ResponseWriter, r *http.Request, c *http
 	requests := q.core.VirtualMachineInstanceMigrations(q.ns)
 	m, err := requests.Get(ctx, in.Name, meta.GetOptions{})
 	if err != nil {
-		return kube.SDKError(err)
+		return diagnosticReadError(err, "Cannot verify or cancel this migration. Refresh live operations to check its current phase.")
 	}
 	if err = q.read(ctx); err != nil {
-		return err
+		return diagnosticReadError(err, "Cannot verify the current instance. Refresh live operations.")
 	}
 	if m.Name != in.Name || string(m.UID) != in.UID || m.ResourceVersion != in.ResourceVersion || q.InstanceUID != in.InstanceUID {
 		return kube.E(409, "The migration or instance changed. Review the current transfer.")
 	}
-	if reason := migrationProgress(q.instance, m).CancelReason; reason != "" {
+	state := q.instance.Status.MigrationState
+	if state == nil || state.MigrationUID != m.UID || m.UID == "" {
+		return kube.E(409, "Waiting for a matching migration on this instance.")
+	}
+	if reason := cancelReason(q.instance, m, state); reason != "" {
 		return kube.E(409, reason)
 	}
 	if err := requests.Delete(ctx, m.Name, meta.DeleteOptions{Preconditions: &meta.Preconditions{UID: &m.UID, ResourceVersion: &m.ResourceVersion}}); err != nil {
-		return kube.SDKError(err)
+		return diagnosticReadError(err, "Cannot verify or cancel this migration. Refresh live operations to check its current phase.")
 	}
 	w.WriteHeader(http.StatusAccepted)
 	return nil

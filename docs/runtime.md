@@ -4,15 +4,17 @@ Open a running VM and expand **Live operations**. Cluster Desk reads the current
 
 ## Move a running VM
 
-On main after RC1, **Review** beside a destination means the reported kernel versions differ or the current instance records a failed move to that node name. Select the node to see why. A node may have been replaced since the failure. These warnings leave the decision with the operator. Matching versions and architecture cannot guarantee CPU register compatibility, particularly on heterogeneous-core ARM hosts. Inspect the previous failure and verify the guest after a move.
+1. Review the guest, its current host and the observation time. The KubeVirt method shows whether the move copies memory or also copies disks. Under **Excluded nodes**, check the reason a host cannot be selected.
+2. Choose a **Destination node** to compare the observed checks. **Review** flags an earlier failed move, a kernel difference, a launcher constraint or low estimated headroom. **Unknown** means that Cluster Desk could not establish the result from your visible cluster data.
+3. Select **Migrate live**, verify the guest and both hosts, and confirm. The guest can pause briefly. Follow **Migration progress** and verify the current host, guest connectivity and workload.
 
-1. Review the source host and **Excluded nodes**. If KubeVirt reports that the instance cannot migrate, review its reason first. Local storage, network bindings or a VM pinned to its current node can prevent migration.
-2. Choose a **Destination node**, select **Migrate live** and confirm the move. The guest can pause briefly.
-3. Refresh and verify the migration result and host. If the request stays pending, check scheduling events and the migration resource in the VM namespace.
+The instance must report `LiveMigratable=True`. Cluster Desk checks matching Linux architecture, the unique hostname label, node readiness, KubeVirt scheduling, the instance's node selector and required affinity, hard taints, and advertised CPU requirements. Dedicated CPU placement needs `kubevirt.io/cpumanager=true`. The label cannot show free exclusive CPUs, SMT alignment or NUMA topology. A kernel or architecture match alone does not establish CPU register compatibility.
 
-Use a KubeVirt version that honors `MigrateOptions.addedNodeSelector`. Cluster Desk sends the destination's unique hostname label and architecture to the VM migrate subresource. It leaves the VM's placement rules unchanged. Check that the cluster supports this selector before relying on a particular destination.
+Destination capacity uses the running launcher's requests, including init containers and pod overhead. When available, the comparison subtracts requests for non-terminal pods bound to the candidate node. The target launcher is rendered separately. Admission, preemption, affinities, resource devices and changing allocations can change the result. KubeVirt and the scheduler make the final placement decision.
 
-The instance must report `LiveMigratable=True`. Cluster Desk checks the source and destination Linux host architectures against the running guest. It excludes the current node, unavailable or cordoned nodes, nodes without KubeVirt scheduling enabled, ambiguous hostname labels and conflicts with the instance's node selector, required node affinity, explicit CPU model, required CPU features or hard taints. KubeVirt and the scheduler make the final decision, including host CPU compatibility, available resources, pod affinity, networking and storage topology.
+For claim-backed disks, the review checks shared access, current PVC and PV binding identity, destination PV node affinity and CSI node registration where visible. An ordinary shared-disk transfer needs `ReadWriteMany`. A KubeVirt-managed volume migration uses separate source and destination claims. Check those claims with the storage administrator when the instance records such a move. Also check persistent EFI or TPM state, storage health and capacity, and whether each network binding supports migration.
+
+Use a KubeVirt version that honors `MigrateOptions.addedNodeSelector`. Cluster Desk sends the destination's unique hostname label and architecture to the VM migrate subresource and leaves the VM placement rules unchanged. Verify the observed target host after the move.
 
 ## Change a running disk
 
@@ -32,12 +34,17 @@ Both actions require writes enabled in Cluster Desk. The disks module must also 
 | Instance identity and pending operations | Get virtualmachines and virtualmachineinstances, list virtualmachineinstancemigrations in kubevirt.io |
 | Caller permission | Create selfsubjectaccessreviews in authorization.k8s.io |
 | Migration | List nodes and update virtualmachines/migrate in subresources.kubevirt.io |
+| Optional launcher evidence | List pods in the selected guest namespace |
+| Optional mount and topology evidence | Get the guest's persistentvolumeclaims, their bound persistentvolumes and destination csinodes in storage.k8s.io |
+| Optional requested capacity | List pods across namespaces filtered to the candidate node. In managed mode this is available only to all-namespace administrators. |
 | Disk eligibility | List virtualmachines, virtualmachineinstances, datavolumes in cdi.kubevirt.io, persistentvolumeclaims and pods |
 | Disk change | Update virtualmachines/addvolume or virtualmachines/removevolume in subresources.kubevirt.io |
 
+Extra evidence uses your existing Kubernetes permissions. Ask for narrowly scoped read access if you need details you cannot see. Each review bounds discovery by time and size. Capacity and CSI registration checks cover up to eight prospective destinations per review, and submission checks the selected destination.
+
 Under `/api/v1/namespaces/{ns}/vms/{name}`, read `GET /runtime` with `X-ClusterDesk-VM-UID`. Send the reviewed VM revision, instance UID and instance revision with `POST /migrate` or `POST /hotplug`. Include `X-ClusterDesk-Request: 1`. The [OpenAPI contract](../api/openapi.json) lists the node, disk and claim identity fields. Detach also requires `unmounted: true`.
 
-The server repeats eligibility checks and reads both VM and instance revisions again immediately before submission. KubeVirt addresses these subresources by name without atomic UID preconditions. Concurrent replacements, label changes and new consumers can still race the request. Coordinate changes with other operators. After a timeout, refresh and inspect cluster state before retrying.
+The server repeats destination identity, CPU, placement and available storage checks, then rereads VM and instance revisions and checks for pending operations before submission. KubeVirt addresses these subresources by name without atomic UID preconditions. Concurrent replacements, label changes and new consumers can still race the request. Coordinate changes with other operators. After a timeout, refresh and inspect cluster state before retrying.
 
 See the [KubeVirt live migration guide](https://kubevirt.io/user-guide/compute/live_migration/) for cluster requirements.
 
@@ -45,7 +52,9 @@ Live attachment requires an existing hard disk so that the added device can be r
 
 ## Follow or cancel a migration
 
-Open **Live operations** to see the migration name, phase, source, destination, mode and start time as KubeVirt reports them. The panel polls active transfers every five seconds while visible outside review. Use **Refresh live operations** to check again after a failed read or scheduling delay. Verify the final node and guest workload even after KubeVirt reports success.
+Open **Live operations** to follow destination scheduling, preparation, transfer and handoff. The panel shows observed source and destination hosts, mode, start and finish times, and the verified target launcher when visible. A requested hostname can appear before Kubernetes assigns a target node. Refreshes run every five seconds for visible active transfers outside confirmation, with one read in flight.
+
+If scheduling stalls, read the target launcher's events for quota, capacity, affinity, image or storage problems. After failure, verify the current host and guest connectivity. Compare the source and destination events in **Diagnostics** before retrying. For CPU register failures, compare the destination kernel, KVM and CPU topology. After an interrupted request or failed read, use **Refresh live operations** to check for an existing transfer before submitting again.
 
 For a matching active pre-copy transfer, an administrator can review **Cancel migration** and submit **Request cancellation**. The server reads the VM, instance and migration again, checks their identities and requests deletion of the exact migration UID and revision. KubeVirt may complete the transfer before cancellation takes effect. There is no atomic lock across these objects.
 
