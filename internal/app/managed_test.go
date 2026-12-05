@@ -93,6 +93,10 @@ func TestManagedProfile(t *testing.T) {
 	}
 	// Exercise registered routes so policy changes stay aligned with URL templates.
 	for _, action := range []struct{ method, path string }{
+		{"POST", "certificates"},
+		{"POST", "ingresses"},
+		{"DELETE", "ingresses/web"},
+		{"POST", "load-balancers"},
 		{"POST", "imports"},
 		{"PATCH", "disks/disk/management"},
 		{"POST", "vms/demo/recovery/snap"},

@@ -6,11 +6,12 @@ import { NamespaceDiscovery } from "./access";
 import { NamespaceScope } from "./namespace-scope";
 import { Namespaces } from "./namespaces";
 import { Platform, sections, guidance } from "./platform";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
 import {
   Network,
+  Globe,
   LayoutDashboard,
   FolderTree,
   FileSliders,
@@ -90,6 +91,25 @@ import { Activity } from "./activity";
 import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
+const Certificates = lazy(() =>
+  import("./certificates").then((m) => ({ default: m.Certificates })),
+);
+const Ingresses = lazy(() =>
+  import("./ingresses").then((m) => ({ default: m.Ingresses })),
+);
+function networkBack(page: "certificates" | "ingresses") {
+  const q = new URLSearchParams(location.hash.split("?")[1]);
+  for (const k of [
+    "scope",
+    "certificate",
+    "ingress",
+    "tab",
+    "create",
+    "service",
+  ])
+    q.delete(k);
+  return "#/" + page + (q.size ? "?" + q : "");
+}
 const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
 const descriptions: Partial<Record<Page, string>> = {
   dashboard: "Cluster capacity and resource inventory",
@@ -103,7 +123,9 @@ const descriptions: Partial<Record<Page, string>> = {
   gitops: "Flux reconciliation status",
   marketplace: "Add-ons and cluster compatibility",
   "ssh-keys": "Public keys for first boot and existing guests",
-  "load-balancers": "Publish VM and pool endpoints through Kubernetes Services",
+  "load-balancers":
+    "Publish workloads and virtual machines through Kubernetes Services",
+  ingresses: "Route HTTP and HTTPS traffic to Services",
   "security-groups":
     "Shared traffic rules across namespaces. Review and apply changes in Rollout.",
   ...guidance,
@@ -135,14 +157,20 @@ function App() {
   const [isTemplate, setTemplate] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
   const dirty = useRef<boolean | "saved" | "busy">(false);
+  const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
+  const networkScope = networkQuery.get("scope") || namespace;
   const detail =
-    page === "load-balancers"
-      ? lbLocation().name
-      : group
-        ? groupTitle || (group === "new" ? "Create group" : "Group")
-        : page === "namespaces"
-          ? namespace
-          : "";
+    page === "ingresses"
+      ? networkQuery.get("ingress") || ""
+      : page === "certificates"
+        ? networkQuery.get("certificate") || ""
+        : page === "load-balancers"
+          ? lbLocation().name
+          : group
+            ? groupTitle || (group === "new" ? "Create group" : "Group")
+            : page === "namespaces"
+              ? namespace
+              : "";
   useEffect(() => {
     const change = (event: HashChangeEvent) => {
       const previous = new URL(event.oldURL).hash;
@@ -245,6 +273,10 @@ function App() {
   const moduleMissing =
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
+  const proxyViewer = session.data?.mode === "proxy-viewer";
+  const routingEnabled =
+    !proxyViewer && (featureEnabled("vms") || known.has("workloads"));
+  const certificateWorkspace = page === "certificates" && !proxyViewer;
   const showGuestAdministration =
     featureEnabled("vms") &&
     canAdminister(session.data) &&
@@ -274,8 +306,7 @@ function App() {
       { page: "secrets", icon: LockKeyhole },
     );
   const services: NavItem[] = [];
-  if (known.has("certificates"))
-    services.push({ page: "certificates", icon: ShieldCheck });
+
   if (known.has("gitops")) services.push({ page: "gitops", icon: GitFork });
   for (const id of [...known].sort()) {
     if (
@@ -289,8 +320,14 @@ function App() {
     Cluster: cluster,
     Virtualization: guests,
     Networking: [
-      ...(featureEnabled("vms") && session.data?.mode !== "proxy-viewer"
-        ? [{ page: "load-balancers" as const, icon: Network }]
+      ...(routingEnabled
+        ? [
+            { page: "load-balancers" as const, icon: Network },
+            { page: "ingresses" as const, icon: Globe },
+          ]
+        : []),
+      ...(known.has("certificates")
+        ? [{ page: "certificates" as const, icon: ShieldCheck }]
         : []),
       ...(showGuestAdministration
         ? [{ page: "security-groups" as const, icon: Shield }]
@@ -302,6 +339,7 @@ function App() {
   const watchRevision = useInventoryEvents(
     enabled &&
       page !== "load-balancers" &&
+      page !== "ingresses" &&
       page !== "security-groups" &&
       page !== "namespaces" &&
       !platform &&
@@ -314,6 +352,7 @@ function App() {
   const inv = useData<Snapshot>(
     enabled &&
       page !== "load-balancers" &&
+      page !== "ingresses" &&
       page !== "security-groups" &&
       page !== "namespaces" &&
       !platform &&
@@ -325,7 +364,7 @@ function App() {
     revision + watchRevision,
   );
   const mod = useData<ModuleList>(
-    enabled && optional && known.has(moduleID)
+    enabled && optional && !certificateWorkspace && known.has(moduleID)
       ? "/api/v1/modules/" +
           encodeURIComponent(moduleID) +
           namespaced(namespace)
@@ -712,6 +751,26 @@ function App() {
         ) : (
           <>
             <Pair name="Kind">{e.item.kind}</Pair>
+            {page === "workloads" &&
+              routingEnabled &&
+              admin &&
+              writable &&
+              ["Deployment", "StatefulSet"].includes(e.item.kind) && (
+                <a
+                  className="ns-jump"
+                  href={
+                    "#/load-balancers?" +
+                    new URLSearchParams({
+                      namespace: e.item.namespace,
+                      create: "1",
+                      target: e.item.kind + "/" + e.item.name,
+                    })
+                  }
+                >
+                  <Network size={16} />
+                  Publish service
+                </a>
+              )}
             {page === "workloads" && admin && writable && (
               <WorkloadActions
                 local={session.data?.mode === "local"}
@@ -892,7 +951,9 @@ function App() {
                         )
                       : page === "load-balancers"
                         ? lbBack()
-                        : "#/namespaces"
+                        : page === "ingresses" || page === "certificates"
+                          ? networkBack(page)
+                          : "#/namespaces"
                   }
                 >
                   {pageName}
@@ -1072,6 +1133,35 @@ function App() {
                   </p>
                 )}
               </section>
+            ) : enabled &&
+              (page === "ingresses" || page === "load-balancers") &&
+              !routingEnabled ? (
+              <p role="status">
+                {cap.busy
+                  ? "Checking access…"
+                  : "Enable Workloads or Virtual machines in a full console session to use networking."}
+              </p>
+            ) : enabled &&
+              (page === "ingresses" ||
+                (certificateWorkspace && known.has("certificates"))) ? (
+              <Suspense fallback={<p role="status">Loading workspace…</p>}>
+                {page === "ingresses" ? (
+                  <Ingresses
+                    key={namespace + "/" + networkScope + "/" + detail}
+                    namespace={namespace}
+                    revision={revision}
+                    writable={admin && canWrite(session.data, networkScope)}
+                  />
+                ) : (
+                  <Certificates
+                    ingressesEnabled={routingEnabled}
+                    key={namespace + "/" + networkScope + "/" + detail}
+                    namespace={namespace}
+                    revision={revision}
+                    writable={admin && canWrite(session.data, networkScope)}
+                  />
+                )}
+              </Suspense>
             ) : page === "load-balancers" && enabled ? (
               <LoadBalancers
                 key={
@@ -1079,8 +1169,10 @@ function App() {
                 }
                 namespace={namespace}
                 revision={revision}
+                ingressesEnabled={routingEnabled}
+                workloadsEnabled={known.has("workloads")}
                 writable={
-                  !!session.data?.writable && canAdminister(session.data)
+                  admin && canWrite(session.data, lbLocation().ns || namespace)
                 }
               />
             ) : page === "security-groups" && enabled ? (

@@ -551,9 +551,11 @@ export function LoadBalancers({
     service &&
     service.status !== "Withdrawing" &&
     service.type !== "ExternalName" &&
+    Object.keys(service.selector).length > 0 &&
     service.ports.some((p) => p.protocol === "TCP")
       ? "#/ingresses?" +
         new URLSearchParams({
+          ...(namespace ? { namespace } : {}),
           scope: service.namespace,
           create: "1",
           service: service.name,

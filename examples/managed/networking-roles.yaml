@@ -1,0 +1,68 @@
+# Optional, unbound permissions. Use RoleBindings in each writable namespace
+# for the first two roles. Bind the discovery roles at cluster scope only
+# when required. Review Secret access and restrict issuance with admission.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-networking
+rules:
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, list, create, patch, delete]
+  - apiGroups: [""]
+    resources: [pods, replicationcontrollers, events]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, replicasets, daemonsets]
+    verbs: [list]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-issuance
+rules:
+  - apiGroups: [cert-manager.io]
+    resources: [certificates]
+    verbs: [get, list, create]
+  - apiGroups: [cert-manager.io]
+    resources: [issuers]
+    verbs: [get, list]
+  # Even a metadata lookup requires permission to read the full Secret.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-route-discovery
+rules:
+  - apiGroups: [networking.k8s.io]
+    resources: [ingressclasses]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get]
+---
+# Optional. Certificate creation can reference cluster issuers at the
+# Kubernetes API level. Enforce allowed issuers and DNS names at admission.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-desk-cluster-issuer-discovery
+rules:
+  - apiGroups: [cert-manager.io]
+    resources: [clusterissuers]
+    verbs: [get, list]

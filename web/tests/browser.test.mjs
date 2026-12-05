@@ -4591,35 +4591,7 @@ test("pool publication previews the exact target and requires typed confirmation
 test("reviewed edits reject stale confirmation and withdrawal waits for finalization", async (t) => {
   const { page } = await fixture(t);
   await access(page, "administrator");
-  const row = {
-    namespace: "lab",
-    name: "web",
-    uid: "one",
-    version: "1",
-    type: "ClusterIP",
-    clusterIP: "10.1.1.1",
-    addresses: [],
-    ports: [{ name: "http", protocol: "TCP", port: 80, target: "8080" }],
-    kind: "VirtualMachinePool",
-    target: "workers",
-    owner: "Cluster Desk",
-    status: "Endpoints ready",
-    ready: 1,
-    total: 1,
-    known: true,
-    managed: true,
-    editable: true,
-    reason: "",
-    affinity: "None",
-    traffic: "",
-    selector: {},
-    labels: {},
-    note: "",
-    manifest: "",
-    events: [],
-    warnings: [],
-    backends: [],
-  };
+  const row = sampleService();
   let removed = false;
   await page.route("**/api/v1/load-balancers?*", (r) =>
     r.fulfill({ json: { items: [], warnings: [], cursor: "" } }),
@@ -4665,4 +4637,283 @@ test("reviewed edits reject stale confirmation and withdrawal waits for finaliza
   await page.getByText(/Waiting for Kubernetes and the provider/).waitFor();
   removed = true;
   await page.waitForURL(/#\/load-balancers$/);
+});
+
+async function networkFixture(t, role = "administrator") {
+  const { page } = await fixture(t);
+  await access(page, role);
+  const issuer = {
+    kind: "Issuer",
+    name: "private",
+    namespace: "lab",
+    group: "cert-manager.io",
+  };
+  const issuerStatus = { reference: issuer, state: "ready" };
+  const certificate = {
+    name: "leaf",
+    namespace: "lab",
+    uid: "cert-id",
+    status: "ready",
+    issuer,
+    issuerStatus,
+    conditions: [],
+    source: "clusterDesk",
+    renewal: "scheduled",
+    secretName: "tls-leaf",
+    dnsNames: ["web.example.test"],
+  };
+  const ingress = {
+    name: "front",
+    namespace: "lab",
+    uid: "route-id",
+    version: "5",
+    className: "traefik",
+    managed: true,
+    withdrawing: false,
+    addresses: [],
+    certificate: "leaf",
+    tls: [{ hosts: certificate.dnsNames, secret: certificate.secretName }],
+    rules: [
+      {
+        host: certificate.dnsNames[0],
+        path: "/",
+        pathType: "Prefix",
+        service: "web",
+        port: 80,
+        portName: "",
+        diagnostic: "2 / 2 endpoints ready",
+      },
+    ],
+  };
+  const writes = [];
+  const reply = (path, json) =>
+    page.route("**/api/v1/" + path, (r) => r.fulfill({ json }));
+  await reply("capabilities*", {
+    modules: ["workloads", "certificates"],
+    features: ["workloads", "certificates"],
+  });
+  await reply("certificates?*", { state: "available", items: [] });
+  await reply("ingresses?*", { items: [ingress] });
+  const ns = "namespaces/lab/";
+  await reply(ns + "certificate-issuers", {
+    issuers: { state: "available", items: [issuerStatus] },
+    clusterIssuers: { state: "denied", items: [] },
+  });
+  await reply(ns + "certificates/leaf", certificate);
+  await reply(ns + "ingresses/front", ingress);
+  await reply(ns + "ingress-options", {
+    classes: [
+      {
+        name: "traefik",
+        default: true,
+        controller: "traefik.io/ingress-controller",
+      },
+    ],
+    services: [{ name: "web", ports: [{ name: "http", port: 80 }] }],
+    warnings: [],
+    certificateEnabled: true,
+  });
+  for (const resource of ["certificates", "ingresses"]) {
+    await page.route("**/api/v1/" + ns + resource, (r) => {
+      const body = r.request().postDataJSON();
+      writes.push({
+        body,
+        header: r.request().headers()["x-clusterdesk-request"],
+      });
+      const reviewed = !!(body.token || body.confirm);
+      const receipt = {
+        token: "review-" + resource,
+        expires: Math.floor(Date.now() / 1000) + 180,
+      };
+      return resource === "certificates"
+        ? r.fulfill({
+            status: reviewed ? 202 : 200,
+            json: {
+              ...receipt,
+              certificate,
+              state: reviewed ? "accepted" : "review",
+            },
+          })
+        : r.fulfill({
+            json: { ...receipt, ingress, warnings: [], applied: reviewed },
+          });
+    });
+  }
+  return { page, writes, reply, certificate, ingress };
+}
+
+test("container-only networking reviews issuance and TLS routing with namespace breadcrumbs", async (t) => {
+  const { page, writes } = await networkFixture(t);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  await button("Request certificate").click();
+  await page.getByLabel(/^Certificate name/).fill("leaf");
+  await page.getByLabel(/^DNS names/).fill("web.example.test");
+  await page
+    .getByRole("combobox", { name: /^Issuer/ })
+    .selectOption({ index: 1 });
+  await button("Review issuance").click();
+  await page.getByLabel(/^Confirm certificate name/).fill("leaf");
+  await button("Request issuance").click();
+  await page.getByRole("link", { name: /Create ingress/i }).click();
+  await page.getByLabel(/^Ingress name/).fill("front");
+  await page.getByLabel(/^Ingress class/).selectOption("traefik");
+  await page.getByLabel(/^Hostname/).fill("web.example.test");
+  await page
+    .getByRole("combobox", { name: /^Service\s+Choose a Service|^Service$/ })
+    .selectOption("web");
+  await page.getByLabel(/^Service port/).selectOption("80");
+  assert.equal(await page.getByLabel(/^Certificate name/).inputValue(), "leaf");
+  await button("Review creation").click();
+  await page.getByLabel(/^Confirm Ingress name/).fill("front");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Create ingress", exact: true })
+    .click();
+  await page
+    .getByText("2 / 2 endpoints ready", { exact: false })
+    .first()
+    .waitFor();
+  assert.equal(writes.length, 4);
+  assert.ok(writes.every((w) => w.header === "1"));
+  assert.equal(writes[1].body.confirm.token, "review-certificates");
+  assert.equal(writes[3].body.token, "review-ingresses");
+  assert.equal(writes[3].body.certificate, "leaf");
+  assert.equal(writes[3].body.port, 80);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.getByRole("link", { name: "Back to Ingresses" }).click();
+  await page.getByRole("link", { name: "front", exact: true }).click();
+  assert.match(page.url(), /namespace=lab/);
+});
+
+test("viewer can search 500 certificates and inspect details without mutation controls", async (t) => {
+  const { page, writes, reply, certificate } = await networkFixture(
+    t,
+    "viewer",
+  );
+  const name = "leaf-" + "abcdefghij.".repeat(14) + "test";
+  await reply("certificates?*", {
+    state: "available",
+    items: Array.from({ length: 500 }, (_, i) => ({
+      ...certificate,
+      name: i === 499 ? name : "sample-" + i,
+      uid: "c" + i,
+    })),
+  });
+  await reply("namespaces/lab/certificates/" + name, { ...certificate, name });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  await page.getByLabel("Search certificates").fill(name);
+  const link = page.getByRole("link", { name, exact: true });
+  await link.focus();
+  await link.press("Enter");
+  await page.getByRole("heading", { name, exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: /Create ingress/i }).count(),
+    0,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.getByRole("link", { name: "Back to Certificates" }).click();
+  assert.equal(await page.getByLabel("Search certificates").inputValue(), name);
+  assert.equal(
+    await page.getByRole("button", { name: "Request certificate" }).count(),
+    0,
+  );
+  assert.deepEqual(writes, []);
+});
+
+function sampleService() {
+  return {
+    namespace: "lab",
+    name: "web",
+    uid: "one",
+    version: "1",
+    type: "ClusterIP",
+    clusterIP: "10.1.1.1",
+    addresses: [],
+    ports: [{ name: "http", protocol: "TCP", port: 80, target: "8080" }],
+    kind: "VirtualMachinePool",
+    target: "workers",
+    owner: "Cluster Desk",
+    status: "Endpoints ready",
+    ready: 1,
+    total: 1,
+    known: true,
+    managed: true,
+    editable: true,
+    reason: "",
+    affinity: "None",
+    traffic: "",
+    selector: {},
+    labels: {},
+    note: "",
+    manifest: "",
+    events: [],
+    warnings: [],
+    backends: [],
+  };
+}
+
+test("Service to HTTP route preserves scope when certificate management is disabled", async (t) => {
+  const { page, reply } = await networkFixture(t);
+  await reply("capabilities*", {
+    modules: ["workloads"],
+    features: ["workloads"],
+  });
+  await reply("namespaces/lab/load-balancers/web", {
+    ...sampleService(),
+    kind: "Deployment",
+    target: "web",
+    selector: { app: "web" },
+  });
+  await reply("load-balancers?*", { items: [], warnings: [], cursor: "" });
+  await reply("namespaces/lab/ingress-options", {
+    classes: [],
+    services: [{ name: "web", ports: [{ name: "http", port: 80 }] }],
+    certificateEnabled: false,
+    warnings: [],
+  });
+  await page.goto(
+    base + "/#/load-balancers?namespace=lab&scope=lab&service=web",
+  );
+  await page.getByRole("link", { name: "Create ingress" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel(/^Ingress name/).waitFor();
+  assert.equal(
+    new URLSearchParams(page.url().split("?")[1]).get("namespace"),
+    "lab",
+  );
+  const service = form.getByRole("combobox", {
+    name: /^Service\s+Choose a Service|^Service$/,
+  });
+  await service
+    .locator('option[value="web"],option:text-is("web")')
+    .first()
+    .waitFor({ state: "attached" });
+  assert.equal(await service.inputValue(), "web");
+  assert.ok(await form.locator('option[value="certificate"]').isDisabled());
+});
+
+test("denied certificate discovery offers no write and explains the missing access", async (t) => {
+  const { page, reply } = await networkFixture(t);
+  await reply("certificates?*", {
+    state: "denied",
+    items: [],
+    message: "Certificate access denied",
+  });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  await page.getByText(/Certificate access denied/).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Request certificate" }).count(),
+    0,
+  );
 });

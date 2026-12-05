@@ -183,12 +183,32 @@ func (s *Server) Handler() http.Handler {
 		return nil
 	})
 	vmRoute := registerFor("vms")
-	vmRoute("GET /api/v1/namespaces/{ns}/load-balancer-targets", false, s.lbTargets)
-	vmRoute("POST /api/v1/namespaces/{ns}/load-balancers", true, s.lbChange)
-	vmRoute("PATCH /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
-	vmRoute("DELETE /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
-	vmRoute("GET /api/v1/load-balancers", false, s.loadBalancers)
-	vmRoute("GET /api/v1/namespaces/{ns}/load-balancers/{name}", false, s.loadBalancers)
+	// Service and HTTP routing remain available in a container-only profile.
+	// Proxy viewers retain their original projected certificate inventory.
+	networkFeature := "vms"
+	if !s.Modules.Enabled(networkFeature) {
+		networkFeature = "workloads"
+	}
+	consoleRoutes := func(feature string) func(string, bool, action) {
+		route := registerFor(feature)
+		return func(pattern string, write bool, handle action) {
+			route(pattern, write, func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
+				if s.Mode == "proxy-viewer" {
+					return kube.E(403, "This workspace is unavailable in the proxy viewer.")
+				}
+				return handle(w, r, h)
+			})
+		}
+	}
+	networkRoute := consoleRoutes(networkFeature)
+	s.registerIngresses(networkRoute)
+	s.registerCertificates(consoleRoutes("certificates"))
+	networkRoute("GET /api/v1/namespaces/{ns}/load-balancer-targets", false, s.lbTargets)
+	networkRoute("POST /api/v1/namespaces/{ns}/load-balancers", true, s.lbChange)
+	networkRoute("PATCH /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
+	networkRoute("DELETE /api/v1/namespaces/{ns}/load-balancers/{name}", true, s.lbChange)
+	networkRoute("GET /api/v1/load-balancers", false, s.loadBalancers)
+	networkRoute("GET /api/v1/namespaces/{ns}/load-balancers/{name}", false, s.loadBalancers)
 	s.registerAdministration(vmRoute)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		vmRoute(method+" /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}", method != "GET", s.snapshotReview)

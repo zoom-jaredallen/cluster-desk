@@ -17,3 +17,27 @@ Use searchable, sortable directories under Networking, linked breadcrumbs and fu
 3. Lead verifies direct API denials, stale confirmation, optional dependencies, UI navigation, mobile and end-to-end behaviour. Independent review covers privilege expansion, data leakage and GitOps drift. Resolve findings before tagging.
 4. Use uniquely owned lab fixtures, private test CA and reserved test DNS names. Probe real TCP/HTTP and HTTPS, hostname rejection, certificate replacement, workload distribution, policy boundaries and cleanup. Compare footprint with RC10. Record untested cases. Never use the public production issuer for trials.
 5. Follow the [release runbook](release.md). Verify both native builds and attestations, roll the pinned chart, image and minimal RBAC through Flux, then check health, access, workload identities and scheduled verification. Remove fixture routes before rollback. Existing Services and certificates survive a console downgrade.
+
+## Repeat the data path checks
+
+Use a disposable mixed-architecture K3s lab with Traefik, enforced NetworkPolicy, cert-manager, kubectl, cmctl and curl. The client needs both HTTP and HTTPS access to the selected controller address. Check node taints and scheduling first. The fixture tolerates the Kubelab virtualization taint. It creates a unique namespace and a private CA, publishes reserved test hosts on the selected shared controller, scales its own Deployment and temporarily denies traffic to its own pods. It creates no public DNS records. Allow several minutes for certificate rotation and controller convergence.
+
+Run the built console on loopback with writes enabled against the same explicit kubeconfig. Choose a new work directory below an existing private directory. Keep it until cleanup succeeds. Replace the example address with the approved controller IPv4 address.
+
+```sh
+clusterdesk -listen 127.0.0.1:18811 -allow-writes -kubeconfig "$KUBECONFIG"
+# In another terminal with the same KUBECONFIG, from the checkout
+trial() {
+  python3 -B scripts/e2e/application_networking.py "$1" \
+    --work "$HOME/desk-network-trial" --kubeconfig "$KUBECONFIG" \
+    --address 192.0.2.10 --class-name traefik
+}
+for stage in setup services issue routes verify reject renew scale policy withdraw cleanup
+do
+  trial "$stage" || break
+done
+```
+
+A failed stage can leave resources running. Inspect the recorded namespace and UID before resuming. Check for partially created objects before retrying a write. If withdrawal is incomplete, remove remaining trial Ingresses and Services individually after verifying their identity. Check the namespace contains only trial resources, run cleanup with the original work directory and stop the loopback server. Cleanup requires the original ownership label and sends a namespace UID precondition. Never substitute another namespace.
+
+The workflow verifies both architectures behind the Deployment and endpoint readiness for the StatefulSet. Renewal is triggered with cmctl. The policy test keeps the TLS listener as a positive control. The fixture does not qualify public DNS, ACME, arbitrary ingress controllers or unattended renewal timing. For issuance and publication grants see the [unbound role examples](../../examples/managed/networking-roles.yaml), [workload Services](../workload-services.md), [certificates](../certificates.md) and [Ingress](../ingresses.md).
