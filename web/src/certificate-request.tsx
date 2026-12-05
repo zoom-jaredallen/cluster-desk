@@ -6,10 +6,17 @@ import type {
   CertificateIssue,
   CertificateIssueResult,
   CertificateIssuers,
+  PKIPolicy,
 } from "./api/generated";
 import { Drawer, NameList, Pair } from "./components";
 import { validNamespace } from "./model";
 import { useData } from "./use-data";
+
+export type CertificateDraft = {
+  namespace: string;
+  name: string;
+  policy: PKIPolicy;
+};
 
 type Review = {
   intent: CertificateIssue;
@@ -23,16 +30,22 @@ export function CertificateRequest({
   revision,
   close,
   accepted,
+  advanced,
+  writable,
+  presetIssuer,
 }: {
   namespace: string;
   revision: number;
   close: () => void;
   accepted: (certificate: Certificate) => void;
+  advanced: (draft: CertificateDraft) => void;
+  writable: (namespace: string) => boolean;
+  presetIssuer?: string;
 }) {
   const [ns, setNamespace] = useState(namespace);
   const [name, setName] = useState("");
   const [names, setNames] = useState("");
-  const [selected, select] = useState("");
+  const [selected, select] = useState(presetIssuer || "");
   const [review, setReview] = useState<Review>();
   const [typed, typeName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,7 +57,9 @@ export function CertificateRequest({
     if (review) confirmation.current?.focus();
   }, [review]);
   const base =
-    ns && validNamespace(ns) ? "/api/v1/namespaces/" + encodeURIComponent(ns) : "";
+    ns && validNamespace(ns)
+      ? "/api/v1/namespaces/" + encodeURIComponent(ns)
+      : "";
   const issuers = useData<CertificateIssuers>(
     base ? base + "/certificate-issuers" : "",
     revision,
@@ -59,9 +74,13 @@ export function CertificateRequest({
     value: issuer.reference.kind + "/" + issuer.reference.name,
   }));
   const choice = options.find((option) => option.value === selected)?.issuer;
-  const dnsNames = names.trim().split(/[\s,]+/).filter(Boolean);
+  const dnsNames = names
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean);
   const canReview =
     !!base &&
+    writable(ns) &&
     !!name &&
     !!dnsNames.length &&
     !issuers.busy &&
@@ -94,7 +113,10 @@ export function CertificateRequest({
       intent = {
         name,
         dnsNames,
-        issuerKind: choice.reference.kind === "ClusterIssuer" ? "ClusterIssuer" : "Issuer",
+        issuerKind:
+          choice.reference.kind === "ClusterIssuer"
+            ? "ClusterIssuer"
+            : "Issuer",
         issuerName: choice.reference.name,
       };
     }
@@ -116,13 +138,19 @@ export function CertificateRequest({
           window.dispatchEvent(new Event("clusterdesk-session-expired"));
         const detail = await response.json().catch(() => ({}));
         if (review) back();
-        throw new Error(detail.message || "The certificate request could not be completed.");
+        throw new Error(
+          detail.message || "The certificate request could not be completed.",
+        );
       }
       const result: CertificateIssueResult = await response.json();
       if (request.signal.aborted) return;
       if (result.state === "accepted") {
         accepted(result.certificate);
-      } else if (result.token && result.expires && result.certificate.secretName) {
+      } else if (
+        result.token &&
+        result.expires &&
+        result.certificate.secretName
+      ) {
         setReview({
           intent,
           certificate: result.certificate,
@@ -134,7 +162,11 @@ export function CertificateRequest({
       }
     } catch (err) {
       if (!request.signal.aborted)
-        setError(err instanceof Error ? err.message : "The certificate request failed.");
+        setError(
+          err instanceof Error
+            ? err.message
+            : "The certificate request failed.",
+        );
     } finally {
       if (!request.signal.aborted) setBusy(false);
     }
@@ -143,7 +175,9 @@ export function CertificateRequest({
   return (
     <Drawer
       title={review ? "Review certificate issuance" : "Request certificate"}
-      onClose={() => { if (!busy) close(); }}
+      onClose={() => {
+        if (!busy) close();
+      }}
       footer={
         <>
           <button type="button" disabled={busy} onClick={review ? back : close}>
@@ -153,27 +187,47 @@ export function CertificateRequest({
             type="submit"
             form="certificate-request"
             className="primary"
-            disabled={busy || (review ? typed !== review.certificate.name : !canReview)}
+            disabled={
+              busy || (review ? typed !== review.certificate.name : !canReview)
+            }
           >
-            {busy ? (review ? "Requesting…" : "Reviewing…") : review ? "Request issuance" : "Review issuance"}
+            {busy
+              ? review
+                ? "Requesting…"
+                : "Reviewing…"
+              : review
+                ? "Request issuance"
+                : "Review issuance"}
           </button>
         </>
       }
     >
       <form id="certificate-request" onSubmit={submit}>
-        {error && <p role="alert" className="error">{error}</p>}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
         {review ? (
           <>
             <Pair name="Namespace">{review.certificate.namespace}</Pair>
             <Pair name="Certificate">{review.certificate.name}</Pair>
-            <Pair name={review.certificate.issuer.kind}>{review.certificate.issuer.name}</Pair>
-            <Pair name="DNS names"><NameList items={review.certificate.dnsNames} label="DNS names" /></Pair>
+            <Pair name={review.certificate.issuer.kind}>
+              {review.certificate.issuer.name}
+            </Pair>
+            <Pair name="DNS names">
+              <NameList items={review.certificate.dnsNames} label="DNS names" />
+            </Pair>
             <Pair name="New TLS Secret">{review.certificate.secretName}</Pair>
             <p>
-              Kubernetes admitted the dry run. Applying this request starts issuance through the selected issuer.
-              cert-manager will own the private key and renew the certificate.
+              Kubernetes admitted the dry run. Applying this request starts
+              issuance through the selected issuer. cert-manager will own the
+              private key and renew the certificate.
             </p>
-            <p>Review expires at {new Date(review.expires * 1000).toLocaleTimeString()}.</p>
+            <p>
+              Review expires at{" "}
+              {new Date(review.expires * 1000).toLocaleTimeString()}.
+            </p>
             <label className="field">
               Confirm certificate name
               <input
@@ -191,7 +245,10 @@ export function CertificateRequest({
           <>
             <NamespaceField
               value={ns}
-              onChange={(value) => { setNamespace(value); select(""); }}
+              onChange={(value) => {
+                setNamespace(value);
+                select("");
+              }}
               disabled={!!namespace || busy}
             />
             <label className="field">
@@ -219,7 +276,10 @@ export function CertificateRequest({
                 required
                 disabled={busy}
               />
-              <small>Enter up to 32 fully qualified hostnames, one per line.</small>
+              <small>
+                Enter up to 32 fully qualified hostnames, one per line. Use the
+                advanced request for wildcards or additional names.
+              </small>
             </label>
             <label className="field">
               Issuer
@@ -234,27 +294,67 @@ export function CertificateRequest({
                   { label: "Namespace Issuers", kind: "Issuer" },
                   { label: "ClusterIssuers", kind: "ClusterIssuer" },
                 ].map(({ label, kind }) => {
-                  const group = options.filter((option) => option.issuer.reference.kind === kind);
-                  return group.length > 0 && (
-                    <optgroup key={kind} label={label}>
-                      {group.map(({ issuer, value }) => (
-                        <option key={value} value={value} disabled={issuer.state !== "ready"}>
-                          {issuer.reference.name}
-                          {issuer.state !== "ready" ? " (readiness unavailable)" : ""}
-                        </option>
-                      ))}
-                    </optgroup>
+                  const group = options.filter(
+                    (option) => option.issuer.reference.kind === kind,
+                  );
+                  return (
+                    group.length > 0 && (
+                      <optgroup key={kind} label={label}>
+                        {group.map(({ issuer, value }) => (
+                          <option
+                            key={value}
+                            value={value}
+                            disabled={issuer.state !== "ready"}
+                          >
+                            {issuer.reference.name}
+                            {issuer.state !== "ready"
+                              ? " (readiness unavailable)"
+                              : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )
                   );
                 })}
               </select>
             </label>
-            {base && issuers.busy && <p role="status">Checking issuer availability…</p>}
-            {issuers.error && <p role="alert">{issuers.error}</p>}
-            {namespaceIssuers?.message && <p role="status">Namespace Issuers · {namespaceIssuers.message}</p>}
-            {namespaceIssuers?.state === "available" && !namespaceIssuers.items.length && (
-              <p role="status">This namespace has no Issuers.</p>
+            {base && issuers.busy && (
+              <p role="status">Checking issuer availability…</p>
             )}
-            {clusterIssuers?.message && <p role="status">ClusterIssuers · {clusterIssuers.message}</p>}
+            {issuers.error && <p role="alert">{issuers.error}</p>}
+            {namespaceIssuers?.message && (
+              <p role="status">
+                Namespace Issuers · {namespaceIssuers.message}
+              </p>
+            )}
+            {namespaceIssuers?.state === "available" &&
+              !namespaceIssuers.items.length && (
+                <p role="status">This namespace has no Issuers.</p>
+              )}
+            {clusterIssuers?.message && (
+              <p role="status">ClusterIssuers · {clusterIssuers.message}</p>
+            )}
+            {ns && !writable(ns) && (
+              <p role="alert">Write access is required in this namespace.</p>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                advanced({
+                  namespace: ns,
+                  name,
+                  policy: {
+                    dnsNames,
+                    issuerKind: choice?.reference.kind || "Issuer",
+                    issuerName: choice?.reference.name || "",
+                    issuerGroup: choice?.reference.group,
+                  },
+                })
+              }
+            >
+              Open advanced request
+            </button>
           </>
         )}
       </form>

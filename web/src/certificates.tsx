@@ -1,61 +1,86 @@
-import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import {
+  ArrowRight,
+  CalendarDays,
+  Download,
+  FileCheck,
+  History,
+  List,
+  Plus,
+  RefreshCw,
+  ScrollText,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 import type {
   Certificate,
   CertificateCondition,
   CertificateList,
+  PKIPolicy,
+  PKIReport,
 } from "./api/generated";
 import { NameList, PageActions, Pair, Status } from "./components";
-import { CertificateRequest } from "./certificate-request";
+import {
+  CertificateRequest,
+  type CertificateDraft,
+} from "./certificate-request";
+import { CertificateCalendar } from "./certificate-calendar";
+import {
+  CertificateBatch,
+  CertificateChange,
+  PKIWarnings,
+} from "./certificate-changes";
+import {
+  CertificateDiagnostics,
+  CertificateHistory,
+  CertificateIssuance,
+  CertificateLogs,
+  CertificateRequests,
+  CertificateTime,
+} from "./certificate-investigation";
+import {
+  certificateBack,
+  certificateIssuerLink,
+  certificateLink,
+  certificateListPath,
+  certificateParams,
+  certificatePath,
+  certificateStatus,
+  certificateTab,
+  certificateTracePath,
+  certificateURL,
+  ownerLabel,
+  renewalStatus,
+  safeSourceURL,
+  timestamp,
+} from "./certificate-navigation";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
-import "./network-detail.css";
 import "./certificates.css";
 
-const params = () => new URLSearchParams(location.hash.split("?")[1]);
-const directory = (p: URLSearchParams) =>
-  "#/certificates" + (p.size ? "?" + p : "");
+const IssuerWorkspace = lazy(() =>
+  import("./certificate-issuers").then((m) => ({ default: m.IssuerWorkspace })),
+);
+const CertificateExport = lazy(() =>
+  import("./certificate-export").then((m) => ({
+    default: m.CertificateExport,
+  })),
+);
 
-export function certificateLocation() {
-  const p = params();
-  return { name: p.get("certificate") || "", ns: p.get("scope") || "" };
-}
-
-export function certificateBack() {
-  const p = params();
-  p.delete("certificate");
-  p.delete("scope");
-  return directory(p);
-}
-
-export function certificateLink(ns: string, name: string) {
-  const p = params();
-  p.set("scope", ns);
-  p.set("certificate", name);
-  return directory(p);
-}
-
-export function certificatePath(ns: string) {
-  return "/api/v1/namespaces/" + encodeURIComponent(ns) + "/certificates";
-}
-
-const certificateStatus = {
-  ready: "Ready",
-  pending: "Issuance pending",
-  failed: "Issuance failed",
-  expired: "Expired",
-  notReady: "Not ready",
-  unknown: "Readiness unknown",
-  deleting: "Deleting",
-} satisfies Record<Certificate["status"], string>;
-
-const renewalStatus = {
-  scheduled: "Scheduled",
-  due: "Due",
-  renewing: "In progress",
-  retrying: "Retrying after failure",
-  unknown: "Unscheduled",
-} satisfies Record<Certificate["renewal"], string>;
+const workspaceTabs = [
+  ["inventory", "Certificates", List],
+  ["issuers", "Issuers", ShieldCheck],
+  ["calendar", "Renewals", CalendarDays],
+  ["requests", "Requests", FileCheck],
+  ["diagnostics", "Diagnostics", ScrollText],
+] as const;
+const detailTabs = [
+  ["overview", "Overview", ShieldCheck],
+  ["issuance", "Issuance", FileCheck],
+  ["history", "History", History],
+  ["consumers", "Consumers", List],
+  ["logs", "Logs", ScrollText],
+] as const;
 
 const issuerStatus = {
   ready: "Ready",
@@ -66,82 +91,286 @@ const issuerStatus = {
   unsupported: "External issuer",
   unavailable: "Unavailable",
 };
+const leafStatus = (c: Certificate) => {
+  const notAfter = timestamp(c.notAfter);
+  if (!Number.isFinite(notAfter)) return "Validity unknown";
+  if (notAfter <= Date.now()) return "Expired";
+  if (timestamp(c.notBefore) > Date.now()) return "Not yet valid";
+  return "Valid by status";
+};
+const expiryWindow = (c: Certificate) => {
+  const days = (timestamp(c.notAfter) - Date.now()) / 86_400_000;
+  return !Number.isFinite(days)
+    ? "Unscheduled"
+    : days <= 0
+      ? "Expired"
+      : days <= 7
+        ? "Within 7 days"
+        : days <= 30
+          ? "8–30 days"
+          : "Over 30 days";
+};
+const certKey = (c: Certificate) =>
+  [c.namespace, c.name, c.uid || ""].join("/");
+type WriteAccess = (ns: string) => boolean;
 
-const date = (time?: string) =>
-  time ? <time dateTime={time}>{new Date(time).toLocaleString()}</time> : "—";
+function IssuerLink({ certificate: c }: { certificate: Certificate }) {
+  return c.issuer.name ? (
+    <a href={certificateIssuerLink(c.issuer, c.namespace)}>{c.issuer.name}</a>
+  ) : (
+    <>—</>
+  );
+}
+
+function availabilityError(list?: CertificateList, error?: string) {
+  return (
+    error ||
+    list?.message ||
+    (list?.state === "missing"
+      ? "cert-manager Certificates are unavailable."
+      : list?.state === "denied"
+        ? "Certificate access denied."
+        : list?.state === "unsupported"
+          ? "The installed version of the Certificate API is unsupported."
+          : list?.state === "unavailable"
+            ? "The Certificate API is temporarily unavailable."
+            : "Loading certificates…")
+  );
+}
 
 function CertificateDirectory({
   namespace,
   revision,
-  writable,
+  canWrite,
+  calendar = false,
 }: {
   namespace: string;
   revision: number;
-  writable: boolean;
+  canWrite: WriteAccess;
+  calendar?: boolean;
 }) {
-  const [requesting, request] = useState(false);
+  const [tick, refresh] = useState(0);
+  const query = certificateParams();
+  const issuerName = query.get("testIssuer");
+  const issuerKind = query.get("testIssuerKind");
+  const preset =
+    issuerName && (issuerKind === "Issuer" || issuerKind === "ClusterIssuer")
+      ? issuerKind + "/" + issuerName
+      : undefined;
+  const [requesting, request] = useState(!!preset);
+  const [draft, setDraft] = useState<CertificateDraft>();
+  const [batch, setBatch] = useState(false);
+  const [selected, select] = useState<string[]>([]);
   const result = useData<CertificateList>(
-    "/api/v1/certificates" +
-      (namespace ? "?" + new URLSearchParams({ namespace }) : ""),
-    revision,
+    certificateListPath(namespace),
+    revision + tick,
   );
   const list = result.data;
+  const focus = query.get("focusCertificate");
+  useLayoutEffect(() => {
+    if (!list || !focus || calendar) return;
+    const links = document.querySelectorAll<HTMLAnchorElement>(
+      "[data-certificate-key]",
+    );
+    const link = [...links].find(
+      (item) => item.dataset.certificateKey === focus,
+    );
+    if (
+      link &&
+      (document.activeElement === document.body ||
+        document.activeElement === null)
+    )
+      link.focus();
+    const p = certificateParams();
+    p.delete("focusCertificate");
+    history.replaceState(history.state, "", certificateURL(p));
+  }, [calendar, focus, list]);
+  const items = list?.items || [];
   const rows = useRows<Certificate>({
     name: "Certificates",
-    rows: list?.items ?? [],
+    rows: items,
     searchLabel: "Search certificates",
     placeholder: "Search names, issuers or DNS names",
     initialOrder: "name:asc",
     share: true,
-    extra: (c) => [...c.dnsNames, c.secretName],
+    sharePage: true,
+    extra: (c) => [...c.dnsNames, c.secretName, c.namespace],
+    facets: [
+      {
+        key: "health",
+        label: "Issuance status",
+        all: "All issuance statuses",
+        value: (c) => certificateStatus[c.status],
+      },
+      {
+        key: "owner",
+        label: "Management source",
+        all: "All sources",
+        value: ownerLabel,
+      },
+      {
+        key: "issuerKind",
+        label: "Issuer kind",
+        all: "All issuer kinds",
+        value: (c) => c.issuer.kind,
+      },
+      {
+        key: "expiryWindow",
+        label: "Expiry window",
+        all: "All expiry windows",
+        value: expiryWindow,
+      },
+      {
+        key: "keyType",
+        label: "Key algorithm",
+        all: "All key algorithms",
+        value: (c) => c.policy?.algorithm || "Unspecified",
+      },
+      {
+        key: "work",
+        label: "Renewal status",
+        all: "All renewal statuses",
+        value: (c) => renewalStatus[c.renewal],
+      },
+    ],
     columns: [
       {
         key: "name",
         label: "Certificate",
         value: (c) => c.name,
         render: (c) => (
-          <a href={certificateLink(c.namespace, c.name)}>{c.name}</a>
+          <>
+            <a
+              data-certificate-key={c.namespace + "/" + c.name}
+              href={certificateLink(c.namespace, c.name)}
+            >
+              {c.name}
+            </a>
+            <small>
+              {c.namespace}
+              {c.dnsNames.length > 0 && (
+                <>
+                  {" "}
+                  · {c.dnsNames[0]}
+                  {c.dnsNames.length > 1 && " +" + (c.dnsNames.length - 1)}
+                </>
+              )}
+            </small>
+          </>
         ),
       },
-      { key: "namespace", label: "Namespace", value: (c) => c.namespace },
+      {
+        key: "status",
+        label: "Issuance",
+        value: (c) => certificateStatus[c.status],
+        render: (c) => (
+          <>
+            <Status value={certificateStatus[c.status]} />
+            <small>{leafStatus(c)}</small>
+          </>
+        ),
+      },
       {
         key: "issuer",
         label: "Issuer",
         value: (c) => c.issuer.name,
         render: (c) => (
           <>
-            {c.issuer.name || "—"}
-            {c.issuer.kind === "ClusterIssuer" && <small>ClusterIssuer</small>}
+            <IssuerLink certificate={c} />
+            {c.issuer.kind && <small>{c.issuer.kind}</small>}
           </>
         ),
       },
       {
-        key: "status",
-        label: "Status",
-        value: (c) => certificateStatus[c.status],
-        render: (c) => <Status value={certificateStatus[c.status]} />,
+        key: "renewal",
+        label: "Renewal",
+        value: (c) => c.renewalTime,
+        sort: (c) => timestamp(c.renewalTime),
+        render: (c) => (
+          <>
+            {c.renewalTime ? (
+              <CertificateTime value={c.renewalTime} />
+            ) : (
+              renewalStatus[c.renewal]
+            )}
+            {c.renewalTime && c.renewal !== "scheduled" && (
+              <small>{renewalStatus[c.renewal]}</small>
+            )}
+          </>
+        ),
       },
       {
         key: "expiry",
         label: "Expires",
         value: (c) => c.notAfter,
-        render: (c) => date(c.notAfter),
+        sort: (c) => timestamp(c.notAfter),
+        render: (c) => <CertificateTime value={c.notAfter} />,
       },
-      {
-        key: "renewal",
-        label: "Renews",
-        value: (c) => c.renewalTime,
-        render: (c) =>
-          c.renewal === "scheduled" ? (
-            date(c.renewalTime)
-          ) : (
-            <span>{renewalStatus[c.renewal]}</span>
-          ),
-      },
+      { key: "owner", label: "Managed by", value: ownerLabel },
     ],
   });
   const available = list?.state === "available" || list?.state === "partial";
-  const canRequest = writable && available;
+  const canRequest = canWrite(namespace) && available;
+  const advanced = query.get("create") === "advanced";
+  const chosen = items.filter(
+    (c) =>
+      selected.includes(certKey(c)) &&
+      canWrite(c.namespace) &&
+      !!c.uid &&
+      !!c.resourceVersion,
+  );
+  const blocked = items.find(
+    (c) =>
+      (c.status === "failed" || c.renewal === "retrying") &&
+      leafStatus(c) === "Valid by status",
+  );
+  const accepting = (c: { namespace: string; name: string }) => {
+    request(false);
+    location.hash = certificateLink(c.namespace, c.name);
+  };
+  if (!available)
+    return (
+      <section className="panel empty" role={result.busy ? "status" : "alert"}>
+        {availabilityError(list, result.error)}
+        {list?.state === "denied" &&
+          !namespace &&
+          " Select a namespace with Certificate access."}
+      </section>
+    );
+  if (calendar)
+    return (
+      <>
+        {list.message && (
+          <p className="certificate-notice" role="status">
+            {list.message}
+          </p>
+        )}
+        <CertificateCalendar rows={items} partial={list.state === "partial"} />
+      </>
+    );
+  if (advanced && canRequest)
+    return (
+      <CertificateChange
+        action="create"
+        namespace={namespace}
+        initialNamespace={draft?.namespace}
+        initialName={draft?.name}
+        policy={draft?.policy}
+        writable={canWrite}
+        fullPage
+        close={() => {
+          location.hash = certificateBack();
+        }}
+        accepted={(ns, name) => accepting({ namespace: ns, name })}
+      />
+    );
+
+  function toggle(c: Certificate) {
+    const key = certKey(c);
+    select((old) =>
+      old.includes(key) ? old.filter((item) => item !== key) : [...old, key],
+    );
+  }
   return (
     <>
       {canRequest && (
@@ -151,39 +380,102 @@ function CertificateDirectory({
           </button>
         </PageActions>
       )}
+      {blocked && (
+        <section
+          className="certificate-callout"
+          aria-label="Renewal needs attention"
+        >
+          <TriangleAlert size={19} aria-hidden />
+          <div>
+            <strong>{blocked.name} renewal needs attention</strong>
+            <p>
+              cert-manager reports a valid leaf through{" "}
+              <CertificateTime value={blocked.notAfter} />.
+            </p>
+          </div>
+          <a
+            href={certificateLink(blocked.namespace, blocked.name, "issuance")}
+          >
+            Investigate renewal <ArrowRight size={14} aria-hidden />
+          </a>
+        </section>
+      )}
       <section className="panel certificates-directory" aria-busy={result.busy}>
-        {list?.state === "partial" && list.message && (
+        {list.state === "partial" && (
           <p className="certificate-notice" role="status">
-            {list.message}
+            {list.message || "Certificate inventory coverage is incomplete."}
           </p>
         )}
-        {available ? (
-          <RowTable
-            view={rows}
-            rowKey={(c) => c.namespace + "/" + c.name}
-            empty="No certificates in this scope."
-          />
-        ) : (
-          <p className="empty" role={result.busy ? "status" : "alert"}>
-            {result.error || list?.message || "Loading certificates…"}
-            {list?.state === "denied" &&
-              !namespace &&
-              " Select a namespace with Certificate access."}
-          </p>
-        )}
+        <RowTable
+          view={rows}
+          rowKey={certKey}
+          empty="No certificates in this scope."
+          above={
+            chosen.length > 0 && (
+              <div className="certificate-selection">
+                <span role="status">
+                  {chosen.length} selected · Maximum 20 per batch
+                </span>
+                <button type="button" onClick={() => select([])}>
+                  Clear selection
+                </button>
+                <button type="button" onClick={() => setBatch(true)}>
+                  <RefreshCw size={15} aria-hidden /> Review batch renewal
+                </button>
+              </div>
+            )
+          }
+          selection={
+            canRequest && items.some((c) => !!c.resourceVersion)
+              ? {
+                  head: (
+                    <span className="certificate-pick-heading">Select</span>
+                  ),
+                  cell: (c) => {
+                    if (!c.uid || !c.resourceVersion || !canWrite(c.namespace))
+                      return null;
+                    const checked = selected.includes(certKey(c));
+                    return (
+                      <input
+                        type="checkbox"
+                        aria-label={"Select " + c.name + " in " + c.namespace}
+                        checked={checked}
+                        disabled={!checked && chosen.length >= 20}
+                        onChange={() => toggle(c)}
+                      />
+                    );
+                  },
+                }
+              : undefined
+          }
+        />
       </section>
       {requesting && canRequest && (
         <CertificateRequest
           namespace={namespace}
           revision={revision}
-          close={() => request(false)}
-          accepted={(certificate) => {
+          presetIssuer={preset}
+          close={() => {
             request(false);
-            location.hash = certificateLink(
-              certificate.namespace,
-              certificate.name,
-            );
+            if (preset)
+              history.replaceState(history.state, "", certificateBack());
           }}
+          accepted={accepting}
+          advanced={(intent) => {
+            setDraft(intent);
+            request(false);
+            const p = certificateParams();
+            p.set("create", "advanced");
+            location.hash = certificateURL(p);
+          }}
+          writable={canWrite}
+        />
+      )}
+      {batch && chosen.length > 0 && (
+        <CertificateBatch
+          certificates={chosen}
+          close={() => setBatch(false)}
+          refresh={() => refresh((n) => n + 1)}
         />
       )}
     </>
@@ -194,15 +486,352 @@ function Condition({ condition }: { condition: CertificateCondition }) {
   return (
     <span className="certificate-condition">
       {condition.status}
-      {!condition.current && " · Previous revision"}
+      {!condition.current && " · Historical"}
       {condition.reason && " · " + condition.reason}
       {condition.lastTransitionTime && (
         <>
-          {" · "}
-          {date(condition.lastTransitionTime)}
+          {" "}
+          · <CertificateTime value={condition.lastTransitionTime} />
         </>
       )}
     </span>
+  );
+}
+
+function ConsumerPanel({
+  c,
+  report,
+  ingressURL,
+}: {
+  c: Certificate;
+  report?: PKIReport;
+  ingressURL?: string;
+}) {
+  const consumers =
+    report?.items.filter((row) =>
+      [
+        "Ingress",
+        "HTTPRoute",
+        "Gateway",
+        "Deployment",
+        "StatefulSet",
+        "DaemonSet",
+        "Job",
+        "CronJob",
+        "Pod",
+        "Issuer",
+      ].includes(row.kind),
+    ) || [];
+  return (
+    <section className="panel certificate-panel">
+      <h2>Consumers</h2>
+      <p className="certificate-muted">
+        Visible references to {c.secretName || "the TLS Secret"}. Endpoint
+        delivery requires verification at the consumer.
+      </p>
+      {report && !consumers.length && (
+        <p role="status">No visible consumer references.</p>
+      )}
+      {consumers.map((row) => {
+        const p = new URLSearchParams({
+          namespace: row.namespace,
+          scope: row.namespace,
+        });
+        const ingress = row.kind === "Ingress";
+        p.set(ingress ? "ingress" : "q", row.name);
+        return (
+          <Pair key={row.uid || row.kind + row.name} name={row.kind}>
+            {row.kind === "Issuer" ? (
+              <a
+                href={certificateIssuerLink(
+                  { kind: "Issuer", name: row.name, group: "cert-manager.io" },
+                  row.namespace,
+                )}
+              >
+                {row.name}
+              </a>
+            ) : ingress ||
+              [
+                "Deployment",
+                "Pod",
+                "StatefulSet",
+                "DaemonSet",
+                "Job",
+                "CronJob",
+              ].includes(row.kind) ? (
+              <a href={"#/" + (ingress ? "ingresses" : "workloads") + "?" + p}>
+                {row.name}
+              </a>
+            ) : (
+              row.name
+            )}
+            <small>
+              {row.namespace}
+              {row.dnsName && " · " + row.dnsName}
+            </small>
+          </Pair>
+        );
+      })}
+      {ingressURL && (
+        <a href={ingressURL}>
+          Create ingress <ArrowRight size={14} aria-hidden />
+        </a>
+      )}
+    </section>
+  );
+}
+
+const publicKeyFingerprint = (report?: PKIReport) =>
+  report?.items
+    .find((row) => row.kind === "Certificate")
+    ?.detail?.match(/Public key SHA-256 ([0-9a-f]{64})\b/i)?.[1]
+    .toUpperCase();
+
+function CertificateOverview({
+  c,
+  report,
+  writable,
+  material,
+  inspect,
+  busy,
+  previousKey,
+  awaiting,
+}: {
+  c: Certificate;
+  report?: PKIReport;
+  writable: boolean;
+  material: boolean;
+  inspect: () => void;
+  busy: boolean;
+  previousKey?: string;
+  awaiting: boolean;
+}) {
+  const policy = c.policy;
+  const issuer = c.issuerStatus;
+  const leaf = report?.items.find((row) => row.kind === "Certificate");
+  const delivery = report?.items.find((row) => row.kind === "Secret");
+  const endpoints =
+    report?.items.filter((row) => row.kind === "Endpoint") || [];
+  const currentKey = publicKeyFingerprint(report);
+  const sourceURL = safeSourceURL(report?.url);
+  const validity =
+    c.notBefore && c.notAfter
+      ? Math.round((timestamp(c.notAfter) - timestamp(c.notBefore)) / 3_600_000)
+      : NaN;
+  return (
+    <>
+      <PKIWarnings items={report?.warnings} />
+      <div className="certificate-split">
+        <div className="certificate-stack">
+          <section
+            className="panel certificate-panel"
+            aria-label="Certificate identity"
+          >
+            <h2>Certificate identity</h2>
+            <Pair name="DNS names">
+              <NameList items={c.dnsNames} label="DNS names" />
+            </Pair>
+            {policy?.commonName && (
+              <Pair name="Common name">{policy.commonName}</Pair>
+            )}
+            {policy?.organizations?.length ? (
+              <Pair name="Organizations">
+                <NameList items={policy.organizations} label="organizations" />
+              </Pair>
+            ) : null}
+            {policy?.ipAddresses?.length ? (
+              <Pair name="IP addresses">
+                <NameList items={policy.ipAddresses} label="IP addresses" />
+              </Pair>
+            ) : null}
+            {policy?.uris?.length ? (
+              <Pair name="URI SANs">
+                <NameList items={policy.uris} label="URIs" />
+              </Pair>
+            ) : null}
+            {policy?.emails?.length ? (
+              <Pair name="Email SANs">
+                <NameList items={policy.emails} label="emails" />
+              </Pair>
+            ) : null}
+            <Pair name="Issuer">
+              <IssuerLink certificate={c} />
+              {c.issuer.kind && <small>{c.issuer.kind}</small>}
+            </Pair>
+            <Pair name="Issuer readiness">
+              <Status
+                value={
+                  issuer ? issuerStatus[issuer.state] : "Readiness unknown"
+                }
+              />
+              {issuer?.condition && (
+                <small>
+                  <Condition condition={issuer.condition} />
+                </small>
+              )}
+            </Pair>
+            {issuer?.message && (
+              <p className="certificate-muted">{issuer.message}</p>
+            )}
+            <Pair name="TLS Secret">{c.secretName || "—"}</Pair>
+            <Pair name="Certificate revision">{c.revision ?? "—"}</Pair>
+          </section>
+          <ConsumerPanel c={c} report={report} />
+          <section className="panel certificate-panel">
+            <h2>Requested policy</h2>
+            {policy ? (
+              <>
+                <Pair name="Requested lifetime">
+                  {policy.duration || "Default"}
+                </Pair>
+                <Pair name="Renew before expiry">
+                  {policy.renewPercent
+                    ? policy.renewPercent + "%"
+                    : policy.renewBefore || "Default"}
+                </Pair>
+                <Pair name="Key algorithm">
+                  {[
+                    policy.algorithm,
+                    policy.size && policy.size + " bits",
+                    policy.encoding,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Default"}
+                </Pair>
+                <Pair name="Key rotation">{policy.rotation || "Default"}</Pair>
+                <Pair name="Usages">
+                  <NameList items={policy.usages || []} label="usages" />
+                </Pair>
+                {policy.isCA && <Pair name="CA requested">Yes</Pair>}
+                {policy.outputFormats?.length ? (
+                  <Pair name="Additional output formats">
+                    {policy.outputFormats.join(", ")}
+                  </Pair>
+                ) : null}
+              </>
+            ) : (
+              <p className="certificate-muted">
+                Requested policy is unavailable.
+              </p>
+            )}
+          </section>
+        </div>
+        <div className="certificate-stack">
+          <section className="panel certificate-panel">
+            <h2>Validity and renewal</h2>
+            <Pair name="Current leaf">
+              <Status value={leaf?.state || leafStatus(c)} />
+            </Pair>
+            <Pair name="Valid from">
+              <CertificateTime value={c.notBefore} />
+            </Pair>
+            <Pair name="Expires">
+              <CertificateTime value={c.notAfter} />
+            </Pair>
+            {Number.isFinite(validity) && (
+              <Pair name="Reported lifetime">{validity} hours</Pair>
+            )}
+            <Pair name="Renewal target">
+              <CertificateTime value={c.renewalTime} />
+            </Pair>
+            <Pair name="Renewal state">
+              <Status value={renewalStatus[c.renewal]} />
+            </Pair>
+            <Pair name="Issuance">
+              <Status value={certificateStatus[c.status]} />
+            </Pair>
+            {!!c.failedIssuanceAttempts && (
+              <Pair name="Failed attempts">{c.failedIssuanceAttempts}</Pair>
+            )}
+            {c.lastFailureTime && (
+              <Pair name="Last failure">
+                <CertificateTime value={c.lastFailureTime} />
+              </Pair>
+            )}
+            {c.conditions.map((condition) => (
+              <Pair key={condition.type} name={condition.type + " condition"}>
+                <Condition condition={condition} />
+              </Pair>
+            ))}
+            {!leaf && (
+              <p className="certificate-muted">
+                Dates and validity above come from the controller’s status.
+              </p>
+            )}
+          </section>
+          <section className="panel certificate-panel">
+            <h2>Issued leaf and delivery</h2>
+            <Pair name="TLS Secret delivery">
+              <Status value={delivery?.state || "Unverified"} />
+            </Pair>
+            {endpoints.map((endpoint) => (
+              <Pair key={endpoint.uid || endpoint.name} name={endpoint.name}>
+                <Status value={endpoint.state} />
+                {endpoint.detail && <small>{endpoint.detail}</small>}
+              </Pair>
+            ))}
+            {!endpoints.length && (
+              <p className="certificate-muted">
+                {material && report && !busy
+                  ? "No matching configured endpoint was available to verify."
+                  : "Consumer endpoint delivery is unverified."}
+              </p>
+            )}
+            {previousKey && currentKey && (
+              <Pair name="Public key rotation">
+                <Status
+                  value={
+                    currentKey !== previousKey
+                      ? "Fingerprint changed"
+                      : awaiting
+                        ? "Waiting for replacement key"
+                        : "Fingerprint unchanged"
+                  }
+                />
+              </Pair>
+            )}
+            {leaf && (
+              <>
+                {leaf.dnsName && (
+                  <Pair name="Issued DNS names">{leaf.dnsName}</Pair>
+                )}
+                {leaf.detail && (
+                  <p className="certificate-leaf-metadata">{leaf.detail}</p>
+                )}
+              </>
+            )}
+            {writable && c.uid && (
+              <button type="button" disabled={busy} onClick={inspect}>
+                {busy && material
+                  ? "Checking TLS Secret…"
+                  : material
+                    ? "Verify delivery again"
+                    : "Inspect public certificate"}
+              </button>
+            )}
+          </section>
+          <section className="panel certificate-panel">
+            <h2>Management</h2>
+            <Pair name="Managed by">{ownerLabel(c)}</Pair>
+            <Pair name="Namespace">{c.namespace}</Pair>
+            {report?.source && <Pair name="Source">{report.source}</Pair>}
+            {report?.revision && (
+              <Pair name="Observed source revision">{report.revision}</Pair>
+            )}
+            {sourceURL && (
+              <a href={sourceURL} target="_blank" rel="noreferrer">
+                Open repository source <ArrowRight size={14} aria-hidden />
+              </a>
+            )}
+            {ownerLabel(c) !== "Direct" && (
+              <p className="certificate-muted">
+                Review declarative changes through the controlling source.
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -211,121 +840,313 @@ function CertificateDetail({
   name,
   namespace,
   revision,
-  writable,
+  canWrite,
   ingressesEnabled,
+  logAccess,
 }: {
   ns: string;
   name: string;
   namespace: string;
   revision: number;
-  writable: boolean;
+  canWrite: WriteAccess;
   ingressesEnabled: boolean;
+  logAccess: boolean;
 }) {
   const [tick, refresh] = useState(0);
+  const [traceTick, refreshTrace] = useState(0);
+  const [exporting, setExport] = useState(false);
+  const [material, setMaterial] = useState(false);
+  const [action, setAction] = useState<
+    "edit" | "delete" | "renew" | "rotate"
+  >();
+  const [message, setMessage] = useState("");
+  const [replacement, setReplacement] = useState<{
+    revision: number;
+    expires: number;
+  }>();
+  const [previousKey, setPreviousKey] = useState<string>();
+  const q = certificateParams();
+  const view =
+    detailTabs.find((tab) => tab[0] === q.get("view"))?.[0] || "overview";
   const result = useData<Certificate>(
     certificatePath(ns) + "/" + encodeURIComponent(name),
     revision + tick,
   );
   const c = result.data;
+  const writable = canWrite(ns);
+  const inspectCurrentLeaf = material && writable && view === "overview";
+  const trace = useData<PKIReport>(
+    c && view !== "logs" ? certificateTracePath(c, inspectCurrentLeaf) : "",
+    revision + (inspectCurrentLeaf ? traceTick : tick),
+  );
+  const awaiting =
+    !!c &&
+    !!replacement &&
+    (c.revision || 0) <= replacement.revision &&
+    Date.now() < replacement.expires;
   const observing =
-    c?.status === "pending" ||
-    (c?.status === "unknown" && c.source === "clusterDesk");
+    !!c &&
+    (awaiting ||
+      c.status === "pending" ||
+      c.renewal === "renewing" ||
+      (c.status === "unknown" && c.source === "clusterDesk"));
   useEffect(() => {
-    if (!observing) return;
+    if (!observing || result.error || view === "logs") return;
     const timer = window.setInterval(() => {
       if (!document.hidden) refresh((n) => n + 1);
     }, 8000);
     return () => clearInterval(timer);
-  }, [observing]);
-
-  if (!c) {
+  }, [observing, result.error, view]);
+  if (!c)
     return (
       <section className="panel empty" role={result.error ? "alert" : "status"}>
         {result.error || "Loading certificate…"}
       </section>
     );
-  }
-  const issuer = c.issuerStatus;
   const ingressQuery = new URLSearchParams({
-    scope: c.namespace,
+    scope: ns,
     create: "1",
     certificate: c.name,
   });
   if (namespace) ingressQuery.set("namespace", namespace);
+  const ingressURL =
+    writable && ingressesEnabled && c.status === "ready" && c.secretName
+      ? "#/ingresses?" + ingressQuery
+      : undefined;
+  const canChange =
+    writable && !!c.uid && !!c.resourceVersion && c.status !== "deleting";
+  const canEditPolicy = canChange && !!c.policy;
+  const direct = ownerLabel(c) === "Direct";
+  const duplicate = q.get("duplicate") === "1";
+  if (duplicate && writable && c.policy) {
+    const policy: PKIPolicy = {
+      ...c.policy,
+      secretName: undefined,
+      secretLabels: undefined,
+      secretAnnotations: undefined,
+    };
+    return (
+      <CertificateChange
+        action="create"
+        fullPage
+        namespace={ns}
+        policy={policy}
+        writable={canWrite}
+        close={() => {
+          location.hash = certificateLink(ns, name);
+        }}
+        accepted={(targetNamespace, targetName) => {
+          location.hash = certificateLink(targetNamespace, targetName);
+        }}
+      />
+    );
+  }
+  const duplicateQuery = new URLSearchParams(q);
+  duplicateQuery.set("duplicate", "1");
   return (
-    <div className="network-detail">
-      <header>
+    <div className="certificate-detail">
+      <PageActions>
+        {ingressURL && (
+          <a className="button" href={ingressURL}>
+            Create ingress
+          </a>
+        )}
+        {canChange && !observing && (
+          <button type="button" onClick={() => setAction("renew")}>
+            <RefreshCw size={15} aria-hidden /> Renew now
+          </button>
+        )}
+        {canEditPolicy && (
+          <button type="button" onClick={() => setAction("edit")}>
+            {direct ? "Edit policy" : "Review source change"}
+          </button>
+        )}
+        {writable && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setExport(true)}
+          >
+            <Download size={15} aria-hidden /> Export
+          </button>
+        )}
+      </PageActions>
+      <header className="certificate-detail-head">
         <div>
           <h2>{c.name}</h2>
-          <small>{c.namespace}</small>
+          <p>
+            {c.namespace}
+            {c.dnsNames[0] && " · " + c.dnsNames[0]}
+          </p>
         </div>
         <Status value={certificateStatus[c.status]} />
       </header>
-      {writable && ingressesEnabled && c.status === "ready" && c.secretName && (
-        <PageActions>
-          <a className="primary" href={"#/ingresses?" + ingressQuery}>
-            Create ingress
+      <nav className="certificate-tabs" aria-label="Certificate details">
+        {detailTabs.map(([id, label, Icon]) => (
+          <a
+            key={id}
+            aria-current={id === view ? "page" : undefined}
+            href={certificateLink(ns, name, id === "overview" ? "" : id)}
+          >
+            <Icon size={16} aria-hidden /> {label}
           </a>
-        </PageActions>
-      )}
-      <section
-        className="panel network-summary"
-        aria-label="Certificate overview"
-      >
-        <h3>Certificate overview</h3>
-        <Pair name="DNS names">
-          <NameList items={c.dnsNames} label="DNS names" />
-        </Pair>
-        <Pair name="TLS Secret">{c.secretName || "—"}</Pair>
-        <Pair name="Management source">
-          {c.source === "clusterDesk" ? "Cluster Desk" : "External · read-only"}
-        </Pair>
-        <Pair name="Certificate revision">{c.revision ?? "—"}</Pair>
-      </section>
-      <section className="panel" aria-label="Issuer diagnostics">
-        <h3>Issuer diagnostics</h3>
-        <Pair name={c.issuer.kind || "Issuer"}>{c.issuer.name || "—"}</Pair>
-        <Pair name="Issuer scope">
-          {c.issuer.namespace ||
-            (c.issuer.kind === "ClusterIssuer" ? "Cluster" : c.issuer.group)}
-        </Pair>
-        <Pair name="Issuer readiness">
-          <Status
-            value={issuer ? issuerStatus[issuer.state] : "Readiness unknown"}
-          />
-        </Pair>
-        {issuer?.condition && (
-          <Pair name="Ready condition">
-            <Condition condition={issuer.condition} />
-          </Pair>
-        )}
-        {issuer?.message && <p>{issuer.message}</p>}
-      </section>
-      <section className="panel" aria-label="Issuance and renewal">
-        <h3>Issuance and renewal</h3>
-        <Pair name="Valid from">{date(c.notBefore)}</Pair>
-        <Pair name="Expires">{date(c.notAfter)}</Pair>
-        <Pair name="Renewal status">{renewalStatus[c.renewal]}</Pair>
-        <Pair name="Scheduled renewal">{date(c.renewalTime)}</Pair>
-        {!!c.failedIssuanceAttempts && (
-          <Pair name="Failed issuance attempts">
-            {c.failedIssuanceAttempts}
-          </Pair>
-        )}
-        {c.lastFailureTime && (
-          <Pair name="Last issuance failure">{date(c.lastFailureTime)}</Pair>
-        )}
-        {c.conditions.map((condition) => (
-          <Pair key={condition.type} name={condition.type + " condition"}>
-            <Condition condition={condition} />
-          </Pair>
         ))}
-        {c.status === "pending" && (
-          <p role="status">
-            Waiting for cert-manager to issue the certificate.
+      </nav>
+      {message && (
+        <p className="certificate-notice" role="status">
+          {message}
+          {awaiting && " Waiting for cert-manager to report a new revision."}
+        </p>
+      )}
+      {(c.status === "failed" || c.renewal === "retrying") && (
+        <section
+          className="certificate-callout"
+          aria-label="Issuance needs attention"
+        >
+          <TriangleAlert size={19} aria-hidden />
+          <div>
+            <strong>Issuance needs attention</strong>
+            <p>
+              {leafStatus(c) === "Valid by status" ? (
+                <>
+                  The reported leaf remains valid through{" "}
+                  <CertificateTime value={c.notAfter} />.
+                </>
+              ) : (
+                "Check the latest request and signing conditions."
+              )}
+            </p>
+          </div>
+          <a
+            href={certificateLink(
+              ns,
+              name,
+              view === "issuance" ? "logs" : "issuance",
+            )}
+          >
+            {view === "issuance" ? "Inspect logs" : "Trace issuance"}{" "}
+            <ArrowRight size={14} aria-hidden />
+          </a>
+        </section>
+      )}
+      {trace.error && view !== "logs" && (
+        <p className="certificate-notice error" role="alert">
+          {trace.error}
+        </p>
+      )}
+      {view === "overview" && (
+        <>
+          <CertificateOverview
+            c={c}
+            report={trace.data}
+            material={material}
+            writable={writable}
+            inspect={() => {
+              if (material) refreshTrace((n) => n + 1);
+              else setMaterial(true);
+            }}
+            busy={trace.busy}
+            previousKey={previousKey}
+            awaiting={awaiting}
+          />
+          {canChange && (
+            <section className="panel certificate-panel">
+              <h2>Lifecycle actions</h2>
+              <div className="certificate-action-row">
+                {!observing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMaterial(true);
+                      setAction("rotate");
+                    }}
+                  >
+                    Rotate key
+                  </button>
+                )}
+                {c.policy && (
+                  <a className="button" href={certificateURL(duplicateQuery)}>
+                    Duplicate certificate
+                  </a>
+                )}
+                {direct && (
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => setAction("delete")}
+                  >
+                    Retire certificate
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+      {view === "issuance" && trace.data && (
+        <CertificateIssuance
+          certificate={c}
+          report={trace.data}
+          openLogs={certificateLink(ns, name, "logs")}
+        />
+      )}
+      {view === "history" && trace.data && (
+        <CertificateHistory report={trace.data} namespace={ns} />
+      )}
+      {view === "consumers" && (
+        <>
+          <PKIWarnings items={trace.data?.warnings} />
+          <ConsumerPanel c={c} report={trace.data} ingressURL={ingressURL} />
+        </>
+      )}
+      {["issuance", "history", "consumers"].includes(view) &&
+        !trace.data &&
+        !trace.error && (
+          <p className="certificate-notice" role="status">
+            {c.uid
+              ? "Loading related resources…"
+              : "Related resources require a Certificate UID. Refresh the directory."}
           </p>
         )}
-      </section>
+      {view === "logs" && (
+        <CertificateLogs
+          certificate={c}
+          revision={revision}
+          allowed={logAccess}
+        />
+      )}
+      {action && canChange && (
+        <CertificateChange
+          action={action}
+          namespace={ns}
+          target={c}
+          policy={c.policy}
+          writable={canWrite}
+          close={() => setAction(undefined)}
+          accepted={(_ns, _name, operation) => {
+            setAction(undefined);
+            if (action === "delete") location.hash = certificateBack();
+            else {
+              setMessage(operation.summary);
+              refresh((n) => n + 1);
+              if (action === "rotate")
+                setPreviousKey(publicKeyFingerprint(trace.data));
+              if (action === "renew" || action === "rotate") {
+                setReplacement({
+                  revision: c.revision || 0,
+                  expires: Date.now() + 120_000,
+                });
+                location.hash = certificateLink(ns, name, "issuance");
+              }
+            }
+          }}
+        />
+      )}
+      {exporting && writable && (
+        <Suspense fallback={<p role="status">Loading export…</p>}>
+          <CertificateExport certificate={c} close={() => setExport(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -334,30 +1155,85 @@ export function Certificates({
   namespace,
   revision,
   writable,
+  canWrite = () => writable,
   ingressesEnabled = false,
+  logAccess = false,
 }: {
   namespace: string;
   revision: number;
   writable: boolean;
+  canWrite?: WriteAccess;
   ingressesEnabled?: boolean;
+  logAccess?: boolean;
 }) {
-  const { ns, name } = certificateLocation();
-  return ns && name ? (
-    <CertificateDetail
-      key={ns + "/" + name}
-      ns={ns}
-      name={name}
-      namespace={namespace}
-      revision={revision}
-      writable={writable}
-      ingressesEnabled={ingressesEnabled}
-    />
-  ) : (
-    <CertificateDirectory
-      key={namespace}
-      namespace={namespace}
-      revision={revision}
-      writable={writable}
-    />
+  const p = certificateParams();
+  const ns = p.get("scope") || "";
+  const name = p.get("certificate") || "";
+  const tab =
+    workspaceTabs.find((entry) => entry[0] === p.get("tab"))?.[0] ||
+    "inventory";
+  if (ns && name)
+    return (
+      <CertificateDetail
+        key={ns + "/" + name}
+        ns={ns}
+        name={name}
+        namespace={namespace}
+        revision={revision}
+        canWrite={canWrite}
+        ingressesEnabled={ingressesEnabled}
+        logAccess={logAccess}
+      />
+    );
+
+  return (
+    <div className="certificate-workspace">
+      <nav className="certificate-tabs" aria-label="Certificate workspace">
+        {workspaceTabs.map(([id, label, Icon]) => (
+          <a
+            key={id}
+            aria-current={id === tab ? "page" : undefined}
+            href={certificateTab(id)}
+          >
+            <Icon size={16} aria-hidden /> {label}
+          </a>
+        ))}
+      </nav>
+      {tab === "issuers" ? (
+        <Suspense fallback={<p role="status">Loading issuers…</p>}>
+          <IssuerWorkspace
+            namespace={namespace}
+            revision={revision}
+            writable={writable}
+          />
+        </Suspense>
+      ) : tab === "requests" ? (
+        <CertificateRequests
+          key={
+            (p.get("requestNamespace") || namespace) +
+            "/" +
+            (p.get("request") || "")
+          }
+          namespace={namespace}
+          revision={revision}
+          canWrite={canWrite}
+          canSubmit={logAccess}
+        />
+      ) : tab === "diagnostics" ? (
+        <CertificateDiagnostics
+          namespace={namespace}
+          revision={revision}
+          logAccess={logAccess}
+        />
+      ) : (
+        <CertificateDirectory
+          key={namespace + "/" + tab}
+          namespace={namespace}
+          revision={revision}
+          canWrite={canWrite}
+          calendar={tab === "calendar"}
+        />
+      )}
+    </div>
   );
 }
