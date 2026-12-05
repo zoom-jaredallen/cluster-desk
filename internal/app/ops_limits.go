@@ -39,31 +39,14 @@ func (s *Server) policyWritable(r *http.Request, ns string) bool {
 		(s.Mode != "managed" || s.Managed != nil && s.principal(r).role == "administrator" && s.managesNamespace(r, ns))
 }
 
-func (s *Server) policyReadScopes(r *http.Request, ns string) ([]string, error) {
-	if s.Mode == "proxy-viewer" {
-		return nil, kube.E(http.StatusForbidden, "Namespace policies are unavailable in the proxy viewer.")
-	}
-	if s.Mode != "managed" || s.allNamespaceAdmin(r) {
-		return []string{ns}, nil
-	}
-	if s.Managed == nil || ns != "" && !s.managesNamespace(r, ns) {
-		return nil, kube.E(http.StatusForbidden, "Namespace policy inventory is outside your scope.")
-	}
-	if ns != "" {
-		return []string{ns}, nil
-	}
-	scopes := slices.Clone(s.Managed.namespaces)
-	slices.Sort(scopes)
-	return slices.Compact(scopes), nil
-}
-
 func (s *Server) readNamespacePolicies(w http.ResponseWriter, r *http.Request, h *http.Client) error {
 	w.Header().Set("Cache-Control", "no-store")
 	ns, err := storageScope(r)
 	if err != nil {
 		return err
 	}
-	scopes, err := s.policyReadScopes(r, ns)
+	access, err := s.operationsAccess(r, ns)
+	scopes := access.scopes
 	if err != nil {
 		return err
 	}

@@ -34,6 +34,19 @@ func diagnosticSchedulerQuantity(name core.ResourceName, amount resource.Quantit
 	return amount
 }
 
+func mergeUsage(total, page map[string]core.ResourceList) {
+	for node, resources := range page {
+		if total[node] == nil {
+			total[node] = core.ResourceList{}
+		}
+		for name, amount := range resources {
+			q := total[node][name]
+			q.Add(amount)
+			total[node][name] = q
+		}
+	}
+}
+
 func diagnosticUsage(pods []core.Pod) map[string]core.ResourceList {
 	total := make(map[string]core.ResourceList)
 	for i := range pods {

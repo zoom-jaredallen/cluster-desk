@@ -35,12 +35,12 @@ type diagnosticAccess struct {
 	coverage string
 }
 
-func (s *Server) diagnosticAccess(r *http.Request, namespace string) (diagnosticAccess, error) {
+func (s *Server) operationsAccess(r *http.Request, namespace string) (diagnosticAccess, error) {
 	if namespace != "" && !kube.Label(namespace) {
 		return diagnosticAccess{}, kube.E(400, "Invalid namespace.")
 	}
 	if s.Mode == "proxy-viewer" || s.Mode == "managed" && s.Managed == nil {
-		return diagnosticAccess{}, kube.E(403, "Diagnostics are unavailable for this session.")
+		return diagnosticAccess{}, kube.E(403, "Cluster operations are unavailable for this session.")
 	}
 	scopes := []string{namespace}
 	coverage := "cluster"
@@ -127,7 +127,7 @@ func diagnosticRead[T any](ctx context.Context, scopes []string, options meta.Li
 }
 
 func diagnosticIdentity(obj meta.Object, ns, name string) bool {
-	return kube.Name(obj.GetName()) && obj.GetNamespace() == ns &&
+	return storageValidName(obj.GetName()) && obj.GetNamespace() == ns &&
 		(name == "" || obj.GetName() == name) && obj.GetUID() != "" && obj.GetResourceVersion() != ""
 }
 
@@ -138,26 +138,40 @@ func diagnosticNodeList(ctx context.Context, api coreclient.CoreV1Interface) dia
 			if !diagnosticIdentity(&page.Items[i], "", "") {
 				return nil, "", kube.E(502, "Unexpected node identity.")
 			}
+			n := &page.Items[i]
+			n.ManagedFields = nil
+			n.Annotations = nil
+			n.Status.Images = nil
+			n.Status.VolumesAttached = nil
+			n.Status.VolumesInUse = nil
 		}
 		return page.Items, page.Continue, err
 	})
 }
 
-func diagnosticPodList(ctx context.Context, api coreclient.CoreV1Interface, access diagnosticAccess, selector fields.Selector, filter func(*core.Pod) bool) diagnosticList[core.Pod] {
-	return diagnosticRead(ctx, access.scopes, meta.ListOptions{FieldSelector: selector.String()}, func(ns string, opts meta.ListOptions) ([]core.Pod, string, error) {
+// Project each page before retaining it. Full Pod templates may include large
+// environment values and unrelated sensitive configuration.
+func diagnosticPodList[T any](ctx context.Context, api coreclient.CoreV1Interface, access diagnosticAccess, selector fields.Selector, filter func(*core.Pod) bool, project func([]core.Pod) []T) diagnosticList[T] {
+	return diagnosticRead(ctx, access.scopes, meta.ListOptions{FieldSelector: selector.String()}, func(ns string, opts meta.ListOptions) ([]T, string, error) {
 		page, err := api.Pods(ns).List(ctx, opts)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(page.Items) > diagnosticPageSize {
+			return nil, "", kube.E(502, "Unexpected pod page size.")
+		}
 		for i := range page.Items {
 			p := &page.Items[i]
 			if !kube.Label(p.Namespace) || ns != "" && ns != p.Namespace || !diagnosticIdentity(p, p.Namespace, "") || !filter(p) {
 				return nil, "", kube.E(502, "Unexpected pod identity or scope.")
 			}
 		}
-		return page.Items, page.Continue, err
+		return project(page.Items), page.Continue, nil
 	})
 }
 
 func (s *Server) diagnosticNodes(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	if _, err := s.diagnosticAccess(r, ""); err != nil {
+	if _, err := s.operationsAccess(r, ""); err != nil {
 		return err
 	}
 	api, err := kube.NewClients(s.Cluster.Base, h).CoreV1()
@@ -175,7 +189,7 @@ func (s *Server) diagnosticNodes(w http.ResponseWriter, r *http.Request, h *http
 }
 
 func (s *Server) diagnosticPods(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	access, err := s.diagnosticAccess(r, r.URL.Query().Get("namespace"))
+	access, err := s.operationsAccess(r, r.URL.Query().Get("namespace"))
 	if err != nil {
 		return err
 	}
@@ -186,11 +200,14 @@ func (s *Server) diagnosticPods(w http.ResponseWriter, r *http.Request, h *http.
 	ctx := r.Context()
 	read := diagnosticPodList(ctx, api, access, fields.OneTermEqualSelector("status.phase", string(core.PodPending)), func(p *core.Pod) bool {
 		return p.Status.Phase == core.PodPending
+	}, func(pods []core.Pod) []client.OperationPod {
+		items := make([]client.OperationPod, 0, len(pods))
+		for i := range pods {
+			items = append(items, diagnosticPodSummary(&pods[i]))
+		}
+		return items
 	})
-	out := client.OperationPodList{State: read.state, Items: []client.OperationPod{}}
-	for i := range read.items {
-		out.Items = append(out.Items, diagnosticPodSummary(&read.items[i]))
-	}
+	out := client.OperationPodList{State: read.state, Items: read.items}
 	slices.SortFunc(out.Items, diagnosticComparePods)
 	return diagnosticOutput(ctx, w, out)
 }
@@ -206,7 +223,7 @@ func diagnosticOutput(ctx context.Context, w http.ResponseWriter, out any) error
 
 func diagnosticSelection(r *http.Request) (string, string, error) {
 	name, uid := r.PathValue("name"), r.URL.Query().Get("uid")
-	if !kube.Name(name) || len(uid) > 128 {
+	if !storageValidName(name) || len(uid) > 128 {
 		return "", "", kube.E(400, "Invalid diagnostic selection.")
 	}
 	return name, uid, nil

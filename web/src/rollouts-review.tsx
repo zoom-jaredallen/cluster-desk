@@ -50,6 +50,7 @@ export function RolloutReview({
     if (busy || !canConfirm) return;
     if (review && review.confirm.expires <= Date.now() / 1000) {
       setReview(undefined);
+      setTyped("");
       setError("The admission review expired. Run a new admission review.");
       return;
     }
@@ -57,10 +58,15 @@ export function RolloutReview({
     request.current = controller;
     setBusy(true);
     setError("");
-    const draft: RolloutChange = { operation, targetUid: workload.uid };
+    const draft: RolloutChange = {
+      operation,
+      targetUid: workload.uid,
+      targetGeneration: workload.generation,
+    };
     if (revision) {
       draft.revisionName = revision.name;
       draft.revisionUid = revision.uid;
+      draft.revisionVersion = revision.resourceVersion;
     }
     if (review) draft.confirm = { ...review.confirm, name: typed };
     try {
@@ -107,6 +113,7 @@ export function RolloutReview({
     } catch (cause) {
       if (controller.signal.aborted) return;
       if (review) setReview(undefined);
+      setTyped("");
       setError(
         cause instanceof Error && cause.name !== "TypeError"
           ? cause.message

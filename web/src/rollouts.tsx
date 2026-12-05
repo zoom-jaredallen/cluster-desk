@@ -44,8 +44,8 @@ function rolloutLink(selection?: Selection, tab = "") {
   return "#/rollouts" + (q.size ? "?" + q : "");
 }
 
-function diagnosticLink(namespace: string, pod: string) {
-  const q = new URLSearchParams({ view: "pods", scope: namespace, pod });
+function diagnosticLink(namespace: string, pod: string, uid: string) {
+  const q = new URLSearchParams({ view: "pods", scope: namespace, pod, uid });
   const global = routeQuery().get("namespace");
   if (global) q.set("namespace", global);
   return "#/diagnostics?" + q;
@@ -296,7 +296,7 @@ function ProblemPods({ detail }: { detail: RolloutDetail }) {
         label: "Pod",
         value: (pod) => pod.name,
         render: (pod) => (
-          <a href={diagnosticLink(namespace, pod.name)}>{pod.name}</a>
+          <a href={diagnosticLink(namespace, pod.name, pod.uid)}>{pod.name}</a>
         ),
       },
       {

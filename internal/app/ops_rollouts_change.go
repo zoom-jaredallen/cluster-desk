@@ -5,7 +5,9 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
+	"math"
 	"net/http"
+	"strconv"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -61,14 +63,17 @@ func (s *Server) rolloutChange(w http.ResponseWriter, r *http.Request, h *http.C
 	if err := decodeLimit(w, r, &in, 8<<10); err != nil {
 		return err
 	}
+	if in.TargetGeneration < 1 {
+		return kube.E(400, "Select the current workload generation.")
+	}
 	switch in.Operation {
 	case "restart":
-		if in.RevisionName != "" || in.RevisionUid != "" {
+		if in.RevisionName != "" || in.RevisionUid != "" || in.RevisionVersion != "" {
 			return kube.E(400, "Remove revision fields from the restart request.")
 		}
 	case "rollback":
-		if r.PathValue("kind") != "Deployment" || !kube.Name(in.RevisionName) ||
-			in.RevisionUid == "" || len(in.RevisionUid) > 128 {
+		if r.PathValue("kind") != "Deployment" || !storageValidName(in.RevisionName) ||
+			in.RevisionVersion == "" || len(in.RevisionVersion) > 128 || in.RevisionUid == "" || len(in.RevisionUid) > 128 {
 			return kube.E(400, "Select an earlier Deployment revision and its identity.")
 		}
 	default:
@@ -161,7 +166,7 @@ func (q rolloutRequest) plan(ctx context.Context, in client.RolloutChange, stamp
 	if err != nil {
 		return plan, err
 	}
-	if string(v.GetUID()) != in.TargetUid {
+	if string(v.GetUID()) != in.TargetUid || v.GetGeneration() != int64(in.TargetGeneration) {
 		return plan, rolloutStale
 	}
 	view, err := rolloutObserve(v)
@@ -231,7 +236,7 @@ func (q rolloutRequest) planRollback(ctx context.Context, plan rolloutPlan, view
 	}
 	rs, ok := history.sets[in.RevisionName]
 	number := rolloutNumber(rs.Annotations[deploymentRevision])
-	if !ok || string(rs.UID) != in.RevisionUid || number == 0 ||
+	if !ok || string(rs.UID) != in.RevisionUid || rs.ResourceVersion != in.RevisionVersion || number == 0 ||
 		number >= rolloutNumber(view.currentRevision) || externallyManaged(rs.ObjectMeta) {
 		return plan, rolloutStale
 	}
@@ -296,7 +301,7 @@ func (q rolloutRequest) execute(ctx context.Context, p rolloutPlan, dry bool) er
 	}
 	var got u.Unstructured
 	if err := got.UnmarshalJSON(data); err == nil && rolloutIdentity(&got, q.ns, q.name) && got.GetKind() == q.kind.kind &&
-		got.GetAPIVersion() == "apps/v1" && storageAdmitted(p.want, &got) &&
+		got.GetAPIVersion() == "apps/v1" && rolloutMetadataAdmitted(p.want, &got) &&
 		equality.Semantic.DeepEqual(p.want.GetFinalizers(), got.GetFinalizers()) &&
 		equality.Semantic.DeepEqual(p.want.Object["spec"], got.Object["spec"]) {
 		return nil
@@ -305,4 +310,25 @@ func (q rolloutRequest) execute(ctx context.Context, p rolloutPlan, dry bool) er
 		return kube.E(409, "Admission changed the reviewed workload. Check cluster policy and review again.")
 	}
 	return kube.E(502, "Kubernetes returned an unexpected result. Inspect the live workload before retrying.")
+}
+
+// Kubernetes exposes the internal DaemonSet template generation through an
+// apps/v1 annotation. A restart can advance it once, even on server dry run.
+// Keep the original review immutable and compare all other metadata as usual.
+func rolloutMetadataAdmitted(want, got *u.Unstructured) bool {
+	if storageAdmitted(want, got) {
+		return true
+	}
+	if want.GetKind() != "DaemonSet" {
+		return false
+	}
+	annotations := want.GetAnnotations()
+	n, err := strconv.ParseInt(annotations[apps.DeprecatedTemplateGeneration], 10, 64)
+	if err != nil || n < 0 || n == math.MaxInt64 {
+		return false
+	}
+	annotations[apps.DeprecatedTemplateGeneration] = strconv.FormatInt(n+1, 10)
+	expected := want.DeepCopy()
+	expected.SetAnnotations(annotations)
+	return storageAdmitted(expected, got)
 }

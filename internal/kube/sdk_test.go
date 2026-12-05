@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
 	virt "kubevirt.io/api/core/v1"
 )
 
@@ -76,5 +77,12 @@ func TestSDKBoundaries(t *testing.T) {
 	cancel()
 	if !errors.Is(get(ctx, "cancelled"), context.Canceled) {
 		t.Fatal("lost cancellation")
+	}
+}
+
+func TestSDKDoesNotLogUntrustedAdmissionWarnings(t *testing.T) {
+	cfg, _ := sdk("https://example.invalid", http.DefaultClient)
+	if _, ok := cfg.WarningHandlerWithContext.(rest.NoWarnings); !ok {
+		t.Fatal("client-go would log untrusted warning text")
 	}
 }

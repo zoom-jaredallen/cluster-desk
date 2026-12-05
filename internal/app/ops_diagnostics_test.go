@@ -293,3 +293,29 @@ func TestDiagnosticUsageRoundsIndividualPodByteRequests(t *testing.T) {
 		t.Fatalf("ephemeral-storage requests aggregated to %s; scheduler accounts for one byte per pod", total.String())
 	}
 }
+
+func TestDiagnosticPagesReleasePodPayloads(t *testing.T) {
+	// Two simultaneous pending-pod views, with a long valid name and unrelated
+	// environment payload on every page. Only the display fields may survive.
+	large := strings.Repeat("PRIVATE", 100000)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		index := len(r.URL.Query().Get("continue"))
+		next := strings.Repeat("x", index+1)
+		if index == 3 {
+			next = ""
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"kind":"PodList","apiVersion":"v1","metadata":{"continue":%q},"items":[{"metadata":{"name":"%s-%d","namespace":"lab","uid":"u%d","resourceVersion":"1"},"spec":{"containers":[{"name":"test","env":[{"name":"PRIVATE","value":%q}]}]},"status":{"phase":"Pending"}}]}`, next, strings.Repeat("p", 70), index, index, large)
+	}))
+	t.Cleanup(upstream.Close)
+	for i := 0; i < 2; i++ {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			s := &Server{Cluster: &kube.Connection{Base: upstream.URL}}
+			w := diagnosticResponse(t, s, upstream.Client(), "/api/v1/operations/pods?namespace=lab")
+			if w.Code != 200 || !strings.Contains(w.Body.String(), strings.Repeat("p", 70)+"-3") || w.Body.Len() > 4096 || strings.Contains(w.Body.String(), "PRIVATE") {
+				t.Fatalf("unexpected projection: status %d bytes %d", w.Code, w.Body.Len())
+			}
+		})
+	}
+}

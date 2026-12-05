@@ -39,7 +39,8 @@ def exercise(lab):
                 if action in ("restart", "rollback"):
                     controller = {"deployments": "Deployment", "daemonsets": "DaemonSet"}[kind]
                     endpoint = f"/operations/rollouts/{controller}/{name}"
-                    body = dict(operation=action, targetUid=uid, **fields)
+                    current = lab.api(f"/operations/rollouts/{ns}/{controller}/{name}", global_path=True)
+                    body = dict(operation=action, targetUid=uid, targetGeneration=current["workload"]["generation"], **fields)
                     checked = lab.api(endpoint, "POST", body)
                     body["confirm"] = dict(name=name, token=checked["token"], expires=checked["expires"])
                     return lab.api(endpoint, "POST", body, status=202)
@@ -96,7 +97,9 @@ def exercise(lab):
                 lab.wait("image rollout", lambda: status().get("updatedReplicas") == 2 and
                          status().get("availableReplicas") == 2 and
                          any(r["uid"] == rev["uid"] and r["rollback"] for r in revisions()))
-                change("rollback", revisionName=rev["name"], revisionUid=rev["uid"])
+                selected = next(r for r in revisions() if r["uid"] == rev["uid"])
+                change("rollback", revisionName=rev["name"], revisionUid=rev["uid"],
+                       revisionVersion=selected["resourceVersion"])
                 lab.wait("restored template", lambda: review()["containers"][0]["image"] == image)
                 change("restart")
                 change("scale", replicas=0)

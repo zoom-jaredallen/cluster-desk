@@ -16,7 +16,7 @@ import (
 )
 
 func (s *Server) diagnosticEvents(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	access, err := s.diagnosticAccess(r, r.URL.Query().Get("namespace"))
+	access, err := s.operationsAccess(r, r.URL.Query().Get("namespace"))
 	if err != nil {
 		return err
 	}
@@ -33,8 +33,14 @@ func diagnosticEventList(ctx context.Context, api coreclient.CoreV1Interface, ac
 	if pod != nil {
 		options.FieldSelector = fields.OneTermEqualSelector("involvedObject.uid", string(pod.UID)).String()
 	}
-	return diagnosticEventProjection(diagnosticRead(ctx, access.scopes, options, func(ns string, opts meta.ListOptions) ([]core.Event, string, error) {
+	read := diagnosticRead(ctx, access.scopes, options, func(ns string, opts meta.ListOptions) ([]eventEntry, string, error) {
 		page, err := api.Events(ns).List(ctx, opts)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(page.Items) > diagnosticPageSize {
+			return nil, "", kube.E(502, "Unexpected event page size.")
+		}
 		for i := range page.Items {
 			e := &page.Items[i]
 			ref := e.InvolvedObject
@@ -43,40 +49,10 @@ func diagnosticEventList(ctx context.Context, api coreclient.CoreV1Interface, ac
 				return nil, "", kube.E(502, "Unexpected event identity or scope.")
 			}
 		}
-		return page.Items, page.Continue, err
-	}), pod)
-}
-
-func diagnosticEventProjection(read diagnosticList[core.Event], pod *core.Pod) diagnosticList[client.OperationEvent] {
-	type entry struct {
-		event client.OperationEvent
-		at    time.Time
-	}
-	entries := make([]entry, 0, len(read.items))
-	for i := range read.items {
-		e := &read.items[i]
-		ref := e.InvolvedObject
-		if pod != nil && (ref.UID != pod.UID || ref.Name != pod.Name || ref.Namespace != pod.Namespace || ref.Kind != "Pod" || ref.APIVersion != "v1") {
-			continue
-		}
-		at, count := diagnosticEventTime(e)
-		item := client.OperationEvent{
-			UID: string(e.UID), Namespace: e.Namespace, Type: "Unknown", Source: "Kubernetes",
-			ObservedAt: diagnosticStamp(at), Count: count, Codes: []string{},
-		}
-		if ref.UID != "" && kube.Name(ref.Name) {
-			switch ref.Kind {
-			case "Pod", "Node", "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolumeClaim", "Service", "PodDisruptionBudget":
-				item.ObjectKind, item.ObjectName, item.ObjectUID = ref.Kind, ref.Name, string(ref.UID)
-			}
-		}
-		if e.Type == core.EventTypeNormal || e.Type == core.EventTypeWarning {
-			item.Type = e.Type
-		}
-		diagnosticEventSummary(e, &item)
-		entries = append(entries, entry{item, at})
-	}
-	slices.SortFunc(entries, func(a, b entry) int {
+		return projectEventPage(page.Items, pod), page.Continue, nil
+	})
+	entries := read.items
+	slices.SortFunc(entries, func(a, b eventEntry) int {
 		if c := b.at.Compare(a.at); c != 0 {
 			return c
 		}
@@ -90,6 +66,39 @@ func diagnosticEventProjection(read diagnosticList[core.Event], pod *core.Pod) d
 		out.items = append(out.items, e.event)
 	}
 	return out
+}
+
+type eventEntry struct {
+	event client.OperationEvent
+	at    time.Time
+}
+
+func projectEventPage(items []core.Event, pod *core.Pod) []eventEntry {
+	entries := make([]eventEntry, 0, len(items))
+	for i := range items {
+		e := &items[i]
+		ref := e.InvolvedObject
+		if pod != nil && (ref.UID != pod.UID || ref.Name != pod.Name || ref.Namespace != pod.Namespace || ref.Kind != "Pod" || ref.APIVersion != "v1") {
+			continue
+		}
+		at, count := diagnosticEventTime(e)
+		item := client.OperationEvent{
+			UID: string(e.UID), Namespace: e.Namespace, Type: "Unknown", Source: "Kubernetes",
+			ObservedAt: diagnosticStamp(at), Count: count, Codes: []string{},
+		}
+		if ref.UID != "" && storageValidName(ref.Name) {
+			switch ref.Kind {
+			case "Pod", "Node", "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob", "PersistentVolumeClaim", "Service", "PodDisruptionBudget":
+				item.ObjectKind, item.ObjectName, item.ObjectUID = ref.Kind, ref.Name, string(ref.UID)
+			}
+		}
+		if e.Type == core.EventTypeNormal || e.Type == core.EventTypeWarning {
+			item.Type = e.Type
+		}
+		diagnosticEventSummary(e, &item)
+		entries = append(entries, eventEntry{item, at})
+	}
+	return entries
 }
 
 func diagnosticEventTime(e *core.Event) (time.Time, int) {

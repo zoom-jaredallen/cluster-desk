@@ -31,7 +31,8 @@ func sdkWithLimit(base string, c *http.Client, limit int64) (*rest.Config, *http
 		next = http.DefaultTransport
 	}
 	client.Transport = sdkTransport{next, limit}
-	return &rest.Config{Host: base, QPS: -1, ContentConfig: rest.ContentConfig{ContentType: "application/json", AcceptContentTypes: "application/json"}}, &client
+	// Admission warnings can contain user data. Never send them to process logs.
+	return &rest.Config{WarningHandlerWithContext: rest.NoWarnings{}, Host: base, QPS: -1, ContentConfig: rest.ContentConfig{ContentType: "application/json", AcceptContentTypes: "application/json"}}, &client
 }
 
 type sdkTransport struct {

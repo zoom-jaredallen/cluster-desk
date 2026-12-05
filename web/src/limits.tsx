@@ -263,10 +263,12 @@ export function Limits({
   namespace,
   revision,
   writable,
+  chooseNamespace,
 }: {
   namespace: string;
   revision: number;
   writable: boolean;
+  chooseNamespace: () => void;
 }) {
   const query = readQuery();
   const scope = query.get("scope") ?? "";
@@ -281,6 +283,7 @@ export function Limits({
       kind={kind}
       revision={revision}
       writable={writable}
+      chooseNamespace={chooseNamespace}
     />
   );
 }
@@ -292,6 +295,7 @@ function PolicyWorkspace({
   kind,
   revision,
   writable,
+  chooseNamespace,
 }: {
   namespace: string;
   scope: string;
@@ -299,6 +303,7 @@ function PolicyWorkspace({
   kind: string;
   revision: number;
   writable: boolean;
+  chooseNamespace: () => void;
 }) {
   const [refresh, setRefresh] = useState(0);
   const [edit, setEdit] = useState<PolicyEdit>();
@@ -350,6 +355,9 @@ function PolicyWorkspace({
               to new requests.
             </p>
           </div>
+          {!scope && !namespace && writable && (
+            <button onClick={chooseNamespace}>Choose namespace</button>
+          )}
           {!scope && namespace && (
             <a href={policyLink(namespace)}>Open namespace workspace</a>
           )}

@@ -1752,6 +1752,7 @@ export type RolloutRevision = {
   ready: number;
   current: boolean;
   rollback: boolean;
+  resourceVersion: string;
 };
 
 export type RolloutPod = {
@@ -1780,6 +1781,8 @@ export type RolloutChange = {
   revisionName?: string;
   revisionUid?: string;
   confirm?: StorageConfirm;
+  targetGeneration: number;
+  revisionVersion?: string;
 };
 
 export type RolloutChangeResult = {

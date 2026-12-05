@@ -12,13 +12,14 @@ import (
 
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/modules"
+	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 const rolloutTestChange = "/api/v1/namespaces/lab/operations/rollouts/Deployment/web"
 const rolloutTestDetail = "/api/v1/operations/rollouts/lab/Deployment/web"
 const rolloutTestLegacy = "/api/v1/namespaces/lab/workloads/deployments/web/actions"
-const rolloutTestRestart = `{"operation":"restart","targetUid":"deployment-one"}`
-const rolloutTestRollback = `{"operation":"rollback","targetUid":"deployment-one","revisionName":"web-old","revisionUid":"old-replica"}`
+const rolloutTestRestart = `{"operation":"restart","targetUid":"deployment-one","targetGeneration":3}`
+const rolloutTestRollback = `{"operation":"rollback","targetUid":"deployment-one","targetGeneration":3,"revisionName":"web-old","revisionUid":"old-replica","revisionVersion":"1"}`
 
 func TestRolloutReviewAndLegacyBypass(t *testing.T) {
 	fixture := newRolloutFixture(t)
@@ -99,7 +100,7 @@ func TestRolloutReadsOnlyVerifiedOwnedPodsAndRedactsErrors(t *testing.T) {
 		t.Fatalf("denied history looked like an empty owned pod inventory")
 	}
 	f.request("POST", rolloutTestChange, "caller", rolloutTestRollback, 403)
-	f.request("POST", rolloutTestChange, "caller", `{"operation":"restart","targetUid":"deployment-one","revisionName":"web-old"}`, 400)
+	f.request("POST", rolloutTestChange, "caller", `{"operation":"restart","targetUid":"deployment-one","targetGeneration":3,"revisionName":"web-old"}`, 400)
 	f.request("GET", "/api/v1/operations/rollouts/lab/Job/web", "caller", "", 400)
 }
 
@@ -334,4 +335,64 @@ func (f *rolloutFixture) serveDeployment(w http.ResponseWriter, r *http.Request)
 		f.revisionUID = "replacement"
 	}
 	fmt.Fprint(w, raw)
+}
+
+func TestDaemonAdmissionOnlyPermitsExactTemplateGenerationAdvance(t *testing.T) {
+	const key = "deprecated.daemonset.template.generation"
+	for _, tc := range []struct {
+		kind, after, other string
+		allow              bool
+	}{
+		{"DaemonSet", "2", "kept", true}, {"DaemonSet", "1", "kept", true},
+		{"DaemonSet", "3", "kept", false}, {"DaemonSet", "2", "changed", false},
+		{"StatefulSet", "2", "kept", false},
+	} {
+		wanted := &u.Unstructured{}
+		wanted.SetKind(tc.kind)
+		wanted.SetAnnotations(map[string]string{key: "1", "other": "kept"})
+		got := wanted.DeepCopy()
+		got.SetAnnotations(map[string]string{key: tc.after, "other": tc.other})
+		if rolloutMetadataAdmitted(wanted, got) != tc.allow || wanted.GetAnnotations()[key] != "1" {
+			t.Errorf("unexpected admission result for %+v", tc)
+		}
+	}
+}
+
+func TestOperationsIdentityAndScope(t *testing.T) {
+	o := &u.Unstructured{}
+	o.SetNamespace("lab")
+	o.SetName(strings.Repeat("a", 70))
+	o.SetUID("id")
+	o.SetResourceVersion("1")
+	if !diagnosticIdentity(o, "lab", o.GetName()) || !rolloutIdentity(o, "lab", o.GetName()) {
+		t.Error("valid long name rejected")
+	}
+	s := Server{Mode: "managed", Managed: &Managed{namespaces: []string{"lab"}}, Cluster: &kube.Connection{Base: "https://invalid.invalid"}}
+	r := httptest.NewRequest("GET", "/?namespace=other", nil)
+	r.SetPathValue("ns", "other")
+	r.SetPathValue("kind", "Deployment")
+	r.SetPathValue("name", "web")
+	h := &http.Client{Transport: (*rejectOperationsRead)(t)}
+	for _, fn := range []func(http.ResponseWriter, *http.Request, *http.Client) error{s.rolloutDirectory, s.rolloutDetail} {
+		err := fn(httptest.NewRecorder(), r, h)
+		if e, ok := err.(*kube.Error); !ok || e.Code != 403 {
+			t.Errorf("out-of-scope read: %v", err)
+		}
+	}
+}
+
+type rejectOperationsRead testing.T
+
+func (t *rejectOperationsRead) RoundTrip(*http.Request) (*http.Response, error) {
+	(*testing.T)(t).Fatal("out-of-scope request reached Kubernetes")
+	return nil, nil
+}
+
+func TestRolloutRejectsStaleSelectionBeforeReview(t *testing.T) {
+	f := newRolloutFixture(t)
+	f.request("POST", rolloutTestChange, "caller", strings.Replace(rolloutTestRollback, `"revisionVersion":"1"`, `"revisionVersion":"old"`, 1), 409)
+	f.request("POST", rolloutTestChange, "caller", strings.Replace(rolloutTestRestart, `"targetGeneration":3`, `"targetGeneration":2`, 1), 409)
+	if f.dryRuns != 0 || f.writes != 0 {
+		t.Fatal("stale selection reached admission")
+	}
 }

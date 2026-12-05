@@ -153,7 +153,7 @@ func (q rolloutRequest) revisions(ctx context.Context, view rolloutSnapshot) rol
 				out.current = rs
 			}
 			out.items = append(out.items, client.RolloutRevision{
-				Name: rs.Name, UID: string(rs.UID), Revision: revisionOrUnknown(number), Ready: int(rs.Status.ReadyReplicas), Current: current,
+				ResourceVersion: rs.ResourceVersion, Name: rs.Name, UID: string(rs.UID), Revision: revisionOrUnknown(number), Ready: int(rs.Status.ReadyReplicas), Current: current,
 				Rollback: number != 0 && number < currentNumber && !externallyManaged(rs.ObjectMeta) &&
 					view.selector.Matches(labels.Set(rs.Spec.Template.Labels)) && !rolloutSameTemplate(rs.Spec.Template, view.deployment.Spec.Template),
 			})
@@ -178,7 +178,7 @@ func (q rolloutRequest) revisions(ctx context.Context, view rolloutSnapshot) rol
 			}
 			if owned {
 				out.items = append(out.items, client.RolloutRevision{
-					Name: revision.Name, UID: string(revision.UID), Revision: strconv.FormatInt(revision.Revision, 10),
+					ResourceVersion: revision.ResourceVersion, Name: revision.Name, UID: string(revision.UID), Revision: strconv.FormatInt(revision.Revision, 10),
 					Current: q.kind.kind == "StatefulSet" && revision.Name == view.currentRevision,
 				})
 			}
@@ -352,6 +352,9 @@ func rolloutProtected(view rolloutSnapshot) string {
 }
 
 func (s *Server) rolloutDetail(w http.ResponseWriter, r *http.Request, h *http.Client) error {
+	if _, err := s.operationsAccess(r, r.PathValue("ns")); err != nil {
+		return err
+	}
 	q, err := s.openRollout(r, h)
 	if err != nil {
 		return err

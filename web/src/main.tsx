@@ -1183,13 +1183,15 @@ function App() {
             <span>{namespace || "All namespaces"}</span>
             <ChevronDown size={14} />
           </button>
-          <button
-            className="refresh"
-            disabled={result.busy || session.busy}
-            onClick={() => setRev((v) => v + 1)}
-          >
-            <RefreshCw size={15} /> Refresh
-          </button>
+          {page !== "diagnostics" && page !== "rollouts" && (
+            <button
+              className="refresh"
+              disabled={result.busy || session.busy}
+              onClick={() => setRev((v) => v + 1)}
+            >
+              <RefreshCw size={15} /> Refresh
+            </button>
+          )}
         </header>
         <main id="main" tabIndex={-1}>
           <HeaderTarget.Provider value={headerTarget}>
@@ -1348,6 +1350,7 @@ function App() {
                     />
                   ) : page === "limits" ? (
                     <Limits
+                      chooseNamespace={() => setSheet({ type: "scope" })}
                       namespace={namespace}
                       revision={revision}
                       writable={admin && canWrite(session.data, networkScope)}
@@ -1621,6 +1624,9 @@ function App() {
             if (group) {
               setSheet(null);
               location.hash = groupURL(ns, group, tab);
+            } else if (page === "limits" && ns) {
+              setSheet(null);
+              location.hash = operationsLink("limits", ns, { scope: ns });
             } else go(page, ns);
           }}
         />

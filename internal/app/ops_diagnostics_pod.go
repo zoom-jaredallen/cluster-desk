@@ -21,7 +21,7 @@ func (s *Server) diagnosticPod(w http.ResponseWriter, r *http.Request, h *http.C
 	if ns == "" {
 		return kube.E(400, "Select the pod's namespace.")
 	}
-	access, err := s.diagnosticAccess(r, ns)
+	access, err := s.operationsAccess(r, ns)
 	if err != nil {
 		return err
 	}
@@ -67,8 +67,13 @@ func (s *Server) diagnosticPod(w http.ResponseWriter, r *http.Request, h *http.C
 					fields.OneTermNotEqualSelector("status.phase", string(core.PodFailed)))
 				pods := diagnosticPodList(ctx, api, diagnosticAccess{scopes: []string{""}, coverage: access.coverage}, selector, func(p *core.Pod) bool {
 					return p.Spec.NodeName != "" && !diagnosticTerminal(p)
+				}, func(page []core.Pod) []map[string]core.ResourceList {
+					return []map[string]core.ResourceList{diagnosticUsage(page)}
 				})
-				out.CapacityState, usage = pods.state, diagnosticUsage(pods.items)
+				out.CapacityState = pods.state
+				for _, page := range pods.items {
+					mergeUsage(usage, page)
+				}
 			}
 			for i := range nodes.items {
 				node := &nodes.items[i]

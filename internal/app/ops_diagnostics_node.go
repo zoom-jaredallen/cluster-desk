@@ -18,7 +18,7 @@ import (
 )
 
 func (s *Server) diagnosticNode(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	access, err := s.diagnosticAccess(r, "")
+	access, err := s.operationsAccess(r, "")
 	if err != nil {
 		return err
 	}
@@ -47,10 +47,16 @@ func (s *Server) diagnosticNode(w http.ResponseWriter, r *http.Request, h *http.
 	}
 	read := diagnosticPodList(ctx, api, access, fields.OneTermEqualSelector("spec.nodeName", name), func(p *core.Pod) bool {
 		return p.Spec.NodeName == name
-	})
+	}, projectNodePods)
 	out.PodsState = read.state
-	out.Capacity = diagnosticCapacity(n.Status.Allocatable, diagnosticUsage(read.items)[name], read.state == "available" || read.state == "partial")
-	pods := slices.DeleteFunc(read.items, func(p core.Pod) bool { return diagnosticTerminal(&p) })
+	usage := map[string]core.ResourceList{}
+	var visible []core.Pod
+	for _, page := range read.items {
+		mergeUsage(usage, page.usage)
+		visible = append(visible, page.pods...)
+	}
+	out.Capacity = diagnosticCapacity(n.Status.Allocatable, usage[name], read.state == "available" || read.state == "partial")
+	pods := slices.DeleteFunc(visible, func(p core.Pod) bool { return diagnosticTerminal(&p) })
 	slices.SortFunc(pods, func(a, b core.Pod) int {
 		return diagnosticComparePods(diagnosticPodSummary(&a), diagnosticPodSummary(&b))
 	})
@@ -238,4 +244,28 @@ func diagnosticBudgetImpact(p *core.Pod, b diagnosticBudget) string {
 		return "blocked"
 	}
 	return "budget-available"
+}
+
+type nodePodPage struct {
+	usage map[string]core.ResourceList
+	pods  []core.Pod
+}
+
+// Keep only disruption and summary inputs once resource accounting is done.
+func projectNodePods(items []core.Pod) []nodePodPage {
+	page := nodePodPage{usage: diagnosticUsage(items), pods: make([]core.Pod, 0, len(items))}
+	for i := range items {
+		p := &items[i]
+		slim := core.Pod{ObjectMeta: meta.ObjectMeta{Name: p.Name, Namespace: p.Namespace, UID: p.UID, Labels: p.Labels, OwnerReferences: p.OwnerReferences, CreationTimestamp: p.CreationTimestamp, DeletionTimestamp: p.DeletionTimestamp},
+			Spec:   core.PodSpec{NodeName: p.Spec.NodeName, SchedulingGates: p.Spec.SchedulingGates, Volumes: p.Spec.Volumes},
+			Status: core.PodStatus{Phase: p.Status.Phase}}
+		if _, mirror := p.Annotations[core.MirrorPodAnnotationKey]; mirror {
+			slim.Annotations = map[string]string{core.MirrorPodAnnotationKey: ""}
+		}
+		for _, c := range p.Status.Conditions {
+			slim.Status.Conditions = append(slim.Status.Conditions, core.PodCondition{Type: c.Type, Status: c.Status})
+		}
+		page.pods = append(page.pods, slim)
+	}
+	return []nodePodPage{page}
 }

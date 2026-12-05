@@ -1747,12 +1747,13 @@ type RolloutDirectory struct {
 }
 
 type RolloutRevision struct {
-	Name     string `json:"name"`
-	UID      string `json:"uid"`
-	Revision string `json:"revision"`
-	Ready    int    `json:"ready"`
-	Current  bool   `json:"current"`
-	Rollback bool   `json:"rollback"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	Revision        string `json:"revision"`
+	Ready           int    `json:"ready"`
+	Current         bool   `json:"current"`
+	Rollback        bool   `json:"rollback"`
+	ResourceVersion string `json:"resourceVersion"`
 }
 
 type RolloutPod struct {
@@ -1776,11 +1777,13 @@ type RolloutDetail struct {
 }
 
 type RolloutChange struct {
-	Operation    string          `json:"operation"`
-	TargetUid    string          `json:"targetUid"`
-	RevisionName string          `json:"revisionName,omitempty"`
-	RevisionUid  string          `json:"revisionUid,omitempty"`
-	Confirm      *StorageConfirm `json:"confirm,omitempty"`
+	Operation        string          `json:"operation"`
+	TargetUid        string          `json:"targetUid"`
+	RevisionName     string          `json:"revisionName,omitempty"`
+	RevisionUid      string          `json:"revisionUid,omitempty"`
+	Confirm          *StorageConfirm `json:"confirm,omitempty"`
+	TargetGeneration int             `json:"targetGeneration"`
+	RevisionVersion  string          `json:"revisionVersion,omitempty"`
 }
 
 type RolloutChangeResult struct {

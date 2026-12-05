@@ -63,11 +63,9 @@ spec:
         !(request.namespace in ['default','flux-system','longhorn-system','cattle-system',
           'cluster-desk','cluster-desk-lab','cert-manager','kubevirt','kubevirt-manager',
           'cdi','cattle-fleet-local-system','system-upgrade']) &&
-        [dyn(namespaceObject.metadata)].all(m, !has(m.deletionTimestamp) && size(m.?ownerReferences.orValue([])) == 0 &&
-        [m.?labels.orValue({}), m.?annotations.orValue({})].all(tags,
-          tags.all(k, k != 'clusterdesk.local/protected' && !k.contains('fluxcd.io/') &&
-            !k.contains('argocd') && !k.contains('helm.sh/') &&
-            (k != 'app.kubernetes.io/managed-by' || tags[k] == 'clusterdesk'))))
+        [dyn(namespaceObject.metadata)].all(m, !has(m.deletionTimestamp) &&
+          !('clusterdesk.local/protected' in m.?labels.orValue({})) &&
+          !('clusterdesk.local/protected' in m.?annotations.orValue({})))
       message: Choose an unprotected application namespace.
     - expression: >-
         [object,oldObject].filter(o, o != null).map(o, o.metadata).all(m,

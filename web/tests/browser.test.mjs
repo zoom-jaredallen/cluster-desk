@@ -5419,13 +5419,22 @@ test("operations rolls back only the selected revision after admission and typed
       {
         name: "web-old",
         uid: "rs-id",
+        resourceVersion: "17",
         revision: "1",
         ready: 0,
         current: false,
         rollback: true,
       },
     ],
-    pods: [],
+    pods: [
+      {
+        name: "web-0",
+        uid: "original-pod",
+        phase: "Pending",
+        signal: "Unschedulable",
+        restarts: 0,
+      },
+    ],
     restart: true,
     rollback: true,
     actionsReason: "",
@@ -5455,6 +5464,14 @@ test("operations rolls back only the selected revision after admission and typed
     },
   );
   await page.goto(base + "/#/rollouts?scope=lab&kind=Deployment&workload=web");
+  await page.getByRole("link", { name: "Problem Pods", exact: true }).click();
+  const placement = await page
+    .getByRole("link", { name: "web-0" })
+    .getAttribute("href");
+  assert.equal(
+    new URLSearchParams(placement.split("?")[1]).get("uid"),
+    "original-pod",
+  );
   await page.getByRole("link", { name: "Revision history" }).click();
   await opButton(page, "Review rollback to revision 1").click();
   await opButton(page, "Run admission review").click();
@@ -5465,6 +5482,8 @@ test("operations rolls back only the selected revision after admission and typed
       targetUid: "deployment-id",
       revisionName: "web-old",
       revisionUid: "rs-id",
+      revisionVersion: "17",
+      targetGeneration: 2,
     },
   ]);
   await Promise.all([

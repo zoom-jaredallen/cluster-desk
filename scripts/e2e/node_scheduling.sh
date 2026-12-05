@@ -50,6 +50,13 @@ for patch in '{"spec":{"unschedulable":true,"taints":[{"key":"test","effect":"No
   '{"spec":{"unschedulable":true},"metadata":{"annotations":{"test":"x"}}}'; do
   deny "$work/kubectl" patch node "$node" --dry-run=server --type merge -p "$patch"
 done
+# A namespace may be reconciled by Flux while the policy itself is independent.
+kubectl label namespace trial kustomize.toolkit.fluxcd.io/name=example
+claim='{"apiVersion":"v1","kind":"ResourceQuota","metadata":{"name":"probe","labels":{"clusterdesk.local/policy-managed":"true"}},"spec":{"hard":{"pods":"2"}}}'
+echo "$claim" >"$work/probe.json"
+"$work/kubectl" -n trial create --dry-run=server -f "$work/probe.json"
+kubectl label namespace trial clusterdesk.local/protected=true
+deny "$work/kubectl" -n trial create --dry-run=server -f "$work/probe.json"
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 PATH="$work:$PATH" CLUSTERDESK_NODE_MAINTENANCE=true "$binary" -listen "127.0.0.1:$port" -allow-writes -kubeconfig "$KUBECONFIG" >"$work/server" 2>&1 &
 pid=$!

@@ -13715,6 +13715,9 @@
           },
           "rollback": {
             "type": "boolean"
+          },
+          "resourceVersion": {
+            "type": "string"
           }
         },
         "required": [
@@ -13723,7 +13726,8 @@
           "revision",
           "ready",
           "current",
-          "rollback"
+          "rollback",
+          "resourceVersion"
         ]
       },
       "RolloutPod": {
@@ -13836,11 +13840,18 @@
           },
           "confirm": {
             "$ref": "#/components/schemas/StorageConfirm"
+          },
+          "targetGeneration": {
+            "type": "integer"
+          },
+          "revisionVersion": {
+            "type": "string"
           }
         },
         "required": [
           "operation",
-          "targetUid"
+          "targetUid",
+          "targetGeneration"
         ]
       },
       "RolloutChangeResult": {

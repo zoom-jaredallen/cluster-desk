@@ -47,7 +47,7 @@ type rolloutRequest struct {
 func (s *Server) openRollout(r *http.Request, h *http.Client) (rolloutRequest, error) {
 	ns, kind, name := r.PathValue("ns"), r.PathValue("kind"), r.PathValue("name")
 	i := slices.IndexFunc(rolloutKinds, func(k rolloutKind) bool { return k.kind == kind })
-	if !kube.Label(ns) || !kube.Name(name) || i < 0 {
+	if !kube.Label(ns) || !storageValidName(name) || i < 0 {
 		return rolloutRequest{}, kube.E(400, "Choose a Deployment, StatefulSet or DaemonSet and a valid namespace and name.")
 	}
 	clients := kube.NewClients(s.Cluster.Base, h)
@@ -80,7 +80,7 @@ func rolloutReadError(err error, message string) error {
 }
 
 func rolloutIdentity(o meta.Object, ns, name string) bool {
-	return kube.Name(o.GetName()) && kube.Label(o.GetNamespace()) &&
+	return storageValidName(o.GetName()) && kube.Label(o.GetNamespace()) &&
 		(ns == "" || o.GetNamespace() == ns) && (name == "" || o.GetName() == name) &&
 		o.GetUID() != "" && o.GetResourceVersion() != ""
 }
@@ -144,12 +144,11 @@ func (s *Server) rolloutDirectory(w http.ResponseWriter, r *http.Request, h *htt
 	if ns != "" && !kube.Label(ns) {
 		return kube.E(400, "Choose a valid namespace.")
 	}
-	scopes := []string{ns}
-	// Match the existing Workloads inventory: scoped managed users use
-	// configured namespaces for the default view and upstream RBAC for reads.
-	if ns == "" && s.Mode == "managed" && !s.allNamespaceAdmin(r) {
-		scopes = s.Managed.namespaces
+	access, err := s.operationsAccess(r, ns)
+	if err != nil {
+		return err
 	}
+	scopes := access.scopes
 	a, err := kube.NewClients(s.Cluster.Base, h).AppsV1()
 	if err != nil {
 		return rolloutReadError(err, "Could not open the rollout inventory.")

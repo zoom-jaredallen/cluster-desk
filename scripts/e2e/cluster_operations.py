@@ -262,7 +262,11 @@ class Trial(NamespaceTrial):
             ),
             "Missing failure or verified revision",
         )
-        common = {"targetUid": meta["uid"]}
+        selected = next(r for r in state["revisions"] if r["uid"] == before["uid"])
+        common = {
+            "targetUid": meta["uid"],
+            "targetGeneration": state["workload"]["generation"],
+        }
         self.apply(
             change,
             dict(
@@ -270,6 +274,7 @@ class Trial(NamespaceTrial):
                 operation="rollback",
                 revisionName=before["name"],
                 revisionUid=before["uid"],
+                revisionVersion=selected["resourceVersion"],
             ),
             "web",
         )
@@ -279,6 +284,7 @@ class Trial(NamespaceTrial):
             == template()["spec"]["nodeSelector"],
             "Template not recovered",
         )
+        common["targetGeneration"] = self.api(detail)["workload"]["generation"]
         self.apply(change, dict(common, operation="restart"), "web")
         require(
             self.ready()["metadata"]["uid"] != old["metadata"]["uid"],
@@ -340,7 +346,11 @@ class Trial(NamespaceTrial):
             wait(kind + " revision visible", lambda: self.api(path)["revisions"])
             self.apply(
                 "namespaces/" + self.ns + "/operations/rollouts/" + target,
-                {"operation": "restart", "targetUid": uid},
+                {
+                    "operation": "restart",
+                    "targetUid": uid,
+                    "targetGeneration": self.api(path)["workload"]["generation"],
+                },
                 name,
             )
             wait(
