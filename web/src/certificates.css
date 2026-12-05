@@ -570,3 +570,31 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.certificate-calendar-options {
+  display: contents;
+}
+
+.certificate-calendar-tools .certificate-filter-toggle {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .certificate-calendar-tools .certificate-filter-toggle {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .certificate-calendar-options {
+    display: none;
+  }
+  .certificate-calendar-options.is-open {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: 0.75rem;
+    width: 100%;
+  }
+  .certificate-calendar-options select {
+    width: 100%;
+    max-width: none;
+  }
+}

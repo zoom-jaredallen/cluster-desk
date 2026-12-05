@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Clock3,
   Download,
+  SlidersHorizontal,
   RefreshCw,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -254,6 +255,7 @@ export function CertificateCalendar({
   const rangeStart = p.get("from") || "";
   const rangeEnd = p.get("to") || "";
   const agenda = p.get("calendar") === "agenda";
+  const [showFilters, setShowFilters] = useState(false);
   const [expanded, expand] = useState(false);
   const focusDay = useRef<string | undefined>(undefined);
   const dayNodes = useRef(new Map<string, HTMLButtonElement>());
@@ -303,6 +305,7 @@ export function CertificateCalendar({
       options: Object.values(renewalStatus),
     },
   ];
+  const filterCount = filters.filter(({ name }) => p.has(name)).length;
   const filtered = rows.filter(
     (c) =>
       (!p.get("calendarIssuer") || p.get("calendarIssuer") === issuer(c)) &&
@@ -366,41 +369,60 @@ export function CertificateCalendar({
               Agenda
             </button>
           </div>
-          <label className="certificate-control">
-            <span>Time zone</span>
-            <select
-              aria-label="Time zone"
-              value={p.get("zone") === "local" ? "local" : "utc"}
-              onChange={(e) =>
-                change({ zone: e.target.value === "local" ? "local" : "" })
-              }
-            >
-              <option value="utc">UTC</option>
-              <option value="local">
-                Local ({Intl.DateTimeFormat().resolvedOptions().timeZone})
-              </option>
-            </select>
-          </label>
-          {filters.map(({ name, label, all, options }) => {
-            const value = p.get(name) || "";
-            const choices =
-              value && !options.includes(value) ? [...options, value] : options;
-            return (
-              <label key={name} className="certificate-control">
-                <span>{label}</span>
-                <select
-                  aria-label={label}
-                  value={value}
-                  onChange={(e) => change({ [name]: e.target.value })}
-                >
-                  <option value="">{all}</option>
-                  {choices.map((option) => (
-                    <option key={option}>{option}</option>
-                  ))}
-                </select>
-              </label>
-            );
-          })}
+          <button
+            type="button"
+            className="certificate-filter-toggle"
+            aria-expanded={showFilters}
+            aria-controls="calendar-options"
+            onClick={() => setShowFilters((v) => !v)}
+          >
+            <SlidersHorizontal size={15} aria-hidden /> Filters
+            {filterCount ? " (" + filterCount + ")" : ""}
+          </button>
+          <div
+            id="calendar-options"
+            className={
+              "certificate-calendar-options" + (showFilters ? " is-open" : "")
+            }
+          >
+            <label className="certificate-control">
+              <span>Time zone</span>
+              <select
+                aria-label="Time zone"
+                value={p.get("zone") === "local" ? "local" : "utc"}
+                onChange={(e) =>
+                  change({ zone: e.target.value === "local" ? "local" : "" })
+                }
+              >
+                <option value="utc">UTC</option>
+                <option value="local">
+                  Local ({Intl.DateTimeFormat().resolvedOptions().timeZone})
+                </option>
+              </select>
+            </label>
+            {filters.map(({ name, label, all, options }) => {
+              const value = p.get(name) || "";
+              const choices =
+                value && !options.includes(value)
+                  ? [...options, value]
+                  : options;
+              return (
+                <label key={name} className="certificate-control">
+                  <span>{label}</span>
+                  <select
+                    aria-label={label}
+                    value={value}
+                    onChange={(e) => change({ [name]: e.target.value })}
+                  >
+                    <option value="">{all}</option>
+                    {choices.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })}
+          </div>
           <button
             type="button"
             disabled={!visible.length}

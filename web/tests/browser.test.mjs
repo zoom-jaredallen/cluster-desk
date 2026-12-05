@@ -7421,6 +7421,11 @@ test("certificate renewal calendar keeps filters, uses UTC boundaries and downlo
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Month", exact: true }).click();
   await page.getByRole("heading", { name: "January 2027" }).waitFor();
+  const toggle = page.getByRole("button", {name:"Filters (1)",exact:true});
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  await toggle.click();
+  assert.equal(await page.getByLabel("Event type", {exact:true}).inputValue(), "Renewal");
+  await toggle.click();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (process.env.CERTIFICATE_SCREENSHOTS)
     await page.screenshot({ path: resolve(process.env.CERTIFICATE_SCREENSHOTS, "renewals-mobile.png"), fullPage: true });
