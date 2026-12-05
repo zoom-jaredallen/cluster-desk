@@ -101,3 +101,14 @@ storage:
   longhornNamespace: ""
   # Trusted Prometheus origin for optional volume metrics. Do not embed credentials.
   prometheusURL: ""
+
+# These switches never grant Kubernetes permissions. See docs/certificates.md.
+pki:
+  namespace: cert-manager
+  clusterResourceNamespace: cert-manager
+  issuerEndpoints: []
+  issuerCredentials: false
+  ca: false
+  approvals: false
+  exportPolicyConfigMap: ""
+  privateExport: false

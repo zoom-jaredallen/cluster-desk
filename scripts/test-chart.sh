@@ -161,3 +161,16 @@ if helm template desk "$chart" -f "$values" --set modulesConfigMap=same,moduleTr
   echo "Viewer content must not supply its own trust anchor" >&2
   exit 1
 fi
+
+# Privileged certificate features require explicit configuration.
+if grep -q CLUSTERDESK_PKI_PRIVATE_EXPORT "$out/rendered"; then exit 1; fi
+pki=(desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" --set pki.privateExport=true,pki.exportPolicyConfigMap=approved-exports)
+helm template "${pki[@]}" >"$out/pki"
+grep -Fq /etc/clusterdesk/exports/policy.json "$out/pki"
+grep -Fq 'name: "approved-exports"' "$out/pki"
+for invalid in managed.activityClaim= pki.exportPolicyConfigMap= 'env[0].value=http://insecure.example' pki.namespace=../bad; do
+  if helm template "${pki[@]}" --set "$invalid" >/dev/null 2>&1; then
+    echo "Unsafe certificate setting accepted $invalid" >&2
+    exit 1
+  fi
+done

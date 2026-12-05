@@ -1,3 +1,21 @@
+{{- $pki := .Values.pki }}
+{{- range $ns := list $pki.namespace $pki.clusterResourceNamespace }}
+{{- if or (gt (len $ns) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $ns)) }}
+{{- fail "Use valid installation and cluster resource namespaces" }}
+{{- end }}
+{{- end }}
+{{- range $switch := list $pki.privateExport $pki.ca $pki.approvals $pki.issuerCredentials }}
+{{- if not (kindIs "bool" $switch) }}{{ fail "Use boolean PKI switches" }}{{ end }}
+{{- end }}
+{{- if $pki.privateExport }}
+{{- $origin := "" }}
+{{- range .Values.env }}
+{{- if eq .name "CLUSTERDESK_PUBLIC_URL" }}{{ $origin = .value }}{{ end }}
+{{- end }}
+{{- if not (and .Values.managed.enabled .Values.allowWrites .Values.managed.activityClaim $pki.exportPolicyConfigMap (hasPrefix "https://" $origin)) }}
+{{- fail "Private export requires managed writes, HTTPS public URL, persistent Activity and an independent export policy" }}
+{{- end }}
+{{- end }}
 {{- if and .Values.modulesConfigMap (eq .Values.modulesConfigMap .Values.moduleTrustConfigMap) }}
 {{- fail "Mount viewer trust in a separate moduleTrustConfigMap" }}
 {{- end }}
@@ -90,8 +108,20 @@ spec:
             - secretRef:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
-          {{- if or .Values.delivery.reconcile .Values.observability.prometheusURL .Values.observability.lokiURL .Values.operations.nodeMaintenance .Values.storage.clusterAdministration .Values.storage.longhornNamespace .Values.storage.prometheusURL .Values.verification.enabled .Values.guestGateways .Values.proxyViewerUser .Values.env .Values.uploadCA.configMap .Values.tls.secretName .Values.modulesConfigMap .Values.moduleTrustConfigMap }}
           env:
+            - {name: CLUSTERDESK_PKI_NAMESPACE, value: {{ $pki.namespace | quote }}}
+            - {name: CLUSTERDESK_PKI_CLUSTER_RESOURCE_NAMESPACE, value: {{ $pki.clusterResourceNamespace | quote }}}
+            {{- range $key, $enabled := dict "PRIVATE_EXPORT" $pki.privateExport "CA" $pki.ca "APPROVALS" $pki.approvals "ISSUER_CREDENTIALS" $pki.issuerCredentials }}
+            {{- if $enabled }}
+            - {name: CLUSTERDESK_PKI_{{ $key }}, value: "true"}
+            {{- end }}
+            {{- end }}
+            {{- with $pki.issuerEndpoints }}
+            - {name: CLUSTERDESK_PKI_ISSUER_ENDPOINTS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- if $pki.exportPolicyConfigMap }}
+            - {name: CLUSTERDESK_PKI_EXPORT_POLICY, value: /etc/clusterdesk/exports/policy.json}
+            {{- end }}
             {{- if .Values.delivery.reconcile }}
             - {name: CLUSTERDESK_FLUX_RECONCILE, value: "true"}
             {{- end }}
@@ -165,7 +195,6 @@ spec:
             - name: CLUSTERDESK_UPLOAD_CA
               value: /etc/clusterdesk/upload/ca.crt
             {{- end }}
-          {{- end }}
           startupProbe:
             httpGet:
               path: /healthz
@@ -190,6 +219,11 @@ spec:
             timeoutSeconds: 3
             periodSeconds: 30
           volumeMounts:
+            {{- if $pki.exportPolicyConfigMap }}
+            - name: export-policy
+              mountPath: /etc/clusterdesk/exports
+              readOnly: true
+            {{- end }}
             {{- if .Values.managed.enabled }}
             - name: ingress-client
               mountPath: /etc/clusterdesk/ingress
@@ -223,6 +257,13 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- with $pki.exportPolicyConfigMap }}
+        - name: export-policy
+          configMap:
+            name: {{ . | quote }}
+            items:
+              - {key: policy.json, path: policy.json}
+        {{- end }}
         {{- if .Values.managed.enabled }}
         - name: ingress-client
           secret:
