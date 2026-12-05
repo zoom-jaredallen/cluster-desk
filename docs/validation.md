@@ -1,6 +1,36 @@
 # Cluster Desk qualification · 5 December 2026
 
-## Current candidate · v1.5.0-rc.16
+## Current candidate · v1.5.0-rc.17
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.17) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47506861985) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/b078b5c4e8932ed8e4540cda12831ad319136fb1)
+
+The [certificate administration release](https://github.com/zoom-jaredallen/cluster-desk/commit/c9d6a05db7189b775e500231d32fd0b12d407e14) passed the [main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47506539749), native tag workflow and local development suite. The suite included both Go race suites, 16 web unit checks, 141 browser scenarios and the separate platform browser check. The compatibility comparison found no breaking REST changes against RC16. Independent provenance and file checks matched the release workflow and hosted assets.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:8649ad932420aced6c562489239ca642d0a373869f2d39689b2128691916a9cf` |
+| amd64 | `sha256:ebdf72c1f5b5428ba5eb02cf136ec97a589f39f1018773770134e7268d24f587` |
+| arm64 | `sha256:d5b8017fc11835d788da073e1ee8092275d69ce5fb34a10daa6721452bab7c98` |
+| cluster-desk-1.5.0-rc.17.tgz | `81c92214b65f4d761d0ec17c008912de5ef85b38fdb789dc5727d9979482961e` |
+| cluster-desk-values.yaml | `c8ce32842082125f7abda41bb8b2332510c0a3c3e7595725deb03b15438cd65d` |
+| offline-amd64.tar.gz | `3369f2fc2a04807176aa3e2e96abfc37da183432202bccea645bbc9ccf0bcad5` |
+| offline-arm64.tar.gz | `357446b0895ce5dcd37f71c76d6346475e588f5bcca2fc361b876c849201e1c3` |
+
+The [lab report](certificate-qualification.md) separates pre-release ARM64 and AMD64 application checks from disposable K3s controller recovery. The [signer policy](https://github.com/zoom-jaredallen/kubelab/commit/e3acbadddd5ede6d8ad995f7e4ae54c4a998e23a) preceded the operations binding. Public downloads require a namespace grant. Private export, CA issuance, credential editing and manual decisions remain disabled in Kubelab.
+
+### Kubelab
+
+Flux applied the chart and operations grants at the pinned GitOps revision. Helm briefly reconciled the new values with the previous chart at revision 57. Revision 58 converged on RC17. The ARM64 serving pod on `radxa-cm5-5` matched the verified index with zero restarts. Both Flux layers reported Ready. Scheduled verification Job `cluster-desk-verification-29941090` succeeded with the same digest. A single sample measured 11m CPU and 14 MiB of memory. All seven nodes were Ready. The Activity claim and volume, three running VM instance identities and all 28 original certificate identities, revisions and expiration dates matched the baseline.
+
+Traefik rejected anonymous access. Authenticated health and readiness returned 200. The operator inspected the directory, controller health and scoped logs. The browser downloaded the exact trusted leaf served by the ingress. The renewal calendar fit desktop and phone widths and exported iCalendar after selecting a window containing renewals. A private bundle review was refused. Admission dry runs accepted an independent console issuer and rejected external, Flux-labelled and protected-name fixtures. The service account lacked signer approval, request decision and ClusterRoleBinding creation grants.
+
+Through the authenticated application API a disposable SelfSigned ClusterIssuer issued a leaf, renewed it with changed certificate bytes and retired both resources. The TLS Secret survived until test namespace removal. A separate [Route 53 staging trial](certificate-qualification.md#rc17-route-53-staging) verified DNS-01 with two names, including a wildcard. Neither trial replaced the live serving certificate.
+
+### Recovery
+
+Remove the new operations grant and verify pruning before withdrawing its admission policy. Restore the RC16 chart, image and values from Kubelab revision `4a307c719023664448620f3df8ca58de4a7c1d28`. Reconcile and verify the original Activity claim, ingress and controller health. Retain issued resources. A console rollback does not revoke certificates. See the [administration guide](certificates.md) and [export prerequisites](certificate-exports.md).
+
+## Previous candidate · v1.5.0-rc.16
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.16) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47497888632) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/4a307c719023664448620f3df8ca58de4a7c1d28)
 

@@ -2,11 +2,17 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC17 certificate administration
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.17) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47506861985) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/b078b5c4e8932ed8e4540cda12831ad319136fb1)
+
+See [certificate qualification](certificate-qualification.md) for mixed-host tests and [the rollout record](validation.md) for the deployed settings. Private exports remain disabled. The shared administrator can already manage workloads and read Secrets. Do not rely on the download policy to isolate keys from that administrator.
+
 ## 1.5 RC16 extensions and automation
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.16) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47497888632) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/4a307c719023664448620f3df8ca58de4a7c1d28)
 
-Kubelab runs Helm revision 56 from `33f227cdc4c94ef4c61bd1acf353cea818ec98b2` with the signed Flux sources 1.1.0 viewer. Both native architectures exercised install, upgrade, rollback and removal in isolated namespaces. Source identities, specs and independent ConfigMap checksums survived. Read the [qualification evidence, constraints and recovery coordinates](validation.md) and [viewer migration guide](modules.md) before upgrading deployments with external packages.
+Kubelab ran Helm revision 56 from `33f227cdc4c94ef4c61bd1acf353cea818ec98b2` with the signed Flux sources 1.1.0 viewer. Both native architectures exercised install, upgrade, rollback and removal in isolated namespaces. Source identities, specs and independent ConfigMap checksums survived. Read the [qualification evidence, constraints and recovery coordinates](validation.md) and [viewer migration guide](modules.md) before upgrading deployments with external packages.
 
 ## 1.5 RC15 advanced virtualization
 
