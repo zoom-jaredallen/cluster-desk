@@ -1,5 +1,8 @@
 """Exercise KubeVirt snapshot, clone and restore to a new VM in a disposable namespace."""
+from contextlib import ExitStack
 import json
+import subprocess
+from urllib.parse import urlencode
 
 from sandbox import Sandbox, parser, until
 
@@ -9,9 +12,60 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
+def grant_snapshot_reads(box, ns, snapshots, cleanup):
+    """Grant the fixture caller only the exact CSI objects named by its snapshots."""
+    csi_names, binding_names = set(), set()
+    for snapshot in snapshots:
+        content_name = snapshot["status"]["virtualMachineSnapshotContentName"]
+        content = json.loads(box.kube("-n", ns, "get", "virtualmachinesnapshotcontent/" + content_name, "-o", "json"))
+        for backup in content["spec"]["volumeBackups"]:
+            name = backup["volumeSnapshotName"]
+            csi = json.loads(box.kube("-n", ns, "get", "volumesnapshot/" + name, "-o", "json"))
+            csi_names.add(name)
+            binding_names.add(csi["status"]["boundVolumeSnapshotContentName"])
+
+    group = "snapshot.storage.k8s.io"
+    rbac = "rbac.authorization.k8s.io"
+    meta = {"name": "recovery-csi-read", "namespace": ns}
+    actor = {"kind": "ServiceAccount", "name": "operator", "namespace": ns}
+    box.create(dict(apiVersion=rbac + "/v1", kind="Role", metadata=meta, rules=[
+        dict(apiGroups=[group], resources=["volumesnapshots"], resourceNames=sorted(csi_names), verbs=["get"]),
+    ]), ns)
+    box.create(dict(apiVersion=rbac + "/v1", kind="RoleBinding", metadata=meta, subjects=[actor],
+                    roleRef={"apiGroup": rbac, "kind": "Role", "name": meta["name"]}), ns)
+
+    name = ns + "-recovery-csi-read"
+
+    def cluster_grant(kind, collection, **spec):
+        created = json.loads(box.kube("create", "-f", "-", "-o", "json", manifest=dict(
+            apiVersion=rbac + "/v1", kind=kind, metadata={"name": name}, **spec)))
+        cleanup.callback(box.delete_owned, f"/apis/{rbac}/v1/{collection}/{name}", created["metadata"]["uid"])
+
+    cluster_grant("ClusterRole", "clusterroles", rules=[
+        dict(apiGroups=[group], resources=["volumesnapshotcontents"], resourceNames=sorted(binding_names), verbs=["get"]),
+    ])
+    cluster_grant("ClusterRoleBinding", "clusterrolebindings", subjects=[actor],
+                  roleRef={"apiGroup": rbac, "kind": "ClusterRole", "name": name})
+
+    identity = ("-n", ns, "--as=system:serviceaccount:" + ns + ":operator", "auth", "can-i")
+    for verb, resource in [
+        ("list", "volumesnapshots." + group),
+        ("get", "volumesnapshots." + group + "/unrelated"),
+        ("list", "volumesnapshotcontents." + group),
+        ("get", "volumesnapshotcontents." + group + "/unrelated"),
+        ("delete", "volumesnapshotcontents." + group + "/" + next(iter(binding_names))),
+    ]:
+        try:
+            answer = box.kube(*identity, verb, resource)
+        except subprocess.CalledProcessError as error:
+            check(error.returncode == 1 and error.stdout.strip() == "no", "Could not verify CSI grant bounds")
+        else:
+            check(answer == "no", "CSI diagnostic grant unexpectedly allowed " + verb + " " + resource)
+
+
 def run(args):
     box = Sandbox(args)
-    with box.forward(), box.namespace() as ns:
+    with box.forward(), box.namespace() as ns, ExitStack() as cleanup:
         token = box.identity(ns, [
             dict(apiGroups=["kubevirt.io"], resources=["virtualmachines", "virtualmachineinstances"], verbs=["get", "list"]),
             dict(apiGroups=["snapshot.kubevirt.io"], resources=["virtualmachinesnapshots"],
@@ -63,6 +117,12 @@ def run(args):
         path = "/api/v1/namespaces/" + ns + "/vms/guest/recovery"
         headers = {"X-ClusterDesk-VM-UID": uid}
 
+        def disks(snapshot):
+            route = path + "/" + snapshot["name"] + "/disks?" + urlencode({"snapshotUID": snapshot["uid"]})
+            report = box.request(token, "GET", route, headers=headers)
+            check(report["snapshotUID"] == snapshot["uid"] and report["observedAt"], "Snapshot review identity changed")
+            return report
+
         def submit(action, name, expected=202, **more):
             box.request(token, "POST", path, dict(action=action, name=name, **more),
                         expected=expected, headers=headers)
@@ -81,9 +141,15 @@ def run(args):
         box.request(token, "GET", path, expected=409, headers={"X-ClusterDesk-VM-UID": "stale"})
         submit("snapshot", "before")
         saved = until(lambda: complete("snapshot", "before"), args.timeout, "snapshot readiness")
+        box.request(token, "GET", path + "/before/disks?snapshotUID=stale", expected=409, headers=headers)
+        observed = disks(saved)
         if args.storage_class:
             check("root" in saved.get("includedVolumes", []), "snapshot omitted the data disk")
-        print("PASS snapshot readiness and stale VM refusal", flush=True)
+            check(observed["coverage"] == "unknown" and any(v["name"] == "root" and v["state"] == "unknown"
+                  for v in observed["volumes"]), "Unprivileged review claimed CSI readiness")
+        else:
+            check(observed["coverage"] == "complete" and not observed["volumes"], "Diskless snapshot coverage")
+        print("PASS snapshot readiness, disk review identity and scoped optional access", flush=True)
 
         if args.storage_class:
             marker("original", "after", write=True)
@@ -94,6 +160,15 @@ def run(args):
         submit("restore", "recovered", expected=409, snapshot="before", snapshotUID="stale")
         submit("snapshot", "after")
         latest = until(lambda: complete("snapshot", "after"), args.timeout, "current snapshot readiness")
+        if args.storage_class:
+            grant_snapshot_reads(box, ns, [get("virtualmachinesnapshot/before"), get("virtualmachinesnapshot/after")], cleanup)
+            for candidate in (saved, latest):
+                observed = until(lambda: (state if (state := disks(candidate))["coverage"] == "complete" else None),
+                                 args.timeout, "verified CSI disk coverage")
+                check(any(v["name"] == "root" and v["state"] == "ready" and v["sourceClaim"] == "original"
+                          and v.get("csiSnapshot") and v.get("csiContent") for v in observed["volumes"]),
+                      "CSI binding evidence is incomplete")
+            print("PASS live CSI readiness with exact snapshot and bound-content reads", flush=True)
         submit("clone", "current", snapshot="after", snapshotUID=latest["uid"])
         until(lambda: complete("clone", "current"), args.timeout, "clone")
         submit("restore", "current", expected=409, snapshot="before", snapshotUID=saved["uid"])
@@ -142,6 +217,9 @@ def run(args):
             claim = root.get("persistentVolumeClaim", {}).get("claimName") or root["dataVolume"]["name"]
             check(get("pvc/" + claim)["metadata"]["uid"] not in claims, "Expected a fresh restored claim")
             marker(claim, "before")
+            check(any(r["target"] == "guest" and r["claim"] == claim and r["state"] == "complete"
+                      for v in disks(saved)["volumes"] if v["name"] == "root" for r in v.get("restores", [])),
+                  "Rollback claim missing from disk recovery evidence")
         decide("DELETE", "before")
         until(lambda: not box.kube("-n", ns, "get", "virtualmachinesnapshot/before",
                                    "--ignore-not-found", "-o", "name"), args.timeout, "snapshot removal")

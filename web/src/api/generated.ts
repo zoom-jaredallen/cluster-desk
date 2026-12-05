@@ -2236,3 +2236,34 @@ export type DeliveryReconcileResult = {
   token?: string;
   expires?: number;
 };
+
+export type VMRecoveryDisks = {
+  snapshot: string;
+  snapshotUID: string;
+  observedAt: string;
+  coverage: "complete" | "partial" | "unknown";
+  content?: string;
+  message?: string;
+  copyBlockReason?: string;
+  restoreIssue?: string;
+  volumes: Array<VMRecoveryDisk>;
+};
+
+export type VMRecoveryDisk = {
+  name: string;
+  state: "ready" | "omitted" | "configuration" | "unknown" | "pending" | "error" | "deleting";
+  sourceClaim?: string;
+  csiSnapshot?: string;
+  csiContent?: string;
+  driver?: string;
+  restoreSize?: string;
+  message?: string;
+  restores?: Array<VMRecoveryDiskRestore>;
+};
+
+export type VMRecoveryDiskRestore = {
+  name: string;
+  target: string;
+  claim: string;
+  state: "complete" | "pending" | "failed" | "deleting";
+};
