@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -31,11 +30,7 @@ type rolloutBinding struct {
 }
 
 func (v rolloutBinding) token() string {
-	data, _ := json.Marshal(v)
-	mac := hmac.New(sha256.New, storageCoreKey[:])
-	mac.Write([]byte("workload-rollout\x00"))
-	mac.Write(data)
-	return hex.EncodeToString(mac.Sum(nil))
+	return signReview([]any{"workload-rollout/v1", v})
 }
 
 type rolloutPatch struct {

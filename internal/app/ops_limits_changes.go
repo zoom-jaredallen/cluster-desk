@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -29,11 +28,7 @@ type policyReview struct {
 }
 
 func (rev policyReview) token() string {
-	data, _ := json.Marshal(rev)
-	mac := hmac.New(sha256.New, storageCoreKey[:])
-	mac.Write([]byte("namespace-policy\x00"))
-	mac.Write(data)
-	return hex.EncodeToString(mac.Sum(nil))
+	return signReview([]any{"namespace-policy/v1", rev})
 }
 
 type policyPlan struct {
