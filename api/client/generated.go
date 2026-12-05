@@ -1376,3 +1376,96 @@ type CertificateIssueResult struct {
 	Expires     *int        `json:"expires,omitempty"`
 	Token       string      `json:"token,omitempty"`
 }
+
+type LonghornVolume struct {
+	Name             string `json:"name"`
+	UID              string `json:"uid"`
+	Attachment       string `json:"attachment"`
+	Health           string `json:"health"`
+	Namespace        string `json:"namespace,omitempty"`
+	Claim            string `json:"claim,omitempty"`
+	Pv               string `json:"pv,omitempty"`
+	ProvisionedBytes *int   `json:"provisionedBytes,omitempty"`
+	ActualBytes      *int   `json:"actualBytes,omitempty"`
+	DesiredReplicas  *int   `json:"desiredReplicas,omitempty"`
+	Node             string `json:"node,omitempty"`
+	EngineNode       string `json:"engineNode,omitempty"`
+	DataEngine       string `json:"dataEngine,omitempty"`
+	Schedulable      string `json:"schedulable,omitempty"`
+	LastBackup       string `json:"lastBackup,omitempty"`
+	LastBackupAt     string `json:"lastBackupAt,omitempty"`
+}
+
+type LonghornDisk struct {
+	Node           string `json:"node"`
+	Name           string `json:"name"`
+	Zone           string `json:"zone,omitempty"`
+	Ready          string `json:"ready"`
+	Schedulable    string `json:"schedulable"`
+	CapacityBytes  *int   `json:"capacityBytes,omitempty"`
+	AvailableBytes *int   `json:"availableBytes,omitempty"`
+	ReservedBytes  *int   `json:"reservedBytes,omitempty"`
+	ScheduledBytes *int   `json:"scheduledBytes,omitempty"`
+}
+
+type LonghornCapacity struct {
+	State          string         `json:"state"`
+	Message        string         `json:"message,omitempty"`
+	Disks          []LonghornDisk `json:"disks"`
+	CapacityBytes  *int           `json:"capacityBytes,omitempty"`
+	AvailableBytes *int           `json:"availableBytes,omitempty"`
+	ReservedBytes  *int           `json:"reservedBytes,omitempty"`
+	ScheduledBytes *int           `json:"scheduledBytes,omitempty"`
+}
+
+type LonghornInventory struct {
+	State    string            `json:"state"`
+	Message  string            `json:"message,omitempty"`
+	Items    []LonghornVolume  `json:"items"`
+	Capacity *LonghornCapacity `json:"capacity,omitempty"`
+}
+
+type LonghornReplica struct {
+	Name   string `json:"name"`
+	State  string `json:"state"`
+	Health string `json:"health"`
+	Node   string `json:"node,omitempty"`
+	Disk   string `json:"disk,omitempty"`
+}
+
+type LonghornBackup struct {
+	Name      string `json:"name"`
+	State     string `json:"state"`
+	Progress  *int   `json:"progress,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+}
+
+type LonghornDetail struct {
+	Volume         LonghornVolume    `json:"volume"`
+	BindingState   string            `json:"bindingState"`
+	ReplicaState   string            `json:"replicaState"`
+	Replicas       []LonghornReplica `json:"replicas"`
+	BackupState    string            `json:"backupState"`
+	Backups        []LonghornBackup  `json:"backups"`
+	MetricsAllowed bool              `json:"metricsAllowed"`
+}
+
+type LonghornMetricSample struct {
+	Timestamp string  `json:"timestamp"`
+	Value     float64 `json:"value"`
+}
+
+type LonghornMetricSeries struct {
+	Metric  string                 `json:"metric"`
+	Node    string                 `json:"node,omitempty"`
+	Samples []LonghornMetricSample `json:"samples"`
+}
+
+type LonghornMetrics struct {
+	State       string                 `json:"state"`
+	Series      []LonghornMetricSeries `json:"series"`
+	Window      string                 `json:"window"`
+	Start       string                 `json:"start,omitempty"`
+	End         string                 `json:"end,omitempty"`
+	StepSeconds *int                   `json:"stepSeconds,omitempty"`
+}

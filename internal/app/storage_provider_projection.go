@@ -1,0 +1,255 @@
+package app
+
+import (
+	"cmp"
+	"math"
+	"slices"
+	"strconv"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/validation"
+)
+
+func longhornString(raw map[string]any, path ...string) string {
+	value, _, _ := unstructured.NestedString(raw, path...)
+	return value
+}
+
+func longhornName(raw map[string]any, path ...string) string {
+	value := longhornString(raw, path...)
+	if kube.Name(value) {
+		return value
+	}
+	return ""
+}
+
+func longhornEnum(value, fallback string, allowed ...string) string {
+	if slices.Contains(allowed, value) {
+		return value
+	}
+	return fallback
+}
+
+func longhornTime(value string) string {
+	date, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil || date.IsZero() {
+		return ""
+	}
+	return date.UTC().Format(time.RFC3339Nano)
+}
+
+func longhornInt(raw map[string]any, path ...string) *int {
+	value, found, _ := unstructured.NestedInt64(raw, path...)
+	if !found {
+		var err error
+		value, err = strconv.ParseInt(longhornString(raw, path...), 10, 64)
+		if err != nil {
+			return nil
+		}
+	}
+	if value < 0 || value > math.MaxInt {
+		return nil
+	}
+	out := int(value)
+	return &out
+}
+
+func longhornCondition(raw map[string]any, condition string, path ...string) string {
+	items, _, _ := unstructured.NestedSlice(raw, path...)
+	for _, item := range items {
+		fields, ok := item.(map[string]any)
+		if ok && longhornString(fields, "type") == condition {
+			return longhornEnum(longhornString(fields, "status"), "Unknown", "True", "False")
+		}
+	}
+	return "Unknown"
+}
+
+func projectLonghornVolume(item *unstructured.Unstructured) client.LonghornVolume {
+	o := item.Object
+	result := client.LonghornVolume{
+		Name: item.GetName(), UID: string(item.GetUID()),
+		Attachment:       longhornEnum(longhornString(o, "status", "state"), "unknown", "creating", "attached", "detached", "attaching", "detaching", "deleting"),
+		Health:           longhornEnum(longhornString(o, "status", "robustness"), "unknown", "healthy", "degraded", "faulted"),
+		ProvisionedBytes: longhornInt(o, "spec", "size"), ActualBytes: longhornInt(o, "status", "actualSize"),
+		DesiredReplicas: longhornInt(o, "spec", "numberOfReplicas"), Node: longhornName(o, "status", "currentNodeID"),
+		EngineNode:  longhornName(o, "status", "currentEngineNodeID"),
+		DataEngine:  longhornEnum(longhornString(o, "spec", "dataEngine"), "", "v1", "v2"),
+		Schedulable: longhornCondition(o, "Scheduled", "status", "conditions"),
+		LastBackup:  longhornName(o, "status", "lastBackup"), LastBackupAt: longhornTime(longhornString(o, "status", "lastBackupAt")),
+	}
+	if item.GetDeletionTimestamp() != nil {
+		result.Attachment = "deleting"
+	}
+	ns := longhornString(o, "status", "kubernetesStatus", "namespace")
+	if kube.Label(ns) && longhornString(o, "status", "kubernetesStatus", "lastPVCRefAt") == "" {
+		result.Namespace = ns
+		result.Claim = longhornName(o, "status", "kubernetesStatus", "pvcName")
+		result.Pv = longhornName(o, "status", "kubernetesStatus", "pvName")
+	}
+	return result
+}
+
+func (q longhornRequest) replicas(volume *unstructured.Unstructured) ([]client.LonghornReplica, string) {
+	replicas := []client.LonghornReplica{}
+	name := volume.GetName()
+	if len(validation.IsValidLabelValue(name)) != 0 {
+		return replicas, "unsupported"
+	}
+	selector := labels.Set{longhornVolumeLabel: name}.String()
+	err := q.list(longhornReplicas, selector, func(item *unstructured.Unstructured) error {
+		o := item.Object
+		if item.GetLabels()[longhornVolumeLabel] != name || longhornString(o, "spec", "volumeName") != name {
+			return nil
+		}
+		owned := slices.ContainsFunc(item.GetOwnerReferences(), func(owner meta.OwnerReference) bool {
+			return owner.Name == name && owner.Kind == "Volume" && owner.UID == volume.GetUID() &&
+				(owner.APIVersion == longhornGV.String() || owner.APIVersion == longhornGroup+"/v1beta1")
+		})
+		if !owned {
+			return nil
+		}
+		health := "unknown"
+		if longhornTime(longhornString(o, "spec", "failedAt")) != "" {
+			health = "failed"
+		} else if longhornTime(longhornString(o, "spec", "healthyAt")) != "" {
+			health = "healthy"
+		}
+		replicas = append(replicas, client.LonghornReplica{
+			Name: item.GetName(), Node: longhornName(o, "spec", "nodeID"), Disk: longhornName(o, "spec", "diskID"),
+			State:  longhornEnum(longhornString(o, "status", "currentState"), "unknown", "running", "stopped", "starting", "stopping", "error"),
+			Health: health,
+		})
+		return nil
+	})
+	slices.SortFunc(replicas, func(a, b client.LonghornReplica) int { return cmp.Compare(a.Name, b.Name) })
+	state, _ := longhornReadState(err, len(replicas) > 0)
+	return replicas, state
+}
+
+func (q longhornRequest) backups(volume *unstructured.Unstructured) ([]client.LonghornBackup, string) {
+	backups := []client.LonghornBackup{}
+	name := volume.GetName()
+	target := longhornString(volume.Object, "spec", "backupTargetName")
+	if len(validation.IsValidLabelValue(name)) != 0 || len(validation.IsValidLabelValue(target)) != 0 {
+		return backups, "unsupported"
+	}
+	after := volume.GetCreationTimestamp()
+	if after.IsZero() {
+		return backups, "unavailable"
+	}
+	match := labels.Set{longhornBackupVolumeLabel: name}
+	if target != "" {
+		match[longhornBackupTargetLabel] = target
+	}
+	err := q.list(longhornBackups, match.String(), func(item *unstructured.Unstructured) error {
+		o := item.Object
+		if !match.AsSelector().Matches(labels.Set(item.GetLabels())) {
+			return nil
+		}
+		reportedName := longhornString(o, "status", "volumeName")
+		if reportedName != "" && reportedName != name {
+			return nil
+		}
+		createdAt := item.GetCreationTimestamp()
+		if remote := longhornTime(longhornString(o, "status", "backupCreatedAt")); remote != "" {
+			createdAt.Time, _ = time.Parse(time.RFC3339Nano, remote)
+		}
+		if createdAt.IsZero() || createdAt.Before(&after) {
+			return nil
+		}
+		state := longhornEnum(longhornString(o, "status", "state"), "Unknown", "Pending", "InProgress", "Completed", "Error", "Deleting")
+		if item.GetDeletionTimestamp() != nil {
+			state = "Deleting"
+		}
+		progress := longhornInt(o, "status", "progress")
+		if progress != nil && *progress > 100 {
+			progress = nil
+		}
+		backups = append(backups, client.LonghornBackup{
+			Name: item.GetName(), State: state, Progress: progress, CreatedAt: createdAt.UTC().Format(time.RFC3339Nano),
+		})
+		return nil
+	})
+	slices.SortFunc(backups, func(a, b client.LonghornBackup) int {
+		at, _ := time.Parse(time.RFC3339Nano, a.CreatedAt)
+		bt, _ := time.Parse(time.RFC3339Nano, b.CreatedAt)
+		if order := bt.Compare(at); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
+	state, _ := longhornReadState(err, len(backups) > 0)
+	return backups, state
+}
+
+func projectLonghornDisk(node *unstructured.Unstructured, name string, status map[string]any, spec map[string]any) client.LonghornDisk {
+	allowed, diskConfigured, _ := unstructured.NestedBool(spec, "allowScheduling")
+	nodeAllowed, nodeConfigured, _ := unstructured.NestedBool(node.Object, "spec", "allowScheduling")
+	schedulable := longhornCondition(status, "Schedulable", "conditions")
+	if diskConfigured && !allowed || nodeConfigured && !nodeAllowed || longhornCondition(node.Object, "Schedulable", "status", "conditions") == "False" {
+		schedulable = "False"
+	}
+	return client.LonghornDisk{
+		Node: node.GetName(), Name: name, Zone: longhornName(node.Object, "status", "zone"),
+		Ready: longhornCondition(status, "Ready", "conditions"), Schedulable: schedulable,
+		CapacityBytes: longhornInt(status, "storageMaximum"), AvailableBytes: longhornInt(status, "storageAvailable"),
+		ScheduledBytes: longhornInt(status, "storageScheduled"), ReservedBytes: longhornInt(spec, "storageReserved"),
+	}
+}
+
+func (q longhornRequest) capacity() *client.LonghornCapacity {
+	report := &client.LonghornCapacity{Disks: []client.LonghornDisk{}}
+	err := q.list(longhornNodes, "", func(item *unstructured.Unstructured) error {
+		specs, _, _ := unstructured.NestedMap(item.Object, "spec", "disks")
+		statuses, _, _ := unstructured.NestedMap(item.Object, "status", "diskStatus")
+		// Disk capacity is reported only for disks still present in the desired
+		// configuration. Include disks awaiting their first observation.
+		for name, raw := range specs {
+			if name == "" || len(validation.IsValidLabelValue(name)) != 0 {
+				continue
+			}
+			if len(report.Disks) == longhornMaxPages*longhornPageSize {
+				return kube.E(503, "Longhorn disk inventory exceeded its request limit.")
+			}
+			spec, _ := raw.(map[string]any)
+			status, _ := statuses[name].(map[string]any)
+			report.Disks = append(report.Disks, projectLonghornDisk(item, name, status, spec))
+		}
+		return nil
+	})
+	report.State, report.Message = longhornReadState(err, len(report.Disks) > 0)
+	slices.SortFunc(report.Disks, func(a, b client.LonghornDisk) int {
+		if order := cmp.Compare(a.Node, b.Node); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
+	if err == nil && len(report.Disks) > 0 {
+		report.CapacityBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.CapacityBytes })
+		report.AvailableBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.AvailableBytes })
+		report.ReservedBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.ReservedBytes })
+		report.ScheduledBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.ScheduledBytes })
+		if report.CapacityBytes == nil || report.AvailableBytes == nil || report.ReservedBytes == nil || report.ScheduledBytes == nil {
+			report.State, report.Message = "partial", "Some disks have incomplete capacity observations."
+		}
+	}
+	return report
+}
+
+func sumLonghornDisks(disks []client.LonghornDisk, value func(client.LonghornDisk) *int) *int {
+	total := 0
+	for _, disk := range disks {
+		n := value(disk)
+		if n == nil || *n > math.MaxInt-total {
+			return nil
+		}
+		total += *n
+	}
+	return &total
+}
