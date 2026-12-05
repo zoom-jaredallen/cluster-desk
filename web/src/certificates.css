@@ -1,0 +1,71 @@
+.certificates-directory .cell-content,
+.certificate-detail,
+#certificate-request {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.certificates-directory .cell-content small {
+  display: block;
+  color: var(--muted);
+}
+
+.certificate-notice {
+  padding: 0 0.75rem;
+}
+
+.certificate-detail {
+  display: grid;
+  gap: 1rem;
+}
+
+.certificate-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.certificate-heading h2 {
+  margin: 0;
+}
+
+.certificate-heading small {
+  color: var(--muted);
+}
+
+.certificate-section h3 {
+  margin: 0 0 0.5rem;
+}
+
+.certificate-section p {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+.certificate-condition {
+  font-weight: 500;
+}
+
+#certificate-request textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  margin: 6px 0 3px;
+  padding: 8px 11px;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  border: 1px solid #cad7df;
+  border-radius: 6px;
+}
+
+#certificate-request textarea:focus-visible {
+  outline: 3px solid #189cc6;
+  outline-offset: 3px;
+}
+
+#certificate-request .pair strong {
+  min-width: 0;
+}

@@ -1293,3 +1293,84 @@ export type IngressReview = {
   expires: number;
   applied: boolean;
 };
+
+export type CertificateCondition = {
+  type: "Ready" | "Issuing";
+  status: "True" | "False" | "Unknown";
+  current: boolean;
+  reason?: string;
+  lastTransitionTime?: string;
+};
+
+export type CertificateIssuer = {
+  name: string;
+  kind: string;
+  group: string;
+  namespace?: string;
+};
+
+export type CertificateIssuerStatus = {
+  state: "ready" | "notReady" | "unknown" | "missing" | "denied" | "unsupported" | "unavailable";
+  reference: CertificateIssuer;
+  condition?: CertificateCondition;
+  message?: string;
+};
+
+export type Certificate = {
+  name: string;
+  namespace: string;
+  dnsNames: Array<string>;
+  secretName: string;
+  issuer: CertificateIssuer;
+  status: "ready" | "pending" | "failed" | "expired" | "notReady" | "unknown" | "deleting";
+  renewal: "scheduled" | "due" | "renewing" | "retrying" | "unknown";
+  source: "clusterDesk" | "external";
+  conditions: Array<CertificateCondition>;
+  uid?: string;
+  notBefore?: string;
+  notAfter?: string;
+  renewalTime?: string;
+  revision?: number;
+  failedIssuanceAttempts?: number;
+  lastFailureTime?: string;
+  issuerStatus?: CertificateIssuerStatus;
+};
+
+export type CertificateList = {
+  state: "available" | "missing" | "denied" | "unsupported" | "unavailable" | "partial";
+  items: Array<Certificate>;
+  message?: string;
+};
+
+export type CertificateIssuerList = {
+  state: "available" | "missing" | "denied" | "unsupported" | "unavailable" | "partial";
+  items: Array<CertificateIssuerStatus>;
+  message?: string;
+};
+
+export type CertificateIssuers = {
+  issuers: CertificateIssuerList;
+  clusterIssuers: CertificateIssuerList;
+};
+
+export type CertificateConfirmation = {
+  name: string;
+  secretName: string;
+  expires: number;
+  token: string;
+};
+
+export type CertificateIssue = {
+  name: string;
+  dnsNames: Array<string>;
+  issuerKind: "Issuer" | "ClusterIssuer";
+  issuerName: string;
+  confirm?: CertificateConfirmation;
+};
+
+export type CertificateIssueResult = {
+  state: "review" | "accepted";
+  certificate: Certificate;
+  expires?: number;
+  token?: string;
+};
