@@ -6022,6 +6022,102 @@
           }
         }
       }
+    },
+    "/api/v1/operations/limits": {
+      "get": {
+        "operationId": "listNamespacePolicies",
+        "description": "Observe ResourceQuota and LimitRange inventory with independent read states.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Namespace policy inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespacePolicyInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/limits/change": {
+      "post": {
+        "operationId": "changeNamespacePolicy",
+        "description": "Review or apply creation, update or removal of a managed namespace policy.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dry-run review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespacePolicyChangeResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Change accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespacePolicyChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamespacePolicyChange"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -12978,6 +13074,281 @@
           "name",
           "namespace",
           "impact"
+        ]
+      },
+      "NamespacePolicyEntry": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resource",
+          "value"
+        ]
+      },
+      "NamespaceQuotaResource": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "hard": {
+            "type": "string"
+          },
+          "enforced": {
+            "type": "string"
+          },
+          "used": {
+            "type": "string"
+          },
+          "headroom": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resource"
+        ]
+      },
+      "NamespacePolicy": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ResourceQuota",
+              "LimitRange"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "managed": {
+            "type": "boolean"
+          },
+          "terminating": {
+            "type": "boolean"
+          },
+          "scoped": {
+            "type": "boolean"
+          },
+          "quota": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespaceQuotaResource"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespacePolicyEntry"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "namespace",
+          "name",
+          "uid",
+          "resourceVersion",
+          "managed"
+        ]
+      },
+      "NamespacePolicyInventory": {
+        "type": "object",
+        "properties": {
+          "quotaState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "limitRangeState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespacePolicy"
+            }
+          },
+          "writable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "quotaState",
+          "limitRangeState",
+          "items",
+          "writable"
+        ]
+      },
+      "NamespacePolicyChange": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ResourceQuota",
+              "LimitRange"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "targetUid": {
+            "type": "string",
+            "description": "Required UID for update and removal."
+          },
+          "targetRevision": {
+            "type": "string",
+            "description": "Required selected resourceVersion for update and removal."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespacePolicyChangeEntry"
+            }
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/StorageConfirm"
+          }
+        },
+        "required": [
+          "kind",
+          "action",
+          "name"
+        ]
+      },
+      "NamespacePolicyChangeEntry": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "value"
+        ]
+      },
+      "NamespacePolicyChangeResult": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ResourceQuota",
+              "LimitRange"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespacePolicyEntry"
+            }
+          },
+          "previous": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespacePolicyEntry"
+            }
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "kind",
+          "action",
+          "namespace",
+          "name",
+          "impact",
+          "entries"
         ]
       }
     }

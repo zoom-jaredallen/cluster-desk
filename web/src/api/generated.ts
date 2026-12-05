@@ -1700,3 +1700,70 @@ export type StorageChangeResult = {
   storageClass?: string;
   volumeName?: string;
 };
+
+export type NamespacePolicyEntry = {
+  resource: string;
+  value: string;
+  type?: string;
+  field?: string;
+  editable?: boolean;
+};
+
+export type NamespaceQuotaResource = {
+  resource: string;
+  hard?: string;
+  enforced?: string;
+  used?: string;
+  headroom?: string;
+  editable?: boolean;
+};
+
+export type NamespacePolicy = {
+  kind: "ResourceQuota" | "LimitRange";
+  namespace: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  managed: boolean;
+  terminating?: boolean;
+  scoped?: boolean;
+  quota?: Array<NamespaceQuotaResource>;
+  entries?: Array<NamespacePolicyEntry>;
+};
+
+export type NamespacePolicyInventory = {
+  quotaState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  limitRangeState: "available" | "partial" | "denied" | "missing" | "unavailable";
+  items: Array<NamespacePolicy>;
+  writable: boolean;
+};
+
+export type NamespacePolicyChange = {
+  kind: "ResourceQuota" | "LimitRange";
+  action: "create" | "update" | "delete";
+  name: string;
+  targetUid?: string;
+  targetRevision?: string;
+  entries?: Array<NamespacePolicyChangeEntry>;
+  confirm?: StorageConfirm;
+};
+
+export type NamespacePolicyChangeEntry = {
+  resource: string;
+  value: string;
+  type?: string;
+  field?: string;
+};
+
+export type NamespacePolicyChangeResult = {
+  state: "review" | "accepted";
+  kind: "ResourceQuota" | "LimitRange";
+  action: "create" | "update" | "delete";
+  namespace: string;
+  name: string;
+  impact: Array<string>;
+  entries: Array<NamespacePolicyEntry>;
+  previous?: Array<NamespacePolicyEntry>;
+  token?: string;
+  expires?: number;
+};
