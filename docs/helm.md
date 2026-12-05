@@ -83,3 +83,11 @@ and mounts no workload token.
 ## Scheduled security group verification
 
 The [verification settings](security-groups.md#managed-verification-schedules) enable an optional CronJob, dedicated identity and named report ConfigMap. Supply trusted measurements or pin an application runner. Install the schedule before pinning fixture observations because its own NetworkPolicy can change the observed policy revision. Only primary masquerade interfaces are eligible. See the [secondary provider upgrade guide](security-groups.md#upgrade-from-the-experimental-secondary-provider).
+
+## Optional storage integration
+
+Enable Workloads or Disks for the storage workspace. Review [storage access](storage.md), [snapshot requirements](storage-recovery.md), [Longhorn compatibility](longhorn.md) and the [unbound example roles](../examples/managed/storage-roles.yaml). The chart settings grant no RBAC. Cluster-wide reads can expose other namespaces and infrastructure metadata. Use a trusted administration deployment for that scope.
+
+Leave `storage.clusterAdministration` disabled unless this installation should manage non-default classes and change eligible PVs to Retain. Grant only the required verbs and enforce allowed fields through admission where cluster writes are enabled. Kubernetes RBAC alone cannot constrain a patch to one field. Removing grants or rolling the chart back leaves persisted storage changes in place.
+
+For optional Longhorn history, set `storage.prometheusURL` to a trusted, network-reachable Prometheus endpoint without credentials. Restrict egress to that service. The console issues bounded queries on demand. Clear this value to disable history. No storage controller, backup target or metrics server is installed by the chart.

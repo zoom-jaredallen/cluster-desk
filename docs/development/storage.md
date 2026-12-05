@@ -20,3 +20,22 @@ Use the existing shared table, accessible review drawers and full-page details w
 Start with negative tests for denial, stale review, missing APIs, cross-namespace references and retained resources. Use Kubernetes dry run, actor-bound short reviews and explicit confirmation. Recheck live dependencies immediately before writes and use UID and revision preconditions. Audit review separately from apply. Keep controller messages and sensitive configuration out of logs and responses. Independent writers can race separate API calls. RBAC and admission remain authoritative.
 
 Run the combined suite and inspect desktop and phone workflows. Use uniquely labelled, disposable lab objects and synthetic bytes only. Verify binding, expansion where supported, local-path fallback, CSI snapshot and backup restore checksums, placement, missing metrics, cleanup and original workload identities. Prefer disposable Delete-policy classes for trials so retained data is intentional. Compare with RC11's 168425 bytes of compressed initial JavaScript and 9 MiB idle spot sample. Target less than 10% initial JS growth, zero provider reads on unrelated screens and no new background service. Record unloaded and active measurements separately. Verify both native artifacts before promotion. Downgrade through Git. Persisted classes, claims, snapshots, backups and capacity changes survive a console rollback.
+
+## Reproduce the mixed lab trial
+
+Use a disposable, authorized mixed K3s lab. This test writes a synthetic 4 MiB file, sends it to the configured backup target and creates real cluster resources. It needs an ARM64 node with expandable Longhorn storage, an AMD64 node with local-path, working CSI snapshot and backup classes with Delete retention, a working backup target and enough room for two restores. Verify the target context and classes before starting. Keep the work directory private and run stages sequentially.
+
+Run a reviewed Cluster Desk binary on loopback port 18812 against that same cluster. Enable writes and cluster storage administration. Use a kubeconfig restricted to the deployed service account or a local kubectl wrapper that impersonates it. Keep the separate fixture kubeconfig available to the script for namespace creation, workload checks and cleanup. Point the app at trusted Prometheus for the optional metrics assertion. Never expose the local write listener to other users.
+
+```sh
+set -eu
+work=$(mktemp -d)/storage
+for stage in setup classes source grow local retain snapshot restore_snapshot backup restore_backup trace withdraw cleanup
+do
+  python3 -B scripts/e2e/storage_management.py "$stage" --kubeconfig "$KUBECONFIG" --work "$work" --metrics
+done
+```
+
+Use `--snap` and `--backup` to select equivalent Longhorn classes. Omit `--metrics` if unavailable and record the gap. The retention test switches only its disposable local PV back to Delete through the fixture identity after confirming Retain. Growth can remount the test writer if kubelet requests a filesystem resize. Both restores mount read-only and must match the source SHA-256. An accepted request, a Bound claim and readable bytes are separate checks.
+
+On interruption, inspect the saved trial identities and live state before resuming. A timed-out write may have succeeded. Remove only matching disposable objects. Unmount readers, wait for detach, withdraw restored claims, snapshots and backup, then remove the source. Check PV, CSI content, Longhorn backup and volume cleanup, including the temporary class. Check the namespace for unrelated objects before removal. Never force finalizers. Keep only redacted evidence.
