@@ -1,6 +1,47 @@
 # Cluster Desk qualification · 5 December 2026
 
-## Current candidate · v1.5.0-rc.14
+## Current candidate · v1.5.0-rc.15
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.15) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47493283293) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/24c19b0d099c20b1f63188f44ad7e6d9b27ec3bd)
+
+The [advanced virtualization](development/advanced-virtualization.md) candidate is [8b7b82e3](https://github.com/zoom-jaredallen/cluster-desk/commit/8b7b82e3d9f45385c57714407a5e251c7e636f60). Both architectures passed on [main](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47492989270) and on the release tag. Independent verification matched the GitHub workflow, OCI index, architecture manifests, attestations, rendered chart and offline metadata. All four hosted assets matched their checksums.
+
+**Upgrade advisory.** Earlier builds could dispatch a request under the wrong application permission check. RC15 requires the registered method before entering a protected handler. This applies to existing installations, including managed deployments. Restrict access to older builds and review the underlying service account permissions.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| OCI index | `sha256:0b14294b504ace6b8b5c256ad3ad31a0e833c985dfb4e2d3f333ddab461ecf29` |
+| linux/arm64 | `sha256:248e5be9b4a4ff500e34b02a1dd82001abff08583ba5cb380583dfabcd1585a3` |
+| linux/amd64 | `sha256:ab2f04f0ad7775d596adef198ea1dc10d90d39bba0e32fd63469dc895f98e047` |
+| cluster-desk-1.5.0-rc.15.tgz | `77b49f5681ec2ab58034a4569fafc6b379abbb57a8b1dad447a75bb4d239d48b` |
+| cluster-desk-values.yaml | `21a17683a45d5cf92646278deac33be2d04ae7b0cd0aa4f18794cd6dd434f5ce` |
+| offline-amd64.tar.gz | `a7ecc92129190c87022479a918844da654b1ccb760beb22e6b6bb7fa12f5923a` |
+| offline-arm64.tar.gz | `7efb424496e900f3f271146b426ac66483c67d5a382f20952f4e8f03c1b21d4d` |
+
+### Verification
+
+- The full development suite passed at `8b7b82e3d9f45385c57714407a5e251c7e636f60`, including Go and MCP race tests, vet, generated contracts, chart checks, Python fixtures and 121 Chromium journeys. The API compatibility check against RC14 found no breaking change. Both Go module trees verified and needed no tidy changes. The pinned KubeVirt and Kubernetes clients are unchanged. No additional application grant, controller or background inventory process is required.
+- Reviewed placement, migration and recovery against real inventory at 390 and 1440 pixels. A compact table could scroll the drawer header out of view. The regression checks that the close control remains in place. Impeccable reported no findings on the changed UI sources. Initial compressed JavaScript measured 175,799 bytes, up from 173,613 in RC14. The deployed pod used 12m CPU and 21 MiB during verification and 2m CPU and 19 MiB after guest testing. These are individual samples. Raspberry Pi performance remains unmeasured.
+- Independent review led to regressions for exact HTTP method dispatch, stale rollback identity and management changes, non-ready CSI evidence under restricted permissions, stale migration outcomes and empty fixture grants. Follow-up review found no remaining release blocker. KubeVirt still resolves some references by name after admission. Avoid concurrent changes during restore.
+
+### Kubelab
+
+Flux applied `24c19b0d099c20b1f63188f44ad7e6d9b27ec3bd`. Helm revision 53 ran on arm64 using the verified image. Both Flux layers, deployment readiness, retained activity volume, protected ingress and scheduled check `cluster-desk-verification-29940930` were verified. Through the authenticated operator interface I opened the captured disk evidence, verified a ready CSI disk and two configuration references, followed a pool member to the intended VM, checked migration exclusions and reconnected its serial console to the same instance. Open console links from the application. A separate cross-site navigation was refused. Helm briefly recorded a superseded RC14 revision 52 while the source advanced. The single-replica replacement had a short availability gap.
+
+- **Pool placement.** K3s ran KubeVirt 1.9.1 across six ARM64 nodes and one AMD64 host. Two ARM64 members landed on separate CPU Manager hosts. Both AMD64 members shared the only matching host. Opposite-architecture readers reached both distinct guest boot IDs through TCP and UDP ClusterIP services. Separate application-created pools on each architecture paused, resumed and scaled from zero to two. Placement matched the observed VM and instance UIDs, readiness and host names. Stale pool reads failed closed. A Kubernetes Ready condition alone cannot establish guest login readiness.
+- **Migration.** A dedicated one-vCPU ARM64 CirrOS guest moved from node 6 to 5 and back with unchanged instance and Linux boot IDs. Both directions rejected a stale target UID and an AMD64 target. The app reported transfer progress and completion. Serial and VNC reconnected on both hosts. Earlier RK3588 failures still matter. Two successful moves on one guest do not qualify every core pairing, persistent disk migration, cancellation under load or a second AMD64 destination.
+- **Recovery.** A stopped ARM64 VM had one Longhorn filesystem data disk plus a container image and cloud-init reference. The report identified one ready CSI disk and both configuration references. A stale snapshot selection was refused. After changing the original, the independently restored claim matched the entire pre-snapshot disk image at `12af20dcf1e87120e64540efdb72ad4e88d8a5ea2ad87f3d259c06265b5f5d0b`. The original retained `af9618e8a50a61f59deff4bbb657254ca4e5a545bd10637bc0a89ec6955be619`. The copy booted and a restarted source rejected its old console identity. The AMD64 node had no Longhorn CSI registration. The initial AMD64 disk trial was removed. The harness now sets the architecture explicitly and checks for a matching CSI host before allocating storage.
+- **Hardware and hotplug.** An isolated ARM64 trial verified dedicated instance type admission, rejected a stale selection, applied reviewed hardware and template changes, attached a live Longhorn disk, observed its device, detached it and retained the PVC identity. This checks device presentation. The fixture had no running guest agent or filesystem I/O proof on the hotplugged device. The [test-only follow-up](https://github.com/zoom-jaredallen/cluster-desk/commit/77f460d) carries dedicated CPU mode into the fixture's instance type. All 68 Python fixture tests passed after the change.
+- **Capacity.** The separately authorised [Onyx placement change](https://github.com/zoom-jaredallen/kubelab/commit/9900105f028e081ec9724be285a73a4f53f84388) moved the monitoring worker from node 5 to node 4. The replacement was ready before the original started terminating. Required affinity keeps this worker off CPU Manager hosts. After testing, nodes 5 and 6 had 1,029m and 1,239m of unrequested CPU respectively. Other workloads can still consume that capacity.
+- **Signed release.** A temporary ingress-denied installation on the same lab exercised bearer-token access. HEAD returned 405 on recovery, snapshot review and runtime. The recovery trial first observed missing CSI permissions, then used exact named snapshot and content reads. It rejected stale and occupied destinations, checked distinct claims and historical markers for both copies, rolled the stopped original back in place, verified the restored marker and removed the reviewed snapshot. No new grants were needed in the managed lab installation.
+- **Console limits.** Serial output and two independent graphical frames were verified on both architectures. The ARM64 CirrOS graphical display reported inactive video even with a working VNC connection. Use serial for this image. Plain CirrOS pool members without a configuration disk took roughly 16 minutes to reach login while guest discovery retried. The AMD64 serial trace showed 20 failed requests and no data source. Seeded fixtures reached usable guest services much sooner. Use a guest readiness probe when publishing traffic.
+- **Cleanup.** Both application-created pools scaled back to zero. The disposable namespaces, test grants, trial volumes and snapshot contents were removed. Two empty Longhorn backup catalog entries were removed after checking their identities, zero stored bytes and absence of backups. The three original running guests retained their instance UIDs. All seven nodes remained Ready.
+
+### Recovery
+
+Prefer a forward fix. If a downgrade is unavoidable, first restrict ingress and write access because RC14 lacks the method guard. Revert only the Cluster Desk GitOps change to restore chart source `303e98eae7ca604f0ea758a309e613146753694b` and image `ghcr.io/zoom-jaredallen/cluster-desk@sha256:cfc8da253ac4a0b493678241a2588a6d5d335850bec3f1ed58a3aa9e73b1db0a` together. Reconcile and repeat health, identity and access checks. Downgrading leaves guest changes, restores and the separately approved Onyx placement intact.
+
+## Previous candidate · v1.5.0-rc.14
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.14) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47485208518) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/cc5460b3da925f708957c88dfdd114ce2891b74e)
 

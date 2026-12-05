@@ -10,6 +10,15 @@ Open **Virtual machines → VM pools** and choose a namespace. The drawer loads 
 4. Review and submit. KubeVirt maintains the replica count using the Always run strategy. Each guest has a private temporary VirtIO boot disk and uses pod networking with masquerade. Scaling down, restarting or replacing a guest can discard local changes. Keep durable data elsewhere.
 5. Check the member names under **Virtual machines**. Verify guest readiness in the console. A created pool can still fail to launch guests because of capacity, admission policy, architecture or registry access.
 
+## When a ready guest has no login prompt
+
+A ready launcher can precede guest initialization. On Kubelab the plain CirrOS
+image retried data source discovery 20 times before presenting a serial login.
+This took roughly 16 minutes. Inspect the serial console before replacing a
+member. Use an image prepared for the pool environment and configure a TCP or
+HTTP readiness probe for the service you need. A connected VNC session can
+also show an inactive display on a serial-only boot.
+
 ## Diagnose placement and a stalled scale
 
 Open a pool and select **Inspect placement**. This takes a fresh observation for the selected pool UID. The report shows per-member readiness, the assigned host and launch signals from the pool controller, the guest's instance and its launcher Pods. Open a guest by name to inspect its events and console. Refresh placement after a change to see what the controllers reconciled.

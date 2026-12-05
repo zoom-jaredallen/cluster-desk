@@ -12,20 +12,20 @@ For optional Flux reconciliation, Loki and Prometheus, follow the [delivery and 
 
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.14). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.15). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.14
+tag=v1.5.0-rc.15
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.14.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.15.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-a944ed7725b434809ce34e6696582ff5dc62147342ac56f9409ecfd8bd88299a  cluster-desk-1.5.0-rc.14.tgz
-1c583a4d15bd0338a4e6689d28946d4b32e40730373987a2ab4115ba4215ac38  cluster-desk-values.yaml
+77b49f5681ec2ab58034a4569fafc6b379abbb57a8b1dad447a75bb4d239d48b  cluster-desk-1.5.0-rc.15.tgz
+21a17683a45d5cf92646278deac33be2d04ae7b0cd0aa4f18794cd6dd434f5ce  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.14.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.15.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk

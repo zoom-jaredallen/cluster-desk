@@ -2,6 +2,12 @@
 
 A lab operator needs to know whether a second guest can start, whether an existing guest can move, and which disks can be recovered before making changes. Keep the existing VM, pool, console and recovery entry points. Use the pinned KubeVirt 1.9.1 typed clients and Kubernetes client-go through the caller transport. Keep optional APIs independent. No new controller, resident inventory loop, dependency, public console port or implicit placement change.
 
+## Shipped clients
+
+The release uses KubeVirt client-go v1.9.1, Kubernetes client-go v0.34.3 and the
+CSI external-snapshotter client v8.4.0. The [qualification record](../candidate-qualification.md)
+covers measured results, limits and the separate test fixture follow-up.
+
 ## Shared contracts and ownership
 
 Use the established drawer sections and tables. Show the selected guest and host, actionable exclusions, time of observation and what remains unknown. Keep actions usable with a keyboard at 390 and 1440 pixels. Cancel stale reads. Never expose secrets, inline guest data or raw upstream errors. Scope reads to the selected identity and bound lists, time and response sizes. Treat missing optional evidence as unknown. Recheck authoritative conditions at write time. Preserve existing API clients and MCP behaviour. No new MCP mutation surface.
