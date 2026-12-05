@@ -6388,6 +6388,15 @@ test("pool placement inspects one UID on demand and handles replacement", async 
       animations: "disabled",
     });
   const drawer = page.getByRole("dialog", { name: "VM pools" });
+  // Compact table headings must stay inside the scrolling body. Otherwise
+  // keyboard navigation can move the entire drawer and hide its close button.
+  assert.equal(
+    await drawer.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+      return element.scrollTop;
+    }),
+    0,
+  );
   assert.equal(
     await drawer.evaluate(
       (element) => element.scrollWidth <= element.clientWidth,

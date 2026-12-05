@@ -45,6 +45,8 @@ dialog footer button svg {
   height: 16px;
 }
 .resource-grid {
+  /* Contain off-screen compact headings within the scrolling panel. */
+  position: relative;
   container: records / inline-size;
   min-width: 0;
 }
