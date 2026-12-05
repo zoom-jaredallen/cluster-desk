@@ -1,4 +1,8 @@
-# Curated marketplace preview
+# Marketplace
+
+Use **Resource viewers** to review signed packages, compare read permissions and export install, upgrade, rollback or removal changes for Flux. [Signed viewer guide](modules.md)
+
+## Controller catalog
 
 In **Marketplace**, open a package and select **Review lifecycle**. Refresh the report to read the current conditions. Open the resource module to inspect existing objects with your Kubernetes identity. Enabling or disabling the viewer is independent of the controller lifecycle.
 

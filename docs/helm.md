@@ -10,6 +10,8 @@ For reviewed namespace policy changes and optional node scheduling, follow the [
 
 For optional Flux reconciliation, Loki and Prometheus, follow the [delivery and observability installation order](observability.md). Install and verify admission protections before granting patch access.
 
+Before upgrading an installation with external modules, configure the separate signing key and migrate any unsigned packages. [Viewer migration and recovery](modules.md#before-upgrading)
+
 ## Install the evaluation release
 
 Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.15). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.

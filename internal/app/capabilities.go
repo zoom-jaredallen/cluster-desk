@@ -8,6 +8,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
 	auth "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -27,47 +28,56 @@ func (s *Server) moduleCapabilities(cache *reviews) func(http.ResponseWriter, *h
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 		defer cancel()
-		select {
-		case cache.discovery <- struct{}{}:
-			defer func() { <-cache.discovery }()
-		case <-ctx.Done():
-			return kube.E(503, "Discovery is busy. Try again.")
+		report, err := s.checkModuleAccess(ctx, r, c, cache, resources, ns, r.URL.Query().Get("refresh") == "1")
+		if err != nil {
+			return err
 		}
-		clients := kube.NewClients(s.Cluster.Base, c)
-		report := client.ModuleCapabilities{Module: module, Namespace: ns}
-		for _, res := range resources {
-			gvr := schema.GroupVersionResource{Group: res.Group, Version: res.Version, Resource: res.Resource}
-			row := client.ResourceCapability{Group: res.Group, Version: res.Version, Resource: res.Resource, Kind: res.Kind, Verb: "list"}
-			if err := clients.CheckList(ctx, gvr, res.Kind); err != nil {
-				var status *kube.Error
-				row.State, row.Reason = "unknown", "Could not verify this API."
-				if errors.As(err, &status) {
-					switch status.Code {
-					case 401:
-						return kube.E(401, "Kubernetes rejected the credential")
-					case 403:
-						row.Reason = "Kubernetes denied API discovery."
-					case 404:
-						row.State, row.Reason = "missing", "This API version or resource is not served."
-					case 422:
-						row.State, row.Reason = "incompatible", "Expected a namespaced, listable resource of this kind."
-					}
-				}
-			} else {
-				a := auth.ResourceAttributes{Namespace: ns, Verb: "list", Group: res.Group, Version: res.Version, Resource: res.Resource}
-				allowed, err := cache.check(ctx, s.reviewKey(r, a), r.URL.Query().Get("refresh") == "1", clients)
-				switch {
-				case err != nil:
-					row.State, row.Reason = "unknown", "Kubernetes could not verify list access."
-				case !allowed:
-					row.State, row.Reason = "denied", "Kubernetes denies listing this resource in the selected scope."
-				default:
-					row.State = "allowed"
-				}
-			}
-			report.Resources = append(report.Resources, row)
-		}
+		report.Module = module
 		output(w, 200, report)
 		return nil
 	}
+}
+
+func (s *Server) checkModuleAccess(ctx context.Context, r *http.Request, c *http.Client, cache *reviews, resources []modules.InventoryResource, ns string, refresh bool) (client.ModuleCapabilities, error) {
+	select {
+	case cache.discovery <- struct{}{}:
+		defer func() { <-cache.discovery }()
+	case <-ctx.Done():
+		return client.ModuleCapabilities{}, kube.E(503, "Discovery is busy. Try again.")
+	}
+	clients := kube.NewClients(s.Cluster.Base, c)
+	report := client.ModuleCapabilities{Namespace: ns}
+	for _, res := range resources {
+		gvr := schema.GroupVersionResource{Group: res.Group, Version: res.Version, Resource: res.Resource}
+		row := client.ResourceCapability{Group: res.Group, Version: res.Version, Resource: res.Resource, Kind: res.Kind, Verb: "list"}
+		if err := clients.CheckList(ctx, gvr, res.Kind); err != nil {
+			var status *kube.Error
+			row.State, row.Reason = "unknown", "Could not verify this API."
+			if errors.As(err, &status) {
+				switch status.Code {
+				case 401:
+					return client.ModuleCapabilities{}, kube.E(401, "Kubernetes rejected the credential")
+				case 403:
+					row.Reason = "Kubernetes denied API discovery."
+				case 404:
+					row.State, row.Reason = "missing", "This API version or resource is not served."
+				case 422:
+					row.State, row.Reason = "incompatible", "Expected a namespaced, listable resource of this kind."
+				}
+			}
+		} else {
+			a := auth.ResourceAttributes{Namespace: ns, Verb: "list", Group: res.Group, Version: res.Version, Resource: res.Resource}
+			allowed, err := cache.check(ctx, s.reviewKey(r, a), refresh, clients)
+			switch {
+			case err != nil:
+				row.State, row.Reason = "unknown", "Kubernetes could not verify list access."
+			case !allowed:
+				row.State, row.Reason = "denied", "Kubernetes denies listing this resource in the selected scope."
+			default:
+				row.State = "allowed"
+			}
+		}
+		report.Resources = append(report.Resources, row)
+	}
+	return report, nil
 }

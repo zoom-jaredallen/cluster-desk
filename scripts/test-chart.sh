@@ -148,3 +148,16 @@ for invalid in 'http://user:password@example.test' 'https://example.test/?token=
     exit 1
   fi
 done
+
+# Trust is administered separately from the signed content. An empty viewer
+# set with a mounted public key must support first install and final removal.
+helm template desk "$chart" -f "$values" --set moduleTrustConfigMap=trust >"$out/trust-only"
+grep -q CLUSTERDESK_MODULE_PUBLIC_KEY "$out/trust-only"
+if grep -q CLUSTERDESK_MODULE_DIR "$out/trust-only"; then
+  echo "Trust-only bootstrap mounted a viewer directory" >&2
+  exit 1
+fi
+if helm template desk "$chart" -f "$values" --set modulesConfigMap=same,moduleTrustConfigMap=same >/dev/null 2>&1; then
+  echo "Viewer content must not supply its own trust anchor" >&2
+  exit 1
+fi

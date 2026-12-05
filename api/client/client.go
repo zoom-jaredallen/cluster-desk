@@ -1,4 +1,4 @@
-// Package client is a read-only REST client for Cluster Desk v1.
+// Package client is a typed REST client for Cluster Desk v1.
 package client
 
 import (

@@ -135,6 +135,9 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
 		return false
 	}
+	if pattern == extensionReviewRoute {
+		return s.canReviewExtensions(r)
+	}
 	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/delivery/") {
 		return s.fluxReconcile(r) && (s.Mode != "managed" || s.managesNamespace(r, r.PathValue("ns")))
 	}

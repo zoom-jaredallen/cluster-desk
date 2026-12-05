@@ -1,3 +1,6 @@
+{{- if and .Values.modulesConfigMap (eq .Values.modulesConfigMap .Values.moduleTrustConfigMap) }}
+{{- fail "Mount viewer trust in a separate moduleTrustConfigMap" }}
+{{- end }}
 {{- if not (kindIs "bool" .Values.delivery.reconcile) }}
 {{- fail "delivery.reconcile must be a boolean" }}
 {{- end }}

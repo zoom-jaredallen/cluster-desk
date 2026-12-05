@@ -60,10 +60,12 @@ uploadCA:
   configMap: ""
   key: ca-bundle.crt
 
-# ConfigMap containing one declarative module JSON manifest per key.
+# Immutable viewer set with exact JSON and sibling .json.sig keys. Use a new
+# name per revision. For unsigned legacy migration see docs/modules.md.
 modulesConfigMap: ""
 
-# ConfigMap containing public.pem, managed separately from module packages.
+# Separate trust ConfigMap containing public.pem. Mount this first to review
+# signed viewers. Keep it when removing the last viewer.
 moduleTrustConfigMap: ""
 
 # Opt-in report processing. Supply measurements.json in the release namespace

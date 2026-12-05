@@ -255,6 +255,8 @@ func (s *Server) Handler() http.Handler {
 	})
 	diskRoute := registerFor("disks")
 	vmDiskRoute := registerFor("vms", "disks")
+	register("GET /api/v1/extensions", false, s.extensions)
+	register(extensionReviewRoute, true, s.reviewExtension(reviews))
 	register("GET /api/v1/catalog/{package}/plan", false, s.catalogPlan)
 	register("GET /api/v1/catalog", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		result, err := catalog.Read(r.Context(), c, s.Cluster.Base)

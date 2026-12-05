@@ -6,7 +6,7 @@ Use the component maintainer's supported Go client and API types where available
 
 | Area | Current path and next integration |
 | --- | --- |
-| K3s and Kubernetes | Use [client-go](https://github.com/kubernetes/client-go) typed clients for workloads, RBAC, namespaces, Secrets, networking, discovery and storage. K3s exposes standard Kubernetes APIs. Keep distribution-specific diagnostics optional. |
+| K3s and Kubernetes | Use [client-go](https://github.com/kubernetes/client-go) typed clients for workloads, RBAC, namespace access, caller identity checks, Secrets, networking, discovery and storage. K3s exposes standard Kubernetes APIs. Keep distribution-specific diagnostics optional. |
 | KubeVirt and CDI | Reuse [KubeVirt client-go](https://github.com/kubevirt/client-go) typed groups, including its CDI clients, and compatible API types. Preserve the tested subresource and streaming paths. See [SDK notes](../kubevirt-sdk.md). |
 | cert-manager | Certificate inventory and reviewed issuance use the request-scoped dynamic client for `cert-manager.io/v1` Certificate, Issuer and separately authorized ClusterIssuer. The [client decision](../certificates.md#client-decision) records the generated-client compatibility check. cert-manager owns key issuance and renewal. |
 | Storage and Longhorn | Start with PVC, PV, StorageClass and CSI APIs. Use the [CSI snapshot client](https://github.com/kubernetes-csi/external-snapshotter/tree/master/client) at the compatible module major. For optional Longhorn diagnostics evaluate [Longhorn's generated client](https://github.com/longhorn/longhorn-manager/tree/master/k8s/pkg/client/clientset/versioned/typed/longhorn) and its matching API types. Discover the served version. Begin read-only. Verify that each mutation is a documented user operation. Some operations belong to the [manager API](https://github.com/longhorn/longhorn-manager/tree/master/client). Treat direct manager access as a separate authentication and network design decision. Never edit controller status. |
@@ -40,7 +40,7 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `k8s.io/api` | Official Kubernetes resource types. |
 | `k8s.io/apimachinery` | Official metadata, validation, serialization and selectors. |
 | `sigs.k8s.io/yaml` | Kubernetes YAML serialization for reviewed policy changes. |
-| `sigs.k8s.io/json` | Kubernetes SIG JSON decoding for strict container settings. |
+| `sigs.k8s.io/json` | Kubernetes SIG JSON decoding for strict container settings and signed viewer manifests. |
 | `kubevirt.io/client-go` | Official virtualization and CDI clients. |
 | `kubevirt.io/api` | Official virtualization resource types. |
 | `kubevirt.io/containerized-data-importer-api` | Official import and upload types. |

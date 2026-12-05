@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.15",
+    "version": "1.5.0-rc.16",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -7184,7 +7184,17 @@
     "/api/v1/extensions/review": {
       "post": {
         "operationId": "reviewExtension",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -7205,9 +7215,49 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Review requires an authorized administrator and configured trust.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Loaded revision, version or profile conflict. Refresh before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Package or complete export exceeds the size limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid signature, unsupported package or incompatible served API.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
-        "description": "Review the complete loaded set at the supplied revision. For review send exact UTF-8 manifest text and detached base64 signature. For removal send name. Returns an immutable ConfigMap manifest and Helm values for Git review. Requires write-enabled local or cluster-wide managed administration and a trusted signer. Records review only.",
+        "description": "Review the complete loaded set at the supplied revision. For review send exact UTF-8 manifest text and detached base64 signature. For removal send name. Returns an immutable ConfigMap manifest and Helm values for Git review. Requires write-enabled local or cluster-wide managed administration and a trusted signer. Records review only. The returned revision is the expected snapshot after rollout. An empty configMap means clear the module mount. Keep the independent trust reference.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9605,6 +9655,9 @@
           },
           "status": {
             "type": "integer"
+          },
+          "extension": {
+            "$ref": "#/components/schemas/ExtensionReviewRecord"
           }
         },
         "required": [
@@ -17095,6 +17148,12 @@
             "items": {
               "$ref": "#/components/schemas/ExtensionInfo"
             }
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionOffer"
+            }
           }
         },
         "required": [
@@ -17199,6 +17258,66 @@
           "configMap",
           "values",
           "warnings"
+        ]
+      },
+      "ExtensionOffer": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "description",
+          "manifest",
+          "signature",
+          "signer"
+        ]
+      },
+      "ExtensionReviewRecord": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "baseRevision": {
+            "type": "string"
+          },
+          "targetRevision": {
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/ExtensionInfo"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ExtensionInfo"
+          }
+        },
+        "required": [
+          "action",
+          "signer",
+          "baseRevision",
+          "targetRevision"
         ]
       }
     }

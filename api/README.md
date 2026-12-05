@@ -1,5 +1,7 @@
 # Cluster Desk REST client
 
+For signed viewer discovery, permission reviews and GitOps export, see the [extensions API example](../docs/modules.md#automate-a-review). The Go client provides the same operations.
+
 ## Cluster Desk and KubeVirt
 
 The browser and external clients use the Cluster Desk contract described below. The Go server uses the [official KubeVirt Go client](https://github.com/kubevirt/client-go/tree/v1.9.1) for VM and CDI operations. See the [integration guide](../docs/kubevirt-sdk.md) for the streaming and inventory paths. The generated client in this directory targets Cluster Desk.

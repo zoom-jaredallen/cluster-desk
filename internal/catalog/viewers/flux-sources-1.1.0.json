@@ -1,0 +1,27 @@
+{
+  "apiVersion": "clusterdesk.local/v2",
+  "name": "flux-sources",
+  "version": "1.1.0",
+  "resources": [
+    {
+      "group": "source.toolkit.fluxcd.io",
+      "version": "v1",
+      "resource": "gitrepositories",
+      "kind": "GitRepository",
+      "columns": {
+        "Ready": "condition.Ready",
+        "Interval": "spec.interval"
+      }
+    },
+    {
+      "group": "source.toolkit.fluxcd.io",
+      "version": "v1",
+      "resource": "ocirepositories",
+      "kind": "OCIRepository",
+      "columns": {
+        "Ready": "condition.Ready",
+        "Interval": "spec.interval"
+      }
+    }
+  ]
+}

@@ -1,34 +1,63 @@
-# Package a resource viewer
+# Signed resource viewers
 
-Cluster Desk v0.1 accepts the `clusterdesk.local/v1` declarative manifest. The [schema](../api/module-v1.schema.json) lists the field projections. Each resource must be a listable namespaced API whose discovered kind matches the manifest. The server uses the requesting user's credential for discovery and reads. Optional modules open no background watches. Missing fields render as an em dash. A missing API, forbidden list or incompatible resource produces a separate diagnostic.
+Open **Marketplace → Resource viewers** to inspect loaded packages, the signing key fingerprint and their read permissions. A viewer displays a projection of an existing Kubernetes API. Cluster Desk loads the signed JSON at startup. The Kubernetes controller continues to own its resources.
 
-## Compatibility
+## Before upgrading
 
-| Cluster Desk 0.1 preview input | Behaviour |
-| --- | --- |
-| `clusterdesk.local/v1` viewer | Reads one to four namespaced resource types. Each type can project up to eight columns. The same JSON works on ARM64 and AMD64. |
-| Unknown manifest version or invalid signature with trust configured | Package validation fails before the application starts. Use the matching release’s `modulecheck` before rollout. |
-| Missing CRD version or mismatched kind | Discovery reports the unavailable or incompatible resource. Update the declared API and sign the revised package. |
-| Missing optional status field | The viewer keeps the row and displays an em dash for that value. |
-| Caller lacks namespace access | Kubernetes denies the read. Installing a viewer grants no permissions. |
+Deployed profiles now require a separate Ed25519 public key when mounting a viewer directory. Sign legacy v1 packages and set the trust reference before upgrading. As a temporary migration option, set `CLUSTERDESK_ALLOW_UNSIGNED_V1=true` without a trust key for an existing administrator-managed v1 directory. Local loopback mode also accepts that legacy format. Versioned v2 viewers always require signatures. A configured key applies to every file.
 
-## Validate a package
+Keep trust and package publishing under separate control. Use immutable, independently named ConfigMaps and restrict who can replace them, change the Deployment or edit its Git source. One installation trusts one viewer key. To rotate, validate the complete set under the new key and roll out both references together. Retain the old pair for recovery.
 
-The [Velero example](../examples/modules/backups.json) comes with a detached Ed25519 signature and a demonstration public key. Run the same verifier used during application startup.
+## Try the curated Flux viewer
+
+The release includes two [signed snapshots](../internal/catalog/viewers). Version 1.0.0 displays GitRepository readiness and interval. Version 1.1.0 adds OCIRepository. Both use Flux source v1. The snapshot signer was generated once and the private key discarded. For ongoing publication, use your own trust key and sign your own copy. The controller catalog has a separate trust root.
+
+1. Independently verify [public.pem](../internal/catalog/viewers/public.pem) against the reviewed release. Its raw Ed25519 key fingerprint is `a20b19dfc8030cea4c31db4cc2b337fd80b0766a9c7f0e0a127b5e1c438a597e` (SHA-256). Selecting a catalog entry grants no trust.
+2. In the application namespace, stage the key as an immutable ConfigMap containing `public.pem`. Set the chart value `moduleTrustConfigMap` to that name. Start with an empty `modulesConfigMap` on a fresh install. For local use set `CLUSTERDESK_MODULE_PUBLIC_KEY` to the PEM path and start with writes enabled.
+3. As a cluster-wide managed administrator or local operator, review a curated version or supply a JSON file and detached signature. Check the current and proposed versions, all added or removed fields, live API discovery and access warnings. A missing optional API can be staged. An installed API with incompatible scope, kind or list support blocks review.
+4. Save the immutable ConfigMap in the application's GitOps path. Set its namespace there and include it in the Kustomization. Merge the exported values into the existing HelmRelease's `spec.values`, preserving the separate key reference. Keep exact string bytes, including trailing newlines. Avoid substitutions or formatters inside signed content. Review other desired changes since the loaded revision. Rebuild the plan if another change landed. Stage the ConfigMap before the updated mount.
+5. After Flux reconciliation check readiness, refresh the directory and compare the loaded revision with the reviewed target. Open the viewer, select a namespace and check API access and rows. A valid signature authenticates the publisher. Kubernetes still evaluates each list with the session identity, or the shared service account in managed mode. Review that identity's existing access before exposing fields to other console users.
+
+**History.** In Activity, clear the namespace filter and expand the viewer review. The event records the actor, hashes and before/after read declarations. It describes a proposed change. Git history records approval and the startup log records the loaded snapshot. Keep external history for periods longer than the activity window.
+
+**Rollback.** Review the earlier signed version or restore its ConfigMap, trust reference and chart values in Git. Keep the previous immutable objects in the reconciled path while rollback is needed. A failed signature stops startup. A single-replica Recreate deployment needs recovery through Git if a bad mount prevents startup. Before downgrading to an older binary, remove v2 mounts and any trust-only configuration unsupported by that release.
+
+**Removal.** Review removal and apply the new complete set. For the last viewer, clear `modulesConfigMap` and keep the trust key. Also remove any obsolete disabled-profile entry when retiring a disabled viewer through Git. The operation retains controller resources, user data, existing roles and older package ConfigMaps that remain in Git. Review obsolete grants separately.
+
+## Automate a review
+
+`GET /api/v1/extensions` returns visible packages, offers and a snapshot revision. Direct bearer sessions use a Kubernetes SelfSubjectReview before receiving metadata. The Go client exposes `Extensions` and `ReviewExtension`. The optional [MCP tools](../integrations/mcp/README.md) support scoped discovery, access checks and projected reads.
+
+With a trusted, write-enabled local server, prepare a review in a fresh directory. Inspect the result before staging it.
 
 ```sh
-go run ./cmd/modulecheck -dir examples/modules -public-key examples/module-trust/example.pem
-go test ./internal/modules
+set -eu
+url=http://127.0.0.1:8077/api/v1/extensions
+curl -fsS "$url" > inventory.json
+jq -e '.revision as $r | .offers[] | select(.name=="flux-sources" and .version=="1.1.0") |
+  {action:"review",revision:$r,manifest,signature}' inventory.json > request.json
+curl -fsS -H 'X-ClusterDesk-Request: 1' -H 'Content-Type: application/json' \
+  --data-binary @request.json "$url/review" > plan.json
+jq '{action,added,removed,retained,warnings,revision}' plan.json
+jq -er '.configMap | select(length>0)' plan.json > viewers.json
+jq -er .values plan.json > viewer-values.json
 ```
 
-For a production package, use your own Ed25519 signing key. With OpenSSL 3, sign the exact manifest bytes, then Base64 encode the detached signature.
+For removal send `{"action":"remove","revision":"<loaded revision>","name":"flux-sources"}`. A conflict requires checking the loaded set and package version. Repeating a review has no cluster write effect. The target hash includes the trust key, package set and disabled profile. The API exports the whole set at once. Preserve other chart values and review concurrent Git changes before merging.
+
+## Publish a viewer
+
+The [v2 schema](../api/module-v2.schema.json) adds a required numeric major.minor.patch version of up to 64 characters to the [v1 projection format](../api/module-v1.schema.json). Each resource declares namespaced list access and the displayed fields. Use a new version for any byte change. Resource discovery verifies the API kind, scope and list support. A module can declare one to four resource types with up to eight columns each. Keep at most 32 external modules, each JSON at most 64 KiB, with the complete ConfigMap export within 1 MiB. Keep each release in its own directory when validating multiple versions of one name.
+
+Sign exact bytes offline with OpenSSL 3. Keep the private key outside the package directory and cluster. For example, with a protected Ed25519 key named `signer.pem` and a directory containing `sources.json` only, run the following.
 
 ```sh
-openssl pkeyutl -sign -rawin -inkey signer.pem -in backups.json -out signature.bin
-openssl base64 -A -in signature.bin -out backups.json.sig
+openssl pkeyutl -sign -rawin -inkey signer.pem -in package/sources.json -out signature.bin
+openssl base64 -A -in signature.bin -out package/sources.json.sig
 openssl pkey -in signer.pem -pubout -out public.pem
+go run ./cmd/modulecheck -dir package -public-key public.pem
 ```
 
-Mount the JSON and its sibling `.json.sig` in the directory specified by `CLUSTERDESK_MODULE_DIR`. Set `CLUSTERDESK_MODULE_PUBLIC_KEY` to the public PEM in an independently administered mount. Helm accepts separate `modulesConfigMap` and `moduleTrustConfigMap` names. The latter must contain `public.pem`. A bad signature prevents startup. Retain the previous chart revision until the new pod becomes Ready. Upgrading or removing a package requires a pod rollout. Removing the viewer preserves its underlying resources. Local administrator-managed unsigned manifests remain available when no public key is configured. Keep the signing private key off the cluster.
+To validate the bundled legacy Velero example, use `go run ./cmd/modulecheck -dir examples/modules -public-key examples/module-trust/example.pem`. Local servers load the directory from `CLUSTERDESK_MODULE_DIR`.
 
 Set `CLUSTERDESK_DISABLED_MODULES` to a comma-separated list of module IDs, including `vms`, `disks`, or `workloads`. The profile filters navigation and enforces disabled operations on the server. Disabled VM and disk features allocate no inventory lists or watch streams.

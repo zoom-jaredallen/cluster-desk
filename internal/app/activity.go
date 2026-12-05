@@ -14,19 +14,21 @@ import (
 	"sync"
 	"time"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 )
 
 const activityLimit = 500
 
 type ActivityEntry struct {
-	Time      time.Time `json:"time"`
-	Actor     string    `json:"actor"`
-	Namespace string    `json:"namespace"`
-	Resource  string    `json:"resource"`
-	Action    string    `json:"action"`
-	Status    int       `json:"status"`
-	RequestID string    `json:"requestId"`
+	Extension *client.ExtensionReviewRecord `json:"extension,omitempty"`
+	Time      time.Time                     `json:"time"`
+	Actor     string                        `json:"actor"`
+	Namespace string                        `json:"namespace"`
+	Resource  string                        `json:"resource"`
+	Action    string                        `json:"action"`
+	Status    int                           `json:"status"`
+	RequestID string                        `json:"requestId"`
 }
 type Activity struct {
 	mu      sync.Mutex
@@ -106,8 +108,9 @@ func (a *Activity) record(e ActivityEntry) {
 }
 
 // Capture the HTTP decision, including protocol upgrades. Store the registered
-// route and resource identifiers only. Never record bodies, URLs or headers.
+// route, resource identifiers and verified extension projections. Never record bodies, URLs or headers.
 type activityWriter struct {
+	extension *client.ExtensionReviewRecord
 	http.ResponseWriter
 	status           int
 	resource         string
@@ -208,5 +211,8 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 			pattern += "/" + w.action
 		}
 	}
-	s.Activity.record(ActivityEntry{Time: time.Now().UTC(), Actor: s.principal(r).actor, Namespace: ns, Resource: name, Action: pattern, Status: code, RequestID: w.Header().Get("X-Request-ID")})
+	s.Activity.record(ActivityEntry{
+		Time: time.Now().UTC(), Actor: s.principal(r).actor, Namespace: ns, Resource: name,
+		Action: pattern, Status: code, RequestID: w.Header().Get("X-Request-ID"), Extension: w.extension,
+	})
 }

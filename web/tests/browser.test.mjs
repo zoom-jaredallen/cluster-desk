@@ -6716,3 +6716,58 @@ test("RC15 recovery traces partial disk evidence and resets copy acknowledgement
     },
   ]);
 });
+
+test("Activity distinguishes a viewer review from activation and exposes the read change", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/activity", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            time: "2026-12-05T00:00:00Z",
+            actor: "operator",
+            namespace: "",
+            resource: "flux-sources",
+            action: "POST /api/v1/extensions/review",
+            requestId: "review-1",
+            status: 200,
+            extension: {
+              action: "remove",
+              signer: "a".repeat(64),
+              baseRevision: "b".repeat(64),
+              targetRevision: "c".repeat(64),
+              current: {
+                name: "flux-sources",
+                version: "1.1.0",
+                digest: "d".repeat(64),
+                enabled: true,
+                verified: true,
+                permissions: [
+                  {
+                    verb: "list",
+                    group: "source.toolkit.fluxcd.io",
+                    version: "v1",
+                    resource: "gitrepositories",
+                    columns: { Ready: "condition.Ready" },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(base + "/#/activity");
+  await page.getByText("Request details").click();
+  assert.equal(await page.getByText("Viewer change review").count(), 1);
+  await page.getByText(/gitrepositories.source.toolkit.fluxcd.io/).waitFor();
+  await page.getByText(/condition.Ready/).waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+});

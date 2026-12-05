@@ -1,9 +1,13 @@
 import { useRows } from "./resource-table";
 
-import type { ActivityEntry as Entry } from "./api/generated";
+import type {
+  ActivityEntry as Entry,
+  ExtensionReviewRecord,
+} from "./api/generated";
 
 // Keep the original route in request details, including future module operations.
 const names: Record<string, string> = {
+  "POST /api/v1/extensions/review": "Viewer change review",
   "POST /api/v1/managed-namespaces": "Namespace request",
   "POST /api/v1/security-groups": "Security group request",
   "POST /api/v1/security-groups/save": "Review or save security groups",
@@ -108,6 +112,47 @@ function outcome(status: number) {
   return ["neutral", "Recorded"];
 }
 
+function ViewerReview({ review }: { review: ExtensionReviewRecord }) {
+  return (
+    <>
+      <p>Proposed change · {review.action}</p>
+      {(
+        [
+          ["Loaded", review.current],
+          ["Proposed", review.candidate],
+        ] as const
+      ).map(([label, viewer]) => {
+        if (!viewer) return null;
+        return (
+          <div key={label}>
+            <strong>
+              {label} · {viewer.version || viewer.apiVersion}
+            </strong>
+            {viewer.permissions.map((p) => (
+              <p key={p.group + "/" + p.version + "/" + p.resource}>
+                {p.verb} {p.resource}.{p.group} ({p.version})
+                <small>
+                  {Object.entries(p.columns)
+                    .map(([title, path]) => title + " → " + path)
+                    .join(", ")}
+                </small>
+              </p>
+            ))}
+            <small>Package SHA-256</small>
+            <code>{viewer.digest}</code>
+          </div>
+        );
+      })}
+      <small>Signer</small>
+      <code>{review.signer}</code>
+      <small>Loaded revision</small>
+      <code>{review.baseRevision}</code>
+      <small>Expected revision after rollout</small>
+      <code>{review.targetRevision}</code>
+    </>
+  );
+}
+
 export function Activity({
   items,
   namespace,
@@ -141,7 +186,13 @@ export function Activity({
         value: (i) => outcome(i.status)[1],
       },
     ],
-    extra: (i) => [i.namespace, i.action, i.requestId],
+    extra: (i) => [
+      i.namespace,
+      i.action,
+      i.requestId,
+      i.extension?.action ?? "",
+      i.extension?.targetRevision ?? "",
+    ],
   });
   return (
     <section className="panel activity-grid">
@@ -178,6 +229,7 @@ export function Activity({
                 </div>
                 <details>
                   <summary>Request details</summary>
+                  {item.extension && <ViewerReview review={item.extension} />}
                   <small>
                     <code>{item.action}</code>
                   </small>

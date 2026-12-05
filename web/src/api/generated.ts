@@ -578,6 +578,7 @@ export type ActivityEntry = {
   action: string;
   requestId: string;
   status: number;
+  extension?: ExtensionReviewRecord;
 };
 
 export type ActivityReport = {
@@ -2380,6 +2381,7 @@ export type ExtensionInventory = {
   signer: string;
   canReview: boolean;
   items: Array<ExtensionInfo>;
+  offers?: Array<ExtensionOffer>;
 };
 
 export type ExtensionRequest = {
@@ -2402,4 +2404,22 @@ export type ExtensionPlan = {
   configMap: string;
   values: string;
   warnings: Array<string>;
+};
+
+export type ExtensionOffer = {
+  name: string;
+  version: string;
+  description: string;
+  manifest: string;
+  signature: string;
+  signer: string;
+};
+
+export type ExtensionReviewRecord = {
+  action: string;
+  signer: string;
+  baseRevision: string;
+  targetRevision: string;
+  current?: ExtensionInfo;
+  candidate?: ExtensionInfo;
 };

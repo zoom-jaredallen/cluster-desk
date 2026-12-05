@@ -572,13 +572,14 @@ type VMDeleteRequest struct {
 }
 
 type ActivityEntry struct {
-	Time      string `json:"time"`
-	Actor     string `json:"actor"`
-	Namespace string `json:"namespace"`
-	Resource  string `json:"resource"`
-	Action    string `json:"action"`
-	RequestId string `json:"requestId"`
-	Status    int    `json:"status"`
+	Time      string                 `json:"time"`
+	Actor     string                 `json:"actor"`
+	Namespace string                 `json:"namespace"`
+	Resource  string                 `json:"resource"`
+	Action    string                 `json:"action"`
+	RequestId string                 `json:"requestId"`
+	Status    int                    `json:"status"`
+	Extension *ExtensionReviewRecord `json:"extension,omitempty"`
 }
 
 type ActivityReport struct {
@@ -2377,10 +2378,11 @@ type ExtensionInfo struct {
 }
 
 type ExtensionInventory struct {
-	Revision  string          `json:"revision"`
-	Signer    string          `json:"signer"`
-	CanReview bool            `json:"canReview"`
-	Items     []ExtensionInfo `json:"items"`
+	Revision  string           `json:"revision"`
+	Signer    string           `json:"signer"`
+	CanReview bool             `json:"canReview"`
+	Items     []ExtensionInfo  `json:"items"`
+	Offers    []ExtensionOffer `json:"offers,omitempty"`
 }
 
 type ExtensionRequest struct {
@@ -2403,4 +2405,22 @@ type ExtensionPlan struct {
 	ConfigMap string                `json:"configMap"`
 	Values    string                `json:"values"`
 	Warnings  []string              `json:"warnings"`
+}
+
+type ExtensionOffer struct {
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	Manifest    string `json:"manifest"`
+	Signature   string `json:"signature"`
+	Signer      string `json:"signer"`
+}
+
+type ExtensionReviewRecord struct {
+	Action         string         `json:"action"`
+	Signer         string         `json:"signer"`
+	BaseRevision   string         `json:"baseRevision"`
+	TargetRevision string         `json:"targetRevision"`
+	Current        *ExtensionInfo `json:"current,omitempty"`
+	Candidate      *ExtensionInfo `json:"candidate,omitempty"`
 }

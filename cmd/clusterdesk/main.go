@@ -4,7 +4,6 @@ import (
 	"clusterdesk.local/clusterdesk/internal/app"
 	"clusterdesk.local/clusterdesk/internal/auth"
 	"clusterdesk.local/clusterdesk/internal/kube"
-	"clusterdesk.local/clusterdesk/internal/modules"
 	"clusterdesk.local/clusterdesk/internal/storage"
 	"clusterdesk.local/clusterdesk/web"
 	"context"
@@ -84,13 +83,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	var reg *modules.Registry
-	moduleDir := os.Getenv("CLUSTERDESK_MODULE_DIR")
-	if key := os.Getenv("CLUSTERDESK_MODULE_PUBLIC_KEY"); key != "" {
-		reg, err = modules.NewVerified(moduleDir, key)
-	} else {
-		reg, err = modules.New(moduleDir)
-	}
+	reg, err := loadModules(*mode)
 	if err != nil {
 		return err
 	}
@@ -114,6 +107,7 @@ func run() error {
 		return err
 	}
 	s := &app.Server{Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	logLoadedExtensions(reg)
 	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"), managed != nil)
 }
 func main() {
