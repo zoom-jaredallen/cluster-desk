@@ -121,6 +121,10 @@ grep -q 'automountServiceAccountToken: false' "$out/runner"
 test "$(grep -c 'mountPath: /var/run/secrets/kubernetes.io/serviceaccount' "$out/runner")" = 1
 if helm template desk "$chart" --set verification.enabled=true --set verification.intervalMinutes=59 >/dev/null 2>&1; then exit 1; fi
 
+if helm template desk "$chart" -f "$values" --set-string delivery.reconcile=false >/dev/null 2>&1; then
+  echo 'Quoted reconciliation flags must be rejected'
+  exit 1
+fi
 # Provider access and cluster-scoped storage changes require installation choices.
 if grep -Eq 'CLUSTERDESK_(STORAGE_|LONGHORN_|NODE_MAINTENANCE|FLUX_RECONCILE|PROMETHEUS_URL|LOKI_URL)' "$out/rendered"; then
   echo 'Unexpected default optional integration'

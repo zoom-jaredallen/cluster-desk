@@ -16091,9 +16091,13 @@
           "dependencies",
           "dependenciesTruncated",
           "requestState",
+          "remote",
           "reconcileAllowed"
         ],
         "properties": {
+          "remote": {
+            "type": "boolean"
+          },
           "item": {
             "$ref": "#/components/schemas/DeliveryItem"
           },

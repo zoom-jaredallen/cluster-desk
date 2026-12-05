@@ -9,7 +9,6 @@
 }
 
 .delivery-heading,
-.delivery-breadcrumb,
 .delivery-related {
   display: flex;
   align-items: center;
@@ -33,14 +32,18 @@
   color: var(--muted);
 }
 
-.delivery-breadcrumb {
-  gap: 8px;
-  margin-block-end: 12px;
+.delivery-detail .delivery-panel {
+  padding: clamp(16px, 2vw, 24px);
+}
+.delivery-panel h2:first-child {
+  margin-block-start: 0;
+}
+.delivery-detail .delivery-panel > :last-child {
+  margin-block-end: 0;
 }
 
 .delivery-panel h2,
 .delivery-panel h3,
-.delivery-breadcrumb span,
 .delivery-panel .pair,
 .delivery-panel code,
 .delivery-panel time,

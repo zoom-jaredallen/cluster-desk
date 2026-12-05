@@ -123,6 +123,7 @@ const Rollouts = lazy(() =>
 function operationsBack(page: Page) {
   if (page === "diagnostics") return diagnosticBack(location.hash);
   const q = new URLSearchParams(location.hash.split("?")[1]);
+  if (page === "gitops") q.delete("name");
   for (const key of [
     "scope",
     "uid",
@@ -911,7 +912,6 @@ function App() {
                 className="ns-jump"
                 href={operationsLink("monitoring", namespace, {
                   node: e.item.name,
-                  ...(e.item.uid ? { uid: e.item.uid } : {}),
                 })}
               >
                 Node resource history
@@ -1189,17 +1189,20 @@ function App() {
                           namespace,
                           isTemplate ? "Templates" : "Groups",
                         )
-                      : observePage
-                        ? operationsLink(page, namespace, {})
-                        : operationsPage
-                          ? operationsBack(page)
-                          : storagePage
-                            ? storageBack(page)
-                            : page === "load-balancers"
-                              ? lbBack()
-                              : page === "ingresses" || page === "certificates"
-                                ? networkBack(page)
-                                : "#/namespaces"
+                      : page === "gitops"
+                        ? operationsBack(page)
+                        : observePage
+                          ? operationsLink(page, namespace, {})
+                          : operationsPage
+                            ? operationsBack(page)
+                            : storagePage
+                              ? storageBack(page)
+                              : page === "load-balancers"
+                                ? lbBack()
+                                : page === "ingresses" ||
+                                    page === "certificates"
+                                  ? networkBack(page)
+                                  : "#/namespaces"
                   }
                 >
                   {pageName}

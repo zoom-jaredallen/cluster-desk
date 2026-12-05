@@ -106,10 +106,7 @@ func (s *Server) driftInventory(w http.ResponseWriter, r *http.Request, h *http.
 	if offset > len(entries) {
 		return kube.E(409, "The inventory changed. Return to its first page.")
 	}
-	revision := field(owner.Object, "status", "lastAppliedRevision")
-	if !driftDisplay.MatchString(revision) {
-		revision = ""
-	}
+	revision := deliveryRevisionValue(owner.Object, "status", "lastAppliedRevision")
 	report := client.DriftInventory{Namespace: ns, Name: name, UID: string(owner.GetUID()), Revision: revision, Total: len(entries), Offset: offset, Items: []client.DriftItem{}}
 	// Serial, page-bounded reads keep API pressure low on small K3s servers.
 	for _, entry := range entries[offset:min(offset+driftPage, len(entries))] {

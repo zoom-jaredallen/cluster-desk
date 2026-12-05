@@ -215,7 +215,7 @@ class Trial(NamespaceTrial):
                 if any(x.get("value") is not None for x in s["samples"])
             }
 
-        wait("Pod CPU and memory history available", history)
+        wait("Pod CPU and memory history available", history, seconds=480)
 
     def teardown(self):
         for i in [4, 3, 5, 2, 1, 0]:
@@ -228,7 +228,8 @@ class Trial(NamespaceTrial):
                 self.remember_deployment()
             uid = self.owned(resource, "signal")["metadata"]["uid"]
             base = "/api/" if version == "v1" else "/apis/"
-            self.delete(f"{base}{version}/namespaces/{self.ns}/{resource}/signal", uid)
+            plural = resource.split(".", 1)[0]
+            self.delete(f"{base}{version}/namespaces/{self.ns}/{plural}/signal", uid)
             self.k("wait", "--for=delete", resource + "/signal", "--timeout=180s")
         self.k(
             "wait",

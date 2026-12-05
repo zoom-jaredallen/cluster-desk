@@ -77,3 +77,15 @@ export function diagnosticViewLink(hash: string, view: DiagnosticView) {
   next.set("view", view);
   return hrefFor(next);
 }
+
+export function observationLink(
+  page: "logs" | "monitoring",
+  target:
+    | { scope: string; pod: string; uid: string }
+    | { node: string; uid: string },
+) {
+  const q = new URLSearchParams(target);
+  const namespace = paramsFor(location.hash).get("namespace");
+  if (namespace) q.set("namespace", namespace);
+  return "#/" + page + "?" + q;
+}

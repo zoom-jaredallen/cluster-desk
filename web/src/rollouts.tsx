@@ -1,3 +1,4 @@
+import { observationLink } from "./diagnostics-navigation";
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type {
@@ -306,6 +307,36 @@ function ProblemPods({ detail }: { detail: RolloutDetail }) {
         render: (pod) => <Status value={pod.phase} />,
       },
       { key: "signal", label: "Signal", value: (pod) => pod.signal },
+      {
+        key: "inspect",
+        label: "Inspect",
+        value: () => "Logs · History",
+        render: (pod) => (
+          <>
+            <a
+              aria-label={"Logs for " + pod.name}
+              href={observationLink("logs", {
+                scope: namespace,
+                pod: pod.name,
+                uid: pod.uid,
+              })}
+            >
+              Logs
+            </a>{" "}
+            ·{" "}
+            <a
+              aria-label={"History for " + pod.name}
+              href={observationLink("monitoring", {
+                scope: namespace,
+                pod: pod.name,
+                uid: pod.uid,
+              })}
+            >
+              History
+            </a>
+          </>
+        ),
+      },
       { key: "restarts", label: "Restarts", value: (pod) => pod.restarts },
     ],
   });

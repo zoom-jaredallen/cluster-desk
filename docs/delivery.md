@@ -20,6 +20,8 @@ Installations can enable manual requests with `CLUSTERDESK_FLUX_RECONCILE=true` 
 2. Run the admission review, then type the resource name within two minutes to confirm. If the object changes, refresh and review the new identity and revision. Terminating, suspended, stale and explicitly protected objects are ineligible.
 3. Refresh the resource. **Pending controller acknowledgement** means the request value differs from what Flux last reported handling. **Handled by Flux** means the values match. Check health and revisions separately for delivery success.
 
+Remote targets expose controller diagnostics only. Inspect their workloads at the destination. Wait for any pending request to be handled before requesting another. A stalled request needs investigation in Flux. Refreshing a source can still affect downstream remote consumers.
+
 The request sets `reconcile.fluxcd.io/requestedAt` under an atomic UID and resource-version check. It leaves the spec, force and reset settings in place. If a response times out, inspect the live resource before retrying. Correct delivery configuration through its owner, such as a reviewed Git change.
 
 The revision and request semantics follow the [Flux Kustomization documentation](https://fluxcd.io/flux/components/kustomize/kustomizations/) and the [Flux HelmRelease documentation](https://fluxcd.io/flux/components/helm/helmreleases/).

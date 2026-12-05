@@ -170,6 +170,11 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 		}
 		pattern += "/" + w.action
 	}
+	if pattern == deliveryReconcileRoute {
+		if k, ok := deliveryKindFor(r.PathValue("kind")); ok {
+			pattern = strings.Replace(pattern, "{kind}", k.name, 1)
+		}
+	}
 	if strings.Contains(pattern, "/delivery/") && w.operation == "reconcile" && slices.Contains([]string{"review", "apply"}, w.action) {
 		pattern += "/" + w.action
 	}

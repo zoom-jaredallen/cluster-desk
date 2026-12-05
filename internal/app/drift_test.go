@@ -35,7 +35,7 @@ func TestDriftEvidenceAndScope(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/lab/kustomizations/site":
-			fmt.Fprint(w, `{"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"Kustomization","metadata":{"namespace":"lab","name":"site","uid":"owner","resourceVersion":"1"},"status":{"inventory":{"entries":[{"id":"lab_web_apps_Deployment","v":"v1"},{"id":"lab_lost_apps_Deployment","v":"v1"},{"id":"other_foreign_apps_Deployment","v":"v1"},{"id":"lab_hidden__Secret","v":"v1"}]}}}`)
+			fmt.Fprint(w, `{"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"Kustomization","metadata":{"namespace":"lab","name":"site","uid":"owner","resourceVersion":"1"},"status":{"lastAppliedRevision":"https://user:PRIVATE@example.test/git","inventory":{"entries":[{"id":"lab_web_apps_Deployment","v":"v1"},{"id":"lab_lost_apps_Deployment","v":"v1"},{"id":"other_foreign_apps_Deployment","v":"v1"},{"id":"lab_hidden__Secret","v":"v1"}]}}}`)
 		case "/apis/apps/v1/namespaces/lab/deployments/web":
 			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"namespace":"lab","name":"web","uid":"live","resourceVersion":"2","labels":{"kustomize.toolkit.fluxcd.io/name":"another","kustomize.toolkit.fluxcd.io/namespace":"lab"}},"spec":{"replicas":2,"template":{"spec":{"containers":[{"name":"sidecar","image":"PRIVATE"},{"name":"web","image":"example.test/app:v2","env":[{"name":"PRIVATE","value":"PRIVATE"}]}]}}}}`)
 		case "/apis/apps/v1/namespaces/lab/deployments/lost":

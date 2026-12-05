@@ -5594,14 +5594,22 @@ test("drift separates ownership, a remembered configuration change and desired f
     });
   });
   await page.goto(base + "/#/drift?scope=lab&name=site&uid=owner");
-  await page.getByText("Missing", { exact: true }).first().waitFor();
+  await page
+    .getByText("Missing", { exact: true })
+    .filter({ visible: true })
+    .first()
+    .waitFor();
   await opButton(page, "Remember this page").click();
   hash = "two";
   await page.reload();
-  await page.getByText("Settings changed", { exact: true }).first().waitFor();
+  await page
+    .getByText("Settings changed", { exact: false })
+    .filter({ visible: true })
+    .first()
+    .waitFor();
   await page.getByRole("link", { name: "Compare web" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  const input = page.getByLabel("Rendered manifest", { exact: true });
+  const input = page.getByRole("textbox", { name: "Rendered manifest" });
   await input.fill("kind: Deployment\n# PRIVATE-MARKER");
   await opButton(page, "Compare with live").click();
   await page.getByText("spec.replicas", { exact: true }).waitFor();
@@ -5798,7 +5806,19 @@ test("GitOps follows scoped Flux revisions and distinguishes a queued request fr
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await page.getByText("Handled by Flux", { exact: true }).waitFor();
   await page.getByText("BuildFailed", { exact: true }).waitFor();
-  await page.getByRole("link", { name: "All GitOps resources" }).click();
+  Object.assign(detail, { remote: true, reconcileAllowed: false });
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByText(/deploys to a remote cluster/).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: "Workload logs" }).count(),
+    0,
+  );
+  assert.equal(
+    await page.getByRole("link", { name: "Rollout recovery" }).count(),
+    0,
+  );
+  assert.equal(await open.count(), 0);
+  await page.getByRole("link", { name: "Back to GitOps" }).click();
   await page.getByRole("link", { name: "checkout", exact: true }).waitFor();
   assert.equal(
     await page.getByLabel("Attention", { exact: true }).inputValue(),

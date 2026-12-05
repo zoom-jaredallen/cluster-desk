@@ -1,3 +1,6 @@
+{{- if not (kindIs "bool" .Values.delivery.reconcile) }}
+{{- fail "delivery.reconcile must be a boolean" }}
+{{- end }}
 {{- $scope := .Values.managed.administratorScope }}
 {{- $allAdmins := or (eq $scope "all") (and (eq $scope "auto") (empty .Values.managed.writeNamespaces)) }}
 {{- if .Values.managed.enabled }}

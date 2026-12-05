@@ -1,3 +1,4 @@
+import { observationLink } from "./diagnostics-navigation";
 import { RefreshCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type {
@@ -600,6 +601,16 @@ function NodeDetail({
       ) : (
         <>
           <Section title="Node status">
+            <p>
+              <a
+                href={observationLink("monitoring", {
+                  node: data.node.name,
+                  uid: data.node.uid,
+                })}
+              >
+                Node resource history
+              </a>
+            </p>
             <div className="operation-diagnostic-pair-block">
               <Pair name="Architecture">
                 <Badge value={data.node.architecture} />
@@ -790,6 +801,27 @@ function PodDetail({
       ) : (
         <>
           <Section title="Pod status">
+            <p>
+              <a
+                href={observationLink("logs", {
+                  scope: data.pod.namespace,
+                  pod: data.pod.name,
+                  uid: data.pod.uid,
+                })}
+              >
+                Search pod logs
+              </a>{" "}
+              ·{" "}
+              <a
+                href={observationLink("monitoring", {
+                  scope: data.pod.namespace,
+                  pod: data.pod.name,
+                  uid: data.pod.uid,
+                })}
+              >
+                Pod resource history
+              </a>
+            </p>
             <div className="operation-diagnostic-pair-block">
               <Pair name="Namespace">{data.pod.namespace}</Pair>
               <Pair name="Phase">

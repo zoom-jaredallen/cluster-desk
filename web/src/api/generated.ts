@@ -2191,6 +2191,7 @@ export type DeliveryHelm = {
 };
 
 export type DeliveryDetail = {
+  remote: boolean;
   item: DeliveryItem;
   source?: DeliveryReference;
   sourceState?: "available" | "partial" | "denied" | "missing" | "unavailable";

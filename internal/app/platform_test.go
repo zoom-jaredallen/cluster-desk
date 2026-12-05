@@ -137,3 +137,15 @@ func TestFluxReleaseScopeAndRestore(t *testing.T) {
 		t.Fatal("unbounded chart version")
 	}
 }
+
+func TestReviewedFluxDisablesLegacyReconcile(t *testing.T) {
+	o := &u.Unstructured{Object: object{"metadata": object{"name": "desk-web"}}}
+	in := client.ManagedChange{Name: "desk-web", Action: "reconcile"}
+	for _, enabled := range []string{"false", "true"} {
+		t.Setenv("CLUSTERDESK_FLUX_RECONCILE", enabled)
+		_, err := helmFields("lab", in, o)
+		if (err != nil) != (enabled == "true") {
+			t.Fatalf("legacy reconcile with review %s: %v", enabled, err)
+		}
+	}
+}

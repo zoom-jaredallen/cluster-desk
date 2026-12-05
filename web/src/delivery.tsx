@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import type {
   DeliveryDetail,
   DeliveryInventory,
@@ -471,7 +471,13 @@ function Overview({ detail }: { detail: DeliveryDetail }) {
           )}
         </>
       )}
-      {isDeployment && (
+      {isDeployment && detail.remote && (
+        <p role="status">
+          This resource deploys to a remote cluster. Inspect workloads, logs and
+          drift at the destination. Manual reconciliation here is disabled.
+        </p>
+      )}
+      {isDeployment && !detail.remote && (
         <nav className="delivery-related" aria-label="Related workspaces">
           <a href={driftLink(item)}>Inspect drift</a>
           <a href={"#/rollouts?" + workloadQuery}>Rollout recovery</a>
@@ -516,11 +522,6 @@ function Detail({
           </button>
         )}
       </PageActions>
-      <nav className="delivery-breadcrumb" aria-label="GitOps resource">
-        <a href={deliveryLink()}>All GitOps resources</a>
-        <ChevronRight size={14} aria-hidden />
-        <span aria-current="page">{selection.name}</span>
-      </nav>
       {accepted && (
         <p className="panel" role="status">
           Kubernetes accepted the reconcile request at{" "}

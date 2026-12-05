@@ -36,6 +36,9 @@ func (binding deliveryBinding) token() string {
 }
 
 func deliveryBlock(o *u.Unstructured, item client.DeliveryItem) string {
+	if requested, handled := deliveryRequestValues(o); requested != "" && requested != handled {
+		return "Wait for Flux to handle the pending request before requesting another reconciliation."
+	}
 	_, protectedByLabel := o.GetLabels()[deliveryProtected]
 	_, protectedByAnnotation := o.GetAnnotations()[deliveryProtected]
 	if _, found, err := u.NestedFieldNoCopy(o.Object, "spec", "suspend"); err != nil ||
@@ -43,6 +46,8 @@ func deliveryBlock(o *u.Unstructured, item client.DeliveryItem) string {
 		return "Flux did not report a valid suspension setting."
 	}
 	switch {
+	case deliveryRemote(o):
+		return "Review and reconcile remote targets with the destination cluster administrator."
 	case protectedByLabel || protectedByAnnotation:
 		return "This Flux resource is protected from manual reconcile requests."
 	case item.Health == "terminating":

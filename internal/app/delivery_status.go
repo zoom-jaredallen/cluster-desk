@@ -208,9 +208,14 @@ func deliveryRef(o *u.Unstructured, data map[string]any, kind string, fields ...
 	return deliveryReference(kind, ns, deliveryString(ref, "name"))
 }
 
+func deliveryRemote(o *u.Unstructured) bool {
+	_, found, err := u.NestedFieldNoCopy(o.Object, "spec", "kubeConfig")
+	return found || err != nil
+}
+
 func deliveryObserve(o *u.Unstructured) client.DeliveryDetail {
 	out := client.DeliveryDetail{
-		Item: deliveryItem(o), Dependencies: []client.DeliveryReference{}, RequestState: "none",
+		Remote: deliveryRemote(o), Item: deliveryItem(o), Dependencies: []client.DeliveryReference{}, RequestState: "none",
 	}
 	annotations, _, annotationErr := u.NestedStringMap(o.Object, "metadata", "annotations")
 	requested := annotations[deliveryRequestedAt]

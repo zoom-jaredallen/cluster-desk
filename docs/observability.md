@@ -27,7 +27,7 @@ A reconcile can deploy, prune or trigger automation with controller privileges. 
 3. Bind only the needed reconciliation permissions. Verify namespace boundaries. Enable writes and set `delivery.reconcile: true`. The independently managed Helm shortcut then moves to the reviewed GitOps flow. With opt-in disabled the earlier independent Helm workflow remains available under its existing permissions.
 4. Review identity, revision and effects. Confirm the exact name. Check the handled timestamp and Ready condition separately. A successful HTTP request only queues work.
 
-To roll back, disable manual requests and remove incremental write bindings before removing guards. Preserve pre-existing installer restrictions. Clear provider URLs and revert chart and image pins together. This does not undo any changes already reconciled by Flux.
+To roll back, disable manual requests and remove incremental write bindings before removing guards. Remove the exact Helm exception from any independent installer policy as well. Its original role may retain patch access. Preserve pre-existing installer restrictions. Clear provider URLs and revert chart and image pins together. This does not undo any changes already reconciled by Flux.
 
 ## Disposable qualification
 

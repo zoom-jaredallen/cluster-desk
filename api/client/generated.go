@@ -2192,6 +2192,7 @@ type DeliveryHelm struct {
 }
 
 type DeliveryDetail struct {
+	Remote                bool                `json:"remote"`
 	Item                  DeliveryItem        `json:"item"`
 	Source                *DeliveryReference  `json:"source,omitempty"`
 	SourceState           string              `json:"sourceState,omitempty"`

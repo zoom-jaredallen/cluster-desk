@@ -28,6 +28,7 @@ spec:
     - expression: >-
         request.operation == 'UPDATE' &&
         object.spec == oldObject.spec &&
+        !("kubeConfig" in dyn(oldObject.spec)) &&
         object.metadata.?labels == oldObject.metadata.?labels &&
         object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences &&
         object.metadata.?finalizers == oldObject.metadata.?finalizers &&
@@ -40,6 +41,10 @@ spec:
           [oldObject.metadata.?annotations.orValue({})].all(b,
             ['reconcile.fluxcd.io/requestedAt'].all(k,
               k in a && a[k] != (k in b ? b[k] : '') &&
+              (!(k in b) || b[k] == '' || (has(oldObject.status) &&
+                'lastHandledReconcileAt' in dyn(oldObject.status) && dyn(oldObject.status)['lastHandledReconcileAt'] == b[k])) &&
+              (!('reconcile.fluxcd.io/forceAt' in b) || a[k] != b['reconcile.fluxcd.io/forceAt']) &&
+              (!('reconcile.fluxcd.io/resetAt' in b) || a[k] != b['reconcile.fluxcd.io/resetAt']) &&
               a[k].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$') &&
               a.all(x, x == k || (x in b && a[x] == b[x])) &&
               b.all(x, x == k || x in a))))

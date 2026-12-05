@@ -25,6 +25,7 @@ const (
 type deliveryFixture struct {
 	mu           sync.Mutex
 	target       string
+	remoteHelm   bool
 	patches      []string
 	stamps       []string
 	reads        []string
@@ -68,6 +69,10 @@ func newDeliveryFixture(t *testing.T) *deliveryFixture {
 		case "/apis/source.toolkit.fluxcd.io/v1/namespaces/lab/gitrepositories/main":
 			fmt.Fprint(w, `{"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"GitRepository","metadata":{"namespace":"lab","name":"main","uid":"source-uid","resourceVersion":"58","generation":1},"spec":{"url":"https://private@example.test/repo"},"status":{"observedGeneration":1,"artifact":{"revision":"main@sha1:3333"},"conditions":[{"type":"Ready","status":"True","observedGeneration":1,"reason":"Succeeded"}]}}`)
 		case "/apis/helm.toolkit.fluxcd.io/v2/namespaces/lab/helmreleases/shop":
+			if f.remoteHelm {
+				fmt.Fprint(w, strings.Replace(deliveryHelmFixture, `"spec":{`, `"spec":{"kubeConfig":{"secretRef":{"name":"private-controller-message"}},`, 1))
+				return
+			}
 			fmt.Fprint(w, deliveryHelmFixture)
 		case "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews":
 			fmt.Fprintf(w, `{"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","status":{"allowed":%t}}`, !f.denyPatch)
@@ -230,6 +235,8 @@ func TestDeliveryReconcileRejectsIneligibleTarget(t *testing.T) {
 	for _, tt := range []struct {
 		name, before, after string
 	}{
+		{"remote", `"spec":{`, `"spec":{"kubeConfig":{"secretRef":{"name":"private-remote"}},`},
+		{"pending", `"annotations":{`, `"annotations":{"reconcile.fluxcd.io/requestedAt":"pending","reconcile.fluxcd.io/forceAt":"pending",`},
 		{"protected-label", `"annotations":`, `"labels":{"clusterdesk.local/protected":""},"annotations":`},
 		{"protected-annotation", `"custom.example/safe":"keep"`, `"clusterdesk.local/protected":"false"`},
 		{"terminating", `"annotations":`, `"deletionTimestamp":"2026-01-01T00:00:00Z","annotations":`},
@@ -309,4 +316,16 @@ func TestDeliveryScopesReadsAndWritesAcrossSessionModes(t *testing.T) {
 	if len(f.bearers) != 0 {
 		t.Fatal("a session outside its scope reached Kubernetes")
 	}
+}
+
+func TestRemoteHelmIsDiagnosticOnly(t *testing.T) {
+	t.Setenv("CLUSTERDESK_FLUX_RECONCILE", "true")
+	f := newDeliveryFixture(t)
+	f.remoteHelm = true
+	const path = "/api/v1/namespaces/lab/delivery/HelmRelease/shop"
+	got := f.request(t, "GET", path, "alice", "", 200)
+	if !strings.Contains(got, `"remote":true`) || !strings.Contains(got, `"reconcileAllowed":false`) {
+		t.Fatal("expected read-only remote diagnostic")
+	}
+	f.request(t, "POST", path+"/reconcile", "alice", `{"uid":"shop-uid","resourceVersion":"8"}`, 409)
 }
