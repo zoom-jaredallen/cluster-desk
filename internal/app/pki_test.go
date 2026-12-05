@@ -143,3 +143,14 @@ func TestPKINarrowPolicyChange(t *testing.T) {
 		t.Fatal("CA capability bypass")
 	}
 }
+
+func TestPKIAdmittedDurationRoundTrip(t *testing.T) {
+	var spec cm.CertificateSpec
+	if err := json.Unmarshal([]byte(`{"duration":"48h0m0s","renewBefore":"12h0m0s","issuerRef":{"name":"ca","kind":"Issuer","group":"cert-manager.io"}}`), &spec); err != nil {
+		t.Fatal(err)
+	}
+	policy := pkiPolicy(spec)
+	if _, err := pkiSpec(*policy, spec); err != nil {
+		t.Fatalf("duration %q renewal %q: %v", policy.Duration, policy.RenewBefore, err)
+	}
+}

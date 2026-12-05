@@ -17,6 +17,7 @@ require (
 	kubevirt.io/api v0.0.0-20261012145757-2a729f1ab6b0
 	kubevirt.io/client-go v1.9.1
 	kubevirt.io/containerized-data-importer-api v1.64.0
+	sigs.k8s.io/gateway-api v1.6.0
 	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
@@ -55,7 +56,6 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.27.1 // indirect
 	k8s.io/component-base v0.36.2 // indirect
-	sigs.k8s.io/gateway-api v1.6.0 // indirect
 )
 
 require (

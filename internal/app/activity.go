@@ -191,6 +191,12 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 		}
 		pattern += "/" + w.action
 	}
+	if strings.Contains(pattern, "/pki/") && slices.Contains([]string{"review", "apply"}, w.action) {
+		if slices.Contains([]string{"create", "edit", "delete", "renew", "rotate", "approve", "deny", "submit", "clone", "retire"}, w.operation) {
+			pattern += "/" + w.operation
+		}
+		pattern += "/" + w.action
+	}
 	if strings.Contains(pattern, "/export/") && w.exportDetail != "" {
 		pattern += " " + w.exportDetail
 	}

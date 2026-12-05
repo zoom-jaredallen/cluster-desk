@@ -116,6 +116,9 @@ spec:
             - {name: CLUSTERDESK_PKI_{{ $key }}, value: "true"}
             {{- end }}
             {{- end }}
+            {{- with $pki.tlsEndpoints }}
+            - {name: CLUSTERDESK_PKI_TLS_ENDPOINTS, value: {{ join "," . | quote }}}
+            {{- end }}
             {{- with $pki.issuerEndpoints }}
             - {name: CLUSTERDESK_PKI_ISSUER_ENDPOINTS, value: {{ join "," . | quote }}}
             {{- end }}

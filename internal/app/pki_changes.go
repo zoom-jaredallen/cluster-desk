@@ -336,7 +336,7 @@ func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns str
 		}
 		p.binding = append(p.binding, string(secret.UID), secret.ResourceVersion)
 	}
-	p.result.Warnings = append(p.result.Warnings, "Check external consumers and dormant workloads. This action stops renewal and leaves an independently owned Secret in place. It does not revoke the leaf.")
+	p.result.Warnings = append(p.result.Warnings, "Check cross-namespace Gateways, cluster issuers, custom controllers and external consumers. This action stops renewal and leaves an independently owned Secret in place. It does not revoke the leaf.")
 	p.run = func(dry []string) error {
 		return certs.Delete(ctx, in.Name, meta.DeleteOptions{DryRun: dry, Preconditions: &meta.Preconditions{UID: &v.UID, ResourceVersion: &v.ResourceVersion}})
 	}

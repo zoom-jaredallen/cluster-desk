@@ -54,10 +54,10 @@ func pkiPolicy(s cm.CertificateSpec) *client.PKIPolicy {
 		p.SecretAnnotations = pkiVisibleMetadata(t.Annotations)
 	}
 	if s.Duration != nil {
-		p.Duration = s.Duration.String()
+		p.Duration = s.Duration.Duration.String()
 	}
 	if s.RenewBefore != nil {
-		p.RenewBefore = s.RenewBefore.String()
+		p.RenewBefore = s.RenewBefore.Duration.String()
 	}
 	if s.RenewBeforePercentage != nil {
 		p.RenewPercent = ptr.To(int(*s.RenewBeforePercentage))

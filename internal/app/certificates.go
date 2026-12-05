@@ -165,7 +165,11 @@ func (s *Server) certificateInventory(w http.ResponseWriter, r *http.Request, h 
 	if err == nil {
 		now := time.Now()
 		err = certList(ctx, api, certificates, ns, func(v *unstructured.Unstructured) error {
-			report.Items = append(report.Items, certSummary(v, now))
+			row := certSummary(v, now)
+			if algorithm := certString(v.Object, "spec", "privateKey", "algorithm"); algorithm != "" {
+				row.Policy = &client.PKIPolicy{Algorithm: algorithm}
+			}
+			report.Items = append(report.Items, row)
 			return nil
 		})
 	}

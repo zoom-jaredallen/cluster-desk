@@ -107,6 +107,8 @@ pki:
   namespace: cert-manager
   clusterResourceNamespace: cert-manager
   issuerEndpoints: []
+  # Fixed SNI and literal address pairs, e.g. app.example.test=10.0.0.10:443
+  tlsEndpoints: []
   issuerCredentials: false
   ca: false
   approvals: false

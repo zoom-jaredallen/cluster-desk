@@ -248,7 +248,7 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 			if err != nil || secret.Type != core.SecretTypeTLS || secret.Annotations["cert-manager.io/certificate-name"] != name || !diagnosticIdentity(secret, ns, cert.Spec.SecretName) {
 				report.Warnings = append(report.Warnings, "The issued TLS Secret could not be verified.")
 			} else {
-				pkiLeaf(&report, secret)
+				pkiLeaf(ctx, &report, secret)
 			}
 		}
 	}
@@ -256,7 +256,7 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 	return nil
 }
 
-func pkiLeaf(report *client.PKIReport, secret *core.Secret) {
+func pkiLeaf(ctx context.Context, report *client.PKIReport, secret *core.Secret) {
 	block, _ := pem.Decode(secret.Data[core.TLSCertKey])
 	if block == nil || block.Type != "CERTIFICATE" {
 		report.Warnings = append(report.Warnings, "The TLS Secret has no readable certificate.")
@@ -278,11 +278,17 @@ func pkiLeaf(report *client.PKIReport, secret *core.Secret) {
 	row.Detail = fmt.Sprintf("Serial %X · %s · Expires %s · SHA-256 %X · Public key SHA-256 %X", leaf.SerialNumber, leaf.PublicKeyAlgorithm, leaf.NotAfter.UTC().Format(time.RFC3339), sha256.Sum256(leaf.Raw), sha256.Sum256(leaf.RawSubjectPublicKeyInfo))
 	row.DnsName = strings.Join(leaf.DNSNames, ", ")
 	report.Items = append(report.Items, row)
+	pkiEndpoints(ctx, leaf, report)
 }
 
 // Consumers describe observed references. A partial inventory must never authorize retirement.
 func pkiConsumers(ctx context.Context, c *kube.Clients, cert *cm.Certificate, report *client.PKIReport) {
 	ns, secret := cert.Namespace, cert.Spec.SecretName
+	if !kube.Name(secret) {
+		report.Warnings = append(report.Warnings, "Missing TLS destination.")
+		return
+	}
+	pkiOtherConsumers(ctx, c, ns, secret, report)
 	network, err := c.NetworkingV1()
 	if err != nil {
 		report.Warnings = append(report.Warnings, "Ingress references unavailable.")

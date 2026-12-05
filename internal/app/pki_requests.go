@@ -38,7 +38,7 @@ func pkiCSR(spec *cm.CertificateRequestSpec) (string, error) {
 	}
 	duration := "issuer default"
 	if spec.Duration != nil {
-		duration = spec.Duration.String()
+		duration = spec.Duration.Duration.String()
 	}
 	return fmt.Sprintf("Signature verified · %s · Subject %s · DNS %v · IP %v · Email %v · URI %v · Usages %v · CA %t · Lifetime %s · SHA-256 %X", csr.PublicKeyAlgorithm, csr.Subject, csr.DNSNames, csr.IPAddresses, csr.EmailAddresses, csr.URIs, spec.Usages, spec.IsCA, duration, sha256.Sum256(csr.Raw)), nil
 }
