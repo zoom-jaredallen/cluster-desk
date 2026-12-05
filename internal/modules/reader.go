@@ -30,19 +30,23 @@ type Item struct {
 	Fields    map[string]string `json:"fields"`
 }
 
+type ownerReference struct {
+	Name, Kind string
+	Controller bool
+}
+type containerName struct{ Name string }
+type resourceCondition struct{ Type, Status, Reason string }
+
 // Closed projection: unrelated spec fields, annotations, Secret data and
 // condition messages never enter a result or an integration tool payload.
 type resourceObject struct {
 	Metadata struct {
 		Name, Namespace, CreationTimestamp, UID string
 		Generation                              int64
-		OwnerReferences                         []struct {
-			Name, Kind string
-			Controller bool
-		}
+		OwnerReferences                         []ownerReference
 	}
 	Spec struct {
-		Containers         []struct{ Name, Image string }
+		Containers         []containerName
 		Suspend, Paused    bool
 		Schedule, NodeName string
 		Replicas           *int64
@@ -55,7 +59,7 @@ type resourceObject struct {
 		Phase, NotAfter, RenewalTime, LastAppliedRevision      string
 		CurrentRevision, UpdateRevision                        string
 		UpdatedReplicas, ReadyReplicas, ObservedGeneration     *int64
-		Conditions                                             []struct{ Type, Status, Reason string }
+		Conditions                                             []resourceCondition
 	}
 }
 type fieldFunc func(resourceObject) string
@@ -295,11 +299,8 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 	var items []Item
 	const limit = 500
 	for {
-		var page struct {
-			Metadata struct{ Continue string }
-			Items    []resourceObject
-		}
-		if err := c.ListPage(ctx, res.gvr(), namespace, cursor, 100, &page); err != nil {
+		page, err := listPage(ctx, c, res, viewer != nil, namespace, cursor)
+		if err != nil {
 			return err
 		}
 		for _, o := range page.Items {

@@ -38,7 +38,7 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `k8s.io/client-go` | Official Kubernetes typed and dynamic clients, discovery and transports. |
 | `k8s.io/component-helpers` | Official pod resource accounting and required node affinity helpers, pinned with client-go. Scheduling diagnostics report constraints without simulating the entire scheduler. |
 | `k8s.io/api` | Official Kubernetes resource types. |
-| `k8s.io/apimachinery` | Official metadata, validation, serialization and selectors. |
+| `k8s.io/apimachinery` | Official metadata, validation, serialization and selectors. The MCP adapter uses the same pinned Kubernetes object-name validation for rows and cursors. |
 | `sigs.k8s.io/yaml` | Kubernetes YAML serialization for reviewed policy changes. |
 | `sigs.k8s.io/json` | Kubernetes SIG JSON decoding for strict container settings and signed viewer manifests. |
 | `kubevirt.io/client-go` | Official virtualization and CDI clients. |

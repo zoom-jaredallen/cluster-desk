@@ -12,6 +12,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 const missingTrustWarning = "Extension trust metadata is unavailable on this Cluster Desk server."
@@ -177,7 +178,7 @@ func parseModuleCursor(in modulePageInput) (moduleCursor, error) {
 	if len(in.After) <= 1024 {
 		data, err := base64.RawURLEncoding.DecodeString(in.After)
 		if err == nil && json.Unmarshal(data, &cursor) == nil && cursor.Module == in.Module && cursor.Namespace == in.Namespace &&
-			resourceKind.MatchString(cursor.Kind) && validName(cursor.Name) && cursor.Ordinal >= 0 {
+			resourceKind.MatchString(cursor.Kind) && len(validation.IsDNS1123Subdomain(cursor.Name)) == 0 && cursor.Ordinal >= 0 {
 			return cursor, nil
 		}
 	}
@@ -208,7 +209,7 @@ func (b *backend) listModuleResources(ctx context.Context, in modulePageInput) (
 	}
 	items := upstream.Items[:0]
 	for _, row := range upstream.Items {
-		if row.Namespace == in.Namespace && validName(row.Name) && resourceKind.MatchString(row.Kind) {
+		if row.Namespace == in.Namespace && len(validation.IsDNS1123Subdomain(row.Name)) == 0 && resourceKind.MatchString(row.Kind) {
 			items = append(items, row)
 		}
 	}
@@ -237,6 +238,9 @@ func (b *backend) listModuleResources(ctx context.Context, in modulePageInput) (
 		}
 		// The module REST endpoint selects and bounds projected fields. Keep
 		// the tool payload to that projection and omit internal metadata.
+		if row.Fields == nil {
+			row.Fields = map[string]string{}
+		}
 		result.Items = append(result.Items, projectedItem{row.Name, row.Namespace, row.Kind, row.Status, row.Fields})
 		if len(result.Items) == limit {
 			if i+1 < len(items) {

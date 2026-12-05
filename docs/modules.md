@@ -22,7 +22,7 @@ The release includes two [signed snapshots](../internal/catalog/viewers). Versio
 
 **Rollback.** Review the earlier signed version or restore its ConfigMap, trust reference and chart values in Git. Keep the previous immutable objects in the reconciled path while rollback is needed. A failed signature stops startup. A single-replica Recreate deployment needs recovery through Git if a bad mount prevents startup. Before downgrading to an older binary, remove v2 mounts and any trust-only configuration unsupported by that release.
 
-**Removal.** Review removal and apply the new complete set. For the last viewer, clear `modulesConfigMap` and keep the trust key. Also remove any obsolete disabled-profile entry when retiring a disabled viewer through Git. The operation retains controller resources, user data, existing roles and older package ConfigMaps that remain in Git. Review obsolete grants separately.
+**Removal.** Review removal and apply the new complete set. For the last viewer, clear `modulesConfigMap` and keep the trust key. To retire a disabled viewer, keep it disabled until a single Git rollout removes both its files and its disabled-profile entry. The operation retains controller resources, user data, existing roles and older package ConfigMaps that remain in Git. Review obsolete grants separately.
 
 ## Automate a review
 
@@ -47,7 +47,7 @@ For removal send `{"action":"remove","revision":"<loaded revision>","name":"flux
 
 ## Publish a viewer
 
-The [v2 schema](../api/module-v2.schema.json) adds a required numeric major.minor.patch version of up to 64 characters to the [v1 projection format](../api/module-v1.schema.json). Each resource declares namespaced list access and the displayed fields. Use a new version for any byte change. Resource discovery verifies the API kind, scope and list support. A module can declare one to four resource types with up to eight columns each. Keep at most 32 external modules, each JSON at most 64 KiB, with the complete ConfigMap export within 1 MiB. Keep each release in its own directory when validating multiple versions of one name.
+The [v2 schema](../api/module-v2.schema.json) adds a required numeric major.minor.patch version of up to 64 characters to the [v1 projection format](../api/module-v1.schema.json). Each resource declares namespaced list access and the displayed fields. The legacy v1 status can also use phase and Ready. Reviews label these implicit reads when the package omits them. In v2 only explicitly selected projections contribute to status. Object name, namespace, kind and UID identify each row. Derived fields such as rollout summarize specific status and generation inputs. Use a new version for any byte change. Resource discovery verifies the API kind, scope and list support. A module can declare one to four resource types with up to eight columns each. Keep at most 32 external modules, each JSON at most 64 KiB, with the complete ConfigMap export within 1 MiB. Keep each release in its own directory when validating multiple versions of one name.
 
 Sign exact bytes offline with OpenSSL 3. Keep the private key outside the package directory and cluster. For example, with a protected Ed25519 key named `signer.pem` and a directory containing `sources.json` only, run the following.
 

@@ -22,6 +22,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func trustFixture(t *testing.T) (string, ed25519.PrivateKey) {
@@ -499,5 +500,98 @@ func TestVersionedReadProjectsOnlyDeclaredFields(t *testing.T) {
 	if err != nil || len(result.Items) != 1 || result.Items[0].Fields["Ready"] != "True" ||
 		len(result.Items[0].Fields) != 1 || strings.Contains(result.Items[0].Status, "DO-NOT-ECHO") {
 		t.Fatalf("read included fields or objects outside the declared projection: %+v %v", result, err)
+	}
+}
+
+func TestLegacyImplicitStatusAppearsInUpgradeReview(t *testing.T) {
+	trust, key := trustFixture(t)
+	onlyInterval := func(m string) string {
+		return strings.Replace(m, `"Phase":"status.phase","Ready":"condition.Ready"`, `"Interval":"spec.interval"`, 1)
+	}
+	base := loadVerified(t, "", trust)
+	install := reviewPackage(t, base, key, onlyInterval(example))
+	loaded := reloadExport(t, install, trust, "")
+	upgrade := reviewPackage(t, loaded, key, onlyInterval(versioned("backups", "1.0.0")))
+	implicit := map[string]string{"Status (legacy phase)": "status.phase", "Status (legacy readiness)": "condition.Ready"}
+	if len(upgrade.Added) != 0 || len(upgrade.Removed) != 1 || !reflect.DeepEqual(upgrade.Removed[0].Columns, implicit) {
+		t.Fatalf("missing implicit status removal: %+v", upgrade.Removed)
+	}
+	for title, path := range implicit {
+		if loaded.Extensions(true).Items[0].Permissions[0].Columns[title] != path || upgrade.Current.Permissions[0].Columns[title] != path {
+			t.Fatal("implicit legacy projection missing from inventory or audit input")
+		}
+	}
+	declared := reviewPackage(t, base, key, example)
+	if len(declared.Added[0].Columns) != 2 {
+		t.Fatal("already declared fields must appear once")
+	}
+}
+
+func TestCustomFieldsUseExactPaths(t *testing.T) {
+	trust, key := trustFixture(t)
+	for _, pkg := range []string{example, versioned("backups", "1.0.0")} {
+		manifest := strings.Replace(pkg, `"Phase":"status.phase"`, `"Interval":"spec.interval"`, 1)
+		base := loadVerified(t, "", trust)
+		r := reloadExport(t, reviewPackage(t, base, key, manifest), trust, "")
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if req.URL.Path == "/apis/backup.example.org/v1" {
+				fmt.Fprint(w, `{"groupVersion":"backup.example.org/v1","resources":[{"name":"backups","namespaced":true,"kind":"Backup","verbs":["list"]}]}`)
+				return
+			}
+			fmt.Fprint(w, `{"apiVersion":"backup.example.org/v1","kind":"BackupList","items":[
+ {"metadata":{"name":"case","namespace":"lab"},"spec":{"Interval":"private"},"status":{"conditions":[{"type":"Ready","Status":"True"}]}},
+ {"metadata":{"name":"typed","namespace":"lab"},"spec":{"interval":"5m","replicas":{"unrelated":42}},"status":{"conditions":[{"type":"Ready","status":"True"}]}},
+ {"metadata":{"name":"hidden","Namespace":"lab"},"spec":{"interval":"private"}}]}`)
+		}))
+		result, err := r.Read(t.Context(), up.Client(), up.URL, "lab", "backups")
+		up.Close()
+		if err != nil || len(result.Items) != 2 {
+			t.Fatalf("unrelated fields or case variants affected inventory: %+v, %v", result, err)
+		}
+		for _, row := range result.Items {
+			switch row.Name {
+			case "case":
+				if row.Fields["Interval"] != "" || row.Fields["Ready"] != "" || row.Status != "Unknown" {
+					t.Fatalf("case-folded field escaped projection: %+v", row)
+				}
+			case "typed":
+				if row.Fields["Interval"] != "5m" || row.Fields["Ready"] != "True" {
+					t.Fatalf("lost exact fields: %+v", row)
+				}
+			default:
+				t.Fatalf("unexpected namespace match: %+v", row)
+			}
+		}
+	}
+}
+
+// Guard the mapping between exact Kubernetes JSON keys and the shared
+// projection functions whenever the manifest vocabulary changes.
+func TestCustomProjectionVocabulary(t *testing.T) {
+	var item unstructured.Unstructured
+	err := item.UnmarshalJSON([]byte(`{
+ "apiVersion":"backup.example.org/v1","kind":"Backup",
+ "metadata":{"name":"sample","namespace":"lab","uid":"u","generation":2,"creationTimestamp":"2026-01-01T00:00:00Z","ownerReferences":[{"controller":true,"kind":"Job","name":"daily"}]},
+ "spec":{"replicas":2,"containers":[{"name":"worker"}],"interval":"5m","issuerRef":{"name":"issuer"}},
+ "status":{"readyReplicas":0,"observedGeneration":1,"phase":"Active","conditions":[{"type":"Ready","status":"False"}],"notAfter":"expiry","renewalTime":"renew","lastAppliedRevision":"rev"}
+ }`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := customObject(item)
+	want := map[string]string{
+		"metadata.controller": "Job/daily", "metadata.creationTimestamp": "2026-01-01T00:00:00Z",
+		"spec.replicas": "2", "spec.containerNames": "worker", "spec.interval": "5m", "spec.issuerRef.name": "issuer",
+		"status.readyReplicas": "0", "status.observedGeneration": "1", "status.phase": "Active", "condition.Ready": "False",
+		"status.notAfter": "expiry", "status.renewalTime": "renew", "status.lastAppliedRevision": "rev", "status.rollout": "Pending observation",
+	}
+	if o.Metadata.Name != "sample" || o.Metadata.Namespace != "lab" || o.Metadata.UID != "u" || len(want) != len(fields) {
+		t.Fatal("incomplete identity or projection coverage")
+	}
+	for path, project := range fields {
+		if got := project(o); got != want[path] {
+			t.Errorf("%s: got %q, want %q", path, got, want[path])
+		}
 	}
 }

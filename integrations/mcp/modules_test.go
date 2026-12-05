@@ -240,3 +240,18 @@ func TestMCPModulePageLimit(t *testing.T) {
 		t.Fatalf("oversized payload did not produce a bounded error, length %d", len(body))
 	}
 }
+
+func TestLongObjectNamesSurviveModulePaging(t *testing.T) {
+	name := strings.Repeat("a", 253)
+	s := toolSession(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"module":"workloads","items":[{"kind":"Deployment","name":"`+name+`","namespace":"lab","fields":{}},{"kind":"Deployment","name":"last","namespace":"lab"}]}`)
+	})
+	args := map[string]any{"module": "workloads", "namespace": "lab", "limit": 1}
+	for _, want := range []string{name, "last"} {
+		var page modulePage
+		if err := json.Unmarshal([]byte(toolResult(t, s, "list_module_resources", args, false)), &page); err != nil || len(page.Items) != 1 || page.Items[0].Name != want {
+			t.Fatalf("missing object on page: %v %+v", err, page)
+		}
+		args["after"] = page.NextAfter
+	}
+}

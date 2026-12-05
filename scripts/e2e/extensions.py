@@ -216,6 +216,17 @@ def check_rollout(box, ns, args, original):
         fingerprint(box, ns) == original,
         "source identity, desired spec or independent data changed",
     )
+    runtime = pod["status"]["containerStatuses"][0]["imageID"].split("@")[-1]
+    require(runtime in (args.image.split("@")[1], args.platform_digest), "unexpected running image")
+    require(pod["spec"]["serviceAccountName"] == "cluster-desk", "wrong service account")
+    identities = []
+    for kind, name in [
+        ("serviceaccount", "cluster-desk"),
+        ("role", "read-sources"),
+        ("rolebinding", "read-sources"),
+    ]:
+        identities.append(box.kube("-n", ns, "get", kind, name, "-o", "jsonpath={.metadata.uid}"))
+    print("Running", runtime, "with service account, role and binding", *identities, flush=True)
     return node
 
 
@@ -298,6 +309,7 @@ def exercise(box, args, ns, folder):
     original = fingerprint(box, ns)
     values = chart_values(args, ns)
     helm = ["helm", "--kubeconfig", str(args.kubeconfig), "-n", ns]
+    first_export = None
     target = previous = None
     stages = [
         ("bootstrap", None),
@@ -340,6 +352,13 @@ def exercise(box, args, ns, folder):
             previous, plan = review_change(box, ctx, inv, previous, action, desired)
             target = plan["revision"]
             values.update(json.loads(plan["values"]))
+            export = (plan["configMap"], plan["values"], target)
+            if action == "install":
+                first_export = export
+            if action == "rollback":
+                require(
+                    export == first_export, "rollback export differs from the first installed set"
+                )
             if plan["configMap"] and action != "rollback":
                 obj = json.loads(plan["configMap"])
                 require(
@@ -356,6 +375,9 @@ def main():
     cli.add_argument("--kubeconfig", required=True, type=Path)
     cli.add_argument("--arch", required=True, choices=["amd64", "arm64"])
     cli.add_argument("--image", required=True)
+    cli.add_argument(
+        "--platform-digest", required=True, help="Verified digest for the selected architecture"
+    )
     cli.add_argument("--chart", required=True, type=Path)
     cli.add_argument("--openssl", default="openssl", help="OpenSSL 3 executable")
     cli.add_argument(

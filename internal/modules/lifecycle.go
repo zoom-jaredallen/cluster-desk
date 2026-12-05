@@ -48,9 +48,21 @@ func (r *Registry) Extensions(admin bool) client.ExtensionInventory {
 func (p *viewerPackage) info(enabled bool) client.ExtensionInfo {
 	permissions := make([]client.ExtensionPermission, 0, len(p.Resources))
 	for _, res := range p.Resources {
+		columns := maps.Clone(res.Columns)
+		if p.APIVersion == manifestV1 {
+			// Legacy rows derive a status even when the publisher omits both
+			// fields. Parentheses cannot collide with a declared column title.
+			paths := slices.Collect(maps.Values(columns))
+			if !slices.Contains(paths, "status.phase") {
+				columns["Status (legacy phase)"] = "status.phase"
+			}
+			if !slices.Contains(paths, "condition.Ready") {
+				columns["Status (legacy readiness)"] = "condition.Ready"
+			}
+		}
 		permissions = append(permissions, client.ExtensionPermission{
 			Group: res.Group, Version: res.Version, Resource: res.Resource,
-			Kind: res.Kind, Verb: "list", Columns: maps.Clone(res.Columns),
+			Kind: res.Kind, Verb: "list", Columns: columns,
 		})
 	}
 	return client.ExtensionInfo{
@@ -150,7 +162,7 @@ func (r *Registry) reviewChange(req client.ExtensionRequest, packages packageSet
 			return "", nil, nil, reviewError(http.StatusNotFound, "the viewer is not loaded; refresh the inventory")
 		}
 		if !r.Enabled(req.Name) {
-			return "", nil, nil, reviewError(http.StatusConflict, "remove this viewer from the disabled profile and roll out that change before reviewing its removal")
+			return "", nil, nil, reviewError(http.StatusConflict, "keep the viewer disabled. Remove its files and disabled-profile entry together in one Git rollout")
 		}
 		return "remove", current, nil, nil
 

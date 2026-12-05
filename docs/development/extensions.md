@@ -26,11 +26,11 @@ Marketplace keeps controller browsing and adds a viewer directory. Inspect ident
 
 ## Repeat the release trial
 
-Use an explicit disposable or authorized lab context with the Flux v1 GitRepository and OCIRepository CRDs, Helm 3, kubectl and OpenSSL 3. Supply the verified chart path and repository@sha256 index. Run once per architecture. For an approved tainted host pool pass its exact NoSchedule key and value with `--tolerate KEY=VALUE`.
+Use an explicit disposable or authorized lab context with the Flux v1 GitRepository and OCIRepository CRDs, Helm 3, kubectl and OpenSSL 3. Supply the verified chart path, repository@sha256 index and platform digests. Run once per architecture. For an approved tainted host pool pass its exact NoSchedule key and value with `--tolerate KEY=VALUE`.
 
 ```sh
-python3 -B scripts/e2e/extensions.py --kubeconfig "$KUBECONFIG" --chart "$CHART" --image "$IMAGE" --arch arm64
-python3 -B scripts/e2e/extensions.py --kubeconfig "$KUBECONFIG" --chart "$CHART" --image "$IMAGE" --arch amd64
+python3 -B scripts/e2e/extensions.py --kubeconfig "$KUBECONFIG" --chart "$CHART" --image "$IMAGE" --arch arm64 --platform-digest "$ARM64_DIGEST"
+python3 -B scripts/e2e/extensions.py --kubeconfig "$KUBECONFIG" --chart "$CHART" --image "$IMAGE" --arch amd64 --platform-digest "$AMD64_DIGEST"
 ```
 
 The trial creates an isolated namespace, ephemeral TLS credentials, suspended sources, independent user data and a namespaced reader. It validates denials, signed exports, Activity, projected reads, actual Helm rollback and removal. Each stage checks source identities and specs and a user ConfigMap checksum. Cleanup uses the namespace UID. This exercises the viewer lifecycle independently of the controller installation path.
