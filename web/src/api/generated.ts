@@ -1374,3 +1374,84 @@ export type CertificateIssueResult = {
   expires?: number;
   token?: string;
 };
+
+export type RecoverySnapshot = {
+  name: string;
+  namespace: string;
+  uid: string;
+  sourceClaim?: string;
+  snapshotClass?: string;
+  status: "pending" | "ready" | "error" | "deleting";
+  createdAt?: string;
+  restoreSize?: string;
+  content?: string;
+  driver?: string;
+  kind?: "snapshot" | "backup" | "unsupported" | "unknown";
+  retentionPolicy?: "Delete" | "Retain";
+  volumeMode?: "Filesystem" | "Block";
+  binding?: "pending" | "verified" | "missing" | "denied" | "mismatch" | "unavailable";
+  message?: string;
+  managed: boolean;
+  restorable: boolean;
+  deletable: boolean;
+};
+
+export type RecoverySnapshotList = {
+  state: "available" | "partial" | "missing" | "denied" | "unavailable" | "unsupported";
+  message?: string;
+  items: Array<RecoverySnapshot>;
+};
+
+export type RecoverySnapshotClass = {
+  name: string;
+  driver: string;
+  kind: "snapshot" | "backup" | "unsupported" | "unknown";
+  retentionPolicy: "Delete" | "Retain";
+  isDefault: boolean;
+};
+
+export type RecoverySnapshotClassList = {
+  state: "available" | "partial" | "missing" | "denied" | "unavailable" | "unsupported";
+  message?: string;
+  items: Array<RecoverySnapshotClass>;
+};
+
+export type StorageRecoveryConfirm = {
+  name: string;
+  token: string;
+  expires: number;
+};
+
+export type StorageRecoveryRequest = {
+  operation: "snapshot" | "backup" | "restore" | "delete";
+  name: string;
+  sourceClaim?: string;
+  snapshotClass?: string;
+  destinationClaim?: string;
+  storageClass?: string;
+  size?: string;
+  accessMode?: "ReadWriteOnce" | "ReadWriteMany" | "ReadOnlyMany" | "ReadWriteOncePod";
+  confirm?: StorageRecoveryConfirm;
+  sourceClaimUid?: string;
+  snapshotUid?: string;
+};
+
+export type StorageRecoveryResult = {
+  state: "review" | "accepted";
+  operation: "snapshot" | "backup" | "restore" | "delete";
+  namespace: string;
+  name: string;
+  uid?: string;
+  snapshot?: string;
+  sourceClaim?: string;
+  snapshotClass?: string;
+  storageClass?: string;
+  driver?: string;
+  kind?: "snapshot" | "backup" | "unsupported" | "unknown";
+  retentionPolicy?: "Delete" | "Retain";
+  size?: string;
+  accessMode?: "ReadWriteOnce" | "ReadWriteMany" | "ReadOnlyMany" | "ReadWriteOncePod";
+  volumeMode?: "Filesystem" | "Block";
+  token?: string;
+  expires?: number;
+};

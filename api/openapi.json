@@ -5297,6 +5297,173 @@
           }
         }
       }
+    },
+    "/api/v1/storage/snapshots": {
+      "get": {
+        "operationId": "listRecoverySnapshots",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoverySnapshotList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/snapshot-classes": {
+      "get": {
+        "operationId": "listRecoverySnapshotClasses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoverySnapshotClassList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/storage/snapshots/{name}": {
+      "get": {
+        "operationId": "getRecoverySnapshot",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoverySnapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/storage/snapshots": {
+      "post": {
+        "operationId": "changeStorageRecovery",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admission dry-run review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageRecoveryResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted for Kubernetes reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageRecoveryResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageRecoveryRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -10786,6 +10953,374 @@
           },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "RecoverySnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "namespace",
+          "uid",
+          "status",
+          "managed",
+          "restorable",
+          "deletable"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "sourceClaim": {
+            "type": "string"
+          },
+          "snapshotClass": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "error",
+              "deleting"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "restoreSize": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "backup",
+              "unsupported",
+              "unknown"
+            ]
+          },
+          "retentionPolicy": {
+            "type": "string",
+            "enum": [
+              "Delete",
+              "Retain"
+            ]
+          },
+          "volumeMode": {
+            "type": "string",
+            "enum": [
+              "Filesystem",
+              "Block"
+            ]
+          },
+          "binding": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "verified",
+              "missing",
+              "denied",
+              "mismatch",
+              "unavailable"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "managed": {
+            "type": "boolean"
+          },
+          "restorable": {
+            "type": "boolean"
+          },
+          "deletable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecoverySnapshotList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "items"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "missing",
+              "denied",
+              "unavailable",
+              "unsupported"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecoverySnapshot"
+            }
+          }
+        }
+      },
+      "RecoverySnapshotClass": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "driver",
+          "kind",
+          "retentionPolicy",
+          "isDefault"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "backup",
+              "unsupported",
+              "unknown"
+            ]
+          },
+          "retentionPolicy": {
+            "type": "string",
+            "enum": [
+              "Delete",
+              "Retain"
+            ]
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecoverySnapshotClassList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "items"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "missing",
+              "denied",
+              "unavailable",
+              "unsupported"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecoverySnapshotClass"
+            }
+          }
+        }
+      },
+      "StorageRecoveryConfirm": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "token",
+          "expires"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        }
+      },
+      "StorageRecoveryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "name"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "backup",
+              "restore",
+              "delete"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The new VolumeSnapshot name for snapshot or backup, or the existing VolumeSnapshot name for restore or delete."
+          },
+          "sourceClaim": {
+            "type": "string"
+          },
+          "snapshotClass": {
+            "type": "string"
+          },
+          "destinationClaim": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "accessMode": {
+            "type": "string",
+            "enum": [
+              "ReadWriteOnce",
+              "ReadWriteMany",
+              "ReadOnlyMany",
+              "ReadWriteOncePod"
+            ]
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/StorageRecoveryConfirm"
+          },
+          "sourceClaimUid": {
+            "type": "string",
+            "description": "Optional expected source PVC UID observed before capture review."
+          },
+          "snapshotUid": {
+            "type": "string",
+            "description": "Optional expected VolumeSnapshot UID observed before restore or deletion review."
+          }
+        }
+      },
+      "StorageRecoveryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "operation",
+          "namespace",
+          "name"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "accepted"
+            ]
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "backup",
+              "restore",
+              "delete"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to confirm, which is the destination PVC name for restore and the VolumeSnapshot name otherwise."
+          },
+          "uid": {
+            "type": "string"
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "sourceClaim": {
+            "type": "string"
+          },
+          "snapshotClass": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "backup",
+              "unsupported",
+              "unknown"
+            ]
+          },
+          "retentionPolicy": {
+            "type": "string",
+            "enum": [
+              "Delete",
+              "Retain"
+            ]
+          },
+          "size": {
+            "type": "string"
+          },
+          "accessMode": {
+            "type": "string",
+            "enum": [
+              "ReadWriteOnce",
+              "ReadWriteMany",
+              "ReadOnlyMany",
+              "ReadWriteOncePod"
+            ]
+          },
+          "volumeMode": {
+            "type": "string",
+            "enum": [
+              "Filesystem",
+              "Block"
+            ]
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
           }
         }
       }
