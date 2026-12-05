@@ -1,6 +1,40 @@
 # Cluster Desk qualification · 5 December 2026
 
-## Current candidate · v1.5.0-rc.13
+## Current candidate · v1.5.0-rc.14
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.14) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47485208518) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/cc5460b3da925f708957c88dfdd114ce2891b74e)
+
+The [delivery and observability](observability.md) candidate is `303e98eae7ca604f0ea758a309e613146753694b`. Both native jobs passed on [main](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47484722956) and the release tag. Independent verification matched the release attestations and artifacts to the reviewed commit, the multi-architecture image and the hosted checksums. Flux pins the chart source and `ghcr.io/zoom-jaredallen/cluster-desk@sha256:cfc8da253ac4a0b493678241a2588a6d5d335850bec3f1ed58a3aa9e73b1db0a`.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| linux/arm64 | `sha256:1b3f60e3e68f143ed9d1035b32f704778475fa1e092f6fc7ba087fd29e6fea6f` |
+| linux/amd64 | `sha256:7b5246bd121b6fd036e7f829ecdb810992221681b5063139b53f4cdd0197ce6a` |
+| cluster-desk-1.5.0-rc.14.tgz | `a944ed7725b434809ce34e6696582ff5dc62147342ac56f9409ecfd8bd88299a` |
+| cluster-desk-values.yaml | `1c583a4d15bd0338a4e6689d28946d4b32e40730373987a2ab4115ba4215ac38` |
+| offline-amd64.tar.gz | `c773e2ab2dfe0468b9223d078a6d2ccc489fed88b19f69e310fa9ce283dc0d8f` |
+| offline-arm64.tar.gz | `7a9c26d00f485cdffc436a46e15c0c59a2ec0be0d76ae38091b900a8de3bbcdc` |
+
+### Local checks
+
+- `make verify-development` passed, including Go race tests, MCP, chart checks and 115 Chromium scenarios. OpenAPI comparison with `707e2b6` found no breaking changes. Both Go module trees verified.
+- Reviewed GitOps inventory, Helm detail, drift inventory, manifest comparison, logs and history at 1440 and 390 pixels. Fixed detail spacing and consolidated navigation. The compressed initial JavaScript measured 173613 bytes, compared with 172422 for RC13.
+- In isolated K3s, admission accepted ordinary timestamps and rejected unrelated changes, including inline Helm values. Tested remote targets, pending requests and dormant force/reset collisions. Repeated positive and negative server dry runs in Kubelab for a Kustomization, HelmRelease and GitRepository under the deployed service account.
+
+### Mixed lab
+
+- The [disposable trial](observability.md#disposable-qualification) changed one Deployment revision history limit. The candidate detected both the field difference and changed fingerprint. A reviewed reconciliation restored the field and fingerprint. The controller acknowledged the exact timestamp. Stale requests were refused.
+- Checked Helm release history and revision evidence on the real installation. Found the synthetic marker in Kubernetes and Loki. Verified CPU and memory history for the trial pod. Cluster, node and namespace queries returned data in all four windows. The seven-day window included gaps where the provider had no samples.
+- During the rollout Helm recorded a superseded RC13 revision 50 before deploying RC14 as revision 51 on ARM64. Both Flux layers became Ready on the pinned lab commit. Metrics Server supplied a reading after its first scrape. The signed-in operator reviewed and submitted a second trial request through the deployed interface. Flux acknowledged its exact timestamp. The operator saw two matching fields, live and archived markers, pod CPU and memory samples and matching desired, attempted and applied Helm revisions. Health and readiness returned 200, anonymous ingress returned 401 and scheduled verification Job `cluster-desk-verification-29940835` succeeded. The job checks its own configured targets.
+- Removed the trial namespace after identity checks. Preserved seven node identities and scheduling states, three running guest identities and the activity volume. One post-rollout sample measured 6 millicores and 13 MiB of memory. This is a point observation.
+
+### Limits and recovery
+
+Inventory is paged. Unsupported, out-of-scope and remote objects do not count as matches. Comparison covers selected fields in a supplied manifest or a tab-local fingerprint. There is no continuous Git renderer, new alert dispatcher or telemetry store. Helm diagnostics read Flux status and exclude release Secrets. Provider access requires trusted scope and single-cluster data. Direct remote reconciliation is disabled. Review source consumers because a source refresh can still affect other destinations.
+
+Withdraw the incremental delivery binding, remove the narrow Helm exception while retaining installer protections and disable the new chart settings. Restore RC13 chart commit `e15e59527ab312d0dae3e58507c94b220d990890` with `ghcr.io/zoom-jaredallen/cluster-desk@sha256:1905b2a97513f882b6e7ffe1c1fe03f1dfc1ab19bb3f988f2708fb8973af3369`. Confirm both Flux layers, admission, health and the scheduled job. Reverting the console cannot reverse changes already applied by a controller.
+
+## Previous candidate · v1.5.0-rc.13
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.13) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47480794283) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/b83fa523a835a218e3d33db47c8bf9056f60ed83)
 

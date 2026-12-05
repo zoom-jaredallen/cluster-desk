@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC14 delivery and observability
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.14) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47485208518) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/cc5460b3da925f708957c88dfdd114ce2891b74e)
+
+[Evidence and rollback](validation.md) · [Reproduce the trial](observability.md#disposable-qualification)
+
+Verified reviewed Flux reconciliation, Helm diagnostics, controlled drift, live and archived logs and historical metrics. The release leaves log collection, retention and controller reconciliation with the existing infrastructure. See the evidence for scope and provider limits.
+
 ## 1.5 RC13 cluster operations
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.13) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47480794283) · [Flux commit](https://github.com/zoom-jaredallen/kubelab/commit/b83fa523a835a218e3d33db47c8bf9056f60ed83)

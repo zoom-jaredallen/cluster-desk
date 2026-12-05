@@ -1,6 +1,6 @@
 # K3s management roadmap
 
-Application networking, storage and cluster operations shipped in [RC11 through RC13](../candidate-qualification.md). Later milestones remain proposals. Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
+Application networking, storage, cluster operations, delivery and observability shipped in [RC11 through RC14](../candidate-qualification.md). Later milestones remain proposals. Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
 
 ## Target architecture
 
@@ -31,12 +31,15 @@ B1, B2 and B3 can run concurrently after A. Use the [brief](feature-template.md)
 
 [Cluster operations](../cluster-operations.md) covers scheduling evidence, node conditions, disruption impact, quotas, limits and reviewed workload recovery. Node scheduling is a separate opt-in. See [qualification](../validation.md) for the mixed-lab and isolated results.
 
+## Delivery and observability · RC14
+
+[Delivery and observability](../observability.md) connects Flux sources and Helm history with reviewed reconciliation, selected drift checks, central log search and bounded resource history. The [qualification record](../validation.md) distinguishes live observations from provider and coverage limits. Alert routing remains future work.
+
 ## Subsequent milestones
 
 | Priority | Operator outcome | First proof |
 | --- | --- | --- |
-| 1 · Delivery and observability | Connect existing Flux and Helm workflows to source ownership, drift, logs, optional metrics and actionable alerts. | Compare desired and observed revisions. Work without metrics. Keep time ranges bounded on small nodes. |
-| 2 · Virtualization depth | Close remaining multi-replica ARM64, storage, console, migration and recovery gaps using real guests. | Record hardware and architecture per path. Verify recovery and limits on heterogeneous hosts. |
-| 3 · Extensions and automation | Expand signed modules, API and MCP coverage. Evaluate a curated marketplace using the [existing design](../marketplace.md), versioned permissions, previews, upgrades and explicit uninstall retention. | Reject unsigned or incompatible packages, audit privilege changes and demonstrate rollback without losing user data. |
+| 1 · Virtualization depth | Close remaining multi-replica ARM64, storage, console, migration and recovery gaps using real guests. | Record hardware and architecture per path. Verify recovery and limits on heterogeneous hosts. |
+| 2 · Extensions and automation | Expand signed modules, API and MCP coverage. Evaluate a curated marketplace using the [existing design](../marketplace.md), versioned permissions, previews, upgrades and explicit uninstall retention. | Reject unsigned or incompatible packages, audit privilege changes and demonstrate rollback without losing user data. |
 
 Revisit ordering after each milestone. Keep release evidence separate from proposals. Use a stock container-only lab, a mixed KubeVirt lab and a constrained ARM board as distinct qualification profiles.
