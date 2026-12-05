@@ -16,20 +16,10 @@ import (
 	cm "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	cmmeta "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
-	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 )
-
-func pkiReadPolicy(v *u.Unstructured) *client.PKIPolicy {
-	var obj cm.Certificate
-	if runtime.DefaultUnstructuredConverter.FromUnstructured(v.Object, &obj) != nil {
-		return nil
-	}
-	return pkiPolicy(obj.Spec)
-}
 
 func pkiPolicy(s cm.CertificateSpec) *client.PKIPolicy {
 	p := &client.PKIPolicy{SecretName: s.SecretName, DnsNames: s.DNSNames, IpAddresses: s.IPAddresses, Uris: s.URIs, Emails: s.EmailAddresses, CommonName: s.CommonName, IsCA: &s.IsCA, IssuerKind: s.IssuerRef.Kind, IssuerName: s.IssuerRef.Name, IssuerGroup: s.IssuerRef.Group}

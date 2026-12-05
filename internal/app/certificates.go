@@ -10,6 +10,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	cm "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -53,34 +54,42 @@ func (s *Server) registerCertificates(route func(string, bool, func(http.Respons
 	s.registerPKIExport(route)
 }
 
-func (res certResource) open(ctx context.Context, c *kube.Clients, ns string, verbs ...string) (dynamic.ResourceInterface, error) {
+func (res certResource) served(ctx context.Context, c *kube.Clients, verbs ...string) error {
 	info, err := c.Discover(ctx, certGV)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, entry := range info.APIResources {
 		if entry.Name != res.plural {
 			continue
 		}
 		if entry.Kind != res.kind || entry.Namespaced != res.namespaced {
-			return nil, kube.E(422, "Unsupported cert-manager resource scope.")
+			return kube.E(422, "Unsupported cert-manager resource scope.")
 		}
 		for _, verb := range verbs {
 			if !slices.Contains(entry.Verbs, verb) {
-				return nil, kube.E(422, "Unsupported cert-manager operation.")
+				return kube.E(422, "Unsupported cert-manager operation.")
 			}
 		}
-		dyn, err := c.Dynamic()
-		if err != nil {
-			return nil, err
-		}
-		ref := dyn.Resource(certGV.WithResource(res.plural))
-		if res.namespaced {
-			return ref.Namespace(ns), nil
-		}
-		return ref, nil
+		return nil
 	}
-	return nil, kube.E(404, "cert-manager resource is not served.")
+	return kube.E(404, "cert-manager resource is not served.")
+}
+
+func (res certResource) open(ctx context.Context, c *kube.Clients, ns string, verbs ...string) (dynamic.ResourceInterface, error) {
+	if err := res.served(ctx, c, verbs...); err != nil {
+		return nil, err
+	}
+	dyn, err := c.Dynamic()
+	if err != nil {
+		return nil, err
+	}
+	ref := dyn.Resource(certGV.WithResource(res.plural))
+	if res.namespaced {
+		return ref.Namespace(ns), nil
+	}
+	return ref, nil
+
 }
 
 func certList(ctx context.Context, api dynamic.ResourceInterface, res certResource, ns string, visit func(*unstructured.Unstructured) error) error {
@@ -161,18 +170,7 @@ func (s *Server) certificateInventory(w http.ResponseWriter, r *http.Request, h 
 	}
 	c := kube.NewClients(s.Cluster.Base, h)
 	report := client.CertificateList{State: "available", Items: []client.Certificate{}}
-	api, err := certificates.open(ctx, c, ns, "list")
-	if err == nil {
-		now := time.Now()
-		err = certList(ctx, api, certificates, ns, func(v *unstructured.Unstructured) error {
-			row := certSummary(v, now)
-			if algorithm := certString(v.Object, "spec", "privateKey", "algorithm"); algorithm != "" {
-				row.Policy = &client.PKIPolicy{Algorithm: algorithm}
-			}
-			report.Items = append(report.Items, row)
-			return nil
-		})
-	}
+	err := pkiInventory(ctx, c, ns, &report)
 	if err != nil {
 		report.State, report.Message = certReadState(err, len(report.Items) > 0)
 	}
@@ -196,16 +194,27 @@ func (s *Server) certificateDetail(w http.ResponseWriter, r *http.Request, h *ht
 	ctx := r.Context()
 	ns, name := r.PathValue("ns"), r.PathValue("name")
 	c := kube.NewClients(s.Cluster.Base, h)
-	api, err := certificates.open(ctx, c, ns, "get")
-	if err != nil {
+	if err := certificates.served(ctx, c, "get"); err != nil {
 		return certError(err, "The cert-manager Certificate API is unavailable in this scope.")
 	}
-	v, err := certGet(ctx, api, certificates, ns, name)
+	api, err := c.CertManagerV1()
 	if err != nil {
-		return certError(err, "The Certificate could not be read. Check namespace access and refresh.")
+		return err
 	}
-	report := certSummary(v, time.Now())
-	report.Policy = pkiReadPolicy(v)
+	v, err := api.Certificates(ns).Get(ctx, name, meta.GetOptions{})
+	if err != nil {
+		return certError(kube.SDKError(err), "The Certificate could not be read. Check namespace access and refresh.")
+	}
+	if v.Namespace != ns || v.Name != name {
+		return kube.E(502, "Unexpected cert-manager resource identity.")
+	}
+	report, err := pkiSummary(v, time.Now())
+	if err != nil {
+		return err
+	}
+	if _, err := s.operationsAccess(r, ns); err == nil {
+		report.Policy = pkiPolicy(v.Spec)
+	}
 	report.IssuerStatus, _, _ = readCertIssuer(ctx, c, report.Issuer)
 	output(w, http.StatusOK, report)
 	return nil
@@ -435,4 +444,58 @@ func certStatusInt(v *unstructured.Unstructured, key string) *int {
 	}
 	n := int(value)
 	return &n
+}
+
+// Reuse the legacy status projection so issuance responses and live reads agree.
+// Only the detail route includes a complete editable policy.
+func pkiSummary(v *cm.Certificate, now time.Time) (client.Certificate, error) {
+	raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(v)
+	if err != nil {
+		return client.Certificate{}, kube.E(502, "Cannot interpret certificate status.")
+	}
+	row := certSummary(&unstructured.Unstructured{Object: raw}, now)
+	if key := v.Spec.PrivateKey; key != nil && key.Algorithm != "" {
+		row.Policy = &client.PKIPolicy{Algorithm: string(key.Algorithm)}
+	}
+	return row, nil
+}
+
+func pkiInventory(ctx context.Context, c *kube.Clients, ns string, report *client.CertificateList) error {
+	if err := certificates.served(ctx, c, "list"); err != nil {
+		return err
+	}
+	api, err := c.CertManagerV1()
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	cursor := ""
+	for range certMaxPages {
+		page, err := api.Certificates(ns).List(ctx, meta.ListOptions{Limit: certPageSize, Continue: cursor})
+		if err != nil {
+			return kube.SDKError(err)
+		}
+		if page.Items == nil || len(page.Items) > certPageSize {
+			return kube.E(502, "Incomplete cert-manager inventory.")
+		}
+		for i := range page.Items {
+			v := &page.Items[i]
+			if !kube.Name(v.Name) || !kube.Label(v.Namespace) || ns != "" && v.Namespace != ns {
+				return kube.E(502, "Unexpected cert-manager resource identity.")
+			}
+			row, err := pkiSummary(v, now)
+			if err != nil {
+				return err
+			}
+			report.Items = append(report.Items, row)
+		}
+		if page.Continue == "" {
+			return nil
+		}
+		if page.Continue == cursor {
+			break
+		}
+		cursor = page.Continue
+	}
+	return kube.E(503, "The cert-manager inventory exceeded the request limit.")
 }
