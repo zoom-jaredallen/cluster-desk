@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -201,5 +202,114 @@ func TestPKIIssuerEditPreservesAdvancedSolvers(t *testing.T) {
 	settings.Settings["accountKey"] = "replacement-secret"
 	if _, err := pkiIssuerDraft("lab", "lab-acme", issuers, &settings, live); err == nil {
 		t.Fatal("a signing authority change should require a parallel issuer")
+	}
+}
+
+func TestPKIIssuerRejectsUnobservedChange(t *testing.T) {
+	for _, action := range []string{"edit", "clone", "retire"} {
+		for _, stale := range []string{"uid", "version", "missing"} {
+			t.Run(action+"/"+stale, func(t *testing.T) {
+				up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch r.URL.Path {
+					case certTestGroup:
+						fmt.Fprint(w, `{"groupVersion":"cert-manager.io/v1","resources":[{"name":"issuers","kind":"Issuer","namespaced":true,"verbs":["get","list","create","patch","delete"]}]}`)
+					case "/api/v1/namespaces/lab":
+						fmt.Fprint(w, `{"kind":"Namespace","apiVersion":"v1","metadata":{"name":"lab","uid":"lab-id"},"status":{"phase":"Active"}}`)
+					case certTestNS + "/issuers/original":
+						if r.Method != "GET" {
+							t.Error("an unobserved issuer reached admission")
+						}
+						fmt.Fprint(w, `{"apiVersion":"cert-manager.io/v1","kind":"Issuer","metadata":{"name":"original","namespace":"lab","uid":"live-id","resourceVersion":"10"},"spec":{"selfSigned":{}}}`)
+					case certTestNS + "/issuers/replacement":
+						certTestError(w, 404, "NotFound")
+					default:
+						t.Errorf("unobserved issuer reached unexpected path %s", r.URL.Path)
+						certTestError(w, 500, "InternalError")
+					}
+				}))
+				defer up.Close()
+				const config = `"config":{"provider":"selfSigned","settings":{"crl":"https://example.test/crl"}}`
+				field, name, extra := "identity", "original", ""
+				if action == "clone" {
+					field, name = "sourceIdentity", "replacement"
+					extra = `,"sourceKind":"Issuer","sourceNamespace":"lab","sourceName":"original"`
+				}
+				if action != "retire" {
+					extra += "," + config
+				}
+				switch stale {
+				case "uid":
+					extra += fmt.Sprintf(`,"%s":{"uid":"replaced","resourceVersion":"10"}`, field)
+				case "version":
+					extra += fmt.Sprintf(`,"%s":{"uid":"live-id","resourceVersion":"9"}`, field)
+				}
+				body := fmt.Sprintf(`{"action":%q,"name":%q%s}`, action, name, extra)
+				got := certTestRequest(t, up, http.MethodPost, "/api/v1/namespaces/lab/pki/issuers", "alice", body)
+				if got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "reopen") {
+					t.Fatalf("unobserved object should require reopening before review, got %d %s", got.Code, got.Body)
+				}
+			})
+		}
+	}
+}
+
+func TestPKIIssuerEndpointAllowlistUsesProvider(t *testing.T) {
+	t.Setenv("CLUSTERDESK_PKI_ISSUER_ENDPOINTS", "vault=https://internal.example.test, vault="+pkiLEStaging+", https://unscoped.example.test")
+	for _, scenario := range []struct {
+		provider, endpoint string
+		allowed            bool
+	}{
+		{"acme", pkiLEStaging, true},
+		{"venafiCloud", "https://api.venafi.cloud/", true},
+		{"vault", pkiLEStaging, false},
+		{"venafiTPP", "https://api.venafi.cloud/", false},
+		{"vault", "https://internal.example.test", true},
+		{"venafiTPP", "https://internal.example.test", false},
+		{"vault", "https://unscoped.example.test", false},
+	} {
+		t.Run(scenario.provider+"/"+scenario.endpoint, func(t *testing.T) {
+			settings := map[string]string{"server": scenario.endpoint, "path": "pki/sign/role", "tokenSecret": "vault/token"}
+			switch scenario.provider {
+			case "acme":
+				settings = map[string]string{"server": scenario.endpoint, "accountKey": "account"}
+			case "venafiCloud":
+				settings = map[string]string{"server": scenario.endpoint, "zone": "policy", "apiToken": "venafi/token"}
+			case "venafiTPP":
+				settings = map[string]string{"server": scenario.endpoint, "zone": "policy", "loginSecret": "venafi"}
+			}
+			in := client.PKIIssuerConfig{Provider: scenario.provider, Settings: settings}
+			if in.Provider == "acme" {
+				in.Solvers = []client.PKIIssuerSolver{{Type: "httpIngress", Settings: map[string]string{"ingressClass": "traefik"}}}
+			}
+			_, err := pkiIssuerSpec(in, nil)
+			if scenario.allowed && err != nil || !scenario.allowed && err == nil {
+				t.Fatalf("endpoint allowed = %t, want %t", err == nil, scenario.allowed)
+			}
+		})
+	}
+}
+
+func TestPKIIssuerCredentialReadsRequireManagedScope(t *testing.T) {
+	for _, scenario := range []struct {
+		name, role, scope, secretNamespace string
+		all, allowed                       bool
+	}{
+		{"scoped administrator", "administrator", "lab", "lab", false, true},
+		{"different Secret namespace", "administrator", "lab", "another", false, false},
+		{"different issuer namespace", "administrator", "another", "lab", false, false},
+		{"namespaced operator", "operator", "lab", "lab", false, false},
+		{"unlisted administrator", "administrator", "another", "another", false, false},
+		{"cluster scope requires explicit grant", "administrator", "", "lab", false, false},
+		{"cluster administrator", "administrator", "", "cert-manager", true, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			s := Server{Mode: "managed", Writes: true, Managed: &Managed{namespaces: []string{"lab"}, allAdmins: scenario.all}}
+			r := httptest.NewRequest("GET", "/", nil)
+			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: "alice", role: scenario.role}))
+			if got := s.pkiIssuerCredentialAllowed(r, scenario.scope, scenario.secretNamespace); got != scenario.allowed {
+				t.Fatalf("credential authorization = %t, want %t", got, scenario.allowed)
+			}
+		})
 	}
 }

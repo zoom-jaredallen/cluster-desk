@@ -2477,8 +2477,14 @@ export type PKIIssuerCredentialRef = {
   notAfter?: string;
 };
 
+export type PKIIssuerIdentity = {
+  uid: string;
+  resourceVersion: string;
+};
+
 export type PKIIssuerDetail = {
   issuer: PKIIssuerSummary;
+  identity: PKIIssuerIdentity;
   config: PKIIssuerConfig;
   dependentCertificates: Array<CertificateIssuer>;
   dependencyState: "available" | "partial" | "denied" | "missing" | "unsupported" | "unavailable";
@@ -2500,6 +2506,8 @@ export type PKIIssuerChange = {
   action: "create" | "edit" | "clone" | "retire";
   name: string;
   config?: PKIIssuerConfig;
+  identity?: PKIIssuerIdentity;
+  sourceIdentity?: PKIIssuerIdentity;
   sourceName?: string;
   sourceNamespace?: string;
   sourceKind?: "Issuer" | "ClusterIssuer";

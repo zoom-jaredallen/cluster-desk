@@ -2478,8 +2478,14 @@ type PKIIssuerCredentialRef struct {
 	NotAfter string   `json:"notAfter,omitempty"`
 }
 
+type PKIIssuerIdentity struct {
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
 type PKIIssuerDetail struct {
 	Issuer                PKIIssuerSummary         `json:"issuer"`
+	Identity              PKIIssuerIdentity        `json:"identity"`
 	Config                PKIIssuerConfig          `json:"config"`
 	DependentCertificates []CertificateIssuer      `json:"dependentCertificates"`
 	DependencyState       string                   `json:"dependencyState"`
@@ -2501,6 +2507,8 @@ type PKIIssuerChange struct {
 	Action          string                 `json:"action"`
 	Name            string                 `json:"name"`
 	Config          *PKIIssuerConfig       `json:"config,omitempty"`
+	Identity        *PKIIssuerIdentity     `json:"identity,omitempty"`
+	SourceIdentity  *PKIIssuerIdentity     `json:"sourceIdentity,omitempty"`
 	SourceName      string                 `json:"sourceName,omitempty"`
 	SourceNamespace string                 `json:"sourceNamespace,omitempty"`
 	SourceKind      string                 `json:"sourceKind,omitempty"`
