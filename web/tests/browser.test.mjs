@@ -218,6 +218,13 @@ async function fixture(
       assert.equal(request.headers()["x-clusterdesk-vm-uid"], "vm-running");
       return send(202, {});
     }
+    if (path === "/api/v1/extensions")
+      return send(200, {
+        revision: "empty",
+        signer: "",
+        canReview: false,
+        items: [],
+      });
     if (path.endsWith("/catalog/flux/plan"))
       return send(200, {
         state: "ready",
@@ -342,6 +349,473 @@ test("scope and placement use live fields and expose missing telemetry", async (
   await page.getByRole("button", { name: "Open resource module" }).click();
   assert.match(page.url(), /gitops/);
 });
+
+const extensionPermission = {
+  group: "velero.io",
+  version: "v1",
+  resource: "backups",
+  kind: "Backup",
+  verb: "list",
+  columns: { Phase: ".status.phase" },
+};
+const extensionCurrent = {
+  name: "backups",
+  version: "1.0.0",
+  apiVersion: "clusterdesk.local/v2",
+  digest: "4".repeat(64),
+  verified: true,
+  enabled: true,
+  permissions: [extensionPermission],
+};
+const extensionCandidate = {
+  ...extensionCurrent,
+  version: "1.1.0",
+  digest: "7".repeat(64),
+  permissions: [
+    {
+      ...extensionPermission,
+      columns: { Phase: ".status.phase", Errors: ".status.errors" },
+    },
+  ],
+};
+const extensionSigner = "8".repeat(64);
+const extensionRevision = "a".repeat(64);
+const extensionTarget = "b".repeat(64);
+const extensionManifest =
+  '{ "name": "backups", "description": "Sauvegardes — lab" }\r\n';
+const extensionSignature = Buffer.alloc(64, 42).toString("base64") + "\r\n";
+const extensionConfigMap =
+  '{ "kind": "ConfigMap", "immutable": true, "metadata": {"name":"clusterdesk-viewers-fixture"} }\n';
+const extensionValues = '{"modulesConfigMap":"clusterdesk-viewers-fixture"}\n';
+const extensionInventory = {
+  revision: extensionRevision,
+  signer: extensionSigner,
+  canReview: true,
+  items: [extensionCurrent],
+};
+const extensionPlan = {
+  action: "upgrade",
+  revision: extensionTarget,
+  signer: extensionSigner,
+  current: extensionCurrent,
+  candidate: extensionCandidate,
+  added: extensionCandidate.permissions,
+  removed: extensionCurrent.permissions,
+  retained: ["snapshots"],
+  configMap: extensionConfigMap,
+  values: extensionValues,
+  warnings: ["Review startup compatibility"],
+};
+
+async function openViewers(page) {
+  await page.goto(base + "/#/marketplace");
+  await page.getByRole("button", { name: "Resource viewers" }).press("Enter");
+}
+
+async function chooseSignedFiles(
+  page,
+  manifest = extensionManifest,
+  signature = extensionSignature,
+) {
+  await page.getByLabel("Signed manifest").setInputFiles({
+    name: "backups.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(manifest),
+  });
+  await page.getByLabel("Detached signature").setInputFiles({
+    name: "backups.json.sig",
+    mimeType: "text/plain",
+    buffer: Buffer.from(signature),
+  });
+}
+
+async function downloadContents(page, name) {
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name }).click();
+  const download = await pending;
+  return readFile(await download.path(), "utf8");
+}
+
+test("signed viewer review preserves exact uploaded bytes and exports the GitOps change", async (t) => {
+  const { page } = await fixture(t);
+  let reads = 0;
+  await page.route("**/api/v1/extensions", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        ...extensionInventory,
+        items: [
+          extensionCurrent,
+          { ...extensionCurrent, name: "snapshots", enabled: false },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/v1/extensions/review", (route) => {
+    assert.equal(route.request().method(), "POST");
+    assert.equal(route.request().headers()["x-clusterdesk-request"], "1");
+    assert.deepEqual(route.request().postDataJSON(), {
+      action: "review",
+      revision: extensionRevision,
+      manifest: extensionManifest,
+      signature: extensionSignature,
+    });
+    return route.fulfill({ json: extensionPlan });
+  });
+  await page.goto(base);
+  await page.getByRole("button", { name: "pi5" }).waitFor();
+  assert.equal(reads, 0);
+  await page.getByRole("link", { name: "Marketplace" }).click();
+  await page.getByRole("button", { name: "View package" }).waitFor();
+  assert.equal(reads, 0);
+  await page.getByRole("button", { name: "Resource viewers" }).press("Enter");
+  await page.getByRole("button", { name: "backups", exact: true }).waitFor();
+  assert.equal(reads, 1);
+  if (process.env.DESK_VIEWERS_SCREENSHOT_DIR)
+    await page.screenshot({
+      animations: "disabled",
+      path: resolve(
+        process.env.DESK_VIEWERS_SCREENSHOT_DIR,
+        "viewer-directory.png",
+      ),
+    });
+  await page
+    .getByRole("button", { name: "backups", exact: true })
+    .press("Enter");
+  const dialog = page.getByRole("dialog");
+  assert.match(await dialog.innerText(), /1\.0\.0[\s\S]*velero\.io/);
+  assert.match(await dialog.innerText(), /Namespaced[\s\S]*\.status\.phase/);
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.evaluate(() => document.activeElement.textContent),
+    "backups",
+  );
+  await page
+    .getByRole("button", { name: "Review signed viewer" })
+    .press("Enter");
+  assert.equal(
+    await page.getByRole("button", { name: "Download values" }).count(),
+    0,
+  );
+  await chooseSignedFiles(page);
+  await dialog.getByRole("button", { name: "Review change" }).press("Enter");
+  await dialog.getByRole("heading", { name: "Upgrade review" }).waitFor();
+  assert.equal(
+    await page.evaluate(() => document.activeElement.textContent),
+    "Upgrade review",
+  );
+  const report = await dialog.innerText();
+  assert.match(
+    report,
+    /Current viewer[\s\S]*1\.0\.0[\s\S]*Proposed viewer[\s\S]*1\.1\.0/,
+  );
+  assert.match(
+    report,
+    /Added permissions[\s\S]*\.status\.errors[\s\S]*Removed permissions[\s\S]*\.status\.phase/,
+  );
+  assert.match(report, /snapshots/);
+  assert.match(report, /Review startup compatibility/);
+  await dialog.getByText("Identity and reads").nth(1).click();
+  await dialog.getByText(extensionCandidate.digest).waitFor();
+  await dialog.getByText("Identity and reads").nth(1).click();
+  assert.match(report, /public\.pem/);
+  assert.match(report, /grants no RBAC/i);
+  assert.match(report, new RegExp(extensionTarget));
+  if (process.env.DESK_VIEWERS_SCREENSHOT_DIR)
+    await page.screenshot({
+      animations: "disabled",
+      path: resolve(
+        process.env.DESK_VIEWERS_SCREENSHOT_DIR,
+        "viewer-upgrade-desktop.png",
+      ),
+    });
+  assert.equal(
+    await downloadContents(page, "Download ConfigMap"),
+    extensionConfigMap,
+  );
+  assert.equal(
+    await downloadContents(page, "Download values"),
+    extensionValues,
+  );
+});
+
+test("signed viewer rejects oversized files and preserves the draft through invalid and stale reviews", async (t) => {
+  const { page } = await fixture(t);
+  let revision = extensionRevision;
+  let submissions = 0;
+  let unavailable = false;
+  await page.route("**/api/v1/extensions", (route) =>
+    unavailable
+      ? route.fulfill({
+          status: 503,
+          json: { message: "Temporarily unavailable" },
+        })
+      : route.fulfill({ json: { ...extensionInventory, revision } }),
+  );
+  await page.route("**/api/v1/extensions/review", (route) => {
+    submissions++;
+    assert.equal(route.request().postDataJSON().manifest, extensionManifest);
+    if (submissions === 1) {
+      assert.equal(route.request().postDataJSON().revision, extensionRevision);
+      return route.fulfill({
+        status: 400,
+        json: { message: "Invalid signature" },
+      });
+    }
+    if (submissions === 2) {
+      revision = extensionTarget;
+      unavailable = true;
+      return route.fulfill({
+        status: 409,
+        json: { message: "Viewer inventory changed. Refresh and try again." },
+      });
+    }
+    assert.equal(route.request().postDataJSON().revision, extensionTarget);
+    return route.fulfill({ json: { ...extensionPlan, action: "rollback" } });
+  });
+  await openViewers(page);
+  await page.getByRole("button", { name: "Review signed viewer" }).click();
+  const dialog = page.getByRole("dialog");
+  const submit = dialog.getByRole("button", { name: "Review change" });
+  await chooseSignedFiles(page, "é".repeat(32 * 1024 + 1));
+  await submit.click();
+  assert.match(await dialog.getByRole("alert").innerText(), /64 KiB/);
+  await chooseSignedFiles(page, extensionManifest, "x".repeat(257));
+  await submit.click();
+  assert.match(await dialog.getByRole("alert").innerText(), /256 bytes/);
+  await chooseSignedFiles(page, Buffer.from([0xc0, 0xaf]));
+  await submit.click();
+  assert.match(await dialog.getByRole("alert").innerText(), /valid UTF-8/);
+  await chooseSignedFiles(page);
+  await submit.click();
+  assert.match(await dialog.getByRole("alert").innerText(), /invalid/i);
+  await submit.click();
+  await dialog.getByText(/inventory changed/i).waitFor();
+  assert.equal(
+    await dialog.getByRole("button", { name: "Download values" }).count(),
+    0,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (process.env.DESK_VIEWERS_SCREENSHOT_DIR)
+    await page.screenshot({
+      animations: "disabled",
+      path: resolve(
+        process.env.DESK_VIEWERS_SCREENSHOT_DIR,
+        "viewer-stale-phone.png",
+      ),
+    });
+  assert.ok(await submit.isDisabled());
+  const refresh = dialog.getByRole("button", { name: "Refresh viewers" });
+  await refresh.click();
+  await dialog.getByText(/unable to refresh the loaded viewers/i).waitFor();
+  assert.ok(await submit.isDisabled());
+  unavailable = false;
+  await refresh.click();
+  await submit.click();
+  await dialog.getByRole("heading", { name: "Rollback review" }).waitFor();
+});
+
+test("signed viewer removal of the final viewer exports clearing values at phone width", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/extensions", (route) =>
+    route.fulfill({ json: extensionInventory }),
+  );
+  const emptyValues = '{"modulesConfigMap":""}\n';
+  await page.route("**/api/v1/extensions/review", (route) => {
+    assert.deepEqual(route.request().postDataJSON(), {
+      action: "remove",
+      name: "backups",
+      revision: extensionRevision,
+    });
+    return route.fulfill({
+      json: {
+        ...extensionPlan,
+        action: "remove",
+        candidate: undefined,
+        retained: [],
+        added: [],
+        configMap: "",
+        values: emptyValues,
+        warnings: [],
+      },
+    });
+  });
+  await openViewers(page);
+  await page.getByRole("button", { name: "backups", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Review removal" }).click();
+  await dialog.getByRole("button", { name: "Review change" }).click();
+  await dialog.getByRole("heading", { name: "Removal review" }).waitFor();
+  assert.match(await dialog.innerText(), /underlying Kubernetes resources/i);
+  assert.equal(
+    await dialog.getByRole("button", { name: "Download ConfigMap" }).count(),
+    0,
+  );
+  assert.equal(await downloadContents(page, "Download values"), emptyValues);
+  assert.equal(
+    await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  assert.equal(
+    await dialog
+      .locator(".drawer-body")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  if (process.env.DESK_VIEWERS_SCREENSHOT_DIR)
+    await page.screenshot({
+      animations: "disabled",
+      path: resolve(
+        process.env.DESK_VIEWERS_SCREENSHOT_DIR,
+        "viewer-removal-phone.png",
+      ),
+    });
+});
+
+test("viewer directory recovers independently of the controller catalog and explains restricted review", async (t) => {
+  const { page, calls } = await fixture(t);
+  let inventoryStatus = 403;
+  let inventory = {
+    ...extensionInventory,
+    signer: "",
+    canReview: false,
+    items: [],
+  };
+  await page.route("**/api/v1/catalog", (route) =>
+    route.fulfill({ status: 500, json: { message: "Catalog could not load" } }),
+  );
+  await page.route("**/api/v1/extensions", (route) =>
+    route.fulfill({ status: inventoryStatus, json: inventory }),
+  );
+  await page.goto(base + "/#/marketplace");
+  await page.getByText(/catalog could not load/i).waitFor();
+  assert.ok(!calls.some((call) => call.path.includes("/extensions")));
+  await page.getByRole("button", { name: "Resource viewers" }).click();
+  await page.getByText(/viewer inventory access is denied/i).waitFor();
+  inventoryStatus = 200;
+  await page.getByRole("button", { name: "Refresh viewers" }).click();
+  await page.getByText(/no viewer trust key configured/i).waitFor();
+  await page.getByText(/no resource viewers loaded/i).waitFor();
+  inventory = { ...extensionInventory, canReview: false };
+  await page.getByRole("button", { name: "Refresh viewers" }).click();
+  await page.getByText(/review requires.*administrator/i).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Review signed viewer" }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: "backups", exact: true }).click();
+  assert.equal(
+    await page.getByRole("button", { name: "Review removal" }).count(),
+    0,
+  );
+});
+
+test("curated viewer packages use the trusted offer and the same signed review", async (t) => {
+  const { page } = await fixture(t);
+  const previousOfferManifest = '{"name":"flux-sources","version":"1.0.0"}\n';
+  const chosenOfferManifest = '{"name":"flux-sources","version":"1.1.0"}\n';
+  const offers = [
+    {
+      name: "flux-sources",
+      version: "1.0.0",
+      description: "Read Flux GitRepository readiness",
+      manifest: previousOfferManifest,
+      signature: extensionSignature,
+      signer: "9".repeat(64),
+    },
+    {
+      name: "flux-sources",
+      version: "1.1.0",
+      description: "Read Flux GitRepository and OCIRepository readiness",
+      manifest: chosenOfferManifest,
+      signature: extensionSignature,
+      signer: extensionSigner,
+    },
+  ];
+  await page.route("**/api/v1/extensions", (route) =>
+    route.fulfill({ json: { ...extensionInventory, offers } }),
+  );
+  await page.route("**/api/v1/extensions/review", (route) => {
+    assert.deepEqual(route.request().postDataJSON(), {
+      action: "review",
+      revision: extensionRevision,
+      manifest: chosenOfferManifest,
+      signature: extensionSignature,
+    });
+    return route.fulfill({
+      json: {
+        ...extensionPlan,
+        action: "install",
+        current: undefined,
+        candidate: { ...extensionCandidate, name: "flux-sources" },
+        removed: [],
+        retained: ["backups"],
+      },
+    });
+  });
+  await openViewers(page);
+  const offerList = page.getByRole("region", { name: "Curated viewers" });
+  await offerList.getByText(/signed by a different trust key/i).waitFor();
+  if (process.env.DESK_VIEWERS_SCREENSHOT_DIR)
+    await page.screenshot({
+      animations: "disabled",
+      path: resolve(
+        process.env.DESK_VIEWERS_SCREENSHOT_DIR,
+        "viewer-curated.png",
+      ),
+    });
+  assert.equal(
+    await offerList
+      .getByRole("button", { name: "Review 1.0.0 of flux-sources" })
+      .count(),
+    0,
+  );
+  await offerList
+    .getByRole("button", { name: "Review 1.1.0 of flux-sources" })
+    .click();
+  const dialog = page.getByRole("dialog");
+  assert.equal(await dialog.getByLabel("Signed manifest").count(), 0);
+  await dialog.getByRole("button", { name: "Review change" }).click();
+  await dialog.getByRole("heading", { name: "Install review" }).waitFor();
+});
+
+test("viewer directory keeps names and status reachable in a large inventory at phone width", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const target = "regional-storage-backup-history-with-a-long-operator-name";
+  await page.route("**/api/v1/extensions", (route) =>
+    route.fulfill({
+      json: {
+        ...extensionInventory,
+        items: [
+          ...Array.from({ length: 499 }, (_, i) => ({
+            ...extensionCurrent,
+            name: "viewer-" + i,
+          })),
+          { ...extensionCurrent, name: target, enabled: false },
+        ],
+      },
+    }),
+  );
+  await openViewers(page);
+  await page
+    .getByRole("textbox", { name: "Search resource viewers" })
+    .fill(target);
+  const row = page.getByRole("row").filter({ hasText: target });
+  assert.match(await row.innerText(), /Disabled/);
+  assert.equal(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+    true,
+  );
+  await row.getByRole("button", { name: target }).press("Enter");
+  await page.getByRole("dialog", { name: target }).waitFor();
+});
+
 test("login and permission failures preserve server decisions", async (t) => {
   const loggedOut = await fixture(t, { loggedIn: false });
   await loggedOut.page.goto(base);

@@ -57,7 +57,6 @@ import {
   Warnings,
 } from "./components";
 import { Marketplace } from "./marketplace";
-import type { PackageCatalog } from "./marketplace";
 import { Recovery } from "./recovery";
 import { ServiceAccess } from "./service-access";
 import { VMNetworksPanel } from "./networks";
@@ -203,7 +202,7 @@ const descriptions: Partial<Record<Page, string>> = {
     "Check Flux ownership and compare desired settings with live resources",
   logs: "Search container output and inspect recent failures",
   monitoring: "Explore resource usage over time",
-  marketplace: "Add-ons and cluster compatibility",
+  marketplace: "Controller packages and signed resource viewers",
   "ssh-keys": "Public keys for first boot and existing guests",
   "load-balancers":
     "Publish workloads and virtual machines through Kubernetes Services",
@@ -378,10 +377,6 @@ function App() {
     enabled && activityPage ? "/api/v1/activity" : "",
     revision + sessionRevision,
   );
-  const marketplace = useData<PackageCatalog>(
-    enabled && store ? "/api/v1/catalog" : "",
-    revision,
-  );
   const moduleID = page.startsWith("module/") ? page.slice(7) : page;
   const optional =
     page === "workloads" ||
@@ -530,13 +525,7 @@ function App() {
     }, 15000);
     return () => window.clearInterval(timer);
   }, [enabled, page, sheet]);
-  const result = activityPage
-      ? activity
-      : store
-        ? marketplace
-        : optional
-          ? mod
-          : inv,
+  const result = activityPage ? activity : optional ? mod : inv,
     s = inv.data || empty;
   const history = useHistory(
     enabled && inv.data && !inv.error ? "inventory/" + namespace : "",
@@ -1656,6 +1645,20 @@ function App() {
                     : "Enable Workloads and sign in with administrator access."}
                 </p>
               )
+            ) : enabled && store ? (
+              <Marketplace
+                revision={revision}
+                installed={known}
+                openModule={(id) =>
+                  go(
+                    id === "workloads" ||
+                      id === "certificates" ||
+                      id === "gitops"
+                      ? id
+                      : (("module/" + id) as Page),
+                  )
+                }
+              />
             ) : error ? (
               <div className="error" role="alert">
                 <b>
@@ -1685,20 +1688,6 @@ function App() {
                     key={namespace}
                     items={activity.data?.items || []}
                     namespace={namespace}
-                  />
-                ) : store ? (
-                  <Marketplace
-                    entries={marketplace.data?.entries || []}
-                    installed={known}
-                    openModule={(id) =>
-                      go(
-                        id === "workloads" ||
-                          id === "certificates" ||
-                          id === "gitops"
-                          ? id
-                          : (("module/" + id) as Page),
-                      )
-                    }
                   />
                 ) : page === "dashboard" ? (
                   <Dashboard
