@@ -22,21 +22,18 @@ function canReviewOffer(inventory: ExtensionInventory, offer: ExtensionOffer) {
 
 export default function ExtensionDirectory({
   revision,
+  refresh,
   openModule,
   installed,
 }: {
   revision: number;
+  refresh: () => void;
   openModule: (id: string) => void;
   installed: Set<string>;
 }) {
-  const [reload, setReload] = useState(0);
   const [selection, select] = useState<ViewerSelection>();
-  const result = useData<ExtensionInventory>(
-    "/api/v1/extensions",
-    revision + reload,
-  );
+  const result = useData<ExtensionInventory>("/api/v1/extensions", revision);
   const inventory = result.data;
-  const refresh = () => setReload((previous) => previous + 1);
   const rows = useRows<ExtensionInfo>({
     name: "resource viewers",
     initialOrder: "name:asc",
@@ -208,6 +205,7 @@ export default function ExtensionDirectory({
           selection={selection}
           inventory={inventory}
           inventoryUnavailable={!!result.error}
+          inventoryDenied={result.status === 401 || result.status === 403}
           busy={result.busy}
           refresh={refresh}
           select={select}

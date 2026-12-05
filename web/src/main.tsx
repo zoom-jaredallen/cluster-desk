@@ -1647,7 +1647,16 @@ function App() {
               )
             ) : enabled && store ? (
               <Marketplace
+                key={JSON.stringify([
+                  session.data?.mode,
+                  session.data?.username,
+                  session.data?.role,
+                  session.data?.writable,
+                  session.data?.allNamespaceAdmin,
+                  session.data?.writeNamespaces,
+                ])}
                 revision={revision}
+                refreshViewers={() => setRev((current) => current + 1)}
                 installed={known}
                 openModule={(id) =>
                   go(
