@@ -1374,3 +1374,96 @@ export type CertificateIssueResult = {
   expires?: number;
   token?: string;
 };
+
+export type LonghornVolume = {
+  name: string;
+  uid: string;
+  attachment: "creating" | "attached" | "detached" | "attaching" | "detaching" | "deleting" | "unknown";
+  health: "healthy" | "degraded" | "faulted" | "unknown";
+  namespace?: string;
+  claim?: string;
+  pv?: string;
+  provisionedBytes?: number;
+  actualBytes?: number;
+  desiredReplicas?: number;
+  node?: string;
+  engineNode?: string;
+  dataEngine?: "v1" | "v2";
+  schedulable?: "True" | "False" | "Unknown";
+  lastBackup?: string;
+  lastBackupAt?: string;
+};
+
+export type LonghornDisk = {
+  node: string;
+  name: string;
+  zone?: string;
+  ready: "True" | "False" | "Unknown";
+  schedulable: "True" | "False" | "Unknown";
+  capacityBytes?: number;
+  availableBytes?: number;
+  reservedBytes?: number;
+  scheduledBytes?: number;
+};
+
+export type LonghornCapacity = {
+  state: "available" | "partial" | "missing" | "denied" | "unsupported" | "unavailable" | "scopeRequired";
+  message?: string;
+  disks: Array<LonghornDisk>;
+  capacityBytes?: number;
+  availableBytes?: number;
+  reservedBytes?: number;
+  scheduledBytes?: number;
+};
+
+export type LonghornInventory = {
+  state: "available" | "partial" | "missing" | "denied" | "unsupported" | "unavailable" | "scopeRequired";
+  message?: string;
+  items: Array<LonghornVolume>;
+  capacity?: LonghornCapacity;
+};
+
+export type LonghornReplica = {
+  name: string;
+  state: "running" | "stopped" | "starting" | "stopping" | "error" | "unknown";
+  health: "healthy" | "failed" | "unknown";
+  node?: string;
+  disk?: string;
+};
+
+export type LonghornBackup = {
+  name: string;
+  state: "Pending" | "InProgress" | "Completed" | "Error" | "Unknown" | "Deleting";
+  progress?: number;
+  createdAt?: string;
+};
+
+export type LonghornDetail = {
+  volume: LonghornVolume;
+  bindingState: "bound" | "unverified";
+  replicaState: "available" | "partial" | "missing" | "denied" | "unsupported" | "unavailable" | "scopeRequired";
+  replicas: Array<LonghornReplica>;
+  backupState: "available" | "partial" | "missing" | "denied" | "unsupported" | "unavailable" | "scopeRequired";
+  backups: Array<LonghornBackup>;
+  metricsAllowed: boolean;
+};
+
+export type LonghornMetricSample = {
+  timestamp: string;
+  value: number;
+};
+
+export type LonghornMetricSeries = {
+  metric: "readIops" | "writeIops" | "readLatency" | "writeLatency" | "readThroughput" | "writeThroughput";
+  node?: string;
+  samples: Array<LonghornMetricSample>;
+};
+
+export type LonghornMetrics = {
+  state: "available" | "partial" | "disabled" | "unavailable" | "noSamples" | "unbound";
+  series: Array<LonghornMetricSeries>;
+  window: "1h" | "6h" | "24h";
+  start?: string;
+  end?: string;
+  stepSeconds?: number;
+};

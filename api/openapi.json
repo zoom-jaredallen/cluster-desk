@@ -5297,6 +5297,154 @@
           }
         }
       }
+    },
+    "/api/v1/storage/longhorn": {
+      "get": {
+        "operationId": "listLonghornVolumes",
+        "description": "Read optional Longhorn volume inventory and physical disk capacity.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read optional Longhorn volume inventory and physical disk capacity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LonghornInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/longhorn/{name}": {
+      "get": {
+        "operationId": "getLonghornVolume",
+        "description": "Read Longhorn volume health, replica placement and backup status.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read Longhorn volume health, replica placement and backup status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LonghornDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/longhorn/{name}/metrics": {
+      "get": {
+        "operationId": "getLonghornVolumeMetrics",
+        "description": "Read bounded I/O history for the selected live Longhorn volume and claim binding.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "6h",
+                "24h"
+              ],
+              "default": "1h"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read bounded I/O history for the selected live Longhorn volume and claim binding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LonghornMetrics"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -10786,6 +10934,460 @@
           },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "LonghornVolume": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "uid",
+          "attachment",
+          "health"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "attachment": {
+            "type": "string",
+            "enum": [
+              "creating",
+              "attached",
+              "detached",
+              "attaching",
+              "detaching",
+              "deleting",
+              "unknown"
+            ]
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded",
+              "faulted",
+              "unknown"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "pv": {
+            "type": "string"
+          },
+          "provisionedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "actualBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "desiredReplicas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "node": {
+            "type": "string"
+          },
+          "engineNode": {
+            "type": "string"
+          },
+          "dataEngine": {
+            "type": "string",
+            "enum": [
+              "v1",
+              "v2"
+            ]
+          },
+          "schedulable": {
+            "type": "string",
+            "enum": [
+              "True",
+              "False",
+              "Unknown"
+            ]
+          },
+          "lastBackup": {
+            "type": "string"
+          },
+          "lastBackupAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LonghornDisk": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "node",
+          "name",
+          "ready",
+          "schedulable"
+        ],
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "string",
+            "enum": [
+              "True",
+              "False",
+              "Unknown"
+            ]
+          },
+          "schedulable": {
+            "type": "string",
+            "enum": [
+              "True",
+              "False",
+              "Unknown"
+            ]
+          },
+          "capacityBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "availableBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scheduledBytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "LonghornCapacity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "disks"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "missing",
+              "denied",
+              "unsupported",
+              "unavailable",
+              "scopeRequired"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornDisk"
+            }
+          },
+          "capacityBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "availableBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scheduledBytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "LonghornInventory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "items"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "missing",
+              "denied",
+              "unsupported",
+              "unavailable",
+              "scopeRequired"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornVolume"
+            }
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/LonghornCapacity"
+          }
+        }
+      },
+      "LonghornReplica": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "state",
+          "health"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped",
+              "starting",
+              "stopping",
+              "error",
+              "unknown"
+            ]
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "failed",
+              "unknown"
+            ]
+          },
+          "node": {
+            "type": "string"
+          },
+          "disk": {
+            "type": "string"
+          }
+        }
+      },
+      "LonghornBackup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "state"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Pending",
+              "InProgress",
+              "Completed",
+              "Error",
+              "Unknown",
+              "Deleting"
+            ]
+          },
+          "progress": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LonghornDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "volume",
+          "bindingState",
+          "replicaState",
+          "replicas",
+          "backupState",
+          "backups",
+          "metricsAllowed"
+        ],
+        "properties": {
+          "volume": {
+            "$ref": "#/components/schemas/LonghornVolume"
+          },
+          "bindingState": {
+            "type": "string",
+            "enum": [
+              "bound",
+              "unverified"
+            ]
+          },
+          "replicaState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "missing",
+              "denied",
+              "unsupported",
+              "unavailable",
+              "scopeRequired"
+            ]
+          },
+          "replicas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornReplica"
+            }
+          },
+          "backupState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "missing",
+              "denied",
+              "unsupported",
+              "unavailable",
+              "scopeRequired"
+            ]
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornBackup"
+            }
+          },
+          "metricsAllowed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LonghornMetricSample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "timestamp",
+          "value"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "LonghornMetricSeries": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "metric",
+          "samples"
+        ],
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "readIops",
+              "writeIops",
+              "readLatency",
+              "writeLatency",
+              "readThroughput",
+              "writeThroughput"
+            ]
+          },
+          "node": {
+            "type": "string"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornMetricSample"
+            }
+          }
+        }
+      },
+      "LonghornMetrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "series",
+          "window"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "disabled",
+              "unavailable",
+              "noSamples",
+              "unbound"
+            ]
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornMetricSeries"
+            }
+          },
+          "window": {
+            "type": "string",
+            "enum": [
+              "1h",
+              "6h",
+              "24h"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stepSeconds": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
