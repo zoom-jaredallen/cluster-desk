@@ -11,6 +11,8 @@ from security_groups import READER
 PATHS = {
     "pod": ("v1", "pods"),
     "deployment": ("apps/v1", "deployments"),
+    "statefulset": ("apps/v1", "statefulsets"),
+    "daemonset": ("apps/v1", "daemonsets"),
     "pdb": ("policy/v1", "poddisruptionbudgets"),
 }
 
@@ -284,6 +286,68 @@ class Trial(NamespaceTrial):
         )
         print("Rollback and restart verified")
 
+    def controllers(self):
+        # Restrict the DaemonSet to one exact node even if host labels are duplicated.
+        node = self.ready()["spec"]["nodeName"]
+        for kind in ("StatefulSet", "DaemonSet"):
+            name = kind.lower()
+            pod = template()
+            labels = {"app": name}
+            pod["metadata"]["labels"] = labels
+            pod["spec"]["affinity"] = {
+                "nodeAffinity": {
+                    "requiredDuringSchedulingIgnoredDuringExecution": {
+                        "nodeSelectorTerms": [
+                            {
+                                "matchFields": [
+                                    {
+                                        "key": "metadata.name",
+                                        "operator": "In",
+                                        "values": [node],
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            }
+            spec = {"selector": {"matchLabels": labels}, "template": pod}
+            if kind == "StatefulSet":
+                spec.update(serviceName=name, replicas=1)
+            self.make(kind, name, spec)
+            uid = self.owned(name, name)["metadata"]["uid"]
+
+            def ready_identity():
+                pods = json.loads(
+                    self.k("get", "pods", "-l", "app=" + name, "-o", "json")
+                )["items"]
+                if len(pods) != 1:
+                    return None
+                p = pods[0]
+                require(
+                    any(ref["uid"] == uid for ref in p["metadata"]["ownerReferences"]),
+                    "Unexpected owner",
+                )
+                if any(
+                    c["type"] == "Ready" and c["status"] == "True"
+                    for c in p["status"].get("conditions", [])
+                ):
+                    return p["metadata"]["uid"]
+
+            old = wait(kind + " ready", ready_identity)
+            target = kind + "/" + name
+            path = "operations/rollouts/" + self.ns + "/" + target
+            wait(kind + " revision visible", lambda: self.api(path)["revisions"])
+            self.apply(
+                "namespaces/" + self.ns + "/operations/rollouts/" + target,
+                {"operation": "restart", "targetUid": uid},
+                name,
+            )
+            wait(
+                kind + " replacement ready", lambda: ready_identity() not in (None, old)
+            )
+            self.remove(name, name)
+
     def pending(self):
         spec = template()["spec"]
         spec["containers"][0]["resources"] = {"requests": {"cpu": "1000"}}
@@ -328,6 +392,8 @@ class Trial(NamespaceTrial):
                 self.policy(kind, "delete")
         for kind, name in [
             ("pod", "pending"),
+            ("statefulset", "statefulset"),
+            ("daemonset", "daemonset"),
             ("pdb", "keep-one"),
             ("deployment", "web"),
         ]:
@@ -335,7 +401,9 @@ class Trial(NamespaceTrial):
                 self.remove(kind, name)
         wait(
             "Controller dependants removed",
-            lambda: not self.k("get", "pods,replicasets", "-o", "name"),
+            lambda: (
+                not self.k("get", "pods,replicasets,controllerrevisions", "-o", "name")
+            ),
         )
         self.cleanup()
 
@@ -344,7 +412,15 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "stage",
-        choices=["setup", "admission", "recovery", "pending", "check", "finish"],
+        choices=[
+            "setup",
+            "admission",
+            "recovery",
+            "controllers",
+            "pending",
+            "check",
+            "finish",
+        ],
     )
     p.add_argument("--kubeconfig", required=True)
     p.add_argument("--work", type=Path, required=True)
