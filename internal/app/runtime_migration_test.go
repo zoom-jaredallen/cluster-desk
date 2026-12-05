@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 )
 
@@ -218,6 +220,43 @@ func TestMigrationStorageUsesVolumeSourceSemantics(t *testing.T) {
 			code, body, writes = migrationEvidenceRequest(t, fixture, http.MethodPost)
 			if code != 202 || writes != 1 {
 				t.Fatalf("status=%d writes=%d body=%s", code, writes, body)
+			}
+		})
+	}
+}
+
+func TestRuntimeMigrationOrdersRetainedAndListedOutcomes(t *testing.T) {
+	const cancelled = `{"migrationUid":"retained","sourceNode":"one","targetNode":"cancelled-target","completed":true,"abortStatus":"Succeeded","startTimestamp":"2026-01-01T00:03:00Z","endTimestamp":"2026-01-01T00:04:00Z"}`
+	const earlier = `{"metadata":{"name":"earlier","uid":"earlier","creationTimestamp":"2026-01-01T00:01:00Z"},"spec":{"vmiName":"guest"},"status":{"phase":"Succeeded","migrationState":{"completed":true,"targetNode":"previous-target","endTimestamp":"2026-01-01T00:02:00Z"}}}`
+	const later = `{"metadata":{"name":"later","uid":"later","creationTimestamp":"2026-01-01T00:05:00Z"},"spec":{"vmiName":"guest"},"status":{"phase":"Failed","phaseTransitionTimestamps":[{"phase":"Failed","phaseTransitionTimestamp":"2026-01-01T00:06:00Z"}]}}`
+	const tie = `{"metadata":{"name":"tied","uid":"tied"},"spec":{"vmiName":"guest"},"status":{"phase":"Succeeded","phaseTransitionTimestamps":[{"phase":"Succeeded","phaseTransitionTimestamp":"2026-01-01T00:04:00Z"}]}}`
+	const undated = `{"metadata":{"name":"undated","uid":"undated"},"spec":{"vmiName":"guest"},"status":{"phase":"Succeeded"}}`
+	const pending = `{"metadata":{"name":"pending","uid":"move-uid","resourceVersion":"3","creationTimestamp":"2026-01-01T00:05:00Z"},"spec":{"vmiName":"guest"},"status":{"phase":"Pending"}}`
+	for _, tc := range []struct {
+		name, state, listed          string
+		uid, phase, finished, target string
+		active                       bool
+	}{
+		{"earlier success", cancelled, earlier, "retained", "Cancelled", "2026-01-01T00:04:00Z", "cancelled-target", false},
+		{"later pre-handoff failure", cancelled, later, "later", "Failed", "2026-01-01T00:06:00Z", "", false},
+		{"equal outcome timestamps", cancelled, tie, "retained", "Cancelled", "2026-01-01T00:04:00Z", "cancelled-target", false},
+		{"undated listed result", cancelled, undated, "retained", "Cancelled", "2026-01-01T00:04:00Z", "cancelled-target", false},
+		{"undated retained result", `{"migrationUid":"retained","completed":true,"failed":true}`, earlier, "retained", "Failed", "", "", false},
+		{"new pending request", cancelled, pending, "move-uid", "Pending", "", "", true},
+		{"active retained request", `{"migrationUid":"retained","mode":"PreCopy","startTimestamp":"2026-01-01T00:03:00Z"}`, earlier, "retained", "Running", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := migrationEvidenceFixture("")
+			fixture[rtVMI] = strings.Replace(fixture[rtVMI], `"nodeName":"one"`, `"nodeName":"one","migrationState":`+tc.state, 1)
+			fixture[rtMigrations] = `{"items":[` + tc.listed + `]}`
+			status, body, _ := migrationEvidenceRequest(t, fixture, http.MethodGet)
+			var review client.VMRuntime
+			if status != 200 || json.Unmarshal([]byte(body), &review) != nil || review.Migration == nil {
+				t.Fatalf("status=%d body=%s", status, body)
+			}
+			m := review.Migration
+			if m.UID != tc.uid || m.Phase != tc.phase || m.Finished != tc.finished || m.Target != tc.target || m.Active != tc.active || m.CancelReason == "" {
+				t.Fatalf("got progress %+v, want uid=%s phase=%s finished=%s target=%s active=%t and cancellation unavailable", *m, tc.uid, tc.phase, tc.finished, tc.target, tc.active)
 			}
 		})
 	}
