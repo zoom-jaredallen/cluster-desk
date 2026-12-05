@@ -1,6 +1,6 @@
 # K3s management roadmap
 
-This is proposed work after [RC10](../candidate-qualification.md). Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
+The first coordinated milestone shipped in [RC11](../candidate-qualification.md). Later milestones remain proposals. Sequence by independently testable operator journeys. Existing capabilities are the starting point. Assign versions after scoping and qualification. No optional component is installed by adopting this plan.
 
 ## Target architecture
 
@@ -8,7 +8,7 @@ Keep a small Go service, React interface and stable REST contract with generated
 
 Use [official Go clients](clients.md) for compiled operations. Keep read-only resource viewers declarative and signed. Give richer extensions explicit contracts, permissions, lifecycle and resource budgets. Prefer on-demand paginated reads and bounded watches. Measure before adding resident controllers, mandatory databases or cluster-wide caches.
 
-## First coordinated milestone
+## Application networking · RC11
 
 **Outcome.** Publish a container application or VM through a Service and optionally expose it over HTTPS. Diagnose a failed endpoint, certificate or route from the same workspace.
 

@@ -2,7 +2,7 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and accesses Kubernetes using the configured identity. It runs in read-only mode by default.
 
-**[Preview v1.5.0-rc.10](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.10)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47433335614) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v1.5.0-rc.11](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.11)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47471136390) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
 **Release status.** See the [qualification report](docs/candidate-qualification.md) before promotion. Inbound and outbound isolation passed on the tested ARM64 and AMD64 K3s masquerade interfaces. Multus interfaces are outside security group coverage. Live migration on RK3588 remains experimental.
 
@@ -39,6 +39,7 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 ## What works
 
+- **[Application networking](docs/ingresses.md)** — publish a Deployment or StatefulSet, request a certificate from an existing issuer and route HTTP or HTTPS to a Service. Review the [optional permissions](examples/managed/networking-roles.yaml) before enabling writes.
 - **[Snapshots and clones](docs/recovery.md)** — take a native KubeVirt snapshot, clone a VM or restore a ready snapshot to a separate VM.
 - **[Reusable VM templates](docs/templates.md)** — save hardware and boot presets in this browser or share versioned JSON files. Select storage and placement for each guest.
 - **[Network interfaces](docs/networks.md)** — inspect bindings and add or remove supported secondary Multus bridge interfaces on stopped guests.
@@ -69,14 +70,14 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use 
 
 ## In-cluster Helm deployment
 
-For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.10/cluster-desk-1.5.0-rc.10.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.10/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
+For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.11/cluster-desk-1.5.0-rc.11.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.11/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
 
 From the repository root, install the verified preview by digest. The chart starts read-only with individual Kubernetes identities. For shared browser access, configure [OIDC](docs/oidc.md) or [authenticated ingress](docs/managed-ingress.md) and TLS.
 
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
   --set image.repository=ghcr.io/zoom-jaredallen/cluster-desk \
-  --set image.digest=sha256:bcaa8a260c935a27b4241b23dc1d6f8c9efdbd1e08be6488fed61b4c4944c78b --wait
+  --set image.digest=sha256:61a08f2eb49453e4ed8ae7134a6faa28d45e35c35216d12b9c7d746246759773 --wait
 ```
 
 The cluster profile accepts caller bearer tokens explicitly valid for Kubernetes. For a working Dex configuration, follow the [OIDC walkthrough](docs/oidc.md). For browser OIDC configure `CLUSTERDESK_OIDC_ISSUER`, `CLUSTERDESK_OIDC_CLIENT_ID`, `CLUSTERDESK_OIDC_CLIENT_SECRET` (if needed) and `CLUSTERDESK_PUBLIC_URL`. Register `https://YOUR_HOST/auth/callback`. Configure the API server to trust the **same issuer and ID-token audience**, with appropriate username/group mappings and RBAC bindings. Browser sessions hold their credential only on the server. One replica is the supported default. Sign-in state expires at five minutes; logout/restart clears the browser session, and API-token expiry is respected by Kubernetes.

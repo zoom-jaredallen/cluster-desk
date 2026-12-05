@@ -1,6 +1,22 @@
-# Cluster Desk qualification · 4 December 2026
+# Cluster Desk qualification · 5 December 2026
 
-## Current candidate · v1.5.0-rc.10
+## Current candidate · v1.5.0-rc.11
+
+[Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.11) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47471136390) · [Lab results](candidate-qualification.md)
+
+Commit `c952970b8c1f0597d89517552d7c50dbf62b4ce8` adds workload Services, certificate issuance and standard Ingress. Independent verification matched the native workflow report, image provenance and all four hosted asset digests.
+
+| Artifact | Digest |
+| --- | --- |
+| OCI index | `sha256:61a08f2eb49453e4ed8ae7134a6faa28d45e35c35216d12b9c7d746246759773` |
+| amd64 | `sha256:7dc382520db6ab47aed51f2450cb5ddebd4e65b36aa1ad1b22161353e26d5499` |
+| arm64 | `sha256:01a21f8a22fff3e976b7fb980164574a5752602ee8213a30f9010f53269233ea` |
+| cluster-desk-1.5.0-rc.11.tgz | `a7035945a55b278b889dbc6c469ba142d6c7f7ad2b08c9f7d4cab93fd0373721` |
+| cluster-desk-values.yaml | `78f77161b0dcc2956ab5003d10f1b5fd4adf9cfb80147444fa61dfac10227fc9` |
+| offline-amd64.tar.gz | `0c6c085449644ceb83aa112d9480d5c6606b028db64925a4f77e9304bf7d88cd` |
+| offline-arm64.tar.gz | `7a2daeb7374e5052de3edb7a9fe3c1d83504f45c57f4bdb766e4c2a918ccf3b4` |
+
+## Previous candidate · v1.5.0-rc.10
 
 [Release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.10) · [Native workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47433335614) · [Lab results](candidate-qualification.md)
 

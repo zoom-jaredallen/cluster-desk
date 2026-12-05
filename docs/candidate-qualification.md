@@ -2,6 +2,29 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC11 application networking
+
+[Release and checksums](validation.md) · [Reproduce the trial](development/application-networking.md) · [Flux change](https://github.com/zoom-jaredallen/kubelab/commit/4fd1aa7c372161a402f6076fc60e6bd77b68a2b3)
+
+The reviewed commit passed `make verify-development`, including the Go and MCP race suites, API generation, chart checks and 100 Chromium tests. New browser fixtures exercised issuance through TLS publication, scoped navigation, denied reads, read-only access, keyboard navigation and a directory of 500 certificates. The desktop and phone review used live cluster data. A separate review caught dependency changes during admission, foreign endpoints and ambiguous TLS ownership. Regression tests cover these cases.
+
+| Mixed K3s trial | Observation |
+| --- | --- |
+| Workloads | A Deployment and StatefulSet each received a ClusterIP Service. EndpointSlices reported two and one ready backends respectively. A separate post-rollout HTTP route reached the ARM64 StatefulSet pod. |
+| HTTP and HTTPS | Traefik routed fresh requests to both AMD64 and ARM64 Deployment replicas. The client verified a private CA and the SHA-256 fingerprint of the exact leaf. OpenSSL accepted its intended host and rejected a different name on that same leaf. |
+| Issuance | cert-manager signed a namespaced request. A forced renewal produced a new served leaf. An unready issuer, duplicate host, mismatched DNS name and stale Service review were rejected. |
+| Recovery | Scaling from two replicas to zero removed healthy responses. Two replacement pods answered after scale-up, preserving the Service identity. Client recovery could lag endpoint readiness. |
+| Policy | A temporary deny policy blocked requests while the TLS listener stayed available. Both backends answered again after removal. |
+| Withdrawal | Removing both routes and Services left the controllers healthy. Trial namespaces were deleted using UID preconditions. |
+
+The local binary used the release commit against Kubelab. After rollout the client repeated the trial with Kubernetes impersonation of the deployed service account. This checks the data path and effective Kubernetes permissions. Chromium submitted the real namespace issuer request and both Ingress creations through that loopback server. Automated fixtures exercised managed role gates. The live browser password login was not exercised.
+
+Flux installed Helm revision 45 on ARM64 using the verified multi-architecture digest. Health and readiness returned 200, unauthenticated ingress returned 401 and a scheduled verification Job succeeded on the pinned image. The activity volume and three original running VM instance identities were unchanged.
+
+The RC11 pod spot sample was 3m CPU and 9 MiB memory, compared with 2m CPU and 12 MiB for RC10. Initial JavaScript including module preloads measured 168,425 gzip bytes locally. These spot measurements vary with load. Public ACME, timed renewal and alternate controllers remain untested. Independent writers can still change resources between Kubernetes API calls. The repeatable script checks StatefulSet endpoint readiness and uses the Deployment for client traffic. [Client selection and limitations](certificates.md)
+
+Flux reconciled the image and chart in two Helm revisions. To roll back both pins and permissions, revert the Flux change and reconcile to the previous Git state. Avoid selecting the intermediate Helm revision. Withdraw unwanted routes before downgrading. Services, Certificates and TLS Secrets persist independently of the console. Check external DNS and issuer state separately.
+
 ## 1.5 RC10 load balancing
 
 The [Kubelab Flux update](https://github.com/zoom-jaredallen/kubelab/commit/5958b8a4710515b01aa7ff6c01673eb3620e8e32) pinned the chart and verified image, and granted Service patch to the management role. Helm revision 43 was ready on ARM64. Health and readiness returned 200. Unauthenticated ingress returned 401. A scheduled verification job completed on the new image. The activity volume and all three original VM identities were preserved. Trial namespaces and Service allocations were removed.
