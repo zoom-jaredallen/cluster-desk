@@ -73,6 +73,9 @@ func (s *Server) pkiInstallation(w http.ResponseWriter, r *http.Request, h *http
 		platformBundle, {"policy.cert-manager.io", "v1alpha1", "certificaterequestpolicies", "CertificateRequestPolicy", false},
 		platformRule, {"monitoring.coreos.com", "v1", "alertmanagers", "Alertmanager", true},
 	} {
+		if a.group == "helm.toolkit.fluxcd.io" && !s.Modules.Enabled("gitops") {
+			continue
+		}
 		report.Checks = append(report.Checks, platformInventory(ctx, c, a, &report))
 	}
 	dyn, err := c.Dynamic()

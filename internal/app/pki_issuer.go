@@ -186,7 +186,7 @@ func (s *Server) pkiIssuerDetail(w http.ResponseWriter, r *http.Request, h *http
 		refs, state = pkiIssuerDependants(ctx, c, pkiIssuerRef{issuer.Kind, ns, name})
 		deps <- struct{}{}
 	}()
-	_, owner, link, revision := pkiSource(ctx, c, live)
+	_, owner, link, revision := pkiSource(ctx, c, live, s.pkiSourceAccess(r))
 	credentialNamespace := pkiCredentialNamespace(ns)
 	refsToCheck := pkiIssuerCredentials(cfg, false)
 	creds := pkiCredentialStates(ctx, c, credentialNamespace, refsToCheck, s.pkiIssuerCanManage(r, ns))
@@ -457,7 +457,7 @@ func (s *Server) pkiIssuerChange(w http.ResponseWriter, r *http.Request, h *http
 		if confirm != nil {
 			return kube.E(409, "The issuer is source-managed. Review the owning configuration.")
 		}
-		_, result.Source, result.SourceUrl, result.SourceRevision = pkiSource(ctx, c, live)
+		_, result.Source, result.SourceUrl, result.SourceRevision = pkiSource(ctx, c, live, s.pkiSourceAccess(r))
 		result.State = "handoff"
 		if draft != nil {
 			result.SourcePatch = pkiIssuerSourcePatch(live, draft)

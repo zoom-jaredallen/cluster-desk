@@ -21,14 +21,15 @@ import (
 const activityLimit = 500
 
 type ActivityEntry struct {
-	Extension *client.ExtensionReviewRecord `json:"extension,omitempty"`
-	Time      time.Time                     `json:"time"`
-	Actor     string                        `json:"actor"`
-	Namespace string                        `json:"namespace"`
-	Resource  string                        `json:"resource"`
-	Action    string                        `json:"action"`
-	Status    int                           `json:"status"`
-	RequestID string                        `json:"requestId"`
+	CertificateUID string                        `json:"certificateUID,omitempty"`
+	Extension      *client.ExtensionReviewRecord `json:"extension,omitempty"`
+	Time           time.Time                     `json:"time"`
+	Actor          string                        `json:"actor"`
+	Namespace      string                        `json:"namespace"`
+	Resource       string                        `json:"resource"`
+	Action         string                        `json:"action"`
+	Status         int                           `json:"status"`
+	RequestID      string                        `json:"requestId"`
 }
 type Activity struct {
 	mu      sync.Mutex
@@ -127,7 +128,8 @@ func (a *Activity) record(e ActivityEntry) error {
 // Capture the HTTP decision, including protocol upgrades. Store the registered
 // route, resource identifiers and verified extension projections. Never record bodies, URLs or headers.
 type activityWriter struct {
-	extension *client.ExtensionReviewRecord
+	certificateUID string
+	extension      *client.ExtensionReviewRecord
 	http.ResponseWriter
 	status           int
 	resource         string
@@ -176,7 +178,7 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if name == "" {
 		name = w.resource
 	}
-	if pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
+	if pattern == "POST /api/v1/pki/issuer-credentials" || pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
 		ns = w.scope
 	}
 	if !kube.Label(ns) {
@@ -240,6 +242,6 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	}
 	s.Activity.record(ActivityEntry{
 		Time: time.Now().UTC(), Actor: s.principal(r).actor, Namespace: ns, Resource: name,
-		Action: pattern, Status: code, RequestID: w.Header().Get("X-Request-ID"), Extension: w.extension,
+		CertificateUID: w.certificateUID, Action: pattern, Status: code, RequestID: w.Header().Get("X-Request-ID"), Extension: w.extension,
 	})
 }

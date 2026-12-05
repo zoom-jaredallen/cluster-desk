@@ -83,6 +83,9 @@ type exportMaterial struct {
 // Issuers may reorder SANs or promote a requested DNS name to Common Name.
 // Reject identities outside the signed request, even when the same key was reused.
 func exportNamesMatch(csr *x509.CertificateRequest, leaf *x509.Certificate) bool {
+	if !pkiVisibleSANs(csr.Extensions) || !pkiVisibleSANs(leaf.Extensions) {
+		return false
+	}
 	equal := func(a, b []string) bool {
 		x, y := slices.Clone(a), slices.Clone(b)
 		slices.Sort(x)

@@ -143,7 +143,18 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 		return kube.E(409, "Certificate identity changed. Refresh the directory.")
 	}
 	report := newPKIReport()
-	_, report.Source, report.Url, report.Revision = pkiSource(ctx, c, cert)
+	_, report.Source, report.Url, report.Revision = pkiSource(ctx, c, cert, s.pkiSourceAccess(r))
+	if s.Activity != nil {
+		for _, e := range s.Activity.list(s.principal(r).actor, s.allNamespaceAdmin(r)) {
+			if e.CertificateUID != string(cert.UID) || e.Namespace != ns || e.Resource != name {
+				continue
+			}
+			action := strings.TrimPrefix(e.Action, "POST /api/v1/namespaces/{ns}/pki/")
+			action = strings.Replace(action, "certificates/{name}/", "", 1)
+			action, _, _ = strings.Cut(action, " ")
+			report.Items = append(report.Items, client.PKIRecord{Kind: "Activity", Name: action, UID: e.RequestID, Namespace: ns, State: fmt.Sprintf("HTTP %d", e.Status), Detail: e.Actor, Time: e.Time.UTC().Format(time.RFC3339Nano)})
+		}
+	}
 	parents := map[types.UID]string{cert.UID: name}
 	requests := map[types.UID]string{}
 	orders := map[types.UID]string{}

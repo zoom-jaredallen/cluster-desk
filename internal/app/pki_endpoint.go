@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
+
 	"fmt"
 	"net"
 	"net/netip"
@@ -52,31 +52,32 @@ func pkiEndpoints(ctx context.Context, leaf *x509.Certificate, report *client.PK
 
 func pkiCompareTLS(ctx context.Context, host, target string, leaf *x509.Certificate) client.PKIRecord {
 	row := client.PKIRecord{Kind: "Endpoint", Name: host, State: "Unreachable", Detail: "TLS handshake unavailable from Cluster Desk.", Time: time.Now().UTC().Format(time.RFC3339)}
-	// Capture the served chain even when untrusted. Verify it explicitly below.
-	// Abort every handshake in VerifyConnection before a session can be used.
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, InsecureSkipVerify: true, VerifyConnection: func(state tls.ConnectionState) error {
-		if len(state.PeerCertificates) == 0 {
-			return errors.New("no leaf")
-		}
-		peer := state.PeerCertificates[0]
-		opts := x509.VerifyOptions{DNSName: host, Intermediates: x509.NewCertPool()}
-		for _, cert := range state.PeerCertificates[1:] {
-			opts.Intermediates.AddCert(cert)
-		}
-		trust := "Trusted by the Cluster Desk system roots"
-		if _, err := peer.Verify(opts); err != nil {
-			trust = "Chain, name or validity untrusted by Cluster Desk"
-		}
-		row.State = "Mismatch"
-		if bytes.Equal(peer.Raw, leaf.Raw) {
-			row.State = "Matches"
-		}
-		row.Detail = fmt.Sprintf("%s · Served SHA-256 %X · One TLS observation", trust, sha256.Sum256(peer.Raw))
-		return errors.New("inspection complete")
-	}}
+	// Complete the handshake (including proof of key possession) even for an
+	// internal CA. Verify the chain and SNI explicitly and never send app data.
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, InsecureSkipVerify: true}
 	dial := tls.Dialer{NetDialer: &net.Dialer{Timeout: 2 * time.Second}, Config: cfg}
-	if conn, err := dial.DialContext(ctx, "tcp", target); err == nil {
-		conn.Close()
+	conn, err := dial.DialContext(ctx, "tcp", target)
+	if err != nil {
+		return row
 	}
+	state := conn.(*tls.Conn).ConnectionState()
+	conn.Close()
+	if !state.HandshakeComplete || len(state.PeerCertificates) == 0 {
+		return row
+	}
+	peer := state.PeerCertificates[0]
+	opts := x509.VerifyOptions{DNSName: host, Intermediates: x509.NewCertPool()}
+	for _, cert := range state.PeerCertificates[1:] {
+		opts.Intermediates.AddCert(cert)
+	}
+	trust := "Trusted by the Cluster Desk system roots"
+	if _, err := peer.Verify(opts); err != nil {
+		trust = "Chain, name or validity untrusted by Cluster Desk"
+	}
+	row.State = "Mismatch"
+	if bytes.Equal(peer.Raw, leaf.Raw) {
+		row.State = "Matches"
+	}
+	row.Detail = fmt.Sprintf("%s · Served SHA-256 %X · One TLS observation", trust, sha256.Sum256(peer.Raw))
 	return row
 }

@@ -108,6 +108,9 @@ func (s *Server) pkiExport(state *exportState, op string, w http.ResponseWriter,
 	if err != nil {
 		return err
 	}
+	if a, ok := w.(*activityWriter); ok {
+		a.certificateUID = intent.UID
+	}
 	if op == "inspect" {
 		output(w, 200, snapshot.source)
 		return nil

@@ -10590,6 +10590,10 @@
           },
           "extension": {
             "$ref": "#/components/schemas/ExtensionReviewRecord"
+          },
+          "certificateUID": {
+            "type": "string",
+            "description": "Verified certificate identity for linked lifecycle and export history."
           }
         },
         "required": [

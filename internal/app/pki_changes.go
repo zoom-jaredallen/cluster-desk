@@ -25,9 +25,10 @@ import (
 )
 
 type pkiPlan struct {
-	result  client.PKIResult
-	binding []string
-	run     func([]string) error
+	certificateUID string
+	result         client.PKIResult
+	binding        []string
+	run            func([]string) error
 }
 
 func pkiMAC(values ...any) string {
@@ -82,6 +83,9 @@ func (s *Server) pkiChange(w http.ResponseWriter, r *http.Request, h *http.Clien
 	}
 	actor := s.principal(r).actor
 	plan := &pkiPlan{result: client.PKIResult{State: "review", Warnings: []string{}}, binding: []string{actor, s.Cluster.Base, ns, string(namespace.UID)}}
+	if a, ok := w.(*activityWriter); ok {
+		defer func() { a.certificateUID = plan.certificateUID }()
+	}
 	switch in.Action {
 	case "approve", "deny", "submit":
 		if s.Mode == "managed" && !s.allNamespaceAdmin(r) {
@@ -93,7 +97,7 @@ func (s *Server) pkiChange(w http.ResponseWriter, r *http.Request, h *http.Clien
 			// Reproduce the unguessable destination during confirmation without storing the draft.
 			in.Policy.SecretName = certSecretPrefix + pkiMAC(plan.binding, in, expires)[:32]
 		}
-		err = plan.certificateChange(ctx, c, ns, in)
+		err = plan.certificateChange(ctx, c, ns, in, s.pkiSourceAccess(r))
 	}
 	if err != nil {
 		return err
@@ -134,7 +138,7 @@ func (p *pkiPlan) bindIssuer(ctx context.Context, c *kube.Clients, ns string, re
 	if err != nil {
 		return err
 	}
-	if status.State != "ready" || v.GetUID() == "" || v.GetResourceVersion() == "" {
+	if status.State != "ready" || v.GetDeletionTimestamp() != nil || v.GetUID() == "" || v.GetResourceVersion() == "" {
 		return kube.E(409, "Select a ready issuer and review again.")
 	}
 	p.binding = append(p.binding, string(v.GetUID()), v.GetResourceVersion())
@@ -164,7 +168,7 @@ func pkiMatches(obj meta.Object, ns string, in client.PKIChange) bool {
 	return diagnosticIdentity(obj, ns, in.Name) && obj.GetDeletionTimestamp() == nil && string(obj.GetUID()) == in.UID && obj.GetResourceVersion() == in.ResourceVersion
 }
 
-func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns string, in client.PKIChange) error {
+func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns string, in client.PKIChange, allowed func(string) bool) error {
 	api, err := c.CertManagerV1()
 	if err != nil {
 		return err
@@ -204,6 +208,9 @@ func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns str
 			if got.Name != in.Name || got.Namespace != ns || got.Spec.SecretName != spec.SecretName || got.Spec.IssuerRef != spec.IssuerRef || pkiOwner(got) != "Direct" {
 				return pkiStale()
 			}
+			if len(dry) == 0 {
+				p.certificateUID = string(got.UID)
+			}
 			after := pkiYAML(pkiPolicy(got.Spec))
 			if p.result.After != "" && p.result.After != after {
 				return pkiStale()
@@ -220,12 +227,13 @@ func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns str
 	if !pkiMatches(v, ns, in) {
 		return pkiStale()
 	}
+	p.certificateUID = string(v.UID)
 	for _, fields := range []map[string]string{v.Labels, v.Annotations} {
 		if _, protected := fields[deliveryProtected]; protected {
 			return kube.E(403, "The Certificate is protected. Review its ownership before changing it.")
 		}
 	}
-	if (v.Spec.IsCA || slices.Contains(v.Spec.Usages, cm.UsageCertSign) || slices.Contains(v.Spec.Usages, cm.UsageCRLSign)) && os.Getenv("CLUSTERDESK_PKI_CA") != "true" {
+	if pkiSigning(v.Spec) && os.Getenv("CLUSTERDESK_PKI_CA") != "true" {
 		return kube.E(403, "Managing a signing certificate requires the CA capability.")
 	}
 	p.result.SecretName = v.Spec.SecretName
@@ -258,7 +266,7 @@ func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns str
 		}
 		return nil
 	}
-	owner, source, link, revision := pkiSource(ctx, c, v)
+	owner, source, link, revision := pkiSource(ctx, c, v, allowed)
 	p.result.Source = source
 	p.result.Url = link
 	p.result.Revision = revision
@@ -271,6 +279,9 @@ func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns str
 		desired, err := pkiSpec(*in.Policy, v.Spec)
 		if err != nil {
 			return err
+		}
+		if pkiSigning(v.Spec) != pkiSigning(desired) {
+			return kube.E(409, "Use a replacement Certificate and a fresh destination when changing between signing and leaf keys.")
 		}
 		if v.Spec.IssuerRef.Group == "" {
 			v.Spec.IssuerRef.Group = certGroup
@@ -363,4 +374,8 @@ func pkiExistingFields(spec cm.CertificateSpec, patch map[string]any) map[string
 		before[k] = all[k]
 	}
 	return before
+}
+
+func pkiSigning(spec cm.CertificateSpec) bool {
+	return spec.IsCA || slices.Contains(spec.Usages, cm.UsageCertSign) || slices.Contains(spec.Usages, cm.UsageCRLSign)
 }

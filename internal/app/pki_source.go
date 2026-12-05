@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"path"
 	"regexp"
@@ -71,7 +72,16 @@ func pkiRepoLink(raw, branch, dir string) string {
 	return "https://github.com/" + path.Join(parts...)
 }
 
-func pkiSource(ctx context.Context, c *kube.Clients, obj meta.Object) (owner, source, link, revision string) {
+func (s *Server) pkiSourceAccess(r *http.Request) func(string) bool {
+	return func(ns string) bool {
+		if !s.Modules.Enabled("gitops") {
+			return false
+		}
+		_, err := s.operationsAccess(r, ns)
+		return err == nil
+	}
+}
+func pkiSource(ctx context.Context, c *kube.Clients, obj meta.Object, allowed func(string) bool) (owner, source, link, revision string) {
 	owner = pkiOwner(obj)
 	if owner == "Direct" {
 		return
@@ -85,7 +95,7 @@ func pkiSource(ctx context.Context, c *kube.Clients, obj meta.Object) (owner, so
 		return
 	}
 	ns, name := obj.GetLabels()[fluxLabel+"namespace"], obj.GetLabels()[fluxLabel+"name"]
-	if !kube.Label(ns) || !kube.Name(name) {
+	if !kube.Label(ns) || !kube.Name(name) || !allowed(ns) {
 		return
 	}
 	source = "Flux Kustomization " + ns + "/" + name + " · Confirm the source file in Git."
@@ -124,7 +134,7 @@ func pkiSource(ctx context.Context, c *kube.Clients, obj meta.Object) (owner, so
 		gitNS = ns
 	}
 	gitName := certString(k.Object, "spec", "sourceRef", "name")
-	if !kube.Label(gitNS) || !kube.Name(gitName) {
+	if !kube.Label(gitNS) || !kube.Name(gitName) || !allowed(gitNS) {
 		return
 	}
 	kind, _ = deliveryKindFor("GitRepository")

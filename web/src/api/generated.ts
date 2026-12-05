@@ -579,6 +579,7 @@ export type ActivityEntry = {
   requestId: string;
   status: number;
   extension?: ExtensionReviewRecord;
+  certificateUID?: string;
 };
 
 export type ActivityReport = {

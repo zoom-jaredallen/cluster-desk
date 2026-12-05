@@ -5,8 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"fmt"
+	cmpki "github.com/cert-manager/cert-manager/pkg/util/pki"
 	"os"
 	"slices"
 	"strings"
@@ -20,6 +23,30 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// crypto/x509 silently omits some GeneralName forms. Only authorize identities
+// that the operator can see in the request and compare during export.
+func pkiVisibleSANs(extensions []pkix.Extension) bool {
+	for _, ext := range extensions {
+		if !ext.Id.Equal(asn1.ObjectIdentifier{2, 5, 29, 17}) {
+			continue
+		}
+		if _, err := cmpki.UnmarshalSANs(ext.Value); err != nil {
+			return false
+		}
+		var values []asn1.RawValue
+		rest, err := asn1.Unmarshal(ext.Value, &values)
+		if err != nil || len(rest) != 0 {
+			return false
+		}
+		for _, v := range values {
+			if v.Class != asn1.ClassContextSpecific || v.IsCompound || !slices.Contains([]int{1, 2, 6, 7}, v.Tag) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func pkiCSR(spec *cm.CertificateRequestSpec) (string, error) {
 	bad := kube.E(422, "Provide a single signed PEM certificate request.")
 	raw := bytes.TrimSpace(spec.Request)
@@ -30,6 +57,9 @@ func pkiCSR(spec *cm.CertificateRequestSpec) (string, error) {
 	csr, err := x509.ParseCertificateRequest(block.Bytes)
 	if err != nil || csr.CheckSignature() != nil {
 		return "", bad
+	}
+	if !pkiVisibleSANs(csr.Extensions) {
+		return "", kube.E(422, "This request contains identities the review cannot display. Use a compatible approver.")
 	}
 	for _, uri := range csr.URIs {
 		if uri.User != nil || uri.RawQuery != "" || uri.Fragment != "" || uri.Opaque != "" {
@@ -131,6 +161,16 @@ func (p *pkiPlan) requestChange(ctx context.Context, c *kube.Clients, ns string,
 		}
 		if (req.Spec.IsCA || slices.Contains(req.Spec.Usages, cm.UsageCertSign) || slices.Contains(req.Spec.Usages, cm.UsageCRLSign)) && os.Getenv("CLUSTERDESK_PKI_CA") != "true" {
 			return kube.E(403, "CA approval requires the separate CA capability.")
+		}
+		ref := req.Spec.IssuerRef
+		if ref.Group == "" {
+			ref.Group = certGroup
+		}
+		if ref.Kind == "" {
+			ref.Kind = "Issuer"
+		}
+		if err = p.bindIssuer(ctx, c, ns, ref, nil); err != nil {
+			return err
 		}
 		decision = cm.CertificateRequestConditionApproved
 	} else if err != nil {

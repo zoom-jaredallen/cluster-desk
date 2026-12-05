@@ -572,14 +572,15 @@ type VMDeleteRequest struct {
 }
 
 type ActivityEntry struct {
-	Time      string                 `json:"time"`
-	Actor     string                 `json:"actor"`
-	Namespace string                 `json:"namespace"`
-	Resource  string                 `json:"resource"`
-	Action    string                 `json:"action"`
-	RequestId string                 `json:"requestId"`
-	Status    int                    `json:"status"`
-	Extension *ExtensionReviewRecord `json:"extension,omitempty"`
+	Time           string                 `json:"time"`
+	Actor          string                 `json:"actor"`
+	Namespace      string                 `json:"namespace"`
+	Resource       string                 `json:"resource"`
+	Action         string                 `json:"action"`
+	RequestId      string                 `json:"requestId"`
+	Status         int                    `json:"status"`
+	Extension      *ExtensionReviewRecord `json:"extension,omitempty"`
+	CertificateUID string                 `json:"certificateUID,omitempty"`
 }
 
 type ActivityReport struct {
