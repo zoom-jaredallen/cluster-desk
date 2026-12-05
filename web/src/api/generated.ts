@@ -2088,3 +2088,49 @@ export type LogbookResult = {
   streams: Array<LogbookStream>;
   truncated: boolean;
 };
+
+export type ResourceHistory = {
+  scope: "cluster" | "node" | "namespace" | "pod";
+  name?: string;
+  namespace?: string;
+  uid?: string;
+  state: "available" | "partial" | "disabled" | "denied" | "unavailable" | "noSamples" | "unattributed";
+  window: "1h" | "6h" | "24h" | "7d";
+  start: string;
+  end: string;
+  stepSeconds: number;
+  generatedAt: string;
+  currentState: "available" | "partial" | "empty" | "missing" | "denied" | "stale" | "unavailable";
+  current?: ResourceHistoryCurrent;
+  capacity?: ResourceHistoryCapacity;
+  series: Array<ResourceHistorySeries>;
+};
+
+export type ResourceHistoryCapacity = {
+  basis: "nodeAllocatable" | "podResources";
+  cpu?: number;
+  memory?: number;
+  ephemeralStorage?: number;
+  cpuRequest?: number;
+  memoryRequest?: number;
+  cpuLimit?: number;
+  memoryLimit?: number;
+};
+
+export type ResourceHistoryCurrent = {
+  timestamp: string;
+  cpu?: number;
+  memory?: number;
+};
+
+export type ResourceHistorySeries = {
+  metric: "cpu" | "memory" | "storage";
+  unit: "cores" | "bytes";
+  state: "available" | "partial" | "noSamples" | "unavailable";
+  samples: Array<ResourceHistorySample>;
+};
+
+export type ResourceHistorySample = {
+  timestamp: string;
+  value: number;
+};

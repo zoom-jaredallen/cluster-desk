@@ -6734,6 +6734,91 @@
           }
         }
       }
+    },
+    "/api/v1/operations/resource-history": {
+      "get": {
+        "operationId": "resourceHistory",
+        "description": "Read the selected cluster, node, namespace or pod resource history. Omitting the identity selects the cluster.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "description": "Namespace name for namespace or pod history.",
+            "schema": {
+              "type": "string",
+              "maxLength": 63
+            }
+          },
+          {
+            "name": "pod",
+            "in": "query",
+            "required": false,
+            "description": "Pod name for pod history. Requires namespace and uid.",
+            "schema": {
+              "type": "string",
+              "maxLength": 253
+            }
+          },
+          {
+            "name": "node",
+            "in": "query",
+            "required": false,
+            "description": "Node name for node history.",
+            "schema": {
+              "type": "string",
+              "maxLength": 253
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": false,
+            "description": "Current Pod UID, or optional current Node UID.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "description": "Historical window. Defaults to 1h.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "6h",
+                "24h",
+                "7d"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -15367,6 +15452,227 @@
           }
         },
         "additionalProperties": false
+      },
+      "ResourceHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "state",
+          "window",
+          "start",
+          "end",
+          "stepSeconds",
+          "generatedAt",
+          "currentState",
+          "series"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cluster",
+              "node",
+              "namespace",
+              "pod"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "disabled",
+              "denied",
+              "unavailable",
+              "noSamples",
+              "unattributed"
+            ]
+          },
+          "window": {
+            "type": "string",
+            "enum": [
+              "1h",
+              "6h",
+              "24h",
+              "7d"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stepSeconds": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "empty",
+              "missing",
+              "denied",
+              "stale",
+              "unavailable"
+            ]
+          },
+          "current": {
+            "$ref": "#/components/schemas/ResourceHistoryCurrent"
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/ResourceHistoryCapacity"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResourceHistorySeries"
+            }
+          }
+        }
+      },
+      "ResourceHistoryCapacity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "basis"
+        ],
+        "properties": {
+          "basis": {
+            "type": "string",
+            "enum": [
+              "nodeAllocatable",
+              "podResources"
+            ]
+          },
+          "cpu": {
+            "type": "number",
+            "minimum": 0
+          },
+          "memory": {
+            "type": "number",
+            "minimum": 0
+          },
+          "ephemeralStorage": {
+            "type": "number",
+            "minimum": 0
+          },
+          "cpuRequest": {
+            "type": "number",
+            "minimum": 0
+          },
+          "memoryRequest": {
+            "type": "number",
+            "minimum": 0
+          },
+          "cpuLimit": {
+            "type": "number",
+            "minimum": 0
+          },
+          "memoryLimit": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "ResourceHistoryCurrent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "timestamp"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cpu": {
+            "type": "number",
+            "minimum": 0
+          },
+          "memory": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "ResourceHistorySeries": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "metric",
+          "unit",
+          "state",
+          "samples"
+        ],
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "memory",
+              "storage"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "cores",
+              "bytes"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "noSamples",
+              "unavailable"
+            ]
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResourceHistorySample"
+            }
+          }
+        }
+      },
+      "ResourceHistorySample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "timestamp",
+          "value"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
       }
     }
   }
