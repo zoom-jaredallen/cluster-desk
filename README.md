@@ -13,7 +13,7 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 - [Manage disks and images](docs/disk-management.md) and [check disk coverage before restoring snapshots](docs/recovery.md).
 - [Balance TCP and UDP traffic across VM pool replicas](docs/networks.md#load-balancers).
 - [Manage guest networking and publish Services](docs/networks.md).
-- [Publish a workload](docs/workload-services.md), [request a certificate](docs/certificates.md) and [route HTTP or HTTPS](docs/ingresses.md).
+- [Publish a workload](docs/workload-services.md), [administer certificates and issuers](docs/certificates.md) and [route HTTP or HTTPS](docs/ingresses.md).
 - [Investigate launch failures and collect metrics](docs/monitoring.md).
 - [Check VM pool placement and capacity](docs/vm-pools.md), [review migration destinations and progress](docs/runtime.md) and [reconnect to the selected guest](docs/connections.md).
 - [Operate and roll back the application](docs/operations.md) and [repeat the lab checks](docs/milestone-testing.md).
@@ -43,7 +43,7 @@ Open **http://127.0.0.1:8077**. The local profile starts a private Unix-socket k
 
 - **[Cluster operations](docs/cluster-operations.md)** — inspect scheduling constraints, events and disruption budgets, manage namespace quotas and limits, recover failed rollouts and opt in to reviewed cordon and uncordon.
 - **[Storage](docs/storage.md)** — trace claims to volumes, consumers and attachments, review expansion and retention, [restore snapshots and backups](docs/storage-recovery.md) into new claims and inspect [Longhorn replicas and I/O](docs/longhorn.md).
-- **[Application networking](docs/ingresses.md)** — publish a Deployment or StatefulSet, request a certificate from an existing issuer and route HTTP or HTTPS to a Service. Review the [optional permissions](examples/managed/networking-roles.yaml) before enabling writes.
+- **[Application networking](docs/ingresses.md)** — publish a Deployment or StatefulSet, manage issuers and certificate lifecycles and route HTTP or HTTPS to a Service. Review the [optional permissions](examples/managed/networking-roles.yaml) before enabling writes.
 - **[Snapshots and clones](docs/recovery.md)** — take a native KubeVirt snapshot, clone a VM or restore a ready snapshot to a separate VM.
 - **[Reusable VM templates](docs/templates.md)** — save hardware and boot presets in this browser or share versioned JSON files. Select storage and placement for each guest.
 - **[Network interfaces](docs/networks.md)** — inspect bindings and add or remove supported secondary Multus bridge interfaces on stopped guests.

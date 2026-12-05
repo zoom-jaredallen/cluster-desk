@@ -2,6 +2,8 @@
 
 Open **Networking → Certificates**. Start in one namespace if your account has namespaced access. The directory distinguishes unavailable APIs, denied reads, partial coverage and an empty result. Narrow the scope when the paged inventory reaches 2,000 resources. A date in the renewal calendar is a controller target. Actual issuance and the certificate currently served by an application can differ.
 
+See the [mixed-architecture qualification report](certificate-qualification.md) for tested workflows, lab fixtures and remaining release checks.
+
 ## Set up a signer
 
 1. Open **Issuers** and create an Issuer for one namespace or a ClusterIssuer for the cluster. Give it an explicit name and choose the provider. Review scope carefully. A ClusterIssuer may be usable from every namespace.
@@ -46,7 +48,7 @@ pki:
   privateExport: false
 ```
 
-TLS probes use only configured DNS names and literal address/port pairs. The issued leaf must cover the configured name. The server presents SNI, checks the peer chain against its system roots and requires a completed handshake without sending application data. It checks up to three targets in five seconds. Reserve these settings for trusted deployment administrators. Egress policy remains necessary for the console and cert-manager controllers. The issuer editor allows the built-in Let's Encrypt directories and Venafi Cloud endpoint only for their respective providers, plus explicitly configured provider endpoints.
+TLS probes use only configured DNS names and literal address/port pairs. The issued leaf must cover the configured name. The server presents SNI, checks the peer chain against its system roots and requires a completed handshake without sending application data. It checks up to three targets in five seconds. Reserve these settings for trusted deployment administrators. Egress policy remains necessary for the console and cert-manager controllers. The issuer editor allows the built-in Let's Encrypt directories and Venafi Cloud endpoint only for their respective providers, plus explicitly configured provider endpoints. For example, add `vault=https://vault.example.test` to `pki.issuerEndpoints` to permit that Vault server. Verify the server and its trust chain before granting access.
 
 ### Kubernetes access
 

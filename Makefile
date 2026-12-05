@@ -57,3 +57,4 @@ verify-development: framework
 	python3 -B -m unittest discover -s internal/catalog/standalone
 	python3 -B scripts/test_compatibility.py
 	cd web && node --test tests/browser.test.mjs
+	cd web && node --test tests/certificate-platform.test.mjs

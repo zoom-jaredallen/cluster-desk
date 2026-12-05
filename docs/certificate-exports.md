@@ -12,6 +12,8 @@ Open **Networking → Certificates**, select the certificate and choose **Export
 
 For private files, choose your named exporter, review the exact certificate, type `namespace/name`, confirm a unique file password and verify with your approved passkey. Use 16–128 printable ASCII characters with upper and lower case, a number, a symbol and at least eight distinct characters. Avoid leading or trailing spaces. Keep the file and password separate. Check your browser's download list to confirm the save. After an interruption, start a new review.
 
+The [qualification report](certificate-qualification.md) describes the browser and OpenSSL checks on ARM64 and AMD64, including the remaining ingress and hardware checks.
+
 ## Configure access
 
 Exports are off until an administrator supplies a policy. Enable the Certificates workspace and application writes. Use one replica, HTTPS through to the application and a fixed `CLUSTERDESK_PUBLIC_URL` matching the browser origin. Preserve the Host and Origin headers. Exclude the export routes from request and response body logging, tracing, analytics, caches and proxy disk buffering. Verify those settings at every hop.

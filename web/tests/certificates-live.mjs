@@ -95,7 +95,7 @@ try {
     await page.getByLabel("Certificate name", { exact: true }).fill("leaf");
     await page.getByLabel(/^DNS names/).fill("guest.example.test");
     await page
-      .getByRole("combobox", { name: /^Issuer/ })
+      .locator('select:has(option[value="Issuer/ca"])')
       .selectOption("Issuer/ca");
     await button("Open advanced request").click();
     await page.getByLabel(/^New TLS Secret/).fill("leaf-tls");
@@ -111,7 +111,10 @@ try {
     const done = page.waitForResponse(
       (r) => r.url().endsWith("/pki/change") && r.request().method() === "POST",
     );
-    await button("Request certificate").click();
+    await page
+      .locator('button[type="submit"]')
+      .filter({ hasText: "Request certificate" })
+      .click();
     assert.equal((await done).status(), 200);
     console.log("Browser requested the reviewed leaf policy");
   } else if (stage === "renew") {

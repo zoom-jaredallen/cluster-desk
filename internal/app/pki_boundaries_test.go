@@ -149,3 +149,47 @@ func TestPKIEmptyConsumerCoverage(t *testing.T) {
 		t.Fatal(report)
 	}
 }
+
+// Measure the paged read and public projection without cluster network latency.
+// Serve pre-encoded pages so fixture generation does not dominate the result.
+func BenchmarkPKIInventory(b *testing.B) {
+	for _, count := range []int{500, 2000} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			pages := map[string][]byte{}
+			cursor := ""
+			for base := 0; base < count; base += certPageSize {
+				page := cm.CertificateList{TypeMeta: meta.TypeMeta{APIVersion: certAPIVersion, Kind: "CertificateList"}}
+				for i := base; i < base+certPageSize; i++ {
+					name := fmt.Sprintf("leaf-%d", i)
+					page.Items = append(page.Items, cm.Certificate{ObjectMeta: meta.ObjectMeta{Name: name, Namespace: fmt.Sprintf("team-%d", i%100), ResourceVersion: "1"}, Spec: cm.CertificateSpec{DNSNames: []string{name + ".example.test"}, SecretName: name + "-tls", IssuerRef: cmmeta.IssuerReference{Name: "ca", Kind: "ClusterIssuer"}}})
+				}
+				if base+certPageSize < count {
+					page.Continue = fmt.Sprint(base + certPageSize)
+				}
+				raw, err := json.Marshal(page)
+				if err != nil {
+					b.Fatal(err)
+				}
+				pages[cursor] = raw
+				cursor = page.Continue
+			}
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == certTestGroup {
+					certTestDiscovery(w)
+					return
+				}
+				w.Write(pages[r.URL.Query().Get("continue")])
+			}))
+			defer up.Close()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				var result client.CertificateList
+				if err := pkiInventory(context.Background(), kube.NewClients(up.URL, up.Client()), "", &result); err != nil || len(result.Items) != count {
+					b.Fatal(err, len(result.Items))
+				}
+			}
+		})
+	}
+}
