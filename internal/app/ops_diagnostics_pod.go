@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	scheduling "k8s.io/component-helpers/scheduling/corev1"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
+	"k8s.io/klog/v2"
 )
 
 func (s *Server) diagnosticPod(w http.ResponseWriter, r *http.Request, h *http.Client) error {
@@ -197,13 +198,13 @@ func diagnosticCandidate(p *core.Pod, n *core.Node, requests, used core.Resource
 		}
 	}
 	unschedulable := core.Taint{Key: core.TaintNodeUnschedulable, Effect: core.TaintEffectNoSchedule}
-	if n.Spec.Unschedulable && !scheduling.TolerationsTolerateTaint(p.Spec.Tolerations, &unschedulable) {
+	if n.Spec.Unschedulable && !scheduling.TolerationsTolerateTaint(klog.Background(), p.Spec.Tolerations, &unschedulable, false) {
 		out.Findings = append(out.Findings, diagnosticFinding("cordoned", "blocker", "The node is cordoned.",
 			"Confirm the host is ready for new workloads before uncordoning it."))
 	}
-	if _, blocked := scheduling.FindMatchingUntoleratedTaint(n.Spec.Taints, p.Spec.Tolerations, func(t *core.Taint) bool {
+	if _, blocked := scheduling.FindMatchingUntoleratedTaint(klog.Background(), n.Spec.Taints, p.Spec.Tolerations, func(t *core.Taint) bool {
 		return t.Effect == core.TaintEffectNoSchedule || t.Effect == core.TaintEffectNoExecute
-	}); blocked {
+	}, false); blocked {
 		out.Findings = append(out.Findings, diagnosticFinding("taint", "blocker", "A hard taint has no matching toleration.",
 			"Inspect the node's taints. Add a toleration only if the workload should run on that node."))
 	}

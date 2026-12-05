@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
+	"k8s.io/klog/v2"
 	virt "kubevirt.io/api/core/v1"
 	pool "kubevirt.io/api/pool/v1beta1"
 )
@@ -238,7 +239,7 @@ func poolPlacementNodeChecks(n *core.Node, spec *virt.VirtualMachineInstanceSpec
 	}
 	for _, taint := range n.Spec.Taints {
 		if (taint.Effect == core.TaintEffectNoSchedule || taint.Effect == core.TaintEffectNoExecute) &&
-			!slices.ContainsFunc(spec.Tolerations, func(t core.Toleration) bool { return t.ToleratesTaint(&taint) }) {
+			!slices.ContainsFunc(spec.Tolerations, func(t core.Toleration) bool { return t.ToleratesTaint(klog.Background(), &taint, false) }) {
 			reason := "The template has no toleration for a " + string(taint.Effect) + " taint."
 			if len(validation.IsQualifiedName(taint.Key)) == 0 {
 				reason = "The template has no toleration for " + taint.Key + " (" + string(taint.Effect) + ")."

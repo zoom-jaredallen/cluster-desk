@@ -13,6 +13,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	nodeaffinity "k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
+	"k8s.io/klog/v2"
 	virt "kubevirt.io/api/core/v1"
 )
 
@@ -220,7 +221,7 @@ func (q *runtimeReview) targetReason(n *v1.Node, unique bool, hardware map[strin
 		return "The running instance's node selector or required affinity excludes this node."
 	}
 	for _, t := range n.Spec.Taints {
-		if (t.Effect == v1.TaintEffectNoSchedule || t.Effect == v1.TaintEffectNoExecute) && !slices.ContainsFunc(spec.Tolerations, func(tol v1.Toleration) bool { return tol.ToleratesTaint(&t) }) {
+		if (t.Effect == v1.TaintEffectNoSchedule || t.Effect == v1.TaintEffectNoExecute) && !slices.ContainsFunc(spec.Tolerations, func(tol v1.Toleration) bool { return tol.ToleratesTaint(klog.Background(), &t, false) }) {
 			return "The instance does not tolerate the " + t.Key + " taint."
 		}
 	}

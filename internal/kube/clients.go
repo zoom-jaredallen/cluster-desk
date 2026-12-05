@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 
+	acme "github.com/cert-manager/cert-manager/pkg/client/clientset/versioned/typed/acme/v1"
+	cm "github.com/cert-manager/cert-manager/pkg/client/clientset/versioned/typed/certmanager/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -23,6 +25,8 @@ import (
 // Clients belongs to one caller. The underlying transport pools connections.
 // Construct only the API groups used by this request.
 type Clients struct {
+	certManager   func() (*cm.CertmanagerV1Client, error)
+	acme          func() (*acme.AcmeV1Client, error)
 	endpoints     func() (*slicesapi.DiscoveryV1Client, error)
 	networking    func() (*networking.NetworkingV1Client, error)
 	core          func() (*core.CoreV1Client, error)
@@ -38,6 +42,8 @@ type discoveryCall func() (*meta.APIResourceList, error)
 func NewClients(base string, caller *http.Client) *Clients {
 	cfg, c := sdkWithLimit(base, caller, 8<<20)
 	return &Clients{
+		certManager:   sync.OnceValues(func() (*cm.CertmanagerV1Client, error) { return cm.NewForConfigAndClient(cfg, c) }),
+		acme:          sync.OnceValues(func() (*acme.AcmeV1Client, error) { return acme.NewForConfigAndClient(cfg, c) }),
 		endpoints:     sync.OnceValues(func() (*slicesapi.DiscoveryV1Client, error) { return slicesapi.NewForConfigAndClient(cfg, c) }),
 		networking:    sync.OnceValues(func() (*networking.NetworkingV1Client, error) { return networking.NewForConfigAndClient(cfg, c) }),
 		core:          sync.OnceValues(func() (*core.CoreV1Client, error) { return core.NewForConfigAndClient(cfg, c) }),
@@ -49,6 +55,8 @@ func NewClients(base string, caller *http.Client) *Clients {
 		}),
 	}
 }
+func (c *Clients) CertManagerV1() (*cm.CertmanagerV1Client, error)       { return c.certManager() }
+func (c *Clients) ACMEV1() (*acme.AcmeV1Client, error)                   { return c.acme() }
 func (c *Clients) NetworkingV1() (*networking.NetworkingV1Client, error) { return c.networking() }
 func (c *Clients) CoreV1() (*core.CoreV1Client, error)                   { return c.core() }
 func (c *Clients) AppsV1() (*apps.AppsV1Client, error)                   { return c.apps() }
