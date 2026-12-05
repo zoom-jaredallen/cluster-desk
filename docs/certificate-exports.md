@@ -36,6 +36,14 @@ The actor is the exact authenticated name shown in Activity. In managed mode the
 
 Allow the effective Kubernetes identity to get the namespace, get and list Certificates, list CertificateRequests and get the named destination Secret. Restrict Secret reads with `resourceNames` where possible. Export never lists Secrets. Private checks also require cert-manager API discovery, listing Issuers in scope and listing ClusterIssuers. Set `CLUSTERDESK_PKI_CLUSTER_RESOURCE_NAMESPACE` to the controller's actual cluster resource namespace.
 
+### Retain evidence before first issuance
+
+If you need private downloads after renewal, set `spec.revisionHistoryLimit` on the Certificate **before first issuance**. Allow enough revisions for its planned lifetime, including manual renewals, and review the limit before it fills. cert-manager v1.21 defaults to retaining one request. With that default the first renewal can remove the evidence required for private export.
+
+Private export requires one verifiable issued CertificateRequest for every revision of this Certificate UID. Ambiguous, incomplete or in-progress owned requests also block private export. The server checks the public key against retained signing requests, issued signing certificates and supplied CA chains, including known matches elsewhere in the namespace. A reused signing key remains blocked even after its certificate expires or the current policy changes to `Always`. The current setting cannot establish how an earlier key was generated. cert-manager can create a temporary Secret for either a reused key or a fresh one. A different leaf key can qualify when history is complete. Ordinary leaf renewals can also qualify when they retain the same non-signing key.
+
+If history has gaps, public downloads can still use the verified current revision. Raising retention cannot restore pruned evidence. For private access, issue a separate leaf Certificate with a fresh key, an unused Secret destination and sufficient retention. Verify the new public key and migrate consumers. Do not copy the previous key or reconstruct missing requests. Keep admission controls on imported and reused Secrets, especially at first issuance. The server cannot prove how a key was used before this Certificate existed or outside visible history.
+
 ### Approve a named exporter
 
 1. Give the application a persistent, writable `CLUSTERDESK_ACTIVITY_FILE` on storage supporting file sync, atomic rename and directory sync. Set `CLUSTERDESK_PKI_PRIVATE_EXPORT=true` and apply the installation change. Add the person's exporter name to the grant. At this point they can enroll.
