@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ArrowUpRight, GitFork, Package, ShieldCheck } from "lucide-react";
 import { useData } from "./use-data";
 import { Drawer, Pair, Status } from "./components";
@@ -7,7 +7,53 @@ import type {
   Package as PackageInfo,
   PackagePlan,
 } from "./api/generated";
-export type PackageCatalog = Catalog;
+import "./marketplace.css";
+
+const ExtensionDirectory = lazy(() => import("./extensions"));
+
+export function Marketplace({
+  revision,
+  openModule,
+  installed,
+}: {
+  revision: number;
+  openModule: (id: string) => void;
+  installed: Set<string>;
+}) {
+  const [viewers, showViewers] = useState(false);
+  return (
+    <>
+      <div
+        className="marketplace-views"
+        role="group"
+        aria-label="Marketplace views"
+      >
+        <button aria-pressed={!viewers} onClick={() => showViewers(false)}>
+          Controller catalog
+        </button>
+        <button aria-pressed={viewers} onClick={() => showViewers(true)}>
+          Resource viewers
+        </button>
+      </div>
+      {viewers ? (
+        <Suspense fallback={<p role="status">Loading viewer directory…</p>}>
+          <ExtensionDirectory
+            revision={revision}
+            openModule={openModule}
+            installed={installed}
+          />
+        </Suspense>
+      ) : (
+        <ControllerCatalog
+          revision={revision}
+          openModule={openModule}
+          installed={installed}
+        />
+      )}
+    </>
+  );
+}
+
 const states: Record<string, string> = {
   detected: "APIs detected",
   partial: "Partially detected",
@@ -111,17 +157,34 @@ function Lifecycle({ pkg }: { pkg: PackageInfo }) {
     </section>
   );
 }
-export function Marketplace({
-  entries,
+function ControllerCatalog({
+  revision,
   openModule,
   installed,
 }: {
-  entries: PackageInfo[];
+  revision: number;
   openModule: (id: string) => void;
   installed: Set<string>;
 }) {
   const [selection, setSelection] = useState("");
+  const [retry, setRetry] = useState(0);
+  const result = useData<Catalog>("/api/v1/catalog", revision + retry);
+  const entries = result.data?.entries ?? [];
   const chosen = entries.find((p) => p.id === selection);
+  if (result.error)
+    return (
+      <div className="error" role="alert">
+        <b>Unable to load the controller catalog</b>
+        <p>{result.error}</p>
+        <button onClick={() => setRetry((n) => n + 1)}>Retry</button>
+      </div>
+    );
+  if (result.busy && !result.data)
+    return (
+      <p className="panel empty" role="status">
+        Loading controller catalog…
+      </p>
+    );
   return (
     <>
       <div className="package-grid">

@@ -1,0 +1,22 @@
+.marketplace-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.marketplace-views button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  padding: 10px 2px;
+}
+.marketplace-views button:hover,
+.marketplace-views button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.marketplace-views button[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+}

@@ -1,0 +1,201 @@
+.extension-heading,
+.extension-permission-label,
+.extension-offers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+.extension-heading {
+  margin-bottom: 12px;
+}
+.extension-directory h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.extension-heading p,
+.extension-offers p {
+  margin: 4px 0 0;
+}
+.extension-note {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f4f9fc;
+}
+.extension-note ul {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}
+.extension-name {
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.extension-observed {
+  margin-top: 14px;
+}
+.extension-observed summary {
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+}
+.extension-observed dl {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 8px 0;
+}
+.extension-observed dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.extension-offers {
+  margin-top: 24px;
+}
+.extension-offers ul,
+.extension-permissions {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.extension-offers ul {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.extension-offers li {
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+.extension-offers li + li {
+  border-top: 1px solid var(--line);
+}
+.extension-offers strong span {
+  margin-inline-start: 4px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.extension-workspace > .extension-review-title,
+.extension-workspace form > h3:first-child {
+  margin-top: 0;
+  font-size: 18px;
+}
+.extension-workspace form > p:first-of-type,
+.extension-workspace > .extension-review-title + p {
+  margin-top: 6px;
+}
+.extension-workspace input[type="file"] {
+  min-width: 0;
+  overflow: hidden;
+}
+.extension-footer,
+.extension-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.extension-footer {
+  justify-content: flex-end;
+}
+.extension-downloads {
+  margin-top: 14px;
+}
+.extension-review-metadata {
+  margin-top: 10px;
+}
+.extension-review-metadata summary,
+.extension-comparison summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.extension-workspace .pair {
+  padding: 8px 0;
+}
+.extension-workspace .pair > strong {
+  min-width: 0;
+}
+.extension-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.extension-comparison section,
+.extension-permissions > li {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.extension-comparison h4 {
+  margin: 0 0 4px;
+}
+.extension-comparison p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.extension-comparison details {
+  margin-top: 5px;
+}
+.extension-comparison details .extension-permissions > li {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 6px 0 0;
+}
+.extension-compared-name {
+  overflow-wrap: anywhere;
+}
+.extension-comparison .pair {
+  display: block;
+}
+.extension-comparison .pair:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.extension-comparison .pair > strong {
+  display: block;
+  text-align: left;
+}
+.extension-permissions > li {
+  margin-bottom: 6px;
+}
+.extension-permission-label span,
+.extension-api {
+  color: var(--muted);
+}
+.extension-api {
+  overflow-wrap: anywhere;
+}
+.extension-permissions dl {
+  margin: 6px 0 0;
+  border-top: 1px solid var(--line);
+}
+.extension-permissions dl > div {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 6px 10px;
+  padding-top: 4px;
+}
+.extension-permissions dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.extension-permissions dt {
+  overflow-wrap: anywhere;
+}
+.extension-handoff {
+  padding-inline-start: 20px;
+}
+.extension-handoff li + li {
+  margin-top: 5px;
+}
+@media (max-width: 380px) {
+  .extension-observed dl {
+    grid-template-columns: 1fr;
+  }
+  .extension-comparison {
+    grid-template-columns: 1fr;
+  }
+}
