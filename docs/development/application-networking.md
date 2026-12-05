@@ -20,7 +20,7 @@ Use searchable, sortable directories under Networking, linked breadcrumbs and fu
 
 ## Repeat the data path checks
 
-Use a disposable mixed-architecture K3s lab with Traefik, enforced NetworkPolicy, cert-manager, kubectl, cmctl and curl. The client needs both HTTP and HTTPS access to the selected controller address. Check node taints and scheduling first. The fixture tolerates the Kubelab virtualization taint. It creates a unique namespace and a private CA, publishes reserved test hosts on the selected shared controller, scales its own Deployment and temporarily denies traffic to its own pods. It creates no public DNS records. Allow several minutes for certificate rotation and controller convergence.
+Use a disposable mixed-architecture K3s lab with Traefik, enforced NetworkPolicy, cert-manager, kubectl, cmctl, OpenSSL 3 and curl. The client needs both HTTP and HTTPS access to the selected controller address. Check node taints and scheduling first. The fixture tolerates the Kubelab virtualization taint. It creates a unique namespace and a private CA, publishes reserved test hosts on the selected shared controller, scales its own Deployment and temporarily denies traffic to its own pods. It creates no public DNS records. Allow several minutes for certificate rotation and controller convergence.
 
 Run the built console on loopback with writes enabled against the same explicit kubeconfig. Choose a new work directory below an existing private directory. Keep it until cleanup succeeds. Replace the example address with the approved controller IPv4 address.
 

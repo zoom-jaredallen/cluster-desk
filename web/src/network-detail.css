@@ -1,0 +1,60 @@
+.network-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.network-detail > header,
+.network-detail > .network-summary {
+  grid-column: 1 / -1;
+}
+.network-detail > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.network-detail > header h2 {
+  margin: 0;
+}
+.network-detail .panel {
+  min-width: 0;
+  padding: 1.1rem 1.25rem;
+}
+.network-detail .panel h3 {
+  font-size: 1rem;
+  margin: 0 0 0.45rem;
+}
+.network-detail .pair:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.network-detail small,
+.network-detail .panel p {
+  color: var(--muted);
+}
+.network-detail .panel p {
+  font-size: 0.85rem;
+  line-height: 1.55;
+  margin: 0.85rem 0 0;
+}
+@media (max-width: 980px) {
+  .network-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .network-detail .panel {
+    padding: 1rem;
+  }
+  .network-detail .pair {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+  }
+  .network-detail .pair strong {
+    text-align: left;
+  }
+}

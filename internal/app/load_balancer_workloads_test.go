@@ -23,7 +23,7 @@ func TestLBWorkloadServiceLifecycle(t *testing.T) {
 	const targetPath = "/api/v1/namespaces/lab/load-balancer-targets"
 	var live v1.Service
 	var extraDeployment, pods, sets string
-	var denied, external bool
+	var denied, external, inject bool
 	var dryRuns, writes int
 	uid, version := "web-uid", "7"
 	selector := `"selector":{"matchLabels":{"app":"web"}},"template":{"metadata":{"labels":{"app":"web"}}}`
@@ -69,6 +69,9 @@ func TestLBWorkloadServiceLifecycle(t *testing.T) {
 			svc.UID, svc.ResourceVersion = "service", "21"
 			if r.URL.Query().Get("dryRun") == "All" {
 				dryRuns++
+				if inject {
+					pods = `{"metadata":{"name":"unexpected","namespace":"lab","uid":"foreign","labels":{"app":"web"}}}`
+				}
 			} else {
 				writes++
 				live = svc
@@ -148,6 +151,10 @@ func TestLBWorkloadServiceLifecycle(t *testing.T) {
 	version = "9"
 	call("POST", routes, change, 409, nil)
 	version = "7"
+	inject = true
+	call("POST", routes, change, 409, nil)
+	inject = false
+	pods = ""
 	call("POST", routes, change, 200, nil)
 	var service client.LBService
 	call("GET", routes+"/web", nil, 200, &service)
@@ -188,8 +195,8 @@ func TestLBWorkloadServiceLifecycle(t *testing.T) {
 	call("DELETE", routes+"/web", remove, 200, &review)
 	remove.Token, remove.Expires, remove.ConfirmName = review.Token, &review.Expires, "web"
 	call("DELETE", routes+"/web", remove, 200, nil)
-	if dryRuns != 4 || writes != 2 {
-		t.Fatalf("got %d dry runs and %d writes, want 4 and 2", dryRuns, writes)
+	if dryRuns != 5 || writes != 2 {
+		t.Fatalf("got %d dry runs and %d writes, want 5 and 2", dryRuns, writes)
 	}
 
 	guest := change
@@ -201,7 +208,7 @@ func TestLBWorkloadServiceLifecycle(t *testing.T) {
 	call("POST", routes, change, 404, nil)
 	call("PATCH", routes+"/web", client.LBChange{Name: "web", UID: "service", Version: "21"}, 404, nil)
 	call("DELETE", routes+"/web", remove, 404, nil)
-	if dryRuns != 4 || writes != 2 {
+	if dryRuns != 5 || writes != 2 {
 		t.Fatal("disabled module sent upstream mutations")
 	}
 }

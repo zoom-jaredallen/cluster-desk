@@ -341,6 +341,7 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 	}
 	// Rebuild the exact request on confirmation. API-assigned ports and IPs are
 	// intentionally absent from the review identity because dry runs do not reserve them.
+	out.Warnings = append(out.Warnings, "Ingress routes use the Service name and port. Check existing routes before withdrawing or reusing this name. Even a ClusterIP Service can receive external traffic.")
 	out.Expires = expires
 	intent := in
 	intent.Token = ""
@@ -390,6 +391,24 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		return e
 	}
 	if confirm {
+		// Repeat membership checks after admission. An unrelated pod can start
+		// matching the selector without changing the workload resourceVersion.
+		inventory, err := s.lbInventoryFor(ctx, h, ns, b.target.Kind)
+		if err != nil {
+			return err
+		}
+		var fresh lbBinding
+		if create {
+			fresh = inventory.binding(b.target.Kind, b.target.Name, false)
+		} else {
+			fresh, err = inventory.owned(old)
+			if err != nil {
+				return err
+			}
+		}
+		if !reflect.DeepEqual(fresh.target, b.target) || !reflect.DeepEqual(fresh.owner, b.owner) || !maps.Equal(fresh.selector, b.selector) || !slices.Equal(fresh.members, b.members) || time.Now().Unix() >= int64(expires) {
+			return kube.E(409, "The review expired or the target changed. Review again.")
+		}
 		if e = apply(nil); e != nil {
 			return e
 		}

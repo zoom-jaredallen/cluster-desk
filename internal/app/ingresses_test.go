@@ -17,7 +17,10 @@ import (
 const ingressTestBase = "/api/v1/namespaces/lab/ingresses"
 const ingressTestBackend = "/apis/networking.k8s.io/v1"
 
+const slicePath = "/apis/discovery.k8s.io/v1/namespaces/lab/endpointslices"
+
 type ingressFixture struct {
+	onDryRun  func()
 	t         *testing.T
 	handler   http.Handler
 	data      map[string]string
@@ -31,6 +34,7 @@ type ingressFixture struct {
 func newIngressFixture(t *testing.T) *ingressFixture {
 	t.Helper()
 	f := &ingressFixture{t: t, data: map[string]string{
+		slicePath: `{"items":[]}`,
 		ingressTestBackend + "/ingressclasses/traefik": `{"apiVersion":"networking.k8s.io/v1","kind":"IngressClass","metadata":{"name":"traefik","uid":"class","resourceVersion":"2"},"spec":{"controller":"traefik.io/ingress-controller"}}`,
 		ingressTestBackend + "/ingresses":              `{"apiVersion":"networking.k8s.io/v1","kind":"IngressList","items":[]}`,
 		"/api/v1/namespaces/lab/services/web":          `{"apiVersion":"v1","kind":"Service","metadata":{"name":"web","namespace":"lab","uid":"svc","resourceVersion":"4"},"spec":{"type":"ClusterIP","selector":{"app":"web"},"ports":[{"name":"http","port":80,"protocol":"TCP"},{"name":"dns","port":53,"protocol":"UDP"}]}}`,
@@ -41,6 +45,9 @@ func newIngressFixture(t *testing.T) *ingressFixture {
 			f.reads = append(f.reads, r.URL.Path)
 		}
 		if r.Method == "POST" && r.URL.Path == ingressTestBackend+"/namespaces/lab/ingresses" {
+			if f.onDryRun != nil && r.URL.Query().Get("dryRun") == "All" {
+				f.onDryRun()
+			}
 			f.writes = append(f.writes, r.URL.Query().Get("dryRun"))
 			var route map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&route); err != nil {
@@ -168,11 +175,19 @@ func TestIngressWithdrawRejectsStaleAndExternallyManagedObjects(t *testing.T) {
 	f := newIngressFixture(t)
 	path := ingressTestBase + "/route"
 	upstream := ingressTestBackend + "/namespaces/lab/ingresses/route"
-	external := `{"apiVersion":"networking.k8s.io/v1","kind":"Ingress","metadata":{"name":"route","namespace":"lab","uid":"ingress-uid","resourceVersion":"7","labels":{"clusterdesk.local/managed-ingress":"true","kustomize.toolkit.fluxcd.io/name":"apps"}},"spec":{"ingressClassName":"traefik"}}`
+	external := `{"apiVersion":"networking.k8s.io/v1","kind":"Ingress","metadata":{"name":"route","namespace":"lab","uid":"ingress-uid","resourceVersion":"7","labels":{"clusterdesk.local/managed-ingress":"true","kustomize.toolkit.fluxcd.io/name":"apps"}},"spec":{"ingressClassName":"traefik","rules":[{"host":"example.test"}]}}`
 	f.data[upstream] = external
 	in := client.IngressWithdraw{Name: "route", UID: "ingress-uid", Version: "7"}
 	f.request("DELETE", path, "alice", in, 409)
 	f.data[upstream] = strings.ReplaceAll(external, `,"kustomize.toolkit.fluxcd.io/name":"apps"`, "")
+	f.request("DELETE", path, "alice", in, 409) // Copied label without field ownership.
+	original := f.data[upstream]
+	withManager := func(manager string) string {
+		return strings.Replace(original, `"labels":`, `"managedFields":[{"manager":"traefik","subresource":"status","fieldsV1":{"f:status":{}}},{"manager":"`+manager+`","fieldsV1":{"f:spec":{"f:rules":{},"f:ingressClassName":{}}}}],"labels":`, 1)
+	}
+	f.data[upstream] = withManager("other")
+	f.request("DELETE", path, "alice", in, 409)
+	f.data[upstream] = withManager("cluster-desk-ingress")
 	in.UID = "old"
 	f.request("DELETE", path, "alice", in, 409)
 	in.UID = "ingress-uid"
@@ -188,5 +203,36 @@ func TestIngressWithdrawRejectsStaleAndExternallyManagedObjects(t *testing.T) {
 	}
 	if !strings.Contains(f.deletions[0], `"dryRun":["All"]`) || strings.Contains(f.deletions[2], "dryRun") {
 		t.Fatalf("Incorrect deletion dry-run options: %v", f.deletions)
+	}
+}
+
+func TestIngressRechecksServiceAfterAdmission(t *testing.T) {
+	f := newIngressFixture(t)
+	in := ingressTestCreate()
+	review := f.review("POST", ingressTestBase, in)
+	in.Token, in.Expires, in.ConfirmName = review.Token, &review.Expires, in.Name
+	f.onDryRun = func() {
+		const path = "/api/v1/namespaces/lab/services/web"
+		f.data[path] = strings.ReplaceAll(f.data[path], `"uid":"svc"`, `"uid":"replacement"`)
+	}
+	f.request("POST", ingressTestBase, "alice", in, 409)
+	if !slices.Equal(f.writes, []string{"All", "All"}) {
+		t.Fatal(f.writes)
+	}
+}
+
+func TestIngressRejectsForeignEndpoints(t *testing.T) {
+	f := newIngressFixture(t)
+	const pod = `{"items":[{"metadata":{"namespace":"lab","name":"web","uid":"p","labels":{"app":"web"}},"status":{"podIP":"10.0.0.1","podIPs":[{"ip":"10.0.0.1"}]}}]}`
+	const good = `{"items":[{"metadata":{"name":"slice","namespace":"lab","labels":{"kubernetes.io/service-name":"web","endpointslice.kubernetes.io/managed-by":"endpointslice-controller.k8s.io"},"ownerReferences":[{"apiVersion":"v1","kind":"Service","name":"web","uid":"svc","controller":true}]},"endpoints":[{"addresses":["10.0.0.1"],"targetRef":{"kind":"Pod","namespace":"lab","name":"web","uid":"p"}}]}]}`
+	f.data["/api/v1/namespaces/lab/pods"] = pod
+	f.data[slicePath] = good
+	f.review("POST", ingressTestBase, ingressTestCreate())
+	for from, to := range map[string]string{"10.0.0.1": "192.0.2.1", `"uid":"svc"`: `"uid":"other"`, `"uid":"p"`: `"uid":"old"`, "endpointslice-controller.k8s.io": "manual", `"Pod","namespace":"lab"`: `"Pod","namespace":"other"`} {
+		f.data[slicePath] = strings.ReplaceAll(good, from, to)
+		f.request("POST", ingressTestBase, "alice", ingressTestCreate(), 409)
+	}
+	if len(f.writes) != 1 {
+		t.Fatal(f.writes)
 	}
 }

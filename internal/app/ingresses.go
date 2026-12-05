@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,8 +14,10 @@ import (
 	discovery "k8s.io/api/discovery/v1"
 	netv1 "k8s.io/api/networking/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 )
 
+const ingressFieldManager = "cluster-desk-ingress"
 const ingressManager = "clusterdesk.local/managed-ingress"
 const ingressCertificate = "clusterdesk.local/ingress-certificate"
 
@@ -28,7 +31,34 @@ func (s *Server) registerIngresses(route func(string, bool, func(http.ResponseWr
 }
 
 func ingressOwned(v *netv1.Ingress) bool {
-	return v.Labels[ingressManager] == "true" && len(v.OwnerReferences) == 0 && !externallyManaged(v.ObjectMeta)
+	if v.Labels[ingressManager] != "true" || len(v.OwnerReferences) != 0 || externallyManaged(v.ObjectMeta) || len(v.Spec.Rules) == 0 || v.Spec.IngressClassName == nil {
+		return false
+	}
+	// A copied label is insufficient. Leave routes taken over by a different
+	// spec manager at their source, while allowing controller status updates.
+	owned := false
+	for _, entry := range v.ManagedFields {
+		if entry.Subresource != "" || entry.FieldsV1 == nil {
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(entry.FieldsV1.Raw, &fields) != nil {
+			return false
+		}
+		spec, ok := fields["f:spec"]
+		if !ok {
+			continue
+		}
+		if entry.Manager != ingressFieldManager {
+			return false
+		}
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(spec, &keys) != nil {
+			return false
+		}
+		owned = owned || (keys["f:rules"] != nil && keys["f:ingressClassName"] != nil && (len(v.Spec.TLS) == 0 || keys["f:tls"] != nil))
+	}
+	return owned
 }
 
 func ingressRule(host, path, pathType string, backend netv1.IngressBackend) client.IngressRule {
@@ -298,4 +328,65 @@ func readIngressBackends(ctx context.Context, clients *kube.Clients, row *client
 			}
 		}
 	}
+}
+
+// A selector alone cannot exclude manually supplied EndpointSlices. Check
+// each destination against live selected Pods. An empty Service may scale up.
+func verifyIngressEndpoints(ctx context.Context, clients *kube.Clients, service *core.Service) error {
+	ns := service.Namespace
+	byService, err := lbSlices(ctx, clients, ns, []string{service.Name})
+	if err != nil {
+		return err
+	}
+	endpoints := byService[ns+"/"+service.Name]
+	if len(endpoints) == 0 {
+		return nil
+	}
+	api, err := clients.CoreV1()
+	if err != nil {
+		return err
+	}
+	selector := labels.SelectorFromSet(service.Spec.Selector)
+	addresses := map[string]map[string]bool{}
+	err = sgPages(func(o meta.ListOptions) ([]core.Pod, string, error) {
+		o.LabelSelector = selector.String()
+		page, e := api.Pods(ns).List(ctx, o)
+		if e != nil {
+			return nil, "", e
+		}
+		return page.Items, page.Continue, nil
+	}, func(p *core.Pod) {
+		if p.Namespace != ns || p.UID == "" || !selector.Matches(labels.Set(p.Labels)) {
+			return
+		}
+		ips := map[string]bool{}
+		for _, ip := range p.Status.PodIPs {
+			ips[ip.IP] = true
+		}
+		addresses[p.Name+"/"+string(p.UID)] = ips
+	})
+	if err != nil {
+		return err
+	}
+	unsafe := kube.E(409, "The Service has endpoints that cannot be verified against its selected pods. Check EndpointSlice ownership and retry.")
+	for i := range endpoints {
+		sl := &endpoints[i]
+		owner := meta.GetControllerOf(sl)
+		if sl.Labels[discovery.LabelManagedBy] != "endpointslice-controller.k8s.io" || owner == nil || owner.Kind != "Service" || owner.APIVersion != "v1" || owner.Name != service.Name || owner.UID != service.UID {
+			return unsafe
+		}
+		for _, ep := range sl.Endpoints {
+			ref := ep.TargetRef
+			if ref == nil || ref.Kind != "Pod" || ref.Namespace != ns || ref.UID == "" || len(ep.Addresses) == 0 {
+				return unsafe
+			}
+			ips := addresses[ref.Name+"/"+string(ref.UID)]
+			for _, ip := range ep.Addresses {
+				if ip == "" || !ips[ip] {
+					return unsafe
+				}
+			}
+		}
+	}
+	return nil
 }

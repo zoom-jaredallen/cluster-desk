@@ -4,6 +4,7 @@ import { NameList, PageActions, Pair, Status } from "./components";
 import { IngressEditor } from "./ingress-editor";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
+import "./network-detail.css";
 import "./ingresses.css";
 
 const ingressQuery = () => new URLSearchParams(location.hash.split("?")[1]);
@@ -133,42 +134,37 @@ function IngressDirectory({ items }: { items: IngressSummary[] }) {
 
 function IngressDetail({ row }: { row: IngressSummary }) {
   return (
-    <>
-      <section className="panel ingress-details" aria-label="Ingress overview">
-        <Pair name="Namespace">{row.namespace}</Pair>
-        <Pair name="Ingress class">{row.className || "Unspecified"}</Pair>
-        <Pair name="Management source">
-          {row.withdrawing ? "Withdrawal pending" : routeOwner(row)}
-        </Pair>
-        <Pair name="Controller addresses">
-          {row.addresses.join(", ") || "Pending"}
-        </Pair>
-        <Pair name="Client reachability">Unverified</Pair>
-        <p>Verify DNS and reachability from the intended clients.</p>
-        {!row.managed && !row.withdrawing && (
-          <p>This Ingress is read-only here. Manage it at its source.</p>
-        )}
-      </section>
-      <section className="panel ingress-details">
-        <h2>Routing rules</h2>
+    <div className="network-detail">
+      <header>
+        <div>
+          <h2>{row.name}</h2>
+          <small>{row.namespace}</small>
+        </div>
+        <Status value={routeStatus(row)} />
+      </header>
+      <section className="panel ingress-details network-summary">
+        <h3>Routing rules</h3>
         {row.rules.length === 0 ? (
           <p>No routing rules.</p>
         ) : (
           <ul className="ingress-rules">
             {row.rules.map((rule, i) => (
               <li key={i}>
-                <strong>
-                  {rule.pathType === "Default"
-                    ? "Default backend"
-                    : rule.host || "Any host"}
-                </strong>
-                {rule.path && (
-                  <span>
-                    {rule.path} · {rule.pathType || "Controller-defined"}
-                  </span>
-                )}
+                <div>
+                  <strong>
+                    {rule.pathType === "Default"
+                      ? "Default backend"
+                      : rule.host || "Any host"}
+                  </strong>
+                  {rule.path && (
+                    <span>
+                      {rule.path} · {rule.pathType || "Controller-defined"}
+                    </span>
+                  )}
+                </div>
                 {rule.service ? (
                   <span>
+                    Service{" "}
                     <a
                       href={relatedLink(
                         "load-balancers",
@@ -192,8 +188,23 @@ function IngressDetail({ row }: { row: IngressSummary }) {
           </ul>
         )}
       </section>
+      <section className="panel ingress-details" aria-label="Ingress overview">
+        <h3>Controller</h3>
+        <Pair name="Ingress class">{row.className || "Unspecified"}</Pair>
+        <Pair name="Management source">
+          {row.withdrawing ? "Withdrawal pending" : routeOwner(row)}
+        </Pair>
+        <Pair name="Controller addresses">
+          {row.addresses.join(", ") || "Pending"}
+        </Pair>
+        <Pair name="Client reachability">Unverified</Pair>
+        <p>Verify DNS and reachability from the intended clients.</p>
+        {!row.managed && !row.withdrawing && (
+          <p>This Ingress is read-only here. Manage it at its source.</p>
+        )}
+      </section>
       <section className="panel ingress-details">
-        <h2>TLS</h2>
+        <h3>TLS</h3>
         {row.tls.length === 0 ? (
           <p>HTTP route without TLS configuration.</p>
         ) : (
@@ -213,14 +224,19 @@ function IngressDetail({ row }: { row: IngressSummary }) {
               </Pair>
             )}
             {row.tls.map((tls, i) => (
-              <Pair key={i} name={tls.hosts.join(", ") || "TLS Secret"}>
-                {tls.secret || "Controller default certificate"}
-              </Pair>
+              <div key={i} className="ingress-tls-binding">
+                <Pair name="Hosts">
+                  {tls.hosts.join(", ") || "Controller default"}
+                </Pair>
+                <Pair name="TLS Secret">
+                  {tls.secret || "Controller default certificate"}
+                </Pair>
+              </div>
             ))}
           </>
         )}
       </section>
-    </>
+    </div>
   );
 }
 

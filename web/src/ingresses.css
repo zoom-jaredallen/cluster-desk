@@ -51,3 +51,36 @@
   width: 100%;
   min-width: 0;
 }
+
+.network-detail .ingress-rules {
+  list-style: none;
+  padding: 0;
+  margin-top: 1rem;
+}
+.network-detail .ingress-rules li {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  font-size: 0.9rem;
+}
+.network-detail .ingress-rules li + li {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+.network-detail .ingress-rules strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.network-detail .ingress-rules small {
+  font-size: 0.82rem;
+}
+@media (max-width: 700px) {
+  .network-detail .ingress-rules li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ingress-tls-binding + .ingress-tls-binding {
+  margin-top: 1rem;
+  border-top: 1px solid var(--line);
+}

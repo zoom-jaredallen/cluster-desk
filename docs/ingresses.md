@@ -25,3 +25,9 @@ In managed mode, creation and withdrawal require an administrator in the selecte
 TLS validation uses an exact Secret get. Scope those optional grants to eligible TLS Secret names with Kubernetes `resourceNames` where possible. The Certificate flow also needs a namespaced cert-manager Certificate get. The Certificate and manually managed Secret flows use the normal request identity and return object names only. HTTP creation is independent of cert-manager and Secret permissions.
 
 See [Kubernetes Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/) and the [cert-manager API reference](https://cert-manager.io/docs/reference/api-docs/).
+
+### Destination and ownership checks
+
+For standard K3s publication, grant EndpointSlice and Pod list in the selected namespace. At review and again after admission dry run, Cluster Desk checks the Service identity and verifies each current EndpointSlice against the standard Kubernetes controller, owning Service UID and selected Pod identities and addresses. Zero endpoints are allowed. Other endpoint controllers require separate qualification. Certificate-backed TLS also needs an explicit cert-manager association on the Secret.
+
+Kubernetes reconciles Services and routes continuously. Independent changes can race the final write or redirect a route afterwards. Protect endpoint, workload, Secret and Ingress writes with RBAC and admission policy. Withdraw routes before reusing their Service names. Cluster Desk offers withdrawal only for its labelled routes whose live routing fields still belong to its field manager. Copied or externally managed objects stay read-only. Field management records are ownership hints and grant no permissions.

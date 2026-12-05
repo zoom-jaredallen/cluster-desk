@@ -141,7 +141,7 @@ func ingressReviewToken(actor, method, ns string, expires int, intent, identitie
 
 func ingressAdmissionMatches(want, got *netv1.Ingress) bool {
 	return got.Name == want.Name && got.Namespace == want.Namespace &&
-		ingressOwned(got) && len(got.Finalizers) == 0 &&
+		len(got.OwnerReferences) == 0 && got.DeletionTimestamp == nil && !externallyManaged(got.ObjectMeta) && len(got.Finalizers) == 0 &&
 		maps.Equal(got.Labels, want.Labels) && maps.Equal(got.Annotations, want.Annotations) &&
 		reflect.DeepEqual(got.Spec, want.Spec)
 }
@@ -179,45 +179,15 @@ func (s *Server) createIngress(w http.ResponseWriter, r *http.Request, h *http.C
 	if err != nil {
 		return err
 	}
-	class, err := network.IngressClasses().Get(ctx, in.ClassName, meta.GetOptions{})
-	if err != nil {
-		return kube.SDKError(err)
+	resolve := func() (*netv1.Ingress, string, error) {
+		return s.resolveIngress(ctx, clients, network, s.principal(r).actor, ns, expires, in)
 	}
-	classID := ingressIdentity(class)
-	if !classID.known() || class.Name != in.ClassName || class.DeletionTimestamp != nil || class.Spec.Controller == "" {
-		return kube.E(409, "The selected Ingress class is unavailable. Choose it again.")
-	}
-	core, err := clients.CoreV1()
+	want, token, err := resolve()
 	if err != nil {
 		return err
-	}
-	service, err := core.Services(ns).Get(ctx, in.Service, meta.GetOptions{})
-	if err != nil {
-		return kube.SDKError(err)
-	}
-	serviceID := ingressIdentity(service)
-	if !serviceID.known() || service.Namespace != ns || service.Name != in.Service || !ingressBackendService(service) || ingressServicePort(service, in.Port, "") == nil {
-		return kube.E(422, "Choose an active same-namespace Service with a selector and the selected TCP port.")
-	}
-	want := newIngress(ns, in)
-	binding, err := s.ingressTLS(ctx, clients, ns, in)
-	if err != nil {
-		return err
-	}
-	if binding.Name != "" {
-		want.Spec.TLS = []netv1.IngressTLS{{Hosts: []string{in.Host}, SecretName: binding.Name}}
-	}
-	if err := checkIngressHost(ctx, network, ns, in.Name, in.Host); err != nil {
-		return err
-	}
-	intent := in
-	intent.Token, intent.ConfirmName, intent.Expires = "", "", nil
-	token := ingressReviewToken(s.principal(r).actor, r.Method, ns, expires, intent, []any{classID, serviceID, binding, want.Spec})
-	if in.Token != "" && !hmac.Equal([]byte(in.Token), []byte(token)) {
-		return kube.E(409, "The Ingress or a dependency changed. Review again.")
 	}
 	api := network.Ingresses(ns)
-	opts := meta.CreateOptions{FieldManager: "cluster-desk-ingress", DryRun: []string{meta.DryRunAll}, FieldValidation: "Strict"}
+	opts := meta.CreateOptions{FieldManager: ingressFieldManager, DryRun: []string{meta.DryRunAll}, FieldValidation: "Strict"}
 	got, err := api.Create(ctx, want, opts)
 	if err != nil {
 		return kube.SDKError(err)
@@ -229,11 +199,17 @@ func (s *Server) createIngress(w http.ResponseWriter, r *http.Request, h *http.C
 		"The selected Ingress controller can expose this Service to clients outside the cluster.",
 		"After applying, verify DNS, controller reconciliation and client reachability.",
 	}
-	if binding.Name != "" {
+	if len(want.Spec.TLS) > 0 {
 		warnings = append(warnings, "TLS uses the selected Secret. Verify trust and hostname from the intended clients.")
 	}
 	out := client.IngressReview{Ingress: ingressSummary(want), Warnings: warnings, Token: token, Expires: expires}
+	// The preview has no live field ownership record yet. Show the verified intent.
+	out.Ingress.Certificate = in.Certificate
 	if in.Token != "" {
+		// Admission can take seconds. Repeat the identity and destination checks before writing.
+		if _, _, err = resolve(); err != nil {
+			return err
+		}
 		if _, err := ingressExpiry(in.Name, in.ConfirmName, in.Token, in.Expires); err != nil {
 			return err
 		}
@@ -334,4 +310,48 @@ func (s *Server) withdrawIngress(w http.ResponseWriter, r *http.Request, h *http
 	}
 	output(w, 200, out)
 	return nil
+}
+
+func (s *Server) resolveIngress(ctx context.Context, clients *kube.Clients, network networking.NetworkingV1Interface, actor, ns string, expires int, in client.IngressCreate) (*netv1.Ingress, string, error) {
+	class, err := network.IngressClasses().Get(ctx, in.ClassName, meta.GetOptions{})
+	if err != nil {
+		return nil, "", kube.SDKError(err)
+	}
+	classID := ingressIdentity(class)
+	if !classID.known() || class.Name != in.ClassName || class.DeletionTimestamp != nil || class.Spec.Controller == "" {
+		return nil, "", kube.E(409, "The selected Ingress class is unavailable. Choose it again.")
+	}
+	core, err := clients.CoreV1()
+	if err != nil {
+		return nil, "", err
+	}
+	service, err := core.Services(ns).Get(ctx, in.Service, meta.GetOptions{})
+	if err != nil {
+		return nil, "", kube.SDKError(err)
+	}
+	serviceID := ingressIdentity(service)
+	if !serviceID.known() || service.Namespace != ns || service.Name != in.Service || !ingressBackendService(service) || ingressServicePort(service, in.Port, "") == nil {
+		return nil, "", kube.E(422, "Choose an active same-namespace Service with a selector and the selected TCP port.")
+	}
+	if err := verifyIngressEndpoints(ctx, clients, service); err != nil {
+		return nil, "", err
+	}
+	want := newIngress(ns, in)
+	binding, err := s.ingressTLS(ctx, clients, ns, in)
+	if err != nil {
+		return nil, "", err
+	}
+	if binding.Name != "" {
+		want.Spec.TLS = []netv1.IngressTLS{{Hosts: []string{in.Host}, SecretName: binding.Name}}
+	}
+	if err := checkIngressHost(ctx, network, ns, in.Name, in.Host); err != nil {
+		return nil, "", err
+	}
+	intent := in
+	intent.Token, intent.ConfirmName, intent.Expires = "", "", nil
+	token := ingressReviewToken(actor, http.MethodPost, ns, expires, intent, []any{classID, serviceID, binding, want.Spec})
+	if in.Token != "" && !hmac.Equal([]byte(in.Token), []byte(token)) {
+		return nil, "", kube.E(409, "The Ingress or a dependency changed. Review again.")
+	}
+	return want, token, nil
 }

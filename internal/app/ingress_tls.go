@@ -132,14 +132,16 @@ func ingressSecretMatchesCertificate(secret *core.Secret, name, uid string) bool
 	if associated != "" && associated != name {
 		return false
 	}
+	matched := name == "" || associated == name
 	for _, ref := range secret.OwnerReferences {
 		if ref.Kind == "Certificate" && ref.APIVersion == "cert-manager.io/v1" {
-			if name != ref.Name || uid != string(ref.UID) {
+			matched = true
+			if name == "" || uid == "" || name != ref.Name || uid != string(ref.UID) {
 				return false
 			}
 		}
 	}
-	return true
+	return matched
 }
 
 func validIngressTLSSecret(secret *core.Secret, host string, now time.Time) bool {

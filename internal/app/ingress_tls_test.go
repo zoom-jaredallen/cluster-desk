@@ -93,6 +93,9 @@ func TestIngressCertificateRequiresCurrentReadyConditionAndMatchingSecret(t *tes
 	in := ingressTestCreate()
 	in.Certificate = "site"
 	f.request("POST", ingressTestBase, "alice", in, 422)
+	delete(secret.Annotations, certificateSecretOwner)
+	f.tlsSecret(secret)
+	f.request("POST", ingressTestBase, "alice", in, 422)
 	secret.Annotations["cert-manager.io/certificate-name"] = "site"
 	f.tlsSecret(secret)
 	f.data[ingressTLSCertificatePath] = strings.ReplaceAll(ingressTLSCertificateFixture, `"observedGeneration":2`, `"observedGeneration":1`)

@@ -9,6 +9,7 @@ import { NameList, PageActions, Pair, Status } from "./components";
 import { CertificateRequest } from "./certificate-request";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
+import "./network-detail.css";
 import "./certificates.css";
 
 const params = () => new URLSearchParams(location.hash.split("?")[1]);
@@ -67,11 +68,7 @@ const issuerStatus = {
 };
 
 const date = (time?: string) =>
-  time ? (
-    <time dateTime={time}>{new Date(time).toLocaleString()}</time>
-  ) : (
-    "—"
-  );
+  time ? <time dateTime={time}>{new Date(time).toLocaleString()}</time> : "—";
 
 function CertificateDirectory({
   namespace,
@@ -169,7 +166,8 @@ function CertificateDirectory({
         ) : (
           <p className="empty" role={result.busy ? "status" : "alert"}>
             {result.error || list?.message || "Loading certificates…"}
-            {list?.state === "denied" && !namespace &&
+            {list?.state === "denied" &&
+              !namespace &&
               " Select a namespace with Certificate access."}
           </p>
         )}
@@ -181,7 +179,10 @@ function CertificateDirectory({
           close={() => request(false)}
           accepted={(certificate) => {
             request(false);
-            location.hash = certificateLink(certificate.namespace, certificate.name);
+            location.hash = certificateLink(
+              certificate.namespace,
+              certificate.name,
+            );
           }}
         />
       )}
@@ -226,7 +227,8 @@ function CertificateDetail({
     revision + tick,
   );
   const c = result.data;
-  const observing = c?.status === "pending" ||
+  const observing =
+    c?.status === "pending" ||
     (c?.status === "unknown" && c.source === "clusterDesk");
   useEffect(() => {
     if (!observing) return;
@@ -251,8 +253,8 @@ function CertificateDetail({
   });
   if (namespace) ingressQuery.set("namespace", namespace);
   return (
-    <div className="certificate-detail">
-      <header className="certificate-heading">
+    <div className="network-detail">
+      <header>
         <div>
           <h2>{c.name}</h2>
           <small>{c.namespace}</small>
@@ -266,7 +268,10 @@ function CertificateDetail({
           </a>
         </PageActions>
       )}
-      <section className="panel certificate-section" aria-label="Certificate overview">
+      <section
+        className="panel network-summary"
+        aria-label="Certificate overview"
+      >
         <h3>Certificate overview</h3>
         <Pair name="DNS names">
           <NameList items={c.dnsNames} label="DNS names" />
@@ -277,36 +282,49 @@ function CertificateDetail({
         </Pair>
         <Pair name="Certificate revision">{c.revision ?? "—"}</Pair>
       </section>
-      <section className="panel certificate-section" aria-label="Issuer diagnostics">
+      <section className="panel" aria-label="Issuer diagnostics">
         <h3>Issuer diagnostics</h3>
         <Pair name={c.issuer.kind || "Issuer"}>{c.issuer.name || "—"}</Pair>
         <Pair name="Issuer scope">
-          {c.issuer.namespace || (c.issuer.kind === "ClusterIssuer" ? "Cluster" : c.issuer.group)}
+          {c.issuer.namespace ||
+            (c.issuer.kind === "ClusterIssuer" ? "Cluster" : c.issuer.group)}
         </Pair>
         <Pair name="Issuer readiness">
-          <Status value={issuer ? issuerStatus[issuer.state] : "Readiness unknown"} />
+          <Status
+            value={issuer ? issuerStatus[issuer.state] : "Readiness unknown"}
+          />
         </Pair>
         {issuer?.condition && (
-          <Pair name="Ready condition"><Condition condition={issuer.condition} /></Pair>
+          <Pair name="Ready condition">
+            <Condition condition={issuer.condition} />
+          </Pair>
         )}
         {issuer?.message && <p>{issuer.message}</p>}
       </section>
-      <section className="panel certificate-section" aria-label="Issuance and renewal">
+      <section className="panel" aria-label="Issuance and renewal">
         <h3>Issuance and renewal</h3>
         <Pair name="Valid from">{date(c.notBefore)}</Pair>
         <Pair name="Expires">{date(c.notAfter)}</Pair>
         <Pair name="Renewal status">{renewalStatus[c.renewal]}</Pair>
         <Pair name="Scheduled renewal">{date(c.renewalTime)}</Pair>
         {!!c.failedIssuanceAttempts && (
-          <Pair name="Failed issuance attempts">{c.failedIssuanceAttempts}</Pair>
+          <Pair name="Failed issuance attempts">
+            {c.failedIssuanceAttempts}
+          </Pair>
         )}
-        {c.lastFailureTime && <Pair name="Last issuance failure">{date(c.lastFailureTime)}</Pair>}
+        {c.lastFailureTime && (
+          <Pair name="Last issuance failure">{date(c.lastFailureTime)}</Pair>
+        )}
         {c.conditions.map((condition) => (
           <Pair key={condition.type} name={condition.type + " condition"}>
             <Condition condition={condition} />
           </Pair>
         ))}
-        {c.status === "pending" && <p role="status">Waiting for cert-manager to issue the certificate.</p>}
+        {c.status === "pending" && (
+          <p role="status">
+            Waiting for cert-manager to issue the certificate.
+          </p>
+        )}
       </section>
     </div>
   );

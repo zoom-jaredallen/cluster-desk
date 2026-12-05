@@ -379,6 +379,42 @@ class Trial:
                 return False
 
         wait("Served certificate matches the issued leaf", serving)
+        # Changing SNI alone may select an unrelated default certificate.
+        # Check both names against the same trusted, actually served leaf.
+        with (
+            socket.create_connection((str(self.args.address), 443), timeout=5) as sock,
+            self.context().wrap_socket(sock, server_hostname=self.host) as conn,
+        ):
+            der = conn.getpeercert(binary_form=True)
+        require(hashlib.sha256(der).hexdigest() == expected, "Served leaf changed")
+
+        def verify_name(host):
+            return sp.run(
+                [
+                    "openssl",
+                    "verify",
+                    "-CAfile",
+                    str(self.args.work / "ca.pem"),
+                    "-verify_hostname",
+                    host,
+                ],
+                check=False,
+                input=ssl.DER_cert_to_PEM_cert(der),
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+
+        require(
+            verify_name(self.host).returncode == 0,
+            "Use OpenSSL 3 to check the trusted leaf",
+        )
+        mismatch = verify_name("wrong." + self.host)
+        require(
+            mismatch.returncode != 0
+            and "hostname mismatch" in (mismatch.stdout + mismatch.stderr).lower(),
+            "Expected hostname mismatch on the same trusted leaf",
+        )
         try:
             self.fingerprint("wrong." + self.host)
         except ssl.SSLCertVerificationError:
