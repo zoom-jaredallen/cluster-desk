@@ -7023,6 +7023,62 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/pools/{name}/placement": {
+      "get": {
+        "operationId": "inspectVMPoolPlacement",
+        "description": "Observe live owned pool members and advisory scheduling headroom. Optional evidence can be missing, denied or partial. No changes are made.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pool placement observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolPlacement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -16304,6 +16360,304 @@
             "type": "string"
           },
           "architecture": {
+            "type": "string"
+          }
+        }
+      },
+      "PoolPlacement": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "uid",
+          "resourceVersion",
+          "observedAt",
+          "desired",
+          "current",
+          "ready",
+          "memberState",
+          "instanceState",
+          "launcherState",
+          "nodeState",
+          "usageState",
+          "template",
+          "issues",
+          "members",
+          "nodes"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "desired": {
+            "type": "integer"
+          },
+          "current": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "integer"
+          },
+          "memberState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable",
+              "not-needed"
+            ]
+          },
+          "instanceState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable",
+              "not-needed"
+            ]
+          },
+          "launcherState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable",
+              "not-needed"
+            ]
+          },
+          "nodeState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable",
+              "not-needed"
+            ]
+          },
+          "usageState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "denied",
+              "missing",
+              "unavailable",
+              "not-needed"
+            ]
+          },
+          "template": {
+            "$ref": "#/components/schemas/PoolPlacementTemplate"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolPlacementMember"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolPlacementNode"
+            }
+          }
+        }
+      },
+      "PoolPlacementTemplate": {
+        "type": "object",
+        "required": [
+          "dedicatedCPU",
+          "requests",
+          "unknowns"
+        ],
+        "properties": {
+          "architecture": {
+            "type": "string"
+          },
+          "vcpus": {
+            "type": "integer"
+          },
+          "guestMemory": {
+            "type": "string"
+          },
+          "dedicatedCPU": {
+            "type": "boolean"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolPlacementRequest"
+            }
+          },
+          "unknowns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PoolPlacementRequest": {
+        "type": "object",
+        "description": "Template request or minimum slot demand, before launcher overhead and admission.",
+        "required": [
+          "name",
+          "quantity",
+          "source"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "template",
+              "dedicated-cpu",
+              "pod-slot"
+            ]
+          }
+        }
+      },
+      "PoolPlacementMember": {
+        "type": "object",
+        "required": [
+          "name",
+          "uid",
+          "phase",
+          "readiness",
+          "issues"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "instanceUID": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not-ready",
+              "unknown"
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PoolPlacementNode": {
+        "type": "object",
+        "description": "Counts are observed members on this node name. Completeness is described by memberState and instanceState.",
+        "required": [
+          "name",
+          "uid",
+          "architecture",
+          "state",
+          "members",
+          "ready",
+          "issues",
+          "resources"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "excluded",
+              "unknown",
+              "no-observed-blocker"
+            ]
+          },
+          "members": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "integer"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolPlacementResource"
+            }
+          }
+        }
+      },
+      "PoolPlacementResource": {
+        "type": "object",
+        "description": "Headroom is allocatable less bound nonterminal Pod requests. It is omitted without complete inventory.",
+        "required": [
+          "name",
+          "allocatable"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "allocatable": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "string"
+          },
+          "headroom": {
             "type": "string"
           }
         }

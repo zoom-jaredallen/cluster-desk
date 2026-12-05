@@ -1,3 +1,10 @@
+.pool-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  margin-bottom: 4px;
+}
 .pool-panel {
   overflow-wrap: anywhere;
 }
