@@ -30,6 +30,8 @@ func TestReviewedSnapshot(t *testing.T) {
 		{"protected snapshot label deletion", "DELETE", "managedSnapshotLabel", 409},
 		{"managed snapshot field manager preview", "GET", "managedSnapshotFields", 200},
 		{"managed snapshot field manager deletion", "DELETE", "managedSnapshotFields", 409},
+		{"KubeVirt content readiness missing", "POST", "unknownContentClaim", 409},
+		{"KubeVirt content not ready", "POST", "pendingContentClaim", 409},
 		{"changed claim", "POST", "changedClaim", 409}, {"captured claim", "POST", "sameClaim", 202}, {"CSI unready", "POST", "pendingClaim", 409}, {"CSI denied", "POST", "deniedClaim", 409},
 		{"review", "GET", "", 200}, {"rollback", "POST", "", 202}, {"remove", "DELETE", "", 202}, {"wrong confirmation", "DELETE", "confirmation", 409}, {"stale", "POST", "stale", 409}, {"replaced snapshot", "DELETE", "replaced", 409}, {"partial", "POST", "partial", 409}, {"active restore", "DELETE", "busy", 409}, {"copy in progress", "DELETE", "clone", 409}, {"running", "POST", "running", 409}, {"cannot establish consumers", "DELETE", "denied", 403},
 	} {
@@ -107,6 +109,12 @@ func TestReviewedSnapshot(t *testing.T) {
 					}
 				case recoveryContentsPath:
 					result = strings.Replace(recoveryCapturedRoot, `,{"name":"extra","persistentVolumeClaim":{"claimName":"extra-data"}}`, "", 1)
+					if tc.block == "unknownContentClaim" {
+						result = strings.Replace(result, `"status":{"readyToUse":true}`, `"status":{}`, 1)
+					}
+					if tc.block == "pendingContentClaim" {
+						result = strings.Replace(result, `"readyToUse":true`, `"readyToUse":false`, 1)
+					}
 				case recoveryCSIPath:
 					verifyingCSI.Store(true)
 					result = recoveryCSIRoot

@@ -138,11 +138,14 @@ func TestRecoveryDisks(t *testing.T) {
 func TestRecoveryCopyRechecksCapturedCSI(t *testing.T) {
 	const copy = `{"action":"restore","name":"copy","snapshot":"saved","snapshotUID":"snap-id"}`
 	for _, tc := range []struct {
-		name       string
-		fail, want int
+		name                    string
+		fail, bindingFail, want int
+		contentPending          bool
 	}{
-		{"CSI not ready", 0, 409},
-		{"CSI read denied to older caller", 403, 202},
+		{"CSI not ready", 0, 0, 409, false},
+		{"CSI not ready and binding denied", 0, 403, 409, false},
+		{"CSI read denied to older caller", 403, 0, 202, false},
+		{"KubeVirt content not ready", 0, 0, 409, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writes := 0
@@ -153,14 +156,24 @@ func TestRecoveryCopyRechecksCapturedCSI(t *testing.T) {
 				case recoverySnapshots + "/saved":
 					io.WriteString(w, recoveryBoundSnapshot)
 				case recoveryContentsPath:
-					io.WriteString(w, recoveryCapturedRoot)
+					content := recoveryCapturedRoot
+					if tc.contentPending {
+						content = strings.Replace(content, `"readyToUse":true`, `"readyToUse":false`, 1)
+					}
+					io.WriteString(w, content)
 				case recoveryCSIPath:
-					if tc.fail != 0 {
+					if tc.contentPending {
+						io.WriteString(w, recoveryCSIRoot)
+					} else if tc.fail != 0 {
 						recoveryFailure(w, tc.fail)
 					} else {
 						io.WriteString(w, strings.Replace(recoveryCSIRoot, `"readyToUse":true`, `"readyToUse":false`, 1))
 					}
 				case recoveryCSIBindingPath:
+					if tc.bindingFail != 0 {
+						recoveryFailure(w, tc.bindingFail)
+						return
+					}
 					io.WriteString(w, recoveryCSIRootBinding)
 				case recoveryClones:
 					writes++

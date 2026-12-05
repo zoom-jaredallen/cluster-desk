@@ -107,9 +107,9 @@ func inspectRecoveryDisks(ctx context.Context, base string, c *http.Client, sc s
 		}
 	}
 
-	content, message, mismatch := recoveryVMContent(ctx, sc, ns, snap)
+	content, message, blocked := recoveryVMContent(ctx, sc, ns, snap)
 	result.report.Message = message
-	if mismatch {
+	if blocked {
 		result.report.CopyBlockReason = message
 	}
 	if content != nil {
@@ -119,7 +119,9 @@ func inspectRecoveryDisks(ctx context.Context, base string, c *http.Client, sc s
 		if template == nil {
 			result.report.Message = "The captured guest template is unavailable. Coverage is incomplete."
 		} else {
-			result.report.Coverage = "complete"
+			if message == "" {
+				result.report.Coverage = "complete"
+			}
 			for _, vol := range template.Spec.Volumes {
 				current, exists := volumes[vol.Name]
 				if recoveryConfigurationVolume(vol.VolumeSource) {
@@ -158,6 +160,7 @@ func inspectRecoveryDisks(ctx context.Context, base string, c *http.Client, sc s
 				result.report.CopyBlockReason = row.Message
 			} else {
 				result.backups[row.Name] = backup
+				var mismatch bool
 				row, mismatch = inspectRecoveryCSI(ctx, api, content, backup)
 				if source.MemoryDump != nil {
 					row.State, row.Message = "omitted", "KubeVirt saves the memory dump but skips it during VM restore."
@@ -232,6 +235,12 @@ func recoveryVMContent(ctx context.Context, sc snapshotclient.SnapshotV1beta1Int
 	if item.Status != nil && item.Status.Error != nil {
 		return item, "KubeVirt reported a snapshot content failure. Inspect the controller before restoring.", true
 	}
+	if item.Status == nil || item.Status.ReadyToUse == nil {
+		return item, "KubeVirt has not reported snapshot content readiness. Refresh before restoring.", false
+	}
+	if !*item.Status.ReadyToUse {
+		return item, "KubeVirt snapshot content is not ready. Wait for the controller before restoring.", true
+	}
 	return item, "", false
 }
 
@@ -275,21 +284,15 @@ func inspectRecoveryCSI(ctx context.Context, api csi.SnapshotV1Interface, conten
 
 	info, _ := recoverySnapshotDetails(ctx, api, item)
 	row.CsiContent, row.Driver, row.RestoreSize = info.Content, info.Driver, info.RestoreSize
-	switch info.Status {
-	case "error", "deleting":
-		row.State, row.Message = info.Status, info.Message
-	default:
-		switch info.Binding {
-		case "verified":
-			row.State = info.Status
-			if row.State != "ready" {
-				row.Message = info.Message
-			}
-		case "pending":
-			row.State, row.Message = "pending", info.Message
-		default:
-			row.Message = info.Message
+	// A denied binding read must never erase an observed non-ready state.
+	row.Message = info.Message
+	if info.Status != "ready" || info.Binding == "verified" {
+		row.State = info.Status
+		if row.State == "ready" {
+			row.Message = ""
 		}
+	} else if info.Binding == "pending" {
+		row.State = "pending"
 	}
 	return row, info.Binding == "mismatch"
 }
