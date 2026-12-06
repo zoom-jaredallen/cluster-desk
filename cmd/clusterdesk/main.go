@@ -94,10 +94,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	activity, err := app.OpenActivity(os.Getenv("CLUSTERDESK_ACTIVITY_FILE"))
+	desk, activity, err := app.OpenDesk(os.Getenv("CLUSTERDESK_DATABASE"), os.Getenv("CLUSTERDESK_ACTIVITY_FILE"), os.Getenv("CLUSTERDESK_BACKUP_KEY_FILE"))
 	if err != nil {
 		return err
 	}
+	defer desk.Close()
 	signer := os.Getenv("CLUSTERDESK_CDI_SIGNER_NAMESPACE")
 	if signer != "" && (managed == nil || !kube.Label(signer) || proxy == nil || os.Getenv("CLUSTERDESK_UPLOAD_CA") != "") {
 		return fmt.Errorf("live CDI signer requires managed mode, a namespace, a proxy URL and no static CA")
@@ -106,7 +107,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	s := &app.Server{Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	s := &app.Server{Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	workers, stopWorkers := context.WithCancel(ctx)
+	s.RunDesk(workers)
+	defer func() { stopWorkers(); desk.Wait() }()
 	logLoadedExtensions(reg)
 	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"), managed != nil)
 }

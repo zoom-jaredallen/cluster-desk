@@ -8396,3 +8396,146 @@ test("RC19 honors disabled devices on the running instance in both console menus
   );
   assert.equal(await page.locator("iframe").count(), 0);
 });
+
+async function deskBrowser(t, admin = true) {
+  const { page } = await fixture(t);
+  let profile = { revision: "0", columns: [], views: [], favourites: [] },
+    tasks = [],
+    writes = 0;
+  const policy = {
+    revision: "1",
+    activityDays: 90,
+    taskDays: 30,
+    backupDays: 7,
+    scheduled: false,
+    schedule: "0 2 * * *",
+  };
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        mode: "local",
+        authenticated: true,
+        writable: admin,
+        preferences: true,
+        profileID: "demo",
+        applicationAdmin: admin,
+        backgroundPower: admin,
+        persistentState: true,
+      },
+    }),
+  );
+  await page.route("**/api/v1/desk/**", (r) => {
+    const req = r.request(),
+      url = new URL(req.url()).pathname.split("/desk/")[1],
+      send = (json) => r.fulfill({ json });
+    if (url === "profile") {
+      if (req.method() === "PUT")
+        profile = { ...req.postDataJSON(), revision: "2" };
+      return send(profile);
+    }
+    if (url === "tasks") {
+      if (req.method() === "POST") {
+        writes++;
+        const b = req.postDataJSON();
+        tasks = b.targets.map((v, i) => ({
+          ...v,
+          id: String(i),
+          action: b.action,
+          at: Date.now(),
+          state: "Queued",
+        }));
+      }
+      return send({ items: tasks });
+    }
+    if (url === "settings")
+      return send({
+        driver: "bbolt",
+        schema: "1",
+        bytes: 65536,
+        profiles: 1,
+        tasks: 2,
+        activity: 34,
+        keyReady: true,
+        policy,
+        lastBackup: "",
+        backupError: "",
+        backups: [],
+      });
+    if (url === "restore/review")
+      return send({
+        ticket: "review",
+        profiles: 1,
+        tasks: 2,
+        activity: 3,
+        created: "2026-12-06T00:00:00Z",
+        policy,
+      });
+    if (url === "check")
+      return send({ message: "Storage integrity check passed." });
+    return r.fulfill({ status: 404, json: { message: "Unexpected request" } });
+  });
+  return { page, writes: () => writes };
+}
+test("RC20 saves personal preferences, scopes settings and restores favourites after reload", async (t) => {
+  const { page } = await deskBrowser(t, false);
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Add to favourites" }).click();
+  await page.getByRole("button", { name: "Remove from favourites" }).waitFor();
+  await page.goto(base + "/#/settings");
+  await page.getByRole("link", { name: "Virtual machines / lab" }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: "Backup & restore" }).count(),
+    0,
+  );
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith("/desk/profile") && r.request().method() === "PUT",
+  );
+  await page.getByLabel("Compact inventory rows").check();
+  await saved;
+  await page.reload();
+  await page.getByLabel("Compact inventory rows").waitFor();
+  assert.ok(await page.getByLabel("Compact inventory rows").isChecked());
+});
+test("RC20 application storage checks and reviewed encrypted restore fit phone width", async (t) => {
+  const { page } = await deskBrowser(t);
+  await page.goto(base + "/#/settings?section=storage");
+  await page.getByRole("button", { name: "Check integrity" }).click();
+  await page.getByText("Storage integrity check passed.").waitFor();
+  await page.getByRole("link", { name: "Backup & restore" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Create backup" }).waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page
+    .getByLabel("Encrypted archive")
+    .setInputFiles({
+      name: "sample.cdesk",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from("fixture"),
+    });
+  await page.getByRole("button", { name: "Verify and review" }).click();
+  const confirm = page.getByRole("button", { name: "Restore configuration" });
+  await confirm.waitFor();
+  assert.ok(await confirm.isDisabled());
+  await page.getByLabel(/Type RESTORE/).fill("RESTORE");
+  assert.ok(await confirm.isEnabled());
+});
+test("RC20 submits a single background batch and reads the server task after reload", async (t) => {
+  const { page, writes } = await deskBrowser(t);
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByLabel("Select lab/pi-vm").check();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("button", { name: "Stop 1 VM", exact: true }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  assert.equal(writes(), 1);
+  await page.reload();
+  await page.getByRole("button", { name: /Recent tasks · 1/ }).click();
+  await page.locator(".task-row").getByText("Queued").waitFor();
+  await page.getByRole("link", { name: "Task history" }).click();
+  await page.getByRole("heading", { name: "My VM operations" }).waitFor();
+  assert.equal(writes(), 1);
+});

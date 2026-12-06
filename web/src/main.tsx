@@ -1,3 +1,5 @@
+import { FavouriteLinks, ProfileProvider, PinPage } from "./desk-profile";
+import { Settings as SettingsIcon } from "lucide-react";
 import { VMPanels } from "./vm-panels";
 import { VMWorkspace, VMCrumbs, Theme } from "./vm-workspace";
 import { VMTasks } from "./vm-tasks";
@@ -180,7 +182,9 @@ function networkBack(page: "ingresses") {
   return "#/" + page + (q.size ? "?" + q : "");
 }
 const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
+const DeskSettings = lazy(() => import("./desk-settings"));
 const descriptions: Partial<Record<Page, string>> = {
+  settings: "Personal preferences and application storage",
   dashboard: "Cluster capacity and resource inventory",
   activity:
     "Requests in local time. For accepted requests, check the resource for the final outcome.",
@@ -424,6 +428,9 @@ function App() {
         ]
       : []),
     { page: "activity", icon: History },
+    ...(session.data?.preferences
+      ? [{ page: "settings" as const, icon: SettingsIcon }]
+      : []),
   );
   const guests: NavItem[] = [];
   if (featureEnabled("vms")) guests.push({ page: "vms", icon: Monitor });
@@ -490,6 +497,7 @@ function App() {
       !platform &&
       !optional &&
       !store &&
+      page !== "settings" &&
       !activityPage
       ? "/api/v1/events" + namespaced(namespace)
       : "",
@@ -506,6 +514,7 @@ function App() {
       !platform &&
       !optional &&
       !store &&
+      page !== "settings" &&
       !activityPage
       ? "/api/v1/inventory" + namespaced(namespace)
       : "",
@@ -957,6 +966,7 @@ function App() {
           </button>
         </div>
         <nav aria-label="Main navigation">
+          <FavouriteLinks close={() => setMenu(false)} />
           {Object.entries(navigation).map(
             ([label, items]) =>
               items.length > 0 && (
@@ -1139,15 +1149,29 @@ function App() {
               <Theme />
             </>
           )}
-          <button
-            className="scope"
-            onClick={() => {
-              setSheet({ type: "scope" });
-            }}
-          >
-            <span>{namespace || "All namespaces"}</span>
-            <ChevronDown size={14} />
-          </button>
+          {enabled && page !== "settings" && !optional && (
+            <PinPage
+              url={location.hash || "#/dashboard"}
+              label={[
+                pageName,
+                namespace,
+                new URLSearchParams(location.hash.split("?")[1]).get("vm"),
+              ]
+                .filter(Boolean)
+                .join(" / ")}
+            />
+          )}
+          {page !== "settings" && (
+            <button
+              className="scope"
+              onClick={() => {
+                setSheet({ type: "scope" });
+              }}
+            >
+              <span>{namespace || "All namespaces"}</span>
+              <ChevronDown size={14} />
+            </button>
+          )}{" "}
           {page !== "diagnostics" &&
             page !== "rollouts" &&
             page !== "monitoring" &&
@@ -1295,6 +1319,10 @@ function App() {
                   </p>
                 )}
               </section>
+            ) : enabled && page === "settings" ? (
+              <Suspense fallback={<p>Opening settings…</p>}>
+                <DeskSettings identity={session.data!} revision={revision} />
+              </Suspense>
             ) : enabled && observePage && !proxyViewer ? (
               (
                 page === "gitops" || page === "drift"
@@ -1811,19 +1839,28 @@ function App() {
   );
   return (
     <NamespaceDiscovery.Provider value={!!session.data?.allNamespaceAdmin}>
-      <VMTasks
-        key={
-          enabled
-            ? session.data?.username || session.data?.mode || "local"
-            : "signed-out"
-        }
-        actor={
-          enabled ? session.data?.username || session.data?.mode || "local" : ""
-        }
-        show={page === "vms"}
+      <ProfileProvider
+        enabled={enabled && !!session.data?.preferences}
+        key={enabled ? session.data?.profileID : "signed-out"}
       >
-        {layout}
-      </VMTasks>
+        <VMTasks
+          background={enabled && session.data?.backgroundPower}
+          persistent={session.data?.persistentState}
+          key={
+            enabled
+              ? session.data?.username || session.data?.mode || "local"
+              : "signed-out"
+          }
+          actor={
+            enabled
+              ? session.data?.username || session.data?.mode || "local"
+              : ""
+          }
+          show={page === "vms"}
+        >
+          {layout}
+        </VMTasks>
+      </ProfileProvider>
     </NamespaceDiscovery.Provider>
   );
 }

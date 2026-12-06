@@ -1,0 +1,91 @@
+package state
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+const MaxArchive = 12 << 20
+const header = "CLUSTERDESK-BACKUP-1\n"
+
+var ErrArchive = errors.New("invalid backup, schema or encryption key")
+
+type Snapshot struct {
+	Version string
+	Created time.Time
+	Rows    map[string]map[string]json.RawMessage
+}
+
+func aead(key []byte) (cipher.AEAD, error) {
+	if len(key) != 32 {
+		return nil, ErrArchive
+	}
+	block, e := aes.NewCipher(key)
+	if e != nil {
+		return nil, e
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+// Export logical records in a single read transaction. Never open uploaded
+// database pages with mmap. Internal migration and scheduler markers stay local.
+func Seal(db Store, key []byte, now time.Time) ([]byte, error) {
+	g, e := aead(key)
+	if e != nil {
+		return nil, e
+	}
+	snap := Snapshot{Schema, now.UTC(), map[string]map[string]json.RawMessage{}}
+	n := 0
+	e = db.View(func(t Tx) error {
+		for _, b := range buckets[1:] {
+			rows := map[string]json.RawMessage{}
+			snap.Rows[b] = rows
+			if err := t.Each(b, func(k string, v []byte) error {
+				n += len(k) + len(v) + 8
+				if n > MaxArchive {
+					return errors.New("backup exceeds size limit")
+				}
+				rows[k] = bytes.Clone(v)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if e != nil {
+		return nil, e
+	}
+	raw, e := json.Marshal(snap)
+	if e != nil {
+		return nil, e
+	}
+	if len(raw)+len(header)+g.Overhead() > MaxArchive {
+		return nil, errors.New("backup exceeds size limit")
+	}
+	return g.Seal([]byte(header), nil, raw, []byte(header)), nil
+}
+func Unseal(data, key []byte) (Snapshot, error) {
+	var s Snapshot
+	g, e := aead(key)
+	if e != nil || len(data) > MaxArchive || !bytes.HasPrefix(data, []byte(header)) {
+		return s, ErrArchive
+	}
+	raw, e := g.Open(nil, nil, data[len(header):], []byte(header))
+	if e != nil {
+		return s, ErrArchive
+	}
+	if json.Unmarshal(raw, &s) != nil || s.Version != Schema || s.Created.IsZero() || len(s.Rows) != len(buckets)-1 {
+		return Snapshot{}, ErrArchive
+	}
+	for _, b := range buckets[1:] {
+		if s.Rows[b] == nil {
+			return Snapshot{}, ErrArchive
+		}
+	}
+	return s, nil
+}

@@ -48,7 +48,7 @@ If history has gaps, public downloads can still use the verified current revisio
 
 ### Approve a named exporter
 
-1. Give the application a persistent, writable `CLUSTERDESK_ACTIVITY_FILE` on storage supporting file sync, atomic rename and directory sync. Set `CLUSTERDESK_PKI_PRIVATE_EXPORT=true` and apply the installation change. Add the person's exporter name to the grant. At this point they can enroll.
+1. Give the application a [persistent RC20 database](application-storage.md) or a writable legacy `CLUSTERDESK_ACTIVITY_FILE` on storage supporting file sync, atomic rename and directory sync. Set `CLUSTERDESK_PKI_PRIVATE_EXPORT=true` and apply the installation change. Add the person's exporter name to the grant. At this point they can enroll.
 2. In the drawer select **Register passkey**. Use a browser with WebAuthn JSON support and complete device verification. The drawer returns a public credential and a SHA-256 fingerprint. Registration alone grants no private download rights.
 3. A separate policy administrator verifies the person's identity and intended scope over an independent channel. Compare the fingerprint against SHA-256 of the exact compact public credential text, without a trailing newline. Through the Git web editor, add that JSON object as the grant's `credential` field. Paste it as an object. Approve through the protected repository review process. Never commit assertions, challenges, file passwords or downloaded artifacts.
 4. After reconciliation and volume propagation, select **Refresh**. The exporter should show **Approved**. Test a disposable certificate before granting production access.

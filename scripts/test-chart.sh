@@ -177,3 +177,18 @@ for invalid in managed.activityClaim= pki.exportPolicyConfigMap= 'env[0].value=h
     exit 1
   fi
 done
+
+# RC20 keeps storage optional, reuses existing claims and mounts only the key.
+helm template desk "$chart" -f "$values" --set persistence.enabled=true,persistence.storageClass=longhorn,backup.enabled=true,backup.existingSecret=recovery >"$out/persistent"
+for value in 'kind: PersistentVolumeClaim' 'helm.sh/resource-policy: keep' 'storageClassName: "longhorn"' 'claimName: "desk-data"' 'type: Recreate' 'CLUSTERDESK_DATABASE' 'CLUSTERDESK_BACKUP_KEY_FILE' 'secretName: "recovery"'; do
+  grep -Fq "$value" "$out/persistent"
+done
+helm template desk "$chart" -f "$values" --set persistence.existingClaim=restored >"$out/reused"
+grep -Fq 'claimName: "restored"' "$out/reused"
+if grep -q 'kind: PersistentVolumeClaim' "$out/reused"; then exit 1; fi
+for invalid in backup.enabled=true backup.existingSecret=missing database.path=/tmp/db database.driver=unsupported; do
+  if helm template desk "$chart" -f "$values" --set "$invalid" > /dev/null 2>&1; then
+    echo "Unexpected acceptance of $invalid" >&2
+    exit 1
+  fi
+done

@@ -31,12 +31,22 @@ export function VMActions({
     setBusy(true);
     setError("");
     try {
-      await tasks.send(vm, stopped ? "start" : "stop", () =>
-        powerVM(vm, stopped ? "start" : "stop"),
-      );
+      if (tasks.batch)
+        await tasks.batch(stopped ? "start" : "stop", [
+          {
+            namespace: vm.namespace,
+            name: vm.name,
+            uid: vm.uid,
+            instanceUID: vm.instanceUID,
+          },
+        ]);
+      else
+        await tasks.send(vm, stopped ? "start" : "stop", () =>
+          powerVM(vm, stopped ? "start" : "stop"),
+        );
       notify(
         action +
-          " requested for " +
+          (tasks.batch ? " queued for " : " requested for ") +
           vm.name +
           ". Refresh to view the latest VM status.",
       );

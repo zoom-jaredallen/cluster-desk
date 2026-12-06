@@ -100,6 +100,11 @@ type Identity struct {
 	DedicatedArm64      *bool    `json:"dedicatedArm64,omitempty"`
 	NodeMaintenance     *bool    `json:"nodeMaintenance,omitempty"`
 	FluxReconcile       *bool    `json:"fluxReconcile,omitempty"`
+	Preferences         *bool    `json:"preferences,omitempty"`
+	BackgroundPower     *bool    `json:"backgroundPower,omitempty"`
+	ApplicationAdmin    *bool    `json:"applicationAdmin,omitempty"`
+	PersistentState     *bool    `json:"persistentState,omitempty"`
+	ProfileID           string   `json:"profileID,omitempty"`
 }
 
 type VMCreate struct {
@@ -2754,4 +2759,107 @@ type PKIPlatformSource struct {
 	Url          string `json:"url"`
 	Revision     string `json:"revision"`
 	ChartVersion string `json:"chartVersion"`
+}
+
+type SavedInventoryView struct {
+	Name string   `json:"name"`
+	Url  string   `json:"url"`
+	Cols []string `json:"cols"`
+}
+
+type Favourite struct {
+	Name string `json:"name"`
+	Url  string `json:"url"`
+}
+
+type ConsolePreferences struct {
+	Quality     int  `json:"quality"`
+	Compression int  `json:"compression"`
+	Scale       bool `json:"scale"`
+}
+
+type DeskProfile struct {
+	Revision   string               `json:"revision"`
+	Dark       *bool                `json:"dark,omitempty"`
+	Dense      *bool                `json:"dense,omitempty"`
+	Tree       *bool                `json:"tree,omitempty"`
+	Columns    []string             `json:"columns"`
+	Views      []SavedInventoryView `json:"views"`
+	Favourites []Favourite          `json:"favourites"`
+	Console    *ConsolePreferences  `json:"console,omitempty"`
+}
+
+type DeskPolicy struct {
+	Revision     string `json:"revision"`
+	ActivityDays int    `json:"activityDays"`
+	TaskDays     int    `json:"taskDays"`
+	BackupDays   int    `json:"backupDays"`
+	Scheduled    bool   `json:"scheduled"`
+	Schedule     string `json:"schedule"`
+}
+
+type DeskBackup struct {
+	Name    string `json:"name"`
+	Created string `json:"created"`
+	Bytes   int    `json:"bytes"`
+}
+
+type DeskStatus struct {
+	Driver      string       `json:"driver"`
+	Schema      string       `json:"schema"`
+	Bytes       int          `json:"bytes"`
+	Profiles    int          `json:"profiles"`
+	Tasks       int          `json:"tasks"`
+	Activity    int          `json:"activity"`
+	KeyReady    bool         `json:"keyReady"`
+	Backups     []DeskBackup `json:"backups"`
+	Policy      DeskPolicy   `json:"policy"`
+	LastBackup  string       `json:"lastBackup"`
+	BackupError string       `json:"backupError"`
+}
+
+type RestoreReview struct {
+	Ticket   string     `json:"ticket"`
+	Created  string     `json:"created"`
+	Profiles int        `json:"profiles"`
+	Tasks    int        `json:"tasks"`
+	Activity int        `json:"activity"`
+	Policy   DeskPolicy `json:"policy"`
+}
+
+type DeskResult struct {
+	Message string `json:"message"`
+}
+
+type PowerTarget struct {
+	Namespace       string `json:"namespace"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	InstanceUID     string `json:"instanceUID,omitempty"`
+	ResourceVersion string `json:"resourceVersion,omitempty"`
+	InstanceVersion string `json:"instanceVersion,omitempty"`
+}
+
+type PowerBatch struct {
+	Id      string        `json:"id"`
+	Action  string        `json:"action"`
+	Targets []PowerTarget `json:"targets"`
+}
+
+type PowerTask struct {
+	Id          string `json:"id"`
+	Namespace   string `json:"namespace"`
+	Name        string `json:"name"`
+	UID         string `json:"uid"`
+	InstanceUID string `json:"instanceUID,omitempty"`
+	Action      string `json:"action"`
+	State       string `json:"state"`
+	At          int    `json:"at"`
+	Requested   *int   `json:"requested,omitempty"`
+	Finished    *int   `json:"finished,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+}
+
+type PowerTasks struct {
+	Items []PowerTask `json:"items"`
 }

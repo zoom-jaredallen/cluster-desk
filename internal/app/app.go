@@ -38,6 +38,7 @@ type Server struct {
 	ViewerUser      string
 	Managed         *Managed
 	Activity        *Activity
+	Desk            *Desk
 	Writes          bool
 	PublicURL       string
 	Sessions        *auth.Sessions
@@ -187,6 +188,7 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	register := registerFor()
+	s.registerDesk(register)
 	register("GET /api/v1/namespaces/{ns}/permissions/{action}", false, s.permissions(reviews))
 	register("GET /api/v1/activity", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		p := s.principal(r)

@@ -1,9 +1,11 @@
+import { useProfile } from "./desk-profile";
 import { useState } from "react";
 import { Monitor, SquareTerminal } from "lucide-react";
 import type { VM } from "./model";
 import { PermissionButton } from "./permission-button";
 import { Connect } from "./connect";
 export function GuestConsole({ vm }: { vm: VM }) {
+  const { profile } = useProfile();
   const [mode, open] = useState<"vnc" | "serial" | null>(null);
   if (vm.status !== "Running")
     return <p>The guest must be running to open a console.</p>;
@@ -15,6 +17,9 @@ export function GuestConsole({ vm }: { vm: VM }) {
         vm: vm.name,
         uid: vm.uid,
         ...(vm.instanceUID ? { instanceUID: vm.instanceUID } : {}),
+        ...(profile
+          ? { display: JSON.stringify(profile.console ?? null) }
+          : {}),
       })
     : "";
   return (

@@ -8,6 +8,7 @@ export type {
 } from "./api/generated";
 export type Page =
   | "dashboard"
+  | "settings"
   | "activity"
   | "diagnostics"
   | "limits"
@@ -37,6 +38,7 @@ export type Page =
 export const pages: Partial<Record<Page, string>> = {
   dashboard: "Dashboard",
   activity: "Activity",
+  settings: "Settings",
   vms: "Virtual machines",
   "ssh-keys": "SSH keys",
   "load-balancers": "Load balancers",

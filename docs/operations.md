@@ -1,6 +1,6 @@
 # Operating Cluster Desk
 
-One replica serves both guest architectures. Sessions and console tickets are process-local. A second replica can route a request away from the process that issued its ticket. Use one replica and schedule interruptions for upgrades and recovery. The optional history claim uses Recreate to keep one writer. Guest workloads continue independently of the web application.
+One replica serves both guest architectures. Sessions and console tickets are process-local. A second replica can route a request away from the process that issued its ticket. Use one replica and schedule interruptions for upgrades and recovery. The optional application claim uses Recreate to keep one writer. See [application storage](application-storage.md) for the RC20 migration, backup key, retention and rollback procedure. Guest workloads continue independently of the web application.
 
 ## Verify the release before promotion
 
@@ -46,7 +46,7 @@ Keep both unauthenticated probe paths private to the backend network. Apply norm
 
 - Keep the GitOps source and the independent means of recovering encrypted configuration. Track certificate issuers and recovery dependencies. Keep backups outside the cluster's failure domain.
 - Back up VM definitions, attached data, application data inside guests and required cluster resources through the storage and workload backup system. Verify that each intended disk was included. Cluster Desk history and CSI snapshots on the same backend are insufficient for disaster recovery.
-- If history matters, quiesce writes and disconnect streams. Take a storage snapshot or backup of the existing activity claim while the writer is stopped through the deployment owner. Prevent automatic reconciliation from restarting it during the backup. Keep the claim's retention policy and single-writer constraint in mind. The file holds only the latest 500 records. Export logs separately for durable attribution.
+- If history matters, quiesce writes and disconnect streams. Take a storage snapshot or backup of the existing activity claim while the writer is stopped through the deployment owner. Prevent automatic reconciliation from restarting it during the backup. Keep the claim's retention policy and single-writer constraint in mind. The legacy JSON file holds only the latest 500 records. The RC20 database uses configurable retention and a separate count limit. Export logs separately for durable attribution.
 - Restore to an isolated namespace or cluster first. Restore the identity configuration through its normal provisioning path. Restore history into a separate claim with the same file layout and permissions, point the test release at it and compare expected request IDs. Keep writes off until access scope is verified. A memory-only installation starts with empty history.
 - Restore a disposable copy of a guest on a compatible node with isolated networking. Check historical file contents against a known checksum, boot and console access. Record recovery duration, missing data and any manual actions. Set recovery objectives for the installation and repeat after storage, controller or architecture changes.
 

@@ -132,6 +132,15 @@ func (s *Server) fluxReconcile(r *http.Request) bool {
 	return s.writable(r) && os.Getenv("CLUSTERDESK_FLUX_RECONCILE") == "true" && (s.Mode != "managed" || s.principal(r).role == "administrator")
 }
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
+	if pattern == "PUT /api/v1/desk/profile" {
+		return s.Desk != nil && (s.Mode=="local"||s.Mode=="managed")
+	}
+	if pattern == "POST /api/v1/desk/tasks" {
+		return s.canQueue(r)
+	}
+	if strings.Contains(pattern, " /api/v1/desk/") {
+		return s.deskAdmin(r)
+	}
 	if !s.writable(r) {
 		return false
 	}
@@ -196,6 +205,13 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		} else if s.writable(r) {
 			v["writeNamespaces"] = s.Managed.namespaces
 		}
+	}
+	if s.Desk != nil && (s.Mode=="local"||s.Mode=="managed") {
+		v["preferences"] = true
+		v["profileID"] = s.profileKey(r)
+		v["persistentState"] = s.Desk.path != ""
+		v["applicationAdmin"] = s.deskAdmin(r)
+		v["backgroundPower"] = s.canQueue(r)
 	}
 	output(w, 200, v)
 }

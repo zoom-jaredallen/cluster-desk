@@ -1,3 +1,4 @@
+import { useProfile } from "./desk-profile";
 import {
   useLayoutEffect,
   useEffect,
@@ -137,7 +138,10 @@ export function VMCrumbs() {
   );
 }
 export function Theme() {
-  const [dark, set] = useState(() => read("clusterdesk.vm.dark", false));
+  const { profile, change } = useProfile();
+  const [dark, set] = useState(() =>
+    profile ? !!profile.dark : read("clusterdesk.vm.dark", false),
+  );
   useEffect(() => {
     document.documentElement.classList.toggle("vm-dark", dark);
     return () => document.documentElement.classList.remove("vm-dark");
@@ -147,7 +151,7 @@ export function Theme() {
       aria-label={dark ? "Use light theme" : "Use dark theme"}
       title="VM colour theme"
       onClick={() => {
-        save("clusterdesk.vm.dark", !dark);
+        profile ? change({ dark: !dark }) : save("clusterdesk.vm.dark", !dark);
         set(!dark);
       }}
     >
@@ -347,8 +351,11 @@ export function VMWorkspace({
   const rows = s.vms.filter(
     (x) => (!branch || group(x, node) === branch) && (!g || app(x) === g),
   );
+  const { profile, change } = useProfile();
   const [tree, toggle] = useState(() =>
-      read("clusterdesk.vm.tree", window.innerWidth > 940),
+      profile
+        ? (profile.tree ?? window.innerWidth > 940)
+        : read("clusterdesk.vm.tree", window.innerWidth > 940),
     ),
     [selection, setSelection] = useState<VM[]>([]),
     [drawer, show] = useState(""),
@@ -357,7 +364,7 @@ export function VMWorkspace({
     [error, fail] = useState("");
   const key = "clusterdesk.views." + actor;
   const [views, setViews] = useState<View[]>(() => {
-    const a = read<View[]>(key, []);
+    const a = profile ? profile.views : read<View[]>(key, []);
     return Array.isArray(a)
       ? a.filter(
           (x) =>
@@ -370,6 +377,10 @@ export function VMWorkspace({
       : [];
   });
   const [cols, setCols] = useState(() => {
+    if (profile)
+      return profile.columns.length
+        ? profile.columns
+        : ["arch", "node", "guest", "address"];
     const a = read<string[]>(key + ".columns", [
       "arch",
       "node",
@@ -379,7 +390,7 @@ export function VMWorkspace({
     return Array.isArray(a) ? a : columns;
   });
   const [compact, setCompact] = useState(() =>
-    read("clusterdesk.vm.dense", false),
+    profile ? !!profile.dense : read("clusterdesk.vm.dense", false),
   );
   const scroll = useRef(0),
     was = useRef(false),
@@ -402,10 +413,11 @@ export function VMWorkspace({
   }, [location.hash]);
   function setTree(x: boolean) {
     toggle(x);
-    save("clusterdesk.vm.tree", x);
+    profile ? change({ tree: x }) : save("clusterdesk.vm.tree", x);
   }
   function store(a: View[]) {
-    if (!save(key, a)) {
+    if (profile) change({ views: a });
+    else if (!save(key, a)) {
       fail("Browser storage unavailable.");
       return;
     }
@@ -415,7 +427,7 @@ export function VMWorkspace({
   }
   function choose(a: string[]) {
     setCols(a);
-    save(key + ".columns", a);
+    profile ? change({ columns: a }) : save(key + ".columns", a);
   }
   const filtered = rows.filter((x) =>
     (x.namespace + " " + x.name + " " + x.node)
@@ -478,7 +490,9 @@ export function VMWorkspace({
                   checked={compact}
                   onChange={(e) => {
                     setCompact(e.target.checked);
-                    save("clusterdesk.vm.dense", e.target.checked);
+                    profile
+                      ? change({ dense: e.target.checked })
+                      : save("clusterdesk.vm.dense", e.target.checked);
                   }}
                 />
                 Compact rows

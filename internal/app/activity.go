@@ -16,6 +16,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/state"
 )
 
 const activityLimit = 500
@@ -32,6 +33,8 @@ type ActivityEntry struct {
 	RequestID      string                        `json:"requestId"`
 }
 type Activity struct {
+	db      state.Store
+	pending map[string]ActivityEntry
 	mu      sync.Mutex
 	path    string
 	items   []ActivityEntry
@@ -60,6 +63,20 @@ func OpenActivity(path string) (*Activity, error) {
 	return a, nil
 }
 func (a *Activity) save() error {
+	if a.db != nil {
+		err := a.db.Update(func(t state.Tx) error {
+			for k, v := range a.pending {
+				if err := putRecord(t, state.Activity, k, v); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err == nil {
+			a.pending = nil
+		}
+		return err
+	}
 	if a.path == "" {
 		return nil
 	}
@@ -101,6 +118,26 @@ func (a *Activity) list(actor string, all bool) []ActivityEntry {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	items := []ActivityEntry{}
+	if a.db != nil {
+		err := a.db.View(func(t state.Tx) error {
+			return t.Each(state.Activity, func(_ string, b []byte) error {
+				var e ActivityEntry
+				if err := json.Unmarshal(b, &e); err != nil {
+					return err
+				}
+				if all || e.Actor == actor {
+					items = append(items, e)
+				}
+				return nil
+			})
+		})
+		if err != nil {
+			log.Print("activity read failed")
+			return []ActivityEntry{}
+		}
+		slices.Reverse(items)
+		return items
+	}
 	for _, e := range a.items {
 		if all || e.Actor == actor {
 			items = append(items, e)
@@ -111,9 +148,19 @@ func (a *Activity) list(actor string, all bool) []ActivityEntry {
 func (a *Activity) record(e ActivityEntry) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.items = slices.Insert(a.items, 0, e)
-	if len(a.items) > activityLimit {
-		a.items = a.items[:activityLimit]
+	if a.db != nil {
+		if a.pending == nil {
+			a.pending = map[string]ActivityEntry{}
+		}
+		if len(a.pending) >= activityLimit {
+			return errors.New("activity retry buffer full")
+		}
+		a.pending[activityKey(e, deskID())] = e
+	} else {
+		a.items = slices.Insert(a.items, 0, e)
+		if len(a.items) > activityLimit {
+			a.items = a.items[:activityLimit]
+		}
 	}
 	err := a.save()
 	a.dirty = err != nil

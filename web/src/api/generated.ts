@@ -99,6 +99,11 @@ export type Identity = {
   dedicatedArm64?: boolean;
   nodeMaintenance?: boolean;
   fluxReconcile?: boolean;
+  preferences?: boolean;
+  backgroundPower?: boolean;
+  applicationAdmin?: boolean;
+  persistentState?: boolean;
+  profileID?: string;
 };
 
 export type VMCreate = {
@@ -2753,4 +2758,107 @@ export type PKIPlatformSource = {
   url: string;
   revision: string;
   chartVersion: string;
+};
+
+export type SavedInventoryView = {
+  name: string;
+  url: string;
+  cols: Array<string>;
+};
+
+export type Favourite = {
+  name: string;
+  url: string;
+};
+
+export type ConsolePreferences = {
+  quality: number;
+  compression: number;
+  scale: boolean;
+};
+
+export type DeskProfile = {
+  revision: string;
+  dark?: boolean;
+  dense?: boolean;
+  tree?: boolean;
+  columns: Array<string>;
+  views: Array<SavedInventoryView>;
+  favourites: Array<Favourite>;
+  console?: ConsolePreferences;
+};
+
+export type DeskPolicy = {
+  revision: string;
+  activityDays: number;
+  taskDays: number;
+  backupDays: number;
+  scheduled: boolean;
+  schedule: string;
+};
+
+export type DeskBackup = {
+  name: string;
+  created: string;
+  bytes: number;
+};
+
+export type DeskStatus = {
+  driver: string;
+  schema: string;
+  bytes: number;
+  profiles: number;
+  tasks: number;
+  activity: number;
+  keyReady: boolean;
+  backups: Array<DeskBackup>;
+  policy: DeskPolicy;
+  lastBackup: string;
+  backupError: string;
+};
+
+export type RestoreReview = {
+  ticket: string;
+  created: string;
+  profiles: number;
+  tasks: number;
+  activity: number;
+  policy: DeskPolicy;
+};
+
+export type DeskResult = {
+  message: string;
+};
+
+export type PowerTarget = {
+  namespace: string;
+  name: string;
+  uid: string;
+  instanceUID?: string;
+  resourceVersion?: string;
+  instanceVersion?: string;
+};
+
+export type PowerBatch = {
+  id: string;
+  action: "start" | "stop" | "restart" | "pause" | "resume";
+  targets: Array<PowerTarget>;
+};
+
+export type PowerTask = {
+  id: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  instanceUID?: string;
+  action: "start" | "stop" | "restart" | "pause" | "resume";
+  state: "Queued" | "Sending" | "Requested" | "Observed" | "Skipped" | "Rejected" | "Unknown";
+  at: number;
+  requested?: number;
+  finished?: number;
+  reason?: string;
+};
+
+export type PowerTasks = {
+  items: Array<PowerTask>;
 };

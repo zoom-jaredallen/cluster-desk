@@ -20,3 +20,13 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | 
 {{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "cluster-desk.claim" -}}
+{{- if and .Values.managed.enabled .Values.managed.activityClaim -}}
+{{ .Values.managed.activityClaim }}
+{{- else if .Values.persistence.existingClaim -}}
+{{ .Values.persistence.existingClaim }}
+{{- else if .Values.persistence.enabled -}}
+{{ printf "%s-data" (include "cluster-desk.name" . | trunc 58 | trimSuffix "-") }}
+{{- end -}}
+{{- end -}}

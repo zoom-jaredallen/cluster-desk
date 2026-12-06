@@ -1,3 +1,9 @@
+{{- $legacy := and .Values.managed.enabled .Values.managed.activityClaim }}
+{{- $claim := include "cluster-desk.claim" . }}
+{{- if and $legacy .Values.persistence.existingClaim (ne .Values.managed.activityClaim .Values.persistence.existingClaim) }}{{ fail "Do not switch the existing Activity claim during migration" }}{{ end }}
+{{- if or (ne .Values.database.driver "bbolt") (not (regexMatch "^/var/lib/clusterdesk/[a-zA-Z0-9_-]+[.]db$" .Values.database.path)) }}{{ fail "Use bbolt and a .db file in /var/lib/clusterdesk" }}{{ end }}
+{{- if and .Values.backup.enabled (not .Values.backup.existingSecret) }}{{ fail "Automatic backups need backup.existingSecret" }}{{ end }}
+{{- if and .Values.backup.existingSecret (not $claim) }}{{ fail "Backups require persistent storage" }}{{ end }}
 {{- $pki := .Values.pki }}
 {{- range $ns := list $pki.namespace $pki.clusterResourceNamespace }}
 {{- if or (gt (len $ns) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $ns)) }}
@@ -12,7 +18,7 @@
 {{- range .Values.env }}
 {{- if eq .name "CLUSTERDESK_PUBLIC_URL" }}{{ $origin = .value }}{{ end }}
 {{- end }}
-{{- if not (and .Values.managed.enabled .Values.allowWrites .Values.managed.activityClaim $pki.exportPolicyConfigMap (hasPrefix "https://" $origin)) }}
+{{- if not (and .Values.managed.enabled .Values.allowWrites $claim $pki.exportPolicyConfigMap (hasPrefix "https://" $origin)) }}
 {{- fail "Private export requires managed writes, HTTPS public URL, persistent Activity and an independent export policy" }}
 {{- end }}
 {{- end }}
@@ -49,7 +55,7 @@ metadata:
     {{- include "cluster-desk.labels" . | nindent 4 }}
 spec:
   replicas: 1
-  {{- if and .Values.managed.enabled .Values.managed.activityClaim }}
+  {{- if $claim }}
   strategy:
     type: Recreate
     rollingUpdate: null
@@ -67,7 +73,7 @@ spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
       securityContext:
-        {{- if and .Values.managed.enabled .Values.managed.activityClaim }}
+        {{- if $claim }}
         fsGroup: 65532
         {{- end }}
         runAsNonRoot: true
@@ -174,10 +180,19 @@ spec:
               value: {{ $allAdmins | quote }}
             - name: CLUSTERDESK_WRITE_NAMESPACES
               value: {{ .Values.managed.writeNamespaces | toJson | quote }}
-            {{- if .Values.managed.activityClaim }}
+            {{- end }}
+            - {name: CLUSTERDESK_ACTIVITY_DAYS, value: {{ .Values.activity.retentionDays | quote }}}
+            - {name: CLUSTERDESK_TASK_DAYS, value: {{ .Values.tasks.retentionDays | quote }}}
+            - {name: CLUSTERDESK_BACKUP_DAYS, value: {{ .Values.backup.retentionDays | quote }}}
+            - {name: CLUSTERDESK_BACKUP_ENABLED, value: {{ .Values.backup.enabled | quote }}}
+            - {name: CLUSTERDESK_BACKUP_SCHEDULE, value: {{ .Values.backup.schedule | quote }}}
+            {{- if $claim }}
+            - {name: CLUSTERDESK_DATABASE, value: {{ .Values.database.path | quote }}}
             - name: CLUSTERDESK_ACTIVITY_FILE
               value: /var/lib/clusterdesk/activity.json
             {{- end }}
+            {{- if .Values.backup.existingSecret }}
+            - {name: CLUSTERDESK_BACKUP_KEY_FILE, value: /etc/clusterdesk/backup/key}
             {{- end }}
             {{- if .Values.proxyViewerUser }}
             - name: CLUSTERDESK_VIEWER_USER
@@ -237,10 +252,13 @@ spec:
             - name: ingress-client
               mountPath: /etc/clusterdesk/ingress
               readOnly: true
-            {{- if .Values.managed.activityClaim }}
+            {{- end }}
+            {{- if $claim }}
             - name: activity
               mountPath: /var/lib/clusterdesk
             {{- end }}
+            {{- if .Values.backup.existingSecret }}
+            - {name: backup-key, mountPath: /etc/clusterdesk/backup, readOnly: true}
             {{- end }}
             {{- if .Values.moduleTrustConfigMap }}
             - name: module-trust
@@ -280,11 +298,19 @@ spec:
             items:
               - key: tls.crt
                 path: tls.crt
-        {{- if .Values.managed.activityClaim }}
+        {{- end }}
+        {{- if $claim }}
         - name: activity
           persistentVolumeClaim:
-            claimName: {{ .Values.managed.activityClaim | quote }}
+            claimName: {{ $claim | quote }}
         {{- end }}
+        {{- if .Values.backup.existingSecret }}
+        - name: backup-key
+          secret:
+            secretName: {{ .Values.backup.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - {key: key, path: key}
         {{- end }}
         {{- if .Values.moduleTrustConfigMap }}
         - name: module-trust

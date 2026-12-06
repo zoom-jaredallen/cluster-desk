@@ -1,3 +1,5 @@
+import { deskRequest } from "./desk-profile";
+import type { PowerTarget, PowerTasks } from "./api/generated";
 import {
   createContext,
   useContext,
@@ -13,6 +15,7 @@ import { active, observe, type Task, type State } from "./vm-task-state";
 import { title, type Power } from "./vm-operations";
 import { useData } from "./use-data";
 type Tracker = {
+  batch?: (action: Power, targets: PowerTarget[]) => Promise<void>;
   enqueue: (v: VM, a: Power) => string;
   set: (id: string, state: State, reason?: string) => void;
   send: <T>(v: VM, a: Power, fn: () => Promise<T>, id?: string) => Promise<T>;
@@ -50,17 +53,61 @@ function read(key: string): Task[] {
 }
 export function VMTasks({
   actor,
+  background,
+  persistent,
   show,
   children,
 }: {
   actor: string;
+  background?: boolean;
+  persistent?: boolean;
   show: boolean;
   children: ReactNode;
 }) {
   const key = "clusterdesk.vm.tasks." + actor;
-  const [rows, update] = useState(() => (actor ? read(key) : [])),
+  const [local, update] = useState(() =>
+      actor && !background ? read(key) : [],
+    ),
     [open, toggle] = useState(false),
     [tick, advance] = useState(0);
+  const [hidden, hide] = useState<string[]>([]);
+  const remote = useData<PowerTasks>(
+    background ? "/api/v1/desk/tasks?recent=true" : "",
+    tick,
+  );
+  const rows = background
+    ? (remote.data?.items ?? [])
+        .filter((t) => !hidden.includes(t.id))
+        .slice(0, 100)
+    : local;
+  const pendingRemote = remote.data?.items.some(active);
+  useEffect(() => {
+    if (!background) return;
+    function refresh() {
+      if (!document.hidden) advance((n) => n + 1);
+    }
+    const interval = setInterval(refresh, pendingRemote ? 3000 : 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [background, pendingRemote]);
+  async function batch(action: Power, targets: PowerTarget[]) {
+    try {
+      await deskRequest<PowerTasks>("tasks", "POST", {
+        action,
+        targets,
+        id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      });
+    } catch (e) {
+      throw Error(
+        String(e) + ". Check recent tasks and Activity before retrying.",
+      );
+    } finally {
+      advance((n) => n + 1);
+    }
+  }
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -69,7 +116,7 @@ export function VMTasks({
     };
   }, []);
   useEffect(() => {
-    if (actor)
+    if (actor && !background)
       try {
         sessionStorage.setItem(
           key,
@@ -77,7 +124,7 @@ export function VMTasks({
         );
       } catch {}
   }, [rows, key, actor]);
-  const watching = rows.some((t) => t.state === "Requested");
+  const watching = !background && rows.some((t) => t.state === "Requested");
   const scopes = [
     ...new Set(
       rows.filter((t) => t.state === "Requested").map((t) => t.namespace),
@@ -181,7 +228,13 @@ export function VMTasks({
   const pending = rows.filter(active).length;
   return (
     <Context.Provider
-      value={{ enqueue, set, send, alive: () => mounted.current }}
+      value={{
+        batch: background ? batch : undefined,
+        enqueue,
+        set,
+        send,
+        alive: () => mounted.current,
+      }}
     >
       {children}
       {actor && (show || rows.length > 0) && (
@@ -210,15 +263,34 @@ export function VMTasks({
             <div className="tray-body">
               <div className="vm-line">
                 <small>
-                  Power requests in this browser tab. Observed means the
-                  requested state was seen. Check Activity before retrying
-                  unknown outcomes.
+                  {background
+                    ? persistent
+                      ? "Saved on the server. "
+                      : "Held in server memory until restart. "
+                    : "Power requests in this browser tab. "}
+                  Observed means the requested state was seen. Check Activity
+                  before retrying unknown outcomes.
                 </small>
                 <a href="#/activity">Activity</a>
-                <button onClick={() => update((old) => old.filter(active))}>
-                  Clear finished
+                {background && (
+                  <a href="#/settings?section=tasks">Task history</a>
+                )}
+                <button
+                  onClick={() =>
+                    background
+                      ? hide((old) => [
+                          ...old,
+                          ...rows.filter((t) => !active(t)).map((t) => t.id),
+                        ])
+                      : update((old) => old.filter(active))
+                  }
+                >
+                  {background ? "Hide finished" : "Clear finished"}
                 </button>
               </div>
+              {background && remote.error && (
+                <p role="alert">Task updates unavailable. {remote.error}</p>
+              )}
               {snapshot.error && (
                 <p role="alert">Observation unavailable. {snapshot.error}</p>
               )}

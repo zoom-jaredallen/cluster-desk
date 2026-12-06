@@ -249,6 +249,36 @@ function BulkReview({
   const ready = selection.every((vm) => !!rows[vm.uid]);
   async function submit() {
     setPhase("sending");
+    if (tasks.batch) {
+      const eligible = decisions.filter(({ vm, skip }) => {
+        const why = skip || reason(vm, current(vm));
+        if (why) update(vm, { outcome: "Skipped · " + why });
+        return !why;
+      });
+      if (eligible.length)
+        try {
+          await tasks.batch(
+            action,
+            eligible.map(({ vm }) => {
+              const report = rows[vm.uid].report;
+              return {
+                namespace: vm.namespace,
+                name: vm.name,
+                uid: vm.uid,
+                instanceUID: report?.instanceUID || vm.instanceUID,
+                resourceVersion: report?.resourceVersion,
+                instanceVersion: report?.instanceVersion,
+              };
+            }),
+          );
+          eligible.forEach(({ vm }) => update(vm, { outcome: "Queued" }));
+        } catch (e) {
+          eligible.forEach(({ vm }) => update(vm, { outcome: String(e) }));
+        }
+      refresh();
+      setPhase("done");
+      return;
+    }
     const queue = decisions.map((d) => ({
       ...d,
       id: tasks.enqueue(d.vm, action),
@@ -327,7 +357,10 @@ function BulkReview({
       </strong>
       <p className="hint">
         Each request runs independently. Follow observed results in Recent
-        tasks. Keep this tab open while requests are sent.
+        tasks.{" "}
+        {tasks.batch
+          ? "Once queued, requests continue after you close this tab."
+          : "Keep this tab open while requests are sent."}
       </p>
       <ul className="bulk-results" aria-live="polite">
         {decisions.map(({ vm, skip }) => {
@@ -340,7 +373,7 @@ function BulkReview({
               <small>{vm.status} at selection</small>
               <span
                 className={
-                  row?.outcome === "Accepted"
+                  row?.outcome === "Accepted" || row?.outcome === "Queued"
                     ? "accepted"
                     : row?.outcome
                       ? "error"

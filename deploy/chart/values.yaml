@@ -35,7 +35,7 @@ managed:
   administratorScope: auto
   # Operators always remain restricted to this list.
   writeNamespaces: []
-  # Optional existing single-writer PVC for the latest 500 activity entries.
+  # Existing single-writer PVC. RC20 imports activity.json once on this claim.
   activityClaim: ""
 # Optional kubernetes.io/tls Secret for native server-side HTTPS.
 tls:
@@ -117,3 +117,25 @@ pki:
   approvals: false
   exportPolicyConfigMap: ""
   privateExport: false
+
+# Enable to provision a retained RWO claim or supply existingClaim.
+# Existing managed.activityClaim installations automatically reuse that claim.
+persistence:
+  enabled: false
+  existingClaim: ""
+  storageClass: ""
+  size: 1Gi
+database:
+  driver: bbolt
+  path: /var/lib/clusterdesk/cluster-desk.db
+# Initial values only. Subsequent changes use Settings.
+activity:
+  retentionDays: 90
+tasks:
+  retentionDays: 30
+backup:
+  enabled: false
+  schedule: "0 2 * * *"
+  retentionDays: 7
+  # Secret data key 'key' contains 32 random bytes encoded as base64 text.
+  existingSecret: ""

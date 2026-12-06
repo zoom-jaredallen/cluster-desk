@@ -249,13 +249,24 @@ function Review({
             onClick={() =>
               submit(
                 () =>
-                  tasks.send(
-                    { ...vm, instanceUID: r.instanceUID },
-                    action,
-                    () => powerVM(vm, action, r),
-                  ),
+                  tasks.batch
+                    ? tasks.batch(action, [
+                        {
+                          namespace: vm.namespace,
+                          name: vm.name,
+                          uid: vm.uid,
+                          instanceUID: r.instanceUID,
+                          instanceVersion: r.instanceVersion,
+                          resourceVersion: r.resourceVersion,
+                        },
+                      ])
+                    : tasks.send(
+                        { ...vm, instanceUID: r.instanceUID },
+                        action,
+                        () => powerVM(vm, action, r),
+                      ),
                 title(action) +
-                  " requested for " +
+                  (tasks.batch ? " queued for " : " requested for ") +
                   vm.name +
                   ". Check VM status for completion.",
               )

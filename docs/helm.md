@@ -1,6 +1,8 @@
 # Install Cluster Desk alongside KubeVirt Manager
 
-Use a separate namespace and Helm release. One replica can manage both architectures. The Deployment survives pod replacement. Kubernetes holds VM and disk state, so the application needs no persistent volume. Browser sessions end on restart. Keep one replica while sessions are held in memory.
+Use a separate namespace and Helm release. One replica can manage both architectures. Kubernetes holds workload state. RC20 source supports [persistent application settings, tasks and encrypted backups](application-storage.md). Existing managed Activity claims are migrated automatically. New installations can enable a retained claim with `persistence.enabled`. Without a claim, application records are temporary. Sessions and console tickets remain process-local. Use one replica.
+
+The published RC19 installation below predates these storage options. Use a matching RC20 chart and binary when testing the new settings.
 
 For password-based administration with the chart, see [managed ingress](managed-ingress.md). An optional claim persists activity across restarts.
 

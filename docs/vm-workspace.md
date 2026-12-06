@@ -2,15 +2,15 @@
 
 Open **Virtual machines**. The explorer groups guests by namespace and then by the VM label `app.kubernetes.io/name`, falling back to `app`. Unlabelled guests appear under Ungrouped. Switch to Node for current placement. These are navigation groups. They never change Kubernetes permissions, labels or scheduling.
 
-Collapse the explorer for the fleet table. On desktop the top bar also collapses the main navigation and switches the VM colour theme. Use **Views** to save filters, scope, order and columns in this browser. Use **Columns** to choose details and row density. The inspector keeps a searchable guest list alongside the workspace. Open a VM name for the full page. The breadcrumb and inventory link return to the list. Detail links carry namespace, VM name and UID. A replacement needs a fresh selection.
+Collapse the explorer for the fleet table. On desktop the top bar also collapses the main navigation and switches the VM colour theme. Use **Views** to save filters, scope, order and columns in your profile where available. Use **Columns** to choose details and row density. The inspector keeps a searchable guest list alongside the workspace. Open a VM name for the full page. The breadcrumb and inventory link return to the list. Detail links carry namespace, VM name and UID. A replacement needs a fresh selection.
 
 ## Operate a fleet
 
 Select up to 50 writable VMs. The header checkbox applies to the current page. Check the count outside the visible page before proceeding. Choose Start, Stop or Restart. More includes Pause and Resume. Console is for one running guest. Review eligibility, namespace and impact before confirming. Restart can replace the running instance and close sessions. It is a KubeVirt restart, not an in-guest command. There is no automatic force or retry.
 
-Keep the browser tab open during submission. Each request has its own authorization and identity checks. Queued requests run sequentially. The recent tasks tray follows power requests across pages in this tab and stores up to 100 brief records per signed-in identity in session storage. It drops records older than a day on load. It does not store console tickets or raw errors. Reload interrupts unsent work. Check unknown outcomes against Events and Activity before repeating an action.
+In RC20, local and managed operators can close the tab after the server acknowledges the queue. Follow **Recent tasks** or **Settings → Task history**. Enable [application storage](application-storage.md) for restart recovery. Caller-token sessions and RC19 use the browser queue. Keep that tab open during submission. Reloading interrupts unsent browser work.
 
-Requested means the API accepted a request. Observed means inventory showed the target state. For restart this requires a different ready instance under the same VM UID. Absence alone cannot prove a stop. The foreground tab checks one inventory every five seconds while waiting, scoped to one namespace when possible. An unobserved outcome becomes unknown after five minutes. These observations do not establish application readiness. The tray is a browser convenience. Use server Activity for the request record.
+Requested means the API accepted a request. Observed means inventory showed the target state. Restart requires a different ready instance under the same VM UID. Stop requires a stopped VM without an instance. An unobserved outcome becomes unknown after five minutes. Check Events and Activity before retrying. These observations do not establish guest application readiness.
 
 ## Work on one guest
 

@@ -1,3 +1,4 @@
+import { displaySettings } from "./connection-settings";
 import "./viewer.css";
 import { settings, save } from "./connection-settings";
 const params = new URLSearchParams(location.search);
@@ -85,7 +86,9 @@ window.addEventListener(
 function display(rfb: import("@novnc/novnc").default) {
   const options = button("options"),
     panel = el("settings"),
-    prefs = settings();
+    prefs = params.has("display")
+      ? displaySettings(params.get("display"))
+      : settings();
   options.hidden = false;
   options.onclick = () => {
     panel.hidden = !panel.hidden;
@@ -107,6 +110,10 @@ function display(rfb: import("@novnc/novnc").default) {
   apply();
   panel.oninput = () => {
     apply();
+    if (params.has("display")) {
+      notice("Display adjusted for this session. Set defaults in Settings.");
+      return;
+    }
     if (
       !save({
         quality: Number(q.value),

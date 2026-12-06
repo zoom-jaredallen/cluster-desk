@@ -1,0 +1,516 @@
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/state"
+	"github.com/robfig/cron/v3"
+)
+
+var backupName = regexp.MustCompile(`^desk-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}\.cdesk$`)
+
+func (d *Desk) dir() string { return filepath.Join(filepath.Dir(d.path), "backups") }
+func (d *Desk) key() ([]byte, error) {
+	if d.path != "" && d.keyFile != "" {
+		raw, e := os.ReadFile(d.keyFile)
+		if e == nil {
+			k, e := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+			if e == nil && len(k) == 32 {
+				return k, nil
+			}
+		}
+	}
+	return nil, kube.E(409, "Configure persistent storage and mount a backup key containing 32 random bytes encoded as base64.")
+}
+func (d *Desk) files() ([]client.DeskBackup, error) {
+	out := []client.DeskBackup{}
+	if d.path == "" {
+		return out, nil
+	}
+	files, e := os.ReadDir(d.dir())
+	if os.IsNotExist(e) {
+		return out, nil
+	}
+	if e != nil {
+		return nil, e
+	}
+	for _, f := range files {
+		if !backupName.MatchString(f.Name()) || !f.Type().IsRegular() {
+			continue
+		}
+		info, e := f.Info()
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, client.DeskBackup{Name: f.Name(), Created: info.ModTime().UTC().Format(time.RFC3339), Bytes: int(info.Size())})
+	}
+	slices.Reverse(out)
+	return out, nil
+}
+func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
+	d := s.Desk
+	if r.Method == "PUT" {
+		if !d.backupMu.TryLock() {
+			return kube.E(409, "Maintenance is running. Try saving again.")
+		}
+		defer d.backupMu.Unlock()
+		var p client.DeskPolicy
+		if e := decode(w, r, &p); e != nil {
+			return e
+		}
+		if e := validPolicy(p); e != nil {
+			return e
+		}
+		if p.Scheduled {
+			if _, e := d.key(); e != nil {
+				return e
+			}
+		}
+		e := d.db.Update(func(t state.Tx) error {
+			old, e := deskPolicy(t)
+			if e != nil {
+				return e
+			}
+			if old.Revision != p.Revision {
+				return kube.E(409, "Settings changed. Reload before saving.")
+			}
+			p.Revision = deskID()
+			if e = t.Delete(state.Meta, "next"); e != nil {
+				return e
+			}
+			return putRecord(t, state.Settings, "policy", p)
+		})
+		if e != nil {
+			return storeError(e)
+		}
+		output(w, 200, p)
+		return nil
+	}
+	status := client.DeskStatus{Driver: "memory", Schema: state.Schema}
+	if d.path != "" {
+		i, e := os.Stat(d.path)
+		if e != nil {
+			return storeError(e)
+		}
+		status.Bytes = int(i.Size())
+		status.Driver = "bbolt"
+	}
+	_, e := d.key()
+	status.KeyReady = e == nil
+	status.Backups, e = d.files()
+	if e != nil {
+		return storeError(e)
+	}
+	e = d.db.View(func(t state.Tx) error {
+		for b, n := range map[string]*int{state.Profiles: &status.Profiles, state.Activity: &status.Activity, state.Tasks: &status.Tasks} {
+			if e := t.Each(b, func(_ string, _ []byte) error { *n++; return nil }); e != nil {
+				return e
+			}
+		}
+		status.LastBackup = string(t.Get(state.Meta, "last"))
+		status.BackupError = string(t.Get(state.Meta, "error"))
+		p, e := deskPolicy(t)
+		status.Policy = p
+		return e
+	})
+	if e != nil {
+		return storeError(e)
+	}
+	output(w, 200, status)
+	return nil
+}
+func (s *Server) checkDesk(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
+	if !s.Desk.backupMu.TryLock() {
+		return kube.E(409, "Maintenance is already running.")
+	}
+	defer s.Desk.backupMu.Unlock()
+	if e := s.Desk.db.Check(); e != nil {
+		return kube.E(503, "Integrity check failed. Preserve the volume and review recovery options.")
+	}
+	output(w, 200, client.DeskResult{Message: "Storage integrity check passed."})
+	return nil
+}
+func (d *Desk) saveBackup(now time.Time) (client.DeskBackup, error) {
+	var out client.DeskBackup
+	key, e := d.key()
+	if e != nil {
+		return out, e
+	}
+	data, e := state.Seal(d.db, key, now)
+	if e != nil {
+		return out, e
+	}
+	if _, e = state.Unseal(data, key); e != nil {
+		return out, e
+	}
+	if e = os.MkdirAll(d.dir(), 0700); e != nil {
+		return out, e
+	}
+	f, e := os.CreateTemp(d.dir(), ".pending-")
+	if e != nil {
+		return out, e
+	}
+	defer os.Remove(f.Name())
+	_, e = f.Write(data)
+	if e == nil {
+		e = f.Sync()
+	}
+	closeErr := f.Close()
+	if e == nil {
+		e = closeErr
+	}
+	if e != nil {
+		return out, e
+	}
+	out = client.DeskBackup{Name: "desk-" + now.UTC().Format("20060102T150405Z") + "-" + deskID() + ".cdesk", Created: now.UTC().Format(time.RFC3339), Bytes: len(data)}
+	if e = os.Rename(f.Name(), filepath.Join(d.dir(), out.Name)); e != nil {
+		return out, e
+	}
+	dir, e := os.Open(d.dir())
+	if e != nil {
+		return out, e
+	}
+	defer dir.Close()
+	if e = dir.Sync(); e != nil {
+		return out, e
+	}
+	e = d.db.Update(func(t state.Tx) error {
+		if e := t.Delete(state.Meta, "error"); e != nil {
+			return e
+		}
+		return t.Put(state.Meta, "last", []byte(out.Created))
+	})
+	return out, e
+}
+func (s *Server) createBackup(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
+	d := s.Desk
+	if !d.backupMu.TryLock() {
+		return kube.E(409, "Another backup or restore is running.")
+	}
+	defer d.backupMu.Unlock()
+	file, e := d.saveBackup(time.Now())
+	if e != nil {
+		return storeError(e)
+	}
+	output(w, 201, file)
+	return nil
+}
+func (s *Server) downloadBackup(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
+	d := s.Desk
+	name := r.PathValue("file")
+	if d.path == "" || !backupName.MatchString(name) {
+		return kube.E(404, "Backup not found.")
+	}
+	path := filepath.Join(d.dir(), name)
+	info, e := os.Lstat(path)
+	if e != nil || !info.Mode().IsRegular() {
+		return kube.E(404, "Backup not found.")
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return storeError(e)
+	}
+	defer f.Close()
+	w.Header().Set("Content-Disposition", "attachment; filename="+name)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	s.Activity.record(ActivityEntry{Time: time.Now().UTC(), Actor: s.principal(r).actor, Action: "Download encrypted backup", Resource: name, Status: 200, RequestID: w.Header().Get("X-Request-ID")})
+	http.ServeContent(w, r, name, info.ModTime(), f)
+	return nil
+}
+
+type restoreGrant struct {
+	actor, digest, revision string
+	expires                 time.Time
+}
+
+func configDigest(t state.Tx) (string, error) {
+	h := sha256.New()
+	for _, b := range []string{state.Settings, state.Profiles} {
+		if e := t.Each(b, func(k string, v []byte) error {
+			h.Write([]byte(k))
+			h.Write([]byte{0})
+			h.Write(v)
+			h.Write([]byte{0})
+			return nil
+		}); e != nil {
+			return "", e
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+func validateArchive(s state.Snapshot) error {
+	var p client.DeskPolicy
+	if len(s.Rows[state.Settings]) != 1 || json.Unmarshal(s.Rows[state.Settings]["policy"], &p) != nil || validPolicy(p) != nil {
+		return state.ErrArchive
+	}
+	for k, b := range s.Rows[state.Profiles] {
+		var v client.DeskProfile
+		if _, e := hex.DecodeString(k); e != nil || len(k) != 64 || json.Unmarshal(b, &v) != nil || !validProfile(v) {
+			return state.ErrArchive
+		}
+	}
+	for k, b := range s.Rows[state.Tasks] {
+		var v powerRecord
+		if k == "" || json.Unmarshal(b, &v) != nil || v.Task.Id != k {
+			return state.ErrArchive
+		}
+	}
+	for k, b := range s.Rows[state.Activity] {
+		var v ActivityEntry
+		if k == "" || json.Unmarshal(b, &v) != nil || v.Time.IsZero() {
+			return state.ErrArchive
+		}
+	}
+	return nil
+}
+
+// Recovery never rolls back audit records or schedules work from an archive.
+func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
+	current, e := configDigest(t)
+	if e != nil {
+		return e
+	}
+	if current != revision {
+		return kube.E(409, "Configuration changed. Review the backup again.")
+	}
+	var p client.DeskPolicy
+	if e = json.Unmarshal(s.Rows[state.Settings]["policy"], &p); e != nil {
+		return e
+	}
+	p.Revision = deskID()
+	if e = putRecord(t, state.Settings, "policy", p); e != nil {
+		return e
+	}
+	if e = t.Delete(state.Meta, "next"); e != nil {
+		return e
+	}
+	for k, b := range s.Rows[state.Profiles] {
+		var v client.DeskProfile
+		if e = json.Unmarshal(b, &v); e != nil {
+			return e
+		}
+		v.Revision = deskID()
+		if e = putRecord(t, state.Profiles, k, v); e != nil {
+			return e
+		}
+	}
+	for k, b := range s.Rows[state.Activity] {
+		if t.Get(state.Activity, k) == nil {
+			if e = t.Put(state.Activity, k, b); e != nil {
+				return e
+			}
+		}
+	}
+	for k, b := range s.Rows[state.Tasks] {
+		if t.Get(state.Tasks, k) != nil {
+			continue
+		}
+		var v powerRecord
+		if e = json.Unmarshal(b, &v); e != nil {
+			return e
+		}
+		if pendingPower(v.Task.State) {
+			v.finish("Unknown", "Recovered from backup. Verify the guest before retrying.", time.Now())
+		}
+		if e = putRecord(t, state.Tasks, k, v); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
+	d := s.Desk
+	if !d.backupMu.TryLock() {
+		return kube.E(409, "Another backup or restore is running.")
+	}
+	defer d.backupMu.Unlock()
+	key, e := d.key()
+	if e != nil {
+		return e
+	}
+	raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, state.MaxArchive))
+	if e != nil {
+		return kube.E(400, "Cannot read backup. Maximum size is 12 MiB.")
+	}
+	snap, e := state.Unseal(raw, key)
+	if e != nil || validateArchive(snap) != nil {
+		return kube.E(400, "Backup authentication or validation failed. Check the file and mounted key.")
+	}
+	actor := s.profileKey(r)
+	digest := deskDigest(raw)
+	now := time.Now()
+	if strings.HasSuffix(r.URL.Path, "/review") {
+		var rev string
+		e = d.db.View(func(t state.Tx) error { var err error; rev, err = configDigest(t); return err })
+		if e != nil {
+			return storeError(e)
+		}
+		ticket := deskID()
+		for k, g := range d.reviews {
+			if now.After(g.expires) {
+				delete(d.reviews, k)
+			}
+		}
+		if len(d.reviews) >= 32 {
+			return kube.E(429, "Too many outstanding reviews. Wait five minutes.")
+		}
+		d.reviews[ticket] = restoreGrant{actor, digest, rev, now.Add(5 * time.Minute)}
+		var restored client.DeskPolicy
+		if e := json.Unmarshal(snap.Rows[state.Settings]["policy"], &restored); e != nil {
+			return storeError(e)
+		}
+		output(w, 200, client.RestoreReview{Policy: restored, Ticket: ticket, Created: snap.Created.Format(time.RFC3339), Profiles: len(snap.Rows[state.Profiles]), Activity: len(snap.Rows[state.Activity]), Tasks: len(snap.Rows[state.Tasks])})
+		return nil
+	}
+	ticket := r.Header.Get("X-Desk-Review")
+	g, ok := d.reviews[ticket]
+	delete(d.reviews, ticket)
+	if !ok || g.actor != actor || g.digest != digest || !now.Before(g.expires) || r.Header.Get("X-Desk-Confirm") != "RESTORE" {
+		return kube.E(409, "Review the same archive and confirm RESTORE within five minutes.")
+	}
+	if _, e = d.saveBackup(now); e != nil {
+		return kube.E(503, "Could not create a safety backup. Nothing was restored.")
+	}
+	if e = d.db.Update(func(t state.Tx) error { return mergeArchive(t, snap, g.revision) }); e != nil {
+		return storeError(e)
+	}
+	output(w, 200, client.DeskResult{Message: "Configuration restored. Reload other open sessions. No VM requests were replayed."})
+	return nil
+}
+
+func prune(t state.Tx, p client.DeskPolicy, now time.Time) error {
+	var remove, keep []string
+	cutoff := now.AddDate(0, 0, -p.ActivityDays)
+	if e := t.Each(state.Activity, func(k string, b []byte) error {
+		var v ActivityEntry
+		if e := json.Unmarshal(b, &v); e != nil {
+			return e
+		}
+		if v.Time.Before(cutoff) {
+			remove = append(remove, k)
+		} else {
+			keep = append(keep, k)
+		}
+		return nil
+	}); e != nil {
+		return e
+	}
+	if len(keep) > 10000 {
+		remove = append(remove, keep[:len(keep)-10000]...)
+	}
+	for _, k := range remove {
+		if e := t.Delete(state.Activity, k); e != nil {
+			return e
+		}
+	}
+	rows, e := readTasks(t)
+	if e != nil {
+		return e
+	}
+	terminal := 0
+	for _, v := range slices.Backward(rows) {
+		if pendingPower(v.Task.State) {
+			continue
+		}
+		terminal++
+		if terminal > 4000 || time.UnixMilli(int64(v.Task.At)).Before(now.AddDate(0, 0, -p.TaskDays)) {
+			if e = t.Delete(state.Tasks, v.Task.Id); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
+}
+func (d *Desk) cycle(now time.Time, clean bool) error {
+	now = now.UTC()
+	if !d.backupMu.TryLock() {
+		return nil
+	}
+	defer d.backupMu.Unlock()
+	var p client.DeskPolicy
+	var due time.Time
+	if e := d.db.View(func(t state.Tx) error {
+		var err error
+		p, err = deskPolicy(t)
+		due, _ = time.Parse(time.RFC3339, string(t.Get(state.Meta, "next")))
+		return err
+	}); e != nil {
+		return e
+	}
+	if p.Scheduled {
+		schedule, e := cron.ParseStandard(p.Schedule)
+		if e != nil {
+			return e
+		}
+		if !due.IsZero() && now.Before(due) && !clean {
+			return nil
+		}
+		if due.IsZero() {
+			due = schedule.Next(now.Truncate(time.Minute).Add(-time.Second))
+		}
+		run := !now.Before(due)
+		if run {
+			due = schedule.Next(now)
+		}
+		if e = d.db.Update(func(t state.Tx) error { return t.Put(state.Meta, "next", []byte(due.Format(time.RFC3339))) }); e != nil {
+			return e
+		}
+		if run {
+			if _, e = d.saveBackup(now); e != nil {
+				return e
+			}
+		}
+	}
+	if !clean {
+		return nil
+	}
+	if e := d.db.Update(func(t state.Tx) error { return prune(t, p, now) }); e != nil {
+		return e
+	}
+	files, e := d.files()
+	if e != nil {
+		return e
+	}
+	for _, f := range files {
+		created, e := time.Parse(time.RFC3339, f.Created)
+		if e != nil {
+			return e
+		}
+		if created.Before(now.AddDate(0, 0, -p.BackupDays)) {
+			if e = os.Remove(filepath.Join(d.dir(), f.Name)); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
+}
+func (d *Desk) maintain(ctx context.Context) {
+	tick := time.NewTicker(20 * time.Second)
+	defer tick.Stop()
+	for n := 0; ; n++ {
+		if e := d.cycle(time.Now(), n%180 == 0); e != nil {
+			d.db.Update(func(t state.Tx) error {
+				return t.Put(state.Meta, "error", []byte("Maintenance failed. Check the backup key, free space and volume permissions."))
+			})
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}

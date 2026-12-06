@@ -1,3 +1,4 @@
+import { useProfile } from "./desk-profile";
 import { ConsoleLink } from "./permission-button";
 import { useId, useRef, useState } from "react";
 import {
@@ -16,10 +17,18 @@ import { defaults, gateway, save, settings } from "./connection-settings";
 import "./connect.css";
 
 function Preferences() {
-  const [prefs, set] = useState(settings),
+  const { profile, change } = useProfile();
+  const [prefs, set] = useState(() =>
+      profile ? (profile.console ?? defaults) : settings(),
+    ),
     [message, notice] = useState("");
   function update(next: typeof prefs) {
     set(next);
+    if (profile) {
+      change({ console: next });
+      notice("Applies to new consoles.");
+      return;
+    }
     notice(
       save(next)
         ? "Saved for new consoles in this browser."
@@ -138,6 +147,7 @@ function Native({ vm }: { vm: VM }) {
   );
 }
 export function Connect({ vm }: { vm: VM }) {
+  const { profile } = useProfile();
   const id = useId(),
     trigger = useRef<HTMLButtonElement>(null);
   const [open, toggle] = useState(false),
@@ -150,6 +160,7 @@ export function Connect({ vm }: { vm: VM }) {
       mode,
       ...(vm.uid ? { uid: vm.uid } : {}),
       ...(vm.instanceUID ? { instanceUID: vm.instanceUID } : {}),
+      ...(profile ? { display: JSON.stringify(profile.console ?? null) } : {}),
     });
   const ssh = gateway(vm.sshGateway),
     rdp = gateway(vm.rdpGateway);

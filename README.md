@@ -4,6 +4,8 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **[Preview v1.5.0-rc.19](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.19)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47572499628) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
+The RC20 source adds [application storage and recovery](docs/application-storage.md), personal preferences, encrypted backups and background VM power operations. The release links above refer to the published candidate.
+
 The [VM workspace](docs/vm-workspace.md) covers inventory navigation, bulk power reviews, observed task outcomes, consoles and guest diagnostics.
 
 **Release status.** See the [qualification report](docs/candidate-qualification.md) before promotion. Inbound and outbound isolation passed on the tested ARM64 and AMD64 K3s masquerade interfaces. Multus interfaces are outside security group coverage. Live migration on RK3588 remains experimental.

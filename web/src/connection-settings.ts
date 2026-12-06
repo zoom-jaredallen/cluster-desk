@@ -8,7 +8,14 @@ function level(x: unknown, fallback: number) {
 }
 export function settings(): Settings {
   try {
-    const s = JSON.parse(localStorage.getItem(key) || "{}");
+    return displaySettings(localStorage.getItem(key));
+  } catch {
+    return { ...defaults };
+  }
+}
+export function displaySettings(raw: string | null): Settings {
+  try {
+    const s = JSON.parse(raw || "{}");
     return {
       quality: level(s.quality, 6),
       compression: level(s.compression, 2),
