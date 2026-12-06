@@ -133,6 +133,14 @@ button.dns-danger:hover {
   .dns-page .dns-section {
     padding: 1rem;
   }
+  .dns-form .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+  .dns-form .pair strong {
+    text-align: left;
+  }
   .drawer:has(.dns-form) footer {
     flex-wrap: wrap;
   }

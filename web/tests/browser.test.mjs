@@ -8860,6 +8860,7 @@ test("DNS Git handoff copies explicitly selected addresses, has no apply and res
     writable: false,
   });
   await page.goto(base + "/#/dns");
+  await page.setViewportSize({ width: 390, height: 890 });
   const create = page.getByRole("button", { name: "Create record" });
   await create.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -8875,6 +8876,11 @@ test("DNS Git handoff copies explicitly selected addresses, has no apply and res
       .getAttribute("href"),
     "https://git.example.test/dns",
   );
+  const pair = dialog.locator(".pair").filter({ hasText: "Destination" });
+  const label = await pair.locator("span").first().boundingBox();
+  const value = await pair.locator("strong").first().boundingBox();
+  assert.ok(label && value && value.y >= label.y + label.height,
+    "Phone reviews should stack long destination values below their labels");
   assert.equal(await dialog.getByRole("button", { name: /Apply/ }).count(), 0);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
