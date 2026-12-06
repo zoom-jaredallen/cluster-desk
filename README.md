@@ -2,9 +2,9 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and accesses Kubernetes using the configured identity. It runs in read-only mode by default.
 
-**[Preview v1.5.0-rc.22](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.22)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47631812768) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v1.5.0-rc.23](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.23)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47633778334) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
-RC22 adds a [DNS workspace](docs/dns.md) for managing a dedicated pod zone in bundled K3s CoreDNS and selected ExternalDNS sources. Enable destinations explicitly.
+The [DNS workspace](docs/dns.md) manages a dedicated pod zone in bundled K3s CoreDNS and selected ExternalDNS sources. Enable destinations explicitly.
 
 RC21 adds [automatic S3 and MinIO backups](docs/s3-backups.md), separate remote retention and periodic isolated restore checks. Remote storage is opt-in.
 
@@ -82,7 +82,7 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use 
 
 ## In-cluster Helm deployment
 
-For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.22/cluster-desk-1.5.0-rc.22.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.22/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
+For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.23/cluster-desk-1.5.0-rc.23.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.23/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
 
 From the repository root, install the verified preview by digest. The chart starts read-only with individual Kubernetes identities. For shared browser access, configure [OIDC](docs/oidc.md) or [authenticated ingress](docs/managed-ingress.md) and TLS.
 

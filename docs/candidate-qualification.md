@@ -2,6 +2,12 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC23 mobile DNS review
+
+[RC23 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.23) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47633778334) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/ba98974fe308f7b13be14b9eee4e60961a6d859b)
+
+See the [qualification results](validation.md) for release hashes, mobile regression coverage and rollback.
+
 ## 1.5 RC22 DNS management
 
 [RC22 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.22) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47631812768) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/2078e278267833af736fd0ea49cc0f53d01fd903)

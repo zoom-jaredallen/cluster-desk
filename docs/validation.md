@@ -1,6 +1,28 @@
 # Cluster Desk qualification · 6 December 2026
 
-## Current candidate · v1.5.0-rc.22
+## Current candidate · v1.5.0-rc.23
+
+[RC23 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.23) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47633778334) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/ba98974fe308f7b13be14b9eee4e60961a6d859b)
+
+The [patch](https://github.com/zoom-jaredallen/cluster-desk/commit/b4d1e3ed511b926697eada8f9f7a0b2a4a52a168) places long DNS review values below their labels on phones. The regression test reproduced the crowded layout in RC22 and passed after the fix. Enrollment, provider scope, permissions and storage format are unchanged. See the [DNS guide](dns.md) and RC22 qualification below for the isolated controller tests.
+
+[Main CI](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47633333774), native ARM64 and AMD64 release jobs and independent provenance verification passed. All four hosted files matched the release report.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:85391edefb1f1624f4ccfe38961717d93809244ed8143d024c894b5f0aa0fc6f` |
+| amd64 | `sha256:6699c3e272199aae3e00a78a7bd3696c4e73d54c0020d91148586a0a698a8485` |
+| arm64 | `sha256:c9deb221baa465c69bddaf9dba1e9d438ccc9f833c606c4099f208b0c2ce1640` |
+| cluster-desk-1.5.0-rc.23.tgz | `4351ee02371048c691ec966d3a5592490929b2fe52bf838a2d98e504dd396e33` |
+| cluster-desk-values.yaml | `2f3a4008e18ab2c2b9ebe1677114112a523107940e43d6858ea976aeca3107f1` |
+| offline-amd64.tar.gz | `f185d03d47a4e4030585ce902e22fd0b536ca368f20d413bf3fd07f1f7df288e` |
+| offline-arm64.tar.gz | `1e130a314c0c4d3b2e01afd1deb7ad79017d50929d9ad9bcd22a682cbb6e314b` |
+
+Kubelab reconciled Helm revision 72. Authenticated browser checks exercised Git review at 1440 and 390 pixels and verified the corrected label layout. Pod, private and public resolver checks passed. A public name outside the allowlist was rejected. No test endpoint was published. The existing AD forwarding and kube-dns Service were preserved. Backup review, record comparison, permission comparison and scheduled verification passed. A single post-check RSS sample was 14.2 MiB under the 256 MiB limit.
+
+Reverting the RC23 promotion restores the verified RC22 chart and image together. The DNS enrollment and admission policy stay in place.
+
+## Previous candidate · v1.5.0-rc.22
 
 [RC22 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.22) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47631812768) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/2078e278267833af736fd0ea49cc0f53d01fd903)
 
