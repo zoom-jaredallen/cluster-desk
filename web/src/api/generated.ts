@@ -2882,3 +2882,97 @@ export type RemoteStatus = {
   count: number;
   backups: Array<DeskBackup>;
 };
+
+export type DNSDestination = {
+  id: string;
+  kind: string;
+  audience: string;
+  zone: string;
+  mode: string;
+  provider: string;
+  status: string;
+  message: string;
+  types: Array<string>;
+  namespaces: Array<string>;
+  gitURL?: string;
+  policy?: string;
+  canReview: boolean;
+  canLookup: boolean;
+};
+
+export type DNSDestinations = {
+  items: Array<DNSDestination>;
+};
+
+export type DNSRecord = {
+  destination: string;
+  name: string;
+  type: string;
+  values: Array<string>;
+  ttl: number;
+  namespace?: string;
+  sourceKind: string;
+  sourceName: string;
+  uid: string;
+  revision: string;
+  owner: string;
+  editable: boolean;
+  message?: string;
+};
+
+export type DNSRecords = {
+  items: Array<DNSRecord>;
+  warnings: Array<string>;
+  next?: string;
+};
+
+export type DNSIntent = {
+  destination: string;
+  action: string;
+  name: string;
+  type: string;
+  values: Array<string>;
+  ttl: number;
+  namespace?: string;
+  uid?: string;
+  revision?: string;
+  sourceName?: string;
+};
+
+export type DNSReview = {
+  mode: string;
+  summary: string;
+  before: string;
+  after: string;
+  warning?: string;
+  fragment?: string;
+  gitURL?: string;
+  ticket?: string;
+  confirm?: string;
+};
+
+export type DNSApply = {
+  ticket: string;
+  confirm?: string;
+};
+
+export type DNSResult = {
+  message: string;
+};
+
+export type DNSQuery = {
+  destination: string;
+  name: string;
+  type: string;
+};
+
+export type DNSAnswer = {
+  name: string;
+  type: string;
+  values: Array<string>;
+  ttl: number;
+  status: string;
+  message: string;
+  resolver: string;
+  observedAt: string;
+};

@@ -2883,3 +2883,97 @@ type RemoteStatus struct {
 	Count            int          `json:"count"`
 	Backups          []DeskBackup `json:"backups"`
 }
+
+type DNSDestination struct {
+	Id         string   `json:"id"`
+	Kind       string   `json:"kind"`
+	Audience   string   `json:"audience"`
+	Zone       string   `json:"zone"`
+	Mode       string   `json:"mode"`
+	Provider   string   `json:"provider"`
+	Status     string   `json:"status"`
+	Message    string   `json:"message"`
+	Types      []string `json:"types"`
+	Namespaces []string `json:"namespaces"`
+	GitURL     string   `json:"gitURL,omitempty"`
+	Policy     string   `json:"policy,omitempty"`
+	CanReview  bool     `json:"canReview"`
+	CanLookup  bool     `json:"canLookup"`
+}
+
+type DNSDestinations struct {
+	Items []DNSDestination `json:"items"`
+}
+
+type DNSRecord struct {
+	Destination string   `json:"destination"`
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	Values      []string `json:"values"`
+	Ttl         int      `json:"ttl"`
+	Namespace   string   `json:"namespace,omitempty"`
+	SourceKind  string   `json:"sourceKind"`
+	SourceName  string   `json:"sourceName"`
+	UID         string   `json:"uid"`
+	Revision    string   `json:"revision"`
+	Owner       string   `json:"owner"`
+	Editable    bool     `json:"editable"`
+	Message     string   `json:"message,omitempty"`
+}
+
+type DNSRecords struct {
+	Items    []DNSRecord `json:"items"`
+	Warnings []string    `json:"warnings"`
+	Next     string      `json:"next,omitempty"`
+}
+
+type DNSIntent struct {
+	Destination string   `json:"destination"`
+	Action      string   `json:"action"`
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	Values      []string `json:"values"`
+	Ttl         int      `json:"ttl"`
+	Namespace   string   `json:"namespace,omitempty"`
+	UID         string   `json:"uid,omitempty"`
+	Revision    string   `json:"revision,omitempty"`
+	SourceName  string   `json:"sourceName,omitempty"`
+}
+
+type DNSReview struct {
+	Mode     string `json:"mode"`
+	Summary  string `json:"summary"`
+	Before   string `json:"before"`
+	After    string `json:"after"`
+	Warning  string `json:"warning,omitempty"`
+	Fragment string `json:"fragment,omitempty"`
+	GitURL   string `json:"gitURL,omitempty"`
+	Ticket   string `json:"ticket,omitempty"`
+	Confirm  string `json:"confirm,omitempty"`
+}
+
+type DNSApply struct {
+	Ticket  string `json:"ticket"`
+	Confirm string `json:"confirm,omitempty"`
+}
+
+type DNSResult struct {
+	Message string `json:"message"`
+}
+
+type DNSQuery struct {
+	Destination string `json:"destination"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+}
+
+type DNSAnswer struct {
+	Name       string   `json:"name"`
+	Type       string   `json:"type"`
+	Values     []string `json:"values"`
+	Ttl        int      `json:"ttl"`
+	Status     string   `json:"status"`
+	Message    string   `json:"message"`
+	Resolver   string   `json:"resolver"`
+	ObservedAt string   `json:"observedAt"`
+}

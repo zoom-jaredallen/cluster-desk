@@ -8284,7 +8284,9 @@
             "name": "recent",
             "in": "query",
             "description": "Return only the 100 most recent visible tasks.",
-            "schema": {"type": "boolean"}
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -8777,6 +8779,202 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dns/destinations": {
+      "get": {
+        "operationId": "dnsDestinations",
+        "description": "List enrolled DNS destinations and observed capabilities.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSDestinations"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dns/records": {
+      "get": {
+        "operationId": "dnsRecords",
+        "description": "Page scoped DNS source records.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSRecords"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "destination",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/dns/review": {
+      "post": {
+        "operationId": "dnsReview",
+        "description": "Review a record change or prepare a Git merge fragment.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNSIntent"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dns/apply": {
+      "post": {
+        "operationId": "dnsApply",
+        "description": "Apply a single reviewed direct change.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNSApply"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dns/lookup": {
+      "post": {
+        "operationId": "dnsLookup",
+        "description": "Query the configured resolver for an enrolled name.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNSQuery"
               }
             }
           }
@@ -19048,7 +19246,13 @@
           "state"
         ],
         "properties": {
-          "trust": { "type": "string", "enum": ["trusted", "untrusted"] },
+          "trust": {
+            "type": "string",
+            "enum": [
+              "trusted",
+              "untrusted"
+            ]
+          },
           "kind": {
             "type": "string"
           },
@@ -19109,7 +19313,9 @@
           "warnings"
         ],
         "properties": {
-          "certificateVersion": { "type": "string" },
+          "certificateVersion": {
+            "type": "string"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -19608,11 +19814,23 @@
           },
           "registration": {
             "type": "string",
-            "enum": ["registered", "failed", "pending", "stale", "unknown"]
+            "enum": [
+              "registered",
+              "failed",
+              "pending",
+              "stale",
+              "unknown"
+            ]
           },
-          "registrationEvidence": { "type": "string" },
-          "observedAt": { "type": "string" },
-          "protection": { "type": "string" },
+          "registrationEvidence": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "protection": {
+            "type": "string"
+          },
           "accountRegistered": {
             "type": "boolean"
           }
@@ -20588,6 +20806,351 @@
           "count",
           "backups"
         ]
+      },
+      "DNSDestination": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "audience",
+          "zone",
+          "mode",
+          "provider",
+          "status",
+          "message",
+          "types",
+          "namespaces",
+          "canReview",
+          "canLookup"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "namespaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gitURL": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "canReview": {
+            "type": "boolean"
+          },
+          "canLookup": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DNSDestinations": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DNSDestination"
+            }
+          }
+        }
+      },
+      "DNSRecord": {
+        "type": "object",
+        "required": [
+          "destination",
+          "name",
+          "type",
+          "values",
+          "ttl",
+          "sourceKind",
+          "sourceName",
+          "uid",
+          "revision",
+          "owner",
+          "editable"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ttl": {
+            "type": "integer"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "sourceKind": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSRecords": {
+        "type": "object",
+        "required": [
+          "items",
+          "warnings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DNSRecord"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSIntent": {
+        "type": "object",
+        "required": [
+          "destination",
+          "action",
+          "name",
+          "type",
+          "values",
+          "ttl"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ttl": {
+            "type": "integer"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSReview": {
+        "type": "object",
+        "required": [
+          "mode",
+          "summary",
+          "before",
+          "after"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "warning": {
+            "type": "string"
+          },
+          "fragment": {
+            "type": "string"
+          },
+          "gitURL": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSApply": {
+        "type": "object",
+        "required": [
+          "ticket"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSResult": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSQuery": {
+        "type": "object",
+        "required": [
+          "destination",
+          "name",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSAnswer": {
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "values",
+          "ttl",
+          "status",
+          "message",
+          "resolver",
+          "observedAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ttl": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "resolver": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string"
+          }
+        }
       }
     }
   }
