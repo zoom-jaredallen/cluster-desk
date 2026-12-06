@@ -2,13 +2,17 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
-## 1.5 RC21 remote backups · local qualification
+## 1.5 RC21 remote backups
+
+[RC21 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.21) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47616890140) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/681f40bd5732e63a12e90e7ad63f761bbdad766d)
+
+See the [release evidence](validation.md) for the signed artifacts, isolated MinIO recovery test and Kubelab rollout.
 
 The [S3 setup and recovery guide](s3-backups.md) covers credentials, retention, restore checks and disabling the integration. Remote storage is opt-in.
 
 - The development suite passed, including 22 web unit tests, 152 browser tests and the certificate platform check. Focused checks covered the final mobile layout and damaged-file handling. Go race tests, vet, chart and generated contract checks passed.
 - A disposable TLS MinIO server built from upstream revision `9e49d5e7a648` accepted a scheduled upload. A simulated outage left the local copy available. Restarting with storage available uploaded the missed file. A fresh database discovered the bucket and completed a reviewed restore with its own safety copy. Desktop and 390-pixel browser checks exercised remote inventory, policy editing, verification and download.
-- Tests advanced the clock to exercise periodic verification and retention. Focused Linux tests passed with a 256 MiB container limit on native ARM64 and emulated AMD64. Native AMD64 release CI, Amazon S3, large-archive memory behaviour and a live Kubelab destination remain unqualified.
+- Tests advanced the clock to exercise periodic verification and retention. Focused Linux tests passed with a 256 MiB container limit on native ARM64 and emulated AMD64. Release CI passed on native AMD64 and ARM64. Amazon S3, large-archive memory behaviour and a live Kubelab destination remain unqualified.
 
 ## 1.5 RC20 application storage
 

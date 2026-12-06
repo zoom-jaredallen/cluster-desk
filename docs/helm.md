@@ -1,8 +1,8 @@
 # Install Cluster Desk alongside KubeVirt Manager
 
-Use a separate namespace and Helm release. One replica can manage both architectures. Kubernetes holds workload state. RC20 supports [persistent application settings, tasks and encrypted backups](application-storage.md). Existing managed Activity claims are migrated automatically. New installations can enable a retained claim with `persistence.enabled`. Without a claim, application records are temporary. Sessions and console tickets remain process-local. Use one replica.
+Use a separate namespace and Helm release. One replica can manage both architectures. Kubernetes holds workload state. Cluster Desk supports [persistent application settings, tasks and encrypted backups](application-storage.md). Existing managed Activity claims are migrated automatically. New installations can enable a retained claim with `persistence.enabled`. Without a claim, application records are temporary. Sessions and console tickets remain process-local. Use one replica.
 
-For RC21 source builds, see [S3 and MinIO backups](s3-backups.md) for the optional destination, Secret format, permissions and recovery checks. The published RC20 chart below predates those options.
+See [S3 and MinIO backups](s3-backups.md) for the optional destination, Secret format, permissions and recovery checks.
 
 Back up the existing claim before upgrading. Keep the matching recovery key separately from downloaded archives.
 
@@ -18,20 +18,20 @@ Before upgrading an installation with external modules, configure the separate s
 
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.20). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.21). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.20
+tag=v1.5.0-rc.21
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.20.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.21.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-7561d8f258c20c94f123b7dde5f50a477ddf65240ee35c4d33a56b67c0fd4c86  cluster-desk-1.5.0-rc.20.tgz
-16d62df2680db03a7a13f541bda0e04eba9a839216a128615de11e55a906b23c  cluster-desk-values.yaml
+6a6fad8c9781a24212a8482833e7bde01fb145df7b92f3c8aaaab8c82284e2b7  cluster-desk-1.5.0-rc.21.tgz
+5be6c76a57927754ff153aa7999958da8a2458e86b273ed44bb2855c26e61748  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.20.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.21.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk

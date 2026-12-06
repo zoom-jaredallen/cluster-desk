@@ -1,6 +1,30 @@
 # Cluster Desk qualification · 6 December 2026
 
-## Current candidate · v1.5.0-rc.20
+## Current candidate · v1.5.0-rc.21
+
+[RC21 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.21) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47616890140) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/681f40bd5732e63a12e90e7ad63f761bbdad766d)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/1f8cf3e17eefeff03be0ea0ba001a40b84ef9277) passed [main CI](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47616581039) and the tagged workflow on native Linux ARM64 and AMD64. Independent verification matched the signed provenance, chart, image platforms, offline archives and all four hosted file hashes.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:2938271ab32795a1467ebccc77b009e091b8165f59db8a04d0c4483fe921d518` |
+| amd64 | `sha256:221400f57bc4fe0dc1eb6a438566e54b0fde517577786acb0415aee1d86229a2` |
+| arm64 | `sha256:d1c57455bfe44908fa676e7380043a4c511704be9c348526c9f5283d8f9a07ba` |
+| cluster-desk-1.5.0-rc.21.tgz | `6a6fad8c9781a24212a8482833e7bde01fb145df7b92f3c8aaaab8c82284e2b7` |
+| cluster-desk-values.yaml | `5be6c76a57927754ff153aa7999958da8a2458e86b273ed44bb2855c26e61748` |
+| offline-amd64.tar.gz | `59937f49bc8c8dc7e0cb0f8209bb16a9b5d576b2668bf8486dd13bca8c7ae25c` |
+| offline-arm64.tar.gz | `f4350e6cb1b1cd5ed38da142ea319f3ceb83533de6012a9fe90278d4ddfac3c3` |
+
+### Backup and restore qualification
+
+- The published ARM64 image ran against a disposable TLS MinIO server with synthetic credentials and a 256 MiB application container limit. The administrator created an encrypted backup. Automatic verification succeeded, and the downloaded object matched the local file. Viewer requests were denied. After loss of the temporary application volume, the new process discovered the remote archive, restored the profile through the reviewed workflow and passed its database check.
+- Kubelab reconciled Helm revision 68 on ARM64. The application image matched the verified index. Protected ingress, readiness, authenticated settings, mobile layout, archive review, integrity and the scheduled security group verification job passed. The claim, VM identities, certificate identities, effective grants and admission checks matched the baseline.
+- We restored encrypted backups from before and after the upgrade into isolated databases. Both passed integrity checks. The newer archive preserved every original record. No restore ran against the live database. The protected recovery key and local schedule remain in place. Local backups run at 02:00 UTC with seven days of retention.
+- Kubelab has no assigned off-cluster bucket or dedicated credentials. Remote uploads and periodic remote restore tests remain disabled there. See the [S3 and MinIO guide](s3-backups.md). Amazon S3 interoperability and large archives remain unqualified.
+- For rollback, preserve the claim, archives and recovery key. Revert the paired chart and image pins to the [previous configuration](https://github.com/zoom-jaredallen/kubelab/tree/ccdb4449efa46a8abeb8529755642d782bd6bd5c). RC20 reads the same database schema and does not run the remote worker.
+
+## Previous candidate · v1.5.0-rc.20
 
 [RC20 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.20) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47594974745) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/ccdb4449efa46a8abeb8529755642d782bd6bd5c)
 
