@@ -2,6 +2,12 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC22 DNS management
+
+[RC22 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.22) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47631812768) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/2078e278267833af736fd0ea49cc0f53d01fd903)
+
+See the [DNS setup guide](dns.md) and [qualification results](validation.md) for pod resolution, ExternalDNS ownership, scoped access and rollback.
+
 ## 1.5 RC21 remote backups
 
 [RC21 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.21) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47616890140) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/681f40bd5732e63a12e90e7ad63f761bbdad766d)

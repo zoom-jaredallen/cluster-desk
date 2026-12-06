@@ -18,20 +18,22 @@ Before upgrading an installation with external modules, configure the separate s
 
 ## Install the evaluation release
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.21). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+To enable [DNS management](dns.md), enroll each destination in `dns.destinations`. The default is empty. Review permissions and installation prerequisites before selecting a write mode.
+
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.22). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.21
+tag=v1.5.0-rc.22
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.21.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.22.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-6a6fad8c9781a24212a8482833e7bde01fb145df7b92f3c8aaaab8c82284e2b7  cluster-desk-1.5.0-rc.21.tgz
-5be6c76a57927754ff153aa7999958da8a2458e86b273ed44bb2855c26e61748  cluster-desk-values.yaml
+40454170219ec44914ec82215755a88aed42ce81d9ed6eb76c6fcbf2358e0fe5  cluster-desk-1.5.0-rc.22.tgz
+817cf287f496aa81de4ffdc610dfb388d86c82ba4186ae53de5113e302b0b521  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.21.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.22.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk

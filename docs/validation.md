@@ -1,6 +1,33 @@
 # Cluster Desk qualification · 6 December 2026
 
-## Current candidate · v1.5.0-rc.21
+## Current candidate · v1.5.0-rc.22
+
+[RC22 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.22) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47631812768) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/2078e278267833af736fd0ea49cc0f53d01fd903)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/e2428763121d37a226e936a8b83c33d510ea50de) passed [main CI](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47631450236) and the tagged workflow on native Linux ARM64 and AMD64. Independent verification checked the image, platform manifests, attestations and all four published file hashes against the workflow report.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:f82149bf3127ad7d8840df02b4ce4aa26ef0afccb75a521283fac8b02d8c2e90` |
+| amd64 | `sha256:a457a19c42e66ecdb7f0fe2466bc121c0d4583216c6915c06862baa206891c0b` |
+| arm64 | `sha256:e73a6131815b03bb7fae5afca13b63e63ca698d4dc097f002f909e735aa4788b` |
+| cluster-desk-1.5.0-rc.22.tgz | `40454170219ec44914ec82215755a88aed42ce81d9ed6eb76c6fcbf2358e0fe5` |
+| cluster-desk-values.yaml | `817cf287f496aa81de4ffdc610dfb388d86c82ba4186ae53de5113e302b0b521` |
+| offline-amd64.tar.gz | `bb51083fd6a0561263d1de16ba9deb6cc1cc1631b5d4080010d952fdf5d07b56` |
+| offline-arm64.tar.gz | `723ad40011835b97443b35192009ae02a1bcba5df7e73bf8bcca7c1095e2cae2` |
+
+### DNS qualification
+
+- The [DNS guide](dns.md) covers optional enrollment, resolver scope, permissions and recovery. Ten focused Chromium scenarios covered desktop and phone layouts, Git handoff, discovery, restricted inventory, conflicts and denied access.
+- In disposable ARM64 K3s, stock CoreDNS served A, AAAA and CNAME records. A pod resolved the alias. Updates, removal, stale review rejection, ticket replay rejection and preservation of another zone and Kubernetes discovery passed. Projection and SOA refresh took time. Wait for the expected serial before treating a saved change as served.
+- ExternalDNS 0.23.0 reconciled a real DNSEndpoint against an isolated webhook provider. Removing the source under upsert-only retained the provider record. No live provider writes, IAM expansion, LAN exposure or production failover exercise were part of this test.
+- Kubelab applied the [endpoint admission policy](https://github.com/zoom-jaredallen/kubelab/commit/4baa186c424262608d79dfa2e8f7bb8817d7f40d) first. Server dry runs denied direct selected endpoints and allowed the Flux identity for both audiences. Only then did the controllers add the CRD source alongside their existing sources. Cluster Desk gained get and list on DNSEndpoints. All three destinations use reviewed Git handoff.
+- Helm revision 70 used the verified digest. Authenticated API and desktop and mobile browser checks exercised inventory and change review without applying test records. Pod DNS, existing AD forwarding, Kubernetes discovery and representative private and public answers were checked. The pod zone stayed absent from the LAN resolver. Encrypted backup review and comparison preserved existing application records. The scheduled verification job completed.
+- ARM64 executable size changed from 46.1 to 46.5 MiB and AMD64 from 49.2 to 49.7 MiB. Single Kubelab cAdvisor RSS samples were 15.2 and 14.6 MiB under the same 256 MiB limit. These snapshots reflect different process ages and request histories. They provide no peak or sustained load guarantee.
+
+For rollback, freeze DNS edits and inventory provider records including retained TXT ownership. Revert the deployment pins together to RC21. Preserve the claim, recovery key and independent CoreDNS entries. Withdraw endpoint watches before removing admission protection. Reverting Git alone cannot restore provider data. Review any active pod records before removing their zone.
+
+## Previous candidate · v1.5.0-rc.21
 
 [RC21 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.21) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47616890140) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/681f40bd5732e63a12e90e7ad63f761bbdad766d)
 
