@@ -254,9 +254,10 @@ func (v *externalInventory) service(s *core.Service) {
 		if v.controller.internal && s.Spec.ClusterIP != core.ClusterIPNone {
 			targets = append(targets, s.Spec.ClusterIP)
 		}
-		if s.Spec.ClusterIP == core.ClusterIPNone && (len(names)+len(internal) > 0) {
+		// ExternalDNS only derives per-pod names from EndpointSlices when no explicit target exists.
+		if s.Spec.ClusterIP == core.ClusterIPNone && len(names)+len(internal) > 0 && len(externalCSV(s.Annotations[p+"target"])) == 0 {
 			v.incomplete()
-		} // Per-pod names require EndpointSlice and pod reads.
+		}
 	}
 	v.requested(&s.ObjectMeta, "Service", names, targets)
 	if s.Spec.ClusterIP != core.ClusterIPNone {

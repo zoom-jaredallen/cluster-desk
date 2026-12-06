@@ -396,3 +396,16 @@ func TestDNSCoreDeniedPatchAndReplacedSource(t *testing.T) {
 	_, err = dnsCore(t.Context(), c, b, &in)
 	coreError(t, err, 409)
 }
+
+func TestDNSIndependentHosts(t *testing.T) {
+	p := coreImports{zone: "pods.home.arpa"}
+	for _, tc := range []struct {
+		name string
+		ok   bool
+	}{{"guard.other.test", true}, {"vm.pods.home.arpa", false}} {
+		block := "other.test:53 {\n hosts {\n 192.0.2.7 " + tc.name + "\n }\n}\n"
+		if p.scan(block, "server") != tc.ok {
+			t.Errorf("unexpected import result for %s", tc.name)
+		}
+	}
+}

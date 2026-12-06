@@ -14,6 +14,9 @@ resources:
 # Optional public browser SSH/RDP connection URLs, matched by VM identity.
 # The gateway must authenticate each user independently. See docs/connections.md.
 guestGateways: []
+# Named DNS destinations and separate least-privilege grants are described in docs/dns.md.
+dns:
+  destinations: []
 nodeSelector: {}
 tolerations: []
 # Temporary bridge when staging this chart before an older image is replaced.

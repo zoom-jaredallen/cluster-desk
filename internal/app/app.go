@@ -231,6 +231,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerStorageRecovery(storageRoute)
 	s.registerStorageProvider(storageRoute)
 	networkRoute := consoleRoutes(networkFeature)
+	s.registerDNS(networkRoute)
 	s.registerIngresses(networkRoute)
 	s.registerCertificates(consoleRoutes("certificates"))
 	networkRoute("GET /api/v1/namespaces/{ns}/load-balancer-targets", false, s.lbTargets)

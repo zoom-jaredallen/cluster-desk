@@ -322,3 +322,16 @@ func TestDNSExternalGitEditUsesOnlyOwnedFields(t *testing.T) {
 		t.Fatalf("%+v", s.Review)
 	}
 }
+
+func TestDNSHeadlessExplicitTarget(t *testing.T) {
+	f := newExt(t)
+	f.services = `{"metadata":{"uid":"s","resourceVersion":"1","namespace":"other","name":"svc","labels":{"publish":"lan"},"annotations":{"external-dns.alpha.kubernetes.io/hostname":"existing.example.test","external-dns.alpha.kubernetes.io/target":"192.0.2.77"}},"spec":{"type":"ClusterIP","clusterIP":"None"}}`
+	x := f.read(t, &f.in)
+	if !x.Destination.CanReview || len(x.Records) != 1 || x.Records[0].Values[0] != "192.0.2.77" {
+		t.Fatalf("explicit target blocked: %+v", x.Destination)
+	}
+	f.services = strings.Replace(f.services, "192.0.2.77", "", 1)
+	if f.read(t, nil).Destination.CanReview {
+		t.Fatal("unresolved per-pod names allowed")
+	}
+}

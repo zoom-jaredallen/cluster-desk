@@ -206,3 +206,9 @@ for invalid in backup.s3.endpoint=http://unsafe backup.s3.endpoint=https://user:
     exit 1
   fi
 done
+# DNS is opt-in, carries no credentials and adds no automatic access grants.
+helm template desk "$chart" -f "$values" >"$out/dns-default"
+! grep -q CLUSTERDESK_DNS "$out/dns-default" || exit 1
+helm template desk "$chart" -f "$values" --set-json 'dns.destinations=[{"id":"pods","kind":"core","zone":"pods.home.arpa","audience":"pods","mode":"git"}]' >"$out/dns"
+grep -q CLUSTERDESK_DNS "$out/dns"
+grep -q pods.home.arpa "$out/dns"

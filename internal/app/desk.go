@@ -185,7 +185,7 @@ func validBookmark(name, link string, vm bool) bool {
 	if e != nil || u.Host != "" || u.Fragment != "" || strings.HasPrefix(u.Path, "//") || vm && u.Path != "/vms" {
 		return false
 	}
-	if !vm && !slices.Contains([]string{"/vms", "/nodes", "/namespaces", "/workloads", "/disks", "/certificates", "/dashboard", "/storage", "/helmreleases", "/logs", "/monitoring", "/gitops", "/activity", "/security-groups", "/load-balancers", "/ingresses", "/configmaps", "/secrets", "/longhorn", "/marketplace", "/volumes", "/ssh-keys", "/drift", "/limits", "/rollouts", "/diagnostics", "/snapshots"}, u.Path) {
+	if !vm && !slices.Contains([]string{"/vms", "/nodes", "/namespaces", "/workloads", "/disks", "/certificates", "/dashboard", "/storage", "/helmreleases", "/logs", "/monitoring", "/gitops", "/activity", "/security-groups", "/load-balancers", "/ingresses", "/dns", "/configmaps", "/secrets", "/longhorn", "/marketplace", "/volumes", "/ssh-keys", "/drift", "/limits", "/rollouts", "/diagnostics", "/snapshots"}, u.Path) {
 		return false
 	}
 	for k := range u.Query() {

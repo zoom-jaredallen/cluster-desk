@@ -189,6 +189,9 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 	if !kube.Name(in.Name) {
 		return kube.E(400, "Check the resource name.")
 	}
+	if k == "configmaps" && ns == "kube-system" && (in.Name == "coredns" || in.Name == "coredns-custom") {
+		return kube.E(403, "Manage cluster DNS through its source or the DNS workspace.")
+	}
 	created(w, in.Name)
 	verb := "patch"
 	if in.Action == "create" {
@@ -341,7 +344,7 @@ func secretMetadata(r *http.Request, c *http.Client, base, ns, name, cursor stri
 
 func managedSummary(k string, o *u.Unstructured, detail bool) client.ManagedItem {
 	v := client.ManagedItem{Name: o.GetName(), UID: string(o.GetUID()), ResourceVersion: o.GetResourceVersion(), Status: "External", Actions: []string{}}
-	owned := o.GetLabels()[ownerKey] == "true" && protectedWorkload(o) == "" && !(k == "configmaps" && (o.GetName() == libraryName || o.GetName() == sgRegistryName))
+	owned := o.GetLabels()[ownerKey] == "true" && protectedWorkload(o) == "" && !(k == "configmaps" && (o.GetName() == libraryName || o.GetName() == sgRegistryName || o.GetNamespace() == "kube-system" && (o.GetName() == "coredns" || o.GetName() == "coredns-custom")))
 	if k == "namespaces" {
 		owned = false
 	} else if k == "helmreleases" {

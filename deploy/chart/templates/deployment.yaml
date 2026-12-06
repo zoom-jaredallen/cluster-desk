@@ -122,6 +122,10 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            {{- with .Values.dns.destinations }}
+            - name: CLUSTERDESK_DNS
+              value: {{ mustToJson . | quote }}
+            {{- end }}
             - {name: CLUSTERDESK_PKI_NAMESPACE, value: {{ $pki.namespace | quote }}}
             - {name: CLUSTERDESK_PKI_CLUSTER_RESOURCE_NAMESPACE, value: {{ $pki.clusterResourceNamespace | quote }}}
             {{- range $key, $enabled := dict "PRIVATE_EXPORT" $pki.privateExport "CA" $pki.ca "APPROVALS" $pki.approvals "ISSUER_CREDENTIALS" $pki.issuerCredentials }}

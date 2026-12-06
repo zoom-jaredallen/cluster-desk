@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -143,7 +144,19 @@ func (p *coreImports) scan(raw, kind string) bool {
 			switch directive {
 			case "ttl", "reload", "fallthrough", "no_reverse":
 			default:
-				return false
+				// A separate server can contain static hosts for a disjoint zone.
+				// Never accept arbitrary file paths or inline aliases in the root block.
+				if kind != "server" || opens || len(fields) < 2 {
+					return false
+				}
+				if _, err := netip.ParseAddr(directive); err != nil {
+					return false
+				}
+				for _, name := range fields[1:] {
+					if !p.disjoint(name) {
+						return false
+					}
+				}
 			}
 		case depth == 1:
 			plugin = directive
@@ -163,7 +176,9 @@ func (p *coreImports) scan(raw, kind string) bool {
 					return false
 				}
 			case "hosts":
-				if !root || kind != "main" || !slices.Equal(fields, []string{"hosts", coreDir + "/NodeHosts"}) {
+				stock := root && kind == "main" && slices.Equal(fields, []string{"hosts", coreDir + "/NodeHosts"})
+				inline := kind == "server" && opens && len(fields) == 1
+				if !stock && !inline {
 					return false
 				}
 			case "file":

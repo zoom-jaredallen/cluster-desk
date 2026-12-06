@@ -4,6 +4,8 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **[Preview v1.5.0-rc.21](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.21)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47616890140) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
+The [DNS workspace](docs/dns.md) manages a dedicated pod zone in bundled K3s CoreDNS and selected ExternalDNS sources. Enable destinations explicitly.
+
 RC21 adds [automatic S3 and MinIO backups](docs/s3-backups.md), separate remote retention and periodic isolated restore checks. Remote storage is opt-in.
 
 The [application storage and recovery guide](docs/application-storage.md) covers personal preferences, encrypted backups and background VM power operations. Back up the existing Activity claim before upgrading.

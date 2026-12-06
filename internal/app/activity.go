@@ -228,10 +228,17 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if pattern == "POST /api/v1/pki/issuer-credentials" || pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
 		ns = w.scope
 	}
+	dns := strings.HasPrefix(pattern, "POST /api/v1/dns/")
+	if dns {
+		ns = w.scope
+		if w.action != "" {
+			pattern += "/" + w.action
+		}
+	}
 	if !kube.Label(ns) {
 		ns = ""
 	}
-	if !validRouteName(pattern, name) {
+	if !dns && !validRouteName(pattern, name) {
 		name = ""
 	}
 	if (strings.Contains(pattern, "/ingresses") || strings.Contains(pattern, "/certificates") || strings.Contains(pattern, "/storage/")) && slices.Contains([]string{"review", "apply"}, w.action) {

@@ -141,8 +141,12 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if strings.Contains(pattern, " /api/v1/desk/") {
 		return s.deskAdmin(r)
 	}
+	if pattern == "POST /api/v1/dns/review" { return s.dnsAdmin(r) }
 	if !s.writable(r) {
 		return false
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/dns/") {
+		return s.dnsAdmin(r)
 	}
 	if strings.HasPrefix(pattern, "POST /api/v1/pki/") {
 		return s.Mode != "managed" || s.allNamespaceAdmin(r)
@@ -195,7 +199,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if s.Sessions != nil {
 		login = "/auth/login"
 	}
-	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
+	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "dnsAdmin": s.dnsAdmin(r), "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
 	if s.Mode == "managed" || s.Mode == "proxy-viewer" {
 		p := s.principal(r)
 		v["role"], v["username"], v["writeNamespaces"] = p.role, p.actor, []string{}
