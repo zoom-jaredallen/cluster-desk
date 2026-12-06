@@ -4,6 +4,13 @@
 {{- if or (ne .Values.database.driver "bbolt") (not (regexMatch "^/var/lib/clusterdesk/[a-zA-Z0-9_-]+[.]db$" .Values.database.path)) }}{{ fail "Use bbolt and a .db file in /var/lib/clusterdesk" }}{{ end }}
 {{- if and .Values.backup.enabled (not .Values.backup.existingSecret) }}{{ fail "Automatic backups need backup.existingSecret" }}{{ end }}
 {{- if and .Values.backup.existingSecret (not $claim) }}{{ fail "Backups require persistent storage" }}{{ end }}
+{{- $remote := .Values.backup.s3 }}
+{{- if $remote.enabled }}
+{{- if or (not .Values.backup.existingSecret) (not $remote.existingSecret) (eq .Values.backup.existingSecret $remote.existingSecret) }}{{ fail "Set separate recovery and S3 credential Secrets" }}{{ end }}
+{{- if not (regexMatch "^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$" $remote.endpoint) }}{{ fail "Use an HTTPS S3 endpoint without credentials or paths" }}{{ end }}
+{{- if or (not (regexMatch "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$" $remote.bucket)) (not (regexMatch "^[A-Za-z0-9-]+$" $remote.region)) (not (regexMatch "^([A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*/?$" $remote.prefix)) }}{{ fail "Set an S3 bucket, region and dedicated prefix" }}{{ end }}
+{{- if or (lt (int $remote.retentionDays) 1) (gt (int $remote.retentionDays) 3650) (lt (int $remote.verifyDays) 1) (gt (int $remote.verifyDays) 90) }}{{ fail "Use 1–3650 retention days and 1–90 verification days" }}{{ end }}
+{{- end }}
 {{- $pki := .Values.pki }}
 {{- range $ns := list $pki.namespace $pki.clusterResourceNamespace }}
 {{- if or (gt (len $ns) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $ns)) }}
@@ -192,6 +199,16 @@ spec:
               value: /var/lib/clusterdesk/activity.json
             {{- end }}
             {{- if .Values.backup.existingSecret }}
+            {{- if $remote.enabled }}
+            - {name: CLUSTERDESK_S3_ENDPOINT, value: {{ $remote.endpoint | quote }}}
+            - {name: CLUSTERDESK_S3_BUCKET, value: {{ $remote.bucket | quote }}}
+            - {name: CLUSTERDESK_S3_REGION, value: {{ $remote.region | quote }}}
+            - {name: CLUSTERDESK_S3_PREFIX, value: {{ $remote.prefix | quote }}}
+            - {name: CLUSTERDESK_S3_PATH_STYLE, value: {{ $remote.pathStyle | quote }}}
+            - {name: CLUSTERDESK_S3_CREDENTIALS_DIR, value: /etc/clusterdesk/s3}
+            - {name: CLUSTERDESK_S3_RETENTION_DAYS, value: {{ $remote.retentionDays | quote }}}
+            - {name: CLUSTERDESK_S3_VERIFY_DAYS, value: {{ $remote.verifyDays | quote }}}
+            {{- end }}
             - {name: CLUSTERDESK_BACKUP_KEY_FILE, value: /etc/clusterdesk/backup/key}
             {{- end }}
             {{- if .Values.proxyViewerUser }}
@@ -258,6 +275,9 @@ spec:
               mountPath: /var/lib/clusterdesk
             {{- end }}
             {{- if .Values.backup.existingSecret }}
+            {{- if $remote.enabled }}
+            - {name: backup-s3, mountPath: /etc/clusterdesk/s3, readOnly: true}
+            {{- end }}
             - {name: backup-key, mountPath: /etc/clusterdesk/backup, readOnly: true}
             {{- end }}
             {{- if .Values.moduleTrustConfigMap }}
@@ -305,6 +325,12 @@ spec:
             claimName: {{ $claim | quote }}
         {{- end }}
         {{- if .Values.backup.existingSecret }}
+        {{- if $remote.enabled }}
+        - name: backup-s3
+          secret:
+            secretName: {{ $remote.existingSecret | quote }}
+            defaultMode: 0440
+        {{- end }}
         - name: backup-key
           secret:
             secretName: {{ .Values.backup.existingSecret | quote }}

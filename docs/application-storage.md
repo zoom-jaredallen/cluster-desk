@@ -61,7 +61,7 @@ At most 100 operations may be unfinished. The tray reads the latest 100 visible 
 
 ## Backup and restore
 
-Helm supplies initial retention and scheduling defaults when the database is created. **Settings** owns later edits. Mounting a key after installation enables the controls. Enable the schedule in Settings on an existing installation. Use a five-field UTC cron expression with a single minute, at most hourly. The running process creates the archives on the same volume as the database. Arrange a separate off-volume copy for disaster recovery. Check the last successful backup and the failure warning after an interruption. Automatic retention deletes expired local archives, including manual and safety copies.
+Helm supplies initial retention and scheduling defaults when the database is created. **Settings** owns later edits. Mounting a key after installation enables the controls. Enable the schedule in Settings on an existing installation. Use a five-field UTC cron expression with a single minute, at most hourly. The running process creates the archives on the same volume as the database. For RC21 and later, configure [automatic S3 or MinIO copies and test restores](s3-backups.md). Otherwise arrange a separate off-volume copy for disaster recovery. Check the last successful backup and the failure warning after an interruption. Automatic retention deletes expired local archives, including manual and safety copies.
 
 1. Open **Backup & restore** and choose **Create backup**. Download the verified archive. Store the matching key separately.
 2. In a separate installation, mount the same key and a fresh claim. Use the same identity mode and usernames. Keep cluster mutation permissions isolated.

@@ -99,6 +99,9 @@ func run() error {
 		return err
 	}
 	defer desk.Close()
+	if err := desk.ConfigureRemote(); err != nil {
+		return err
+	}
 	signer := os.Getenv("CLUSTERDESK_CDI_SIGNER_NAMESPACE")
 	if signer != "" && (managed == nil || !kube.Label(signer) || proxy == nil || os.Getenv("CLUSTERDESK_UPLOAD_CA") != "") {
 		return fmt.Errorf("live CDI signer requires managed mode, a namespace, a proxy URL and no static CA")

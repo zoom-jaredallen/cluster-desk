@@ -111,6 +111,10 @@ func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Cl
 	}
 	_, e := d.key()
 	status.KeyReady = e == nil
+	status.Remote, e = d.remoteStatus()
+	if e != nil {
+		return storeError(e)
+	}
 	status.Backups, e = d.files()
 	if e != nil {
 		return storeError(e)
@@ -194,6 +198,7 @@ func (d *Desk) saveBackup(now time.Time) (client.DeskBackup, error) {
 		}
 		return t.Put(state.Meta, "last", []byte(out.Created))
 	})
+	d.notifyRemote()
 	return out, e
 }
 func (s *Server) createBackup(w http.ResponseWriter, r *http.Request, _ *http.Client) error {

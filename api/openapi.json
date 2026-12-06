@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.20",
+    "version": "1.5.0-rc.21",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -8653,6 +8653,130 @@
               "schema": {
                 "type": "string",
                 "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desk/remote": {
+      "put": {
+        "operationId": "updateRemotePolicy",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemotePolicy"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemotePolicy"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desk/remote/verify": {
+      "post": {
+        "operationId": "verifyRemoteBackup",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desk/remote/{file}": {
+      "get": {
+        "operationId": "downloadRemoteBackup",
+        "parameters": [
+          {
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -20189,6 +20313,9 @@
           },
           "backupError": {
             "type": "string"
+          },
+          "remote": {
+            "$ref": "#/components/schemas/RemoteStatus"
           }
         },
         "required": [
@@ -20385,6 +20512,81 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "RemotePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+          },
+          "verifyDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          }
+        },
+        "required": [
+          "revision",
+          "retentionDays",
+          "verifyDays"
+        ]
+      },
+      "RemoteStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/RemotePolicy"
+          },
+          "checkedAt": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "type": "string"
+          },
+          "verifiedFile": {
+            "type": "string"
+          },
+          "nextVerification": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskBackup"
+            }
+          }
+        },
+        "required": [
+          "destination",
+          "policy",
+          "checkedAt",
+          "verifiedAt",
+          "verifiedFile",
+          "nextVerification",
+          "error",
+          "busy",
+          "count",
+          "backups"
         ]
       }
     }

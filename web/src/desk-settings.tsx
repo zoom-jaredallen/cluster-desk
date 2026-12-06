@@ -13,6 +13,8 @@ import {
 import type {
   Identity,
   DeskStatus,
+  RemotePolicy,
+  RemoteStatus,
   DeskPolicy,
   DeskBackup,
   DeskResult,
@@ -330,9 +332,15 @@ function Tasks({ revision }: { revision: number }) {
     </>
   );
 }
-function Archives({ rows }: { rows: DeskBackup[] }) {
+function Archives({
+  rows,
+  remote = false,
+}: {
+  rows: DeskBackup[];
+  remote?: boolean;
+}) {
   const view = useRows({
-    name: "backups",
+    name: remote ? "remote-backups" : "backups",
     rows,
     initialOrder: "created:desc",
     alwaysOrder: true,
@@ -369,7 +377,11 @@ function Archives({ rows }: { rows: DeskBackup[] }) {
           <a
             className="ds-download"
             download
-            href={"/api/v1/desk/backups/" + encodeURIComponent(x.name)}
+            href={
+              "/api/v1/desk/" +
+              (remote ? "remote/" : "backups/") +
+              encodeURIComponent(x.name)
+            }
           >
             <Download size={15} />
             Download
@@ -382,10 +394,187 @@ function Archives({ rows }: { rows: DeskBackup[] }) {
     <RowTable
       view={view}
       rowKey={(x) => x.name}
-      empty="No retained archives. Create a backup or enable a schedule."
+      empty={
+        remote
+          ? "No remote archives listed. Create a backup or run Verify now to sync."
+          : "No retained archives. Create a backup or enable a schedule."
+      }
     />
   );
 }
+function RemoteStorage({
+  remote,
+  refresh,
+}: {
+  remote: RemoteStatus;
+  refresh: () => void;
+}) {
+  const [draft, edit] = useState<RemotePolicy>(),
+    [busy, setBusy] = useState(false),
+    [error, fail] = useState(""),
+    [notice, say] = useState("");
+  const running = busy || remote.busy;
+  const valid =
+    !!draft &&
+    Number.isInteger(draft.retentionDays) &&
+    draft.retentionDays >= 1 &&
+    draft.retentionDays <= 3650 &&
+    Number.isInteger(draft.verifyDays) &&
+    draft.verifyDays >= 1 &&
+    draft.verifyDays <= 90;
+  async function submit(policy?: RemotePolicy) {
+    setBusy(true);
+    fail("");
+    say("");
+    try {
+      if (policy) {
+        await deskRequest("remote", "PUT", policy);
+        edit(undefined);
+        say("Remote policy saved.");
+      } else {
+        await deskRequest("remote/verify", "POST");
+        say("Restore check requested. The result appears below.");
+      }
+      refresh();
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const warning = error && <p role="alert">{error}</p>;
+  return (
+    <>
+      <div className="ds-heading">
+        <h2>Off-cluster storage</h2>
+        <div className="ds-tools">
+          <button
+            disabled={running}
+            onClick={() => {
+              fail("");
+              edit({ ...remote.policy });
+            }}
+          >
+            Edit remote policy
+          </button>
+          <button disabled={running} onClick={() => submit()}>
+            <ShieldCheck size={16} />
+            {remote.busy ? "Checking…" : "Verify now"}
+          </button>
+        </div>
+      </div>
+      {!draft && warning}
+      {notice && (
+        <p role="status" className="notice">
+          {notice}
+        </p>
+      )}
+      {remote.error && (
+        <p role="alert">
+          {remote.error} The archive list reflects the last successful listing.
+        </p>
+      )}
+      <div className="ds-sheet">
+        <Line label="S3 destination">
+          <code>{remote.destination}</code>
+          <small className="ds-caption">
+            Last inventory check · {stamp(remote.checkedAt)}
+          </small>
+        </Line>
+        <Line label="Last successful restore">
+          {remote.verifiedAt ? (
+            <>
+              <span className="ds-proof">
+                <ShieldCheck size={17} />
+                {stamp(remote.verifiedAt)}
+              </span>
+              <small className="ds-caption">
+                Archive {remote.verifiedFile.slice(-14, -6)} · Restored and
+                checked in an isolated database
+              </small>
+            </>
+          ) : (
+            "No verified restore yet"
+          )}
+        </Line>
+        <Line label="Remote policy">
+          Keep for {remote.policy.retentionDays} days · Verify{" "}
+          {remote.policy.verifyDays === 1
+            ? "daily"
+            : "every " + remote.policy.verifyDays + " days"}
+          {remote.nextVerification && (
+            <small className="ds-caption">
+              Next check due · {stamp(remote.nextVerification)}
+            </small>
+          )}
+        </Line>
+      </div>
+      {draft && (
+        <Drawer
+          title="Remote backup policy"
+          onClose={() => {
+            if (!busy) {
+              fail("");
+              edit(undefined);
+            }
+          }}
+          footer={
+            <button
+              className="primary"
+              disabled={!valid || running}
+              onClick={() => submit(draft)}
+            >
+              Save remote policy
+            </button>
+          }
+        >
+          <div className="ds-form">
+            {warning}
+            <p>
+              These settings apply to <code>{remote.destination}</code>. Local
+              retention and the backup schedule are separate.
+            </p>
+            <label>
+              Remote retention (days)
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                value={draft.retentionDays || ""}
+                onChange={(e) =>
+                  edit({ ...draft, retentionDays: Number(e.target.value) })
+                }
+              />
+            </label>
+            <small>
+              Choose 1–3650 days. Shortening retention can permanently remove
+              older uploads on the next sync. The newest and last verified
+              copies are protected.
+            </small>
+            <label>
+              Verify every (days)
+              <input
+                type="number"
+                min={1}
+                max={90}
+                value={draft.verifyDays || ""}
+                onChange={(e) =>
+                  edit({ ...draft, verifyDays: Number(e.target.value) })
+                }
+              />
+            </label>
+            <small>
+              Choose 1–90 days. Cluster Desk downloads the newest archive,
+              restores it into a temporary database and checks its contents.
+              Live settings and VM tasks stay untouched.
+            </small>
+          </div>
+        </Drawer>
+      )}
+    </>
+  );
+}
+
 function Administration({
   section,
   revision,
@@ -396,6 +585,13 @@ function Administration({
   const [tick, bump] = useState(0),
     r = useData<DeskStatus>("/api/v1/desk/settings", revision + tick),
     d = r.data;
+  const [showRemote, selectRemote] = useState(false);
+  const remote = d?.remote;
+  useEffect(() => {
+    if (section !== "backups" || !remote) return;
+    const id = setTimeout(() => bump((x) => x + 1), remote.busy ? 2000 : 15000);
+    return () => clearTimeout(id);
+  }, [section, remote, tick]);
   const [draft, edit] = useState<DeskPolicy>(),
     [restore, open] = useState(false),
     [file, pick] = useState<File>(),
@@ -466,7 +662,9 @@ function Administration({
               onClick={() =>
                 run(async () => {
                   await deskRequest("backups", "POST");
-                  return "Encrypted archive created and verified.";
+                  return remote
+                    ? "Local archive created. Remote sync runs separately."
+                    : "Encrypted local archive created.";
                 })
               }
             >
@@ -512,26 +710,66 @@ function Administration({
               ) : (
                 "Off"
               )}{" "}
-              · Keep for {p.backupDays} days
+              · Keep locally for {p.backupDays} days
             </Line>
-            <Line label="Last successful backup">{stamp(d.lastBackup)}</Line>
+            <Line label="Last local backup">{stamp(d.lastBackup)}</Line>
             <Line label="Encryption">
               {d.keyReady
                 ? "AES-256-GCM · Mounted recovery key available"
                 : "Mount the backup key Secret and enable persistent storage in Helm to create or restore archives."}
             </Line>
           </div>
-          <p>
-            Archives include preferences, retention settings, power tasks and
-            Activity. Download a copy off the application volume and keep the
-            matching key separately. Back up Kubernetes resources and guest
-            disks independently.
-          </p>
+          {remote ? (
+            <RemoteStorage remote={remote} refresh={() => bump((x) => x + 1)} />
+          ) : (
+            <p>
+              Off-cluster storage is disabled. Configure <code>backup.s3</code>{" "}
+              in Helm to copy encrypted archives to Amazon S3 or MinIO and
+              verify restores automatically.
+            </p>
+          )}
           <div className="ds-heading">
             <h2>Backup history</h2>
-            <span>{d.backups.length} retained</span>
+            {remote ? (
+              <div
+                className="ds-source"
+                role="group"
+                aria-label="Archive location"
+              >
+                <button
+                  aria-pressed={!showRemote}
+                  onClick={() => selectRemote(false)}
+                >
+                  Local ({d.backups.length})
+                </button>
+                <button
+                  aria-pressed={showRemote}
+                  onClick={() => selectRemote(true)}
+                >
+                  Remote ({remote.count})
+                </button>
+              </div>
+            ) : (
+              <span>{d.backups.length} retained</span>
+            )}
           </div>
-          <Archives rows={d.backups} />
+          {remote && showRemote ? (
+            <>
+              <p>
+                {remote.count > 100 ? "Showing the newest 100 archives. " : ""}
+                Download an encrypted archive, then choose Restore to review it
+                before applying changes.
+              </p>
+              <Archives key="remote" remote rows={remote.backups} />
+            </>
+          ) : (
+            <Archives key="local" rows={d.backups} />
+          )}
+          <p>
+            Keep the recovery key separately. Archives contain application
+            settings, preferences, VM task history and Activity. Back up
+            Kubernetes resources and guest disks independently.
+          </p>
         </>
       ) : (
         <>

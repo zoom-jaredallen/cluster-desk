@@ -57,6 +57,8 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `github.com/coreos/go-oidc/v3` | OIDC discovery and token verification for optional sign-in. |
 | `github.com/gorilla/websocket` | WebSocket transport for interactive sessions. |
 | `go.yaml.in/yaml/v3` | YAML node parsing and validation for templates and read-only drift comparisons. |
+| `github.com/aws/aws-sdk-go-v2` | Official AWS request signing, static credential provider interface and SDK options for remote archives. |
+| `github.com/aws/aws-sdk-go-v2/service/s3` | Official S3 client for AWS and MinIO, including pagination and conditional object operations. |
 | `go.etcd.io/bbolt` | Embedded transactional application storage, maintained by the etcd project. |
 | `github.com/robfig/cron/v3` | Parse and evaluate bounded UTC backup schedules inside the single writer. |
 | `golang.org/x/crypto` | Go cryptography and SSH support. |

@@ -26,6 +26,7 @@ import (
 )
 
 type Desk struct {
+	remote        *remoteStore
 	workers       sync.WaitGroup
 	db            state.Store
 	path, keyFile string
@@ -225,6 +226,7 @@ func (s *Server) registerDesk(route func(string, bool, deskHandler)) {
 	route("POST /api/v1/desk/tasks", true, s.powerTasks)
 	for pattern, h := range map[string]deskHandler{
 		"GET /api/v1/desk/settings": s.deskSettings, "PUT /api/v1/desk/settings": s.deskSettings,
+		"PUT /api/v1/desk/remote": s.deskRemote, "POST /api/v1/desk/remote/verify": s.deskRemote, "GET /api/v1/desk/remote/{file}": s.downloadRemote,
 		"POST /api/v1/desk/check": s.checkDesk, "POST /api/v1/desk/backups": s.createBackup,
 		"GET /api/v1/desk/backups/{file}": s.downloadBackup, "POST /api/v1/desk/restore/review": s.restoreDesk, "POST /api/v1/desk/restore/apply": s.restoreDesk,
 	} {
@@ -278,5 +280,8 @@ func (s *Server) RunDesk(ctx context.Context) {
 	}
 	s.Desk.workers.Go(func() { s.runPower(ctx) })
 	s.Desk.workers.Go(func() { s.Desk.maintain(ctx) })
+	if s.Desk.remote != nil {
+		s.Desk.workers.Go(func() { s.Desk.runRemote(ctx) })
+	}
 }
 func (d *Desk) Wait() { d.workers.Wait() }

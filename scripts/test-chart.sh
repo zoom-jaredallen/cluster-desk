@@ -192,3 +192,17 @@ for invalid in backup.enabled=true backup.existingSecret=missing database.path=/
     exit 1
   fi
 done
+
+# Remote storage stays off unless a separate destination and Secret are supplied.
+if grep -q CLUSTERDESK_S3 "$out/persistent"; then exit 1; fi
+remote="persistence.enabled=true,backup.existingSecret=recovery,backup.s3.enabled=true,backup.s3.existingSecret=object-credentials,backup.s3.endpoint=https://storage.example.org:9000,backup.s3.bucket=archives,backup.s3.prefix=lab/desk"
+helm template desk "$chart" -f "$values" --set "$remote" >"$out/remote"
+for value in CLUSTERDESK_S3_VERIFY_DAYS CLUSTERDESK_S3_RETENTION_DAYS CLUSTERDESK_S3_PATH_STYLE 'secretName: "object-credentials"' 'mountPath: /etc/clusterdesk/s3, readOnly: true'; do
+  grep -Fq "$value" "$out/remote"
+done
+for invalid in backup.s3.endpoint=http://unsafe backup.s3.endpoint=https://user:pass@example.org backup.s3.prefix=../other backup.s3.retentionDays=0 backup.s3.verifyDays=91 backup.s3.existingSecret=recovery backup.existingSecret=; do
+  if helm template desk "$chart" -f "$values" --set "$remote,$invalid" >/dev/null 2>&1; then
+    echo "Unexpected remote setting accepted" >&2
+    exit 1
+  fi
+done

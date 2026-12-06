@@ -4,6 +4,8 @@ A small Kubernetes management application for mixed ARM64 and AMD64 clusters. On
 
 **[Preview v1.5.0-rc.20](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.20)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47594974745) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
+The RC21 source adds [automatic S3 and MinIO backups](docs/s3-backups.md), separate remote retention and periodic isolated restore checks. The published installation links above still target RC20.
+
 RC20 adds [application storage and recovery](docs/application-storage.md), personal preferences, encrypted backups and background VM power operations. Back up the existing Activity claim before upgrading.
 
 The [VM workspace](docs/vm-workspace.md) covers inventory navigation, bulk power reviews, observed task outcomes, consoles and guest diagnostics.

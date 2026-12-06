@@ -2815,6 +2815,7 @@ export type DeskStatus = {
   policy: DeskPolicy;
   lastBackup: string;
   backupError: string;
+  remote?: RemoteStatus;
 };
 
 export type RestoreReview = {
@@ -2861,4 +2862,23 @@ export type PowerTask = {
 
 export type PowerTasks = {
   items: Array<PowerTask>;
+};
+
+export type RemotePolicy = {
+  revision: string;
+  retentionDays: number;
+  verifyDays: number;
+};
+
+export type RemoteStatus = {
+  destination: string;
+  policy: RemotePolicy;
+  checkedAt: string;
+  verifiedAt: string;
+  verifiedFile: string;
+  nextVerification: string;
+  error: string;
+  busy: boolean;
+  count: number;
+  backups: Array<DeskBackup>;
 };

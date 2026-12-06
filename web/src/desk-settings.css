@@ -179,3 +179,56 @@
   color: var(--accent);
   font-weight: 600;
 }
+
+.ds-tools,
+.ds-source,
+.ds-proof {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ds-source {
+  gap: 0;
+}
+.ds-source button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.ds-source button:last-child {
+  border-radius: 0 6px 6px 0;
+  margin-left: -1px;
+}
+.ds-source button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+.ds-caption {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.ds-proof svg {
+  color: #17835c;
+}
+.ds-tools button svg {
+  vertical-align: middle;
+  margin-right: 5px;
+}
+@media (max-width: 520px) {
+  .ds-tools {
+    width: 100%;
+  }
+  .ds-tools button {
+    flex: 1 1 auto;
+  }
+  .desk-settings select[aria-label="Order backups"],
+  .desk-settings select[aria-label="Order remote-backups"] {
+    width: 100%;
+    max-width: 100%;
+    grid-column: 1 / -1;
+  }
+}

@@ -2,6 +2,8 @@
 
 Use a separate namespace and Helm release. One replica can manage both architectures. Kubernetes holds workload state. RC20 supports [persistent application settings, tasks and encrypted backups](application-storage.md). Existing managed Activity claims are migrated automatically. New installations can enable a retained claim with `persistence.enabled`. Without a claim, application records are temporary. Sessions and console tickets remain process-local. Use one replica.
 
+For RC21 source builds, see [S3 and MinIO backups](s3-backups.md) for the optional destination, Secret format, permissions and recovery checks. The published RC20 chart below predates those options.
+
 Back up the existing claim before upgrading. Keep the matching recovery key separately from downloaded archives.
 
 For password-based administration with the chart, see [managed ingress](managed-ingress.md). The optional claim persists profiles, Activity, power tasks and backup settings across restarts.

@@ -2805,17 +2805,18 @@ type DeskBackup struct {
 }
 
 type DeskStatus struct {
-	Driver      string       `json:"driver"`
-	Schema      string       `json:"schema"`
-	Bytes       int          `json:"bytes"`
-	Profiles    int          `json:"profiles"`
-	Tasks       int          `json:"tasks"`
-	Activity    int          `json:"activity"`
-	KeyReady    bool         `json:"keyReady"`
-	Backups     []DeskBackup `json:"backups"`
-	Policy      DeskPolicy   `json:"policy"`
-	LastBackup  string       `json:"lastBackup"`
-	BackupError string       `json:"backupError"`
+	Driver      string        `json:"driver"`
+	Schema      string        `json:"schema"`
+	Bytes       int           `json:"bytes"`
+	Profiles    int           `json:"profiles"`
+	Tasks       int           `json:"tasks"`
+	Activity    int           `json:"activity"`
+	KeyReady    bool          `json:"keyReady"`
+	Backups     []DeskBackup  `json:"backups"`
+	Policy      DeskPolicy    `json:"policy"`
+	LastBackup  string        `json:"lastBackup"`
+	BackupError string        `json:"backupError"`
+	Remote      *RemoteStatus `json:"remote,omitempty"`
 }
 
 type RestoreReview struct {
@@ -2862,4 +2863,23 @@ type PowerTask struct {
 
 type PowerTasks struct {
 	Items []PowerTask `json:"items"`
+}
+
+type RemotePolicy struct {
+	Revision      string `json:"revision"`
+	RetentionDays int    `json:"retentionDays"`
+	VerifyDays    int    `json:"verifyDays"`
+}
+
+type RemoteStatus struct {
+	Destination      string       `json:"destination"`
+	Policy           RemotePolicy `json:"policy"`
+	CheckedAt        string       `json:"checkedAt"`
+	VerifiedAt       string       `json:"verifiedAt"`
+	VerifiedFile     string       `json:"verifiedFile"`
+	NextVerification string       `json:"nextVerification"`
+	Error            string       `json:"error"`
+	Busy             bool         `json:"busy"`
+	Count            int          `json:"count"`
+	Backups          []DeskBackup `json:"backups"`
 }
