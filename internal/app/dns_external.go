@@ -136,8 +136,12 @@ func dnsExternal(ctx context.Context, c *kube.Clients, b DNSBinding, all []DNSBi
 		d.Status = "ready"
 	}
 	d.Message = strings.Join(append([]string{x.description()}, problems...), " ")
+	d.Message += " Controller permissions and provider access are unverified. Check existing records and TXT ownership before publishing."
+	if len(b.AllowedNames) > 0 {
+		d.Message += " Publication is restricted to " + strings.Join(b.AllowedNames, ", ") + "."
+	}
 	out.Destination = d
-	out.Warnings = append(problems, "Only requested Kubernetes sources are shown. Verify controller permissions, provider access, existing records and TXT ownership separately.")
+	out.Warnings = slices.Clone(inventory.problems)
 	for _, s := range inventory.rows {
 		claims.add(s.record)
 	}
@@ -153,7 +157,7 @@ func dnsExternal(ctx context.Context, c *kube.Clients, b DNSBinding, all []DNSBi
 			if r.Owner == "Direct" {
 				r.Owner = "Cluster Desk"
 			}
-			r.Editable = d.CanReview && slices.Contains(d.Types, r.Type) && len(claims[r.Name]) == 1
+			r.Editable = d.CanReview && (len(b.AllowedNames) == 0 || slices.Contains(b.AllowedNames, r.Name)) && slices.Contains(d.Types, r.Type) && len(claims[r.Name]) == 1
 			for _, peer := range peers {
 				if peer.watches(r.Namespace, s.object.GetLabels()) {
 					r.Editable = false

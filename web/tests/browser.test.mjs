@@ -9009,3 +9009,30 @@ test("DNS keeps partial inventory distinct from an empty or denied scope", async
   assert.equal(await page.getByRole("link", { name: row.name }).count(), 0);
   assert.equal(await page.getByText(/No requested records/).count(), 0);
 });
+
+test("DNS installation hints require an explicit discovery request", async (t) => {
+  const { page } = await dnsFixture(t);
+  const checks = [];
+  await page.route("**/api/v1/dns/destinations*", (r) => {
+    const discover = new URL(r.request().url()).searchParams.get("discover");
+    checks.push(discover);
+    return r.fulfill({ json: { items: [], hints: discover ? ["Found kube-system/coredns"] : [] } });
+  });
+  await page.goto(base + "/#/dns");
+  await page.getByRole("button", { name: "Check installed controllers" }).click();
+  await page.getByText("Found kube-system/coredns").waitFor();
+  assert.equal(checks[0], null);
+  assert.equal(checks.at(-1), "true");
+});
+
+test("DNS namespace readers must select an enrolled scope before listing", async (t) => {
+  const { page, queries } = await dnsFixture(t, { external: true, mode: "observe" });
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({ json: { mode: "managed", authenticated: true, writable: true, dnsReader: true } }),
+  );
+  await page.goto(base + "/#/dns");
+  await page.getByText(/Choose a namespace listed under Destinations/).waitFor();
+  assert.equal(queries.length, 0);
+  assert.equal(await page.getByRole("button", { name: "Create record" }).count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Lookup", exact: true }).count(), 0);
+});

@@ -165,7 +165,8 @@ func (s *Server) registerDNS(route func(string, bool, func(http.ResponseWriter, 
 	for _, method := range []string{"GET destinations", "GET records", "POST review", "POST apply", "POST lookup"} {
 		verb, op, _ := strings.Cut(method, " ")
 		route(verb+" /api/v1/dns/"+op, op == "apply" || op == "review", func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-			if !s.dnsAdmin(r) {
+			admin := s.dnsAdmin(r)
+			if !admin && (!s.dnsReader(r) || (op != "destinations" && op != "records")) {
 				return kube.E(403, "DNS requires a cluster administrator.")
 			}
 			w.Header().Set("Cache-Control", "no-store")
@@ -178,7 +179,14 @@ func (s *Server) registerDNS(route func(string, bool, func(http.ResponseWriter, 
 			actor := s.principal(r).actor
 			switch op {
 			case "destinations":
+				if !admin {
+					output(w, 200, s.dnsScopedDestinations(r, all))
+					return nil
+				}
 				out := client.DNSDestinations{Items: []client.DNSDestination{}}
+				if r.URL.Query().Get("discover") == "true" {
+					out.Hints = dnsDiscover(ctx, c)
+				}
 				for _, b := range all {
 					x, e := dnsRead(ctx, c, all, b, nil)
 					v := x.Destination
@@ -217,6 +225,14 @@ func (s *Server) registerDNS(route func(string, bool, func(http.ResponseWriter, 
 					return e
 				}
 				ns := q.Get("namespace")
+				if !admin {
+					page, err := s.dnsScopedPage(r, c, b, ns, q.Get("cursor"))
+					if err != nil {
+						return err
+					}
+					output(w, 200, page)
+					return nil
+				}
 				if ns != "" && !kube.Label(ns) {
 					return kube.E(422, "Invalid DNS namespace.")
 				}

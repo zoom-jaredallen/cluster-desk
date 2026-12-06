@@ -12,6 +12,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	auth "k8s.io/api/authorization/v1"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -301,6 +302,9 @@ func dnsCore(ctx context.Context, c *kube.Clients, b DNSBinding, in *client.DNSI
 			review.Before += "\nExpected unchanged server block\n" + z.serverKey() + "\n" + z.server()
 		}
 		if coreOwner(cm) == "Flux" {
+			if rev := externalFluxRevision(ctx, c, cm); rev != "" {
+				review.Before += "\nLast observed Flux revision " + rev
+			}
 			review.Warning = "Check the Flux Kustomization and its last applied revision. The ConfigMap alone cannot verify the Git revision. " + review.Warning
 		}
 		fragment := map[string]any{"data": changes}
@@ -321,6 +325,10 @@ func dnsCore(ctx context.Context, c *kube.Clients, b DNSBinding, in *client.DNSI
 	api, err := c.CoreV1()
 	if err != nil {
 		return s, coreAPIError(err)
+	}
+	allowed, err := c.Review(ctx, auth.ResourceAttributes{Version: "v1", Namespace: coreNS, Resource: "configmaps", Name: coreCustom, Verb: "patch"})
+	if err != nil || !allowed {
+		return s, kube.E(403, "Kubernetes denied patch access to the enrolled CoreDNS map.")
 	}
 	path := "/data/" + z.zoneKey()
 	patch, err := json.Marshal([]map[string]string{

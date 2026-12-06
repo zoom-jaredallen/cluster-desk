@@ -8789,6 +8789,16 @@
       "get": {
         "operationId": "dnsDestinations",
         "description": "List enrolled DNS destinations and observed capabilities.",
+        "parameters": [
+          {
+            "name": "discover",
+            "in": "query",
+            "description": "Request bounded installation hints as a cluster administrator.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -9383,6 +9393,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "dnsReader": {
+            "type": "boolean"
           },
           "dnsAdmin": {
             "type": "boolean"
@@ -20906,6 +20919,12 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "items": {
             "type": "array",
             "items": {

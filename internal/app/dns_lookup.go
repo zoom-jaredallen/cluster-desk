@@ -20,7 +20,42 @@ import (
 // Send only one absolute question to the configured resolver. Avoid system
 // search domains, upstream fallback and automatic alias chasing.
 func dnsExchange(ctx context.Context, addr, name string, typ d.Type) (d.Message, error) {
+	for _, network := range []string{"udp", "tcp"} {
+		conn, e := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if e != nil {
+			return d.Message{}, e
+		}
+		m, e := dnsQuestion(ctx, conn, network == "tcp", name, typ, true)
+		conn.Close()
+		if e != nil || !m.Truncated {
+			return m, e
+		}
+	}
+	return d.Message{}, errors.New("truncated DNS response")
+}
+
+// Keep the Service backend fixed between authority validation and the private
+// question. A second connection can reach a replica that still forwards upstream.
+func dnsPodExchange(ctx context.Context, addr, zone string, serial uint32, name string, typ d.Type) (d.Message, bool, error) {
+	conn, e := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	if e != nil {
+		return d.Message{}, false, e
+	}
+	defer conn.Close()
+	soa, e := dnsQuestion(ctx, conn, true, zone, d.TypeSOA, false)
+	if e != nil || !dnsAuthorityMatches(soa, zone, serial) {
+		return d.Message{}, false, e
+	}
+	m, e := dnsQuestion(ctx, conn, true, name, typ, false)
+	return m, m.Authoritative, e
+}
+
+func dnsQuestion(ctx context.Context, conn net.Conn, tcp bool, name string, typ d.Type, recurse bool) (d.Message, error) {
 	var empty d.Message
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	deadline, _ := ctx.Deadline()
+	conn.SetDeadline(deadline)
 	n, e := d.NewName(name + ".")
 	if e != nil {
 		return empty, e
@@ -29,66 +64,54 @@ func dnsExchange(ctx context.Context, addr, name string, typ d.Type) (d.Message,
 	if _, e = rand.Read(nonce[:]); e != nil {
 		return empty, e
 	}
-	q := d.Message{Header: d.Header{ID: binary.BigEndian.Uint16(nonce[:]), RecursionDesired: true}, Questions: []d.Question{{Name: n, Type: typ, Class: d.ClassINET}}}
+	q := d.Message{Header: d.Header{ID: binary.BigEndian.Uint16(nonce[:]), RecursionDesired: recurse}, Questions: []d.Question{{Name: n, Type: typ, Class: d.ClassINET}}}
 	wire, e := q.Pack()
 	if e != nil {
 		return empty, e
 	}
 	invalid := errors.New("invalid DNS response")
-	for _, network := range []string{"udp", "tcp"} {
-		conn, e := (&net.Dialer{}).DialContext(ctx, network, addr)
+	data := wire
+	if tcp {
+		data = append(binary.BigEndian.AppendUint16(nil, uint16(len(wire))), wire...)
+	}
+	if _, e = conn.Write(data); e != nil {
+		return empty, e
+	}
+	var buf []byte
+	if tcp {
+		var size [2]byte
+		if _, e = io.ReadFull(conn, size[:]); e != nil {
+			return empty, e
+		}
+		buf = make([]byte, int(binary.BigEndian.Uint16(size[:])))
+		if _, e = io.ReadFull(conn, buf); e != nil {
+			return empty, e
+		}
+	} else {
+		buf = make([]byte, 65535)
+		size, e := conn.Read(buf)
 		if e != nil {
 			return empty, e
 		}
-		defer conn.Close()
-		stop := context.AfterFunc(ctx, func() { conn.Close() })
-		defer stop()
-		deadline, _ := ctx.Deadline()
-		conn.SetDeadline(deadline)
-		data := wire
-		if network == "tcp" {
-			data = append(binary.BigEndian.AppendUint16(nil, uint16(len(wire))), wire...)
-		}
-		if _, e = conn.Write(data); e != nil {
-			return empty, e
-		}
-		var buf []byte
-		if network == "tcp" {
-			var size [2]byte
-			if _, e = io.ReadFull(conn, size[:]); e != nil {
-				return empty, e
-			}
-			buf = make([]byte, int(binary.BigEndian.Uint16(size[:])))
-			if _, e = io.ReadFull(conn, buf); e != nil {
-				return empty, e
-			}
-		} else {
-			buf = make([]byte, 65535)
-			size, e := conn.Read(buf)
-			if e != nil {
-				return empty, e
-			}
-			buf = buf[:size]
-		}
-		var parser d.Parser
-		h, e := parser.Start(buf)
-		if e != nil || !h.Response || h.ID != q.ID || h.OpCode != 0 {
-			return empty, invalid
-		}
-		question, e := parser.Question()
-		if e != nil || question.Type != typ || question.Class != d.ClassINET || !strings.EqualFold(question.Name.String(), n.String()) {
-			return empty, invalid
-		}
-		if h.Truncated && network == "udp" {
-			continue
-		}
-		var m d.Message
-		if h.Truncated || m.Unpack(buf) != nil || len(m.Questions) != 1 {
-			return empty, invalid
-		}
-		return m, nil
+		buf = buf[:size]
 	}
-	return empty, invalid
+	var parser d.Parser
+	h, e := parser.Start(buf)
+	if e != nil || !h.Response || h.ID != q.ID || h.OpCode != 0 {
+		return empty, invalid
+	}
+	question, e := parser.Question()
+	if e != nil || question.Type != typ || question.Class != d.ClassINET || !strings.EqualFold(question.Name.String(), n.String()) {
+		return empty, invalid
+	}
+	if h.Truncated && !tcp {
+		return d.Message{Header: h}, nil
+	}
+	var m d.Message
+	if h.Truncated || m.Unpack(buf) != nil || len(m.Questions) != 1 {
+		return empty, invalid
+	}
+	return m, nil
 }
 
 func dnsAuthorityMatches(m d.Message, zone string, serial uint32) bool {
@@ -140,18 +163,18 @@ func dnsLookup(ctx context.Context, c *kube.Clients, b DNSBinding, q client.DNSQ
 		}
 		return a, nil
 	}
+	var m d.Message
 	if b.Kind == "core" {
-		m, e := dnsExchange(ctx, addr, b.Zone, d.TypeSOA)
-		if e != nil {
-			return failure(e)
-		}
-		if !dnsAuthorityMatches(m, b.Zone, serial) {
+		var ready bool
+		m, ready, e = dnsPodExchange(ctx, addr, b.Zone, serial, name, typ)
+		if e == nil && !ready {
 			a.Status = "pending"
-			a.Message = "The resolver has not served the expected zone serial yet. Check projection and reload before retrying."
+			a.Message = "Waiting for an authoritative answer at the expected zone serial. Check projection and reload before retrying."
 			return a, nil
 		}
+	} else {
+		m, e = dnsExchange(ctx, addr, name, typ)
 	}
-	m, e := dnsExchange(ctx, addr, name, typ)
 	if e != nil {
 		return failure(e)
 	}

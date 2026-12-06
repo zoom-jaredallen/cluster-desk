@@ -38,7 +38,7 @@ dns:
       gitURL: https://github.com/example/lab/tree/main/dns
 ```
 
-Substitute the actual zones, controller, labels, namespace, resolver and trusted Git browser paths. Keep credentials and signed URLs out of this configuration. A resolver is an optional literal IP on port 53 for the matching ExternalDNS audience. The pod destination discovers kube-dns itself. Only enable public changes deliberately. A public DNS entry does not configure firewall rules, NAT or TLS.
+Substitute the actual zones, controller, labels, namespace, resolver and trusted Git browser paths. Keep credentials and signed URLs out of this configuration. A resolver is an optional literal IP on port 53 for the matching ExternalDNS audience. The pod destination discovers kube-dns itself. Use an optional `allowedNames` list of exact lowercase names to mirror a narrow provider write policy. It limits changes and leaves the inventory visible. Update it alongside provider permissions. Only enable public changes deliberately. A public DNS entry does not configure firewall rules, NAT or TLS.
 
 ## Set up a pod zone
 
@@ -72,6 +72,6 @@ The chart passes configuration only. Provision grants separately according to th
 | ExternalDNS inspection | Named get on enrolled Deployments, API discovery and list on all watched source kinds within the controller's full scope. Allow get on endpoints in the enrolled namespaces for collision checks |
 | ExternalDNS direct change | Additional create, patch and delete on dnsendpoints.externaldns.k8s.io in enrolled namespaces and access reviews |
 
-Kubernetes RBAC cannot limit a ConfigMap grant to a single data key. Use admission to constrain the writer or keep the map under Git review. Do not give Cluster Desk permission to create arbitrary kube-system ConfigMaps. Review any wider grants from other management modules. The DNS API excludes proxy viewers, restricted managed roles and caller-token mode. No DNS-specific MCP writes ship in this release.
+Kubernetes RBAC cannot limit a ConfigMap grant to a single data key. Use admission to constrain the writer or keep the map under Git review. Do not give Cluster Desk permission to create arbitrary kube-system ConfigMaps. Review any wider grants from other management modules. Managed operators and namespace administrators can read ExternalDNS sources only inside a selected namespace that is both managed and enrolled. Their requests list resources within that namespace. Pod zones, discovery, resolver checks and change review require cluster administration. Proxy viewers and caller-token sessions cannot use the DNS API. With no destinations configured, administrators can check for the standard CoreDNS deployment and up to 100 labelled ExternalDNS deployments. This optional check uses existing read access and never grants publication rights. No DNS-specific MCP writes ship in this release.
 
 See the [design and acceptance scenarios](superpowers/specs/2026-12-06-dns-design.md) and [release procedure](development/release.md).

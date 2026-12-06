@@ -260,11 +260,13 @@ function Directory({
 }
 
 export default function DNS({
+  admin,
   namespace,
   revision,
   writable,
   vms,
 }: {
+  admin: boolean;
   namespace: string;
   revision: number;
   writable: boolean;
@@ -281,16 +283,20 @@ export default function DNS({
   const [samples, setSamples] = useState<Samples>({}),
     [now, setNow] = useState(Date.now);
   const rev = revision + tick;
+  const [discover, setDiscover] = useState(false);
   const destinations = useData<DNSDestinations>(
-    "/api/v1/dns/destinations",
+    "/api/v1/dns/destinations" + (admin && discover ? "?discover=true" : ""),
     rev,
   );
   const items = destinations.data?.items ?? [];
   const d =
     items.find((x) => x.id === q.get("destination")) ??
     (!q.has("destination") ? items[0] : undefined);
+  const needsScope = !admin && !d?.namespaces.includes(namespace);
   const records = useRecords(
-    tab === "records" && d?.policy !== "bootstrap" ? (d?.id ?? "") : "",
+    !needsScope && tab === "records" && d?.policy !== "bootstrap"
+      ? (d?.id ?? "")
+      : "",
     d?.kind === "external" ? namespace : "",
     rev,
   );
@@ -345,7 +351,7 @@ export default function DNS({
     return (
       <p className="error" role="alert">
         {destinations.status === 403
-          ? "DNS access denied. Check cluster administrator permissions."
+          ? "DNS access denied. Check your role and namespace permissions."
           : "DNS destinations are unavailable. Check the API and refresh."}{" "}
         {destinations.error}
       </p>
@@ -355,7 +361,10 @@ export default function DNS({
     <div className="dns-page">
       {!detail && (
         <nav className="dns-tabs" aria-label="DNS views">
-          {["Records", "Destinations", "Lookup"].map((label) => (
+          {(admin
+            ? ["Records", "Destinations", "Lookup"]
+            : ["Records", "Destinations"]
+          ).map((label) => (
             <a
               key={label}
               aria-current={tab === label.toLowerCase() ? "page" : undefined}
@@ -376,10 +385,35 @@ export default function DNS({
         </div>
       )}
       {!items.length ? (
-        <p className="panel dns-section" role="status">
-          No DNS destinations are available. Configure a pod zone or an
-          ExternalDNS destination in the Cluster Desk deployment, then refresh.
-        </p>
+        <section className="panel dns-section">
+          <h2>No enrolled destinations</h2>
+          {admin ? (
+            <>
+              <p>
+                Configure a pod zone or an ExternalDNS destination in the
+                Cluster Desk deployment, then refresh.
+              </p>
+              <button
+                onClick={() => {
+                  setDiscover(true);
+                  refresh((n) => n + 1);
+                }}
+              >
+                Check installed controllers
+              </button>
+              <ul aria-live="polite">
+                {destinations.data.hints?.map((hint) => (
+                  <li key={hint}>{hint}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>
+              Ask an administrator to enroll an ExternalDNS destination for your
+              namespace.
+            </p>
+          )}
+        </section>
       ) : tab === "destinations" ? (
         <div className="network-detail">
           {items.map((item) => (
@@ -432,7 +466,9 @@ export default function DNS({
             </div>
           )}
           {d.message && <p>{d.message}</p>}
-          {tab === "lookup" ? (
+          {needsScope ? (
+            <p role="status">Choose a namespace listed under Destinations.</p>
+          ) : admin && tab === "lookup" ? (
             <Lookup
               key={d.id}
               destination={d}

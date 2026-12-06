@@ -35,6 +35,18 @@ func TestDNSBoundaries(t *testing.T) {
 		}
 	}
 }
+func TestDNSNameAllowlist(t *testing.T) {
+	b := DNSBinding{Zone: "example.org", Kind: "external", Types: []string{"A"}, Namespaces: []string{"lab"}, AllowedNames: []string{"ok.example.org"}}
+	in := client.DNSIntent{Namespace: "lab", Action: "create", Type: "A", Values: []string{"192.0.2.1"}, Ttl: 300, Name: "other"}
+	if normalizeDNS(b, &in) == nil {
+		t.Fatal("unlisted publication")
+	}
+	in.Name = "ok"
+	if err := normalizeDNS(b, &in); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDNSAccess(t *testing.T) {
 	s := &Server{Mode: "local", Cluster: &kube.Connection{Base: "https://invalid.invalid"}}
 	h := s.Handler()

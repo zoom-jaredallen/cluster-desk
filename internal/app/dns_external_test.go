@@ -91,11 +91,11 @@ func newExt(t *testing.T) *extFixture {
 			fmt.Fprintf(w, `{"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"Kustomization","metadata":{"name":"git","namespace":"delivery","uid":"k","resourceVersion":"3","generation":1},"status":{"lastAppliedRevision":"main@sha1:abc","inventory":{"entries":[{"id":"apps_%s_externaldns.k8s.io_DNSEndpoint"}]}}}`, f.in.SourceName)
 		case extAPI:
 			fmt.Fprint(w, f.discovery)
-		case "/api/v1/services":
+		case "/api/v1/services", "/api/v1/namespaces/apps/services":
 			fmt.Fprintf(w, `{"apiVersion":"v1","kind":"ServiceList","metadata":{"continue":%q},"items":[%s]}`, f.next, f.services)
-		case "/apis/networking.k8s.io/v1/ingresses":
+		case "/apis/networking.k8s.io/v1/ingresses", "/apis/networking.k8s.io/v1/namespaces/apps/ingresses":
 			fmt.Fprintf(w, `{"apiVersion":"networking.k8s.io/v1","kind":"IngressList","items":[%s]}`, f.ingresses)
-		case extAPI + "/dnsendpoints":
+		case extAPI + "/dnsendpoints", extAPI + "/namespaces/apps/dnsendpoints":
 			fmt.Fprintf(w, `{"apiVersion":"externaldns.k8s.io/v1alpha1","kind":"DNSEndpointList","items":[%s]}`, f.endpoints)
 		default:
 			t.Errorf("unexpected request %s", r.URL)
@@ -226,17 +226,18 @@ func TestDNSExternalDirectLifecycle(t *testing.T) {
 }
 func TestDNSExternalFailClosed(t *testing.T) {
 	for name, change := range map[string]func(*extFixture){
-		"incomplete registration": func(f *extFixture) { f.b.Exclusive = false },
-		"public":                  func(f *extFixture) { f.b.Audience = "public" },
-		"denied":                  func(f *extFixture) { f.deny = "/api/v1/services" },
-		"occupied object":         func(f *extFixture) { f.occupied = true },
-		"missing discovery":       func(f *extFixture) { f.discovery = "{}" },
-		"repeated page":           func(f *extFixture) { f.next = "more" },
-		"excluded selector":       func(f *extFixture) { f.b.Labels["skip"] = "yes" },
-		"excluded name":           func(f *extFixture) { f.args = append(f.args, "--exclude-domains=web.example.test") },
-		"unsupported template":    func(f *extFixture) { f.args = append(f.args, "--fqdn-template=PRIVATE") },
-		"unsupported source":      func(f *extFixture) { f.args = append(f.args, "--source=gateway-httproute") },
-		"wrong scope":             func(f *extFixture) { f.in.Namespace = "other" },
+		"incomplete registration":     func(f *extFixture) { f.b.Exclusive = false },
+		"public":                      func(f *extFixture) { f.b.Audience = "public" },
+		"denied":                      func(f *extFixture) { f.deny = "/api/v1/services" },
+		"occupied object":             func(f *extFixture) { f.occupied = true },
+		"missing discovery":           func(f *extFixture) { f.discovery = "{}" },
+		"repeated page":               func(f *extFixture) { f.next = "more" },
+		"excluded selector":           func(f *extFixture) { f.b.Labels["skip"] = "yes" },
+		"excluded name":               func(f *extFixture) { f.args = append(f.args, "--exclude-domains=web.example.test") },
+		"unsupported target template": func(f *extFixture) { f.args = append(f.args, "--fqdn-target-template=PRIVATE") },
+		"unsupported template":        func(f *extFixture) { f.args = append(f.args, "--fqdn-template=PRIVATE") },
+		"unsupported source":          func(f *extFixture) { f.args = append(f.args, "--source=gateway-httproute") },
+		"wrong scope":                 func(f *extFixture) { f.in.Namespace = "other" },
 		"other namespace ingress": func(f *extFixture) {
 			f.ingresses = `{"metadata":{"uid":"i","resourceVersion":"2","name":"ing","namespace":"other","labels":{"publish":"lan"}},"spec":{"rules":[{"host":"WEB.example.test"}]}}`
 		},
@@ -333,5 +334,58 @@ func TestDNSHeadlessExplicitTarget(t *testing.T) {
 	f.services = strings.Replace(f.services, "192.0.2.77", "", 1)
 	if f.read(t, nil).Destination.CanReview {
 		t.Fatal("unresolved per-pod names allowed")
+	}
+}
+
+func TestDNSScopedInventory(t *testing.T) {
+	f := newExt(t)
+	f.services = `{"metadata":{"uid":"s","resourceVersion":"1","namespace":"apps","name":"svc","labels":{"publish":"lan"},"annotations":{"external-dns.alpha.kubernetes.io/hostname":"web.example.test"}},"spec":{"type":"LoadBalancer"},"status":{"loadBalancer":{"ingress":[{"ip":"192.0.2.20"}]}}}`
+	f.deny = "/api/v1/services"
+	s := &Server{Mode: "managed", Managed: &Managed{namespaces: []string{"apps", "not-enrolled"}}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: "u", role: "operator"}))
+	if !s.dnsReader(r) || s.dnsAdmin(r) {
+		t.Fatal("incorrect role")
+	}
+	for _, ns := range []string{"", "apps", "other", "not-enrolled"} {
+		result, err := s.dnsScopedPage(r, f.c, f.b, ns, "")
+		if ns != "apps" {
+			if err == nil {
+				t.Fatal("accepted", ns)
+			}
+			continue
+		}
+		if err != nil || len(result.Items) != 1 || result.Items[0].Editable || result.Items[0].Namespace != "apps" || len(result.Warnings) > 0 {
+			t.Fatal(result, err)
+		}
+	}
+	f.b.Kind = "core"
+	if _, err := s.dnsScopedPage(r, f.c, f.b, "apps", ""); err == nil {
+		t.Fatal("exposed pod zone")
+	}
+	r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: "u", role: "viewer"}))
+	if s.dnsReader(r) {
+		t.Fatal("viewer had access")
+	}
+}
+func TestDNSDiscoveryProjection(t *testing.T) {
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/apis/apps/v1/namespaces/kube-system/deployments/coredns":
+			fmt.Fprint(w, `{"metadata":{"name":"coredns"}}`)
+		case "/apis/apps/v1/deployments":
+			if r.URL.Query().Get("labelSelector") != "app.kubernetes.io/name=external-dns" || r.URL.Query().Get("limit") != "100" {
+				t.Error("unbounded discovery")
+			}
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"public","namespace":"dns","annotations":{"ignore":"PRIVATE"}}}]}`)
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer h.Close()
+	got := strings.Join(dnsDiscover(t.Context(), kube.NewClients(h.URL, h.Client())), " ")
+	if strings.Contains(got, "PRIVATE") || !strings.Contains(got, "dns/public") || !strings.Contains(got, "CoreDNS") {
+		t.Fatal(got)
 	}
 }

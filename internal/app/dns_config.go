@@ -72,6 +72,11 @@ func parseDNS(raw string) ([]DNSBinding, error) {
 			if len(b.Types) == 0 {
 				b.Types = []string{"A"}
 			}
+			for _, name := range b.AllowedNames {
+				if !validDNSHost(name) || !dnsWithin(name, b.Zone) {
+					return nil, bad
+				}
+			}
 			for _, t := range b.Types {
 				if !slices.Contains([]string{"A", "AAAA", "CNAME"}, t) {
 					return nil, bad
@@ -142,6 +147,9 @@ func normalizeDNS(b DNSBinding, in *client.DNSIntent) error {
 		return err
 	}
 	in.Name = n
+	if len(b.AllowedNames) > 0 && !slices.Contains(b.AllowedNames, n) {
+		return kube.E(403, "This name is outside the destination publication allowlist. Review the provider policy with the administrator.")
+	}
 	if b.Kind == "core" && (n == "ns."+b.Zone || in.Namespace != "") {
 		return bad
 	}
@@ -155,7 +163,7 @@ func normalizeDNS(b DNSBinding, in *client.DNSIntent) error {
 			in.Values[i] = ip.String()
 		case "CNAME":
 			target := strings.TrimSuffix(strings.ToLower(v), ".")
-			if len(in.Values) != 1 || !strings.Contains(target, ".") || !validDNSHost(target) || target == n {
+			if !strings.HasSuffix(v, ".") || len(in.Values) != 1 || !strings.Contains(target, ".") || !validDNSHost(target) || target == n {
 				return bad
 			}
 			in.Values[i] = target + "."

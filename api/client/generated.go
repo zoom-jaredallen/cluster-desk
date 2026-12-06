@@ -95,6 +95,7 @@ type Identity struct {
 	Username            string   `json:"username,omitempty"`
 	Role                string   `json:"role,omitempty"`
 	WriteNamespaces     []string `json:"writeNamespaces,omitempty"`
+	DnsReader           *bool    `json:"dnsReader,omitempty"`
 	DnsAdmin            *bool    `json:"dnsAdmin,omitempty"`
 	StorageClusterAdmin *bool    `json:"storageClusterAdmin,omitempty"`
 	AllNamespaceAdmin   *bool    `json:"allNamespaceAdmin,omitempty"`
@@ -2903,6 +2904,7 @@ type DNSDestination struct {
 }
 
 type DNSDestinations struct {
+	Hints []string         `json:"hints,omitempty"`
 	Items []DNSDestination `json:"items"`
 }
 

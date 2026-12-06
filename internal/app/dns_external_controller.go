@@ -113,7 +113,7 @@ func (x *externalController) parse(c *core.Container) {
 		case "source", "domain-filter", "exclude-domains", "managed-record-types", "exclude-record-types":
 		case "dry-run", "once", "create-ptr", "ignore-hostname-annotation", "enable-legacy-annotation-prefix", "resolve-service-load-balancer-hostname":
 			unsupported = unsupported || v != "false"
-		case "annotation-filter", "regex-domain-filter", "regex-domain-exclusion", "fqdn-template", "target-template", "default-targets", "target-net-filter", "exclude-target-net", "nat64-networks", "compatibility", "service-type-filter", "ingress-class", "kubeconfig", "master", "config", "source-namespace", "zone-name-filter":
+		case "annotation-filter", "regex-domain-filter", "regex-domain-exclusion", "fqdn-template", "fqdn-target-template", "target-template", "default-targets", "target-net-filter", "exclude-target-net", "nat64-networks", "compatibility", "service-type-filter", "ingress-class", "kubeconfig", "master", "config", "source-namespace", "zone-name-filter":
 			unsupported = unsupported || v != ""
 		default:
 			if strings.Contains(key, "filter") && key != "zone-id-filter" {

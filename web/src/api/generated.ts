@@ -94,6 +94,7 @@ export type Identity = {
   username?: string;
   role?: "viewer" | "operator" | "administrator";
   writeNamespaces?: Array<string>;
+  dnsReader?: boolean;
   dnsAdmin?: boolean;
   storageClusterAdmin?: boolean;
   allNamespaceAdmin?: boolean;
@@ -2902,6 +2903,7 @@ export type DNSDestination = {
 };
 
 export type DNSDestinations = {
+  hints?: Array<string>;
   items: Array<DNSDestination>;
 };
 

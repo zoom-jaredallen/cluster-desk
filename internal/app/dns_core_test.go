@@ -79,6 +79,26 @@ func (f coreFixture) clients(t *testing.T) (*kube.Clients, chan string) {
 	patches := make(chan string, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews" {
+			var q struct {
+				Spec struct {
+					ResourceAttributes struct{ Name, Namespace, Resource, Verb string }
+				}
+			}
+			if json.NewDecoder(r.Body).Decode(&q) != nil {
+				t.Error("invalid access review")
+			}
+			a := q.Spec.ResourceAttributes
+			if a.Name != "coredns-custom" || a.Namespace != "kube-system" || a.Resource != "configmaps" || a.Verb != "patch" {
+				t.Error(a)
+			}
+			fmt.Fprint(w, `{"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","status":{"allowed":true}}`)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/kustomizations/") {
+			w.WriteHeader(403)
+			return
+		}
 		body, ok := data[r.URL.Path]
 		if !ok {
 			t.Errorf("unexpected path %s", r.URL.Path)

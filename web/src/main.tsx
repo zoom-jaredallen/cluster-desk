@@ -406,7 +406,9 @@ function App() {
     ((page === "vms" || page === "disks") && !featureEnabled(page));
   const proxyViewer = session.data?.mode === "proxy-viewer";
   const dnsEnabled =
-    !!session.data && "dnsAdmin" in session.data && session.data.dnsAdmin === true;
+    !!session.data &&
+    (("dnsAdmin" in session.data && session.data.dnsAdmin === true) ||
+      ("dnsReader" in session.data && session.data.dnsReader === true));
   const deliveryEnabled = !proxyViewer && known.has("gitops");
   const operationsEnabled = !proxyViewer && known.has("workloads");
   const storageEnabled =
@@ -1340,6 +1342,7 @@ function App() {
               dnsEnabled ? (
                 <Suspense fallback={<p role="status">Loading DNS…</p>}>
                   <DNS
+                    admin={session.data?.dnsAdmin === true}
                     key={JSON.stringify([
                       session.data?.mode,
                       session.data?.username,
@@ -1353,8 +1356,8 @@ function App() {
                 </Suspense>
               ) : (
                 <p role="status">
-                  DNS requires cluster administrator access. Sign in with an
-                  authorized account.
+                  DNS administration requires cluster administrator access. For
+                  read-only inventory, sign in with an enrolled namespace role.
                 </p>
               )
             ) : enabled && observePage && !proxyViewer ? (

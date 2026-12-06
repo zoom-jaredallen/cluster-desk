@@ -48,6 +48,11 @@ func TestDNSFallback(t *testing.T) {
 		if _, e = io.ReadFull(conn, buf[:n]); e != nil {
 			return
 		}
+		// The TCP retry uses its own transaction ID. Echo the current question.
+		if m.Unpack(buf[:n]) != nil {
+			return
+		}
+		m.Response = true
 		m.Truncated = false
 		m.Answers = []d.Resource{{Header: d.ResourceHeader{Name: m.Questions[0].Name, Class: d.ClassINET, TTL: 45}, Body: &d.AResource{A: [4]byte{192, 0, 2, 8}}}}
 		wire, _ = m.Pack()
@@ -70,5 +75,62 @@ func TestDNSAuthority(t *testing.T) {
 	m.Authoritative = false
 	if dnsAuthorityMatches(m, "pods.home.arpa", 4) {
 		t.Fatal("accepted recursive answer")
+	}
+}
+
+// A Service may route two connections to replicas serving different serials.
+// The record question must follow the SOA on the same connection.
+func TestDNSPodQuestionsShareConnection(t *testing.T) {
+	for _, serial := range []uint32{3, 4} {
+		l, e := net.Listen("tcp4", "127.0.0.1:0")
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer l.Close()
+		done := make(chan int, 1)
+		go func() {
+			count := 0
+			defer func() { done <- count }()
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+			for {
+				var n uint16
+				if binary.Read(c, binary.BigEndian, &n) != nil {
+					return
+				}
+				buf := make([]byte, n)
+				if _, err := io.ReadFull(c, buf); err != nil {
+					return
+				}
+				var m d.Message
+				if m.Unpack(buf) != nil {
+					return
+				}
+				count++
+				m.Response = true
+				m.Authoritative = true
+				if m.Questions[0].Type == d.TypeSOA {
+					m.Answers = []d.Resource{{Header: d.ResourceHeader{Name: m.Questions[0].Name, Class: d.ClassINET}, Body: &d.SOAResource{NS: d.MustNewName("ns.pods.home.arpa."), MBox: d.MustNewName("hostmaster.pods.home.arpa."), Serial: serial}}}
+				}
+				wire, err := m.Pack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(wire))), wire...))
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		_, ready, err := dnsPodExchange(ctx, l.Addr().String(), "pods.home.arpa", 4, "vm.pods.home.arpa", d.TypeA)
+		cancel()
+		if err != nil || ready != (serial == 4) {
+			t.Fatal(ready, err)
+		}
+		if n := <-done; n != int(serial)-2 {
+			t.Fatal("unexpected questions", n)
+		}
 	}
 }

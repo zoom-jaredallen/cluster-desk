@@ -7,19 +7,20 @@ import (
 
 // DNSBinding is deployment configuration. No credentials or free-form API paths.
 type DNSBinding struct {
-	ID          string            `json:"id"`
-	Kind        string            `json:"kind"` // core or external
-	Zone        string            `json:"zone"`
-	Audience    string            `json:"audience"` // pods, private, public
-	Mode        string            `json:"mode"`     // observe, git, direct
-	GitURL      string            `json:"gitURL,omitempty"`
-	Resolver    string            `json:"resolver,omitempty"`   // literal IP, port 53
-	Controller  string            `json:"controller,omitempty"` // namespace/name
-	Namespaces  []string          `json:"namespaces,omitempty"` // writable endpoint namespaces
-	Labels      map[string]string `json:"labels,omitempty"`
-	Types       []string          `json:"types,omitempty"`
-	Exclusive   bool              `json:"exclusive,omitempty"`
-	AllowPublic bool              `json:"allowPublic,omitempty"`
+	ID           string            `json:"id"`
+	Kind         string            `json:"kind"` // core or external
+	Zone         string            `json:"zone"`
+	Audience     string            `json:"audience"` // pods, private, public
+	Mode         string            `json:"mode"`     // observe, git, direct
+	GitURL       string            `json:"gitURL,omitempty"`
+	Resolver     string            `json:"resolver,omitempty"`   // literal IP, port 53
+	Controller   string            `json:"controller,omitempty"` // namespace/name
+	Namespaces   []string          `json:"namespaces,omitempty"` // writable endpoint namespaces
+	Labels       map[string]string `json:"labels,omitempty"`
+	Types        []string          `json:"types,omitempty"`
+	Exclusive    bool              `json:"exclusive,omitempty"`
+	AllowedNames []string          `json:"allowedNames,omitempty"`
+	AllowPublic  bool              `json:"allowPublic,omitempty"`
 }
 
 type dnsSnapshot struct {
