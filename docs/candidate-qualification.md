@@ -2,6 +2,12 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC20 application storage
+
+[RC20 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.20) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47594974745) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/ccdb4449efa46a8abeb8529755642d782bd6bd5c)
+
+See the [storage and recovery guide](application-storage.md) and [qualification record](validation.md) for migration, restart and archive evidence, platform coverage and downgrade limits.
+
 ## 1.5 RC19 VM administration
 
 [RC19 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.19) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47572499628) · [Flux promotion](https://github.com/zoom-jaredallen/kubelab/commit/f61f80e94cba2363adbec5cc8e5a81f3d9441d91)

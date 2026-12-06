@@ -1,6 +1,32 @@
 # Cluster Desk qualification · 6 December 2026
 
-## Current candidate · v1.5.0-rc.19
+## Current candidate · v1.5.0-rc.20
+
+[RC20 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.20) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47594974745) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/ccdb4449efa46a8abeb8529755642d782bd6bd5c)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/3b67f997c4cd0b39f42ef8153ab21f9566b01fa9) passed [main CI](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47594631445) and tag verification on native Linux ARM64 and AMD64. Independent verification matched provenance, chart rendering, image platforms, offline archives and all four hosted checksums.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:638ac9d7be2fe304a89990374e052ad7ac0aaacfcf8914b15f113543a2d4cee4` |
+| amd64 | `sha256:e146bfba0f4d564ab95b7c60e2e49fbbb58bf121f4b505f8ae06e2d9665ec899` |
+| arm64 | `sha256:1dd0c8b2d6d9ba3f4214b49113268f292bbdeb378d98f5ba2e47723ce2964627` |
+| cluster-desk-1.5.0-rc.20.tgz | `7561d8f258c20c94f123b7dde5f50a477ddf65240ee35c4d33a56b67c0fd4c86` |
+| cluster-desk-values.yaml | `16d62df2680db03a7a13f541bda0e04eba9a839216a128615de11e55a906b23c` |
+| offline-amd64.tar.gz | `8f68e300b3d42c63ff7b4cbb1fdf6d74f4dbe67d92e5b0e6c426f1dead97c882` |
+| offline-arm64.tar.gz | `56de2a0b69b9964e79f7e6a1c34f60fe1f9b85a7ab81071a5fa63e839f28434f` |
+
+### Application storage qualification
+
+- Local development checks covered Go race tests, the API and chart contracts, 22 web unit tests, 151 browser tests and the certificate platform test. A loopback process test closed the tab after submission and restarted the server during observation. The simulated Kubernetes endpoint received one write. The task reached Observed.
+- A Linux ARM64 container exercised the store with a 256 MiB limit. An encrypted logical archive travelled between ARM64 and AMD64. Local AMD64 user-mode emulation failed under repeated writes. Native CI on both architectures passed the regression that writes 1,000 revisions, reopens the file and checks integrity. No emulator workaround ships. Raspberry Pi performance remains unmeasured.
+- Kubelab used a single ARM64 writer at Helm revision 66. Flux [paused the writer](https://github.com/zoom-jaredallen/kubelab/commit/1abecdac0afb58dd5fef68ee3162b40c93c2ffba), then [pinned the release](https://github.com/zoom-jaredallen/kubelab/commit/0b166c70574fe516fab2b181b59015190aa3aa8f) before resuming. The existing claim retained its identity. A quiesced Longhorn snapshot and an independently encrypted copy of the legacy file preceded startup. All 323 imported records matched every original field, including request IDs. The source JSON remained unchanged.
+- The protected web interface exercised preferences, integrity checks, backup creation, download and restore review. The configured daily 02:00 UTC backup ran and its downloaded archive decrypted successfully. Local retention is seven days. A damaged archive failed authentication. A separate process with an isolated Kubernetes endpoint restored a downloaded lab archive, created its safety copy and matched all restored records apart from refreshed configuration revisions.
+- Two disposable guests on matching ARM64 and AMD64 nodes completed start, restart and stop through the installed application. All six outcomes reached Observed. Graphical and serial consoles connected on both. A replacement application pod retained the preference and task history. The original preference was restored. Ingress briefly returned HTTP 503 during the single-writer replacement. Both health endpoints and the authenticated session recovered. The short-lived guests had current readings but no historical samples during this run. Fixture cleanup, protected ingress, scheduled verification, workload identities, effective grants and admission checks passed.
+
+See [application storage and recovery](application-storage.md). Backups cover application records only. Keep downloads off the application volume and store the key independently. For rollback use the [pre-migration coordinates](https://github.com/zoom-jaredallen/kubelab/tree/f61f80e94cba2363adbec5cc8e5a81f3d9441d91), preserve the database and key, and follow the downgrade guidance. RC19 cannot read later database records. Reverting only the last rollout commit leaves the application stopped.
+
+## Previous candidate · v1.5.0-rc.19
 
 [RC19 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.19) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47572499628) · [Flux promotion](https://github.com/zoom-jaredallen/kubelab/commit/f61f80e94cba2363adbec5cc8e5a81f3d9441d91)
 
