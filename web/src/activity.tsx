@@ -7,6 +7,9 @@ import type {
 
 // Keep the original route in request details, including future module operations.
 const names: Record<string, string> = {
+  "POST /api/v1/dns/review": "Review DNS change",
+  "POST /api/v1/dns/apply": "Apply DNS change",
+  "POST /api/v1/dns/lookup": "Check DNS answer",
   "POST /api/v1/extensions/review": "Viewer change review",
   "POST /api/v1/managed-namespaces": "Namespace request",
   "POST /api/v1/security-groups": "Security group request",

@@ -5,6 +5,7 @@ import { VMWorkspace, VMCrumbs, Theme } from "./vm-workspace";
 import { VMTasks } from "./vm-tasks";
 import { guestURL } from "./vm-route";
 import { certificateBack, certificateURL } from "./certificate-navigation";
+import { dnsLink } from "./dns-navigation";
 import { diagnosticBack } from "./diagnostics-navigation";
 import { LoadBalancers, lbLocation, lbBack } from "./load-balancers";
 import { routeFor, groupURL, libraryURL } from "./group-route";
@@ -19,6 +20,7 @@ import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
 import {
   Network,
+  Waypoints,
   Globe,
   Database,
   Camera,
@@ -98,6 +100,7 @@ import "./resource-table.css";
 const Certificates = lazy(() =>
   import("./certificates").then((m) => ({ default: m.Certificates })),
 );
+const DNS = lazy(() => import("./dns"));
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),
 );
@@ -209,6 +212,7 @@ const descriptions: Partial<Record<Page, string>> = {
   storage: "Inspect capacity, claims, persistent volumes and storage classes",
   snapshots: "Protect a claim and restore its data to a new volume",
   longhorn: "Inspect volume health, replica placement and I/O history",
+  dns: "Manage requested names and check resolver answers",
   ingresses: "Route HTTP and HTTPS traffic to Services",
   "security-groups":
     "Shared traffic rules across namespaces. Review and apply changes in Rollout.",
@@ -299,7 +303,9 @@ function App() {
                     ? groupTitle || (group === "new" ? "Create group" : "Group")
                     : page === "namespaces"
                       ? namespace
-                      : "";
+                      : page === "dns"
+                        ? networkQuery.get("record") || ""
+                        : "";
   useEffect(() => {
     const change = (event: HashChangeEvent) => {
       const previous = new URL(event.oldURL).hash;
@@ -399,6 +405,8 @@ function App() {
     (optional && !!cap.data && !known.has(moduleID)) ||
     ((page === "vms" || page === "disks") && !featureEnabled(page));
   const proxyViewer = session.data?.mode === "proxy-viewer";
+  const dnsEnabled =
+    !!session.data && "dnsAdmin" in session.data && session.data.dnsAdmin === true;
   const deliveryEnabled = !proxyViewer && known.has("gitops");
   const operationsEnabled = !proxyViewer && known.has("workloads");
   const storageEnabled =
@@ -475,6 +483,7 @@ function App() {
             { page: "ingresses" as const, icon: Globe },
           ]
         : []),
+      ...(dnsEnabled ? [{ page: "dns" as const, icon: Waypoints }] : []),
       ...(known.has("certificates")
         ? [{ page: "certificates" as const, icon: ShieldCheck }]
         : []),
@@ -491,6 +500,7 @@ function App() {
       !operationsPage &&
       !storagePage &&
       page !== "load-balancers" &&
+      page !== "dns" &&
       page !== "ingresses" &&
       page !== "security-groups" &&
       page !== "namespaces" &&
@@ -508,6 +518,7 @@ function App() {
       !operationsPage &&
       !storagePage &&
       page !== "load-balancers" &&
+      page !== "dns" &&
       page !== "ingresses" &&
       page !== "security-groups" &&
       page !== "namespaces" &&
@@ -1087,7 +1098,9 @@ function App() {
                                   ? certificateBack()
                                   : page === "ingresses"
                                     ? networkBack(page)
-                                    : "#/namespaces"
+                                    : page === "dns"
+                                      ? dnsLink()
+                                      : "#/namespaces"
                   }
                 >
                   {pageName}
@@ -1323,6 +1336,27 @@ function App() {
               <Suspense fallback={<p>Opening settings…</p>}>
                 <DeskSettings identity={session.data!} revision={revision} />
               </Suspense>
+            ) : enabled && page === "dns" ? (
+              dnsEnabled ? (
+                <Suspense fallback={<p role="status">Loading DNS…</p>}>
+                  <DNS
+                    key={JSON.stringify([
+                      session.data?.mode,
+                      session.data?.username,
+                      namespace,
+                    ])}
+                    namespace={namespace}
+                    revision={revision}
+                    writable={writable}
+                    vms={featureEnabled("vms")}
+                  />
+                </Suspense>
+              ) : (
+                <p role="status">
+                  DNS requires cluster administrator access. Sign in with an
+                  authorized account.
+                </p>
+              )
             ) : enabled && observePage && !proxyViewer ? (
               (
                 page === "gitops" || page === "drift"
@@ -1722,6 +1756,9 @@ function App() {
               if (ns) query.set("namespace", ns);
               else query.delete("namespace");
               location.hash = certificateURL(query);
+            } else if (page === "dns") {
+              setSheet(null);
+              location.hash = dnsLink({ namespace: ns, page: "" });
             } else if (page === "limits" && ns) {
               setSheet(null);
               location.hash = operationsLink("limits", ns, { scope: ns });

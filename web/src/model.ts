@@ -16,6 +16,7 @@ export type Page =
   | "storage"
   | "snapshots"
   | "longhorn"
+  | "dns"
   | "ingresses"
   | "load-balancers"
   | "security-groups"
@@ -48,6 +49,7 @@ export const pages: Partial<Record<Page, string>> = {
   storage: "Volumes and claims",
   snapshots: "Volume snapshots",
   longhorn: "Longhorn",
+  dns: "DNS",
   ingresses: "Ingresses",
   "security-groups": "Security groups",
   disks: "Disks",

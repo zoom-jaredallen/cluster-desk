@@ -1,0 +1,615 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type {
+  ActivityReport,
+  DNSDestination,
+  DNSDestinations,
+  DNSIntent,
+  DNSRecord,
+} from "./api/generated";
+import { NameList, PageActions, Pair, Status, Warnings } from "./components";
+import { RowTable, useRows } from "./resource-table";
+import { useData } from "./use-data";
+import { useRecords } from "./dns-api";
+import {
+  audience,
+  mode,
+  observation,
+  queryKey,
+  recordKey,
+  removal,
+  reviewAllowed,
+  safeGit,
+  title,
+} from "./dns-model";
+import { dnsLink } from "./dns-navigation";
+import { Lookup, type Samples } from "./dns-lookup";
+import { Editor, type Change } from "./dns-editor";
+import "./network-detail.css";
+import "./dns.css";
+
+function DestinationDetails({
+  d,
+  setup,
+}: {
+  d: DNSDestination;
+  setup?: () => void;
+}) {
+  return (
+    <section className="panel dns-section">
+      <div className="dns-heading">
+        <h3>{d.id}</h3>
+        <Status value={d.status} />
+      </div>
+      {d.message && <p>{d.message}</p>}
+      <Pair name="Zone">{d.zone || "Discovered sources"}</Pair>
+      <Pair name="Audience">{audience(d)}</Pair>
+      <Pair name="Publisher">
+        {d.kind === "core" ? "CoreDNS" : "ExternalDNS"}
+        {d.kind === "external" && d.provider && " · " + d.provider}
+      </Pair>
+      <Pair name="Changes">
+        {mode(d)}
+        {!d.canReview && " · Review unavailable"}
+      </Pair>
+      {d.policy && <Pair name="Policy">{d.policy}</Pair>}
+      <Pair name="Record types">
+        {d.types?.join(", ") || "No types advertised"}
+      </Pair>
+      {d.kind === "external" && (
+        <Pair name="Endpoint namespaces">
+          <NameList items={d.namespaces ?? []} label="namespaces" />
+        </Pair>
+      )}
+      <Pair name="Resolver check">
+        {d.canLookup ? "Available" : "Unavailable"}
+      </Pair>
+      {safeGit(d.gitURL) && (
+        <p>
+          <a href={safeGit(d.gitURL)} target="_blank" rel="noreferrer">
+            Open Git source
+          </a>
+        </p>
+      )}
+      {setup && (
+        <button className="primary" onClick={setup}>
+          Prepare zone setup
+        </button>
+      )}
+      <p>
+        <a href={dnsLink({ destination: d.id, tab: "", page: "" })}>
+          View records
+        </a>
+      </p>
+    </section>
+  );
+}
+
+const source = (r: DNSRecord) =>
+  [r.namespace, r.sourceName].filter(Boolean).join("/");
+function Source({ row: r }: { row: DNSRecord }) {
+  const kind = r.sourceKind.toLowerCase(),
+    label =
+      r.sourceKind +
+      " " +
+      (kind === "configmap" && !r.namespace ? "kube-system/" : "") +
+      source(r);
+  if (!["service", "ingress"].includes(kind)) return <>{label}</>;
+  const q = new URLSearchParams({
+    scope: r.namespace ?? "",
+    [kind]: r.sourceName,
+  });
+  return (
+    <a
+      href={
+        "#/" + (kind === "service" ? "load-balancers" : "ingresses") + "?" + q
+      }
+    >
+      {label}
+    </a>
+  );
+}
+
+function History({ row, revision }: { row: DNSRecord; revision: number }) {
+  const log = useData<ActivityReport>("/api/v1/activity", revision);
+  const entries =
+    log.data?.items?.filter(
+      (e) =>
+        e.resource === row.destination + "/" + row.name &&
+        (e.namespace ?? "") === (row.namespace ?? ""),
+    ) ?? [];
+  return (
+    <section className="panel dns-section network-summary">
+      <h3>Recent requests for this name</h3>
+      {log.error ? (
+        <p role="alert">
+          Activity is unavailable. Check your access and refresh.
+        </p>
+      ) : !log.data ? (
+        <p>Loading Activity…</p>
+      ) : entries.length ? (
+        <ul>
+          {entries.slice(0, 10).map((e) => (
+            <li key={e.requestId}>
+              {new Date(e.time).toLocaleString()} · {e.actor} · {e.action} ·
+              HTTP {e.status}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No matching requests in the available Activity history.</p>
+      )}
+      <p>
+        <a href="#/activity">Open Activity</a>
+      </p>
+    </section>
+  );
+}
+
+function Directory({
+  rows,
+  d,
+  samples,
+  now,
+  remember,
+  partial,
+}: {
+  rows: DNSRecord[];
+  d: DNSDestination;
+  samples: Samples;
+  now: number;
+  remember: (key: string) => void;
+  partial: boolean;
+}) {
+  const sample = (r: DNSRecord) => samples[queryKey(d.id, r.name, r.type)];
+  const state = (r: DNSRecord) => observation(r.values ?? [], sample(r), now);
+  const view = useRows({
+    name: "DNS records",
+    rows,
+    share: true,
+    sharePage: true,
+    initialOrder: "name:asc",
+    placeholder: "Search names, targets or sources",
+    extra: (r) => [r.owner],
+    facets: [
+      {
+        key: "kind",
+        label: "Record type",
+        all: "All types",
+        value: (r) => r.type,
+      },
+      {
+        key: "origin",
+        label: "Source kind",
+        all: "All sources",
+        value: (r) => r.sourceKind,
+      },
+    ],
+    columns: [
+      {
+        key: "name",
+        label: "Name",
+        value: (r) => r.name,
+        render: (r) => (
+          <a
+            data-dns-key={recordKey(r)}
+            href={dnsLink({
+              destination: d.id,
+              record: r.name,
+              source: recordKey(r),
+            })}
+            onClick={() => remember(recordKey(r))}
+          >
+            {r.name}
+          </a>
+        ),
+      },
+      { key: "type", label: "Type", value: (r) => r.type },
+      {
+        key: "target",
+        label: "Requested target",
+        value: (r) => r.values?.join(", "),
+        render: (r) =>
+          r.values?.length ? (
+            <NameList items={r.values} label="targets" />
+          ) : (
+            "Controller selected"
+          ),
+      },
+      { key: "audience", label: "Audience", value: () => audience(d) },
+      {
+        key: "source",
+        label: "Source",
+        value: (r) => r.sourceKind + " " + source(r),
+        render: (r) => (
+          <>
+            {r.sourceKind}
+            <small>{source(r)}</small>
+          </>
+        ),
+      },
+      {
+        key: "state",
+        label: "Last observation",
+        value: state,
+        render: (r) => (
+          <>
+            {state(r)}
+            <small>
+              {sample(r)
+                ? new Date(sample(r).observedAt).toLocaleString()
+                : "No lookup yet"}
+            </small>
+          </>
+        ),
+      },
+    ],
+  });
+  return (
+    <div className="panel dns-records">
+      <RowTable
+        view={view}
+        rowKey={recordKey}
+        empty={
+          partial
+            ? "No records could be shown from the available sources. Check the warnings and refresh."
+            : "No requested records here. Check Destinations or change the namespace scope."
+        }
+      />
+    </div>
+  );
+}
+
+export default function DNS({
+  namespace,
+  revision,
+  writable,
+  vms,
+}: {
+  namespace: string;
+  revision: number;
+  writable: boolean;
+  vms: boolean;
+}) {
+  const q = new URLSearchParams(location.hash.split("?")[1]);
+  const tab = q.get("tab") || "records",
+    detail = q.get("record"),
+    sourceKey = q.get("source");
+  const [tick, refresh] = useState(0),
+    [change, edit] = useState<Change>(),
+    [notice, notify] = useState(""),
+    [saved, setSaved] = useState<DNSIntent>();
+  const [samples, setSamples] = useState<Samples>({}),
+    [now, setNow] = useState(Date.now);
+  const rev = revision + tick;
+  const destinations = useData<DNSDestinations>(
+    "/api/v1/dns/destinations",
+    rev,
+  );
+  const items = destinations.data?.items ?? [];
+  const d =
+    items.find((x) => x.id === q.get("destination")) ??
+    (!q.has("destination") ? items[0] : undefined);
+  const records = useRecords(
+    tab === "records" && d?.policy !== "bootstrap" ? (d?.id ?? "") : "",
+    d?.kind === "external" ? namespace : "",
+    rev,
+  );
+  const row = records?.items.find(
+    (r) => r.name === detail && recordKey(r) === sourceKey,
+  );
+  const returnTo = useRef<{ y: number; key: string } | null>(null);
+  useLayoutEffect(() => {
+    if (detail) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (!returnTo.current || !records || records.busy) return;
+    const { y, key } = returnTo.current;
+    document
+      .querySelector<HTMLElement>('[data-dns-key="' + CSS.escape(key) + '"]')
+      ?.focus({ preventScroll: true });
+    window.scrollTo(0, y);
+    returnTo.current = null;
+  }, [detail, records]);
+  useEffect(() => {
+    edit(undefined);
+  }, [tab, detail, d?.id]);
+  useEffect(() => {
+    // Repaint only when a sampled answer expires. No background DNS queries.
+    const next = Math.min(
+      ...Object.values(samples)
+        .filter((a) => a.status === "answer")
+        .map((a) => Date.parse(a.observedAt) + a.ttl * 1000)
+        .filter((expiry) => expiry > now),
+    );
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.min(next - Date.now(), 2147483647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [samples, now]);
+  function rescan() {
+    refresh((n) => n + 1);
+  }
+  const canChange = d && reviewAllowed(d, writable) && d.policy !== "bootstrap";
+  const lookup = {
+    samples,
+    now,
+    observe: (key: string, answer: Samples[string]) => {
+      setNow(Date.now());
+      setSamples((old) => ({ ...old, [key]: answer }));
+    },
+  };
+  if (destinations.error)
+    return (
+      <p className="error" role="alert">
+        {destinations.status === 403
+          ? "DNS access denied. Check cluster administrator permissions."
+          : "DNS destinations are unavailable. Check the API and refresh."}{" "}
+        {destinations.error}
+      </p>
+    );
+  if (!destinations.data) return <p role="status">Loading DNS destinations…</p>;
+  return (
+    <div className="dns-page">
+      {!detail && (
+        <nav className="dns-tabs" aria-label="DNS views">
+          {["Records", "Destinations", "Lookup"].map((label) => (
+            <a
+              key={label}
+              aria-current={tab === label.toLowerCase() ? "page" : undefined}
+              href={dnsLink({
+                tab: label === "Records" ? "" : label.toLowerCase(),
+                lookup: "",
+                type: "",
+              })}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
+      {notice && (
+        <div role="status" className="notice">
+          {notice} <button onClick={() => notify("")}>Dismiss</button>
+        </div>
+      )}
+      {!items.length ? (
+        <p className="panel dns-section" role="status">
+          No DNS destinations are available. Configure a pod zone or an
+          ExternalDNS destination in the Cluster Desk deployment, then refresh.
+        </p>
+      ) : tab === "destinations" ? (
+        <div className="network-detail">
+          {items.map((item) => (
+            <DestinationDetails
+              key={item.id}
+              d={item}
+              setup={
+                item.policy === "bootstrap" && reviewAllowed(item, writable)
+                  ? () => edit({ action: "bootstrap", destination: item.id })
+                  : undefined
+              }
+            />
+          ))}
+        </div>
+      ) : !d ? (
+        <p role="alert">
+          This destination is unavailable.{" "}
+          <a href={dnsLink({ tab: "destinations", destination: "" })}>
+            Choose a destination
+          </a>
+          .
+        </p>
+      ) : (
+        <>
+          {!detail && (
+            <div className="dns-picker">
+              <label className="field">
+                Destination
+                <select
+                  value={d.id}
+                  onChange={(e) => {
+                    location.hash = dnsLink({
+                      destination: e.target.value,
+                      page: "",
+                      lookup: "",
+                      type: "",
+                    });
+                  }}
+                >
+                  {items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {title(item)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                {mode(d)} · <Status value={d.status} />
+              </span>
+            </div>
+          )}
+          {d.message && <p>{d.message}</p>}
+          {tab === "lookup" ? (
+            <Lookup
+              key={d.id}
+              destination={d}
+              {...lookup}
+              saved={saved}
+              initialName={q.get("lookup") ?? ""}
+              initialType={q.get("type") ?? "A"}
+            />
+          ) : d.policy === "bootstrap" ? (
+            <p>
+              Set up this zone in{" "}
+              <a href={dnsLink({ tab: "destinations" })}>Destinations</a> before
+              adding records.
+            </p>
+          ) : (
+            <>
+              {records?.error && (
+                <p className="error" role="alert">
+                  {records.error} Refresh to retry.
+                </p>
+              )}
+              {!!records?.warnings.length && (
+                <>
+                  <p role="status">
+                    Partial DNS inventory. Check the unavailable sources and
+                    refresh.
+                  </p>
+                  <Warnings items={records.warnings} />
+                </>
+              )}
+              {!records || (records.busy && !records.items.length) ? (
+                <p role="status">Loading requested records…</p>
+              ) : detail ? (
+                row ? (
+                  <div className="network-detail">
+                    {canChange && row.editable && (
+                      <PageActions>
+                        <button
+                          onClick={() =>
+                            edit({ action: "delete", destination: d.id, row })
+                          }
+                        >
+                          {removal(d)}
+                        </button>
+                        <button
+                          className="primary"
+                          onClick={() =>
+                            edit({ action: "update", destination: d.id, row })
+                          }
+                        >
+                          Edit record
+                        </button>
+                      </PageActions>
+                    )}
+                    <header>
+                      <h2>{row.name}</h2>
+                      <a href={dnsLink()}>Back to records</a>
+                    </header>
+                    <section className="panel dns-section">
+                      <h3>Requested record</h3>
+                      <Pair name="Destination">{title(d)}</Pair>
+                      <Pair name="Type">{row.type}</Pair>
+                      <Pair name="Targets">
+                        {row.values?.join(", ") || "Controller selected"}
+                      </Pair>
+                      <Pair name="TTL">
+                        {row.ttl ? row.ttl + " s" : "Unknown"}
+                      </Pair>
+                      <Pair name="Source">
+                        <Source row={row} />
+                      </Pair>
+                      <Pair name="Owner">{row.owner || "Unknown"}</Pair>
+                      <Pair name="Revision">{row.revision || "Unknown"}</Pair>
+                      {row.message && <p>{row.message}</p>}
+                      {(!canChange || !row.editable) && (
+                        <p>
+                          Read only here. Make changes at the owning source.
+                        </p>
+                      )}
+                      {safeGit(d.gitURL) && (
+                        <p>
+                          <a
+                            href={safeGit(d.gitURL)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Open Git source
+                          </a>
+                        </p>
+                      )}
+                    </section>
+                    <Lookup
+                      key={recordKey(row)}
+                      destination={d}
+                      record={row}
+                      {...lookup}
+                    />
+                    <History row={row} revision={rev} />
+                  </div>
+                ) : (
+                  <p role="status">
+                    This source is no longer visible in the selected scope.{" "}
+                    <a href={dnsLink()}>Return to records</a>.
+                  </p>
+                )
+              ) : (
+                <>
+                  {canChange && (
+                    <PageActions>
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          edit({ action: "create", destination: d.id })
+                        }
+                      >
+                        Create record
+                      </button>
+                    </PageActions>
+                  )}
+                  <p>
+                    {d.kind === "core"
+                      ? "Pods across namespaces can query this zone through cluster DNS. Custom resolvers may answer differently."
+                      : "These requests come from Kubernetes sources. Provider-only records and publication status are unavailable."}
+                  </p>
+                  {(!records.error || records.items.length > 0) && (
+                    <Directory
+                      rows={records.items}
+                      d={d}
+                      samples={samples}
+                      now={now}
+                      partial={!!records.warnings.length || !!records.error}
+                      remember={(key) => {
+                        returnTo.current = { y: window.scrollY, key };
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {change && (
+        <Editor
+          change={change}
+          destinations={items}
+          live={row}
+          loading={!!records?.busy || destinations.busy}
+          writable={writable}
+          namespace={namespace}
+          vms={vms}
+          refresh={rescan}
+          close={() => edit(undefined)}
+          done={(message, intent) => {
+            edit(undefined);
+            setSaved(intent);
+            notify(
+              message +
+                " Allow time for reconciliation and cache expiry. Verify the result in Lookup.",
+            );
+            rescan();
+            setSamples((old) => {
+              const next = { ...old };
+              delete next[
+                queryKey(intent.destination, intent.name, intent.type)
+              ];
+              return next;
+            });
+            location.hash = dnsLink({
+              destination: intent.destination,
+              tab: "lookup",
+              lookup: intent.name,
+              type: intent.type,
+            });
+          }}
+        />
+      )}
+    </div>
+  );
+}

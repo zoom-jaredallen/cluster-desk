@@ -1,0 +1,147 @@
+.dns-page,
+.dns-form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dns-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.2rem;
+}
+.dns-tabs a {
+  padding: 0.8rem 1rem;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+  border-bottom: 3px solid transparent;
+}
+.dns-tabs a:hover,
+.dns-tabs a[aria-current] {
+  color: #06638a;
+  border-color: var(--accent);
+}
+.dns-section {
+  padding: 1.1rem 1.25rem;
+}
+.dns-section h3 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}
+.dns-heading,
+.dns-picker,
+.dns-query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+.dns-heading {
+  justify-content: space-between;
+}
+.dns-picker,
+.dns-query {
+  align-items: end;
+}
+.dns-picker .field,
+.dns-query .field {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.dns-picker > span {
+  padding-bottom: 0.7rem;
+}
+.dns-picker select,
+.dns-query :is(input, select) {
+  margin-bottom: 0;
+  min-height: 40px;
+}
+.dns-query button {
+  min-height: 40px;
+}
+.dns-query .field:first-child {
+  flex: 1 1 18rem;
+  max-width: 32rem;
+}
+.dns-section p,
+.dns-page > p,
+.dns-form p {
+  max-width: 72ch;
+}
+.dns-records small {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.25rem;
+}
+.dns-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.dns-form textarea {
+  width: 100%;
+  display: block;
+  margin: 6px 0 3px;
+  padding: 0.65rem;
+  border: 1px solid #a5b9c6;
+  border-radius: 6px;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+}
+.dns-form textarea:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.dns-form pre {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f3f6f8;
+  padding: 0.8rem;
+}
+.dns-address {
+  margin: 0 0 1.2rem;
+}
+.dns-address summary {
+  cursor: pointer;
+  color: #06638a;
+}
+button.dns-danger {
+  color: white;
+  background: #a33028;
+}
+button.dns-danger:hover {
+  background: #87231c;
+}
+@container records (max-width:610px) {
+  .dns-records tbody td:is(:nth-child(2), :nth-child(3), :nth-child(5)) {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .dns-tabs a {
+    padding: 0.75rem;
+  }
+  .dns-picker .field {
+    width: 100%;
+  }
+  .dns-page .dns-section {
+    padding: 1rem;
+  }
+  .drawer:has(.dns-form) footer {
+    flex-wrap: wrap;
+  }
+}
+@container records (min-width: 900px) {
+  .dns-records tbody td:nth-child(4) {
+    min-width: 10rem;
+  }
+  .dns-records tbody td:nth-child(5) {
+    min-width: 8.5rem;
+  }
+}
