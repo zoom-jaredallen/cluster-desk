@@ -2,6 +2,12 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC24 disk controls and namespace selection
+
+[RC24 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.24) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47737556200) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8569097c6f9e26d49b591512e889b3c8b3a89e69)
+
+The disk drawer keeps one storage control across inventory refreshes. Namespace selection supports browsing from a prefilled value, keyboard search and touch. Forms tied to the current scope explain how to change it. See the [qualification results](validation.md) for coverage and rollback.
+
 ## 1.5 RC23 mobile DNS review
 
 [RC23 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.23) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47633778334) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/ba98974fe308f7b13be14b9eee4e60961a6d859b)

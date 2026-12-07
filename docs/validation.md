@@ -1,6 +1,32 @@
-# Cluster Desk qualification · 6 December 2026
+# Cluster Desk qualification · 7 December 2026
 
-## Current candidate · v1.5.0-rc.23
+## Current candidate · v1.5.0-rc.24
+
+[RC24 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.24) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47737556200) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8569097c6f9e26d49b591512e889b3c8b3a89e69)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/b20d3a292fb08c990a9ecb77ef299ad2c2e6d1b6) gives the disk drawer controls distinct React keys and replaces the administrator namespace suggestions with a searchable list. Existing permission restrictions remain in place. This release has no storage migration.
+
+[Main CI](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47737108095) and both native release jobs passed. Independent verification matched the published image, attestations and all four hosted files.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:99c3cea564b155e97afda47b9289eae5b37f999aaaeda0ba188fbc308f2d278c` |
+| amd64 | `sha256:5b71083f1d7ad6784cb8f96146cf298cd3c999d6c76a04bc875d68c66ad9937b` |
+| arm64 | `sha256:ee444c0f9bf92ed57b2e3d2f8d0a7f6583051a824ba674ba824586f83608b5fe` |
+| cluster-desk-1.5.0-rc.24.tgz | `820a01b3eed9135745123956b2cda674a1a890aa51adbbc2b8437549e34c2e89` |
+| cluster-desk-values.yaml | `28553eb12bed8e877471e606973f9991ad528a246f8a302193b120cca0ed5870` |
+| offline-amd64.tar.gz | `664cba602f30bf9a9ef35810bdde81636e0f851c6fb7c27ff41d177cce2d54a2` |
+| offline-arm64.tar.gz | `f48c1107c57f80060929c32c3444a61dcf8a58a6cf2670bb603e3702561197ba` |
+
+Local checks passed all 25 UI unit tests and 165 browser tests. One service form timeout cleared on an isolated retry and a complete rerun. Focused Firefox checks and Chromium and WebKit touch checks passed. The native CI jobs ran Go race tests.
+
+Flux reconciled Helm revision 74 on Kubelab. The ARM64 pod passed health and readiness checks. The Activity PVC, effective grants checked in four namespaces, VM identities and disk identities matched the baseline. The scheduled verification job succeeded with the new image.
+
+Through the authenticated ingress, desktop and phone layouts supported browsing from `default`, filtering, keyboard selection and keeping the chosen file and capacity. The test used a synthetic QCOW2 header with a 189 GiB virtual size. No image transfer was attempted. The scoped VM form explained its locked namespace. A pending disk kept one storage toggle and its open review through three inventory refreshes. No live guest or disk changes were requested.
+
+Revert the linked Kubelab promotion to restore the RC23 chart and image together.
+
+## Previous candidate · v1.5.0-rc.23
 
 [RC23 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.23) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47633778334) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/ba98974fe308f7b13be14b9eee4e60961a6d859b)
 
