@@ -3010,6 +3010,93 @@ test("web image import reviews a public source before submitting", async (t) => 
   assert.equal(submitted.source, "http");
   assert.equal(submitted.format, "ISO");
 });
+test("disk drawer keeps one storage control and its review across inventory refreshes", async (t) => {
+  const { page, disks } = await fixture(t);
+  disks[0].phase = "UploadReady";
+  await page.clock.install();
+  await page.route("**/disks/root/management**", (r) =>
+    r.fulfill({ json: storageReview }),
+  );
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  const drawer = page.getByRole("dialog");
+  const toggle = drawer.getByRole("button", {
+    name: /Manage storage|Hide storage controls/,
+  });
+  await toggle.first().waitFor();
+  for (const progress of ["10%", "20%", "30%"]) {
+    disks[0].transferProgress = progress;
+    await page.clock.fastForward(60000);
+    await page.clock.fastForward(750);
+    await drawer.getByText(progress, { exact: true }).waitFor();
+    assert.equal(await toggle.count(), 1);
+    if (progress === "10%") await toggle.click();
+    await drawer.getByRole("button", { name: "Copy disk" }).waitFor();
+  }
+  await toggle.click();
+  assert.equal(
+    await drawer.getByRole("button", { name: "Copy disk" }).count(),
+    0,
+  );
+});
+
+test("upload namespace picker browses past the default and supports keyboard search", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        mode: "managed",
+        authenticated: true,
+        writable: true,
+        uploadConfigured: true,
+        role: "administrator",
+        allNamespaceAdmin: true,
+      },
+    }),
+  );
+  await page.route("**/managed-namespaces?view=scope", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          "default",
+          ...Array.from({ length: 100 }, (_, i) => "team-" + i),
+          "zoomnode",
+        ].map((name) => ({ name })),
+      },
+    }),
+  );
+  await page.goto(base + "/#/disks");
+  await page.getByRole("button", { name: "Upload image", exact: true }).click();
+  const field = page.getByLabel("Namespace", { exact: true });
+  assert.equal(await field.inputValue(), "default");
+  const bytes = Buffer.alloc(72);
+  bytes.writeUInt32BE(0x514649fb);
+  bytes.writeUInt32BE(3, 4);
+  bytes.writeBigUInt64BE(189n * 2n ** 30n, 24);
+  const file = page.locator("input[type=file]");
+  await file.setInputFiles({
+    name: "sample.qcow2",
+    mimeType: "application/octet-stream",
+    buffer: bytes,
+  });
+  await page.getByText(/Minimum 189 GiB/).waitFor();
+  await field.click();
+  await page.getByRole("option", { name: "zoomnode", exact: true }).click();
+  assert.equal(await field.inputValue(), "zoomnode");
+  assert.equal(await file.evaluate((el) => el.files[0].name), "sample.qcow2");
+  await page.getByText(/Minimum 189 GiB/).waitFor();
+  await field.fill("eam-99");
+  await page.getByRole("option", { name: "team-99", exact: true }).waitFor();
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  assert.equal(await field.inputValue(), "team-99");
+  assert.equal(await field.getAttribute("aria-expanded"), "false");
+  await field.press("ArrowDown");
+  await field.press("Escape");
+  assert.equal(await field.getAttribute("aria-expanded"), "false");
+  assert.ok(await page.getByRole("dialog").isVisible());
+});
+
 const storageReview = {
   uid: "disk-root",
   resourceVersion: "17",
@@ -4614,6 +4701,30 @@ test("cluster administrator can select a newly created namespace on mobile", asy
     await page.getByLabel("Namespace", { exact: true }).inputValue(),
     "new-team",
   );
+  assert.ok(await page.getByLabel("Namespace", { exact: true }).isDisabled());
+  await dialog.getByText(/change the namespace in the top bar/).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Browse namespaces" }).count(),
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByRole("button", { name: "Browse namespaces" }).click();
+  const longName = page.getByRole("option", { name: "a".repeat(63) });
+  await longName.waitFor();
+  assert.ok(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth));
+  await longName.click();
+  const field = page.getByLabel("Namespace", { exact: true });
+  assert.equal(await field.inputValue(), "a".repeat(63));
+  await page.route("**/managed-namespaces?view=scope", (r) =>
+    r.fulfill({ status: 403, json: { message: "Forbidden" } }),
+  );
+  await field.click();
+  await dialog.getByText(/Namespace list unavailable/).waitFor();
+  await field.fill("known-team");
+  await field.press("Tab");
+  assert.equal(await field.inputValue(), "known-team");
 });
 
 test("platform pages use the shared namespace, including restricted scopes and browser history", async (t) => {

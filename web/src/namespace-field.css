@@ -1,0 +1,67 @@
+.namespace-field {
+  position: relative;
+  min-width: 0;
+}
+.namespace-input {
+  position: relative;
+}
+.namespace-input:has(button) input {
+  padding-right: 44px;
+}
+.namespace-input button {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  bottom: 1px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.namespace-popup {
+  position: absolute;
+  z-index: 5;
+  inset-inline: 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px #112e421a;
+}
+.namespace-popup small {
+  display: block;
+  padding: 8px 12px;
+  color: var(--muted);
+}
+.namespace-options:not(:empty) {
+  max-height: min(15rem, 35vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+}
+.namespace-options [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  color: var(--nav);
+  background: white;
+  font-weight: 500;
+}
+.namespace-options svg {
+  flex-shrink: 0;
+}
+.namespace-options [role="option"]:hover,
+.namespace-options [data-active="true"] {
+  background: #e5f4fc;
+}
+.namespace-options [data-active="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

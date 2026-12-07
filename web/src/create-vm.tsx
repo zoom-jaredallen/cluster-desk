@@ -327,7 +327,7 @@ export function CreateVM({
             <NamespaceField
               value={ns}
               allowed={allowed}
-              disabled={!!namespace}
+              scopeLocked={!!namespace}
               onChange={(value) => {
                 setNS(value);
                 resetPlacement();

@@ -738,7 +738,8 @@ export function CertificateChange({
             <div className="certificate-form-grid">
               <NamespaceField
                 value={ns}
-                disabled={!!namespace || busy}
+                scopeLocked={!!namespace}
+                disabled={busy}
                 onChange={setNamespace}
               />
               <label className="field">

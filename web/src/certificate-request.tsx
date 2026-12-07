@@ -251,7 +251,8 @@ export function CertificateRequest({
                 setNamespace(value);
                 select("");
               }}
-              disabled={!!namespace || busy}
+              scopeLocked={!!namespace}
+              disabled={busy}
             />
             <label className="field">
               Certificate name

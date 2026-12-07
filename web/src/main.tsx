@@ -700,7 +700,7 @@ function App() {
             )}
             {writable && (
               <ManageDisk
-                key={e.item.uid}
+                key={"manage/" + e.item.uid}
                 disk={e.item}
                 admin={admin}
                 done={(msg, disk) => {
@@ -728,7 +728,7 @@ function App() {
               )}
             {writable && (
               <BindUpload
-                key={e.item.uid}
+                key={"bind/" + e.item.uid}
                 disk={e.item}
                 nodes={s.nodes}
                 refresh={() => setRev((v) => v + 1)}
