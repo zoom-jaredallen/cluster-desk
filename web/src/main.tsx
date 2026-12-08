@@ -68,7 +68,7 @@ import {
 import { Marketplace } from "./marketplace";
 import { useHistory } from "./history-view";
 import { snapshotDirectoryLink } from "./storage-navigation";
-import { totalOrUnknown } from "./model";
+import { displayCapacity, totalOrUnknown } from "./model";
 import { BlankDiskDrawer, BlankDiskInfo, canAttachDisk } from "./disk-actions";
 import { ImportDrawer, ManageDisk } from "./disk-management";
 import { Dashboard } from "./dashboard";
@@ -84,7 +84,6 @@ import { useInventoryEvents } from "./use-inventory-events";
 import { useData } from "./use-data";
 import { pages, namespaced, fmt } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
-import { UploadRecovery } from "./upload-recovery";
 import { CreateWorkload, WorkloadActions } from "./workloads";
 import { PodLogs } from "./pod-logs";
 import "./style.css";
@@ -672,7 +671,9 @@ function App() {
               <Pair name="Transfer progress">{e.item.transferProgress}</Pair>
             )}
             <Pair name="Original request">
-              {e.item.capacity || "Unavailable"}
+              {e.item.capacity
+                ? displayCapacity(e.item.capacity)
+                : "Unavailable"}
             </Pair>
             <Pair name="Storage class">
               {e.item.storageClass || "Default / unspecified"}
@@ -691,41 +692,13 @@ function App() {
                       })
                     }
                   >
-                    {e.item.claimRequest} · View claim
+                    {displayCapacity(e.item.claimRequest)} · View claim
                   </a>
                 ) : (
-                  e.item.claimRequest
+                  displayCapacity(e.item.claimRequest)
                 )}
               </Pair>
             )}
-            {writable && (
-              <ManageDisk
-                key={"manage/" + e.item.uid}
-                disk={e.item}
-                admin={admin}
-                done={(msg, disk) => {
-                  setSheet(null);
-                  setNotice(msg);
-                  setRev((v) => v + 1);
-                  if (disk) setFocusedDisk(disk);
-                }}
-              />
-            )}
-            {e.item.phase !== "Succeeded" &&
-              e.item.format &&
-              !e.item.imageSource && (
-                <UploadRecovery
-                  revision={revision}
-                  key={e.item.uid + "/" + e.item.phase}
-                  disk={e.item}
-                  writable={writable && admin}
-                  removed={() => {
-                    setSheet(null);
-                    setNotice("Upload deletion requested.");
-                    setRev((v) => v + 1);
-                  }}
-                />
-              )}
             {writable && (
               <BindUpload
                 key={"bind/" + e.item.uid}
@@ -734,6 +707,19 @@ function App() {
                 refresh={() => setRev((v) => v + 1)}
               />
             )}
+            <ManageDisk
+              key={"manage/" + e.item.uid + "/" + e.item.phase}
+              disk={e.item}
+              writable={writable}
+              inventoryRevision={revision}
+              admin={admin}
+              done={(msg, disk) => {
+                setSheet(null);
+                setNotice(msg);
+                setRev((v) => v + 1);
+                if (disk) setFocusedDisk(disk);
+              }}
+            />
             <h3>Referencing VMs</h3>
             {s.vms.filter(
               (v) =>

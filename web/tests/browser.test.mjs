@@ -368,7 +368,7 @@ test("scope and placement use live fields and expose missing telemetry", async (
     .locator(".vm-detail")
     .getByRole("button", { name: "root" })
     .click();
-  assert.match(await panel.innerText(), /24Gi/);
+  assert.match(await panel.innerText(), /24 GiB/);
   await panel.getByRole("button", { name: "pi-vm" }).click();
   await vmTab(page, "Console");
   await page
@@ -1320,8 +1320,17 @@ test("named placement reviews exact tolerations before binding or creating a VM"
     ...disks[0],
     name: "pending",
     uid: "pending-1",
+    claimRequest: "2147483648",
+    format: "QCOW2",
     phase: "WaitForFirstConsumer",
   });
+  const guidance = "Choose a compatible storage node.";
+  await page.route("**/disks/pending/management**", (r) =>
+    r.fulfill({ json: { ...storageReview, uid: "pending-1", guidance } }),
+  );
+  await page.route("**/uploads/pending", (r) =>
+    r.fulfill({ json: { uid: "pending-1", guidance } }),
+  );
   // This host is absent from the visible inventory. A named read still works.
   await page.route("**/placement/nodes/*", (route) =>
     route.request().url().endsWith("/worker.example")
@@ -1339,17 +1348,21 @@ test("named placement reviews exact tolerations before binding or creating a VM"
   });
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "pending", exact: true }).click();
-  await page.getByText("Choose a node for local storage").click();
+  const drawer = page.getByRole("dialog");
+  await drawer
+    .getByRole("button", { name: "Refresh storage review" })
+    .waitFor();
+  assert.equal(await drawer.getByText(guidance, { exact: true }).count(), 1);
+  assert.match(await drawer.innerText(), /2 GiB/);
+  assert.ok(await drawer.getByLabel(/Target node/).isVisible());
   const target = page.getByLabel(/Target node/);
   const review = page.getByRole("button", { name: "Review node" });
   const accept = page.getByRole("checkbox", { name: /Use this node/ });
   const bind = page.getByRole("button", { name: "Bind pending claim" });
   await target.fill("denied");
-  await review.click();
   await page.getByText("Node access denied").waitFor();
   assert.ok(await bind.isDisabled());
   await target.fill(placement.node);
-  await review.click();
   await page.getByText("worker=lab · NoSchedule").waitFor();
   assert.ok(await bind.isDisabled());
   await accept.check();
@@ -3079,6 +3092,12 @@ test("disk actions are immediately available and survive inventory refreshes", a
   await refresh.click();
   await copy.waitFor();
   assert.equal(reads, 2);
+  disks[0].phase = "Succeeded";
+  await page.clock.fastForward(60000);
+  await page.clock.fastForward(750);
+  await drawer.getByText("Succeeded", { exact: true }).waitFor();
+  await copy.waitFor();
+  assert.equal(reads, 3);
 });
 
 test("upload namespace picker browses past the default and supports keyboard search", async (t) => {

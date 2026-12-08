@@ -5,7 +5,8 @@ import { Copy, Expand, Trash2, RefreshCw } from "lucide-react";
 import { NamespaceField } from "./access";
 import { Drawer, Pair } from "./components";
 import { StorageClassField } from "./disk-actions";
-import { validNamespace } from "./model";
+import { UploadRecovery } from "./upload-recovery";
+import { displayCapacity, validNamespace } from "./model";
 import type {
   Disk,
   DiskManagement,
@@ -348,17 +349,23 @@ export function ImportDrawer({
 type Action = "copy" | "expand" | "delete";
 export function ManageDisk({
   disk,
+  writable,
+  inventoryRevision,
   admin,
   done,
 }: {
   disk: Disk;
+  writable: boolean;
+  inventoryRevision: number;
   admin: boolean;
   done: Done;
 }) {
   const [revision, setRevision] = useState(0);
   const path = root(disk.namespace) + "/disks/" + encodeURIComponent(disk.name);
   const review = useData<DiskManagement>(
-    disk.uid ? path + "/management?uid=" + encodeURIComponent(disk.uid) : "",
+    writable && disk.uid
+      ? path + "/management?uid=" + encodeURIComponent(disk.uid)
+      : "",
     revision,
   );
   if (!disk.uid) return null;
@@ -374,6 +381,25 @@ export function ManageDisk({
       <RefreshCw size={16} />
     </button>
   );
+  const recovery =
+    disk.phase !== "Succeeded" && disk.format && !disk.imageSource ? (
+      <UploadRecovery
+        key={disk.phase}
+        revision={inventoryRevision}
+        disk={disk}
+        shownGuidance={
+          writable &&
+          !review.busy &&
+          !review.error &&
+          review.data?.uid === disk.uid
+            ? review.data.guidance
+            : undefined
+        }
+        writable={writable && admin}
+        removed={() => done("Upload deletion requested.")}
+      />
+    ) : null;
+  if (!writable) return recovery;
   return (
     <section className="disk-manage" aria-label="Disk actions">
       {review.busy ? (
@@ -396,6 +422,7 @@ export function ManageDisk({
           refresh={refresh}
         />
       )}
+      {recovery}
     </section>
   );
 }
@@ -537,9 +564,11 @@ function StorageReview({
             )}
           </div>
           {r.requested && !disk.claimRequest && (
-            <Pair name="Claim request">{r.requested}</Pair>
+            <Pair name="Claim request">{displayCapacity(r.requested)}</Pair>
           )}
-          {r.allocated && <Pair name="Allocated">{r.allocated}</Pair>}
+          {r.allocated && (
+            <Pair name="Allocated">{displayCapacity(r.allocated)}</Pair>
+          )}
           {r.className && r.className !== disk.storageClass && (
             <Pair name="Claim class">{r.className}</Pair>
           )}

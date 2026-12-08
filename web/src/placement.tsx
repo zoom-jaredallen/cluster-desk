@@ -1,10 +1,11 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { BindingJob, Disk, Node, Placement } from "./api/generated";
 
 // An empty selection leaves VM placement to the scheduler. A named selection
 // stays incomplete until the operator reviews the current node and its taints.
 export function NodePlacement({
   workload = false,
+  automatic = false,
   nodes,
   architecture,
   hint,
@@ -12,6 +13,7 @@ export function NodePlacement({
   onChange,
 }: {
   workload?: boolean;
+  automatic?: boolean;
   nodes: Node[];
   architecture?: string;
   hint?: string;
@@ -23,8 +25,18 @@ export function NodePlacement({
   const [node, setNode] = useState<Placement>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function review() {
-    onChange(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!automatic || !name.trim()) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => void review(controller.signal), 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [automatic, name, workload, retry]);
+  async function review(signal?: AbortSignal) {
+    if (!signal) onChange(null);
     setNode(undefined);
     setError("");
     setBusy(true);
@@ -33,17 +45,19 @@ export function NodePlacement({
         (workload
           ? "/api/v1/workload-placement/nodes/"
           : "/api/v1/placement/nodes/") + encodeURIComponent(name.trim()),
-        { cache: "no-store" },
+        { cache: "no-store", signal },
       );
+      if (signal?.aborted) return;
       if (response.status === 401)
         window.dispatchEvent(new Event("clusterdesk-session-expired"));
       const body = await response.json();
       if (!response.ok) throw Error(body.message || "Node review failed");
-      setNode(body);
+      if (!signal?.aborted) setNode(body);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Node review failed");
+      if (!signal?.aborted)
+        setError(e instanceof Error ? e.message : "Node review failed");
     } finally {
-      setBusy(false);
+      if (!signal?.aborted) setBusy(false);
     }
   }
   return (
@@ -52,7 +66,7 @@ export function NodePlacement({
         {architecture ? "Target node (optional)" : "Target node"}
         <input
           list={list}
-          disabled={busy}
+          disabled={busy && !automatic}
           value={name}
           maxLength={253}
           placeholder={
@@ -60,6 +74,7 @@ export function NodePlacement({
           }
           onChange={(e) => {
             setName(e.target.value);
+            setBusy(false);
             setNode(undefined);
             setError("");
             onChange(e.target.value.trim() ? null : undefined);
@@ -83,9 +98,25 @@ export function NodePlacement({
       </label>
       {name.trim() && (
         <>
-          <button type="button" disabled={busy} onClick={() => void review()}>
-            {busy ? "Checking node…" : "Review node"}
-          </button>
+          {automatic ? (
+            !node && !error ? (
+              <p role="status">Checking node…</p>
+            ) : error ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setRetry((v) => v + 1);
+                }}
+              >
+                Retry node check
+              </button>
+            ) : null
+          ) : (
+            <button type="button" disabled={busy} onClick={() => void review()}>
+              {busy ? "Checking node…" : "Review node"}
+            </button>
+          )}
           {error && (
             <p role="alert" className="error">
               {error}
@@ -190,8 +221,8 @@ export function BindUpload({
     }
   }
   return (
-    <details>
-      <summary>Choose a node for local storage</summary>
+    <section aria-label="Local storage placement">
+      <h3>Choose a node for local storage</h3>
       <p>
         A temporary Job requests the filesystem or block claim read-only to
         trigger provisioning. Local storage may tie this disk to the chosen
@@ -199,6 +230,7 @@ export function BindUpload({
       </p>
       <fieldset disabled={busy}>
         <NodePlacement
+          automatic
           nodes={nodes}
           value={placement}
           onChange={(selection) => {
@@ -221,6 +253,6 @@ export function BindUpload({
           {error}
         </p>
       )}
-    </details>
+    </section>
   );
 }

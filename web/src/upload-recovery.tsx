@@ -6,11 +6,13 @@ import { useData } from "./use-data";
 export function UploadRecovery({
   disk,
   revision,
+  shownGuidance,
   writable,
   removed,
 }: {
   disk: Disk;
   revision: number;
+  shownGuidance?: string;
   writable: boolean;
   removed: () => void;
 }) {
@@ -56,7 +58,9 @@ export function UploadRecovery({
   }
   return (
     <>
-      {state.data.guidance && <p className="notice">{state.data.guidance}</p>}
+      {state.data.guidance && state.data.guidance !== shownGuidance && (
+        <p className="notice">{state.data.guidance}</p>
+      )}
       {writable && state.data.canDiscard && (
         <button disabled={busy} onClick={() => void discard()}>
           Delete unfinished upload…
