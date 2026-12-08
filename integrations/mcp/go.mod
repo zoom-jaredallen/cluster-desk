@@ -1,6 +1,6 @@
 module clusterdesk.local/clusterdesk/integrations/mcp
 
-go 1.26.0
+go 1.26.4
 
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
@@ -21,6 +21,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1 // indirect
 	github.com/aws/smithy-go v1.28.11 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
+	github.com/bitnami/sealed-secrets v0.38.4 // indirect
 	github.com/blang/semver/v4 v4.0.0 // indirect
 	github.com/cert-manager/cert-manager v1.21.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

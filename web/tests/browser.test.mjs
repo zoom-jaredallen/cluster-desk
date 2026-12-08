@@ -2600,7 +2600,7 @@ test("operator reviews running actions with the current instance identity", asyn
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
   await vmTab(page, "Settings");
   assert.equal(
-    await page.getByRole("button", { name: "Manage VM" }).count(),
+    await page.getByRole("heading", { name: "VM administration" }).count(),
     0,
   );
 });
@@ -2612,7 +2612,10 @@ test("administrator reviews run strategy, priority and label edits on mobile", a
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
   await vmTab(page, "Settings");
-  await page.getByRole("button", { name: "Manage VM" }).click();
+  assert.equal(
+    await page.getByRole("button", { name: "Manage VM" }).count(),
+    0,
+  );
   await page.getByLabel("Run strategy", { exact: true }).selectOption("Always");
   await page.getByLabel("Priority class", { exact: true }).fill("normal");
   await page.getByLabel("Label value 1").fill("lab");
@@ -2643,7 +2646,6 @@ test("VM deletion defaults to retaining disks and requires exact name confirmati
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
   await vmTab(page, "Settings");
-  await page.getByRole("button", { name: "Manage VM" }).click();
   await page.getByRole("button", { name: "Review deletion" }).click();
   const del = page.getByRole("button", { name: "Delete VM", exact: true });
   assert.equal(await del.isDisabled(), true);
@@ -2743,7 +2745,6 @@ test("deleting owned disks needs a second acknowledgement and respects storage r
       .getByRole("button", { name: "debian-test", exact: true })
       .click();
     await vmTab(page, "Settings");
-    await page.getByRole("button", { name: "Manage VM" }).click();
     await page.getByRole("button", { name: "Review deletion" }).click();
   };
   report.cascadeReason = "Disk ownership could not be verified.";
@@ -2854,7 +2855,6 @@ test("metadata review shows removed labels and added annotations before submissi
   await page.goto(base + "/#/vms");
   await page.getByRole("button", { name: "debian-test", exact: true }).click();
   await vmTab(page, "Settings");
-  await page.getByRole("button", { name: "Manage VM" }).click();
   await page.getByRole("button", { name: "Remove label 1" }).click();
   await page.getByRole("button", { name: "Add annotation" }).click();
   await page.getByLabel("Annotation key 1").fill("notes");
@@ -3035,34 +3035,41 @@ test("web image import reviews a public source before submitting", async (t) => 
   assert.equal(submitted.source, "http");
   assert.equal(submitted.format, "ISO");
 });
-test("disk drawer keeps one storage control and its review across inventory refreshes", async (t) => {
+test("disk actions are immediately available and survive inventory refreshes", async (t) => {
   const { page, disks } = await fixture(t);
   disks[0].phase = "UploadReady";
   await page.clock.install();
-  await page.route("**/disks/root/management**", (r) =>
-    r.fulfill({ json: storageReview }),
-  );
+  let reads = 0;
+  await page.route("**/disks/root/management**", (r) => {
+    assert.equal(r.request().method(), "GET");
+    reads++;
+    return r.fulfill({ json: storageReview });
+  });
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "root", exact: true }).click();
   const drawer = page.getByRole("dialog");
-  const toggle = drawer.getByRole("button", {
-    name: /Manage storage|Hide storage controls/,
-  });
-  await toggle.first().waitFor();
+  assert.equal(
+    await drawer
+      .getByRole("button", { name: /Manage storage|Hide storage controls/ })
+      .count(),
+    0,
+  );
+  const copy = drawer.getByRole("button", { name: "Copy disk" });
+  await copy.waitFor();
   for (const progress of ["10%", "20%", "30%"]) {
     disks[0].transferProgress = progress;
     await page.clock.fastForward(60000);
     await page.clock.fastForward(750);
     await drawer.getByText(progress, { exact: true }).waitFor();
-    assert.equal(await toggle.count(), 1);
-    if (progress === "10%") await toggle.click();
-    await drawer.getByRole("button", { name: "Copy disk" }).waitFor();
+    assert.equal(await copy.count(), 1);
   }
-  await toggle.click();
-  assert.equal(
-    await drawer.getByRole("button", { name: "Copy disk" }).count(),
-    0,
-  );
+  assert.equal(reads, 1);
+  const refresh = drawer.getByRole("button", {
+    name: "Refresh storage review",
+  });
+  await refresh.click();
+  await copy.waitFor();
+  assert.equal(reads, 2);
 });
 
 test("upload namespace picker browses past the default and supports keyboard search", async (t) => {
@@ -3154,7 +3161,6 @@ for (const [op, button, method] of [
     });
     await page.goto(base + "/#/disks?namespace=lab");
     await page.getByRole("button", { name: "root", exact: true }).click();
-    await page.getByRole("button", { name: "Manage storage" }).click();
     await page.getByRole("button", { name: op, exact: true }).click();
     if (method === "POST")
       await page.getByLabel("Disk name", { exact: true }).fill("copy");
@@ -3183,7 +3189,6 @@ test("managed operator sees copy without administration controls", async (t) => 
   );
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "root", exact: true }).click();
-  await page.getByRole("button", { name: "Manage storage" }).click();
   await page.getByRole("button", { name: "Copy disk" }).waitFor();
   for (const name of ["Expand claim", "Delete disk", "Import image"])
     assert.equal(await page.getByRole("button", { name }).count(), 0);
@@ -3866,7 +3871,6 @@ test("namespace and named claim permission gates expansion, distinguishes failur
   });
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "root", exact: true }).click();
-  await page.getByRole("button", { name: "Manage storage" }).click();
   const expand = page.getByRole("button", { name: "Expand claim" });
   await page.getByText(/Kubernetes denies patch/).waitFor();
   assert.ok(await expand.isDisabled());

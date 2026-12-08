@@ -15,14 +15,13 @@ export function VMActions({
   admin: boolean;
   notify: (s: string) => void;
 }) {
-  const [panel, setPanel] = useState<"edit" | "manage" | null>(null);
+  const [editing, setEditing] = useState(false);
   function done(message: string) {
-    setPanel(null);
+    setEditing(false);
     notify(message);
   }
   return (
     <section>
-      <h3>Guest settings</h3>
       {vm.status === "Running" && <Connect vm={vm} />}
       {vm.status === "CrashLoopBackOff" && (
         <p>
@@ -30,44 +29,31 @@ export function VMActions({
           toolbar to cancel further startup attempts.
         </p>
       )}
-      {!panel && (
+      {!editing && vm.status === "Stopped" && !vm.fluxOwner && (
         <div className="op-buttons">
-          {vm.status === "Stopped" && (
-            <PermissionButton
-              namespace={vm.namespace}
-              resourceName={vm.name}
-              permission="edit"
-              className="vm-edit-button"
-              disabled={!vm.uid}
-              onClick={() => setPanel("edit")}
-            >
-              Edit VM settings
-            </PermissionButton>
-          )}
-          {admin && (
-            <button disabled={!vm.uid} onClick={() => setPanel("manage")}>
-              Manage VM
-            </button>
-          )}
+          <PermissionButton
+            namespace={vm.namespace}
+            resourceName={vm.name}
+            permission="edit"
+            className="vm-edit-button"
+            disabled={!vm.uid}
+            onClick={() => setEditing(true)}
+          >
+            Edit VM settings
+          </PermissionButton>
         </div>
       )}
-      {panel === "edit" && vm.status === "Stopped" && (
-        <Drawer title={"Edit " + vm.name} onClose={() => setPanel(null)}>
+      {editing && vm.status === "Stopped" && !vm.fluxOwner && (
+        <Drawer title={"Edit " + vm.name} onClose={() => setEditing(false)}>
           <VMSettingsEditor
             key={vm.uid}
             vm={vm}
-            cancel={() => setPanel(null)}
+            cancel={() => setEditing(false)}
             notify={done}
           />
         </Drawer>
       )}
-      {panel === "manage" && admin && (
-        <VMAdministrationPanel
-          vm={vm}
-          close={() => setPanel(null)}
-          notify={done}
-        />
-      )}
+      {admin && vm.uid && <VMAdministrationPanel vm={vm} notify={done} />}
     </section>
   );
 }

@@ -251,7 +251,7 @@ func TestFluxVMDeletionRequiresSourceChange(t *testing.T) {
 		vm["metadata"].(map[string]any)["labels"] = map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux-system"}
 		b, _ := json.Marshal(vm)
 		f.resources[rtVM] = string(b)
-		if a := f.review(); !strings.Contains(a.DeleteReason, "flux-system/apps") || a.DeleteReview != "" {
+		if a := f.review(); !strings.Contains(a.EditReason, "flux-system/apps") || !strings.Contains(a.DeleteReason, "flux-system/apps") || a.DeleteReview != "" {
 			t.Fatalf("unsafe Flux review: %+v", a)
 		}
 	}

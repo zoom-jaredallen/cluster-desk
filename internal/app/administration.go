@@ -136,7 +136,8 @@ func (a *adminReview) read(ctx context.Context) error {
 	}
 	report.DeleteReason = report.EditReason
 	if owner := fluxOwner(vm.Labels); owner != "" {
-		report.DeleteReason = "Flux manages this VM through " + owner + ". Change its declaration in Git to prevent recreation."
+		report.EditReason = "Flux manages this VM through " + owner + ". Change its declaration in Git."
+		report.DeleteReason = report.EditReason
 	}
 	a.report = report
 	return nil

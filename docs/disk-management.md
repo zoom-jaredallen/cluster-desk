@@ -21,7 +21,7 @@ Select **Check disk status** in the upload drawer. This only reads CDI state. If
 
 ## Review an existing disk
 
-Select **Manage storage**. The review checks current ownership, capacity and known consumers. Refresh the review after any change or conflict. Confirm observed completion before retrying a timed-out operation.
+Open the disk to see its available actions. The review checks current ownership, capacity and known consumers. Refresh the review after any change or conflict. Confirm observed completion before retrying a timed-out operation.
 
 | Action | Requirements and effects |
 | --- | --- |

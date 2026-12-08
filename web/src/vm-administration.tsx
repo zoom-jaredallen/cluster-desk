@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Trash2, X } from "lucide-react";
+import { Trash2, RefreshCw, X } from "lucide-react";
 import type { VM } from "./model";
 import type { VMAdministration, VMAdministrationChange } from "./api/generated";
 import { administration, changeVM } from "./vm-operations";
@@ -16,11 +16,16 @@ import { administration, changeVM } from "./vm-operations";
 type Props = {
   vm: VM;
 
-  close: () => void;
   notify: (message: string) => void;
 };
 export function VMAdministrationPanel(props: Props) {
-  const { vm, close } = props;
+  const { vm } = props;
+  const [revision, setRevision] = useState(0);
+  function refresh() {
+    setReport(undefined);
+    setError("");
+    setRevision((v) => v + 1);
+  }
   const [report, setReport] = useState<VMAdministration>(),
     [error, setError] = useState("");
   const { uid, name, namespace } = vm;
@@ -34,29 +39,29 @@ export function VMAdministrationPanel(props: Props) {
         if (!abort.signal.aborted) setError(String(e));
       });
     return () => abort.abort();
-  }, [uid, name, namespace]);
+  }, [uid, name, namespace, revision]);
   return (
     <div className="op-panel">
-      <header>
-        <h3>VM administration</h3>
-        <button
-          className="icon-button"
-          aria-label="Close administration"
-          onClick={close}
-        >
-          <X size={17} />
-        </button>
-      </header>
+      <h3>VM administration</h3>
       {!report ? (
         error ? (
           <p className="error" role="alert">
-            {error}
+            {error} <button onClick={refresh}>Retry</button>
           </p>
         ) : (
           <p role="status">Checking the VM…</p>
         )
       ) : (
-        <Review {...props} report={report} />
+        <Review
+          key={revision}
+          {...props}
+          report={report}
+          refresh={refresh}
+          notify={(message) => {
+            refresh();
+            props.notify(message);
+          }}
+        />
       )}
     </div>
   );
@@ -175,9 +180,9 @@ function differences(
 function Review({
   vm,
   report: r,
-
+  refresh,
   notify,
-}: Props & { report: VMAdministration }) {
+}: Props & { report: VMAdministration; refresh: () => void }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [stage, setStage] = useState<"edit" | "review">("edit");
@@ -206,10 +211,10 @@ function Review({
       <div role="alert">
         <ReviewHeading>Check the request</ReviewHeading>
         <p className="error">{error}</p>
-        <p>
-          Check the current VM state. Close and reopen these controls for a
-          fresh review.
-        </p>
+        <p>Check the current VM state before trying again.</p>
+        <button onClick={refresh}>
+          <RefreshCw size={15} /> Reload settings
+        </button>
       </div>
     );
   const patch: VMAdministrationChange = { resourceVersion: r.resourceVersion };
@@ -288,7 +293,12 @@ function Review({
     );
   return (
     <>
-      {r.editReason ? (
+      {vm.fluxOwner ? (
+        <p>
+          Flux manages this VM through <strong>{vm.fluxOwner}</strong>. Use the
+          toolbar for power changes and update other settings in Git.
+        </p>
+      ) : r.editReason ? (
         <p>{r.editReason}</p>
       ) : (
         <>
@@ -338,13 +348,19 @@ function Review({
           >
             Review changes
           </PermissionButton>
+          {changes.length > 0 && (
+            <button type="button" onClick={refresh}>
+              Discard changes
+            </button>
+          )}
         </>
       )}
       <div className="deletion">
         <h4>Delete virtual machine</h4>
         <p>
-          Review the current VM and attached disks. Unsaved edits will be
-          ignored.
+          {vm.fluxOwner
+            ? "Review the Git change that removes this VM from Flux."
+            : "Review the current VM and attached disks. Unsaved edits will be ignored."}
         </p>
         <button
           disabled={!openDelete}

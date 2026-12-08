@@ -4,11 +4,23 @@
   font-size: 14px;
   line-height: 1.5;
 }
+.disk-action-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.disk-action-heading h3 {
+  margin: 0;
+}
 .disk-manage .disk-buttons {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   margin: 14px 0;
+}
+.disk-action-heading + .disk-buttons {
+  margin-top: 8px;
 }
 .disk-manage .disk-buttons button {
   display: inline-flex;

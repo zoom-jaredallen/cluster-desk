@@ -1,7 +1,7 @@
 import { PermissionButton } from "./permission-button";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Copy, Expand, Trash2, RefreshCw, HardDrive } from "lucide-react";
+import { Copy, Expand, Trash2, RefreshCw } from "lucide-react";
 import { NamespaceField } from "./access";
 import { Drawer, Pair } from "./components";
 import { StorageClassField } from "./disk-actions";
@@ -355,64 +355,61 @@ export function ManageDisk({
   admin: boolean;
   done: Done;
 }) {
-  const [open, setOpen] = useState(false),
-    [revision, setRevision] = useState(0);
+  const [revision, setRevision] = useState(0);
   const path = root(disk.namespace) + "/disks/" + encodeURIComponent(disk.name);
   const review = useData<DiskManagement>(
-    open && disk.uid
-      ? path + "/management?uid=" + encodeURIComponent(disk.uid)
-      : "",
+    disk.uid ? path + "/management?uid=" + encodeURIComponent(disk.uid) : "",
     revision,
   );
   if (!disk.uid) return null;
+  const refresh = (
+    <button
+      type="button"
+      className="icon-button"
+      title="Refresh storage review"
+      aria-label="Refresh storage review"
+      disabled={review.busy}
+      onClick={() => setRevision((v) => v + 1)}
+    >
+      <RefreshCw size={16} />
+    </button>
+  );
   return (
-    <section className="disk-manage">
-      <div className="disk-buttons">
-        <button aria-expanded={open} onClick={() => setOpen(!open)}>
-          <HardDrive size={16} />
-          {open ? "Hide storage controls" : "Manage storage"}
-        </button>
-        {open && (
-          <button
-            aria-label="Refresh storage review"
-            disabled={review.busy}
-            onClick={() => setRevision((v) => v + 1)}
-          >
-            <RefreshCw size={16} />
-          </button>
-        )}
-      </div>
-      {open &&
-        (review.busy ? (
-          <p role="status">Checking the claim and its consumers…</p>
-        ) : review.error ? (
+    <section className="disk-manage" aria-label="Disk actions">
+      {review.busy ? (
+        <p role="status">Checking the claim and its consumers…</p>
+      ) : review.error || review.data?.uid !== disk.uid ? (
+        <div className="disk-buttons">
           <p role="alert" className="error">
-            {review.error}
+            {review.error || "Disk identity changed. Reopen this disk."}
           </p>
-        ) : review.data?.uid === disk.uid ? (
-          <StorageReview
-            key={revision}
-            disk={disk}
-            review={review.data}
-            admin={admin}
-            path={path}
-            done={done}
-          />
-        ) : (
-          <p role="alert">Disk identity changed. Reopen this disk.</p>
-        ))}
+          {refresh}
+        </div>
+      ) : (
+        <StorageReview
+          key={revision}
+          disk={disk}
+          review={review.data}
+          admin={admin}
+          path={path}
+          done={done}
+          refresh={refresh}
+        />
+      )}
     </section>
   );
 }
 function StorageReview({
   disk,
   review: r,
+  refresh,
   admin,
   path,
   done,
 }: {
   disk: Disk;
   review: DiskManagement;
+  refresh: React.ReactNode;
   admin: boolean;
   path: string;
   done: Done;
@@ -497,17 +494,12 @@ function StorageReview({
   ];
   return (
     <>
-      {r.requested && !disk.claimRequest && (
-        <Pair name="Claim request">{r.requested}</Pair>
-      )}
-      {r.allocated && <Pair name="Allocated">{r.allocated}</Pair>}
-      {r.className && r.className !== disk.storageClass && (
-        <Pair name="Claim class">{r.className}</Pair>
-      )}
-      {r.volumeMode && <Pair name="Claim mode">{r.volumeMode}</Pair>}
-      {r.guidance && <p className="notice">{r.guidance}</p>}
       {!action ? (
         <>
+          <div className="disk-action-heading">
+            <h3>Storage</h3>
+            {refresh}
+          </div>
           <div className="disk-buttons">
             <PermissionButton
               namespace={disk.namespace}
@@ -544,6 +536,15 @@ function StorageReview({
               </>
             )}
           </div>
+          {r.requested && !disk.claimRequest && (
+            <Pair name="Claim request">{r.requested}</Pair>
+          )}
+          {r.allocated && <Pair name="Allocated">{r.allocated}</Pair>}
+          {r.className && r.className !== disk.storageClass && (
+            <Pair name="Claim class">{r.className}</Pair>
+          )}
+          {r.volumeMode && <Pair name="Claim mode">{r.volumeMode}</Pair>}
+          {r.guidance && <p className="notice">{r.guidance}</p>}
           {reasons.map((reason) => (
             <p className="hint" key={reason}>
               {reason}
