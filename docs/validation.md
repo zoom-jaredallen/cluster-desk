@@ -1,6 +1,35 @@
-# Cluster Desk qualification · 8 December 2026
+# Cluster Desk qualification · 9 December 2026
 
-## Current candidate · v1.5.0-rc.27
+## Current candidate · v1.5.0-rc.28
+
+[RC28 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.28) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48167854682) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/4ff80a9bdfd48e234c7b7b094292ae5521cb6ac5)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/fadfcb1845f6ddaa2fee4be4c9b0dd1abdfb44e7) checks effective CDI upload defaults before creating a target, explains invalid claims and keeps the selected file through delayed node placement. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48166942991) passed on both architectures.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:516f5e6dc7c26b3293c690f57c8b1af9287942d63f10190202c29b6112146bb5` |
+| amd64 | `sha256:abb5f6249104efd7b71c28ff7a36ee1c9532383c1d9115543c881fc1940fcf22` |
+| arm64 | `sha256:ff6fc88e3e1242e7263e82a22540c606a3e2bcf7a3041322dc950124fcb48e65` |
+| cluster-desk-1.5.0-rc.28.tgz | `faab08d945a8f42616ea28dd37c899d44a8c968b6fd69a4433b378c0eb48983a` |
+| cluster-desk-values.yaml | `bcb4309fa229a8b63faacf0d10b51a247218f8185cfbde1dcff6caf09d0360bc` |
+| offline-amd64.tar.gz | `f86e2448513dd70bfcaf5b3f892bd439eff8a83eda7b44f1efb1191d79bcc731` |
+| offline-arm64.tar.gz | `f1cdf6c74ed05f600d8f23ed2513c3b1a96c04bad7b56675a5c7f5d5554137ae` |
+
+### Qualification
+
+- Local checks passed for Go, storage and MCP race tests, the generated API, compatibility, the development framework, release verification, Helm and all 205 web checks. Browser coverage includes delayed discovery, incomplete profiles, rejected claims, replaced identities and phone-width placement.
+- The lab applied an independent [CDI StorageProfile change](https://github.com/zoom-jaredallen/kubelab/commit/f9b59fd3e1746b10a9a93d56bc37bfe2a55da6ac) for local SSD storage. CDI retained ownership and reported Filesystem with ReadWriteOnce. A custom provisioner can still report UnrecognizedProvisioner. The effective property set determines whether the default is usable.
+- The release verifier checked the OCI index, native builds, provenance and published asset hashes. All 12 rendered resources matched the previous release after substituting version and digest. Flux reconciled the pinned chart and image at Helm revision 82. The ARM64 replica passed health and readiness checks, anonymous access returned 401, effective grants matched and the scheduled verification job succeeded.
+- Through the live HTTPS interface, the browser disabled an incomplete profile and accepted the configured SSD default. A single node confirmation placed a disposable QCOW2 on an AMD64 host. The browser sent one bind request and one content request. The throttled transfer took 87 seconds, returned HTTP 202 and reached Succeeded.
+- An independent read-only pod hashed all 64 MiB of source virtual disk data in the expanded 1 GiB disk. SHA-256 matched the original raw image at `53280c52ff89c522984a0e409134527cbd26186a7eab7ae418df15b555bf317e`. The test reader, binding job, DataVolume, target and scratch storage were removed. Only those two disposable volumes had their reclaim policy changed.
+- This test crossed the former one-minute timeout. It used synthetic data and did not verify the contents of a user appliance or exercise a full multi-gigabyte transfer on RC28. Placement still depends on compatible node topology and free space. Interrupted uploads restart from the beginning.
+
+### Rollback
+
+Revert the linked Kubelab rollout to restore RC27 together with its image pin. The Kubelab StorageProfile is independent of this release. Keep its defaults in place for future claims. Rolling back the application leaves existing DataVolumes and claims intact.
+
+## Previous candidate · v1.5.0-rc.27
 
 [RC27 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.27) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48034936596) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/158d15f3b35dc5fed6c2e3cf650f9cafd0ef9c59)
 

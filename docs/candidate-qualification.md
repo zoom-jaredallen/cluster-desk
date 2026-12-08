@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC28 local image uploads
+
+[RC28 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.28) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48167854682) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/4ff80a9bdfd48e234c7b7b094292ae5521cb6ac5)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/fadfcb1845f6ddaa2fee4be4c9b0dd1abdfb44e7) checks effective CDI upload defaults before creating a target, explains invalid claims and keeps the selected file through delayed node placement. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48166942991) passed on both architectures.
+
+See [qualification evidence](validation.md) for upload and rollout evidence.
+
 ## 1.5 RC27 local disk placement
 
 [RC27 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.27) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48034936596) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/158d15f3b35dc5fed6c2e3cf650f9cafd0ef9c59)
