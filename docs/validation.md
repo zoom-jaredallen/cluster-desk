@@ -1,6 +1,38 @@
-# Cluster Desk qualification · 7 December 2026
+# Cluster Desk qualification · 8 December 2026
 
-## Current candidate · v1.5.0-rc.24
+## Current candidate · v1.5.0-rc.25
+
+[RC25 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.25) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48019886754) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/5a4a87e9eb4fb357d2cc82999819e98e630d66e0)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/72f7f5d0b1708b56beb74c569ec614b5cbc25e70) unifies VM actions and adds single-guest deletion review, compact interface addresses and tab-local removal checks. The API contract and permissions are unchanged. [Main CI](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48019227707) and both native release jobs passed. GHCR initially returned a missing index immediately after the push. A retry of the publication job succeeded with the same index digest. Independent verification checked the multi-architecture index, provenance, chart, offline bundles and published file hashes.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:f85a8fbb493e242e93a77275b7d3bea12f0b7c5a4feebe507002d8477c397a97` |
+| amd64 | `sha256:1da0169d9234569e83d2fd011717d416c437fbaf3a80a16114a9b79b20e19488` |
+| arm64 | `sha256:fc9fef2487584e85529f9646bb51d9612a3b315bdbae2aa63dee8097fdd18543` |
+| cluster-desk-1.5.0-rc.25.tgz | `e97f62e10a9da4ba3371287a3940149e17425ea584b5369a1147fbde0d30a360` |
+| cluster-desk-values.yaml | `b330473ec45ffd95c8ee2f44fea5abddd4414541521d99777419fd98a8bab91f` |
+| offline-amd64.tar.gz | `4cb16580b5ce0d019248593d50c5524b4d50069a1d6796eef7d2478234f9a891` |
+| offline-arm64.tar.gz | `1d99efa43dffda0761bb663238381e8d254ad1924776432222b576e0b97f160a` |
+
+### Interface checks
+
+The release revision passed 25 UI unit tests and 173 Chromium browser tests. Ten focused VM checks also passed in Firefox and WebKit after fixing focus restoration. Coverage included 500 guests, the 50-selection limit, identical names in different namespaces, filtered targets, keyboard focus, dark mode, a 320 px touch viewport and uncertain gateway responses. A read-only check can resolve an unknown outcome without replaying deletion. Browser automation checked accessible names and keyboard paths. Physical touch devices and spoken screen reader output remain unverified.
+
+### Kubelab
+
+Flux applied Helm revision 76. The ARM64 deployment, probes, scheduled verification and authenticated ingress passed. The Activity claim, sampled permissions in four namespaces and pre-existing VM and DataVolume identities matched the baseline after cleanup.
+
+The live browser blocked deletion of a running guest and opened a separate stop review, which was cancelled. A changed test VM revision invalidated confirmation. Deleting two stopped fixtures through the UI exercised both disk choices. The default retained the owned DataVolume and claim. Explicit removal deleted the second owned DataVolume and claim. An independent disk survived both operations. After remounting, both marker files matched their original SHA-256 values (prefixes `9817c95fd8cb` on the retained root disk and `b6199b76ea29` on the independent disk). Recent tasks observed both VM removals.
+
+The storage check used disposable x86 local SSD volumes. We set the reclaim policy to Delete on the three temporary volumes for cleanup. All test VMs, claims and volumes were removed. The class default remains Retain. The initial Longhorn import pods landed on a host without its CSI driver. Those fixtures were removed. This run does not qualify Longhorn placement or guest boot. No existing guest was stopped or deleted.
+
+The post-release workflow retries failed registry reads up to twice and verifies the raw index digest before signing. Its tests cover delayed visibility, persistent failure, incorrect digest and missing platform. This change applies to future tags.
+
+Revert the linked Kubelab promotion to restore the RC24 chart and image together. Rolling back the application cannot recover a deleted VM or disk. Restore those resources from a verified backup.
+
+## Previous candidate · v1.5.0-rc.24
 
 [RC24 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.24) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47737556200) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8569097c6f9e26d49b591512e889b3c8b3a89e69)
 

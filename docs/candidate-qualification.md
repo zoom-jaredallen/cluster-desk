@@ -2,6 +2,12 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC25 VM controls and deletion review
+
+[RC25 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.25) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48019886754) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/5a4a87e9eb4fb357d2cc82999819e98e630d66e0)
+
+The [VM toolbar](vm-workspace.md) shares actions across the inventory, inspector and guest workspace. Deletion requires one visible target and a fresh [storage review](vm-administration.md#delete-with-a-storage-review). Persistent disks stay by default. Read the [qualification results](validation.md) for browser coverage, Kubelab disk checks and rollback limits.
+
 ## 1.5 RC24 disk controls and namespace selection
 
 [RC24 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.24) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/47737556200) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8569097c6f9e26d49b591512e889b3c8b3a89e69)

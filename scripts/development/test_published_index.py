@@ -47,4 +47,3 @@ cat index
         self.assertNotEqual(self.check_index(0, digest_of=b"other")[0], 0)
         missing = INDEX.replace(b"arm64", b"amd64")
         self.assertNotEqual(self.check_index(0, missing, missing)[0], 0)
-
