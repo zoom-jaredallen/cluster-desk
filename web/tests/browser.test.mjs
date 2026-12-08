@@ -290,6 +290,15 @@ async function fixture(
       new URL(route.request().url()).searchParams.get("view") === "scope"
     )
       return send(200, { items: [{ name: "lab" }] });
+    // Opening a writable detail now reads its controls immediately. Tests
+    // that exercise an allowed operation provide their own reviewed object.
+    if (
+      request.method() === "GET" &&
+      /^\/api\/v1\/namespaces\/lab\/(disks\/[^/]+\/management|vms\/[^/]+\/administration)$/.test(
+        path,
+      )
+    )
+      return send(403, { message: "Review unavailable in this fixture" });
     throw Error("Unexpected fixture route " + path);
   });
   return { page, calls, vms, disks, nodes };
