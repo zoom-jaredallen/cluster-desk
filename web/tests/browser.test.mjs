@@ -9633,3 +9633,149 @@ test("RC26 Git settings seal a write-only token after repository confirmation", 
     false,
   );
 });
+
+async function openLocalUpload(page, items) {
+  await page.route("**/storage-classes*", (r) =>
+    r.fulfill({ json: { items } }),
+  );
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "Upload image", exact: true }).click();
+  const form = page.getByRole("dialog");
+  await form
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "local.iso",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from("original bytes"),
+    });
+  return form;
+}
+
+for (const discovered of [true, false])
+  test(
+    "inline upload binds the reviewed node and keeps the file, discovery " +
+      discovered,
+    async (t) => {
+      const { page, calls, disks } = await fixture(t);
+      const placement = {
+        node: "worker.example",
+        architecture: "amd64",
+        expectedNodeUID: "worker-1",
+        tolerations: [],
+      };
+      const bindings = [];
+      await page.route("**/placement/nodes/*", (r) =>
+        r.fulfill({ json: placement }),
+      );
+      await page.route("**/uploads/local", (r) =>
+        r.fulfill({
+          json: {
+            uid: "disk-uploaded",
+            phase: bindings.length
+              ? disks.at(-1).phase
+              : "WaitForFirstConsumer",
+          },
+        }),
+      );
+      await page.route("**/uploads/local/bind", (r) => {
+        assert.equal(
+          calls.filter((c) => c.path.endsWith("/content")).length,
+          0,
+        );
+        bindings.push(r.request().postDataJSON());
+        return r.fulfill({
+          status: 202,
+          json: { job: "bind", state: "Pending" },
+        });
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      const form = await openLocalUpload(
+        page,
+        discovered
+          ? [
+              {
+                name: "local",
+                isDefault: true,
+                bindingMode: "WaitForFirstConsumer",
+                uploadDefaults: {
+                  state: "ready",
+                  volumeMode: "Block",
+                  accessModes: ["ReadWriteMany"],
+                },
+              },
+            ]
+          : [],
+      );
+      const start = form.getByRole("button", { name: "Start upload" });
+      if (discovered) {
+        assert.equal(await form.getByLabel("Volume mode").inputValue(), "");
+        assert.ok(await start.isDisabled());
+      } else await start.click();
+      await form.getByLabel("Target node").fill("worker.example");
+      await form.getByLabel(/Use this node/).check();
+      assert.ok(await form.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+      if (discovered && process.env.UPLOAD_PREVIEW)
+        await page.screenshot({ path: process.env.UPLOAD_PREVIEW });
+      await (
+        discovered
+          ? start
+          : form.getByRole("button", { name: "Continue upload" })
+      ).click();
+      await form.getByRole("button", { name: "View ready disk" }).waitFor();
+      assert.deepEqual(bindings, [
+        { expectedDiskUID: "disk-uploaded", placement },
+      ]);
+      const creates = calls.filter((c) => c.path.endsWith("/uploads"));
+      assert.equal(creates.length, 1);
+      assert.equal(creates[0].body.storageClass, discovered ? "local" : "");
+      assert.equal(
+        creates[0].body.volumeMode,
+        discovered ? undefined : "Filesystem",
+      );
+      assert.deepEqual(
+        calls.filter((c) => c.path.endsWith("/content")).map((c) => c.bytes),
+        [Buffer.from("original bytes")],
+      );
+    },
+  );
+for (const stale of [false, true])
+  test(
+    "upload rejects incomplete defaults and halts before transfer, replaced " +
+      stale,
+    async (t) => {
+      const { page, calls } = await fixture(t);
+      let reads = 0;
+      await page.route("**/uploads/local", (r) => {
+        reads++;
+        return r.fulfill({
+          json: {
+            uid: stale ? "other" : "disk-uploaded",
+            phase: stale ? "UploadReady" : "",
+            blockedReason: stale ? undefined : "ErrClaimNotValid",
+            guidance: "CDI found no accessMode in StorageProfile local.",
+          },
+        });
+      });
+      const form = await openLocalUpload(page, [
+        {
+          name: "local",
+          isDefault: true,
+          uploadDefaults: { state: "missing" },
+        },
+        { name: "other", isDefault: true },
+      ]);
+      const start = form.getByRole("button", { name: "Start upload" });
+      assert.ok(await start.isDisabled());
+      await form.getByLabel("Storage class", { exact: true }).fill("local");
+      const mode = form.getByLabel("Volume mode");
+      assert.equal(await mode.inputValue(), "Filesystem");
+      assert.ok(await mode.locator('option[value=""]').isDisabled());
+      await start.click();
+      await form
+        .getByText(stale ? /Disk identity changed/ : /CDI found no accessMode/)
+        .waitFor();
+      await form.getByRole("button", { name: "Check disk status" }).waitFor();
+      assert.equal(reads, 1);
+      assert.equal(calls.filter((c) => c.path.endsWith("/content")).length, 0);
+    },
+  );

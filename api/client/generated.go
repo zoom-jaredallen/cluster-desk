@@ -203,11 +203,12 @@ type UploadResource struct {
 }
 
 type UploadState struct {
-	Phase      string `json:"phase"`
-	UID        string `json:"uid"`
-	Format     string `json:"format,omitempty"`
-	Guidance   string `json:"guidance,omitempty"`
-	CanDiscard *bool  `json:"canDiscard,omitempty"`
+	Phase         string `json:"phase"`
+	UID           string `json:"uid"`
+	Format        string `json:"format,omitempty"`
+	Guidance      string `json:"guidance,omitempty"`
+	CanDiscard    *bool  `json:"canDiscard,omitempty"`
+	BlockedReason string `json:"blockedReason,omitempty"`
 }
 
 type PackageImage struct {
@@ -295,11 +296,12 @@ type VMSettingsChange struct {
 }
 
 type StorageClassInfo struct {
-	Name           string `json:"name"`
-	IsDefault      bool   `json:"isDefault"`
-	Provisioner    string `json:"provisioner"`
-	BindingMode    string `json:"bindingMode"`
-	AllowExpansion bool   `json:"allowExpansion"`
+	Name           string          `json:"name"`
+	IsDefault      bool            `json:"isDefault"`
+	Provisioner    string          `json:"provisioner"`
+	BindingMode    string          `json:"bindingMode"`
+	AllowExpansion bool            `json:"allowExpansion"`
+	UploadDefaults *UploadDefaults `json:"uploadDefaults,omitempty"`
 }
 
 type StorageClassList struct {
@@ -3016,4 +3018,10 @@ type VMGitChange struct {
 	Disks      []string `json:"disks"`
 	Review     string   `json:"review"`
 	Commit     string   `json:"commit"`
+}
+
+type UploadDefaults struct {
+	State       string   `json:"state"`
+	VolumeMode  string   `json:"volumeMode,omitempty"`
+	AccessModes []string `json:"accessModes,omitempty"`
 }

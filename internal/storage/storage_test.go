@@ -173,7 +173,7 @@ func TestUploadCreationRequiresReturnedUID(t *testing.T) {
 		io.WriteString(w, `{"apiVersion":"cdi.kubevirt.io/v1beta1","kind":"DataVolume","metadata":{"name":"disk"}}`)
 	}))
 	defer api.Close()
-	uid, err := Start(context.Background(), api.Client(), api.URL, "lab", Create{Name: "disk", CapacityGiB: 1, Format: "QCOW2"})
+	uid, err := Start(context.Background(), api.Client(), api.URL, "lab", Create{Name: "disk", CapacityGiB: 1, Format: "QCOW2", VolumeMode: "Filesystem"})
 	if uid != "" || !hasCode(err, 502) {
 		t.Fatalf("creation without UID returned %q, %v", uid, err)
 	}

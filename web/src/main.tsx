@@ -1822,6 +1822,7 @@ function App() {
         sheet?.type === "upload" &&
         (!sheet.resume || canWrite(session.data, sheet.resume.namespace)) && (
           <UploadDrawer
+            nodes={s.nodes}
             key={JSON.stringify(allowed)}
             allowed={allowed}
             namespace={namespace}
@@ -1830,7 +1831,7 @@ function App() {
               setSheet(null);
               setRev((v) => v + 1);
             }}
-            onDone={(d) => {
+            onDone={(d, ready) => {
               setSheet(null);
               setRev((v) => v + 1);
               if (namespace && namespace !== d.namespace) {
@@ -1838,7 +1839,7 @@ function App() {
                 return;
               }
               setFocusedDisk(d);
-              setNotice(d.name + " is ready.");
+              setNotice(ready ? d.name + " is ready." : "");
             }}
           />
         )}

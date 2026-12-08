@@ -9,6 +9,9 @@ import (
 func (s *Server) storageClasses(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 	classes, err := storage.StorageClasses(r.Context(), c, s.Cluster.Base)
 	if err == nil {
+		if r.URL.Query().Get("profiles") == "true" {
+			storage.AddUploadDefaults(r.Context(), c, s.Cluster.Base, classes)
+		}
 		output(w, http.StatusOK, map[string]any{"items": classes})
 	}
 	return err

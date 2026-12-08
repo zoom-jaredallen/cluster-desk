@@ -6,6 +6,15 @@
 
 Use **Upload image** for a local QCOW2 or ISO. For an image reachable from the cluster, use **Import image**.
 
+### Upload a local file
+
+1. Select the file, namespace and storage class. Check the expanded capacity. If several classes are marked default, select one explicitly.
+2. **Storage profile default** shows the effective CDI volume and access modes. Cluster Desk reads the first property set again before creation and records both modes on the DataVolume. An incomplete or unreadable profile cannot be used as a default. Choose an explicit supported Filesystem or Block mode for ReadWriteOnce instead. Profile discovery uses optional cluster-level list and get permissions on `storageprofiles.cdi.kubevirt.io`.
+3. For **WaitForFirstConsumer**, enter a compatible target node and confirm the reviewed tolerations. Local storage can tie future VMs to that node. Select **Start upload** and leave the drawer open. If placement is discovered later, confirm the node and select **Continue upload**. Cluster Desk keeps the selected file, requests binding and waits for UploadReady on the same disk before sending bytes.
+4. A rejected claim stops preparation and shows safe CDI guidance. **View disk** opens the existing target. Check events, references and retention before removing any unfinished upload. After five minutes of pending preparation, check status again. This limit does not cut off the file transfer.
+
+### Import from a remote source
+
 1. Select a web server or container registry. Enter a direct HTTP(S) URL or a CDI-compatible registry disk such as `docker://registry.example.org/guests/linux:v1`. Prefer HTTPS and immutable registry digests.
 2. Choose the image format, destination namespace, new disk name, capacity and storage class. Size a compressed image for its expanded contents. ISO media attaches as read-only installation media.
 3. Review the source and destination before submitting. CDI performs the transfer. The disk drawer shows its phase and numeric progress when available. Wait for **Succeeded** before attaching.

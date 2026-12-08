@@ -61,11 +61,12 @@ func CreateBlank(ctx context.Context, c *http.Client, base, ns string, in BlankC
 }
 
 type StorageClassInfo struct {
-	Name           string `json:"name"`
-	IsDefault      bool   `json:"isDefault"`
-	Provisioner    string `json:"provisioner"`
-	BindingMode    string `json:"bindingMode"`
-	AllowExpansion bool   `json:"allowExpansion"`
+	UploadDefaults *UploadDefaults `json:"uploadDefaults,omitempty"`
+	Name           string          `json:"name"`
+	IsDefault      bool            `json:"isDefault"`
+	Provisioner    string          `json:"provisioner"`
+	BindingMode    string          `json:"bindingMode"`
+	AllowExpansion bool            `json:"allowExpansion"`
 }
 
 func StorageClasses(ctx context.Context, c *http.Client, base string) ([]StorageClassInfo, error) {

@@ -34,24 +34,40 @@ async function post(path: string, body: BlankDiskCreate | Detachment) {
   return response;
 }
 
-export function StorageClassField({
-  value,
-  onChange,
-  disabled,
-}: {
+type ClassProps = {
   value: string;
   onChange: (s: string) => void;
   disabled: boolean;
-}) {
-  const id = useId();
+};
+export function StorageClassField(props: ClassProps) {
   const classes = useData<StorageClassList>("/api/v1/storage-classes", 0);
-  const items = classes.data?.items ?? [];
+  return <StorageClassInput {...props} classes={classes} />;
+}
+
+export function classSelection(
+  data: StorageClassList | undefined,
+  value: string,
+) {
+  const items = data?.items ?? [];
   const defaults = items.filter((c) => c.isDefault);
   const selected = value.trim()
     ? items.find((c) => c.name === value.trim())
     : defaults.length === 1
       ? defaults[0]
       : undefined;
+  return { items, defaults, selected };
+}
+
+export function StorageClassInput({
+  value,
+  onChange,
+  disabled,
+  classes,
+}: ClassProps & {
+  classes: { data?: StorageClassList; error?: string; busy: boolean };
+}) {
+  const id = useId();
+  const { items, defaults, selected } = classSelection(classes.data, value);
   return (
     <div className="disk-class">
       <label className="field" htmlFor={id}>

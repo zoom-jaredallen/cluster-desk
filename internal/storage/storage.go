@@ -32,11 +32,12 @@ type Attachment struct {
 	Format          string `json:"format"`
 }
 type Status struct {
-	Guidance   string `json:"guidance,omitempty"`
-	CanDiscard bool   `json:"canDiscard,omitempty"`
-	UID        string `json:"uid"`
-	Phase      string `json:"phase"`
-	Format     string `json:"format,omitempty"`
+	BlockedReason string `json:"blockedReason,omitempty"`
+	Guidance      string `json:"guidance,omitempty"`
+	CanDiscard    bool   `json:"canDiscard,omitempty"`
+	UID           string `json:"uid"`
+	Phase         string `json:"phase"`
+	Format        string `json:"format,omitempty"`
 }
 type object = map[string]any
 
@@ -47,6 +48,9 @@ func Start(ctx context.Context, c *http.Client, base, ns string, in Create) (str
 	}
 	storage, err := requestedStorage(in.Name, in.CapacityGiB, in.StorageClass, in.VolumeMode)
 	if err != nil {
+		return "", err
+	}
+	if err := resolveUploadDefaults(ctx, c, base, storage); err != nil {
 		return "", err
 	}
 	return createVolume(ctx, c, base, &cdi.DataVolume{
@@ -87,7 +91,7 @@ func State(ctx context.Context, c *http.Client, base, ns, name string) (Status, 
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{UID: string(d.UID), Phase: string(d.Status.Phase), Format: d.Annotations["clusterdesk.local/format"], Guidance: TransferGuidance(d), CanDiscard: discardable(d)}, nil
+	return Status{UID: string(d.UID), Phase: string(d.Status.Phase), Format: d.Annotations["clusterdesk.local/format"], BlockedReason: blockedReason(d), Guidance: TransferGuidance(d), CanDiscard: discardable(d)}, nil
 }
 
 type Proxy struct {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.27",
+    "version": "1.5.0-rc.28",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -505,7 +505,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Explicit volume modes request ReadWriteOnce. Omitting volumeMode resolves and pins the first CDI property set, which must specify a volume mode and writable access, for the named or single default class. An unverifiable default returns 409 before creation."
       }
     },
     "/api/v1/namespaces/{ns}/uploads/{name}": {
@@ -1409,7 +1410,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "profiles",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Include effective CDI upload defaults when visible."
+          }
+        ]
       }
     },
     "/api/v1/namespaces/{ns}/vms/{name}/diagnostics": {
@@ -9991,6 +10003,10 @@
           },
           "canDiscard": {
             "type": "boolean"
+          },
+          "blockedReason": {
+            "type": "string",
+            "description": "An active CDI condition that prevents preparation. Stop polling and show guidance."
           }
         },
         "required": [
@@ -10392,6 +10408,9 @@
           },
           "allowExpansion": {
             "type": "boolean"
+          },
+          "uploadDefaults": {
+            "$ref": "#/components/schemas/UploadDefaults"
           }
         },
         "required": [
@@ -21504,6 +21523,31 @@
           "review",
           "commit"
         ]
+      },
+      "UploadDefaults": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "missing",
+              "unavailable"
+            ]
+          },
+          "volumeMode": {
+            "type": "string"
+          },
+          "accessModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   }

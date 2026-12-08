@@ -1,6 +1,14 @@
 import { NamespaceField } from "./access";
 import { useEffect, useRef, useState } from "react";
-import { StorageClassField } from "./disk-actions";
+import { StorageClassInput, classSelection } from "./disk-actions";
+import { NodePlacement } from "./placement";
+import type {
+  Node,
+  Placement,
+  StorageClassList,
+  UploadState,
+} from "./api/generated";
+import { useData } from "./use-data";
 import { imageCapacityGiB } from "./image-capacity";
 import type { FormEvent } from "react";
 import { CircleCheck, FileUp } from "lucide-react";
@@ -101,17 +109,19 @@ function transfer(
   });
 }
 export function UploadDrawer({
+  nodes,
   namespace,
   allowed,
   resume,
   onClose,
   onDone,
 }: {
+  nodes: Node[];
   namespace: string;
   allowed?: string[];
   resume?: KnownDisk;
   onClose: () => void;
-  onDone: (d: KnownDisk) => void;
+  onDone: (d: KnownDisk, ready: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null),
     [name, setName] = useState(resume?.name ?? ""),
@@ -120,7 +130,9 @@ export function UploadDrawer({
     ),
     [cap, setCap] = useState(24),
     [sc, setSC] = useState(""),
-    [volumeMode, setVolumeMode] = useState("Filesystem"),
+    [override, setOverride] = useState<string>(),
+    [placement, setPlacement] = useState<Placement | null>(),
+    [blocked, setBlocked] = useState(""),
     [minimum, setMinimum] = useState(1);
   const selectedFile = useRef<File | null>(null);
   const [stage, setStage] = useState(""),
@@ -132,13 +144,28 @@ export function UploadDrawer({
   const target = useRef<KnownDisk | undefined>(resume),
     task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
+  const classes = useData<StorageClassList>(
+    resume ? "" : "/api/v1/storage-classes?profiles=true",
+    0,
+  );
+  const { items, defaults, selected } = classSelection(classes.data, sc);
+  const profile = selected?.uploadDefaults;
+  const ready =
+    profile?.state === "ready" &&
+    !!profile.volumeMode &&
+    !!profile.accessModes?.length;
+  const volumeMode = override ?? (ready ? "" : "Filesystem");
+  const needsClass = !sc.trim() && items.length > 0 && defaults.length !== 1;
+  const waitingNode = stage === "Choose a node";
+  const needsNode =
+    waitingNode ||
+    (!target.current && selected?.bindingMode === "WaitForFirstConsumer");
+  const incomplete =
+    (!target.current &&
+      (classes.busy || needsClass || (!volumeMode && !ready))) ||
+    (needsNode && !placement);
   async function readStatus(d: KnownDisk, signal: AbortSignal) {
-    const result = await json<{
-      uid: string;
-      phase: string;
-      guidance?: string;
-      format?: Format;
-    }>(uploadPath(d), "GET", signal);
+    const result = await json<UploadState>(uploadPath(d), "GET", signal);
     if (
       !d.uid ||
       result.uid !== d.uid ||
@@ -147,6 +174,7 @@ export function UploadDrawer({
       throw new Error(
         "Disk identity changed. Reopen the disk before continuing.",
       );
+    setBlocked(result.blockedReason || "");
     setPhase(result.phase);
     setGuidance(result.guidance || "");
     return result;
@@ -158,10 +186,20 @@ export function UploadDrawer({
     setBusy(true);
     setError("");
     setPhase("");
+    setBlocked("");
+    setPlacement(undefined);
     setGuidance("");
     try {
       const result = await readStatus(target.current, controller.signal);
-      setStage(result.phase === "Succeeded" ? "Ready" : "Status checked");
+      setStage(
+        result.phase === "Succeeded"
+          ? "Ready"
+          : result.blockedReason
+            ? "Claim rejected"
+            : result.phase === "WaitForFirstConsumer"
+              ? "Choose a node"
+              : "Status checked",
+      );
     } catch (err) {
       if (!controller.signal.aborted) {
         setStage("Interrupted");
@@ -174,12 +212,24 @@ export function UploadDrawer({
     }
   }
   const recovering =
-    !!target.current && (stage === "Interrupted" || stage === "Status checked");
+    !!target.current &&
+    (stage === "Interrupted" ||
+      stage === "Status checked" ||
+      stage === "Claim rejected");
   const retryable =
-    recovering && stage === "Status checked" && phase === "UploadReady";
+    recovering &&
+    stage === "Status checked" &&
+    phase === "UploadReady" &&
+    !blocked;
   async function start(e: FormEvent) {
     e.preventDefault();
-    if (!file || busy || (recovering && !retryable) || stage === "Ready")
+    if (
+      !file ||
+      busy ||
+      incomplete ||
+      (recovering && !retryable) ||
+      stage === "Ready"
+    )
       return;
     setError("");
     const ext = file.name.split(".").pop()?.toLowerCase();
@@ -220,7 +270,7 @@ export function UploadDrawer({
             name,
             capacityGiB: cap,
             format,
-            storageClass: sc.trim(),
+            storageClass: selected?.name ?? sc.trim(),
             ...(volumeMode ? { volumeMode } : {}),
           },
         );
@@ -232,17 +282,45 @@ export function UploadDrawer({
           );
       }
       let sent = false;
+      let bound = false;
+      const started = Date.now();
       while (!controller.signal.aborted) {
-        setStage(sent ? "Processing image" : "Waiting for upload target");
+        setStage(
+          sent
+            ? "Processing image"
+            : bound
+              ? "Preparing storage on " + placement?.node
+              : "Waiting for upload target",
+        );
         const result = await readStatus(d, controller.signal);
         if (result.phase === "Succeeded") {
           setStage("Ready");
           break;
         }
-        if (result.phase === "WaitForFirstConsumer")
+        if (result.blockedReason) {
+          setStage("Claim rejected");
+          break;
+        }
+        if (
+          !sent &&
+          result.phase !== "UploadReady" &&
+          Date.now() - started > 300000
+        )
           throw new Error(
-            "Close this drawer, open the disk and choose the node for local storage. Once CDI reports UploadReady, select Upload file.",
+            "Storage is still pending after five minutes. Inspect the disk events or check its status again. No file data was sent.",
           );
+        if (!sent && result.phase === "WaitForFirstConsumer" && !bound) {
+          if (!placement) {
+            setStage("Choose a node");
+            break;
+          }
+          await json(uploadPath(d) + "/bind", "POST", controller.signal, {
+            expectedDiskUID: d.uid,
+            placement,
+          });
+          bound = true;
+          setGuidance("");
+        }
         if (result.phase === "Failed")
           throw new Error(
             "CDI reported a failed DataVolume. Inspect its events before retrying.",
@@ -289,24 +367,37 @@ export function UploadDrawer({
               Check disk status
             </button>
           )}
+          {recovering && target.current?.uid && (
+            <button
+              disabled={busy}
+              onClick={() => onDone(target.current!, false)}
+            >
+              View disk
+            </button>
+          )}
           {stage === "Ready" ? (
-            <button className="primary" onClick={() => onDone(target.current!)}>
+            <button
+              className="primary"
+              onClick={() => onDone(target.current!, true)}
+            >
               View ready disk
             </button>
           ) : !recovering || retryable ? (
             <button
-              disabled={busy || !file}
+              disabled={busy || !file || incomplete}
               className="primary"
               type="submit"
               form="upload-form"
             >
               {busy
                 ? "Upload in progress"
-                : retryable
-                  ? "Retry entire file"
-                  : error
-                    ? "Retry upload"
-                    : "Start upload"}
+                : waitingNode
+                  ? "Continue upload"
+                  : retryable
+                    ? "Retry entire file"
+                    : error
+                      ? "Retry upload"
+                      : "Start upload"}
             </button>
           ) : null}
         </>
@@ -390,29 +481,62 @@ export function UploadDrawer({
                   filesystem overhead.
                 </small>
               </label>
+              <StorageClassInput
+                classes={classes}
+                disabled={!!target.current}
+                value={sc}
+                onChange={(v) => {
+                  setSC(v);
+                  setOverride(undefined);
+                  setPlacement(undefined);
+                }}
+              />
               <label className="field">
                 Volume mode
                 <select
                   disabled={!!target.current}
                   value={volumeMode}
-                  onChange={(e) => setVolumeMode(e.target.value)}
+                  onChange={(e) => setOverride(e.target.value)}
                 >
-                  <option value="">Storage profile default</option>
+                  <option value="" disabled={!ready}>
+                    Storage profile default
+                  </option>
                   <option value="Filesystem">Filesystem · single writer</option>
-                  <option value="Block">Raw block</option>
+                  <option value="Block">Raw block · single writer</option>
                 </select>
                 <small>
-                  {volumeMode
-                    ? "Requests ReadWriteOnce. Choose the storage profile default if your class needs a different access mode."
-                    : "CDI must have both access and volume defaults for this class. Otherwise choose Filesystem or raw block."}
+                  {ready
+                    ? "CDI default · " +
+                      profile.volumeMode +
+                      " · " +
+                      profile.accessModes?.join(", ") +
+                      ". "
+                    : profile?.state === "missing"
+                      ? "This class has no complete writable CDI default. "
+                      : classes.busy || needsClass
+                        ? ""
+                        : "CDI defaults could not be verified. "}
+                  {volumeMode &&
+                    "Requests ReadWriteOnce. Choose a mode supported by your storage class."}
                 </small>
               </label>
-              <StorageClassField
-                disabled={!!target.current}
-                value={sc}
-                onChange={setSC}
-              />
             </>
+          )}
+          {needsNode && (
+            <section aria-label="Upload placement">
+              <h3>Storage placement</h3>
+              <p>
+                Choose a node that supports this class. A temporary job binds
+                the claim there. A local disk can only be used on that host.
+              </p>
+              <NodePlacement
+                key={selected?.name ?? sc}
+                automatic
+                nodes={nodes}
+                value={placement}
+                onChange={setPlacement}
+              />
+            </section>
           )}
         </fieldset>
       </form>
@@ -438,7 +562,7 @@ export function UploadDrawer({
               {phase}
             </Pair>
           )}
-          {recovering && target.current?.uid && (
+          {recovering && !blocked && target.current?.uid && (
             <p>
               {retryable
                 ? "CDI is ready. The retry starts from the beginning and uses the same disk."
@@ -447,12 +571,8 @@ export function UploadDrawer({
                   : "Check disk status to see whether CDI finished. This sends no file data."}
             </p>
           )}
-          {guidance && <p>{guidance}</p>}
-          {!guidance && phase === "WaitForFirstConsumer" && (
-            <p>
-              The storage class requires a consumer before the PVC can bind.
-            </p>
-          )}
+          {blocked && <p role="alert">{blocked}</p>}
+          {guidance && phase !== "WaitForFirstConsumer" && <p>{guidance}</p>}
         </section>
       )}
       {error && (

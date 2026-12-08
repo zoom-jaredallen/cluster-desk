@@ -207,6 +207,7 @@ export type UploadState = {
   format?: string;
   guidance?: string;
   canDiscard?: boolean;
+  blockedReason?: string;
 };
 
 export type PackageImage = {
@@ -299,6 +300,7 @@ export type StorageClassInfo = {
   provisioner: string;
   bindingMode: string;
   allowExpansion: boolean;
+  uploadDefaults?: UploadDefaults;
 };
 
 export type StorageClassList = {
@@ -3015,4 +3017,10 @@ export type VMGitChange = {
   disks: Array<string>;
   review: string;
   commit: string;
+};
+
+export type UploadDefaults = {
+  state: "ready" | "missing" | "unavailable";
+  volumeMode?: string;
+  accessModes?: Array<string>;
 };

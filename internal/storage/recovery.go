@@ -21,7 +21,43 @@ func transferGuidance(detail string) string {
 	}
 	return ""
 }
+
+func invalidClaim(d *cdi.DataVolume) *cdi.DataVolumeCondition {
+	if d.DeletionTimestamp != nil || d.Status.Phase == cdi.Succeeded || d.Status.Phase == cdi.UploadReady {
+		return nil
+	}
+	for i := range d.Status.Conditions {
+		c := &d.Status.Conditions[i]
+		if c.Status == "False" && c.Reason == "ErrClaimNotValid" {
+			return c
+		}
+	}
+	return nil
+}
+
+func blockedReason(d *cdi.DataVolume) string {
+	if c := invalidClaim(d); c != nil {
+		return c.Reason
+	}
+	return ""
+}
+
 func TransferGuidance(d *cdi.DataVolume) string {
+	if c := invalidClaim(d); c != nil {
+		profile := "the selected StorageProfile"
+		if s := d.Spec.Storage; s != nil && s.StorageClassName != nil && kube.Name(*s.StorageClassName) {
+			profile = "StorageProfile " + *s.StorageClassName
+		}
+		detail := strings.ToLower(c.Message)
+		switch {
+		case strings.Contains(detail, "no accessmode specified"):
+			return "CDI found no accessMode in " + profile + ". Configure a writable access mode or recreate the upload with an explicit volume mode."
+		case strings.Contains(detail, "no volumemode specified"):
+			return "CDI found no volumeMode in " + profile + ". Configure a volume mode or recreate the upload with an explicit mode."
+		default:
+			return "CDI rejected the claim. Check access mode, volume mode and storage class against " + profile + "."
+		}
+	}
 	if d.Status.Phase == cdi.Succeeded {
 		return ""
 	}
@@ -35,17 +71,20 @@ func TransferGuidance(d *cdi.DataVolume) string {
 		if msg := transferGuidance(condition.Message); msg != "" {
 			return msg
 		}
-		if condition.Reason == "ErrClaimNotValid" {
-			return "The storage profile could not satisfy this claim. Check access mode, volume mode and storage class."
-		}
 	}
 	return ""
 }
+
 func discardable(d *cdi.DataVolume) bool {
 	if d.Spec.Source == nil || d.Spec.Source.Upload == nil || !validFormat(d.Annotations["clusterdesk.local/format"]) {
 		return false
 	}
+	if d.DeletionTimestamp != nil || len(d.OwnerReferences) != 0 || d.Labels["kustomize.toolkit.fluxcd.io/name"] != "" || d.Labels["helm.toolkit.fluxcd.io/name"] != "" {
+		return false
+	}
 	switch d.Status.Phase {
+	case "":
+		return invalidClaim(d) != nil
 	case cdi.Pending, cdi.WaitForFirstConsumer, cdi.Failed, cdi.UploadReady:
 		return true
 	}
