@@ -195,10 +195,9 @@ jobs:
             sources+=("$tag")
           done
           docker buildx imagetools create --metadata-file release-index.json --tag "$repo:$version" "${sources[@]}"
-          docker buildx imagetools inspect "$repo:$version" --raw |
-            jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]'
           digest=$(jq -er '.["containerimage.descriptor"].digest' release-index.json)
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          bash scripts/development/verify-published-index.sh "$repo:$version" "$digest"
           echo "image=$repo" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Sign multi-architecture image provenance
