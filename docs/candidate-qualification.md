@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC29 virtual machine creation
+
+[RC29 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.29) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48184853320) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/839b9b98bd8dcc835dcb7e9be617d1cee6b3d2b4)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/d12fbaff65415f4671ed1a1f69c4dac74d396bab) adds the [Create VM form](templates.md) and [disk shortcut](disk-management.md). It checks writable disk references and known volume topology, then opens the new stopped guest by UID. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48184070921) passed on both architectures.
+
+See [qualification evidence](validation.md) for browser, storage and rollout evidence.
+
 ## 1.5 RC28 local image uploads
 
 [RC28 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.28) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48167854682) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/4ff80a9bdfd48e234c7b7b094292ae5521cb6ac5)

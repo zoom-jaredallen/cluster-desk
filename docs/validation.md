@@ -1,6 +1,36 @@
 # Cluster Desk qualification · 9 December 2026
 
-## Current candidate · v1.5.0-rc.28
+## Current candidate · v1.5.0-rc.29
+
+[RC29 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.29) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48184853320) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/839b9b98bd8dcc835dcb7e9be617d1cee6b3d2b4)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/d12fbaff65415f4671ed1a1f69c4dac74d396bab) adds the [Create VM form](templates.md) and [disk shortcut](disk-management.md). It checks writable disk references and known volume topology, then opens the new stopped guest by UID. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48184070921) passed on both architectures.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:950f54b1fed18e73ba1e6c72bcbbfdcd091516b8987e540ef3e4e51e3c83c79b` |
+| amd64 | `sha256:a882b5e2da820e1dad6a8f64fa5283fc22e5d54502e463e110fd10d4b129a9e5` |
+| arm64 | `sha256:a9a00a8b19a1837a6ac44e18d400ad971a18edfd6e2c682299942308ee295804` |
+| cluster-desk-1.5.0-rc.29.tgz | `72e8bc908d96ecdad57026e0b20242e4e1772c54055325336dcb92093b0797a3` |
+| cluster-desk-values.yaml | `c702f3c9ea29ca3c89f3bf778172d2bfe0cc1276bdd389219093c8fc9a03a3ba` |
+| offline-amd64.tar.gz | `b7d2931e19e9507080b8c6ea95ba88c4be023e558a539aa27b2a179f179adb4f` |
+| offline-arm64.tar.gz | `9baf96cf76cc0a70c6b697c957306177f6ec8e457fc8cc749bbe3d8497bec24f` |
+
+### Qualification
+
+- Local Go tests, storage and inventory race tests, MCP race tests, generated contracts, compatibility, framework, release and chart checks passed. The web suite passed 25 unit tests, 184 browser tests and one certificate platform test. Coverage included keyboard media selection, 506 disks, 320-pixel layout, mixed architecture conflicts, template reuse, ISO overwrite consent, stale identities and denied writes.
+- The tag workflow passed both native builds. Independent verification checked provenance, OCI platform digests, chart pins, offline archives and published hashes. Kubelab passed 16 configuration tests and server admission previews. All 12 rendered objects matched the prior deployment after version and image substitution.
+- Flux reconciled both application and operations configurations. Helm revision 84 served the verified image on ARM64 with zero restarts. Health and readiness returned HTTP 200. Anonymous access remained denied. Sampled namespace permissions and the application state claim matched the baseline. A scheduled verification Job completed with the new digest.
+- In an isolated namespace, the authenticated browser uploaded a synthetic QCOW2 to local AMD64 storage. A read-only verifier matched all 64 MiB of virtual disk data against the source SHA-256 (`53280c52ff89c522984a0e409134527cbd26186a7eab7ae418df15b555bf317e`).
+- The disk shortcut and the general media picker each created a separate stopped VM in sequence. Both opened the returned UID, preserved the intended DataVolume, constrained placement to the matching AMD64 host and included the reviewed toleration. The shortcut blocked reuse while the VM referenced the disk.
+- A separate existing import was reviewed through the shortcut and cancelled without writing. No guest boot or operating system compatibility claim follows from these checks. The ISO, denied-access and large inventory cases used browser fixtures.
+- Cleanup removed the disposable VMs, reader, DataVolume and target and scratch volumes. The original VM and DataVolume identities and states matched the pre-rollout inventory.
+
+### Rollback
+
+Revert the linked Kubelab rollout to restore RC28 together with its image pin. The previous UI lacks these creation checks. Rolling back the application leaves VMs, DataVolumes and claims intact. Older clients cannot import templates using the new live ISO method.
+
+## Previous candidate · v1.5.0-rc.28
 
 [RC28 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.28) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48167854682) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/4ff80a9bdfd48e234c7b7b094292ae5521cb6ac5)
 
