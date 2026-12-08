@@ -162,3 +162,21 @@ func TestWorkspaceProjection(t *testing.T) {
 		t.Fatal("stale instance exposed")
 	}
 }
+
+func TestHaltedGuestWaitingForDisk(t *testing.T) {
+	var vm object
+	vm.Spec.RunStrategy = "Halted"
+	vm.Status.PrintableStatus = "Provisioning"
+	check := func(want string) {
+		t.Helper()
+		if row := projectVMs([]object{vm}, nil, nil)[0]; row.Status != want {
+			t.Fatal(row)
+		}
+	}
+	check("Stopped")
+	vm.Status.Created = true
+	check("Provisioning")
+	vm.Status.Created = false
+	vm.Spec.RunStrategy = "Always"
+	check("Provisioning")
+}

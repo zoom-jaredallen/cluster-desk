@@ -56,6 +56,7 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `github.com/fxamacker/cbor/v2` | Constructs WebAuthn authenticator responses in isolated tests. |
 | `github.com/coreos/go-oidc/v3` | OIDC discovery and token verification for optional sign-in. |
 | `github.com/gorilla/websocket` | WebSocket transport for interactive sessions. |
+| `github.com/bitnami/sealed-secrets` | Official strict-scope hybrid encryption for the GitHub credential. The 0.38.4 module matches the Kubernetes 0.36.2 baseline. GitHub branch changes use a fixed HTTPS GraphQL endpoint and an expected head revision. |
 | `go.yaml.in/yaml/v3` | YAML node parsing and validation for templates and read-only drift comparisons. |
 | `github.com/aws/aws-sdk-go-v2` | Official AWS request signing, static credential provider interface and SDK options for remote archives. |
 | `github.com/aws/aws-sdk-go-v2/service/s3` | Official S3 client for AWS and MinIO, including pagination and conditional object operations. |

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.25",
+    "version": "1.5.0-rc.26",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -409,6 +409,30 @@
               "type": "string"
             },
             "description": "Check VM identity immediately before submitting the lifecycle action."
+          },
+          {
+            "name": "X-ClusterDesk-VM-Version",
+            "in": "header",
+            "description": "Required with the VM UID to stop an unscheduled provisioning instance after review.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Instance-UID",
+            "in": "header",
+            "description": "Required with the VM UID to stop an unscheduled provisioning instance after review.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Instance-Version",
+            "in": "header",
+            "description": "Required with the VM UID to stop an unscheduled provisioning instance after review.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -9011,6 +9035,156 @@
           }
         }
       }
+    },
+    "/api/v1/git/connection": {
+      "get": {
+        "operationId": "gitConnection",
+        "description": "Read the configured Git destination and credential mount status. Cluster administrators only.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveGitCredential",
+        "description": "Seal a GitHub PAT for the configured Secret and commit only the encrypted manifest. Never returns the token.",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitCredential"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/vms/{name}/git-change": {
+      "post": {
+        "operationId": "reviewOrCommitVMGitChange",
+        "description": "Review a Flux VM source change. To commit, repeat with the review digest and exact VM name. A commit does not confirm reconciliation.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-VM-UID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VMGitChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VMGitRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -9188,6 +9362,10 @@
           "instanceUID": {
             "type": "string",
             "description": "Observed current instance identity when available."
+          },
+          "fluxOwner": {
+            "type": "string",
+            "description": "Flux Kustomization namespace/name from tracking labels. Writes require live ownership verification."
           }
         },
         "required": [
@@ -9244,6 +9422,10 @@
           },
           "claimRequest": {
             "type": "string"
+          },
+          "fluxOwner": {
+            "type": "string",
+            "description": "Flux Kustomization namespace/name from tracking labels. Writes require live ownership verification."
           }
         },
         "required": [
@@ -21194,6 +21376,134 @@
             "type": "string"
           }
         }
+      },
+      "GitConnection": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "configured",
+          "repository",
+          "branch",
+          "path",
+          "namespace",
+          "commit"
+        ]
+      },
+      "GitCredential": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "format": "password"
+          },
+          "confirmRepository": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "confirmRepository"
+        ]
+      },
+      "VMGitRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "stop",
+              "start",
+              "delete"
+            ]
+          },
+          "file": {
+            "type": "string"
+          },
+          "review": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "file"
+        ]
+      },
+      "VMGitChange": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "root": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "review": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "branch",
+          "base",
+          "root",
+          "path",
+          "before",
+          "after",
+          "disks",
+          "review",
+          "commit"
+        ]
       }
     }
   }

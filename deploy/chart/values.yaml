@@ -155,3 +155,12 @@ backup:
     existingSecret: ""
     retentionDays: 30
     verifyDays: 7
+
+# Optional direct commits to a single GitHub repository. Only public settings
+# belong here. Enter the fine-grained token in Settings > Git over HTTPS.
+gitIntegration:
+  enabled: false
+  repository: ""
+  branch: main
+  directory: ""
+  certificate: ""

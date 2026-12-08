@@ -23,8 +23,12 @@ export const sameVM = (a: VM, b: VM) =>
   a.uid === b.uid &&
   a.namespace === b.namespace &&
   a.name === b.name;
+export const pendingBoot = (status: string) =>
+  status === "Provisioning" || status === "ErrorUnschedulable";
 export function available(vm: VM, action: Power, report?: VMAdministration) {
   if (action === "start") return vm.status === "Stopped";
+  if (action === "stop" && pendingBoot(vm.status))
+    return !!vm.instanceUID && !vm.node;
   if (action === "stop")
     return ["Running", "Starting", "CrashLoopBackOff", "Paused"].includes(
       vm.status,
@@ -43,6 +47,7 @@ async function request(
   method: string,
   body?: unknown,
   signal?: AbortSignal,
+  pending?: VMAdministration,
 ) {
   if (!vm.uid) throw Error("Refresh inventory to verify the VM identity.");
   const url =
@@ -60,6 +65,13 @@ async function request(
     credentials: "same-origin",
     headers: {
       "X-ClusterDesk-VM-UID": vm.uid,
+      ...(pending
+        ? {
+            "X-ClusterDesk-VM-Version": pending.resourceVersion,
+            "X-ClusterDesk-Instance-UID": pending.instanceUID!,
+            "X-ClusterDesk-Instance-Version": pending.instanceVersion!,
+          }
+        : {}),
       ...(body
         ? { "X-ClusterDesk-Request": "1", "Content-Type": "application/json" }
         : {}),
@@ -108,7 +120,14 @@ export function powerVM(vm: VM, action: Power, report?: VMAdministration) {
   if (!available(vm, action, report))
     throw Error("This action is unavailable. Review the latest VM status.");
   if (action === "start" || action === "stop")
-    return request(vm, action, "POST", {});
+    return request(
+      vm,
+      action,
+      "POST",
+      {},
+      undefined,
+      action === "stop" && pendingBoot(vm.status) ? report : undefined,
+    );
   const { resourceVersion, instanceUID, instanceVersion } = report!;
   return request(vm, action, "POST", {
     resourceVersion,

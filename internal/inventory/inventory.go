@@ -41,7 +41,17 @@ type ObservedNIC struct {
 	MAC     string `json:"mac,omitempty"`
 	Source  string `json:"source,omitempty"`
 }
+
+func fluxOwner(o *object) string {
+	l := o.Metadata.Labels
+	if l.FluxName == "" || l.FluxNamespace == "" {
+		return ""
+	}
+	return l.FluxNamespace + "/" + l.FluxName
+}
+
 type VM struct {
+	FluxOwner        string        `json:"fluxOwner,omitempty"`
 	Application      string        `json:"application,omitempty"`
 	GuestMemory      string        `json:"guestMemory,omitempty"`
 	VCPUs            int           `json:"vcpus,omitempty"`
@@ -62,6 +72,7 @@ type VM struct {
 	DiskNames        []string      `json:"diskNames"`
 }
 type Disk struct {
+	FluxOwner        string `json:"fluxOwner,omitempty"`
 	ImageSource      string `json:"imageSource,omitempty"`
 	TransferProgress string `json:"transferProgress,omitempty"`
 	ClaimRequest     string `json:"claimRequest,omitempty"`
@@ -226,7 +237,11 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 	}
 	for _, o := range vmObjects {
 		i := instances[o.Metadata.Namespace+"/"+o.Metadata.UID]
-		v := VM{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
+		v := VM{FluxOwner: fluxOwner(&o), UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
+		// KubeVirt can keep reporting disk provisioning after a successful stop.
+		if v.Status == "Provisioning" && o.Spec.RunStrategy == "Halted" && i.Metadata.UID == "" && !o.Status.Created && !o.Status.Ready && len(o.Status.StateChangeRequests) == 0 {
+			v.Status = "Stopped"
+		}
 		v.Application = o.Metadata.Labels.Application
 		if v.Application == "" {
 			v.Application = o.Metadata.Labels.App
@@ -303,7 +318,7 @@ func projectDisks(diskObjects []object) []Disk {
 		if storage == nil {
 			storage = o.Spec.PVC
 		}
-		d := Disk{Blank: o.Spec.Source.Blank != nil, UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
+		d := Disk{FluxOwner: fluxOwner(&o), Blank: o.Spec.Source.Blank != nil, UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
 		switch {
 		case o.Spec.Source.HTTP != nil:
 			d.ImageSource = "Web image"

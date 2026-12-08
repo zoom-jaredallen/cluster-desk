@@ -241,6 +241,9 @@ func (s *Server) Handler() http.Handler {
 	networkRoute("GET /api/v1/load-balancers", false, s.loadBalancers)
 	networkRoute("GET /api/v1/namespaces/{ns}/load-balancers/{name}", false, s.loadBalancers)
 	s.registerAdministration(vmRoute)
+	register("GET /api/v1/git/connection", false, s.gitConnection)
+	register("POST /api/v1/git/connection", true, s.gitConnection)
+	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/git-change", true, s.vmGit)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		vmRoute(method+" /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}", method != "GET", s.snapshotReview)
 	}
@@ -304,13 +307,27 @@ func (s *Server) Handler() http.Handler {
 			}
 			vms := core.VirtualMachines(r.PathValue("ns"))
 			name := r.PathValue("name")
-			if expected := r.Header.Get("X-ClusterDesk-VM-UID"); expected != "" {
-				current, err := vms.Get(r.Context(), name, metav1.GetOptions{})
-				if err != nil {
-					return kube.SDKError(err)
+			expected := r.Header.Get("X-ClusterDesk-VM-UID")
+			current, err := vms.Get(r.Context(), name, metav1.GetOptions{})
+			if err != nil {
+				return kube.SDKError(err)
+			}
+			if expected != "" && string(current.UID) != expected {
+				return kube.E(409, "VM was replaced. Reopen it before changing power.")
+			}
+			if fluxOwner(current.Labels) != "" {
+				return kube.E(409, "Flux manages this VM. Review its run strategy in Git.")
+			}
+			revision := r.Header.Get("X-ClusterDesk-VM-Version")
+			if op == "stop" && (current.Status.PrintableStatus == "Provisioning" || current.Status.PrintableStatus == "ErrorUnschedulable" || revision != "") {
+				a := &adminReview{}
+				q := &a.q
+				q.base, q.ns, q.name, q.uid, q.http, q.core = s.Cluster.Base, r.PathValue("ns"), name, expected, c, core
+				if err := a.read(r.Context()); err != nil {
+					return err
 				}
-				if string(current.UID) != expected {
-					return kube.E(409, "VM was replaced; reopen it before changing power")
+				if !provisioningStop(a, revision, r.Header.Get("X-ClusterDesk-Instance-UID"), r.Header.Get("X-ClusterDesk-Instance-Version")) {
+					return kube.E(409, "Review the current pending instance before stopping it.")
 				}
 			}
 			if op == "start" {

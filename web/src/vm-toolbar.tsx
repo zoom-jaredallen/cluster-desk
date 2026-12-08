@@ -1,3 +1,4 @@
+import { pendingBoot } from "./vm-operations";
 import {
   Play,
   Square,
@@ -20,9 +21,10 @@ import {
   type ReactNode,
 } from "react";
 import { Drawer } from "./components";
+import { GitReview } from "./git-vm";
 import { DeleteReview, OpenDeletion } from "./vm-delete";
 import { ToolButton } from "./vm-tool-button";
-import type { VM } from "./model";
+import type { VM, Disk } from "./model";
 import type { VMAdministration } from "./api/generated";
 import {
   administration,
@@ -40,6 +42,7 @@ type Props = {
   single?: boolean;
   selection: VM[];
   inventory: VM[];
+  disks: Disk[];
   admin: boolean;
   canManage: (namespace: string) => boolean;
   clear: () => void;
@@ -69,7 +72,9 @@ const powerIcons = {
 export function VMToolbar(props: Props) {
   const [labels, setLabels] = useState(initialLabels);
   const [review, setReview] = useState<
-    Power | "more" | { deleteUID: string }
+    | Power
+    | "more"
+    | { uid: string; action: "start" | "stop" | "delete"; owner?: string }
   >();
   const chosen = props.selection;
   const live = chosen.map((v) => props.inventory.find((x) => sameVM(v, x)));
@@ -91,15 +96,18 @@ export function VMToolbar(props: Props) {
         : "";
   const openDelete = () => {
     if (one && !singleReason && !tasks.deleting(one.uid))
-      setReview({ deleteUID: one.uid });
+      setReview({ uid: one.uid, action: "delete", owner: one.fluxOwner });
   };
   // A review belongs to the visible object that opened it, even across refreshes.
-  const deleting = typeof review === "object";
+  const targeted = typeof review === "object";
   const currentReview =
-    deleting && review.deleteUID === one?.uid && !singleReason;
+    targeted &&
+    review.uid === one?.uid &&
+    review.owner === one.fluxOwner &&
+    !singleReason;
   useLayoutEffect(() => {
-    if (deleting && !currentReview) setReview(undefined);
-  }, [deleting, currentReview]);
+    if (targeted && !currentReview) setReview(undefined);
+  }, [targeted, currentReview]);
   const dismiss = () => setReview(undefined);
   function go(pane: "Console" | "Settings") {
     if (one) {
@@ -112,11 +120,29 @@ export function VMToolbar(props: Props) {
     }
   }
   function power(a: Power) {
+    if (one?.fluxOwner && (a === "start" || a === "stop")) {
+      const Icon = powerIcons[a];
+      return {
+        name: title(a),
+        icon: <Icon />,
+        styleName: a,
+        description: "Review the run strategy in Git. Flux owns this VM.",
+        blocked:
+          singleReason ||
+          (!props.admin || !props.canManage(one.namespace)
+            ? "A cluster administrator must change this VM in Git."
+            : !possible(one, a)
+              ? "This action is unavailable in the current guest state."
+              : ""),
+        run: () => setReview({ uid: one.uid, owner: one.fluxOwner, action: a }),
+      };
+    }
     const count = live.filter(
       (v, i) =>
         v &&
         v.instanceUID === chosen[i].instanceUID &&
         props.canManage(v.namespace) &&
+        !(v.fluxOwner && (a === "start" || a === "stop")) &&
         possible(v, a),
     ).length;
     const Icon = powerIcons[a];
@@ -144,7 +170,7 @@ export function VMToolbar(props: Props) {
                 ? "The selection changed. Select the current guest again."
                 : {
                     start: "Select a stopped VM.",
-                    stop: "Select a running, paused, starting or failed guest.",
+                    stop: "Select a running, paused, starting, failed or pending provisioning guest. Review Flux guests individually.",
                     restart: "Select a running VM.",
                     pause: "Select a running VM.",
                     resume: "Select a paused VM.",
@@ -180,6 +206,7 @@ export function VMToolbar(props: Props) {
     styleName: "trash",
     description:
       access ||
+      (one?.fluxOwner ? "Review removal through Git and Flux." : "") ||
       (one?.status !== "Stopped" || one.instanceUID
         ? "Review why deletion is blocked. Stop the guest separately."
         : "Review disks and confirm the VM name."),
@@ -278,6 +305,30 @@ export function VMToolbar(props: Props) {
           />
         </div>
       </div>
+      {one?.status === "Provisioning" && !singleReason && (
+        <div className="vm-provisioning" role="status">
+          <strong>Waiting for provisioning</strong>
+          {(one.diskNames ?? []).map((name) => {
+            const disk = props.disks.find(
+              (d) => d.namespace === one.namespace && d.name === name,
+            );
+            return (
+              <div key={name}>
+                {name} ·{" "}
+                {disk?.phase === "UploadReady"
+                  ? "Waiting for an image upload. Open Disks to check this exact target."
+                  : disk?.phase || "Check the claim and Events for details."}
+              </div>
+            );
+          })}
+          {one.fluxOwner && (
+            <small>
+              Flux manages the run strategy. Review Stop in Git before removing
+              the VM.
+            </small>
+          )}
+        </div>
+      )}
       {review === "more" ? (
         <Drawer title="VM actions" onClose={dismiss}>
           <div className="vm-more">
@@ -306,6 +357,14 @@ export function VMToolbar(props: Props) {
             ))}
           </div>
         </Drawer>
+      ) : targeted && currentReview && one && one.fluxOwner ? (
+        <GitReview
+          key={[one.uid, review.action].join("/")}
+          vm={one}
+          initial={review.action}
+          admin={props.admin && props.canManage(one.namespace)}
+          close={dismiss}
+        />
       ) : currentReview && one ? (
         <DeleteReview
           key={[one.uid, one.status, one.instanceUID].join("/")}
@@ -318,7 +377,7 @@ export function VMToolbar(props: Props) {
           stop={() => setReview("stop")}
           accepted={accepted}
         />
-      ) : review && !deleting ? (
+      ) : review && !targeted ? (
         <BulkReview {...props} action={review} close={dismiss} />
       ) : null}
       <OpenDeletion.Provider
@@ -373,7 +432,10 @@ function BulkReview({
     async function load() {
       for (const vm of selection) {
         if (abort.signal.aborted) return;
-        if (!current(vm)) {
+        if (
+          !current(vm) ||
+          (vm.fluxOwner && (action === "start" || action === "stop"))
+        ) {
           update(vm, {});
           continue;
         }
@@ -406,7 +468,10 @@ function BulkReview({
             update(vm, { reason: permission.reason || "Permission denied" });
             continue;
           }
-          if (action === "start" || action === "stop") {
+          if (
+            action === "start" ||
+            (action === "stop" && !pendingBoot(vm.status))
+          ) {
             update(vm, {});
             continue;
           }
@@ -432,7 +497,25 @@ function BulkReview({
     if (!live) return "VM changed, disappeared or is read-only.";
     if (live.instanceUID !== vm.instanceUID)
       return "Guest instance changed. Select it again.";
+    if (live.fluxOwner && (action === "start" || action === "stop"))
+      return "Flux manages this guest. Review it individually in Git.";
     if (!rows[vm.uid]) return "Checking…";
+    if (
+      action === "stop" &&
+      (pendingBoot(live.status) || pendingBoot(vm.status))
+    ) {
+      const r = rows[vm.uid].report;
+      if (
+        live.status !== vm.status ||
+        !r?.resourceVersion ||
+        !r.instanceVersion ||
+        r.instanceUID !== live.instanceUID
+      )
+        return (
+          rows[vm.uid].reason ||
+          "The pending instance changed or cannot be verified. Review again."
+        );
+    }
     return (
       rows[vm.uid].reason ||
       (!available(live, action, rows[vm.uid].report)

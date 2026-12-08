@@ -45,6 +45,7 @@ type VM struct {
 	GraphicsDisabled *bool         `json:"graphicsDisabled,omitempty"`
 	SerialDisabled   *bool         `json:"serialDisabled,omitempty"`
 	InstanceUID      string        `json:"instanceUID,omitempty"`
+	FluxOwner        string        `json:"fluxOwner,omitempty"`
 }
 
 type Disk struct {
@@ -60,6 +61,7 @@ type Disk struct {
 	ImageSource      string `json:"imageSource,omitempty"`
 	TransferProgress string `json:"transferProgress,omitempty"`
 	ClaimRequest     string `json:"claimRequest,omitempty"`
+	FluxOwner        string `json:"fluxOwner,omitempty"`
 }
 
 type Snapshot struct {
@@ -2979,4 +2981,39 @@ type DNSAnswer struct {
 	Message    string   `json:"message"`
 	Resolver   string   `json:"resolver"`
 	ObservedAt string   `json:"observedAt"`
+}
+
+type GitConnection struct {
+	Enabled    bool   `json:"enabled"`
+	Configured bool   `json:"configured"`
+	Repository string `json:"repository"`
+	Branch     string `json:"branch"`
+	Path       string `json:"path"`
+	Namespace  string `json:"namespace"`
+	Commit     string `json:"commit"`
+}
+
+type GitCredential struct {
+	Token             string `json:"token"`
+	ConfirmRepository string `json:"confirmRepository"`
+}
+
+type VMGitRequest struct {
+	Action      string `json:"action"`
+	File        string `json:"file"`
+	Review      string `json:"review,omitempty"`
+	ConfirmName string `json:"confirmName,omitempty"`
+}
+
+type VMGitChange struct {
+	Repository string   `json:"repository"`
+	Branch     string   `json:"branch"`
+	Base       string   `json:"base"`
+	Root       string   `json:"root"`
+	Path       string   `json:"path"`
+	Before     string   `json:"before"`
+	After      string   `json:"after"`
+	Disks      []string `json:"disks"`
+	Review     string   `json:"review"`
+	Commit     string   `json:"commit"`
 }

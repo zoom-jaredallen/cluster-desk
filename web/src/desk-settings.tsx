@@ -1,3 +1,5 @@
+import { GitSettings } from "./git-vm";
+import { GitBranch } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Archive,
@@ -1008,6 +1010,7 @@ export default function DeskSettings({
       : []),
     ...(identity.applicationAdmin
       ? [
+          { id: "git", label: "Git", icon: GitBranch },
           { id: "storage", label: "Storage", icon: Database },
           { id: "backups", label: "Backup & restore", icon: Archive },
         ]
@@ -1035,7 +1038,9 @@ export default function DeskSettings({
           </a>
         ))}
       </nav>
-      {section === "personal" ? (
+      {section === "git" ? (
+        <GitSettings />
+      ) : section === "personal" ? (
         <Personal identity={identity} />
       ) : section === "tasks" ? (
         <Tasks revision={revision} />

@@ -120,7 +120,7 @@ export function UploadDrawer({
     ),
     [cap, setCap] = useState(24),
     [sc, setSC] = useState(""),
-    [volumeMode, setVolumeMode] = useState(""),
+    [volumeMode, setVolumeMode] = useState("Filesystem"),
     [minimum, setMinimum] = useState(1);
   const selectedFile = useRef<File | null>(null);
   const [stage, setStage] = useState(""),
@@ -179,7 +179,8 @@ export function UploadDrawer({
     recovering && stage === "Status checked" && phase === "UploadReady";
   async function start(e: FormEvent) {
     e.preventDefault();
-    if (!file || busy || (recovering && !retryable) || stage === "Ready") return;
+    if (!file || busy || (recovering && !retryable) || stage === "Ready")
+      return;
     setError("");
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (ext !== "qcow2" && ext !== "iso") {
@@ -397,9 +398,14 @@ export function UploadDrawer({
                   onChange={(e) => setVolumeMode(e.target.value)}
                 >
                   <option value="">Storage profile default</option>
-                  <option>Filesystem</option>
+                  <option value="Filesystem">Filesystem · single writer</option>
                   <option value="Block">Raw block</option>
                 </select>
+                <small>
+                  {volumeMode
+                    ? "Requests ReadWriteOnce. Choose the storage profile default if your class needs a different access mode."
+                    : "CDI must have both access and volume defaults for this class. Otherwise choose Filesystem or raw block."}
+                </small>
               </label>
               <StorageClassField
                 disabled={!!target.current}

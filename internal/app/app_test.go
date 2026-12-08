@@ -91,6 +91,11 @@ func TestCrossSiteOIDCReturn(t *testing.T) {
 
 func TestKubeVirtLifecycleAcceptsEmptyResponse(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/apis/kubevirt.io/v1/namespaces/lab/virtualmachines/guest" {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"metadata":{"uid":"vm"}}`))
+			return
+		}
 		// KubeVirt v1.9.1 advertises no response representation on these PUTs.
 		if r.Method != http.MethodPut || r.Header.Get("Accept") != "*/*" {
 			w.WriteHeader(http.StatusNotAcceptable)

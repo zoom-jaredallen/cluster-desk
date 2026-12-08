@@ -256,6 +256,12 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if strings.Contains(pattern, "/export/") && w.exportDetail != "" {
 		pattern += " " + w.exportDetail
 	}
+	if pattern == "POST /api/v1/git/connection" && w.action == "seal" {
+		pattern += "/seal"
+	}
+	if strings.HasSuffix(pattern, "/git-change") && slices.Contains([]string{"start", "stop", "delete"}, w.operation) && slices.Contains([]string{"review", "commit"}, w.action) {
+		pattern += "/" + w.operation + "/" + w.action
+	}
 	if pattern == deliveryReconcileRoute {
 		if k, ok := deliveryKindFor(r.PathValue("kind")); ok {
 			pattern = strings.Replace(pattern, "{kind}", k.name, 1)

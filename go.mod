@@ -1,6 +1,6 @@
 module clusterdesk.local/clusterdesk
 
-go 1.26.0
+go 1.26.4
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.49.0
@@ -80,6 +80,7 @@ require (
 )
 
 require (
+	github.com/bitnami/sealed-secrets v0.38.4
 	github.com/cert-manager/cert-manager v1.21.3
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/emicklei/go-restful/v3 v3.13.0 // indirect

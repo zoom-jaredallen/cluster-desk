@@ -212,3 +212,12 @@ helm template desk "$chart" -f "$values" >"$out/dns-default"
 helm template desk "$chart" -f "$values" --set-json 'dns.destinations=[{"id":"pods","kind":"core","zone":"pods.home.arpa","audience":"pods","mode":"git"}]' >"$out/dns"
 grep -q CLUSTERDESK_DNS "$out/dns"
 grep -q pods.home.arpa "$out/dns"
+
+if grep -Eq 'CLUSTERDESK_GIT_|cluster-desk-github' "$out/rendered"; then exit 1; fi
+git_opts=(--set gitIntegration.enabled=true,gitIntegration.repository=org/repo,gitIntegration.directory=apps/desk)
+if helm template desk "$chart" -f "$values" "${git_opts[@]}" >"$out/missing" 2>&1; then exit 1; fi
+grep -q 'gitIntegration.certificate is required' "$out/missing"
+helm template desk "$chart" -n desk -f "$values" "${git_opts[@]}" --set gitIntegration.certificate=test-public-cert >"$out/git"
+grep -q 'CLUSTERDESK_GIT_NAMESPACE, value: "desk"' "$out/git"
+grep -q 'secretName: cluster-desk-github' "$out/git"
+grep -q 'mountPath: /etc/clusterdesk/github, readOnly: true' "$out/git"

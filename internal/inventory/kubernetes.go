@@ -32,8 +32,10 @@ type object struct {
 	Metadata struct {
 		Name, Namespace, UID string
 		Labels               struct {
-			Application string `json:"app.kubernetes.io/name"`
-			App         string `json:"app"`
+			FluxName      string `json:"kustomize.toolkit.fluxcd.io/name"`
+			FluxNamespace string `json:"kustomize.toolkit.fluxcd.io/namespace"`
+			Application   string `json:"app.kubernetes.io/name"`
+			App           string `json:"app"`
 		}
 		OwnerReferences []ownerReference
 		Annotations     struct {
@@ -41,6 +43,7 @@ type object struct {
 		}
 	}
 	Spec struct {
+		RunStrategy  string
 		Architecture string
 		Domain       struct {
 			Devices struct {
@@ -64,7 +67,8 @@ type object struct {
 	}
 	Status struct {
 		NodeName, Phase, PrintableStatus, Progress string
-		Ready                                      bool
+		Ready, Created                             bool
+		StateChangeRequests                        []struct{}
 		Interfaces                                 []struct {
 			Name, InterfaceName, IPAddress, MAC, InfoSource string
 			IPAddresses                                     []string

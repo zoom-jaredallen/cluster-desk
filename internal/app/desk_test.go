@@ -323,3 +323,46 @@ func TestDeskMemoryAndMissingKey(t *testing.T) {
 		t.Fatal("caller token background queue enabled")
 	}
 }
+
+func TestProvisioningStopChecksPendingInstanceAndFlux(t *testing.T) {
+	for _, tc := range []struct{ name, owner, instance, phase, want string }{
+		{"pending", "", "boot", "Pending", "Requested"},
+		{"replacement", "", "different", "Pending", "Skipped"},
+		{"already running", "", "boot", "Running", "Skipped"},
+		{"Flux", "flux-system", "boot", "Pending", "Skipped"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := deskFixture(t)
+			var writes atomic.Int32
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/selfsubjectaccessreviews"):
+					fmt.Fprint(w, `{"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","status":{"allowed":true}}`)
+				case strings.HasSuffix(r.URL.Path, "/stop"):
+					writes.Add(1)
+					w.WriteHeader(202)
+				case strings.Contains(r.URL.Path, "/virtualmachineinstances/"):
+					fmt.Fprintf(w, `{"metadata":{"name":"vm","uid":%q,"resourceVersion":"2","ownerReferences":[{"kind":"VirtualMachine","name":"vm","uid":"original","controller":true}]},"status":{"phase":%q}}`, tc.instance, tc.phase)
+				case strings.Contains(r.URL.Path, "/virtualmachines/"):
+					fmt.Fprintf(w, `{"metadata":{"name":"vm","uid":"original","resourceVersion":"1","labels":{"kustomize.toolkit.fluxcd.io/name":%q,"kustomize.toolkit.fluxcd.io/namespace":"flux-system"}},"spec":{"runStrategy":"Always","template":{"spec":{"domain":{}}}},"status":{"printableStatus":"Provisioning","created":true}}`, tc.owner)
+				default:
+					t.Errorf("unexpected upstream %s", r.URL.Path)
+					w.WriteHeader(500)
+				}
+			}))
+			defer upstream.Close()
+			s.Cluster = &kube.Connection{Base: upstream.URL, Transport: upstream.Client().Transport}
+			deskCall(t, s.Handler(), "POST", "tasks", client.PowerBatch{Id: deskID(), Action: "stop", Targets: []client.PowerTarget{{Namespace: "lab", Name: "vm", UID: "original", InstanceUID: "boot", ResourceVersion: "1", InstanceVersion: "2"}}}, 202)
+			latest := func() powerRecord {
+				var rows []powerRecord
+				deskOK(t, s.Desk.db.View(func(tx state.Tx) error { var err error; rows, err = readTasks(tx); return err }))
+				return rows[len(rows)-1]
+			}
+			s.stepPower(context.Background(), latest())
+			if got := latest(); got.Task.State != tc.want || (writes.Load() == 1) != (tc.want == "Requested") {
+				t.Fatalf("got %s, writes %d, want %s", got.Task.State, writes.Load(), tc.want)
+			}
+		})
+	}
+}

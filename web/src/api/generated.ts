@@ -44,6 +44,7 @@ export type VM = {
   graphicsDisabled?: boolean;
   serialDisabled?: boolean;
   instanceUID?: string;
+  fluxOwner?: string;
 };
 
 export type Disk = {
@@ -59,6 +60,7 @@ export type Disk = {
   imageSource?: string;
   transferProgress?: string;
   claimRequest?: string;
+  fluxOwner?: string;
 };
 
 export type Snapshot = {
@@ -2978,4 +2980,39 @@ export type DNSAnswer = {
   message: string;
   resolver: string;
   observedAt: string;
+};
+
+export type GitConnection = {
+  enabled: boolean;
+  configured: boolean;
+  repository: string;
+  branch: string;
+  path: string;
+  namespace: string;
+  commit: string;
+};
+
+export type GitCredential = {
+  token: string;
+  confirmRepository: string;
+};
+
+export type VMGitRequest = {
+  action: "stop" | "start" | "delete";
+  file: string;
+  review?: string;
+  confirmName?: string;
+};
+
+export type VMGitChange = {
+  repository: string;
+  branch: string;
+  base: string;
+  root: string;
+  path: string;
+  before: string;
+  after: string;
+  disks: Array<string>;
+  review: string;
+  commit: string;
 };

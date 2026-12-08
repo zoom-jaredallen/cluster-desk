@@ -291,7 +291,7 @@ func observedPower(p powerRecord, a *adminReview) bool {
 	vm := a.q.vm
 	status := string(vm.Status.PrintableStatus)
 	if p.Task.Action == "stop" {
-		return status == "Stopped" && i == nil
+		return a.stopped()
 	}
 	if i == nil || i.UID == "" || i.DeletionTimestamp != nil {
 		return false
@@ -342,7 +342,15 @@ func (s *Server) stepPower(ctx context.Context, p powerRecord) {
 	}
 	vm := a.q.vm
 	status := string(vm.Status.PrintableStatus)
-	if instance != v.InstanceUID || vm.DeletionTimestamp != nil || p.Task.Action == "start" && (instance != "" || status != "Stopped") || p.Task.Action == "stop" && !slices.Contains([]string{"Running", "Paused", "Starting", "CrashLoopBackOff"}, status) {
+	if (p.Task.Action == "start" || p.Task.Action == "stop") && fluxOwner(vm.Labels) != "" {
+		finish("Skipped", "Flux manages this VM. Review its run strategy in Git.", 409)
+		return
+	}
+	stopOK := slices.Contains([]string{"Running", "Paused", "Starting", "CrashLoopBackOff"}, status)
+	if status == "Provisioning" || status == "ErrorUnschedulable" || p.Task.Action == "stop" && v.ResourceVersion != "" {
+		stopOK = provisioningStop(a, v.ResourceVersion, v.InstanceUID, v.InstanceVersion)
+	}
+	if instance != v.InstanceUID || vm.DeletionTimestamp != nil || p.Task.Action == "start" && !a.stopped() || p.Task.Action == "stop" && !stopOK {
 		finish("Skipped", "Guest state changed after review.", 409)
 		return
 	}

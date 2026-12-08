@@ -2,6 +2,12 @@
 
 Open the guest workspace or select one visible VM in the inventory. Review the namespace and current instance before requesting a power change. Managed deployments also check the signed-in role and namespace. Kubernetes makes the final authorization and admission decisions.
 
+## Provisioning and Flux ownership
+
+A branch icon identifies a Flux Kustomization in the VM and disk inventories. For a tracked guest, review Start, Stop and Delete through [Git integration](git-integration.md). Confirm the resulting Flux revision before continuing. A direct change can be reconciled away.
+
+For a standalone guest waiting on an upload or placement, Stop checks that the reviewed pending instance still belongs to the VM and has no assigned node. Wait for the instance to disappear before reviewing deletion. A halted guest can show Stopped while its DataVolume is still provisioning. Inspect the named disk and preserve it if you intend to resume the upload.
+
 ## Restart, pause and resume
 
 Restart shuts down the current instance and asks KubeVirt to boot a replacement. Save work and expect connections to close. Pause suspends execution and keeps resources allocated. Resume continues the paused instance. A paused guest can miss network timeouts and application deadlines.

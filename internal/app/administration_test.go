@@ -240,3 +240,33 @@ func TestAdministrationBlocksControllerOwnedAndBusyGuests(t *testing.T) {
 	f.resources[rtVMI] = strings.Replace(f.resources[rtVMI], `"nodeName":"one"`, `"nodeName":"one","migrationState":{"completed":false}`, 1)
 	f.request("POST", "restart", "{"+rtVersion+"}", 409)
 }
+
+func TestFluxVMDeletionRequiresSourceChange(t *testing.T) {
+	for _, stopped := range []bool{true, false} {
+		f := administrationFixture(t, stopped)
+		var vm map[string]any
+		if err := json.Unmarshal([]byte(f.resources[rtVM]), &vm); err != nil {
+			t.Fatal(err)
+		}
+		vm["metadata"].(map[string]any)["labels"] = map[string]string{"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux-system"}
+		b, _ := json.Marshal(vm)
+		f.resources[rtVM] = string(b)
+		if a := f.review(); !strings.Contains(a.DeleteReason, "flux-system/apps") || a.DeleteReview != "" {
+			t.Fatalf("unsafe Flux review: %+v", a)
+		}
+	}
+}
+
+func TestHaltedDuringProvisioning(t *testing.T) {
+	f := administrationFixture(t, true)
+	f.resources[rtVM] = strings.NewReplacer(`"running":false`, `"runStrategy":"Halted"`, `"Stopped"`, `"Provisioning"`).Replace(f.resources[rtVM])
+	a := f.review()
+	if a.DeleteReason != "" || a.DeleteReview == "" || !slices.Equal(a.RetainedDisks, []string{"data"}) {
+		t.Fatal(a)
+	}
+	f.request("DELETE", "administration", deletion(a, false), 202)
+	f.resources[rtVM] = strings.Replace(f.resources[rtVM], "Halted", "Always", 1)
+	if f.review().DeleteReason == "" {
+		t.Fatal("enabled provisioning guest allowed deletion")
+	}
+}

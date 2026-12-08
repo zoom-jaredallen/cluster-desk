@@ -1,0 +1,52 @@
+.flux-mark {
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--accent);
+  margin-inline: 5px;
+  cursor: help;
+}
+.git-settings {
+  padding: 24px;
+  max-width: 720px;
+}
+.git-flow {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.git-flow :is(h2, h3, p, .field) {
+  margin: 0;
+}
+.git-flow svg {
+  vertical-align: middle;
+}
+.git-flow button {
+  justify-self: start;
+}
+.git-diff {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 14px;
+}
+.git-diff :is(del, ins) {
+  padding: 9px 12px;
+  font:
+    14px/1.5 ui-monospace,
+    monospace;
+  text-decoration: none;
+}
+.git-diff del {
+  background: #fff1ef;
+  color: #912b20;
+}
+.git-diff ins {
+  background: #e5f7ee;
+  color: #135841;
+}
+.vm-provisioning {
+  padding: 10px 16px;
+  border-left: 3px solid #b47b0e;
+  overflow-wrap: anywhere;
+}

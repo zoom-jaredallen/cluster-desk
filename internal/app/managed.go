@@ -132,6 +132,9 @@ func (s *Server) fluxReconcile(r *http.Request) bool {
 	return s.writable(r) && os.Getenv("CLUSTERDESK_FLUX_RECONCILE") == "true" && (s.Mode != "managed" || s.principal(r).role == "administrator")
 }
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
+	if pattern == "POST /api/v1/git/connection" || pattern == "POST /api/v1/namespaces/{ns}/vms/{name}/git-change" {
+		return s.gitAdmin(r)
+	}
 	if pattern == "PUT /api/v1/desk/profile" {
 		return s.Desk != nil && (s.Mode=="local"||s.Mode=="managed")
 	}

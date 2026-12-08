@@ -4,6 +4,7 @@ import { VMAddresses, addressText } from "./vm-addresses";
 import { Badge, Status } from "./components";
 import { arch, fmt, quantityGiB, displayCapacity } from "./model";
 import type { Snapshot, VM, Disk, Host, ModuleItem, Page } from "./model";
+import { FluxMark } from "./git-vm";
 import { VMToolbar } from "./vm-toolbar";
 import { useRows, RowTable, type Column, type Facet } from "./resource-table";
 import { sameVM } from "./vm-operations";
@@ -79,6 +80,9 @@ export function Catalog({
             >
               {e.item.name}
             </button>
+            {(e.type === "vms" || e.type === "disks") && (
+              <FluxMark owner={e.item.fluxOwner} />
+            )}
             {scope(e) && <small>{scope(e)}</small>}
           </div>
         </div>
@@ -377,6 +381,7 @@ export function Catalog({
           above={
             fleet && (
               <VMToolbar
+                disks={s.disks}
                 admin={fleet.admin}
                 hidden={
                   selection.filter((v) => !selectable.some((x) => sameVM(x, v)))

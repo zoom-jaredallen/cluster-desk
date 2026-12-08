@@ -26,6 +26,7 @@ import {
 import type { Snapshot, VM } from "./model";
 import { Drawer, Status } from "./components";
 import { Catalog, type Selection } from "./catalog";
+import { FluxMark } from "./git-vm";
 import { VMToolbar } from "./vm-toolbar";
 import {
   guestURL,
@@ -623,6 +624,7 @@ export function VMWorkspace({
             </div>
             <div className="vm-title">
               <h1>{v.name}</h1>
+              <FluxMark owner={v.fluxOwner} />
               <Status value={v.status} />
             </div>
             <p>
@@ -631,6 +633,7 @@ export function VMWorkspace({
               {v.node || "Unassigned"}
             </p>
             <VMToolbar
+              disks={s.disks}
               admin={admin}
               single
               selection={[v]}

@@ -26,7 +26,7 @@ The [VM workspace](docs/vm-workspace.md) covers inventory navigation, bulk power
 - [Check VM pool placement and capacity](docs/vm-pools.md), [review migration destinations and progress](docs/runtime.md) and [reconnect to the selected guest](docs/connections.md).
 - [Operate and roll back the application](docs/operations.md) and [repeat the lab checks](docs/milestone-testing.md).
 
-See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history. See [permission checks](docs/permissions.md) for disabled controls and Kubernetes access reviews.
+See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. See [Git integration](docs/git-integration.md) for Flux ownership and optional sealed GitHub access. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history. See [permission checks](docs/permissions.md) for disabled controls and Kubernetes access reviews.
 
 See [advanced VM management](docs/advanced-vms.md) for the creation wizard, instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.
 

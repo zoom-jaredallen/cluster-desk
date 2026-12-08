@@ -129,14 +129,33 @@ func (a *adminReview) read(ctx context.Context) error {
 		report.EditReason = "Stop the VM and wait for its instance to disappear before editing or deleting."
 		report.InstanceUID, report.InstanceVersion = string(instance.UID), instance.ResourceVersion
 		report.Actions = availablePower(vm, instance)
-	case status.PrintableStatus != "Stopped" || status.Created || status.Ready:
+	case !a.stopped():
 		report.EditReason = "Wait until the VM is stopped."
 	case strategy != virt.RunStrategyManual && strategy != virt.RunStrategyHalted && strategy != virt.RunStrategyOnce && strategy != virt.RunStrategyRerunOnFailure:
 		report.EditReason = "Select a stopped VM with a supported run strategy."
 	}
 	report.DeleteReason = report.EditReason
+	if owner := fluxOwner(vm.Labels); owner != "" {
+		report.DeleteReason = "Flux manages this VM through " + owner + ". Change its declaration in Git to prevent recreation."
+	}
 	a.report = report
 	return nil
+}
+
+// A halted guest may continue reporting Provisioning until its separate
+// upload completes. Always check the instance and pending power requests.
+func (a *adminReview) stopped() bool {
+	vm := a.q.vm
+	st := vm.Status
+	strategy, err := vm.RunStrategy()
+	return err == nil && a.q.instance == nil && !st.Created && !st.Ready && len(st.StateChangeRequests) == 0 && (st.PrintableStatus == "Stopped" || st.PrintableStatus == "Provisioning" && strategy == virt.RunStrategyHalted)
+}
+
+// A provisioning stop cancels an unlaunched instance. If it started after
+// review, require a fresh shutdown confirmation.
+func provisioningStop(a *adminReview, revision, instance, version string) bool {
+	vm, i := a.q.vm, a.q.instance
+	return (vm.Status.PrintableStatus == "Provisioning" || vm.Status.PrintableStatus == "ErrorUnschedulable") && vm.DeletionTimestamp == nil && meta.GetControllerOf(vm) == nil && fluxOwner(vm.Labels) == "" && revision != "" && vm.ResourceVersion == revision && instance != "" && version != "" && a.report.InstanceUID == instance && a.report.InstanceVersion == version && i != nil && meta.IsControlledBy(i, vm) && i.Status.Phase == virt.Pending && i.Status.NodeName == "" && i.DeletionTimestamp == nil
 }
 
 func availablePower(vm *virt.VirtualMachine, i *virt.VirtualMachineInstance) []string {
