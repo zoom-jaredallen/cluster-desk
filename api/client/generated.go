@@ -3026,3 +3026,20 @@ type UploadDefaults struct {
 	VolumeMode  string   `json:"volumeMode,omitempty"`
 	AccessModes []string `json:"accessModes,omitempty"`
 }
+
+type BootHost struct {
+	Name         string `json:"name"`
+	Architecture string `json:"architecture"`
+}
+
+type BootPlacement struct {
+	UID   string     `json:"uid"`
+	State string     `json:"state"`
+	Nodes []BootHost `json:"nodes"`
+}
+
+type CreatedVM struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	UID       string `json:"uid,omitempty"`
+}

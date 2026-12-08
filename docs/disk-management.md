@@ -30,11 +30,11 @@ Select **Check disk status** in the upload drawer. This only reads CDI state. If
 
 ## Create a VM from an imported disk
 
-1. Open **Disks**, select a completed boot disk and choose **Create VM from disk**. The wizard keeps the namespace and disk identity fixed. This works for imported DataVolumes without a Cluster Desk format label. For ISO installation, use **Virtual machines → Create VM** and select the installer and a separate target.
-2. Confirm the guest architecture against the image. When the matching claim records a provisioning node, the form suggests that host and its architecture if visible. The host is a placement hint. Review the node and its tolerations for local storage. For portable storage, you can clear the host to allow automatic placement.
-3. Review the configuration and create the stopped VM. Starting it can change the original disk. Make an independent copy first if you need a reusable image. The shortcut is disabled when a visible VM already references the disk. Check other consumers before starting it.
+Open **Disks**, select a completed boot disk and choose **Create VM from disk**. The form pins the namespace and disk identity. Imported DataVolumes without a format label are supported. Alternatively open **Virtual machines → Create VM → Existing disk** and search by disk name, class or provisioning node.
 
-The wizard creates the VM in Kubernetes. A Flux-managed disk keeps its ownership. To manage the new VM through Flux, declare it separately in Git.
+Check the guest architecture against the image. Review the [placement checks and VM settings](templates.md), then create the stopped guest. Starting it can change the original disk. Make an independent copy first if you need a reusable image. Cluster Desk blocks writable disks referenced by another VM, instance or active pod.
+
+A Flux-managed disk keeps its ownership. To manage the new VM through Flux, declare it separately in Git.
 
 ## Review an existing disk
 

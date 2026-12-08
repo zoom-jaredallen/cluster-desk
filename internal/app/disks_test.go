@@ -18,6 +18,10 @@ func TestStorageRoutesUseCallerWithoutUploadProxy(t *testing.T) {
 			return
 		}
 		switch r.Method + " " + r.URL.Path {
+		case "GET /apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes/boot":
+			fmt.Fprint(w, `{"metadata":{"name":"boot","uid":"disk-id"}}`)
+		case "GET /api/v1/namespaces/lab/persistentvolumeclaims/boot":
+			w.WriteHeader(403)
 		case "GET /apis/storage.k8s.io/v1/storageclasses":
 			fmt.Fprint(w, `{"items":[{"metadata":{"name":"fast","annotations":{"storageclass.kubernetes.io/is-default-class":"true","unrelated":"private-value"}},"provisioner":"example.io","volumeBindingMode":"WaitForFirstConsumer","allowVolumeExpansion":true,"parameters":{"extra":"private-value"}}]}`)
 		case "POST /apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes":
@@ -37,6 +41,8 @@ func TestStorageRoutesUseCallerWithoutUploadProxy(t *testing.T) {
 		writes            bool
 		status            int
 	}{
+		{create + "/boot/boot-placement", "", "operator", false, 200},
+		{create + "/boot/boot-placement", "", "reader", false, 403},
 		{"storage-classes", "", "operator", false, 200},
 		{"storage-classes", "", "reader", true, 403},
 		{create, valid, "operator", false, 403},
@@ -59,6 +65,12 @@ func TestStorageRoutesUseCallerWithoutUploadProxy(t *testing.T) {
 		body := w.Body.String()
 		if w.Code != tc.status || strings.Contains(body, "private-value") {
 			t.Errorf("%+v: %d %s", tc, w.Code, body)
+		}
+		if tc.status == 200 && strings.HasSuffix(tc.path, "boot-placement") {
+			if !strings.Contains(body, `"state":"unknown"`) || !strings.Contains(body, "disk-id") {
+				t.Error(body)
+			}
+			continue
 		}
 		if tc.status == 200 && (!strings.Contains(body, `"isDefault":true`) || !strings.Contains(body, `"allowExpansion":true`) || !strings.Contains(body, "WaitForFirstConsumer")) {
 			t.Error(body)

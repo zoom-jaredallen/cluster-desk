@@ -152,6 +152,12 @@ async function fixture(
         interfaces: [],
         attachments: [],
       });
+    if (path.endsWith("/boot-placement"))
+      return send(200, {
+        uid: disks.find((d) => d.name === path.split("/").at(-2))?.uid,
+        state: "unknown",
+        nodes: [],
+      });
     if (path.endsWith("/instance-types"))
       return send(200, { items: [], warnings: [] });
     if (path.endsWith("/storage-classes")) return send(200, { items: [] });
@@ -318,15 +324,10 @@ async function inventoryBack(page) {
 async function nextVM(page) {
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Next", exact: true })
+    .getByRole("button", { name: "Review VM", exact: true })
     .click();
 }
-async function backVM(page) {
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Back", exact: true })
-    .click();
-}
+
 for (const status of ["Starting", "CrashLoopBackOff"]) {
   test(`operator can cancel or confirm stopping a VM in ${status}`, async (t) => {
     const { page, calls, vms } = await fixture(t);
@@ -1028,7 +1029,7 @@ for (const format of ["QCOW2", "ISO"]) {
     format +
       " streams original bytes, waits for CDI and attaches to stopped VM",
     async (t) => {
-      const { page, calls } = await fixture(t);
+      const { page, calls, vms } = await fixture(t);
       await page.goto(base + "/#/disks?namespace=lab");
       await page
         .getByRole("button", { name: "Upload image", exact: true })
@@ -1070,11 +1071,23 @@ for (const format of ["QCOW2", "ISO"]) {
       );
       await page.keyboard.press("Escape");
       await inventoryBack(page);
+      // Release the writable fixture before booting it in another VM.
+      if (format === "QCOW2") {
+        vms[1].diskNames = [];
+        await page.reload({ waitUntil: "domcontentloaded" });
+      }
       await page.getByRole("button", { name: "Create VM" }).click();
       await page.getByLabel("VM name").fill("new-guest");
-      await nextVM(page);
-      await nextVM(page);
-      await page.getByLabel("Boot volume").selectOption("disk-uploaded");
+
+      if (format === "ISO")
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Live ISO", exact: true })
+          .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Select live", exact: true })
+        .click();
       await nextVM(page);
       await page
         .getByRole("dialog")
@@ -1307,7 +1320,8 @@ test("session expiry clears the selected module and its detail drawer", async (t
 });
 
 test("named placement reviews exact tolerations before binding or creating a VM", async (t) => {
-  const { page, calls, disks } = await fixture(t);
+  const { vms, page, calls, disks } = await fixture(t);
+  vms[0].diskNames = [];
   const placement = {
     node: "worker.example",
     architecture: "amd64",
@@ -1356,7 +1370,7 @@ test("named placement reviews exact tolerations before binding or creating a VM"
   assert.match(await drawer.innerText(), /2 GiB/);
   assert.ok(await drawer.getByLabel(/Target node/).isVisible());
   const target = page.getByLabel(/Target node/);
-  const review = page.getByRole("button", { name: "Review node" });
+
   const accept = page.getByRole("checkbox", { name: /Use this node/ });
   const bind = page.getByRole("button", { name: "Bind pending claim" });
   await target.fill("denied");
@@ -1373,27 +1387,35 @@ test("named placement reviews exact tolerations before binding or creating a VM"
   await page.getByRole("link", { name: "Virtual machines" }).click();
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("placed");
-  await nextVM(page);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select root", exact: true })
+    .click();
+
   await target.fill(placement.node);
-  await review.click();
+
   await page
     .getByText(/Choose a node matching the guest architecture/)
     .waitFor();
-  const create = page.getByRole("dialog").getByRole("button", { name: "Next" });
+  const create = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Review VM" });
   assert.ok(await create.isDisabled());
-  await backVM(page);
-  await page.getByLabel("Guest architecture").selectOption("amd64");
-  await nextVM(page);
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "AMD64", exact: true })
+    .click();
+
   await target.fill(placement.node);
-  await review.click();
+
   await accept.check();
   await target.fill("another");
   assert.ok(await create.isDisabled());
   await target.fill(placement.node);
-  await review.click();
+
   await accept.check();
-  await nextVM(page);
-  await page.getByLabel("Boot volume").selectOption("disk-root");
+
   await nextVM(page);
   await page
     .getByRole("dialog")
@@ -1620,19 +1642,30 @@ test("installing from ISO requires a separate reviewed target in this namespace"
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("installed");
-  await page.getByLabel("Boot method").selectOption("install");
-  await nextVM(page);
-  await nextVM(page);
-  await page.getByLabel("Installer ISO").selectOption("iso");
-  const target = page.getByLabel("Installation target");
-  assert.deepEqual(
-    await target
-      .locator("option")
-      .evaluateAll((opts) => opts.map((o) => o.value)),
-    ["", "blank"],
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Install ISO", exact: true })
+    .click();
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select installer", exact: true })
+    .click();
+  assert.equal(
+    await page.getByRole("button", { name: "Select foreign" }).count(),
+    0,
   );
-  await target.selectOption("blank");
-  const create = page.getByRole("dialog").getByRole("button", { name: "Next" });
+  assert.ok(
+    await page.getByRole("button", { name: "Select root" }).isDisabled(),
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select target", exact: true })
+    .click();
+
+  const create = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Review VM" });
   assert.ok(await create.isDisabled());
   await page.getByRole("checkbox", { name: /can be overwritten/ }).check();
   await nextVM(page);
@@ -1657,13 +1690,16 @@ test("installing from ISO requires a separate reviewed target in this namespace"
 });
 
 test("first boot sends only the hostname and public key for a disk image", async (t) => {
-  const { page, calls } = await fixture(t);
+  const { vms, page, calls } = await fixture(t);
+  vms[0].diskNames = [];
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("configured");
-  await nextVM(page);
-  await nextVM(page);
-  await page.getByLabel("Boot volume").selectOption("disk-root");
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select root", exact: true })
+    .click();
   await page.getByText("First boot (optional)").click();
   await page.getByLabel("Guest hostname").fill("guest-1");
   const key =
@@ -1782,10 +1818,13 @@ test("VM templates travel as settings only and require fresh install consent on 
   };
   await open();
   await page.getByLabel("VM name").fill("private-name");
-  await page.getByLabel("Boot method").selectOption("install");
-  await nextVM(page);
-  await page.getByLabel("Virtual CPUs").fill("6");
-  await page.getByLabel("Memory (GiB)").fill("12");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Install ISO", exact: true })
+    .click();
+
+  await page.getByLabel("Virtual CPUs", { exact: true }).fill("6");
+  await page.getByLabel("Memory (GiB)", { exact: true }).fill("12");
   await page.getByLabel("Template name").fill("Lab installer");
   await page.getByRole("button", { name: "Save template" }).click();
 
@@ -1800,27 +1839,39 @@ test("VM templates travel as settings only and require fresh install consent on 
     memoryGiB: 12,
     bootMethod: "install",
   });
-  await nextVM(page);
-  await page.getByLabel("Installer ISO").selectOption("iso");
-  await page.getByLabel("Installation target").selectOption("blank");
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select installer", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select target", exact: true })
+    .click();
   const consent = page.getByRole("checkbox", { name: /can be overwritten/ });
   await consent.check();
-  await backVM(page);
+
   await page.getByLabel("Target node").fill("pi5");
   const apply = page.getByRole("button", { name: "Apply", exact: true });
   await apply.click();
-  await nextVM(page);
+
   assert.equal(await page.getByLabel("Target node").inputValue(), "");
-  await nextVM(page);
-  assert.equal(await page.getByLabel("Installer ISO").inputValue(), "");
-  assert.equal(await page.getByLabel("Installation target").inputValue(), "");
-  await page.getByLabel("Installer ISO").selectOption("iso");
-  await page.getByLabel("Installation target").selectOption("blank");
+
+  await page.getByRole("button", { name: "Select installer" }).waitFor();
+  await page.getByRole("button", { name: "Select target" }).waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select installer", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select target", exact: true })
+    .click();
   assert.equal(await consent.isChecked(), false);
   assert.ok(
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Next" })
+      .getByRole("button", { name: "Review VM" })
       .isDisabled(),
   );
 
@@ -1841,13 +1892,24 @@ test("VM templates travel as settings only and require fresh install consent on 
   await upload.setInputFiles(file);
   await apply.click();
   assert.equal(await page.getByLabel("VM name").inputValue(), "");
-  assert.equal(await page.getByLabel("Boot method").inputValue(), "install");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Install ISO" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
   await page.getByLabel("VM name").fill("fresh");
-  await nextVM(page);
-  assert.equal(await page.getByLabel("Virtual CPUs").inputValue(), "6");
-  assert.equal(await page.getByLabel("Memory (GiB)").inputValue(), "12");
-  await nextVM(page);
-  assert.equal(await page.getByLabel("Installer ISO").inputValue(), "");
+
+  assert.equal(
+    await page.getByLabel("Virtual CPUs", { exact: true }).inputValue(),
+    "6",
+  );
+  assert.equal(
+    await page.getByLabel("Memory (GiB)", { exact: true }).inputValue(),
+    "12",
+  );
+
+  await page.getByRole("button", { name: "Select installer" }).waitFor();
   assert.ok(
     await page
       .locator(".vm-templates")
@@ -2179,8 +2241,9 @@ test("history follows observed samples and clears on scope changes", async (t) =
   assert.equal(await charts.locator("polyline").count(), 0);
 });
 
-test("wizard reviews a scoped live instance type and saves only its portable name", async (t) => {
-  const { page, calls } = await fixture(t);
+test("VM builder reviews a scoped live instance type and saves only its portable name", async (t) => {
+  const { vms, page, calls } = await fixture(t);
+  vms[0].diskNames = [];
   const type = {
     name: "small",
     scope: "cluster",
@@ -2204,11 +2267,14 @@ test("wizard reviews a scoped live instance type and saves only its portable nam
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("typed");
-  await nextVM(page);
+
   const size = page.getByLabel("Compute profile");
   await size.selectOption("cluster/small");
   assert.ok(await size.locator('option[value="namespace/small"]').isDisabled());
-  assert.equal(await page.getByLabel("Virtual CPUs").count(), 0);
+  assert.equal(
+    await page.getByLabel("Virtual CPUs", { exact: true }).count(),
+    0,
+  );
   await page.getByText("VM templates", { exact: true }).click();
   await page.getByLabel("Template name").fill("Reusable");
   await page.getByRole("button", { name: "Save template" }).click();
@@ -2225,10 +2291,13 @@ test("wizard reviews a scoped live instance type and saves only its portable nam
     },
   );
   await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await nextVM(page);
+
   assert.equal(await size.inputValue(), "cluster/small");
-  await nextVM(page);
-  await page.getByLabel("Boot volume").selectOption("disk-root");
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select root", exact: true })
+    .click();
   await nextVM(page);
   const review = page.locator(".vm-review");
   await review.getByText(/1536Mi/).waitFor();
@@ -2274,9 +2343,12 @@ test("an unavailable template type requires an explicit replacement on an AMD64 
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "Create VM" }).click();
   assert.equal(
-    await page.getByLabel("Guest architecture").inputValue(),
-    "amd64",
+    await page
+      .getByRole("button", { name: "AMD64", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
   );
+
   await page.getByLabel("VM name").fill("fresh");
   await page.getByText("VM templates", { exact: true }).click();
   await page.getByLabel("Import template (JSON)").setInputFiles({
@@ -2293,18 +2365,18 @@ test("an unavailable template type requires an explicit replacement on an AMD64 
     ),
   });
   await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await nextVM(page);
+
   await page.getByText("Cluster types unavailable").waitFor();
   await page.getByText(/cluster\/gone is unavailable/).waitFor();
   assert.ok(
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Next" })
+      .getByRole("button", { name: "Review VM" })
       .isDisabled(),
   );
   await page.getByLabel("Compute profile").selectOption("");
-  await nextVM(page);
-  await page.getByLabel("Boot volume").waitFor();
+
+  await page.getByRole("button", { name: "Select root" }).waitFor();
 });
 test("template YAML requires an admission preview and invalidates it after edits", async (t) => {
   const { page } = await fixture(t);
@@ -4425,7 +4497,8 @@ test("SSH library generates an encrypted OpenSSH file locally and assigns only p
   });
 });
 test("SSH first boot imports a public file inline and rejects private input locally", async (t) => {
-  const { page } = await fixture(t);
+  const { vms, page } = await fixture(t);
+  vms[0].diskNames = [];
   const items = [];
   const pub =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f";
@@ -4447,9 +4520,11 @@ test("SSH first boot imports a public file inline and rejects private input loca
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByRole("button", { name: "Create VM" }).click();
   await page.getByLabel("VM name").fill("configured");
-  await nextVM(page);
-  await nextVM(page);
-  await page.getByLabel("Boot volume").selectOption("disk-root");
+
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Select root", exact: true })
+    .click();
   await page.getByText("First boot (optional)").click();
   await page.getByRole("button", { name: "Import key" }).click();
   const d = page.getByRole("dialog", { name: "Import public key" });
@@ -4759,7 +4834,7 @@ test("cluster administrator can select a newly created namespace on mobile", asy
     "new-team",
   );
   assert.ok(await page.getByLabel("Namespace", { exact: true }).isDisabled());
-  await dialog.getByText(/change the namespace in the top bar/).waitFor();
+  await dialog.getByText(/Change scope in the top bar/).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Browse namespaces" }).count(),
     0,
@@ -9816,19 +9891,31 @@ test("create a stopped VM directly from a ready imported disk with reviewed plac
     await d.getByLabel("Namespace", { exact: true }).inputValue(),
     "lab",
   );
-  assert.equal(await d.getByLabel("Guest architecture").inputValue(), "amd64");
+  await d.getByLabel(/Use this node/).waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "AMD64", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
   await d.getByLabel("VM name").fill("from-upload");
-  await nextVM(page);
+
   assert.equal(await d.getByLabel(/Target node/).inputValue(), "worker");
-  assert.ok(await d.getByRole("button", { name: "Next" }).isDisabled());
+  assert.ok(await d.getByRole("button", { name: "Review VM" }).isDisabled());
   await d.getByLabel(/Use this node/).check();
   assert.ok(await d.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   if (process.env.DISK_VM_PREVIEW)
     await page.screenshot({ path: process.env.DISK_VM_PREVIEW });
+
+  await d
+    .getByRole("group", { name: "Boot disk" })
+    .getByText("root", { exact: true })
+    .waitFor();
   await nextVM(page);
-  assert.equal(await d.getByLabel("Boot volume").inputValue(), "disk-root");
-  await nextVM(page);
-  await d.getByText(/writes to the existing disk/).waitFor();
+  await d
+    .locator(".vm-review")
+    .getByText(/writes to the existing disk/)
+    .waitFor();
   assert.equal(calls.filter((c) => c.method === "POST").length, 0);
   await d.getByRole("button", { name: "Create VM", exact: true }).click();
   await page.waitForURL(/#\/vms\?namespace=lab/);
@@ -9872,9 +9959,11 @@ test("disk shortcut respects access, readiness, identity and existing references
     if (scenario === "ready") {
       await action.click();
       await d.getByLabel("VM name").fill("guest");
-      await nextVM(page);
-      await nextVM(page);
-      assert.equal(await d.getByLabel("Boot volume").inputValue(), "disk-root");
+
+      await d
+        .getByRole("group", { name: "Boot disk" })
+        .getByText("root", { exact: true })
+        .waitFor();
     } else if (scenario === "used" || scenario === "missing")
       assert.ok(await action.isDisabled(), scenario);
     else assert.equal(await action.count(), 0, scenario);
@@ -9897,8 +9986,7 @@ test("a replaced boot disk keeps the review open and never retries by name", asy
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Create VM from disk" }).click();
   await dialog.getByLabel("VM name").fill("review");
-  await nextVM(page);
-  await nextVM(page);
+
   await nextVM(page);
   disks[0].uid = "replacement";
   await dialog.getByRole("button", { name: "Create VM", exact: true }).click();
@@ -9907,4 +9995,103 @@ test("a replaced boot disk keeps the review open and never retries by name", asy
     writes.map((w) => w.expectedDiskUID),
     ["disk-root"],
   );
+});
+
+test("VM builder searches a large inventory, checks affinity and opens the exact guest", async (t) => {
+  const { page, disks, vms } = await fixture(t);
+  for (let i = 0; i < 505; i++)
+    disks.push({
+      ...disks[0],
+      name: "image-" + i,
+      uid: "id-" + i,
+      format: undefined,
+      storageClass: "local",
+      provisioningNode: "old",
+    });
+  await page.route("**/image-504/boot-placement", (r) =>
+    r.fulfill({
+      json: {
+        uid: "id-504",
+        state: "restricted",
+        nodes: [
+          { name: "host-a", architecture: "amd64" },
+          { name: "host-b", architecture: "amd64" },
+        ],
+      },
+    }),
+  );
+  await page.route("**/namespaces/lab/vms", (r) => {
+    const vm = r.request().postDataJSON();
+    assert.equal(vm.expectedDiskUID, "id-504");
+    vms.push({ ...vms[1], name: vm.name, uid: "new-id" });
+    return r.fulfill({
+      status: 201,
+      json: { name: vm.name, namespace: "lab", uid: "new-id" },
+    });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("VM name").fill("new-guest");
+  assert.ok(
+    await d
+      .getByRole("button", { name: "Select root", exact: true })
+      .isDisabled(),
+  );
+  await d.getByPlaceholder("Search by name, class or node").fill("504");
+  await d.getByRole("button", { name: "Select image-504" }).press("Enter");
+  await d
+    .getByText(/2 matching storage nodes/)
+    .first()
+    .waitFor();
+  await d.getByRole("button", { name: "ARM64", exact: true }).click();
+  assert.ok(await d.getByRole("button", { name: "Review VM" }).isDisabled());
+  await d.getByRole("button", { name: "AMD64", exact: true }).click();
+  await d.locator(".builder-pane").evaluate((e) => (e.scrollTop = 0));
+  if (process.env.BUILDER_SHOT)
+    await page.screenshot({ path: process.env.BUILDER_SHOT + ".png" });
+  await page.setViewportSize({ width: 320, height: 710 });
+  await d.getByRole("button", { name: "VM summary" }).click();
+  assert.ok(
+    await d.evaluate((e) =>
+      [e, ...e.querySelectorAll(".builder-pane,.builder-side")].every(
+        (x) => x.scrollWidth <= x.clientWidth + 1,
+      ),
+    ),
+  );
+  await d.getByRole("button", { name: "VM summary" }).click();
+  if (process.env.BUILDER_SHOT)
+    await page.screenshot({ path: process.env.BUILDER_SHOT + "-mobile.png" });
+  await nextVM(page);
+  await d.getByRole("button", { name: "Edit compute" }).click();
+  await d.getByLabel("Virtual CPUs", { exact: true }).fill("4");
+  await nextVM(page);
+  await d.getByRole("button", { name: "Create VM", exact: true }).click();
+  await page.waitForURL(/uid=new-id/);
+});
+
+test("denied VM creation preserves edits and reports incomplete placement evidence", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms.length = 0;
+  await page.route("**/root/boot-placement", (r) =>
+    r.fulfill({ status: 403, json: { message: "Hidden" } }),
+  );
+  await page.route("**/namespaces/lab/vms", (r) =>
+    r.fulfill({ status: 403, json: { message: "VM creation denied" } }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("VM name").fill("keep-settings");
+  await d.getByRole("button", { name: "Select root" }).click();
+  await d.getByText(/Storage placement unknown/).waitFor();
+  await nextVM(page);
+  await d.getByRole("button", { name: "Create VM" }).click();
+  await d
+    .getByRole("alert")
+    .filter({ hasText: "VM creation denied" })
+    .waitFor();
+  await d.getByRole("button", { name: "Back", exact: true }).click();
+  assert.equal(await d.getByLabel("VM name").inputValue(), "keep-settings");
+  await d.getByRole("button", { name: "Change boot disk" }).waitFor();
 });

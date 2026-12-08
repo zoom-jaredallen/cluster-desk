@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.28",
+    "version": "1.5.0-rc.29",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -238,7 +238,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Resource"
+                  "$ref": "#/components/schemas/CreatedVM"
                 }
               }
             }
@@ -9192,6 +9192,51 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VMGitRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/disks/{name}/boot-placement": {
+      "get": {
+        "operationId": "bootPlacement",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bound volume topology only. Scheduling and image compatibility are checked separately.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BootPlacement"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -21552,6 +21597,68 @@
             }
           }
         }
+      },
+      "BootHost": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "architecture"
+        ]
+      },
+      "BootPlacement": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "pending",
+              "changed",
+              "unrestricted",
+              "restricted"
+            ]
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootHost"
+            }
+          }
+        },
+        "required": [
+          "uid",
+          "state",
+          "nodes"
+        ]
+      },
+      "CreatedVM": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "namespace"
+        ]
       }
     }
   }

@@ -35,12 +35,14 @@ export function NamespaceField({
   allowed,
   disabled,
   scopeLocked,
+  scopeHint,
 }: {
   value: string;
   onChange: (value: string) => void;
   allowed?: string[];
   disabled?: boolean;
   scopeLocked?: boolean;
+  scopeHint?: string;
 }) {
   const discover = useContext(NamespaceDiscovery);
   const hint = useId();
@@ -57,8 +59,8 @@ export function NamespaceField({
         </label>
         {scopeLocked && (
           <small id={hint}>
-            This form uses the current namespace. Close it and change the
-            namespace in the top bar to use another.
+            {scopeHint ??
+              "This form uses the current namespace. Close it and change the namespace in the top bar to use another."}
           </small>
         )}
       </div>

@@ -1,7 +1,7 @@
 import type { VMCreate } from "./api/generated";
 
 type Common = Pick<VMCreate, "architecture"> & {
-  bootMethod: "boot" | "install";
+  bootMethod: "boot" | "install" | "live";
 };
 export type TemplateSettings = Common &
   (
@@ -37,7 +37,11 @@ export function validateTemplate(value: unknown): VMTemplate {
     throw Error("Use a template name of 1–64 visible characters.");
   if (architecture !== "amd64" && architecture !== "arm64")
     throw Error("Choose AMD64 or ARM64.");
-  if (bootMethod !== "boot" && bootMethod !== "install")
+  if (
+    bootMethod !== "boot" &&
+    bootMethod !== "install" &&
+    bootMethod !== "live"
+  )
     throw Error("Choose a supported boot method.");
   if (version === 2) {
     const type = (value as Record<string, unknown>).instanceType;

@@ -519,17 +519,26 @@ func (s *Server) Handler() http.Handler {
 		}
 		return err
 	})
+	vmDiskRoute("GET /api/v1/namespaces/{ns}/disks/{name}/boot-placement", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		p, err := storage.DiskPlacement(r.Context(), c, s.Cluster.Base, r.PathValue("ns"), r.PathValue("name"))
+		if err != nil {
+			return err
+		}
+		output(w, 200, p)
+		return nil
+	})
 	vmDiskRoute("POST /api/v1/namespaces/{ns}/vms", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		var in storage.VMCreate
 		if err := decode(w, r, &in); err != nil {
 			return err
 		}
 		ns := r.PathValue("ns")
-		if err := storage.CreateVM(r.Context(), c, s.Cluster.Base, ns, in); err != nil {
+		uid, err := storage.CreateVMWithUID(r.Context(), c, s.Cluster.Base, ns, in)
+		if err != nil {
 			return err
 		}
 		created(w, in.Name)
-		output(w, 201, map[string]string{"name": in.Name, "namespace": ns})
+		output(w, 201, map[string]string{"name": in.Name, "namespace": ns, "uid": uid})
 		return nil
 	})
 	diskRoute("POST /api/v1/namespaces/{ns}/uploads", true, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {

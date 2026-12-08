@@ -1797,7 +1797,13 @@ function App() {
             allowed={allowed}
             namespace={sourceDisk?.namespace ?? namespace}
             sourceDisk={sourceDisk}
-            sourceInUse={!!sourceDisk && references(sourceDisk).length > 0}
+            used={
+              new Set(
+                s.vms.flatMap((v) =>
+                  (v.diskNames ?? []).map((d) => v.namespace + "/" + d),
+                ),
+              )
+            }
             disks={inv.error ? [] : s.disks}
             nodes={s.nodes}
             onClose={() =>
@@ -1805,8 +1811,15 @@ function App() {
                 ? pick({ type: "disks", item: sourceDisk })
                 : setSheet(null)
             }
-            onDone={(name, ns) => {
-              if (sourceDisk) go("vms", ns);
+            onDone={(name, ns, uid) => {
+              if (uid)
+                location.hash = guestURL(
+                  { name, namespace: ns, uid },
+                  "Overview",
+                  false,
+                  new URLSearchParams({ namespace: ns }),
+                );
+              else if (sourceDisk) go("vms", ns);
               setSheet(null);
               setNotice(name + " created in " + ns + ".");
               setRev((v) => v + 1);

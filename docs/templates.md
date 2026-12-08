@@ -1,11 +1,14 @@
 # Create a VM and reuse its settings
 
-Open **Virtual machines → Create VM**. The wizard creates a stopped KubeVirt VM only after you review it and select **Create VM**. Use **Back** to change a selection.
+Open **Virtual machines → Create VM** or use **Disks → Create VM from disk** to lock in a ready imported disk and its namespace. On a phone, open **VM summary** to see the checks. Select any check to return to its settings.
 
-1. **Basics**. Enter the VM name and namespace. Choose the boot method and match the guest architecture to the image. If the visible workers have only one supported architecture, the wizard selects it. Check the choice on mixed clusters and when node inventory is unavailable. The count of matching nodes does not guarantee scheduling.
-2. **Compute**. Set CPU and memory manually or select a KubeVirt instance type. Leave placement automatic or review a named node and accept its exact tolerations. For local storage, choose a node that can access the disk.
-3. **Media**. Select a ready DataVolume from the same namespace. A live ISO boots read-only. For installation, select a separate target and confirm the installer can overwrite it. A disk created blank can now contain data. For compatible disk images, you can set a cloud-init hostname and SSH public key.
-4. **Review**. Check the destination, architecture, sizing, placement and disks. If you started from a template, check the effective settings after any edits. Select **Create VM** and start it separately when ready. See [Managing a VM](vm-management.md) for installation steps.
+1. Enter the name and namespace. Search boot media by name, class or provisioning node. **Existing disk** uses the original writable volume. Make a separate copy first to preserve a reusable image. **Live ISO** boots read-only. **Install ISO** requires a separate target and explicit overwrite approval. A disk created blank can contain data.
+2. Check the image architecture yourself. Cluster Desk can suggest an architecture from storage placement but cannot inspect the guest OS. Set CPU and memory or select a KubeVirt instance type.
+3. Review placement. When visible, the bound PV's required node affinity narrows the host list. Installation needs a common host for both volumes. A single match suggests a node. Confirm the live node and its exact tolerations, or clear the field for automatic scheduling. A provisioning annotation is only a hint. Unknown placement, unbound claims, instance type constraints, taints and free capacity can affect scheduling.
+4. Optionally expand **First boot** for a cloud-init hostname or SSH key. Networking uses the default pod network.
+5. Select **Review VM**. Each section has an **Edit** shortcut. **Create VM** opens the new stopped guest by UID. Start it separately when ready. See [Managing a VM](vm-management.md) for installation steps.
+
+Creating a writable boot disk reference requires permission to list VMs, instances and pods in the namespace. Cluster Desk checks these consumers and the selected disk identities again before creation. Concurrent changes are still possible. Optional topology discovery reads the claim, bound PV and matching node labels with the caller's permissions.
 
 ## Choose an instance type
 
@@ -19,7 +22,7 @@ Cluster Desk checks the selected object's UID and resource version immediately b
 
 1. Choose the architecture and boot method. In **Compute**, set sizing or select an instance type. You can save these settings before selecting media.
 2. Expand **VM templates**, enter a descriptive name and select **Save template**.
-3. To reuse the settings, choose a **Saved template**, review it and select **Apply**. The wizard returns to **Basics** and keeps the current VM name and namespace. It resets placement and clears media, overwrite confirmation, hostname and SSH key.
+3. To reuse the settings, choose a **Saved template**, review it and select **Apply**. The form keeps the name, namespace and any locked source disk. It resets placement, other media, overwrite confirmation, hostname and SSH key.
 4. Review **Compute** again. A saved instance type resolves by scope and name in the current cluster and destination namespace. Its settings can differ from the original. If unavailable or incompatible, explicitly choose another profile or manual sizing.
 
 Templates live in browser storage for this site. Anyone using the same browser profile can see them, including after sign-out. Keep sensitive information out of template names. Clearing site data removes saved templates.
@@ -30,7 +33,7 @@ Templates live in browser storage for this site. Anyone using the same browser p
 
 ## Template files
 
-Imports accept one JSON object up to 16 KiB. Use a visible name of 1–64 characters, `arm64` or `amd64`, and `boot` for a disk or live ISO or `install` for ISO installation. Extra fields are rejected.
+Imports accept one JSON object up to 16 KiB. Use a visible name of 1–64 characters, `arm64` or `amd64`, and `boot` for a disk, `live` for a live ISO or `install` for ISO installation. Extra fields are rejected.
 
 Version 1 remains supported for manual sizing. Choose 1–128 whole virtual CPUs and 1–1024 whole GiB of memory.
 

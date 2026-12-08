@@ -111,7 +111,9 @@ export function TemplatePanel({
                   ·{" "}
                   {template.bootMethod === "install"
                     ? "Install from ISO"
-                    : "Boot disk or live ISO"}
+                    : template.bootMethod === "live"
+                      ? "Live ISO"
+                      : "Existing disk"}
                 </p>
                 {deleting ? (
                   <>

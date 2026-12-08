@@ -3025,3 +3025,20 @@ export type UploadDefaults = {
   volumeMode?: string;
   accessModes?: Array<string>;
 };
+
+export type BootHost = {
+  name: string;
+  architecture: string;
+};
+
+export type BootPlacement = {
+  uid: string;
+  state: "unknown" | "pending" | "changed" | "unrestricted" | "restricted";
+  nodes: Array<BootHost>;
+};
+
+export type CreatedVM = {
+  name: string;
+  namespace: string;
+  uid?: string;
+};

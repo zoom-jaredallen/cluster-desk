@@ -17,8 +17,9 @@ const preset = {
   bootMethod: "install",
 } as const;
 
-test("version 1 round trips both boot methods and hardware limits", async () => {
+test("version 1 round trips all boot methods and hardware limits", async () => {
   for (const settings of [
+    { ...preset, bootMethod: "live" },
     { ...preset, cpu: 128, memoryGiB: 1024 },
     {
       ...preset,

@@ -75,7 +75,7 @@ func (in VMCreate) firstBoot() (string, error) {
 // CDI records how a disk was created, not whether it still holds data.
 // Check current consumers before offering it to the installer. These reads
 // cannot reserve a disk against another concurrent Kubernetes operation.
-func (in VMCreate) checkInstallTarget(ctx context.Context, c *http.Client, base, ns, sourceClaim string) error {
+func (in VMCreate) checkInstallTarget(ctx context.Context, c *http.Client, base, ns, sourceClaim string, source BootPlacement, node string) error {
 	name, uid := in.InstallTarget, in.ExpectedTargetUID
 	dv, err := get(ctx, c, base, ns, name)
 	if err != nil {
@@ -92,6 +92,12 @@ func (in VMCreate) checkInstallTarget(ctx context.Context, c *http.Client, base,
 	if claim == sourceClaim {
 		return kube.E(409, "Installer and target must use separate storage claims")
 	}
+	if !compatiblePlacement(in.Architecture, node, source, topology(ctx, c, base, ns, claim, uid)) {
+		return kube.E(409, "Installer and target need a common host matching the guest architecture. Check both disks and placement.")
+	}
+	return unusedDisk(ctx, c, base, ns, name, claim)
+}
+func unusedDisk(ctx context.Context, c *http.Client, base, ns, name, claim string) error {
 	virt := base + "/apis/kubevirt.io/v1/namespaces/" + ns
 	for _, list := range []string{virt + "/virtualmachines", virt + "/virtualmachineinstances", base + "/api/v1/namespaces/" + ns + "/pods"} {
 		if err := checkConsumers(ctx, c, list, name, claim); err != nil {
@@ -127,7 +133,7 @@ func checkConsumers(ctx context.Context, c *http.Client, list, name, claim strin
 			return err
 		}
 		if page.Items == nil {
-			return kube.E(502, "Could not check installation target usage")
+			return kube.E(502, "Could not check disk usage")
 		}
 		for _, item := range page.Items {
 			if strings.HasSuffix(list, "/pods") && (item.Status.Phase == "Succeeded" || item.Status.Phase == "Failed") {
@@ -139,7 +145,7 @@ func checkConsumers(ctx context.Context, c *http.Client, list, name, claim strin
 			}
 			for _, volume := range volumes {
 				if volume.DataVolume.Name == name || volume.PersistentVolumeClaim.ClaimName == claim {
-					return kube.E(409, "Another VM, instance or pod references this installation target. Choose an unused disk.")
+					return kube.E(409, "Another VM, instance or pod references this disk. Choose an unused disk.")
 				}
 			}
 		}
@@ -151,62 +157,82 @@ func checkConsumers(ctx context.Context, c *http.Client, list, name, claim strin
 }
 
 func CreateVM(ctx context.Context, c *http.Client, base, ns string, in VMCreate) error {
+	_, err := CreateVMWithUID(ctx, c, base, ns, in)
+	return err
+}
+func CreateVMWithUID(ctx context.Context, c *http.Client, base, ns string, in VMCreate) (string, error) {
 	if !kube.Label(ns) || !kube.Label(in.Name) || !kube.Name(in.Disk) || (in.Architecture != "arm64" && in.Architecture != "amd64") {
-		return kube.E(400, "Invalid namespace, VM name, architecture or boot disk")
+		return "", kube.E(400, "Invalid namespace, VM name, architecture or boot disk")
 	}
 	if err := in.validateSizing(); err != nil {
-		return err
+		return "", err
 	}
 	install := in.InstallTarget != ""
 	if (install || in.ExpectedTargetUID != "") && (!kube.Name(in.InstallTarget) || in.InstallTarget == in.Disk || in.ExpectedTargetUID == "" || in.ExpectedDiskUID == "" || in.ExpectedTargetUID == in.ExpectedDiskUID) {
-		return kube.E(400, "Select separate installer and target volumes with their current UIDs")
+		return "", kube.E(400, "Select separate installer and target volumes with their current UIDs")
 	}
 	userData, err := in.firstBoot()
 	if err != nil {
-		return err
+		return "", err
 	}
 	dv, err := get(ctx, c, base, ns, in.Disk)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if dv.DeletionTimestamp != nil || (in.ExpectedDiskUID != "" && string(dv.UID) != in.ExpectedDiskUID) {
-		return kube.E(409, "Boot disk changed. Select it again.")
+		return "", kube.E(409, "Boot disk changed. Select it again.")
 	}
 	if dv.Status.Phase != cdicore.Succeeded {
-		return kube.E(409, "The boot volume is not ready")
+		return "", kube.E(409, "The boot volume is not ready")
 	}
 	iso := dv.Annotations["clusterdesk.local/format"] == "ISO"
 	if install && !iso {
-		return kube.E(409, "Select an ISO as the installer")
+		return "", kube.E(409, "Select an ISO as the installer")
 	}
 	if iso && userData != "" {
-		return kube.E(400, "First-boot settings require a cloud-init compatible disk image")
+		return "", kube.E(400, "First-boot settings require a cloud-init compatible disk image")
 	}
 
 	if p := in.Placement; p != nil {
 		if p.Architecture != in.Architecture {
-			return kube.E(409, "The selected node must match the guest architecture")
+			return "", kube.E(409, "The selected node must match the guest architecture")
 		}
 		if err := p.verify(ctx, c, base); err != nil {
-			return err
+			return "", err
 		}
 	}
+	claim := cmp.Or(dv.Status.ClaimName, in.Disk)
+	node := ""
+	if in.Placement != nil {
+		node = in.Placement.Node
+	}
+	source := topology(ctx, c, base, ns, claim, string(dv.UID))
+	if !compatiblePlacement(in.Architecture, node, source) {
+		return "", kube.E(409, "Boot storage changed or does not match the guest architecture and node. Review disk placement.")
+	}
 	if install {
-		if err := in.checkInstallTarget(ctx, c, base, ns, cmp.Or(dv.Status.ClaimName, in.Disk)); err != nil {
-			return err
+		if err := in.checkInstallTarget(ctx, c, base, ns, claim, source, node); err != nil {
+			return "", err
+		}
+	} else if !iso {
+		if err := unusedDisk(ctx, c, base, ns, in.Disk, claim); err != nil {
+			return "", err
 		}
 	}
 	if in.InstanceType != nil {
 		if err := in.verifyInstanceType(ctx, c, base, ns); err != nil {
-			return err
+			return "", err
 		}
 	}
 	client, err := kube.Core(base, c)
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = client.VirtualMachines(ns).Create(ctx, in.virtualMachine(ns, iso, userData), metav1.CreateOptions{})
-	return kube.SDKError(err)
+	created, err := client.VirtualMachines(ns).Create(ctx, in.virtualMachine(ns, iso, userData), metav1.CreateOptions{})
+	if err != nil {
+		return "", kube.SDKError(err)
+	}
+	return string(created.UID), nil
 }
 
 // DedicatedARM is a cluster deployment choice for heterogeneous CPU hosts.

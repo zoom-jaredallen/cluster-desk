@@ -25,6 +25,8 @@ func makeGuest(t *testing.T, in VMCreate, source, target string, lists map[strin
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/namespaces/lab/persistentvolumeclaims/source", "GET /api/v1/namespaces/lab/persistentvolumeclaims/actual-claim", "GET /api/v1/namespaces/lab/persistentvolumeclaims/target":
+			w.WriteHeader(403)
 		case "GET " + guestVolumesPath + "/source":
 			io.WriteString(w, source)
 		case "GET " + guestVolumesPath + "/target":
@@ -91,6 +93,10 @@ func TestCreateVMConflict(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/namespaces/lab/persistentvolumeclaims/source", "GET /api/v1/namespaces/lab/persistentvolumeclaims/actual-claim", "GET /api/v1/namespaces/lab/persistentvolumeclaims/target":
+			w.WriteHeader(403)
+		case "GET /apis/kubevirt.io/v1/namespaces/lab/virtualmachines", "GET /apis/kubevirt.io/v1/namespaces/lab/virtualmachineinstances", "GET /api/v1/namespaces/lab/pods":
+			io.WriteString(w, `{"items":[]}`)
 		case "GET " + guestVolumesPath + "/source":
 			io.WriteString(w, vmSource)
 		case "POST /apis/kubevirt.io/v1/namespaces/lab/virtualmachines":
@@ -259,6 +265,10 @@ func TestCreateVMInstanceType(t *testing.T) {
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch r.Method + " " + r.URL.Path {
+				case "GET /api/v1/namespaces/lab/persistentvolumeclaims/source", "GET /api/v1/namespaces/lab/persistentvolumeclaims/actual-claim", "GET /api/v1/namespaces/lab/persistentvolumeclaims/target":
+					w.WriteHeader(403)
+				case "GET /apis/kubevirt.io/v1/namespaces/lab/virtualmachines", "GET /apis/kubevirt.io/v1/namespaces/lab/virtualmachineinstances", "GET /api/v1/namespaces/lab/pods":
+					io.WriteString(w, `{"items":[]}`)
 				case "GET " + guestVolumesPath + "/source":
 					io.WriteString(w, vmSource)
 				case "GET " + path:
