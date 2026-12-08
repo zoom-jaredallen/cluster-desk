@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC27 local disk placement
+
+[RC27 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.27) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48034936596) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/158d15f3b35dc5fed6c2e3cf650f9cafd0ef9c59)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/d0209519b1de7353922ad0db64a86801c6743a05) opens local disk placement directly, checks the entered node, keeps explicit toleration consent and combines duplicate guidance. Capacity uses binary units. Disk actions refresh on phase changes and remain stable during progress updates. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48034261148) passed on both architectures.
+
+See [qualification evidence](validation.md) for storage, token and rollout boundaries.
+
 ## 1.5 RC26 Flux ownership and direct administration
 
 [RC26 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.26) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48031892483) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8d12586d1a412a3d25f93567b93ae31a75af4b4b)

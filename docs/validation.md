@@ -1,6 +1,38 @@
 # Cluster Desk qualification · 8 December 2026
 
-## Current candidate · v1.5.0-rc.26
+## Current candidate · v1.5.0-rc.27
+
+[RC27 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.27) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48034936596) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/158d15f3b35dc5fed6c2e3cf650f9cafd0ef9c59)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/d0209519b1de7353922ad0db64a86801c6743a05) opens local disk placement directly, checks the entered node, keeps explicit toleration consent and combines duplicate guidance. Capacity uses binary units. Disk actions refresh on phase changes and remain stable during progress updates. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48034261148) passed on both architectures.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:461a938383ffe6b3bc0ad4ebc9aeb261786b40885a8f77623001d73eaff45de9` |
+| amd64 | `sha256:653d56cc56dce874af6f6af4d4894ca0212231286f0ec4a6d77c8db9eaeb9f29` |
+| arm64 | `sha256:bb41b2ac061c7ebcb3a920404bc0acb941c2e1db9f751f1ecd75357f7750f883` |
+| cluster-desk-1.5.0-rc.27.tgz | `853acdfebf3926495839cc538df0fed4e3f7c0fdbd0634683f2f1ce49f753ce7` |
+| cluster-desk-values.yaml | `671457d598388cb7bd7e7ba217e48559662aff27cbe8bf788e4038a9feace488` |
+| offline-amd64.tar.gz | `28e753f6b6ba7381d413748f6138d8cb3e4049b3c938dd196e3fdd5e75db06ae` |
+| offline-arm64.tar.gz | `f9341fef36a5f8891ea267871783233f3810f1cc9e84c37945e7f66f2b34ad1a` |
+
+### Qualification
+
+The Go suite, MCP race tests, chart checks, API compatibility checks, 25 frontend unit tests and 176 browser tests passed. Native ARM64 and AMD64 builds passed. Release verification checked the image index, platform artifacts, attestations and published file hashes.
+
+Kubelab Helm revision 80 ran on ARM64. Health and readiness returned 200. The scheduled verification Job succeeded with the published image digest. The rendered release matched RC26 after version and image substitution. Sampled Kubernetes permissions and pre-existing VM, disk and application claim identities were unchanged.
+
+In the live browser an administrator opened a pending local disk, saw one placement notice and entered an AMD64 node. The node review appeared automatically. Binding still required explicit consent to the displayed scheduling toleration. A small synthetic QCOW2 reached CDI Succeeded on local SSD storage. The test covered upload and conversion, without a multi-gigabyte transfer, guest boot or a byte comparison.
+
+The browser stopped an unscheduled guest, opened its run strategy directly in Settings and deleted the halted VM through a separate review. The independent DataVolume kept its identity. Temporary guests, claims and volumes were cleaned up. Only disposable test volumes had their reclaim policy changed for cleanup.
+
+The live browser also verified Git destination settings and Flux ownership guidance. The RC26 exercise below used a synthetic secret and local CLI authentication for disposable Git commits. A user-issued token was not installed or tested.
+
+### Rollback
+
+Revert the linked Kubelab rollout to restore RC26 together with its image pin. Revoke any provisioned GitHub token and remove its manifest and resource entry separately if disconnecting. Rolling back Cluster Desk leaves Git changes, VM lifecycle actions and storage in their current state.
+
+## Previous candidate · v1.5.0-rc.26
 
 [RC26 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.26) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48031892483) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8d12586d1a412a3d25f93567b93ae31a75af4b4b)
 
