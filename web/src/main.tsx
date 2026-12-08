@@ -1665,6 +1665,7 @@ function App() {
                   />
                 ) : page === "vms" ? (
                   <VMWorkspace
+                    admin={admin}
                     listKey={route.navKey}
                     key={namespace}
                     actor={
@@ -1672,7 +1673,9 @@ function App() {
                     }
                     s={s}
                     pick={pick}
-                    canManage={(ns) => canWrite(session.data, ns)}
+                    canManage={(ns) =>
+                      canWrite(session.data, ns) && !moduleMissing
+                    }
                     refresh={() => setRev((v) => v + 1)}
                     panel={(vm, pane) => (
                       <VMPanels

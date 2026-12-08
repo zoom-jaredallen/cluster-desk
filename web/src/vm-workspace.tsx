@@ -26,7 +26,7 @@ import {
 import type { Snapshot, VM } from "./model";
 import { Drawer, Status } from "./components";
 import { Catalog, type Selection } from "./catalog";
-import { BulkPower } from "./bulk-power";
+import { VMToolbar } from "./vm-toolbar";
 import {
   guestURL,
   listURL,
@@ -324,6 +324,7 @@ function Tree({ rows, close }: { rows: VM[]; close: () => void }) {
 }
 type View = { name: string; url: string; cols: string[] };
 type Props = {
+  admin: boolean;
   listKey: string;
   s: Snapshot;
   actor: string;
@@ -333,6 +334,7 @@ type Props = {
   panel: (vm: VM, pane: Pane) => ReactNode;
 };
 export function VMWorkspace({
+  admin,
   listKey,
   s,
   actor,
@@ -478,7 +480,7 @@ export function VMWorkspace({
         select={pick}
         canManage={canManage}
         refresh={refresh}
-        fleet={{ selection, setSelection, cols, inventory: s.vms }}
+        fleet={{ admin, selection, setSelection, cols, inventory: s.vms }}
       />
       {drawer && (
         <Drawer title={drawer} onClose={() => show("")}>
@@ -628,33 +630,33 @@ export function VMWorkspace({
               {v.guestArch?.toUpperCase() || "Unknown architecture"} ·{" "}
               {v.node || "Unassigned"}
             </p>
-            {canManage(v.namespace) && (
-              <BulkPower
-                single
-                selection={[v]}
-                inventory={s.vms}
-                canManage={canManage}
-                clear={() => {}}
-                refresh={refresh}
-              />
-            )}
-            <nav className="vm-tabs" aria-label="VM sections">
-              {panes.map((t) => (
-                <a
-                  key={t}
-                  aria-current={t === pane ? "page" : undefined}
-                  href={guestURL(v, t, inspect)}
-                >
-                  {t}
-                </a>
-              ))}
-            </nav>
-            {["Overview", "Hardware"].includes(pane) && v.node && (
-              <p className="vm-advice">{placement(v, s.nodes)}</p>
-            )}
-            <div key={pane} className="vm-content">
-              {panel(v, pane)}
-            </div>
+            <VMToolbar
+              admin={admin}
+              single
+              selection={[v]}
+              inventory={s.vms}
+              canManage={canManage}
+              clear={() => setSelection([])}
+              refresh={refresh}
+            >
+              <nav className="vm-tabs" aria-label="VM sections">
+                {panes.map((t) => (
+                  <a
+                    key={t}
+                    aria-current={t === pane ? "page" : undefined}
+                    href={guestURL(v, t, inspect)}
+                  >
+                    {t}
+                  </a>
+                ))}
+              </nav>
+              {["Overview", "Hardware"].includes(pane) && v.node && (
+                <p className="vm-advice">{placement(v, s.nodes)}</p>
+              )}
+              <div key={pane} className="vm-content">
+                {panel(v, pane)}
+              </div>
+            </VMToolbar>
           </article>
         )}
       </div>

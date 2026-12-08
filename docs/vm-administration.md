@@ -1,6 +1,6 @@
 # VM administration
 
-Use the VM drawer for a single guest. Review the namespace and current instance before requesting a power change. Managed deployments also check the signed-in role and namespace. Kubernetes makes the final authorization and admission decisions.
+Open the guest workspace or select one visible VM in the inventory. Review the namespace and current instance before requesting a power change. Managed deployments also check the signed-in role and namespace. Kubernetes makes the final authorization and admission decisions.
 
 ## Restart, pause and resume
 
@@ -32,10 +32,10 @@ The API tests the VM UID and resource version in the JSON Patch. On conflict, re
 
 ## Delete with a storage review
 
-1. Stop the VM and verify backups. Check whether GitOps or another controller will recreate it.
-2. Review the persistent disks and type the VM name. **Keep disks** requests Kubernetes orphan propagation. This is the default and applies to other dependents too. Independently managed disks stay independent. Temporary guest state such as an empty disk does not survive deletion.
-3. Choose deletion of owned disks only when you intend to remove their contents. This requests foreground garbage collection. The application requires attached, ready template DataVolumes with a single matching VM controller owner, bound claims owned by those DataVolumes and no detected additional consumers. Another VM template, instance or active pod referencing an owned claim blocks this choice. Uncertain ownership or incomplete consumer checks also block it. The application never sends a separate disk delete request.
-4. Watch the VM disappear and confirm retained DataVolumes and PVCs. Kubernetes finalizers can delay deletion. The storage reclaim policy controls what happens to the backing volume after claim deletion.
+1. Open the separate trash icon or **Settings → Manage VM → Review deletion**. Verify backups. Stop the VM separately and open a fresh review once its instance disappears. Check whether GitOps or another controller will recreate it.
+2. Review the persistent disks and type the VM name. Keeping persistent disks requests Kubernetes orphan propagation. This is the default and applies to other dependents too. Independently managed disks stay independent. Temporary guest state such as an empty disk does not survive deletion.
+3. Select **Also delete VM-owned disks** only when you intend to remove their contents. Check the disposition beside every disk and acknowledge the data loss. This requests foreground garbage collection. The application requires attached, ready template DataVolumes with a single matching VM controller owner, bound claims owned by those DataVolumes and no detected additional consumers. Another VM template, instance or active pod referencing an owned claim blocks this choice. Uncertain ownership or incomplete consumer checks also block it. The application never sends a separate disk delete request.
+4. Submit once. A conflict clears confirmation and requires a new review. Follow **Recent tasks** in this browser tab. Requested means the API accepted the operation. Observed requires the guest to disappear from inventory and a direct check to confirm absence. If the outcome is unknown, use **Check removal** for a read-only check and consult Activity before retrying. Verify retained DataVolumes and PVCs independently. Kubernetes finalizers can delay deletion. The storage reclaim policy controls what happens to the backing volume after claim deletion.
 
 **Retained configuration.** KubeVirt can leave orphaned ControllerRevisions after a keep-disks deletion. These records can contain previous guest configuration. Account for them in your retention policy. Before any cleanup, verify the original owner UID, the exact revision identity and the absence of other consumers. Cluster Desk does not request permission to remove revisions in the managed deployment example.
 

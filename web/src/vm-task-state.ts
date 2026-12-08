@@ -11,7 +11,7 @@ export type State =
 export type Task = Pick<VM, "namespace" | "name" | "uid" | "instanceUID"> & {
   id: string;
   at: number;
-  action: Power;
+  action: Power | "delete";
   state: State;
   reason?: string;
   finished?: number;
@@ -20,7 +20,7 @@ export type Task = Pick<VM, "namespace" | "name" | "uid" | "instanceUID"> & {
 export const active = (t: Task) =>
   ["Queued", "Sending", "Requested"].includes(t.state);
 export function observe(t: Task, rows: VM[], now: number): Task {
-  if (t.state !== "Requested") return t;
+  if (t.state !== "Requested" || t.action === "delete") return t;
   const v = rows.find((x) => x.namespace === t.namespace && x.name === t.name);
   if (v && v.uid !== t.uid)
     return {

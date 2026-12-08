@@ -16,7 +16,7 @@ export const impact = {
   resume: "Continue execution of the paused guest.",
 };
 export type Power = keyof typeof impact;
-export const title = (action: Power) =>
+export const title = (action: Power | "delete") =>
   action[0].toUpperCase() + action.slice(1);
 export const sameVM = (a: VM, b: VM) =>
   !!a.uid &&
@@ -76,6 +76,15 @@ async function request(
   if (!response.ok) {
     if (response.status === 401)
       window.dispatchEvent(new Event("clusterdesk-session-expired"));
+    if (
+      method === "DELETE" &&
+      (response.status >= 500 || response.status === 408)
+    )
+      throw Error(
+        "Deletion outcome unknown (HTTP " +
+          response.status +
+          "). Use Check removal in Recent tasks and check Activity before retrying.",
+      );
     const error = await response.json().catch(() => ({}));
     throw Error(
       error?.message ||

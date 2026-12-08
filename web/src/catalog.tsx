@@ -1,9 +1,10 @@
 import { guestURL } from "./vm-route";
 import { Monitor } from "lucide-react";
+import { VMAddresses, addressText } from "./vm-addresses";
 import { Badge, Status } from "./components";
 import { arch, fmt, quantityGiB, displayCapacity } from "./model";
 import type { Snapshot, VM, Disk, Host, ModuleItem, Page } from "./model";
-import { BulkPower } from "./bulk-power";
+import { VMToolbar } from "./vm-toolbar";
 import { useRows, RowTable, type Column, type Facet } from "./resource-table";
 import { sameVM } from "./vm-operations";
 export type Selection =
@@ -13,6 +14,7 @@ export type Selection =
   | { type: "module"; item: ModuleItem };
 type Props = {
   fleet?: {
+    admin: boolean;
     selection: VM[];
     setSelection: (v: VM[]) => void;
     cols: string[];
@@ -259,10 +261,7 @@ export function Catalog({
         case "application":
           return v.application;
         case "address":
-          return v.interfaces
-            ?.map((i) => i.address)
-            .filter(Boolean)
-            .join(", ");
+          return addressText(v);
         case "compute":
           return [v.vcpus ? v.vcpus + " vCPU" : "", v.guestMemory]
             .filter(Boolean)
@@ -277,7 +276,17 @@ export function Catalog({
       compute: "Configured compute",
       disks: "Disks",
     }))
-      columns.push({ key, label, value: (e) => value(key, e) });
+      columns.push({
+        key,
+        label,
+        value: (e) => value(key, e),
+        ...(key === "address"
+          ? {
+              render: (e: Selection) =>
+                e.type === "vms" ? <VMAddresses vm={e.item} /> : null,
+            }
+          : {}),
+      });
   }
   const view = useRows({
     name:
@@ -328,9 +337,7 @@ export function Catalog({
   const selection = fleet?.selection ?? [],
     setSelection = fleet?.setSelection ?? (() => {});
   const selectable = shown.flatMap((e) =>
-    e.type === "vms" && e.item.uid && canManage(e.item.namespace)
-      ? [e.item]
-      : [],
+    e.type === "vms" && e.item.uid ? [e.item] : [],
   );
   const picked = (vm: VM) => selection.some((x) => sameVM(x, vm));
   const all = selectable.length > 0 && selectable.every(picked);
@@ -341,9 +348,8 @@ export function Catalog({
         : selection.filter((x) => !vms.some((v) => sameVM(x, v))),
     );
   }
-  const multiselect =
-    page === "vms" &&
-    (selection.length > 0 || s.vms.some((v) => canManage(v.namespace)));
+  // Selection also opens read-only details. Each mutation checks write scope.
+  const multiselect = page === "vms" && !!fleet;
   const running = s.vms.filter((v) => v.status === "Running"),
     arm = running.filter((v) => v.hostArch?.toLowerCase() === "arm64").length,
     amd = running.filter((v) => v.hostArch?.toLowerCase() === "amd64").length,
@@ -357,7 +363,7 @@ export function Catalog({
           {other > 0 && <span>Unknown {other}</span>}
         </div>
       )}
-      <section className="panel">
+      <section className={fleet ? "panel vm-inventory" : "panel"}>
         <RowTable
           view={view}
           rowKey={(e) =>
@@ -369,8 +375,9 @@ export function Catalog({
           }
           empty="No resources visible in this scope."
           above={
-            multiselect && (
-              <BulkPower
+            fleet && (
+              <VMToolbar
+                admin={fleet.admin}
                 hidden={
                   selection.filter((v) => !selectable.some((x) => sameVM(x, v)))
                     .length
@@ -382,6 +389,13 @@ export function Catalog({
                 refresh={refresh}
               />
             )
+          }
+          activateRow={
+            multiselect
+              ? (e) => {
+                  if (e.type === "vms" && e.item.uid) setSelection([e.item]);
+                }
+              : undefined
           }
           selection={
             multiselect
@@ -411,7 +425,6 @@ export function Catalog({
                         checked={picked(e.item)}
                         disabled={
                           !e.item.uid ||
-                          !canManage(e.item.namespace) ||
                           (!picked(e.item) && selection.length === 50)
                         }
                         onChange={(event) =>

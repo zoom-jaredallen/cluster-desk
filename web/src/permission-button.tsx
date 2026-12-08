@@ -37,7 +37,7 @@ type Props = ComponentProps<"button"> & {
 
 // A new target never inherits the previous target's decision. The API still
 // checks the write itself, including resource versions and admission.
-function useDecision({
+export function useDecision({
   permission,
   namespace,
   resourceName = "",

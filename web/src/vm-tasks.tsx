@@ -15,10 +15,16 @@ import { active, observe, type Task, type State } from "./vm-task-state";
 import { title, type Power } from "./vm-operations";
 import { useData } from "./use-data";
 type Tracker = {
+  deleting: (uid: string) => boolean;
   batch?: (action: Power, targets: PowerTarget[]) => Promise<void>;
   enqueue: (v: VM, a: Power) => string;
   set: (id: string, state: State, reason?: string) => void;
-  send: <T>(v: VM, a: Power, fn: () => Promise<T>, id?: string) => Promise<T>;
+  send: <T>(
+    v: VM,
+    a: Task["action"],
+    fn: () => Promise<T>,
+    id?: string,
+  ) => Promise<T>;
   alive: () => boolean;
 };
 const Context = createContext<Tracker | null>(null);
@@ -66,7 +72,9 @@ export function VMTasks({
 }) {
   const key = "clusterdesk.vm.tasks." + actor;
   const [local, update] = useState(() =>
-      actor && !background ? read(key) : [],
+      actor
+        ? read(key).filter((t) => !background || t.action === "delete")
+        : [],
     ),
     [open, toggle] = useState(false),
     [tick, advance] = useState(0);
@@ -76,9 +84,10 @@ export function VMTasks({
     tick,
   );
   const rows = background
-    ? (remote.data?.items ?? [])
-        .filter((t) => !hidden.includes(t.id))
-        .slice(0, 100)
+    ? [
+        ...local,
+        ...(remote.data?.items ?? []).filter((t) => !hidden.includes(t.id)),
+      ].sort((a, b) => b.at - a.at)
     : local;
   const pendingRemote = remote.data?.items.some(active);
   useEffect(() => {
@@ -116,7 +125,7 @@ export function VMTasks({
     };
   }, []);
   useEffect(() => {
-    if (actor && !background)
+    if (actor)
       try {
         sessionStorage.setItem(
           key,
@@ -124,7 +133,9 @@ export function VMTasks({
         );
       } catch {}
   }, [rows, key, actor]);
-  const watching = !background && rows.some((t) => t.state === "Requested");
+  const watching =
+    !background &&
+    rows.some((t) => t.state === "Requested" && t.action !== "delete");
   const scopes = [
     ...new Set(
       rows.filter((t) => t.state === "Requested").map((t) => t.namespace),
@@ -162,7 +173,7 @@ export function VMTasks({
         ),
       );
   }, [snapshot.sampled, snapshot.error, snapshot.busy, tick, watching]);
-  function enqueue(v: VM, action: Power) {
+  function enqueue(v: VM, action: Task["action"]) {
     const id = crypto.getRandomValues(new Uint32Array(4)).join("-"),
       { namespace, name, uid, instanceUID } = v;
     update((old) =>
@@ -201,7 +212,7 @@ export function VMTasks({
   }
   async function send<T>(
     v: VM,
-    a: Power,
+    a: Task["action"],
     fn: () => Promise<T>,
     id: string = enqueue(v, a),
   ) {
@@ -229,6 +240,10 @@ export function VMTasks({
   return (
     <Context.Provider
       value={{
+        deleting: (uid) =>
+          local.some(
+            (t) => t.uid === uid && t.action === "delete" && active(t),
+          ),
         batch: background ? batch : undefined,
         enqueue,
         set,
@@ -237,6 +252,11 @@ export function VMTasks({
       }}
     >
       {children}
+      {local
+        .filter((t) => t.action === "delete" && t.state === "Requested")
+        .map((t) => (
+          <ObserveDeletion key={t.id} task={t} finish={set} />
+        ))}
       {actor && (show || rows.length > 0) && (
         <aside className="vm-tray" aria-label="Recent VM tasks">
           <button
@@ -247,15 +267,20 @@ export function VMTasks({
             <ListChecks size={17} />
             Recent tasks · {rows.length}
             <span aria-live="polite">
-              {pending
-                ? pending + " pending"
-                : rows[0]
-                  ? title(rows[0].action) +
-                    " · " +
-                    rows[0].name +
-                    " · " +
-                    rows[0].state
-                  : "VM power operations"}
+              {rows[0]?.action === "delete" && rows[0].state === "Requested"
+                ? "Deletion requested for " +
+                  rows[0].namespace +
+                  "/" +
+                  rows[0].name
+                : pending
+                  ? pending + " pending"
+                  : rows[0]
+                    ? title(rows[0].action) +
+                      " · " +
+                      rows[0].name +
+                      " · " +
+                      rows[0].state
+                    : "VM operations"}
             </span>
             {open ? <ChevronDown /> : <ChevronUp />}
           </button>
@@ -265,25 +290,28 @@ export function VMTasks({
                 <small>
                   {background
                     ? persistent
-                      ? "Saved on the server. "
-                      : "Held in server memory until restart. "
+                      ? "Power requests are saved on the server. "
+                      : "Power requests stay in server memory until restart. "
                     : "Power requests in this browser tab. "}
-                  Observed means the requested state was seen. Check Activity
-                  before retrying unknown outcomes.
+                  Deletion status is tracked in this tab. Observed means the
+                  requested state was seen. Check Activity before retrying
+                  unknown outcomes.
                 </small>
                 <a href="#/activity">Activity</a>
                 {background && (
                   <a href="#/settings?section=tasks">Task history</a>
                 )}
                 <button
-                  onClick={() =>
-                    background
-                      ? hide((old) => [
-                          ...old,
-                          ...rows.filter((t) => !active(t)).map((t) => t.id),
-                        ])
-                      : update((old) => old.filter(active))
-                  }
+                  onClick={() => {
+                    update((old) => old.filter(active));
+                    if (background)
+                      hide((old) => [
+                        ...old,
+                        ...(remote.data?.items ?? [])
+                          .filter((t) => !active(t))
+                          .map((t) => t.id),
+                      ]);
+                  }}
                 >
                   {background ? "Hide finished" : "Clear finished"}
                 </button>
@@ -299,17 +327,26 @@ export function VMTasks({
                   <time>{new Date(t.at).toLocaleTimeString()}</time>
                   <span>
                     {title(t.action)} ·{" "}
-                    <a
-                      href={guestURL(
-                        t,
-                        "Events",
-                        false,
-                        new URLSearchParams({ namespace: t.namespace }),
-                      )}
-                    >
-                      {t.namespace}/{t.name}
-                    </a>
+                    {t.action === "delete" && t.state === "Observed" ? (
+                      <span>
+                        {t.namespace}/{t.name}
+                      </span>
+                    ) : (
+                      <a
+                        href={guestURL(
+                          t,
+                          "Events",
+                          false,
+                          new URLSearchParams({ namespace: t.namespace }),
+                        )}
+                      >
+                        {t.namespace}/{t.name}
+                      </a>
+                    )}
                     {t.reason && <small>{t.reason}</small>}
+                    {t.action === "delete" && t.state === "Unknown" && (
+                      <CheckRemoval task={t} finish={set} />
+                    )}
                   </span>
                   <strong>{t.state}</strong>
                   <small>
@@ -326,5 +363,129 @@ export function VMTasks({
         </aside>
       )}
     </Context.Provider>
+  );
+}
+
+// A missing row alone can mean a partial list, a changed scope or lost access.
+// Confirm absence with a second, UID-bound read. Never retry the DELETE.
+function ObserveDeletion({
+  task,
+  finish,
+}: {
+  task: Task;
+  finish: Tracker["set"];
+}) {
+  const latest = useRef(finish);
+  useEffect(() => {
+    latest.current = finish;
+  }, [finish]);
+  useEffect(() => {
+    const abort = new AbortController();
+    let timer: number;
+    function end(state: State, message: string) {
+      if (!abort.signal.aborted) latest.current(task.id, state, message);
+    }
+    async function check() {
+      if (Date.now() - (task.requested ?? task.at) > 300000)
+        return end(
+          "Unknown",
+          "Removal was not confirmed. Check inventory and Activity.",
+        );
+      if (!document.hidden) {
+        const result = await removal(task, abort.signal);
+        if (result === "gone") return end("Observed", removalNotes.gone);
+        if (result === "replaced") return end("Unknown", removalNotes.replaced);
+      }
+      if (!abort.signal.aborted) timer = window.setTimeout(check, 5000);
+    }
+    void check();
+    return () => {
+      abort.abort();
+      window.clearTimeout(timer);
+    };
+  }, [task.id, task.requested, task.namespace, task.name, task.uid, task.at]);
+  return null;
+}
+
+const removalNotes = {
+  gone: "VM removal confirmed. Check Disks separately.",
+  replaced: "A different VM now uses this name. Check Activity.",
+  present: "The original VM is still listed. Check Activity before retrying.",
+  uncertain: "Could not confirm removal. Check access, inventory and Activity.",
+};
+
+async function removal(
+  task: Task,
+  cancel?: AbortSignal,
+): Promise<keyof typeof removalNotes> {
+  const timeout = AbortSignal.timeout(12000);
+  const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout;
+  try {
+    const response = await fetch(
+      "/api/v1/inventory?" + new URLSearchParams({ namespace: task.namespace }),
+      { signal, cache: "no-store" },
+    );
+    if (!response.ok) return "uncertain";
+    const s: Snapshot = await response.json();
+    const current = s.vms.find(
+      (v) => v.namespace === task.namespace && v.name === task.name,
+    );
+    if (current) return current.uid === task.uid ? "present" : "replaced";
+    if (s.warnings?.some((w) => /^Virtual machines:/i.test(w)))
+      return "uncertain";
+    const direct = await fetch(
+      "/api/v1/namespaces/" +
+        encodeURIComponent(task.namespace) +
+        "/vms/" +
+        encodeURIComponent(task.name) +
+        "/administration",
+      {
+        signal,
+        cache: "no-store",
+        headers: { "X-ClusterDesk-VM-UID": task.uid },
+      },
+    );
+    // An ingress or a missing dependent can also return 404. Only accept
+    // Kubernetes' missing-resource response for this specific guest.
+    if (
+      direct.status === 404 &&
+      direct.headers.get("content-type")?.includes("application/json")
+    ) {
+      const error = await direct.json();
+      if (
+        error.code === 404 &&
+        error.message ===
+          'virtualmachines.kubevirt.io "' + task.name + '" not found'
+      )
+        return "gone";
+    }
+  } catch {
+    /* An interrupted read cannot establish removal. */
+  }
+  return "uncertain";
+}
+
+function CheckRemoval({
+  task,
+  finish,
+}: {
+  task: Task;
+  finish: Tracker["set"];
+}) {
+  const [checking, setChecking] = useState(false);
+  async function check() {
+    setChecking(true);
+    const result = await removal(task);
+    finish(
+      task.id,
+      result === "gone" ? "Observed" : "Unknown",
+      removalNotes[result],
+    );
+    setChecking(false);
+  }
+  return (
+    <button disabled={checking} onClick={() => void check()}>
+      {checking ? "Checking…" : "Check removal"}
+    </button>
   );
 }

@@ -1,3 +1,4 @@
+import { VMAddresses } from "./vm-addresses";
 import type { VM, Snapshot } from "./model";
 import type { Selection } from "./catalog";
 import { guestURL, query, type Pane } from "./vm-route";
@@ -80,10 +81,7 @@ export function VMPanels({
             </Pair>
             <Pair name="Guest memory">{vm.guestMemory || "Not specified"}</Pair>
             <Pair name="Reported addresses">
-              {vm.interfaces
-                ?.map((i) => i.address)
-                .filter(Boolean)
-                .join(", ") || "Unavailable"}
+              <VMAddresses vm={vm} />
             </Pair>
             {vm.status === "Running" && (
               <GuestPanel key={"guest/" + vm.uid} vm={vm} />

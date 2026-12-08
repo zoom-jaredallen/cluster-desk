@@ -1,6 +1,7 @@
-import { useTasks } from "./vm-tasks";
+import { OpenDeletion } from "./vm-delete";
 import { PermissionButton } from "./permission-button";
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -10,20 +11,11 @@ import {
 import { Trash2, X } from "lucide-react";
 import type { VM } from "./model";
 import type { VMAdministration, VMAdministrationChange } from "./api/generated";
-import {
-  administration,
-  available,
-  changeVM,
-  deleteVM,
-  impact,
-  powerVM,
-  title,
-  type Power,
-} from "./vm-operations";
+import { administration, changeVM } from "./vm-operations";
 
 type Props = {
   vm: VM;
-  mode: "power" | "manage";
+
   close: () => void;
   notify: (message: string) => void;
 };
@@ -46,9 +38,7 @@ export function VMAdministrationPanel(props: Props) {
   return (
     <div className="op-panel">
       <header>
-        <h3>
-          {props.mode === "power" ? "Power actions" : "VM administration"}
-        </h3>
+        <h3>VM administration</h3>
         <button
           className="icon-button"
           aria-label="Close administration"
@@ -185,23 +175,19 @@ function differences(
 function Review({
   vm,
   report: r,
-  mode,
+
   notify,
 }: Props & { report: VMAdministration }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [action, setAction] = useState<Power>(),
-    [stage, setStage] = useState<"edit" | "review" | "delete">("edit");
+  const [stage, setStage] = useState<"edit" | "review">("edit");
   const [strategy, setStrategy] = useState(r.runStrategy),
     [priority, setPriority] = useState(r.priorityClassName);
   const [labels, setLabels] = useState<Pair[]>(Object.entries(r.labels || {})),
     [annotations, setAnnotations] = useState<Pair[]>(
       Object.entries(r.annotations || {}),
     );
-  const [cascade, setCascade] = useState(false),
-    [ack, setAck] = useState(false),
-    [name, setName] = useState("");
-  const tasks = useTasks();
+  const openDelete = useContext(OpenDeletion);
   const target = vm.namespace + "/" + vm.name;
   async function submit(fn: () => Promise<unknown>, message: string) {
     if (busy || error) return;
@@ -226,74 +212,6 @@ function Review({
         </p>
       </div>
     );
-  if (mode === "power") {
-    const choices = (["restart", "pause", "resume"] as const).filter((a) =>
-      available(vm, a, r),
-    );
-    return action ? (
-      <>
-        <ReviewHeading>
-          {title(action)} {target}?
-        </ReviewHeading>
-        <p>{impact[action]}</p>
-        <div className="op-buttons">
-          <button disabled={busy} onClick={() => setAction(undefined)}>
-            Back
-          </button>
-          <PermissionButton
-            namespace={vm.namespace}
-            resourceName={vm.name}
-            permission={action}
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              submit(
-                () =>
-                  tasks.batch
-                    ? tasks.batch(action, [
-                        {
-                          namespace: vm.namespace,
-                          name: vm.name,
-                          uid: vm.uid,
-                          instanceUID: r.instanceUID,
-                          instanceVersion: r.instanceVersion,
-                          resourceVersion: r.resourceVersion,
-                        },
-                      ])
-                    : tasks.send(
-                        { ...vm, instanceUID: r.instanceUID },
-                        action,
-                        () => powerVM(vm, action, r),
-                      ),
-                title(action) +
-                  (tasks.batch ? " queued for " : " requested for ") +
-                  vm.name +
-                  ". Check VM status for completion.",
-              )
-            }
-          >
-            Confirm {action}
-          </PermissionButton>
-        </div>
-      </>
-    ) : choices.length ? (
-      <div className="op-buttons">
-        {choices.map((a) => (
-          <PermissionButton
-            namespace={vm.namespace}
-            resourceName={vm.name}
-            permission={a}
-            key={a}
-            onClick={() => setAction(a)}
-          >
-            {title(a)} VM
-          </PermissionButton>
-        ))}
-      </div>
-    ) : (
-      <p>No additional actions are available for this instance.</p>
-    );
-  }
   const patch: VMAdministrationChange = { resourceVersion: r.resourceVersion };
   const changes: Difference[] = [];
   const chosen = strategies.find((s) => s === strategy);
@@ -368,105 +286,6 @@ function Review({
         </div>
       </>
     );
-  if (stage === "delete")
-    return (
-      <>
-        <ReviewHeading>Delete {target}?</ReviewHeading>
-        <p>
-          This removes the VM definition. Save anything you need and withdraw
-          published Services first. Keeping disks can also leave Services and
-          configuration revisions behind.
-        </p>
-        <p>
-          <strong>Retained by this request</strong>
-          <br />
-          {r.retainedDisks.join(", ") || "None"}
-        </p>
-        <p>
-          <strong>VM-owned disks · {cascade ? "delete" : "keep"}</strong>
-          <br />
-          {r.ownedDisks.join(", ") || "None"}
-        </p>
-        {r.cascadeReason ? (
-          <p>{r.cascadeReason}</p>
-        ) : (
-          r.ownedDisks.length > 0 && (
-            <label className="op-check">
-              <input
-                type="checkbox"
-                checked={cascade}
-                disabled={busy}
-                onChange={(e) => {
-                  setCascade(e.target.checked);
-                  setAck(false);
-                }}
-              />
-              Also delete VM-owned disks
-            </label>
-          )
-        )}
-        {cascade && (
-          <label className="op-check warning">
-            <input
-              type="checkbox"
-              checked={ack}
-              disabled={busy}
-              onChange={(e) => setAck(e.target.checked)}
-            />
-            I understand that deleting these disks can permanently erase their
-            data.
-          </label>
-        )}
-        <label className="field">
-          Confirm VM name
-          <input
-            autoComplete="off"
-            placeholder={vm.name}
-            disabled={busy}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <div className="op-buttons">
-          <button
-            disabled={busy}
-            onClick={() => {
-              setStage("edit");
-              setName("");
-              setCascade(false);
-              setAck(false);
-            }}
-          >
-            Back
-          </button>
-          <PermissionButton
-            namespace={vm.namespace}
-            resourceName={vm.name}
-            permission="vmDelete"
-            className="destroy"
-            disabled={busy || name !== vm.name || (cascade && !ack)}
-            onClick={() =>
-              submit(
-                () =>
-                  deleteVM(vm, {
-                    resourceVersion: r.resourceVersion,
-                    confirmName: name,
-                    deleteOwnedDisks: cascade,
-                    ownedDisks: r.ownedDisks,
-                    retainedDisks: r.retainedDisks,
-                    deleteReview: r.deleteReview,
-                  }),
-                "Deletion requested for " +
-                  target +
-                  ". Check activity and inventory for updates.",
-              )
-            }
-          >
-            Delete VM
-          </PermissionButton>
-        </div>
-      </>
-    );
   return (
     <>
       {r.editReason ? (
@@ -523,26 +342,14 @@ function Review({
       )}
       <div className="deletion">
         <h4>Delete virtual machine</h4>
-        {r.deleteReason ? (
-          <p>{r.deleteReason}</p>
-        ) : (
-          <>
-            <p>
-              Review disk ownership and choose what to keep. Unsaved edits will
-              be ignored.
-            </p>
-            <PermissionButton
-              namespace={vm.namespace}
-              resourceName={vm.name}
-              permission="vmDelete"
-              disabled={!r.deleteReview}
-              onClick={() => setStage("delete")}
-            >
-              <Trash2 size={15} />
-              Review deletion
-            </PermissionButton>
-          </>
-        )}
+        <p>
+          Review the current VM and attached disks. Unsaved edits will be
+          ignored.
+        </p>
+        <button disabled={!openDelete} onClick={() => openDelete?.()}>
+          <Trash2 size={15} />
+          Review deletion
+        </button>
       </div>
     </>
   );

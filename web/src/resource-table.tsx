@@ -296,12 +296,14 @@ export function RowTable<T>({
   rowKey,
   empty,
   selection,
+  activateRow,
   above,
 }: {
   view: ReturnType<typeof useRows<T>>;
   rowKey: (row: T) => string;
   empty: string;
   selection?: { head: ReactNode; cell: (row: T) => ReactNode };
+  activateRow?: (row: T) => void;
   above?: ReactNode;
 }) {
   if (!view.shown.length && !view.active)
@@ -333,7 +335,25 @@ export function RowTable<T>({
           </thead>
           <tbody role="rowgroup">
             {view.shown.map((row) => (
-              <tr role="row" key={rowKey(row)}>
+              <tr
+                role="row"
+                key={rowKey(row)}
+                onClick={
+                  activateRow
+                    ? (event) => {
+                        if (
+                          !(event.target instanceof Element) ||
+                          event.target.closest(
+                            "button,input,select,textarea,a,label,dialog",
+                          ) ||
+                          window.getSelection()?.toString()
+                        )
+                          return;
+                        activateRow(row);
+                      }
+                    : undefined
+                }
+              >
                 {selection && (
                   <td role="cell" className="pick-cell">
                     {selection.cell(row)}

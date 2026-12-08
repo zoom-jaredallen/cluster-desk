@@ -135,7 +135,7 @@ export function Diagnostics({
             <p>
               {d.findings?.[0]?.title ||
                 guidance(d) ||
-                "Reported state · " + d.status}
+                "Reported state · " + (d.status || vm.status || "Unknown")}
             </p>
             {d.findings?.[0] && <p>{d.findings[0].nextStep}</p>}
             <small>Observed {stamp(d.sampledAt)}</small>
