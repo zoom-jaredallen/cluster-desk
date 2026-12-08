@@ -94,7 +94,9 @@ export function ToolButton({
           show(true);
         }}
         onBlur={hide}
-        onClick={() => {
+        onClick={(event) => {
+          // WebKit does not focus clicked buttons. Give the drawer a return target.
+          event.currentTarget.focus({ preventScroll: true });
           hide();
           if (blocked) show(true);
           else run();

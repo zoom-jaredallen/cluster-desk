@@ -33,7 +33,10 @@ export function VMAddresses({ vm }: { vm: VM }) {
         {ips.length > 1 && (
           <button
             aria-label={"View all " + ips.length + " addresses for " + vm.name}
-            onClick={() => show(true)}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              show(true);
+            }}
           >
             +{ips.length - 1}
           </button>

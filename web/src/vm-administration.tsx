@@ -346,7 +346,13 @@ function Review({
           Review the current VM and attached disks. Unsaved edits will be
           ignored.
         </p>
-        <button disabled={!openDelete} onClick={() => openDelete?.()}>
+        <button
+          disabled={!openDelete}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            openDelete?.();
+          }}
+        >
           <Trash2 size={15} />
           Review deletion
         </button>
