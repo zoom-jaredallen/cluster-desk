@@ -291,3 +291,37 @@ button.vm-delete-confirm:hover:not(:disabled) {
     position: static;
   }
 }
+
+:root.vm-dark .vm-body .vm-toolbar,
+:root.vm-dark .vm-selection strong {
+  color: #e5eff5;
+}
+:root.vm-dark .vm-inventory tr:has(.pick-cell input:checked) > td,
+:root.vm-dark .vm-toolbar .vm-tool[aria-pressed="true"] {
+  background: #214357;
+}
+:root.vm-dark .vm-toolbar .vm-tool.start {
+  color: #79dfb6;
+}
+:root.vm-dark .vm-toolbar .vm-tool.trash,
+:root.vm-dark .vm-more button:last-child:not(:disabled),
+:root.vm-dark .vm-remove {
+  color: #ffabb4;
+}
+:root.vm-dark .vm-toolbar button.vm-tool[aria-disabled="true"],
+:root.vm-dark .vm-more button:disabled {
+  color: var(--muted);
+  background: #132430;
+}
+:root.vm-dark .vm-delete .warning {
+  background: #493512;
+  color: #ffe4a6;
+}
+:root.vm-dark button.vm-delete-confirm {
+  background: #ae2534;
+  color: white;
+  border-color: #ffabb4;
+}
+:root.vm-dark button.vm-delete-confirm:hover:not(:disabled) {
+  background: #902430;
+}

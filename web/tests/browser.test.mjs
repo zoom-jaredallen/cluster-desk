@@ -60,9 +60,18 @@ async function fixture(
     loggedIn = true,
     diskUID = "disk-root",
     vmUID = "vm-stopped",
+    touch = false,
   } = {},
 ) {
-  const page = await browser.newPage();
+  const page = await browser.newPage(
+    touch
+      ? {
+          hasTouch: true,
+          viewport: { width: 320, height: 720 },
+          reducedMotion: "reduce",
+        }
+      : {},
+  );
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
   const errors = [];
@@ -2669,7 +2678,7 @@ test("bulk power accepts eligible VMs and keeps rejected requests visible", asyn
       : route.fulfill({ status: 202 });
   });
   await page.goto(base + "/#/vms");
-  await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByLabel("Select VMs on this page").check();
   await page.getByRole("button", { name: "Start", exact: true }).click();
   assert.equal(requests.length, 0);
   await page.getByRole("button", { name: "Start 2 VMs" }).click();
@@ -2795,7 +2804,7 @@ test("bulk resume reviews one paused instance and skips the stopped VM", async (
     r.fulfill({ json: adminReport }),
   );
   await page.goto(base + "/#/vms");
-  await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByLabel("Select VMs on this page").check();
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await page.getByText("Unavailable for this VM.").waitFor();
@@ -8428,7 +8437,7 @@ test("RC19 restart stays requested until a ready replacement is observed across 
     actions: ["restart"],
   });
   await page.goto(base + "/#/vms");
-  await page.getByLabel("Select writable VMs on this page").check();
+  await page.getByLabel("Select VMs on this page").check();
   await page.getByRole("button", { name: "Restart", exact: true }).click();
   await page.getByText("1 eligible · 1 skipped").waitFor();
   await page.getByRole("button", { name: "Restart 1 VM" }).click();
@@ -9393,4 +9402,63 @@ test("RC25 gateway uncertainty allows a read-only removal check without replay",
   await page.getByRole("button", { name: "Check removal" }).click();
   await page.getByText("Observed", { exact: true }).waitFor();
   assert.equal(writes, 1);
+});
+
+test("RC25 selectable inventory caps mixed scopes at 50 and keeps the toolbar reachable in dark mode", async (t) => {
+  const { page, vms } = await fixture(t);
+  await access(page, "operator", ["lab"]);
+  vms.push({ ...vms[1], namespace: "other", uid: "different" });
+  for (let i = 0; i < 497; i++)
+    vms.push({ ...vms[0], name: "worker-" + i, uid: "extra-" + i });
+  await page.goto(base + "/#/vms");
+  await page
+    .getByLabel("Rows per page for virtual machines")
+    .selectOption("100");
+  await page.getByLabel("Select other/debian-test").check();
+  assert.equal(
+    await page.getByLabel("Select lab/debian-test").isChecked(),
+    false,
+  );
+  await page.getByLabel("Select VMs on this page").click();
+  assert.equal(await page.locator(".pick-cell input:checked").count(), 50);
+  await page.getByRole("button", { name: "Use dark theme" }).click();
+  const bar = page.getByRole("group", { name: "VM actions" });
+  await bar.getByText(/Selection limit reached/).waitFor();
+  assert.ok(
+    await bar.getByRole("button", { name: "Review VM deletion" }).isDisabled(),
+  );
+  const bg = await page
+    .locator("tr:has(.pick-cell input:checked) td")
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.equal(bg, "rgb(33, 67, 87)");
+  await page.locator(".pick-cell input").nth(40).scrollIntoViewIfNeeded();
+  assert.ok(
+    await bar.evaluate((el) => {
+      const r = el.querySelector("button").getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + 12, r.top + 12));
+    }),
+  );
+});
+
+test("RC25 touch labels, action names and blocked reasons fit a narrow viewport", async (t) => {
+  const { page } = await fixture(t, { touch: true });
+  await access(page, "administrator");
+  await page.goto(base + "/#/vms");
+  const bar = page.getByRole("group", { name: "VM actions" });
+  await bar
+    .getByRole("button", { name: "Show action labels", pressed: true })
+    .waitFor();
+  const trash = bar.getByRole("button", { name: "Review VM deletion" });
+  assert.match(await trash.getAttribute("aria-describedby"), /./);
+  assert.ok((await trash.boundingBox()).height >= 44);
+  await bar.getByRole("button", { name: "More" }).tap();
+  const d = page.getByRole("dialog");
+  assert.ok(await d.getByRole("button", { name: "Settings" }).isDisabled());
+  await d.getByText("Select exactly one virtual machine.").first().waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
 });

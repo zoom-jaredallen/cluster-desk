@@ -403,7 +403,7 @@ export function Catalog({
                   head: (
                     <input
                       type="checkbox"
-                      aria-label="Select writable VMs on this page"
+                      aria-label="Select VMs on this page"
                       checked={all}
                       ref={(node) => {
                         if (node)
