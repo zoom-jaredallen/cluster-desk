@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC26 Flux ownership and direct administration
+
+[RC26 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.26) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48031892483) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8d12586d1a412a3d25f93567b93ae31a75af4b4b)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/ccd573da1fc8ba76c47da5b61837156da93adac9) shows disk actions on open and administration directly in VM Settings. It adds Flux ownership markers, reviewed GitHub commits and optional [sealed credentials](git-integration.md). New local uploads request filesystem storage with a single writer by default. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48031144090) covered both architectures and the API compatibility check.
+
+See [qualification evidence](validation.md) for storage, token and rollout boundaries.
+
 ## 1.5 RC25 VM controls and deletion review
 
 [RC25 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.25) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48019886754) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/5a4a87e9eb4fb357d2cc82999819e98e630d66e0)

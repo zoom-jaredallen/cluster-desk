@@ -1,6 +1,34 @@
 # Cluster Desk qualification · 8 December 2026
 
-## Current candidate · v1.5.0-rc.25
+## Current candidate · v1.5.0-rc.26
+
+[RC26 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.26) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48031892483) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8d12586d1a412a3d25f93567b93ae31a75af4b4b)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/ccd573da1fc8ba76c47da5b61837156da93adac9) shows disk actions on open and administration directly in VM Settings. It adds Flux ownership markers, reviewed GitHub commits and optional [sealed credentials](git-integration.md). New local uploads request filesystem storage with a single writer by default. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48031144090) covered both architectures and the API compatibility check.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:c28e40281026a1546f5fb8dc280a95eb9b22ee207530e11d0f73e437c17794b0` |
+| amd64 | `sha256:7a3f405acd214b7e8103c9b044b14320b4d6e73b3fb3807423c4336bbcf47893` |
+| arm64 | `sha256:626f8b6a42bedc5ea967c920d2ba94dbe67d81fd6820c53d74b5d551b81f7cf8` |
+| cluster-desk-1.5.0-rc.26.tgz | `ae9b76df40f31da0a86b2a0e7ce5f77e4576f6e783fa86c13b41e370c8b17976` |
+| cluster-desk-values.yaml | `c9a3da483e83a3f6a1393b427879d598ac8f26ca2dbb9853eda9e29bf378b257` |
+| offline-amd64.tar.gz | `754833b64ec99dfc7783aebe0a41edeb644d90d496bab7669134a01e7c756b4d` |
+| offline-arm64.tar.gz | `a5ea3e03247d7d57be52e8fc65479b7f63c9138dabf84891104d70caba4e1a91` |
+
+### Qualification
+
+The Go suite, MCP race tests, chart checks, compatibility checks, 25 frontend unit tests and 176 browser tests passed. The first native builds caught an outdated nested MCP dependency file. The release reran both architectures after correcting it.
+
+Kubelab Helm revision 78 ran on ARM64. Health and readiness returned 200, the verification Job succeeded on the new digest and sampled permissions matched RC25. The live browser showed the masked Git field, both ownership icons, reviewed Flux navigation and direct disk actions. Stop and subsequent deletion worked on a disposable pending guest while its independent disk survived. A synthetic QCOW2 reached CDI Succeeded on AMD64 local storage. This did not exercise a multi-gigabyte transfer or verify guest boot.
+
+An isolated Git exercise used the application change planner and commit requests with local GitHub CLI authentication. Flux applied a stop and a removal, retained the independent disk and decrypted two successive synthetic credentials. Temporary resources were removed. The deployment has no production token. Authentication using a user-issued fine-grained PAT remains unverified.
+
+### Rollback
+
+Revert the linked Kubelab rollout to restore RC25 together with its image pin. Revoke any provisioned GitHub token and remove its manifest and resource entry separately if disconnecting. Rolling back Cluster Desk leaves Git changes, VM lifecycle actions and storage in their current state.
+
+## Previous candidate · v1.5.0-rc.25
 
 [RC25 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.25) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48019886754) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/5a4a87e9eb4fb357d2cc82999819e98e630d66e0)
 
