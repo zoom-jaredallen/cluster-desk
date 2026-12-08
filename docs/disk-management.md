@@ -28,6 +28,14 @@ On a mixed cluster, inspect the registry index and select the child manifest for
 
 Select **Check disk status** in the upload drawer. This only reads CDI state. If processing finished, open the ready disk. If CDI is still working, check again later. When CDI reports UploadReady, **Retry entire file** starts at byte zero against the same DataVolume. A changed identity requires a fresh selection. If you closed the drawer, reopen the disk in **Disks** and select **Upload file** once it is ready to receive data.
 
+## Create a VM from an imported disk
+
+1. Open **Disks**, select a completed boot disk and choose **Create VM from disk**. The wizard keeps the namespace and disk identity fixed. This works for imported DataVolumes without a Cluster Desk format label. For ISO installation, use **Virtual machines → Create VM** and select the installer and a separate target.
+2. Confirm the guest architecture against the image. When the matching claim records a provisioning node, the form suggests that host and its architecture if visible. The host is a placement hint. Review the node and its tolerations for local storage. For portable storage, you can clear the host to allow automatic placement.
+3. Review the configuration and create the stopped VM. Starting it can change the original disk. Make an independent copy first if you need a reusable image. The shortcut is disabled when a visible VM already references the disk. Check other consumers before starting it.
+
+The wizard creates the VM in Kubernetes. A Flux-managed disk keeps its ownership. To manage the new VM through Flux, declare it separately in Git.
+
 ## Review an existing disk
 
 Open the disk to see its available actions. For delayed local binding, enter a target node directly in the disk view. Check the reported architecture and tolerations, confirm the node and select **Bind pending claim**. The review checks current ownership, capacity and known consumers. Refresh the review after any change or conflict. Confirm observed completion before retrying a timed-out operation.

@@ -4,6 +4,7 @@ import type { BindingJob, Disk, Node, Placement } from "./api/generated";
 // An empty selection leaves VM placement to the scheduler. A named selection
 // stays incomplete until the operator reviews the current node and its taints.
 export function NodePlacement({
+  initialNode = "",
   workload = false,
   automatic = false,
   nodes,
@@ -12,6 +13,7 @@ export function NodePlacement({
   value,
   onChange,
 }: {
+  initialNode?: string;
   workload?: boolean;
   automatic?: boolean;
   nodes: Node[];
@@ -21,7 +23,7 @@ export function NodePlacement({
   onChange: (selection: Placement | null | undefined) => void;
 }) {
   const list = useId();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialNode);
   const [node, setNode] = useState<Placement>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

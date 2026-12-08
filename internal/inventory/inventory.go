@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 type StorageClassUsage struct {
@@ -72,6 +74,7 @@ type VM struct {
 	DiskNames        []string      `json:"diskNames"`
 }
 type Disk struct {
+	ProvisioningNode string `json:"provisioningNode,omitempty"`
 	FluxOwner        string `json:"fluxOwner,omitempty"`
 	ImageSource      string `json:"imageSource,omitempty"`
 	TransferProgress string `json:"transferProgress,omitempty"`
@@ -304,6 +307,11 @@ func attachClaims(disks []Disk, claims []object) {
 			d := byUID[o.UID]
 			if d != nil && o.Controller && o.Kind == "DataVolume" && d.Namespace == p.Metadata.Namespace && d.Name == p.Metadata.Name {
 				d.ClaimRequest = p.Spec.Resources.Requests["storage"]
+				// The provisioner's choice is a placement hint. Shared storage
+				// can move, and the guest architecture still needs review.
+				if node := p.Metadata.Annotations.SelectedNode; len(validation.IsDNS1123Subdomain(node)) == 0 {
+					d.ProvisioningNode = node
+				}
 			}
 		}
 	}

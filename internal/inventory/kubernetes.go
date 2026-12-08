@@ -39,7 +39,8 @@ type object struct {
 		}
 		OwnerReferences []ownerReference
 		Annotations     struct {
-			Format string `json:"clusterdesk.local/format"`
+			Format       string `json:"clusterdesk.local/format"`
+			SelectedNode string `json:"volume.kubernetes.io/selected-node"`
 		}
 	}
 	Spec struct {

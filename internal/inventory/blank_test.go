@@ -18,17 +18,24 @@ func TestBlankOriginAndRequestedMode(t *testing.T) {
 func TestDiskClaimProjection(t *testing.T) {
 	var d, p object
 	json.Unmarshal([]byte(`{"metadata":{"name":"disk","namespace":"lab","uid":"123"},"spec":{"source":{"registry":{"url":"private"}}},"status":{"progress":"41.5%"}}`), &d)
-	json.Unmarshal([]byte(`{"metadata":{"name":"disk","namespace":"lab","ownerReferences":[{"uid":"123","kind":"DataVolume","controller":true}]},"spec":{"resources":{"requests":{"storage":"12Gi"}}}}`), &p)
+	json.Unmarshal([]byte(`{"metadata":{"name":"disk","namespace":"lab","annotations":{"volume.kubernetes.io/selected-node":"worker"},"ownerReferences":[{"uid":"123","kind":"DataVolume","controller":true}]},"spec":{"resources":{"requests":{"storage":"12Gi"}}}}`), &p)
 	disks := projectDisks([]object{d})
 	attachClaims(disks, []object{p})
-	if disks[0].ImageSource != "Registry image" || disks[0].TransferProgress != "41.5%" || disks[0].ClaimRequest != "12Gi" {
+	if disks[0].ImageSource != "Registry image" || disks[0].TransferProgress != "41.5%" || disks[0].ClaimRequest != "12Gi" || disks[0].ProvisioningNode != "worker" {
 		t.Fatal(disks)
 	}
+	p.Metadata.Annotations.SelectedNode = "invalid/node"
+	disks = projectDisks([]object{d})
+	attachClaims(disks, []object{p})
+	if disks[0].ProvisioningNode != "" {
+		t.Fatal("invalid node suggestion")
+	}
+	p.Metadata.Annotations.SelectedNode = "worker"
 	p.Metadata.OwnerReferences[0].UID = "other"
 	d.Status.Progress = "private"
 	disks = projectDisks([]object{d})
 	attachClaims(disks, []object{p})
-	if disks[0].TransferProgress != "" || disks[0].ClaimRequest != "" {
+	if disks[0].TransferProgress != "" || disks[0].ClaimRequest != "" || disks[0].ProvisioningNode != "" {
 		t.Fatal(disks)
 	}
 }

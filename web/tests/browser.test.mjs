@@ -9779,3 +9779,132 @@ for (const stale of [false, true])
       assert.equal(calls.filter((c) => c.path.endsWith("/content")).length, 0);
     },
   );
+
+test("create a stopped VM directly from a ready imported disk with reviewed placement", async (t) => {
+  const { page, calls, disks, nodes, vms } = await fixture(t, { touch: true });
+  vms.length = 0;
+  nodes.push({ ...nodes[0], name: "worker", arch: "amd64" });
+  Object.assign(disks[0], {
+    format: undefined,
+    fluxOwner: "flux-system/root",
+    provisioningNode: "worker",
+  });
+  const placement = {
+    node: "worker",
+    expectedNodeUID: "n1",
+    architecture: "amd64",
+    tolerations: [
+      {
+        key: "dedicated",
+        value: "virt",
+        operator: "Equal",
+        effect: "NoSchedule",
+      },
+    ],
+  };
+  await page.route("**/placement/nodes/worker", (r) =>
+    r.fulfill({ json: placement }),
+  );
+  await page.goto(base + "/#/disks");
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  const d = page.getByRole("dialog");
+  const action = d.getByRole("button", { name: "Create VM from disk" });
+  await action.click();
+  await d.getByRole("button", { name: "Cancel" }).click();
+  await action.click();
+  assert.equal(
+    await d.getByLabel("Namespace", { exact: true }).inputValue(),
+    "lab",
+  );
+  assert.equal(await d.getByLabel("Guest architecture").inputValue(), "amd64");
+  await d.getByLabel("VM name").fill("from-upload");
+  await nextVM(page);
+  assert.equal(await d.getByLabel(/Target node/).inputValue(), "worker");
+  assert.ok(await d.getByRole("button", { name: "Next" }).isDisabled());
+  await d.getByLabel(/Use this node/).check();
+  assert.ok(await d.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+  if (process.env.DISK_VM_PREVIEW)
+    await page.screenshot({ path: process.env.DISK_VM_PREVIEW });
+  await nextVM(page);
+  assert.equal(await d.getByLabel("Boot volume").inputValue(), "disk-root");
+  await nextVM(page);
+  await d.getByText(/writes to the existing disk/).waitFor();
+  assert.equal(calls.filter((c) => c.method === "POST").length, 0);
+  await d.getByRole("button", { name: "Create VM", exact: true }).click();
+  await page.waitForURL(/#\/vms\?namespace=lab/);
+  const writes = calls.filter((c) => c.method === "POST");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].path, "/api/v1/namespaces/lab/vms");
+  assert.deepEqual(writes[0].body, {
+    name: "from-upload",
+    architecture: "amd64",
+    cpu: 2,
+    memoryGiB: 2,
+    disk: "root",
+    expectedDiskUID: "disk-root",
+    placement,
+  });
+});
+
+test("disk shortcut respects access, readiness, identity and existing references", async (t) => {
+  for (const scenario of [
+    "viewer",
+    "pending",
+    "missing",
+    "used",
+    "iso",
+    "blank",
+    "ready",
+  ]) {
+    const { page, disks, vms } = await fixture(t, {
+      writable: scenario !== "viewer",
+    });
+    if (scenario !== "used") vms.length = 0;
+    if (scenario === "pending") disks[0].phase = "Pending";
+    if (scenario === "missing") disks[0].uid = "";
+    if (scenario === "iso") disks[0].format = "ISO";
+    if (scenario === "blank") disks[0].blank = true;
+    await page.goto(base + "/#/disks?namespace=lab");
+    await page.getByRole("button", { name: "root", exact: true }).click();
+    const d = page.getByRole("dialog");
+    await d.waitFor();
+    const action = d.getByRole("button", { name: "Create VM from disk" });
+    if (scenario === "ready") {
+      await action.click();
+      await d.getByLabel("VM name").fill("guest");
+      await nextVM(page);
+      await nextVM(page);
+      assert.equal(await d.getByLabel("Boot volume").inputValue(), "disk-root");
+    } else if (scenario === "used" || scenario === "missing")
+      assert.ok(await action.isDisabled(), scenario);
+    else assert.equal(await action.count(), 0, scenario);
+  }
+});
+
+test("a replaced boot disk keeps the review open and never retries by name", async (t) => {
+  const { page, disks, vms } = await fixture(t);
+  vms.length = 0;
+  const writes = [];
+  await page.route("**/namespaces/lab/vms", (r) => {
+    writes.push(r.request().postDataJSON());
+    return r.fulfill({
+      status: 409,
+      json: { message: "Boot disk changed. Select it again." },
+    });
+  });
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Create VM from disk" }).click();
+  await dialog.getByLabel("VM name").fill("review");
+  await nextVM(page);
+  await nextVM(page);
+  await nextVM(page);
+  disks[0].uid = "replacement";
+  await dialog.getByRole("button", { name: "Create VM", exact: true }).click();
+  await dialog.getByText("Boot disk changed. Select it again.").waitFor();
+  assert.deepEqual(
+    writes.map((w) => w.expectedDiskUID),
+    ["disk-root"],
+  );
+});

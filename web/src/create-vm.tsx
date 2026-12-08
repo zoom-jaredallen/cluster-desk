@@ -29,6 +29,8 @@ function defaultArchitecture(nodes: Node[]) {
 }
 
 export function CreateVM({
+  sourceDisk,
+  sourceInUse,
   dedicatedArm64,
   showKeys,
   namespace,
@@ -38,6 +40,8 @@ export function CreateVM({
   onDone,
   onClose,
 }: {
+  sourceDisk?: Disk;
+  sourceInUse?: boolean;
   dedicatedArm64?: boolean;
   showKeys?: boolean;
   namespace: string;
@@ -47,22 +51,28 @@ export function CreateVM({
   onDone: (name: string, ns: string) => void;
   onClose: () => void;
 }) {
+  const suggestedNode = sourceDisk?.provisioningNode;
+  const hostArch = nodes.find((n) => n.name === suggestedNode)?.arch;
   const [ns, setNS] = useState(namespace || allowed?.[0] || "default"),
     [name, setName] = useState(""),
     [architecture, setArch] = useState<VMCreate["architecture"]>(() =>
-      defaultArchitecture(nodes),
+      hostArch === "amd64" || hostArch === "arm64"
+        ? hostArch
+        : defaultArchitecture(nodes),
     ),
     [cpu, setCPU] = useState(2),
     [memoryGiB, setRam] = useState(2),
     [install, setInstall] = useState(false),
-    [disk, setDisk] = useState(""),
+    [disk, setDisk] = useState(sourceDisk?.uid ?? ""),
     [targetUID, setTargetUID] = useState(""),
     [confirmed, setConfirmed] = useState(false),
     [hostname, setHostname] = useState(""),
     [key, setKey] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [placement, setPlacement] = useState<Placement | null>();
+  const [placement, setPlacement] = useState<Placement | null | undefined>(
+    suggestedNode ? null : undefined,
+  );
   const [placementRevision, setPlacementRevision] = useState(0);
   const [step, setStep] = useState(0);
   const [source, setSource] = useState("");
@@ -77,7 +87,7 @@ export function CreateVM({
     setStep(next);
   }
   function resetPlacement() {
-    setPlacement(undefined);
+    setPlacement(suggestedNode ? null : undefined);
     setPlacementRevision((v) => v + 1);
   }
   const { list, refresh } = useInstanceTypes(
@@ -117,7 +127,20 @@ export function CreateVM({
       d.uid !== disk &&
       ["Succeeded", "WaitForFirstConsumer"].includes(d.phase),
   );
-  const boot = ready.find((d) => d.uid === disk && d.uid);
+  const boot = ready.find(
+    (d) =>
+      d.uid === disk &&
+      d.uid &&
+      (!sourceDisk ||
+        (d.name === sourceDisk.name && !d.blank && d.format !== "ISO")),
+  );
+  const sourceError = !sourceDisk
+    ? ""
+    : sourceInUse
+      ? "Another VM now references this disk. Close the form and review its use."
+      : !boot
+        ? "This disk changed or is no longer ready. Close the form and select the current disk."
+        : "";
   const target = targets.find((d) => d.uid === targetUID);
   const firstBoot = boot && boot.format !== "ISO";
   function selectDisk(uid: string) {
@@ -141,6 +164,7 @@ export function CreateVM({
       setError("Use valid Kubernetes names for the VM and namespace.");
       return;
     }
+    if (sourceError) return;
     if (step === 0) {
       refresh();
       return go(1);
@@ -245,6 +269,7 @@ export function CreateVM({
             form="vm-create"
             disabled={
               busy ||
+              !!sourceError ||
               (step > 0 && !computeReady) ||
               (step >= 2 && (!boot || (install && (!target || !confirmed))))
             }
@@ -277,6 +302,11 @@ export function CreateVM({
             ][step]
           }
         </h3>
+        {sourceError && (
+          <p role="alert" className="error">
+            {sourceError}
+          </p>
+        )}
         <div hidden={step === 3}>
           <TemplatePanel
             disabled={busy}
@@ -297,6 +327,10 @@ export function CreateVM({
                   }
             }
             onApply={(template) => {
+              if (sourceDisk && template.bootMethod === "install") {
+                setError("Choose a template that boots an existing disk.");
+                return;
+              }
               setSource(template.name);
               setArch(template.architecture);
               if (template.version === 1) {
@@ -305,7 +339,7 @@ export function CreateVM({
                 setProfile(undefined);
               } else setProfile(template.instanceType);
               setInstall(template.bootMethod === "install");
-              selectDisk("");
+              selectDisk(sourceDisk?.uid ?? "");
               resetPlacement();
               refresh();
               go(0);
@@ -327,7 +361,8 @@ export function CreateVM({
             <NamespaceField
               value={ns}
               allowed={allowed}
-              scopeLocked={!!namespace}
+              disabled={!!sourceDisk}
+              scopeLocked={!!namespace && !sourceDisk}
               onChange={(value) => {
                 setNS(value);
                 resetPlacement();
@@ -335,19 +370,31 @@ export function CreateVM({
                 selectDisk("");
               }}
             />
-            <label className="field">
-              Boot method
-              <select
-                value={install ? "install" : "boot"}
-                onChange={(e) => {
-                  setInstall(e.target.value === "install");
-                  selectDisk("");
-                }}
-              >
-                <option value="boot">Boot an existing disk or live ISO</option>
-                <option value="install">Install from an uploaded ISO</option>
-              </select>
-            </label>
+            {sourceDisk ? (
+              <>
+                <Pair name="Boot disk">{sourceDisk.name}</Pair>
+                <p className="hint">
+                  The VM will use this disk directly. To keep the original
+                  unchanged, create a copy first.
+                </p>
+              </>
+            ) : (
+              <label className="field">
+                Boot method
+                <select
+                  value={install ? "install" : "boot"}
+                  onChange={(e) => {
+                    setInstall(e.target.value === "install");
+                    selectDisk("");
+                  }}
+                >
+                  <option value="boot">
+                    Boot an existing disk or live ISO
+                  </option>
+                  <option value="install">Install from an uploaded ISO</option>
+                </select>
+              </label>
+            )}
             <label className="field">
               Guest architecture
               <select
@@ -361,6 +408,12 @@ export function CreateVM({
                 <option value="amd64">AMD64</option>
               </select>
               <small>
+                {suggestedNode && hostArch && (
+                  <>
+                    The claim was provisioned on {suggestedNode} (
+                    {hostArch.toUpperCase()}).{" "}
+                  </>
+                )}
                 Match the guest image. Cluster Desk cannot detect the
                 architecture of a disk or ISO.
               </small>
@@ -484,6 +537,15 @@ export function CreateVM({
             )}
             <NodePlacement
               key={architecture + placementRevision}
+              initialNode={suggestedNode}
+              automatic={!!suggestedNode}
+              hint={
+                suggestedNode
+                  ? "The claim was provisioned on " +
+                    suggestedNode +
+                    ". For local storage, review that host. For shared storage, clear the field to allow automatic placement."
+                  : undefined
+              }
               nodes={nodes}
               architecture={architecture}
               value={placement}
@@ -494,7 +556,8 @@ export function CreateVM({
             <label className="field">
               {install ? "Installer ISO" : "Boot volume"}
               <select
-                value={disk}
+                value={boot ? disk : ""}
+                disabled={!!sourceDisk}
                 required
                 onChange={(e) => selectDisk(e.target.value)}
               >
@@ -643,6 +706,8 @@ export function CreateVM({
               )}
               <p className="notice">
                 The VM is created in the stopped state.
+                {sourceDisk &&
+                  " When started, the guest writes to the existing disk. No copy is created."}
                 {install &&
                   " Start it and open the console to install. After installation, stop the VM and put the target disk first in the boot order or detach the ISO."}
               </p>

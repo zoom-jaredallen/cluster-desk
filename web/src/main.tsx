@@ -224,7 +224,7 @@ type Sheet =
   | { type: "access" }
   | { type: "scope" }
   | { type: "pools" }
-  | { type: "create" }
+  | { type: "create"; source?: Disk }
   | { type: "blank" }
   | { type: "import" }
   | { type: "upload"; resume?: KnownDisk }
@@ -604,6 +604,11 @@ function App() {
     setNotice(message);
     setRev((v) => v + 1);
   };
+  const references = (disk: Disk) =>
+    s.vms.filter(
+      (v) => v.namespace === disk.namespace && v.diskNames?.includes(disk.name),
+    );
+  const sourceDisk = sheet?.type === "create" ? sheet.source : undefined;
   const resource = (selected: Selection) => {
     const e = lookupSelection(selected, s, mod.data?.items || []);
     if (!e || !enabled || result.error)
@@ -613,6 +618,18 @@ function App() {
         </Drawer>
       );
     const d = e.item;
+    const users = e.type === "disks" ? references(e.item) : [];
+    const bootable =
+      e.type === "disks" &&
+      e.item.phase === "Succeeded" &&
+      !e.item.blank &&
+      e.item.format !== "ISO";
+    const bootReason =
+      e.type === "disks" && !e.item.uid
+        ? "Refresh to retrieve the disk identity."
+        : users.length
+          ? "Another VM references this disk. Use an independent copy for a new VM."
+          : "";
     const writable =
       "namespace" in d && canWrite(session.data, d.namespace) && !moduleMissing;
     return (
@@ -624,18 +641,34 @@ function App() {
           writable &&
           featureEnabled("vms") &&
           canAttachDisk(e.item) ? (
-            <button
-              className="primary"
-              disabled={!e.item.uid}
-              title={
-                e.item.uid
-                  ? undefined
-                  : "Disk identity unavailable. Refresh before attaching."
-              }
-              onClick={() => setSheet({ type: "attach", disk: e.item })}
-            >
-              Attach to VM
-            </button>
+            <>
+              <button
+                className={bootable && !bootReason ? undefined : "primary"}
+                disabled={!e.item.uid}
+                title={
+                  e.item.uid
+                    ? undefined
+                    : "Disk identity unavailable. Refresh before attaching."
+                }
+                onClick={() => setSheet({ type: "attach", disk: e.item })}
+              >
+                Attach to VM
+              </button>
+              {bootable && (
+                <button
+                  className="primary"
+                  disabled={!!bootReason}
+                  title={
+                    bootReason ||
+                    "Use this disk as the boot volume for a stopped VM"
+                  }
+                  onClick={() => setSheet({ type: "create", source: e.item })}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  Create VM from disk
+                </button>
+              )}
+            </>
           ) : e.type === "disks" &&
             writable &&
             canUpload &&
@@ -721,27 +754,20 @@ function App() {
               }}
             />
             <h3>Referencing VMs</h3>
-            {s.vms.filter(
-              (v) =>
-                v.namespace === e.item.namespace &&
-                v.diskNames?.includes(e.item.name),
-            ).length ? (
-              s.vms
-                .filter(
-                  (v) =>
-                    v.namespace === e.item.namespace &&
-                    v.diskNames?.includes(e.item.name),
-                )
-                .map((v) => (
-                  <button
-                    className="jump"
-                    key={v.name}
-                    onClick={() => pick({ type: "vms", item: v })}
-                  >
-                    {v.name}
-                    <ArrowUpRight size={15} />
-                  </button>
-                ))
+            {bootable && writable && featureEnabled("vms") && bootReason && (
+              <p className="hint">{bootReason}</p>
+            )}
+            {users.length ? (
+              users.map((v) => (
+                <button
+                  className="jump"
+                  key={v.name}
+                  onClick={() => pick({ type: "vms", item: v })}
+                >
+                  {v.name}
+                  <ArrowUpRight size={15} />
+                </button>
+              ))
             ) : (
               <p className="hint">No visible VM references this disk.</p>
             )}
@@ -1758,23 +1784,35 @@ function App() {
           }}
         />
       )}
-      {enabled && writable && sheet?.type === "create" && (
-        <CreateVM
-          dedicatedArm64={session.data?.dedicatedArm64}
-          showKeys={showGuestAdministration}
-          key={JSON.stringify(allowed)}
-          allowed={allowed}
-          namespace={namespace}
-          disks={s.disks}
-          nodes={s.nodes}
-          onClose={() => setSheet(null)}
-          onDone={(name, ns) => {
-            setSheet(null);
-            setNotice(name + " created in " + ns + ".");
-            setRev((v) => v + 1);
-          }}
-        />
-      )}
+      {enabled &&
+        writable &&
+        featureEnabled("vms") &&
+        featureEnabled("disks") &&
+        sheet?.type === "create" &&
+        (!sourceDisk || canWrite(session.data, sourceDisk.namespace)) && (
+          <CreateVM
+            dedicatedArm64={session.data?.dedicatedArm64}
+            showKeys={showGuestAdministration}
+            key={JSON.stringify(allowed)}
+            allowed={allowed}
+            namespace={sourceDisk?.namespace ?? namespace}
+            sourceDisk={sourceDisk}
+            sourceInUse={!!sourceDisk && references(sourceDisk).length > 0}
+            disks={inv.error ? [] : s.disks}
+            nodes={s.nodes}
+            onClose={() =>
+              sourceDisk
+                ? pick({ type: "disks", item: sourceDisk })
+                : setSheet(null)
+            }
+            onDone={(name, ns) => {
+              if (sourceDisk) go("vms", ns);
+              setSheet(null);
+              setNotice(name + " created in " + ns + ".");
+              setRev((v) => v + 1);
+            }}
+          />
+        )}
       {sheet?.type === "item" && resource(sheet.value)}
       {enabled &&
         writable &&

@@ -62,6 +62,7 @@ type Disk struct {
 	TransferProgress string `json:"transferProgress,omitempty"`
 	ClaimRequest     string `json:"claimRequest,omitempty"`
 	FluxOwner        string `json:"fluxOwner,omitempty"`
+	ProvisioningNode string `json:"provisioningNode,omitempty"`
 }
 
 type Snapshot struct {

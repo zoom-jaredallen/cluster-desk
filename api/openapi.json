@@ -9438,6 +9438,10 @@
           "fluxOwner": {
             "type": "string",
             "description": "Flux Kustomization namespace/name from tracking labels. Writes require live ownership verification."
+          },
+          "provisioningNode": {
+            "type": "string",
+            "description": "Node recorded by the matching PVC at provisioning. A placement hint only. Confirm topology and guest architecture before use."
           }
         },
         "required": [

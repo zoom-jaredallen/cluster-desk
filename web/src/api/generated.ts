@@ -61,6 +61,7 @@ export type Disk = {
   transferProgress?: string;
   claimRequest?: string;
   fluxOwner?: string;
+  provisioningNode?: string;
 };
 
 export type Snapshot = {
