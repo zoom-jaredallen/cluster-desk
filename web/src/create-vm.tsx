@@ -1,3 +1,4 @@
+import { useGuestNetwork } from "./guest-network";
 import { BootKeys, BootReview } from "./ssh-keys";
 import { NamespaceField } from "./access";
 import { useLayoutEffect, useState } from "react";
@@ -278,6 +279,12 @@ export function CreateVM({
             : boot
               ? "No volume node affinity. Kubernetes still checks scheduling."
               : "";
+  const network = useGuestNetwork(
+    ns,
+    placement,
+    !!firstBoot,
+    JSON.stringify([disk, architecture, scope]),
+  );
   const checks = [
     ["identity", identity, "Name and namespace"],
     ["media", media, "Boot media selected"],
@@ -291,6 +298,7 @@ export function CreateVM({
       conflict,
       placement ? "Named node confirmed" : "Automatic scheduling",
     ],
+    ["network", network.issue, "Networking configured"],
   ] as const;
   const issue = checks.find(([, message]) => !!message);
   const blocked = !!issue;
@@ -309,6 +317,7 @@ export function CreateVM({
     key,
     bootTopology,
     targetTopology,
+    network.plan,
   ]);
   const changed = !!review && review !== snapshot;
   function selectDisk(uid: string) {
@@ -393,6 +402,7 @@ export function CreateVM({
             instanceType,
             disk: boot.name,
             expectedDiskUID: boot.uid,
+            networkPlan: network.plan,
             placement,
             installTarget: install ? target?.name : undefined,
             expectedTargetUID: install ? target?.uid : undefined,
@@ -509,6 +519,7 @@ export function CreateVM({
                     setError("Choose a template that boots an existing disk.");
                     return;
                   }
+                  network.clear();
                   setSource(template.name);
                   setArch(template.architecture);
                   if (template.version === 1) {
@@ -549,6 +560,7 @@ export function CreateVM({
                       scopeLocked={!!namespace && !sourceDisk}
                       scopeHint="Change scope in the top bar."
                       onChange={(value) => {
+                        network.clear();
                         setNS(value);
                         refresh();
                         selectDisk("");
@@ -794,6 +806,7 @@ export function CreateVM({
                     </p>
                   )}
                 </section>
+                {network.editor}
                 <section id="build-access" tabIndex={-1}>
                   {firstBoot && (
                     <details>
@@ -836,7 +849,6 @@ export function CreateVM({
                       </label>
                     </details>
                   )}
-                  <p>Network · Default pod network</p>
                 </section>
               </fieldset>
               {review && (
@@ -887,7 +899,8 @@ export function CreateVM({
                     <Pair name="Guest hostname">{hostname}</Pair>
                   )}
                   {firstBoot && key.trim() && <BootReview value={key} />}
-                  <Pair name="Network">Default pod network</Pair>
+                  <h4>Networking {jump("network")}</h4>
+                  {network.review}
                   {(!boot || (install && !target)) && (
                     <p role="alert">Go back and select current media.</p>
                   )}
@@ -933,6 +946,7 @@ export function CreateVM({
                     (placement === null ? "Confirm host" : "Automatic"),
                   "placement",
                 ],
+                [Network, "Network", network.title, "network"],
               ] as const
             ).map(([Icon, label, value, id]) => (
               <button
@@ -949,12 +963,6 @@ export function CreateVM({
                 <ChevronRight />
               </button>
             ))}
-            <div className="network-line">
-              <Network />
-              <span>
-                <small>Network</small>Default pod network
-              </span>
-            </div>
             <h3>Before creation</h3>
             <div className="builder-checks" aria-live="polite">
               {checks.map(([id, issue, ok]) => (

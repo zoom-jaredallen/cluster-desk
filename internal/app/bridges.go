@@ -3,47 +3,55 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
-	"regexp"
+
 	"sort"
+	"strings"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/virtualnet"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/yaml"
 )
 
 const bridgeOwner = "clusterdesk.local/bridge-definition"
 const bridgeManager = "cluster-desk-bridge"
 const bridgeVersion = "k8s.cni.cncf.io/v1"
 
-var bridgeDevice = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.-]{0,14}$`)
+type bridgeDefinition = virtualnet.Definition
 
-type bridgeDefinition struct {
-	APIVersion string          `json:"apiVersion"`
-	Kind       string          `json:"kind"`
-	Metadata   meta.ObjectMeta `json:"metadata"`
-	Spec       struct {
-		Config string `json:"config"`
-	} `json:"spec"`
-}
-
-// Restrict the CNI to a single, fixed layer-two bridge. No host addresses,
-// routes, executable names, chained plugins or free-form configuration enter
-// the request. Provisioning and validating host bridges stays with the operator.
-func bridgeConfig(ns, name, device string) string {
-	b, _ := json.Marshal(map[string]any{"cniVersion": "0.3.1", "type": "bridge", "name": "desk." + ns + "." + name, "bridge": device, "ipam": struct{}{}})
+func bridgeConfig(ns, name, device string) string { return networkConfig(ns, name, device, nil, false) }
+func networkConfig(ns, name, device string, vlan *int, modern bool) string {
+	cfg := map[string]any{"cniVersion": "0.3.1", "type": "bridge", "name": "desk." + ns + "." + name, "bridge": device}
+	if modern {
+		cfg["disableContainerInterface"] = true
+	} else {
+		cfg["ipam"] = struct{}{}
+	}
+	if vlan != nil && *vlan > 0 {
+		cfg["vlan"] = *vlan
+	}
+	b, _ := json.Marshal(cfg)
 	return string(b)
 }
-func validBridge(device string) bool { return bridgeDevice.MatchString(device) && device != "lo" }
+func bridgeNotes(subnet string, hosts []string) map[string]string {
+	m := map[string]string{}
+	if subnet != "" {
+		m[virtualnet.Subnet] = subnet
+	}
+	if len(hosts) > 0 {
+		m[virtualnet.Hosts] = strings.Join(hosts, ",")
+	}
+	return m
+}
 func describeBridge(obj *bridgeDefinition) client.BridgeNetwork {
 	m := obj.Metadata
-	plugin, _ := pluginSummary(obj.Spec.Config)
-	row := client.BridgeNetwork{Name: m.Name, UID: string(m.UID), ResourceVersion: m.ResourceVersion, Plugin: plugin}
-	var cfg struct{ Bridge string }
-	if plugin != "bridge" || json.Unmarshal([]byte(obj.Spec.Config), &cfg) != nil || !validBridge(cfg.Bridge) {
+	row := virtualnet.Describe(obj)
+	if row.Issue != "" {
 		return row
 	}
-	row.Bridge = cfg.Bridge
 	managed := false
 	for _, field := range m.ManagedFields {
 		if field.Manager == bridgeManager && field.Subresource == "" {
@@ -52,19 +60,28 @@ func describeBridge(obj *bridgeDefinition) client.BridgeNetwork {
 	}
 	row.Managed = managed && len(m.Labels) == 1 && m.Labels[bridgeOwner] == "v1" &&
 		m.DeletionTimestamp == nil && len(m.OwnerReferences) == 0 && len(m.Finalizers) == 0 &&
-		len(m.Annotations) == 0 && kube.Label(m.Name) && m.UID != "" && m.ResourceVersion != "" &&
-		obj.Spec.Config == bridgeConfig(m.Namespace, m.Name, cfg.Bridge)
+		maps.Equal(m.Annotations, bridgeNotes(row.Subnet, row.Hosts)) && kube.Label(m.Name) && m.UID != "" && m.ResourceVersion != "" &&
+		(obj.Spec.Config == networkConfig(m.Namespace, m.Name, row.Bridge, row.Vlan, true) || obj.Spec.Config == bridgeConfig(m.Namespace, m.Name, row.Bridge))
 	return row
 }
+func (s *Server) bridgeManifest(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	return s.handleBridges(w, r, c, true)
+}
 func (s *Server) bridgeNetworks(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	return s.handleBridges(w, r, c, false)
+}
+func (s *Server) handleBridges(w http.ResponseWriter, r *http.Request, c *http.Client, preview bool) error {
 	ctx := r.Context()
 	q := runtimeReview{base: s.Cluster.Base, ns: r.PathValue("ns"), http: c}
 	path := "/apis/" + bridgeVersion + "/namespaces/" + q.ns + "/network-attachment-definitions"
+	if q.ns == "" && r.Method == http.MethodGet {
+		path = "/apis/" + bridgeVersion + "/network-attachment-definitions"
+	}
 	switch r.Method {
 	case http.MethodGet:
 		report := client.BridgeInventory{Available: true, Items: []client.BridgeNetwork{}}
 		err := corePages(ctx, &q, path, func(obj *bridgeDefinition) {
-			if obj.Metadata.Namespace == q.ns && kube.Name(obj.Metadata.Name) && obj.Metadata.UID != "" && obj.Metadata.ResourceVersion != "" {
+			if (obj.Metadata.Namespace == q.ns || q.ns == "" && kube.Label(obj.Metadata.Namespace)) && kube.Name(obj.Metadata.Name) && obj.Metadata.UID != "" && obj.Metadata.ResourceVersion != "" {
 				report.Items = append(report.Items, describeBridge(obj))
 			}
 		})
@@ -76,18 +93,35 @@ func (s *Server) bridgeNetworks(w http.ResponseWriter, r *http.Request, c *http.
 			report.Available = false
 			report.Items = []client.BridgeNetwork{}
 		}
-		sort.Slice(report.Items, func(i, j int) bool { return report.Items[i].Name < report.Items[j].Name })
+		sort.Slice(report.Items, func(i, j int) bool {
+			a, b := report.Items[i], report.Items[j]
+			if a.Namespace != b.Namespace {
+				return a.Namespace < b.Namespace
+			}
+			return a.Name < b.Name
+		})
 		output(w, 200, report)
 	case http.MethodPost:
 		var in client.BridgeCreate
 		if err := decode(w, r, &in); err != nil {
 			return err
 		}
-		if !kube.Label(in.Name) || !validBridge(in.Bridge) || in.ConfirmNamespace != q.ns || !in.Acknowledge {
-			return kube.E(400, "Check the network name, bridge and namespace confirmation.")
+
+		if !kube.Label(in.Name) || !virtualnet.ValidBridge(in.Bridge) || !virtualnet.ValidMetadata(in.Subnet, in.Hosts) || in.Vlan != nil && (*in.Vlan < 0 || *in.Vlan > 4094) || !preview && (in.ConfirmNamespace != q.ns || !in.Acknowledge) {
+			return kube.E(400, "Check the name, bridge, VLAN, subnet, host names and namespace confirmation.")
 		}
 		obj := bridgeDefinition{APIVersion: bridgeVersion, Kind: "NetworkAttachmentDefinition", Metadata: meta.ObjectMeta{Namespace: q.ns, Name: in.Name, Labels: map[string]string{bridgeOwner: "v1"}}}
-		obj.Spec.Config = bridgeConfig(q.ns, in.Name, in.Bridge)
+		obj.Metadata.Annotations = bridgeNotes(in.Subnet, in.Hosts)
+		obj.Spec.Config = networkConfig(q.ns, in.Name, in.Bridge, in.Vlan, true)
+		if preview {
+			obj.Metadata.Labels = nil
+			doc, err := yaml.Marshal(obj)
+			if err != nil {
+				return err
+			}
+			output(w, 200, client.BridgeManifest{Yaml: string(doc)})
+			return nil
+		}
 		if err := kube.JSON(ctx, c, "POST", q.base+path+"?fieldManager="+bridgeManager, "application/json", &obj, nil); err != nil {
 			return err
 		}

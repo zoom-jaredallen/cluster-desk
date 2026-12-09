@@ -71,6 +71,8 @@ type VM struct {
 	Node             string        `json:"node"`
 	HostArch         string        `json:"hostArch"`
 	Status           string        `json:"status"`
+	NetworkRefs      []string      `json:"networkRefs"`
+	PodNetwork       bool          `json:"podNetwork"`
 	DiskNames        []string      `json:"diskNames"`
 }
 type Disk struct {
@@ -241,6 +243,25 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 	for _, o := range vmObjects {
 		i := instances[o.Metadata.Namespace+"/"+o.Metadata.UID]
 		v := VM{FluxOwner: fluxOwner(&o), UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
+		v.NetworkRefs = []string{}
+		spec := o.Spec.Template.Spec
+		auto := spec.Domain.Devices.AutoattachPodInterface
+		v.PodNetwork = len(spec.Networks) == 0 && (auto == nil || *auto)
+		for _, network := range spec.Networks {
+			if network.Pod != nil {
+				v.PodNetwork = true
+			}
+			if network.Multus != nil {
+				ref := network.Multus.NetworkName
+				if !strings.Contains(ref, "/") {
+					ref = v.Namespace + "/" + ref
+				}
+				if !slices.Contains(v.NetworkRefs, ref) {
+					v.NetworkRefs = append(v.NetworkRefs, ref)
+				}
+			}
+		}
+
 		// KubeVirt can keep reporting disk provisioning after a successful stop.
 		if v.Status == "Provisioning" && o.Spec.RunStrategy == "Halted" && i.Metadata.UID == "" && !o.Status.Created && !o.Status.Ready && len(o.Status.StateChangeRequests) == 0 {
 			v.Status = "Stopped"

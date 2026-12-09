@@ -1,3 +1,4 @@
+import { VirtualNetworks } from "./virtual-networks";
 import { FavouriteLinks, ProfileProvider, PinPage } from "./desk-profile";
 import { Settings as SettingsIcon } from "lucide-react";
 import { VMPanels } from "./vm-panels";
@@ -202,6 +203,7 @@ const descriptions: Partial<Record<Page, string>> = {
   monitoring: "Explore resource usage over time",
   marketplace: "Controller packages and signed resource viewers",
   "ssh-keys": "Public keys for first boot and existing guests",
+  "virtual-networks": "Connect guests to Kubernetes and physical networks",
   "load-balancers":
     "Publish workloads and virtual machines through Kubernetes Services",
   diagnostics:
@@ -478,6 +480,9 @@ function App() {
         ]
       : [],
     Networking: [
+      ...(featureEnabled("vms") && !proxyViewer
+        ? [{ page: "virtual-networks" as const, icon: Waypoints }]
+        : []),
       ...(routingEnabled
         ? [
             { page: "load-balancers" as const, icon: Network },
@@ -1525,6 +1530,25 @@ function App() {
                   />
                 )}
               </Suspense>
+            ) : page === "virtual-networks" &&
+              enabled &&
+              featureEnabled("vms") &&
+              !proxyViewer ? (
+              <VirtualNetworks
+                key={namespace}
+                namespace={namespace}
+                revision={revision + watchRevision}
+                vms={inv.data?.vms}
+                partial={
+                  !!inv.error ||
+                  !!inv.data?.warnings?.some((w) =>
+                    w.startsWith("Virtual machines:"),
+                  )
+                }
+                allowed={allowed}
+                admin={admin && writable}
+                writable={(ns) => admin && canWrite(session.data, ns)}
+              />
             ) : page === "load-balancers" && enabled ? (
               <LoadBalancers
                 key={

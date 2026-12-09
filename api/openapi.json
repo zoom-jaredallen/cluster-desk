@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.29",
+    "version": "1.5.0-rc.30",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -9242,6 +9242,91 @@
           }
         }
       }
+    },
+    "/api/v1/bridge-networks": {
+      "get": {
+        "operationId": "allBridgeNetworks",
+        "description": "List definitions and identify managed bridge configurations. Missing Multus returns available=false.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeInventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/bridge-networks/manifest": {
+      "post": {
+        "operationId": "bridgeManifest",
+        "description": "Declare a simple bridge network without IP allocation. Confirm the namespace and node prerequisites.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review a new network definition for Git without writing to the cluster",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeManifest"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeCreate"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -9423,6 +9508,15 @@
           "fluxOwner": {
             "type": "string",
             "description": "Flux Kustomization namespace/name from tracking labels. Writes require live ownership verification."
+          },
+          "networkRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "podNetwork": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9734,6 +9828,9 @@
           },
           "instanceType": {
             "$ref": "#/components/schemas/InstanceTypeRef"
+          },
+          "networkPlan": {
+            "$ref": "#/components/schemas/GuestNetworkPlan"
           }
         },
         "required": [
@@ -12258,6 +12355,32 @@
           },
           "managed": {
             "type": "boolean"
+          },
+          "vlan": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4094
+          },
+          "subnet": {
+            "type": "string"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "fluxOwner": {
+            "type": "string"
+          },
+          "ipam": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string"
           }
         },
         "required": [
@@ -12301,6 +12424,20 @@
           },
           "acknowledge": {
             "type": "boolean"
+          },
+          "vlan": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4094
+          },
+          "subnet": {
+            "type": "string"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -21658,6 +21795,77 @@
         "required": [
           "name",
           "namespace"
+        ]
+      },
+      "GuestAdapter": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "attachment": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "macAddress": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "attachment",
+          "uid",
+          "resourceVersion"
+        ],
+        "additionalProperties": false
+      },
+      "GuestNetworkPlan": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "lan",
+              "dual"
+            ]
+          },
+          "adapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestAdapter"
+            }
+          },
+          "acknowledge": {
+            "type": "boolean"
+          },
+          "dhcp": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "adapters",
+          "acknowledge"
+        ],
+        "additionalProperties": false
+      },
+      "BridgeManifest": {
+        "type": "object",
+        "properties": {
+          "yaml": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "yaml"
         ]
       }
     }

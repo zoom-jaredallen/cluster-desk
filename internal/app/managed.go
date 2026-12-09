@@ -190,7 +190,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if strings.HasSuffix(pattern, "/ssh-access") || strings.HasSuffix(pattern, "/ssh-keys") || strings.Contains(pattern, "/{ns}/management/") || strings.Contains(pattern, "/{ns}/workloads/") || strings.Contains(pattern, "/terminal/") || r.Method == http.MethodDelete || strings.Contains(pattern, "/{ns}/pools") || strings.Contains(pattern, "/{ns}/load-balancers") || strings.Contains(pattern, "/{ns}/certificates") || strings.Contains(pattern, "/{ns}/ingresses") {
 		return false
 	}
-	for _, suffix := range []string{"/bridge-networks", "/services", "/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {
+	for _, suffix := range []string{"/bridge-networks/manifest", "/bridge-networks", "/services", "/administration", "/template-yaml", "/recovery/{snapshot}", "/imports", "/disks/{name}/management"} {
 		if strings.HasSuffix(pattern, suffix) {
 			return false
 		}

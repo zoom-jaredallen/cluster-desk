@@ -179,3 +179,59 @@ func TestManagedBridgeRole(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkDirectoryAndGitPreview(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/apis/k8s.cni.cncf.io/v1/network-attachment-definitions" || r.Header.Get("Authorization") != "Bearer user" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(403)
+			return
+		}
+		io.WriteString(w, `{"items":[{"metadata":{"namespace":"lab","name":"lan","uid":"id","resourceVersion":"4","labels":{"kustomize.toolkit.fluxcd.io/name":"lab","kustomize.toolkit.fluxcd.io/namespace":"flux-system"}},"spec":{"config":"{\"plugins\":[{\"type\":\"bridge\",\"bridge\":\"br0\",\"vlan\":50,\"secret\":\"private-value\"}]}"}}]}`)
+	}))
+	defer api.Close()
+	s := Server{Mode: "cluster", Writes: true, Cluster: &kube.Connection{Base: api.URL, Transport: api.Client().Transport}}
+	h := s.Handler()
+	call := func(method, path, body string, status int) string {
+		r := httptest.NewRequest(method, "/api/v1/"+path, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer user")
+		r.Header.Set("X-ClusterDesk-Request", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	result := call("GET", "bridge-networks", "", 200)
+	if !strings.Contains(result, "flux-system/lab") || !strings.Contains(result, "br0") || !strings.Contains(result, `"vlan":50`) || strings.Contains(result, "private-value") || strings.Contains(result, `"managed":true`) {
+		t.Fatal(result)
+	}
+	const path = "namespaces/lab/bridge-networks/manifest"
+	const body = `{"name":"lan","bridge":"br0","vlan":50,"hosts":["worker"],"subnet":"192.168.50.0/23","confirmNamespace":"lab","acknowledge":true}`
+	result = call("POST", path, body, 200)
+	if !strings.Contains(result, "bridge-hosts") || !strings.Contains(result, "disableContainerInterface") || strings.Contains(result, bridgeOwner) {
+		t.Fatal(result)
+	}
+	call("POST", path, strings.Replace(body, "50,", "4095,", 1), 400)
+	call("POST", path, strings.Replace(body, ".0/", ".1/", 1), 400)
+	call("POST", path, strings.Replace(body, "worker", "bad/name", 1), 400)
+}
+
+func TestLANOnlyKeepsFirstInterfaceAndProtectsFlux(t *testing.T) {
+	var vm networkVM
+	spec := &vm.Spec.Template.Spec
+	for _, name := range []string{"lan", "management"} {
+		spec.Networks = append(spec.Networks, map[string]any{"name": name, "multus": map[string]any{"networkName": name}})
+		spec.Domain.Devices.Interfaces = append(spec.Domain.Devices.Interfaces, map[string]any{"name": name, "bridge": map[string]any{}})
+	}
+	row, _ := vm.inventory("lab")
+	if row.ReadOnlyReason != "" || row.Interfaces[0].Removable || !row.Interfaces[1].Removable {
+		t.Fatal(row)
+	}
+	vm.Metadata.Labels = map[string]string{"kustomize.toolkit.fluxcd.io/name": "lab"}
+	row, _ = vm.inventory("lab")
+	if !strings.Contains(row.ReadOnlyReason, "Flux") {
+		t.Fatal(row)
+	}
+}

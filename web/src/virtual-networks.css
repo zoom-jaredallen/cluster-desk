@@ -1,0 +1,100 @@
+.network-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.network-modes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: normal;
+  min-height: 46px;
+}
+.vn-between,
+.vn-link,
+.vn-flux,
+.vn-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vn-between {
+  flex-wrap: wrap;
+}
+.vn-between strong {
+  margin-right: auto;
+}
+.vn-check {
+  align-items: flex-start;
+  font-weight: 500;
+  margin: 16px 0;
+  line-height: 1.5;
+}
+.vm-builder .vn-check input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  flex-shrink: 0;
+  margin: 2px 0;
+}
+.guest-nic {
+  border-block: 1px solid var(--line, #d6e2e9);
+  padding: 16px 0;
+  margin: 12px 0 18px;
+}
+.guest-nic .vn-between {
+  margin-bottom: 12px;
+}
+.vn-directory .vn-link {
+  border: 0;
+  padding: 5px 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.vn-link:hover {
+  text-decoration: underline;
+}
+.vn-directory svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.vn-manifest {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 38vh;
+  overflow: auto;
+  background: #f0f6fa;
+  padding: 12px;
+}
+.bridge-definitions summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 16px 0;
+}
+@media (max-width: 510px) {
+  .network-modes button {
+    flex-direction: column;
+    font-size: 12px;
+    padding: 9px 4px;
+  }
+}
+
+.vn-directory .resource-grid table {
+  table-layout: auto;
+}
+.vn-directory td small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+#build-network button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}

@@ -54,10 +54,15 @@ type object struct {
 		Template struct {
 			Spec struct {
 				Architecture string
-				Volumes      []volume
-				Domain       struct {
-					CPU    *struct{ Cores, Sockets, Threads int }
-					Memory struct{ Guest string }
+				Networks     []struct {
+					Pod    *struct{}
+					Multus *struct{ NetworkName string }
+				}
+				Volumes []volume
+				Domain  struct {
+					Devices struct{ AutoattachPodInterface *bool }
+					CPU     *struct{ Cores, Sockets, Threads int }
+					Memory  struct{ Guest string }
 				}
 			}
 		}

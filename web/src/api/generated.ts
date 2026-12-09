@@ -45,6 +45,8 @@ export type VM = {
   serialDisabled?: boolean;
   instanceUID?: string;
   fluxOwner?: string;
+  networkRefs?: Array<string>;
+  podNetwork?: boolean;
 };
 
 export type Disk = {
@@ -124,6 +126,7 @@ export type VMCreate = {
   hostname?: string;
   sshPublicKey?: string;
   instanceType?: InstanceTypeRef;
+  networkPlan?: GuestNetworkPlan;
 };
 
 export type UploadCreate = {
@@ -740,6 +743,13 @@ export type BridgeNetwork = {
   plugin?: string;
   bridge?: string;
   managed: boolean;
+  vlan?: number;
+  subnet?: string;
+  hosts?: Array<string>;
+  namespace?: string;
+  fluxOwner?: string;
+  ipam?: string;
+  issue?: string;
 };
 
 export type BridgeInventory = {
@@ -752,6 +762,9 @@ export type BridgeCreate = {
   bridge: string;
   confirmNamespace: string;
   acknowledge: boolean;
+  vlan?: number;
+  subnet?: string;
+  hosts?: Array<string>;
 };
 
 export type BridgeRemoval = {
@@ -3041,4 +3054,24 @@ export type CreatedVM = {
   name: string;
   namespace: string;
   uid?: string;
+};
+
+export type GuestAdapter = {
+  name: string;
+  attachment: string;
+  uid: string;
+  resourceVersion: string;
+  model?: string;
+  macAddress?: string;
+};
+
+export type GuestNetworkPlan = {
+  mode: "lan" | "dual";
+  adapters: Array<GuestAdapter>;
+  acknowledge: boolean;
+  dhcp?: boolean;
+};
+
+export type BridgeManifest = {
+  yaml: string;
 };

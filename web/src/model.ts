@@ -18,6 +18,7 @@ export type Page =
   | "longhorn"
   | "dns"
   | "ingresses"
+  | "virtual-networks"
   | "load-balancers"
   | "security-groups"
   | "ssh-keys"
@@ -42,6 +43,7 @@ export const pages: Partial<Record<Page, string>> = {
   settings: "Settings",
   vms: "Virtual machines",
   "ssh-keys": "SSH keys",
+  "virtual-networks": "Virtual networks",
   "load-balancers": "Load balancers",
   diagnostics: "Scheduling and events",
   limits: "Quotas and limits",

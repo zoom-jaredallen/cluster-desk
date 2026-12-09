@@ -1,3 +1,5 @@
+import { useData } from "./use-data";
+import type { GitConnection } from "./api/generated";
 import { PermissionButton } from "./permission-button";
 import { useRef, useState } from "react";
 import type {
@@ -12,15 +14,32 @@ export function BridgeNetworks({
   namespace,
   admin,
   changed,
+  initial,
+  close,
 }: {
   namespace: string;
   admin: boolean;
   changed: () => void;
+  initial?: "create" | BridgeNetwork;
+  close?: () => void;
 }) {
   const [data, setData] = useState<BridgeInventory>();
-  const [mode, setMode] = useState<Mode>("list");
+  const [mode, setMode] = useState<Mode>(initial ?? "list");
   const [name, setName] = useState("");
   const [bridge, setBridge] = useState("");
+  const [vlan, setVlan] = useState(""),
+    [subnet, setSubnet] = useState(""),
+    [hosts, setHosts] = useState(""),
+    [manifest, setManifest] = useState("");
+  const git = useData<GitConnection>(
+    manifest ? "/api/v1/git/connection" : "",
+    0,
+  );
+  const details = {
+    vlan: vlan ? Number(vlan) : undefined,
+    subnet: subnet.trim() || undefined,
+    hosts: hosts.trim() ? hosts.trim().split(/[\s,]+/) : undefined,
+  };
   const [confirmation, confirm] = useState("");
   const [acknowledge, ack] = useState(false);
   const [notice, setNotice] = useState("");
@@ -32,6 +51,11 @@ export function BridgeNetworks({
   const removal = typeof mode === "object" ? mode : undefined;
   const expected = removal?.name ?? namespace;
   function choose(next: Mode) {
+    if (next === "list" && initial) {
+      close?.();
+      return;
+    }
+    setManifest("");
     setMode(next);
     confirm("");
     ack(false);
@@ -39,8 +63,12 @@ export function BridgeNetworks({
     setError("");
     if (next === "list") requestAnimationFrame(() => opener.current?.focus());
   }
-  async function request(method: string, body?: BridgeCreate | BridgeRemoval) {
-    const response = await fetch(url, {
+  async function request(
+    method: string,
+    body?: BridgeCreate | BridgeRemoval,
+    suffix = "",
+  ) {
+    const response = await fetch(url + suffix, {
       method,
       cache: "no-store",
       headers: body
@@ -84,9 +112,15 @@ export function BridgeNetworks({
           await request("POST", {
             name,
             bridge,
+            ...details,
             confirmNamespace: confirmation,
             acknowledge,
           });
+        if (initial) {
+          changed();
+          close?.();
+          return;
+        }
         choose("list");
         setNotice(
           removal
@@ -95,12 +129,17 @@ export function BridgeNetworks({
         );
         setName("");
         setBridge("");
+        setVlan("");
+        setSubnet("");
+        setHosts("");
         changed();
       }
       setData(await (await request("GET")).json());
     } catch (e) {
-      setMode("list");
-      setData(undefined);
+      if (!write) {
+        setMode("list");
+        setData(undefined);
+      }
       setError(
         e instanceof Error
           ? e.message
@@ -115,13 +154,15 @@ export function BridgeNetworks({
       className="bridge-definitions"
       aria-label="Namespace network definitions"
     >
-      <button
-        ref={opener}
-        disabled={busy || mode !== "list"}
-        onClick={() => void load()}
-      >
-        {data ? "Refresh definitions" : "Namespace networks"}
-      </button>
+      {!initial && (
+        <button
+          ref={opener}
+          disabled={busy || mode !== "list"}
+          onClick={() => void load()}
+        >
+          {data ? "Refresh definitions" : "Namespace networks"}
+        </button>
+      )}
       {busy && <p role="status">Checking network definitions…</p>}
       {notice && <p role="status">{notice}</p>}
       {error && (
@@ -135,10 +176,10 @@ export function BridgeNetworks({
           installation.
         </p>
       )}
-      {data?.available && (
+      {(initial || data?.available) && (
         <>
           <h4>Network definitions in {namespace}</h4>
-          {mode === "list" && (
+          {mode === "list" && data && (
             <>
               {!data.items.length && (
                 <p>No network definitions in this namespace.</p>
@@ -215,6 +256,46 @@ export function BridgeNetworks({
                   onChange={(e) => setBridge(e.target.value)}
                 />
               </label>
+              <label className="field">
+                VLAN ID (optional)
+                <input
+                  type="number"
+                  min={1}
+                  max={4094}
+                  step={1}
+                  placeholder="Untagged"
+                  value={vlan}
+                  onChange={(e) => setVlan(e.target.value)}
+                />
+                <small>
+                  For a tagged uplink, confirm the switch and bridge allow this
+                  VLAN. The guest receives untagged traffic.
+                </small>
+              </label>
+              <label className="field">
+                LAN subnet (optional)
+                <input
+                  placeholder="192.168.50.0/23"
+                  value={subnet}
+                  onChange={(e) => setSubnet(e.target.value)}
+                />
+                <small>
+                  For reference only. Configure DHCP on the LAN or assign
+                  addresses inside guests.
+                </small>
+              </label>
+              <label className="field">
+                Eligible hosts (optional)
+                <input
+                  value={hosts}
+                  onChange={(e) => setHosts(e.target.value)}
+                  placeholder="Node names separated by commas"
+                />
+                <small>
+                  List verified hosts to require a matching target node in
+                  Cluster Desk. Leave empty if you manage placement separately.
+                </small>
+              </label>
               {bridge === "lo" && (
                 <p role="alert">Choose a bridge other than loopback.</p>
               )}
@@ -251,6 +332,82 @@ export function BridgeNetworks({
                     bridge +
                     ". The plugin may create a missing bridge when attaching. This action only registers the definition."}
               </p>
+              {!removal && (
+                <>
+                  <p>
+                    {vlan ? "VLAN " + vlan : "Untagged"} ·{" "}
+                    {subnet || "Subnet unspecified"} · {hosts || "No host list"}
+                  </p>
+                  <details>
+                    <summary>Manage through Flux</summary>
+                    <p>
+                      Prepare a new definition for your Git repository. Add it
+                      to the owning Kustomization, review and merge there. Skip
+                      direct creation below.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        setError("");
+                        try {
+                          const r = await request(
+                            "POST",
+                            {
+                              name,
+                              bridge,
+                              ...details,
+                              confirmNamespace: namespace,
+                              acknowledge: false,
+                            },
+                            "/manifest",
+                          );
+                          setManifest((await r.json()).yaml);
+                        } catch (e) {
+                          setError(
+                            e instanceof Error ? e.message : "Preview failed",
+                          );
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Prepare Git manifest
+                    </button>
+                    {manifest && (
+                      <>
+                        <pre className="vn-manifest">{manifest}</pre>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const a = document.createElement("a");
+                            a.href = URL.createObjectURL(
+                              new Blob([manifest], {
+                                type: "application/yaml",
+                              }),
+                            );
+                            a.download = name + ".yaml";
+                            a.click();
+                            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                          }}
+                        >
+                          Download YAML
+                        </button>{" "}
+                        {git.data?.repository && (
+                          <a
+                            target="_blank"
+                            rel="noreferrer"
+                            href={"https://github.com/" + git.data.repository}
+                          >
+                            Open configured repository
+                          </a>
+                        )}
+                      </>
+                    )}
+                  </details>
+                </>
+              )}
               <label className="bridge-check">
                 <input
                   type="checkbox"

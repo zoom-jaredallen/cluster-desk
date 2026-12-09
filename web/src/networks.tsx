@@ -117,9 +117,9 @@ export function VMNetworksPanel({
                   <small>No live interface report.</small>
                 )}
                 <small>
-                  {nic.primary
+                  {nic.primary && nic.network === "Pod network"
                     ? "Primary network · Review selected pod policies for coverage."
-                    : "Secondary attachment · Policy enforcement is unverified. Multus alone does not enforce pod policy."}
+                    : "Multus attachment · Policy enforcement is unverified. Multus alone does not enforce pod policy."}
                 </small>
                 {nic.reason && <small>{nic.reason}</small>}
               </div>

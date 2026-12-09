@@ -46,6 +46,8 @@ type VM struct {
 	SerialDisabled   *bool         `json:"serialDisabled,omitempty"`
 	InstanceUID      string        `json:"instanceUID,omitempty"`
 	FluxOwner        string        `json:"fluxOwner,omitempty"`
+	NetworkRefs      []string      `json:"networkRefs,omitempty"`
+	PodNetwork       *bool         `json:"podNetwork,omitempty"`
 }
 
 type Disk struct {
@@ -113,18 +115,19 @@ type Identity struct {
 }
 
 type VMCreate struct {
-	Name              string           `json:"name"`
-	Architecture      string           `json:"architecture"`
-	CPU               int              `json:"cpu"`
-	MemoryGiB         int              `json:"memoryGiB"`
-	Disk              string           `json:"disk"`
-	ExpectedDiskUID   string           `json:"expectedDiskUID,omitempty"`
-	Placement         *Placement       `json:"placement,omitempty"`
-	InstallTarget     string           `json:"installTarget,omitempty"`
-	ExpectedTargetUID string           `json:"expectedTargetUID,omitempty"`
-	Hostname          string           `json:"hostname,omitempty"`
-	SshPublicKey      string           `json:"sshPublicKey,omitempty"`
-	InstanceType      *InstanceTypeRef `json:"instanceType,omitempty"`
+	Name              string            `json:"name"`
+	Architecture      string            `json:"architecture"`
+	CPU               int               `json:"cpu"`
+	MemoryGiB         int               `json:"memoryGiB"`
+	Disk              string            `json:"disk"`
+	ExpectedDiskUID   string            `json:"expectedDiskUID,omitempty"`
+	Placement         *Placement        `json:"placement,omitempty"`
+	InstallTarget     string            `json:"installTarget,omitempty"`
+	ExpectedTargetUID string            `json:"expectedTargetUID,omitempty"`
+	Hostname          string            `json:"hostname,omitempty"`
+	SshPublicKey      string            `json:"sshPublicKey,omitempty"`
+	InstanceType      *InstanceTypeRef  `json:"instanceType,omitempty"`
+	NetworkPlan       *GuestNetworkPlan `json:"networkPlan,omitempty"`
 }
 
 type UploadCreate struct {
@@ -735,12 +738,19 @@ type VMWithdrawService struct {
 }
 
 type BridgeNetwork struct {
-	Name            string `json:"name"`
-	UID             string `json:"uid"`
-	ResourceVersion string `json:"resourceVersion"`
-	Plugin          string `json:"plugin,omitempty"`
-	Bridge          string `json:"bridge,omitempty"`
-	Managed         bool   `json:"managed"`
+	Name            string   `json:"name"`
+	UID             string   `json:"uid"`
+	ResourceVersion string   `json:"resourceVersion"`
+	Plugin          string   `json:"plugin,omitempty"`
+	Bridge          string   `json:"bridge,omitempty"`
+	Managed         bool     `json:"managed"`
+	Vlan            *int     `json:"vlan,omitempty"`
+	Subnet          string   `json:"subnet,omitempty"`
+	Hosts           []string `json:"hosts,omitempty"`
+	Namespace       string   `json:"namespace,omitempty"`
+	FluxOwner       string   `json:"fluxOwner,omitempty"`
+	Ipam            string   `json:"ipam,omitempty"`
+	Issue           string   `json:"issue,omitempty"`
 }
 
 type BridgeInventory struct {
@@ -749,10 +759,13 @@ type BridgeInventory struct {
 }
 
 type BridgeCreate struct {
-	Name             string `json:"name"`
-	Bridge           string `json:"bridge"`
-	ConfirmNamespace string `json:"confirmNamespace"`
-	Acknowledge      bool   `json:"acknowledge"`
+	Name             string   `json:"name"`
+	Bridge           string   `json:"bridge"`
+	ConfirmNamespace string   `json:"confirmNamespace"`
+	Acknowledge      bool     `json:"acknowledge"`
+	Vlan             *int     `json:"vlan,omitempty"`
+	Subnet           string   `json:"subnet,omitempty"`
+	Hosts            []string `json:"hosts,omitempty"`
 }
 
 type BridgeRemoval struct {
@@ -3042,4 +3055,24 @@ type CreatedVM struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
 	UID       string `json:"uid,omitempty"`
+}
+
+type GuestAdapter struct {
+	Name            string `json:"name"`
+	Attachment      string `json:"attachment"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	Model           string `json:"model,omitempty"`
+	MacAddress      string `json:"macAddress,omitempty"`
+}
+
+type GuestNetworkPlan struct {
+	Mode        string         `json:"mode"`
+	Adapters    []GuestAdapter `json:"adapters"`
+	Acknowledge bool           `json:"acknowledge"`
+	Dhcp        *bool          `json:"dhcp,omitempty"`
+}
+
+type BridgeManifest struct {
+	Yaml string `json:"yaml"`
 }

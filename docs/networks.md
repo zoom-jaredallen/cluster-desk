@@ -2,6 +2,27 @@
 
 Open **Virtual machines**, select a guest and choose **View networks**. The list shows the VM template, including the default network, binding, and any configured model or MAC address. Use **Refresh networks** to reload it. For addresses reported by a running guest, see [VM diagnostics](vm-management.md).
 
+## Choose networking during creation
+
+Open **Networking → Virtual networks**. Filter by namespace or owner, then select a network to see the bridge, VLAN, declared subnet, eligible hosts and links to visible VM templates. A template reference includes stopped guests. A missing reference count means VM discovery was incomplete. A subnet is descriptive. Confirm the physical connection separately.
+
+From **Create VM** or **Create VM from disk**, choose one of these modes.
+
+| Mode | Guest interfaces | When to use it |
+| --- | --- | --- |
+| Pod only (default) | One masquerade adapter | Kubernetes Services and pod connectivity |
+| LAN only | One or more Multus bridge adapters | Appliances that need a physical LAN address and a single default route |
+| Pod + LAN | Pod adapter followed by LAN adapters | Guests that also serve Kubernetes clients. Check routes and DNS inside the guest |
+
+Select a definition in the VM namespace. Review adapter order, model and MAC addresses. Keep the generated locally administered address for a DHCP reservation, enter a unique unicast MAC, or clear it for automatic assignment. Confirm the uplink, switch VLAN, guest driver and firewall before creating the stopped VM. LAN traffic bypasses ordinary pod policies. A pod Service or port forward cannot reach a LAN-only guest through masquerade.
+
+For example, to join an existing untagged `192.168.50.0/23` LAN, choose **LAN only** and its bridge definition. Enable DHCP on that interface in the appliance. Alternatively, on a compatible fresh cloud disk with one fixed-MAC LAN interface, select **Request DHCPv4 with cloud-init on first boot**. This supplies [NoCloud network data](https://kubevirt.io/user-guide/user_workloads/startup_scripts/) using a [version 2 MAC match](https://cloudinit.readthedocs.io/en/latest/reference/network-config-format-v2.html). Leave it off for images with their own setup. Start the guest and check its lease, prefix, route and DNS in the console or DHCP server. KubeVirt may need a guest agent to report the address.
+
+Creation checks each definition UID and revision and compares explicit MACs against VM templates in the namespace. These checks cannot reserve a LAN address, see other networks' allocations or prevent concurrent changes. The VM stores definition names. Recheck them after changes. Saved sizing templates omit network selections and applying one resets networking to pod only.
+
+The optional `networkPlan` on VM creation accepts `lan` or `dual`, ordered adapters, confirmation and optional DHCP. Omit it for the existing pod default. LAN only keeps the launcher's cluster networking and omits the guest pod adapter. The first LAN adapter stays protected in the stopped guest editor. Use Git for Flux-owned VM edits.
+
+
 ## Add a secondary interface
 
 1. Ask the cluster administrator which Multus network in the VM namespace supports KubeVirt bridge binding on the eligible nodes. Discovery lists existing NetworkAttachmentDefinitions. It cannot verify the node configuration, IP allocation or guest drivers.
@@ -14,7 +35,7 @@ To detach a supported secondary interface, stop the VM, select **Remove** beside
 
 ## What stays protected
 
-- The default pod or default Multus interface stays attached. If KubeVirt supplies an implicit pod network, the drawer shows it as an implicit default. Editing requires one explicit default and a one-to-one match between network and interface names. Adding an explicit interface could otherwise suppress the implicit default.
+- The default pod or default Multus interface stays attached. If KubeVirt supplies an implicit pod network, the drawer shows it as an implicit default. Editing requires one explicit default or an all-LAN layout and a one-to-one match between network and interface names. Adding an explicit interface could otherwise suppress the implicit default.
 - Removal supports ordinary secondary Multus bridge interfaces in the VM namespace, including a configured model or MAC. Clear an explicit boot priority in **Edit VM settings** first. Use the manifest for other bindings, advanced device options or cross-namespace references.
 - Controller-owned VMs and VMs with an instance type or preference are read-only here. Update their source configuration.
 - Writes require a stopped VM with a Halted or Manual run strategy, or the older `running: false` setting. Wait for pending lifecycle, snapshot or restore operations to finish.
@@ -69,11 +90,11 @@ The API uses `GET`, `POST` and `DELETE` on `/api/v1/namespaces/{ns}/vms/{name}/s
 
 ## Define an existing bridge
 
-In a VM drawer, open **Namespace networks**. The inventory covers the VM namespace and shows the first plugin and bridge where available. Existing definitions remain available in the interface picker. Missing Multus support disables definition creation.
-
-1. Provision Multus, the bridge CNI plugin and the same Linux bridge on every eligible host. Verify the layer-two network, isolation and guest addressing. The bridge plugin can create a missing Linux bridge on attachment, which can leave guests isolated on individual nodes.
-2. Choose **Define bridge**, enter a new definition name and the existing bridge device, then review the namespace. The form registers a single bridge plugin with empty IPAM. It sends no node changes and attaches no guests. Configure addresses inside the guest or use DHCP on the attached network.
-3. For a stopped guest, use **View networks** to add a secondary interface. A later start invokes the CNI plugin.
+1. Install Multus and a compatible bridge CNI plugin. Provision and verify the Linux bridge, physical uplink and switch configuration on each eligible node. A missing bridge can be created locally by CNI and leave the guest isolated.
+2. In **Virtual networks**, choose **Create network**, the namespace, a name and the existing bridge. Leave VLAN blank on an untagged connection. Set an access VLAN only on a correctly configured trunk. Do not infer a VLAN ID from an IP subnet.
+3. Optionally declare a subnet and eligible node names. These become `clusterdesk.local/lan-subnet` and `clusterdesk.local/bridge-hosts` annotations. For restricted definitions select and confirm a compatible named node when creating the VM. This application check is not a cluster admission rule. Without a host list, verify every possible destination, including migration targets.
+4. Review and create the definition, or prepare the YAML for Git, include it in the intended Flux source and wait for reconciliation. The preview makes no write. Existing shared definitions remain under their owner's control. The builder supports guest-addressed Linux bridges, including a bridge first in a plugin chain. Inspect any additional plugins in the source.
+5. Creating a definition does not change node uplinks, configure a switch, allocate addresses, install DHCP or attach guests. Reuse it in the builder or attach to a supported stopped guest.
 
 The managed profile reserves definition changes for administrators in selected namespaces. Give the release account namespace-level list on `network-attachment-definitions.k8s.cni.cncf.io` for discovery, create for registration, and get/delete only where removal is appropriate. Kubernetes grants on this resource are powerful. Restrict the workload identity and enforce local admission rules independently.
 
@@ -81,7 +102,7 @@ The managed profile reserves definition changes for administrators in selected n
 
 Multus allows cross-namespace references. Removal requires cluster-wide list access for pods, replication controllers, Deployments, DaemonSets, StatefulSets, ReplicaSets, Jobs, CronJobs, VMs, instances, instance replica sets and v1beta1 VM pools. Missing APIs, unreadable inventory, ambiguous references and known consumers block removal. Keep restricted deployments narrow. Use a separately authorized local identity for cleanup if necessary. Review custom controllers, saved templates, external automation and concurrent changes yourself. Kubernetes cannot lock all references while removing a definition.
 
-Use GET, POST or DELETE on `/api/v1/namespaces/{ns}/bridge-networks`. The [API contract](../api/openapi.json) documents typed inputs and confirmations.
+Cluster-wide discovery uses GET `/api/v1/bridge-networks` and requires cluster list access. The scoped POST suffix `/manifest` prepares YAML. Use GET, POST or DELETE on `/api/v1/namespaces/{ns}/bridge-networks`. The [API contract](../api/openapi.json) documents typed inputs and confirmations.
 
 ## Load balancers
 

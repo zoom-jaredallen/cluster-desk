@@ -13,6 +13,8 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/virtualnet"
+	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -21,6 +23,7 @@ import (
 type networkVM struct {
 	Metadata struct {
 		UID, ResourceVersion, DeletionTimestamp string
+		Labels                                  map[string]string
 		OwnerReferences                         []struct{ Controller bool }
 	}
 	Status struct {
@@ -37,6 +40,7 @@ type networkVM struct {
 	}
 }
 type networkSpec struct {
+	Affinity *core.Affinity
 	Networks []map[string]any
 	Domain   struct {
 		Devices struct {
@@ -47,8 +51,11 @@ type networkSpec struct {
 }
 
 type attachmentObject struct {
-	Metadata struct{ Namespace, Name, UID, ResourceVersion, DeletionTimestamp string }
-	Spec     struct{ Config string }
+	Metadata struct {
+		Namespace, Name, UID, ResourceVersion, DeletionTimestamp string
+		Annotations                                              map[string]string
+	}
+	Spec struct{ Config string }
 }
 
 func (a attachmentObject) available(ns string) bool {
@@ -216,6 +223,11 @@ func (vm *networkVM) inventory(ns string) (client.VMNetworks, map[string]int) {
 	}
 	if !valid {
 		out.ReadOnlyReason = "Resolve unmatched or duplicate network and interface names in the VM manifest."
+	} else if primary == 0 && len(out.Interfaces) > 0 && allLAN(out.Interfaces) {
+		// Keep the first LAN adapter. Never remove the last guest path or
+		// accidentally enable an implicit pod network on the next boot.
+		out.Interfaces[0].Removable = false
+		out.Interfaces[0].Reason = "First LAN adapter. Keep one guest interface."
 	} else if primary != 1 {
 		out.ReadOnlyReason = "Editing requires one explicit default network and its matching interface."
 		if len(spec.Networks) == 0 && (devices.AutoattachPodInterface == nil || *devices.AutoattachPodInterface) {
@@ -229,6 +241,9 @@ func (vm *networkVM) inventory(ns string) (client.VMNetworks, map[string]int) {
 		if owner.Controller {
 			out.ReadOnlyReason = "Manage networking through the VM’s controller."
 		}
+	}
+	if vm.Metadata.Labels["kustomize.toolkit.fluxcd.io/name"] != "" || vm.Metadata.Labels["helm.toolkit.fluxcd.io/name"] != "" {
+		out.ReadOnlyReason = "Flux manages this VM. Change its network interfaces in Git."
 	}
 	return out, indices
 }
@@ -326,6 +341,9 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 		if !a.available(ns) || a.Metadata.Name != change.Attachment || a.Metadata.UID != change.AttachmentUID || a.Metadata.ResourceVersion != change.AttachmentVersion {
 			return kube.E(409, "The network attachment changed. Refresh networks and select it again.")
 		}
+		if hosts := a.Metadata.Annotations[virtualnet.Hosts]; hosts != "" && !pinnedTo(vm.Spec.Template.Spec.Affinity, strings.Split(hosts, ",")) {
+			return kube.E(409, "This bridge lists specific hosts. Pin the VM to an allowed node before attaching it.")
+		}
 		network := map[string]any{"name": change.Name, "multus": map[string]string{"networkName": change.Attachment}}
 		nic := map[string]any{"name": change.Name, "bridge": struct{}{}}
 		if change.Model != "" {
@@ -360,4 +378,31 @@ func (s *Server) vmNetworks(w http.ResponseWriter, r *http.Request, c *http.Clie
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+func allLAN(rows []client.VMInterface) bool {
+	for _, r := range rows {
+		if r.Binding != "bridge" || !strings.Contains(r.Network, "/") {
+			return false
+		}
+	}
+	return true
+}
+func pinnedTo(a *core.Affinity, hosts []string) bool {
+	if a == nil || a.NodeAffinity == nil || a.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
+		return false
+	}
+	terms := a.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+	for _, term := range terms {
+		ok := false
+		for _, f := range term.MatchFields {
+			if f.Key == "metadata.name" && f.Operator == core.NodeSelectorOpIn && len(f.Values) == 1 && slices.Contains(hosts, f.Values[0]) {
+				ok = true
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return len(terms) > 0
 }

@@ -20,18 +20,19 @@ import (
 )
 
 type VMCreate struct {
-	InstanceType      *client.InstanceTypeRef `json:"instanceType,omitempty"`
-	Placement         *Placement              `json:"placement,omitempty"`
-	ExpectedDiskUID   string                  `json:"expectedDiskUID,omitempty"`
-	Name              string                  `json:"name"`
-	Architecture      string                  `json:"architecture"`
-	CPU               int                     `json:"cpu"`
-	MemoryGiB         int                     `json:"memoryGiB"`
-	Disk              string                  `json:"disk"`
-	InstallTarget     string                  `json:"installTarget,omitempty"`
-	ExpectedTargetUID string                  `json:"expectedTargetUID,omitempty"`
-	Hostname          string                  `json:"hostname,omitempty"`
-	SSHPublicKey      string                  `json:"sshPublicKey,omitempty"`
+	NetworkPlan       *client.GuestNetworkPlan `json:"networkPlan,omitempty"`
+	InstanceType      *client.InstanceTypeRef  `json:"instanceType,omitempty"`
+	Placement         *Placement               `json:"placement,omitempty"`
+	ExpectedDiskUID   string                   `json:"expectedDiskUID,omitempty"`
+	Name              string                   `json:"name"`
+	Architecture      string                   `json:"architecture"`
+	CPU               int                      `json:"cpu"`
+	MemoryGiB         int                      `json:"memoryGiB"`
+	Disk              string                   `json:"disk"`
+	InstallTarget     string                   `json:"installTarget,omitempty"`
+	ExpectedTargetUID string                   `json:"expectedTargetUID,omitempty"`
+	Hostname          string                   `json:"hostname,omitempty"`
+	SSHPublicKey      string                   `json:"sshPublicKey,omitempty"`
 }
 
 // JSON is a YAML subset. Serialize only the two supported cloud-config fields,
@@ -224,6 +225,9 @@ func CreateVMWithUID(ctx context.Context, c *http.Client, base, ns string, in VM
 			return "", err
 		}
 	}
+	if err := in.verifyNetworks(ctx, c, base, ns, iso); err != nil {
+		return "", err
+	}
 	client, err := kube.Core(base, c)
 	if err != nil {
 		return "", err
@@ -315,8 +319,12 @@ func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.
 	if in.InstallTarget != "" {
 		attach("boot", disk, new(uint(2)), dataVolume(in.InstallTarget))
 	}
+	networkData := in.configureNetworks(&guest)
+	if networkData != "" && userData == "" {
+		userData = "#cloud-config\n{}\n"
+	}
 	if userData != "" {
-		attach("cloudinit", disk, nil, virtv1.VolumeSource{CloudInitNoCloud: &virtv1.CloudInitNoCloudSource{UserData: userData}})
+		attach("cloudinit", disk, nil, virtv1.VolumeSource{CloudInitNoCloud: &virtv1.CloudInitNoCloudSource{UserData: userData, NetworkData: networkData}})
 	}
 	var annotations map[string]string
 	if userData != "" && in.SSHPublicKey != "" {
