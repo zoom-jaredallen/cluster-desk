@@ -1,6 +1,36 @@
 # Cluster Desk qualification · 9 December 2026
 
-## Current candidate · v1.5.0-rc.30
+## Current candidate · v1.5.0-rc.31
+
+[RC31 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.31) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48245507170) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8c4dd4b2bb245c62f06b71462c7e2ada6b94b14e)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/52f0fe9664d48a7602037ec649fd9158d5e411cd) adds [firmware and boot configuration](hardware.md), persistent EFI variables, storage compatibility checks and hardware reporting. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48244847253) passed on both architectures.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:ff69c6bc5843db041ba418c1f286c1fcd5f86e41865c38e0351f8c9db2916cba` |
+| amd64 | `sha256:37c463f430e691a5a58f25e7c0484a593b80208ef61fc63ec1bf64bfaa4629d7` |
+| arm64 | `sha256:a4a1398d5f2a399baa3db03351b82a5c323c72e0f086a0889c602317e304b0e6` |
+| cluster-desk-1.5.0-rc.31.tgz | `7785dbcfbb1e567d8ea4a5e04b6f261ce0509596144fb24b46c087d90fa13e89` |
+| cluster-desk-values.yaml | `ff613e42425d3f41da11d1f5d00a09f332460f485973033abc5824d525ec7619` |
+| offline-amd64.tar.gz | `2ab4a46a278187d2a1e7a1d152fb12b38f8d16536ae54fbbbb082275a6ac5dda` |
+| offline-arm64.tar.gz | `94e4c20fb8e3919c2e704c343c52dc79dca8dcb20e675bab8ed56ea98a845d56` |
+
+### Qualification
+
+- Local checks passed for Go packages, race detection in the changed backend packages and MCP integration, generated contracts, RC30 compatibility, Helm, release checks, 68 Python harness tests and 216 web tests. The browser checks include narrow screens, architecture changes, persistent state protection and disk and interface priorities.
+- Verified the two native images and release artifacts, then checked all four published file hashes. The rendered deployment changed only version and image pins. Flux reconciled the application and operations. The ARM64 application was ready, both health checks returned 200, unauthenticated access returned 401, grants matched the baseline and a scheduled verification job succeeded on the new digest.
+- In the deployed browser, uploaded disposable Ubuntu 24.04 images, created stopped VMs from the disks, set disk first and pod adapter second, then removed the adapter priority in Settings. Hardware matched the running instances. One concurrent transfer received the configured single-transfer limit (HTTP 429). Both uploads succeeded in sequence.
+- On AMD64, Linux reported Secure Boot enabled. After disabling it through the stopped editor, a new instance booted in UEFI and Linux reported Secure Boot disabled. Persistent variables were unavailable on that host because it lacked the state storage driver.
+- On ARM64, KubeVirt 1.9.1 requested 10 MiB before overhead. The resulting 12 MiB state volume could not hold the 64 MiB firmware variable file. We expanded only the disposable state claim to 128 MiB. The cluster still needs suitable state claim sizing for future persistent guests. See [state storage](hardware.md).
+- A pre-release stop and start exposed an Ubuntu guest losing DHCP when its pod adapter MAC changed. New standalone VM templates now store the generated address. Both released guests retained their own address and accepted SSH after instance replacement. The ARM64 guest read a test EFI variable written before the stop from the same state claim, then removed it.
+- Removed the test guests, imported disks and state volume. The existing VM and disk identities matched the baseline. These tests cover the two Ubuntu guests, with manual state volume expansion on ARM64. They do not qualify a particular appliance image, persistent AMD64 firmware, network boot infrastructure or state migration.
+
+### Rollback
+
+Revert the linked Kubelab rollout to restore RC30 together with its image pin. Rolling back the application leaves guest firmware, boot order, disks and KubeVirt state claims in place. The previous builder lacks these creation controls. Preserve state volumes and review persistent configurations through their manifests before changing or deleting a guest.
+
+## Previous candidate · v1.5.0-rc.30
 
 [RC30 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.30) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48196721651) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/555d73243380e52e092e4d044cd41b1e92bd55f9)
 

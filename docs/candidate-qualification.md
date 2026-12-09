@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC31 firmware and boot configuration
+
+[RC31 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.31) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48245507170) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8c4dd4b2bb245c62f06b71462c7e2ada6b94b14e)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/52f0fe9664d48a7602037ec649fd9158d5e411cd) adds [firmware and boot configuration](hardware.md), persistent EFI variables, storage compatibility checks and hardware reporting. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48244847253) passed on both architectures.
+
+See [qualification evidence](validation.md) for browser, native guest and rollout evidence.
+
 ## 1.5 RC30 virtual networks
 
 [RC30 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.30) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48196721651) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/555d73243380e52e092e4d044cd41b1e92bd55f9)
