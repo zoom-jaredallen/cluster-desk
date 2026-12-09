@@ -22,7 +22,7 @@
 }
 .bulk-bar {
   padding: 12px 16px;
-  background: #eff8fc;
+  background: var(--wash);
   border-bottom: 1px solid var(--line);
 }
 .bulk-bar > strong {
@@ -93,7 +93,7 @@
 .metadata-row textarea {
   font: inherit;
   color: inherit;
-  border: 1px solid #cad7df;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   padding: 8px;
   resize: vertical;
@@ -105,7 +105,7 @@
 }
 .deletion button,
 .op-check.warning {
-  color: #a02930;
+  color: var(--danger-text);
 }
 .deletion svg {
   vertical-align: middle;
@@ -113,9 +113,9 @@
 }
 button.destroy,
 button.destroy:hover {
-  background: #a42a32;
+  background: var(--danger-button);
   color: white;
-  border-color: #a42a32;
+  border-color: var(--danger-button);
 }
 .op-check {
   display: flex;
@@ -143,7 +143,7 @@ button.destroy:hover {
   overflow-wrap: anywhere;
 }
 .bulk-results .accepted {
-  color: #14754d;
+  color: var(--success-text);
   font-weight: 600;
 }
 .activity-list li {

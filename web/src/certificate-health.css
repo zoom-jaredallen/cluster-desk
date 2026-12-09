@@ -27,7 +27,7 @@
 .cert-facts {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
@@ -48,8 +48,8 @@
 .cert-line:hover,
 .cert-weeks a:hover,
 .cert-range [aria-pressed="true"] {
-  background: #eef8fc;
-  color: #006591;
+  background: var(--wash);
+  color: var(--accent);
 }
 .cert-metrics a[aria-current] {
   box-shadow: inset 0 -3px var(--accent);
@@ -66,14 +66,14 @@
   font-size: 1.55rem;
   margin-top: 0.42rem;
   font-variant-numeric: tabular-nums;
-  color: #183246;
+  color: var(--ink);
 }
 .cert-metrics a:nth-child(2) svg,
 .cert-metrics a:nth-child(4) svg {
-  color: #b33439;
+  color: var(--danger-text);
 }
 .cert-metrics a:nth-child(3) svg {
-  color: #995300;
+  color: var(--warning-text);
 }
 .cert-facts {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -115,19 +115,19 @@
   margin: 1rem 0;
 }
 .cert-coverage span {
-  background: #188162;
+  background: var(--chart-green);
 }
 .cert-coverage span:nth-child(2) {
-  background: #be3342;
+  background: var(--chart-red);
 }
 .cert-coverage span:nth-child(3) {
-  background: #ab5608;
+  background: var(--chart-amber);
 }
 .cert-coverage span:nth-child(4) {
-  background: #748899;
+  background: var(--chart-muted);
 }
 .cert-coverage span:last-child {
-  background: #ccdce5;
+  background: var(--line);
 }
 .cert-weeks {
   display: grid;
@@ -156,7 +156,7 @@
 }
 .cert-weeks b,
 .cert-legend span:before {
-  background: #0877a5;
+  background: var(--accent);
   border-radius: 2px 2px 0 0;
 }
 .cert-weeks b {
@@ -168,11 +168,11 @@
   bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
-  color: #183246;
+  color: var(--ink);
 }
 .cert-weeks b + b,
 .cert-legend span + span:before {
-  background: #bc7017;
+  background: var(--chart-amber);
 }
 .cert-legend {
   font-size: 0.85rem;
@@ -190,7 +190,7 @@
 .cert-metrics a:focus-visible,
 .cert-line:focus-visible,
 .cert-weeks a:focus-visible {
-  outline: 2px solid #006591;
+  outline: 2px solid var(--accent);
   outline-offset: -3px;
 }
 @media (max-width: 1000px) {
@@ -263,7 +263,7 @@
   overflow-wrap: anywhere;
 }
 .cert-preflight > div {
-  background: #f3f7fa;
+  background: var(--subtle);
   border-left: 3px solid var(--accent);
   padding: 0.8rem;
 }

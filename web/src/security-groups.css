@@ -61,14 +61,14 @@ fieldset.sg-stack {
   height: 36px;
   flex: none;
   border-radius: 7px;
-  background: #e5f4fa;
-  color: #076f9c;
+  background: var(--wash);
+  color: var(--accent);
 }
 .sg-signal {
   display: inline-block;
   border-radius: 5px;
-  background: #edf3f7;
-  color: #344e62;
+  background: var(--subtle);
+  color: var(--ink);
   padding: 4px 8px;
   font-size: 12px;
   font-weight: 600;
@@ -79,16 +79,16 @@ fieldset.sg-stack {
   padding: 13px 16px;
   border-radius: 7px;
   line-height: 1.55;
-  background: #eaf5fa;
-  color: #164962;
+  background: var(--wash);
+  color: var(--accent);
 }
 .sg-warn,
 .sg-amber {
-  background: #fff4dc;
-  color: #774704;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 .sg-stack .sg-remove {
-  color: #ad2a36;
+  color: var(--danger-text);
   justify-self: start;
 }
 .sg-rule,
@@ -135,14 +135,14 @@ fieldset.sg-stack {
   width: 17px;
   height: 17px;
   flex: none;
-  accent-color: #0078a8;
+  accent-color: var(--primary-bg);
 }
 .sg-choice:has(input:checked),
 .sg-network[aria-pressed="true"],
 .sg-switch button[aria-pressed="true"] {
-  border-color: #0784b5;
-  background: #edf9ff;
-  color: #005578;
+  border-color: var(--accent);
+  background: var(--wash);
+  color: var(--accent);
 }
 .sg-network {
   height: auto;
@@ -162,8 +162,8 @@ fieldset.sg-stack {
   color: var(--muted);
 }
 .sg-tabs button[aria-pressed="true"] {
-  color: #006994;
-  border-bottom-color: #0087bc;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 .sg-stack .panel {
   min-width: 0;
@@ -234,7 +234,7 @@ fieldset.sg-stack {
 }
 .group-tabs button[aria-selected="true"] {
   border-color: var(--accent);
-  color: #00648d;
+  color: var(--accent);
 }
 .group-panel {
   padding: 22px;
@@ -283,7 +283,7 @@ fieldset.sg-stack {
 }
 .sg-workspace .rule-invalid {
   grid-column: 1/-1;
-  color: #a22a34;
+  color: var(--danger-text);
 }
 .group-delete {
   padding-top: 20px;
@@ -339,7 +339,7 @@ fieldset.sg-stack {
 .starter-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
@@ -350,7 +350,7 @@ fieldset.sg-stack {
   outline-offset: -3px;
 }
 .starter-list a:hover {
-  background: #edf6fa;
+  background: var(--wash);
 }
 .rule-actions {
   display: flex;
@@ -370,20 +370,20 @@ fieldset.sg-stack {
   padding-block: 16px;
 }
 .evidence-verified {
-  background: #ddf5e8;
-  color: #145c3e;
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 .evidence-applied {
-  background: #e2f2fa;
-  color: #005779;
+  background: var(--wash);
+  color: var(--accent);
 }
 .evidence-pending {
-  background: #fff2d8;
-  color: #734409;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 .evidence-failed {
-  background: #fce7e9;
-  color: #962735;
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 @container group (max-width:960px) {
   .rule-line {
@@ -432,7 +432,7 @@ fieldset.sg-stack {
   flex-wrap: wrap;
   gap: 12px;
   padding-block: 12px;
-  border-bottom: 1px solid #dce5ec;
+  border-bottom: 1px solid var(--line);
 }
 .sg-schedule .sg-signal {
   margin-inline-start: 6px;

@@ -41,7 +41,7 @@
   font-size: 14px;
 }
 .service-ready {
-  color: #096347;
+  color: var(--success-text);
   font-weight: 600;
 }
 .service-access dl {
@@ -66,14 +66,14 @@
   margin: 14px 0;
 }
 .service-access summary {
-  color: #05618a;
+  color: var(--accent);
   font-weight: 600;
   cursor: pointer;
 }
 .service-command {
   display: block;
   padding: 10px;
-  background: #edf5f9;
+  background: var(--wash);
   border-radius: 6px;
 }
 .service-ports {
@@ -96,12 +96,12 @@
   accent-color: var(--accent);
 }
 .service-remove {
-  background: #a32432;
+  background: var(--danger-button);
   color: white;
-  border-color: #a32432;
+  border-color: var(--danger-button);
 }
 .service-remove:hover {
-  background: #811622;
+  background: var(--danger-hover);
   color: white;
 }
 @media (max-width: 500px) {

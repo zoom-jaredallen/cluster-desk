@@ -112,13 +112,13 @@
   align-items: center;
   gap: 0.85rem;
   padding: 0.8rem 1rem;
-  background: #fff8e9;
-  border: 1px solid #ead8aa;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-line);
   border-radius: 6px;
 }
 
 .certificate-callout > svg {
-  color: #976007;
+  color: var(--warning-text);
   flex: 0 0 auto;
 }
 
@@ -139,9 +139,9 @@
 
 .certificate-warnings {
   padding-left: 2rem;
-  background: #fff8e9;
+  background: var(--warning-bg);
   border-radius: 6px;
-  color: #634708;
+  color: var(--warning-text);
 }
 
 .certificates-directory .certificate-warnings {
@@ -171,16 +171,16 @@
   justify-content: center;
   gap: 0.4rem;
   padding: 8px 11px;
-  border: 1px solid #cad7df;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
-  background: white;
+  background: var(--panel);
   color: inherit;
   font-weight: 550;
   text-decoration: none;
 }
 
 .certificate-button:hover {
-  background: #edf6fa;
+  background: var(--wash);
 }
 
 .certificate-selection {
@@ -238,14 +238,14 @@
   font: inherit;
   font-weight: 400;
   color: inherit;
-  border: 1px solid #cad7df;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
 }
 
 #certificate-request textarea:focus-visible,
 .certificate-panel textarea:focus-visible,
 .certificate-change-form textarea:focus-visible {
-  outline: 3px solid #189cc6;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -259,7 +259,7 @@
   padding: 0.8rem;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--surface-muted, #f3f6f8);
+  background: var(--surface-muted, var(--canvas));
   max-height: 20rem;
   overflow-y: auto;
 }
@@ -337,7 +337,7 @@
   border-top: 1px solid var(--line);
   border-right: 1px solid var(--line);
   border-radius: 0;
-  background: white;
+  background: var(--panel);
   text-align: left;
 }
 
@@ -347,7 +347,7 @@
 
 .certificate-day.outside {
   color: var(--muted);
-  background: #f7f9fa;
+  background: var(--subtle);
 }
 
 .certificate-day[aria-current="date"] strong {
@@ -356,7 +356,7 @@
 
 .certificate-day[aria-pressed="true"],
 .certificate-calendar-mode [aria-pressed="true"] {
-  background: #e8f5fa;
+  background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -377,17 +377,17 @@
   padding: 0.08rem 0.3rem;
   font-size: 0.73rem;
   line-height: 1.35;
-  color: #075575;
-  background: #dff2fa;
+  color: var(--accent);
+  background: var(--wash);
 }
 
 .certificate-mark.expiry {
-  color: #77490b;
-  background: #fff0d4;
+  color: var(--warning-text);
+  background: var(--warning-bg);
 }
 
 .certificate-expiry-icon {
-  color: #976007;
+  color: var(--warning-text);
 }
 
 .certificate-control {

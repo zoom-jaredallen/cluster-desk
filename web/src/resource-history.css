@@ -47,7 +47,7 @@
 }
 
 .history-note[role="alert"] {
-  color: #8c313e;
+  color: var(--danger-text);
 }
 
 .history-plot-grid {
@@ -77,7 +77,7 @@
 }
 
 .history-latest strong {
-  color: #183246;
+  color: var(--ink);
   font-size: 17px;
   margin-right: 5px;
 }

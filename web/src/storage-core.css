@@ -74,13 +74,13 @@
 }
 
 .storage-remove {
-  background: #a82929;
-  border-color: #a82929;
-  color: #fff;
+  background: var(--danger-button);
+  border-color: var(--danger-button);
+  color: white;
 }
 
 .storage-remove:hover:not(:disabled) {
-  background: #872020;
+  background: var(--danger-hover);
 }
 
 .storage-impact {

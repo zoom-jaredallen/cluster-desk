@@ -46,7 +46,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 12px;
-  background: #f3f6f8;
+  background: var(--canvas);
 }
 .certificate-platform-draft fieldset {
   border: 0;

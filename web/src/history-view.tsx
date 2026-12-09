@@ -115,7 +115,7 @@ export function History({
               >
                 <path
                   d="M2 5H298M2 35H298M2 65H298"
-                  stroke="#d9e4ea"
+                  stroke="var(--line)"
                   strokeDasharray="3 3"
                 />
                 {lines.map((line) => (
@@ -146,7 +146,7 @@ export function History({
                     x2={x(current.at)}
                     y1="3"
                     y2="67"
-                    stroke="#8096a3"
+                    stroke="var(--chart-muted)"
                   />
                 )}
                 {value != null && (

@@ -3,7 +3,7 @@
   padding: 11px 13px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #f7fafb;
+  background: var(--subtle);
   overflow-wrap: anywhere;
 }
 .vm-templates summary {

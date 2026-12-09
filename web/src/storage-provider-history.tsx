@@ -1,3 +1,4 @@
+import { observeChart } from "./chart-appearance";
 import { useEffect, useRef, useState } from "react";
 import type { LonghornMetrics, LonghornMetricSeries } from "./api/generated";
 import { displayCapacity } from "./model";
@@ -16,19 +17,9 @@ const chartGroups = [
 
 type Group = (typeof chartGroups)[number];
 const colors = [
-  "#0877a5",
-  "#925414",
-  "#735097",
-  "#30735a",
-  "#9b4367",
-  "#665e24",
-  "#405892",
-  "#a34435",
-  "#55763c",
-  "#70435c",
-  "#39676b",
-  "#3d474f",
-];
+  "blue", "amber", "violet", "green", "rose", "olive",
+  "indigo", "red", "lime", "plum", "teal", "muted",
+].map((key) => "--chart-" + key);
 const numeric = new Intl.NumberFormat(undefined, {
   maximumSignificantDigits: 4,
 });
@@ -105,7 +96,8 @@ function plot(
   }
   context.lineWidth = 2;
   for (const trace of series) {
-    const color = colors[nodes.indexOf(trace.node || "") % colors.length];
+    const key = colors[nodes.indexOf(trace.node || "") % colors.length];
+    const color = styles.getPropertyValue(key);
     context.strokeStyle = color;
     context.fillStyle = color;
     context.setLineDash(trace.metric === group.write ? [5, 3] : []);
@@ -160,10 +152,7 @@ function HistoryChart({
     function redraw() {
       if (canvas) plot(canvas, series, start, end, step, group, nodes);
     }
-    redraw();
-    const observer = new ResizeObserver(redraw);
-    observer.observe(canvas);
-    return () => observer.disconnect();
+    return observeChart(canvas, redraw);
   }, [group, history, nodes, series]);
   const hasRead = series.some((trace) => trace.metric === group.read);
   const hasWrite = series.some((trace) => trace.metric === group.write);
@@ -186,7 +175,7 @@ function HistoryChart({
                     className={"longhorn-chart-key" + (write ? " write" : "")}
                     style={{
                       borderColor:
-                        colors[nodes.indexOf(trace.node || "") % colors.length],
+                        "var(" + colors[nodes.indexOf(trace.node || "") % colors.length] + ")",
                     }}
                     aria-hidden
                   />

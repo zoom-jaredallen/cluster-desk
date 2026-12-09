@@ -19,7 +19,7 @@
 }
 .dns-tabs a:hover,
 .dns-tabs a[aria-current] {
-  color: #06638a;
+  color: var(--accent);
   border-color: var(--accent);
 }
 .dns-section {
@@ -86,7 +86,7 @@
   display: block;
   margin: 6px 0 3px;
   padding: 0.65rem;
-  border: 1px solid #a5b9c6;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   resize: vertical;
   font: inherit;
@@ -101,7 +101,7 @@
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: #f3f6f8;
+  background: var(--canvas);
   padding: 0.8rem;
 }
 .dns-address {
@@ -109,14 +109,14 @@
 }
 .dns-address summary {
   cursor: pointer;
-  color: #06638a;
+  color: var(--accent);
 }
 button.dns-danger {
   color: white;
-  background: #a33028;
+  background: var(--danger-button);
 }
 button.dns-danger:hover {
-  background: #87231c;
+  background: var(--danger-hover);
 }
 @container records (max-width:610px) {
   .dns-records tbody td:is(:nth-child(2), :nth-child(3), :nth-child(5)) {

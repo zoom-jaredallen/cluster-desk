@@ -22,7 +22,7 @@
 }
 .efi-state p,
 .boot-hardware p {
-  color: var(--muted, #536c7c);
+  color: var(--muted, var(--muted));
   line-height: 1.5;
 }
 .boot-heading {
@@ -34,13 +34,13 @@
   margin: 0;
 }
 .boot-list {
-  border-block: 1px solid var(--border, #d9e4ea);
+  border-block: 1px solid var(--border, var(--line));
 }
 .boot-list label {
   padding: 12px 0;
 }
 .boot-list label + label {
-  border-top: 1px solid var(--border, #d9e4ea);
+  border-top: 1px solid var(--border, var(--line));
 }
 .boot-list label > span {
   flex: 1;
@@ -52,7 +52,7 @@
   display: block;
   font-weight: 400;
   margin-top: 3px;
-  color: var(--muted, #536c7c);
+  color: var(--muted, var(--muted));
 }
 .boot-list label select {
   width: 84px;

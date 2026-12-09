@@ -122,6 +122,12 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            {{- with .Values.clusterName }}
+            {{- if or (not (kindIs "string" .)) (not (regexMatch "^[^[:cntrl:]]{1,80}$" .)) }}
+            {{- fail "Set clusterName to a display label of up to 80 printable characters" }}
+            {{- end }}
+            - {name: CLUSTERDESK_CLUSTER_NAME, value: {{ . | quote }}}
+            {{- end }}
             {{- if .Values.gitIntegration.enabled }}
             - {name: CLUSTERDESK_GIT_REPOSITORY, value: {{ required "gitIntegration.repository is required" .Values.gitIntegration.repository | quote }}}
             - {name: CLUSTERDESK_GIT_BRANCH, value: {{ required "gitIntegration.branch is required" .Values.gitIntegration.branch | quote }}}

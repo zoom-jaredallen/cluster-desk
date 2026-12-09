@@ -8,8 +8,8 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  background: #066e98;
-  border: 1px solid #066e98;
+  background: var(--primary-bg);
+  border: 1px solid var(--primary-bg);
   color: white;
   padding: 10px 15px;
   border-radius: 5px;
@@ -24,7 +24,7 @@
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 4px;
-  background: white;
+  background: var(--panel);
 }
 .connect-list > a,
 .connect-list > button {
@@ -35,16 +35,16 @@
   padding: 9px 12px;
   width: 100%;
   border: 0;
-  background: white;
+  background: var(--panel);
   text-align: left;
-  color: #17384e;
+  color: var(--ink);
   font-weight: 500;
   text-decoration: none;
   border-radius: 4px;
 }
 .connect-list > :is(a, button):hover {
-  background: #eaf5fa;
-  color: #075a80;
+  background: var(--wash);
+  color: var(--accent);
 }
 .connect-list > button:last-child {
   border-top: 1px solid var(--line);
@@ -54,7 +54,7 @@
   width: 17px;
   height: 17px;
   flex: none;
-  color: #35627c;
+  color: var(--muted);
 }
 .connect-list svg:last-child {
   margin-left: auto;

@@ -17,10 +17,10 @@
   font: inherit;
   font-weight: 400;
   padding: 0.6rem;
-  border: 1px solid #a9bfcc;
+  border: 1px solid var(--control-line);
   border-radius: 5px;
   color: inherit;
-  background: white;
+  background: var(--panel);
 }
 .work-form small {
   color: var(--muted);
@@ -43,12 +43,12 @@
   gap: 0.5rem;
 }
 .work-danger {
-  color: #a32d2d;
+  color: var(--danger-text);
 }
 .work-confirm {
   border-left: 3px solid var(--accent);
   padding: 1rem;
-  background: #f2f7fa;
+  background: var(--subtle);
 }
 .pod-terminal {
   min-width: 0;

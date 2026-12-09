@@ -20,7 +20,7 @@
   align-items: flex-start;
   gap: 0.6rem;
   padding: 0.65rem 0;
-  border-bottom: 1px solid var(--border, #d9e4ea);
+  border-bottom: 1px solid var(--border, var(--line));
   font-weight: 600;
 }
 .export-option input {
@@ -38,9 +38,9 @@
   overflow-wrap: anywhere;
 }
 .export-warning {
-  background: #fff7e5;
-  color: #684007;
-  border: 1px solid #e6cf9f;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-line);
   border-radius: 6px;
   padding: 0.75rem;
 }

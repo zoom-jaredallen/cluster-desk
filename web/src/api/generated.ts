@@ -93,6 +93,7 @@ export type ModuleResult = {
 };
 
 export type Identity = {
+  clusterName?: string;
   mode: string;
   authenticated: boolean;
   writable: boolean;
@@ -2807,6 +2808,7 @@ export type ConsolePreferences = {
 
 export type DeskProfile = {
   revision: string;
+  theme?: "system" | "light" | "dark";
   dark?: boolean;
   dense?: boolean;
   tree?: boolean;

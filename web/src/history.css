@@ -39,15 +39,15 @@
 .trend svg {
   width: 100%;
   height: 72px;
-  color: #0877a5;
+  color: var(--accent);
   cursor: crosshair;
   touch-action: pan-y;
 }
 .trend:nth-child(2) svg {
-  color: #007968;
+  color: var(--chart-green);
 }
 .trend:nth-child(3) svg {
-  color: #7356ab;
+  color: var(--chart-violet);
 }
 .trends small,
 .trend-time,

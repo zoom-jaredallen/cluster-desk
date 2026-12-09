@@ -31,7 +31,7 @@
 }
 .adapter-options summary {
   cursor: pointer;
-  color: #05618a;
+  color: var(--accent);
   font-weight: 600;
   margin-bottom: 12px;
 }
@@ -56,7 +56,7 @@
   padding: 1px 14px 14px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #f3f7fa;
+  background: var(--subtle);
 }
 .bridge-check {
   margin: 14px 0;
@@ -70,7 +70,7 @@
   width: auto;
 }
 .bridge-actions .bridge-remove:not(:disabled) {
-  color: #fff;
-  background: #9d3025;
-  border-color: #9d3025;
+  color: white;
+  background: var(--danger-button);
+  border-color: var(--danger-button);
 }

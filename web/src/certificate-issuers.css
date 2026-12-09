@@ -128,7 +128,7 @@
 }
 
 .pki-issuer-error {
-  color: var(--danger, #a12e28);
+  color: var(--danger, var(--danger-text));
 }
 
 .pki-issuer-list,

@@ -31,7 +31,7 @@ func TestManagedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := Server{Cluster: &kube.Connection{}, Mode: "managed", Managed: m, PublicURL: "https://desk.example", Writes: true, Activity: audit}
+	s := Server{ClusterName: "Sydney lab", Cluster: &kube.Connection{}, Mode: "managed", Managed: m, PublicURL: "https://desk.example", Writes: true, Activity: audit}
 	h := s.Handler()
 	call := func(method, path, user string, verified bool, want int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -56,11 +56,11 @@ func TestManagedProfile(t *testing.T) {
 	for user, write := range map[string]bool{"reader": false, "ops": true, "owner": true} {
 		w := call("GET", "/api/v1/session", user, true, 200)
 		var v struct {
-			Authenticated, Writable bool
-			Username, Role          string
-			WriteNamespaces         []string
+			Authenticated, Writable     bool
+			Username, Role, ClusterName string
+			WriteNamespaces             []string
 		}
-		if json.Unmarshal(w.Body.Bytes(), &v) != nil || !v.Authenticated || v.Username != user || v.Role == "" || v.Writable != write || write && (len(v.WriteNamespaces) != 1 || v.WriteNamespaces[0] != "lab") {
+		if json.Unmarshal(w.Body.Bytes(), &v) != nil || !v.Authenticated || v.ClusterName != "Sydney lab" || v.Username != user || v.Role == "" || v.Writable != write || write && (len(v.WriteNamespaces) != 1 || v.WriteNamespaces[0] != "lab") {
 			t.Fatal("incorrect session", user)
 		}
 	}

@@ -4,7 +4,7 @@
 }
 .ns-page a,
 .ns-download {
-  color: #046991;
+  color: var(--accent);
   font-weight: 600;
   text-decoration: none;
 }
@@ -93,7 +93,7 @@
   background: transparent;
 }
 .ns-tabs button[aria-pressed="true"] {
-  color: #046991;
+  color: var(--accent);
   border-color: var(--accent);
 }
 .ns-workspace dl {
@@ -111,7 +111,7 @@
 .ns-size {
   font-size: 1.8rem;
   letter-spacing: -0.03em;
-  color: #163548;
+  color: var(--ink);
   margin-right: 0.45rem;
 }
 .ns-bar {
@@ -142,24 +142,24 @@
 .ns-form .ns-note,
 .ns-form .ns-warning {
   padding: 1rem;
-  background: #edf5fa;
-  color: #264c63;
+  background: var(--wash);
+  color: var(--ink);
   border-radius: 8px;
 }
 .ns-form .ns-warning {
-  background: #fff2e6;
-  color: #723b0b;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 button.ns-remove {
-  color: #a51e30;
+  color: var(--danger-text);
 }
 button.ns-danger {
-  background: #aa2032;
+  background: var(--danger-button);
   color: white;
-  border-color: #aa2032;
+  border-color: var(--danger-button);
 }
 button.ns-danger:hover:not(:disabled) {
-  background: #851d29;
+  background: var(--danger-hover);
   color: white;
 }
 .ns-form {
@@ -175,14 +175,14 @@ button.ns-danger:hover:not(:disabled) {
 .ns-form :is(input:not([type="checkbox"]), textarea) {
   width: 100%;
   min-width: 0;
-  border: 1px solid #b5c9d6;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   padding: 0.75rem;
   font: inherit;
   color: inherit;
 }
 .ns-form code {
-  background: #eef3f6;
+  background: var(--subtle);
   padding: 1rem;
   white-space: pre-wrap;
   word-break: break-word;

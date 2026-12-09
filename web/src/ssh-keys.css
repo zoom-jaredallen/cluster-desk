@@ -51,20 +51,20 @@
   width: 34px;
   height: 34px;
   flex: none;
-  background: #e1f3fa;
-  fill: #086b8a;
+  background: var(--wash);
+  fill: var(--accent);
   border-radius: 6px;
 }
 .ssh-info,
 .ssh-warn {
   padding: 14px 16px;
   border-radius: 8px;
-  background: #eaf5fa;
-  color: #164962;
+  background: var(--wash);
+  color: var(--accent);
 }
 .ssh-warn {
-  background: #fff4df;
-  color: #754410;
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 .ssh-copy,
 .ssh-choice {
@@ -77,7 +77,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
-  background: #f5f9fb;
+  background: var(--subtle);
 }
 .ssh-copy code,
 .ssh-stack code {
@@ -103,8 +103,8 @@
   accent-color: var(--accent);
 }
 .ssh-choice:has(:checked) {
-  background: #ecf8fc;
-  border-color: #54aec1;
+  background: var(--wash);
+  border-color: var(--info-line);
 }
 .ssh-stack textarea {
   width: 100%;

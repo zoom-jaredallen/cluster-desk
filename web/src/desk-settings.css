@@ -76,6 +76,10 @@
   align-items: flex-end;
   gap: 20px;
 }
+.ds-inline label:has(select) {
+  display: grid;
+  gap: 5px;
+}
 .ds-checks {
   display: grid;
   gap: 10px;
@@ -110,8 +114,8 @@
 .ds-alert,
 .desk-settings [role="alert"] {
   padding: 12px;
-  color: #932e20;
-  background: #fff2ec;
+  color: var(--danger-text);
+  background: var(--danger-bg);
 }
 .desk-error {
   position: fixed;
@@ -212,7 +216,7 @@
   line-height: 1.45;
 }
 .ds-proof svg {
-  color: #17835c;
+  color: var(--success-text);
 }
 .ds-tools button svg {
   vertical-align: middle;

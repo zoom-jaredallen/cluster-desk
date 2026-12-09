@@ -15,7 +15,7 @@
   align-items: center;
   gap: 9px;
   padding: 0 12px;
-  border: 1px solid #b6c9d5;
+  border: 1px solid var(--control-line);
   border-radius: 7px;
   color: var(--muted);
 }
@@ -29,7 +29,7 @@
   min-width: 0;
   flex: 1;
   padding: 12px 0;
-  color: var(--nav);
+  color: var(--ink);
 }
 .ns-picker-tools,
 .ns-grant,
@@ -48,7 +48,7 @@
   gap: 2px;
   padding: 3px;
   border-radius: 7px;
-  background: #edf3f6;
+  background: var(--subtle);
 }
 .ns-filter button {
   border: 0;
@@ -56,8 +56,8 @@
   padding: 6px 11px;
 }
 .ns-filter button[aria-pressed="true"] {
-  background: white;
-  color: var(--nav);
+  background: var(--panel);
+  color: var(--ink);
   box-shadow: 0 1px 3px #112e4226;
 }
 .ns-options {
@@ -77,8 +77,8 @@
   padding: 10px 12px;
 }
 .ns-option[aria-current="true"] {
-  background: #e5f4fc;
-  color: #08658b;
+  background: var(--wash);
+  color: var(--accent);
 }
 .ns-option svg {
   flex: none;

@@ -80,18 +80,18 @@
   text-align: right;
 }
 .policy-warning {
-  color: #723b0b;
-  background: #fff2e6;
+  color: var(--warning-text);
+  background: var(--warning-bg);
   padding: 0.75rem;
   border-radius: 6px;
 }
 button.policy-danger {
-  background: #aa2032;
+  background: var(--danger-button);
   color: white;
-  border-color: #aa2032;
+  border-color: var(--danger-button);
 }
 button.policy-danger:hover:not(:disabled) {
-  background: #851d29;
+  background: var(--danger-hover);
   color: white;
 }
 @media (max-width: 410px) {

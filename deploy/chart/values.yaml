@@ -1,3 +1,5 @@
+# Optional display label, for example "Kubelab". The browser hostname is the fallback.
+clusterName: ""
 image:
   # Set to your registry for an installed deployment or import the local image.
   repository: cluster-desk

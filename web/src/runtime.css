@@ -91,7 +91,7 @@
   color: var(--muted);
 }
 .migration-checks span[data-state="blocked"] {
-  color: #76372d;
+  color: var(--danger-text);
 }
 .migration-destination {
   margin: 12px 0;

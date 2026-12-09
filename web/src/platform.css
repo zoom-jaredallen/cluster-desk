@@ -5,7 +5,7 @@
   display: grid;
   gap: 0.7rem;
   min-width: 0;
-  border: 1px solid #d3dfe8;
+  border: 1px solid var(--line);
   border-radius: 6px;
   padding: 1rem;
 }

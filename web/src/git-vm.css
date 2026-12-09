@@ -38,15 +38,15 @@
   text-decoration: none;
 }
 .git-diff del {
-  background: #fff1ef;
-  color: #912b20;
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 .git-diff ins {
-  background: #e5f7ee;
-  color: #135841;
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 .vm-provisioning {
   padding: 10px 16px;
-  border-left: 3px solid #b47b0e;
+  border-left: 3px solid var(--warning-text);
   overflow-wrap: anywhere;
 }

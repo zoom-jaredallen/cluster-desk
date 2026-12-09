@@ -202,7 +202,11 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if s.Sessions != nil {
 		login = "/auth/login"
 	}
-	v := map[string]any{"mode": s.Mode, "authenticated": s.authenticated(s.Sessions.Token(r)), "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "dnsAdmin": s.dnsAdmin(r), "dnsReader":s.dnsReader(r), "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
+	authenticated := s.authenticated(s.Sessions.Token(r))
+	v := map[string]any{"mode": s.Mode, "authenticated": authenticated, "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "dnsAdmin": s.dnsAdmin(r), "dnsReader":s.dnsReader(r), "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
+	if s.ClusterName != "" && authenticated {
+		v["clusterName"] = s.ClusterName
+	}
 	if s.Mode == "managed" || s.Mode == "proxy-viewer" {
 		p := s.principal(r)
 		v["role"], v["username"], v["writeNamespaces"] = p.role, p.actor, []string{}

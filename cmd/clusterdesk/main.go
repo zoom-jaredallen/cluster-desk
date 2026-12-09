@@ -14,8 +14,11 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 func run() error {
@@ -31,6 +34,10 @@ func run() error {
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	clusterName := strings.TrimSpace(os.Getenv("CLUSTERDESK_CLUSTER_NAME"))
+	if !utf8.ValidString(clusterName) || utf8.RuneCountInString(clusterName) > 80 || strings.IndexFunc(clusterName, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return fmt.Errorf("CLUSTERDESK_CLUSTER_NAME must contain at most 80 printable characters")
+	}
 	viewerUser := os.Getenv("CLUSTERDESK_VIEWER_USER")
 	var managed *app.Managed
 	var conn *kube.Connection
@@ -110,7 +117,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	s := &app.Server{Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	s := &app.Server{ClusterName: clusterName, Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
 	workers, stopWorkers := context.WithCancel(ctx)
 	s.RunDesk(workers)
 	defer func() { stopWorkers(); desk.Wait() }()

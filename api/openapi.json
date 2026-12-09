@@ -9749,6 +9749,11 @@
       "Identity": {
         "type": "object",
         "properties": {
+          "clusterName": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Optional display label for the connected cluster. Authorization never depends on this label."
+          },
           "mode": {
             "type": "string"
           },
@@ -20909,6 +20914,15 @@
         "properties": {
           "revision": {
             "type": "string"
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "description": "Appearance across the application. When omitted, use the legacy dark preference or follow the system."
           },
           "dark": {
             "type": "boolean"

@@ -200,7 +200,7 @@ function Directory({
     </div>
   );
 }
-const colors = ["#0877a5", "#138982", "#735cb2", "#b77318", "#506f86"];
+const colors = ["blue", "green", "violet", "amber", "muted"].map((key) => "var(--chart-" + key + ")");
 function Storage({ v }: { v: Item }) {
   const list = v.claims || [];
   return (

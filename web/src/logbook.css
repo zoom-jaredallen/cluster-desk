@@ -20,7 +20,7 @@
 .logbook-sources button[aria-pressed="true"] {
   background: var(--nav);
   border-color: var(--nav);
-  color: var(--panel);
+  color: white;
 }
 
 .logbook-sensitive {

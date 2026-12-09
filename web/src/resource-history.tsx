@@ -1,3 +1,4 @@
+import { observeChart } from "./chart-appearance";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type {
@@ -130,7 +131,7 @@ function Chart({
   useEffect(() => {
     const canvas = chart.current;
     if (!canvas || !latest || points.length < 2) return;
-    const observer = new ResizeObserver(() => {
+    return observeChart(canvas, () => {
       const context = canvas.getContext("2d");
       const { width, height } = canvas.getBoundingClientRect();
       if (!context || width < 120 || height < 100) return;
@@ -191,8 +192,6 @@ function Chart({
         context.fill();
       });
     });
-    observer.observe(canvas);
-    return () => observer.disconnect();
   }, [latest, points, trace]);
   return (
     <figure className="history-chart" aria-labelledby={id}>

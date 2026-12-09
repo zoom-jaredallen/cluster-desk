@@ -14,7 +14,7 @@
 }
 .pool-panel p:not(.error),
 .pool-panel small {
-  color: #425e70;
+  color: var(--muted);
 }
 .pool-panel button,
 .pool-open {

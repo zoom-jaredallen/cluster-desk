@@ -33,6 +33,7 @@ type Server struct {
 	Gateways        Gateways
 	identityFile    string // optional override for local probe tests
 	SignerNamespace string
+	ClusterName     string
 	Cluster         *kube.Connection
 	Mode            string
 	ViewerUser      string

@@ -23,7 +23,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #f4f9fc;
+  background: var(--wash);
 }
 .extension-note ul {
   margin: 6px 0 0;

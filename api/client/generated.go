@@ -94,6 +94,7 @@ type ModuleResult struct {
 }
 
 type Identity struct {
+	ClusterName         string   `json:"clusterName,omitempty"`
 	Mode                string   `json:"mode"`
 	Authenticated       bool     `json:"authenticated"`
 	Writable            bool     `json:"writable"`
@@ -2808,6 +2809,7 @@ type ConsolePreferences struct {
 
 type DeskProfile struct {
 	Revision   string               `json:"revision"`
+	Theme      string               `json:"theme,omitempty"`
 	Dark       *bool                `json:"dark,omitempty"`
 	Dense      *bool                `json:"dense,omitempty"`
 	Tree       *bool                `json:"tree,omitempty"`

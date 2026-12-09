@@ -17,10 +17,10 @@
   resize: vertical;
   margin: 7px 0;
   padding: 12px;
-  border: 1px solid #9fb5c4;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
-  background: #f7fafc;
-  color: #15374d;
+  background: var(--subtle);
+  color: var(--ink);
   font:
     13px/1.55 ui-monospace,
     SFMono-Regular,
@@ -31,7 +31,7 @@
   overflow: auto;
 }
 .template-yaml textarea:focus-visible {
-  outline: 3px solid #189cc6;
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .yaml-actions {
@@ -48,17 +48,17 @@
 .yaml-change pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: #fff3ed;
-  color: #713a22;
-  border-left: 3px solid #bd653c;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-left: 3px solid var(--danger-line);
   padding: 9px;
   margin: 6px 0;
 }
 .yaml-change pre + pre {
-  background: #eaf7f4;
-  color: #165c50;
-  border-color: #248370;
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-text);
 }
 .template-yaml p.error {
-  color: #a7352b;
+  color: var(--danger-text);
 }

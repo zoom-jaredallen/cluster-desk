@@ -30,6 +30,7 @@ import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
 import { guestURL } from "./vm-route";
 import { defaults, settings } from "./connection-settings";
+import { AppearanceSettings } from "./appearance";
 import "./desk-settings.css";
 
 const size = (n: number) =>
@@ -64,12 +65,15 @@ function legacy(actor: string): Partial<DeskProfile> | undefined {
       ].some((k) => localStorage.getItem(k) !== null)
     )
       return;
+    const dark = get("clusterdesk.vm.dark");
     return {
       views: views ?? [],
       columns: columns ?? [],
-      dark: get("clusterdesk.vm.dark") ?? false,
+      ...(typeof dark === "boolean"
+        ? { dark, theme: dark ? "dark" : "light" }
+        : {}),
       dense: get("clusterdesk.vm.dense") ?? false,
-      tree: get("clusterdesk.vm.tree") ?? true,
+      tree: get("clusterdesk.vm.tree") ?? false,
       console: settings(),
     };
   } catch {
@@ -95,18 +99,20 @@ function Personal({ identity }: { identity: Identity }) {
         </span>
       </div>
       <div className="ds-sheet">
+        <Line label="Appearance">
+          <AppearanceSettings />
+        </Line>
         <Line label="Virtual machines">
           <div className="ds-checks">
-            {(["dark", "dense", "tree"] as const).map((k) => (
+            {(["dense", "tree"] as const).map((k) => (
               <label key={k}>
                 <input
                   type="checkbox"
-                  checked={p[k] ?? (k === "tree" && innerWidth > 940)}
+                  checked={p[k] ?? false}
                   onChange={(e) => change({ [k]: e.target.checked })}
                 />
                 {
                   {
-                    dark: "Dark VM workspace",
                     dense: "Compact inventory rows",
                     tree: "Show inventory explorer",
                   }[k]

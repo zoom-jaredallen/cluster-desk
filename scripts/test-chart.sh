@@ -15,6 +15,12 @@ chart=$out/cluster-desk-$version.tgz
 values=$out/cluster-desk-values.yaml
 helm template desk "$chart" -f "$values" >"$out/rendered"
 grep -Fq "image: \"$repo@$digest\"" "$out/rendered"
+helm template desk "$chart" -f "$values" --set-string 'clusterName=Sydney lab' >"$out/named"
+grep -Fq 'name: CLUSTERDESK_CLUSTER_NAME, value: "Sydney lab"' "$out/named"
+if grep -q CLUSTERDESK_CLUSTER_NAME "$out/rendered"; then
+  echo 'The default release should use the browser hostname' >&2
+  exit 1
+fi
 grep -q 'type: ClusterIP' "$out/rendered"
 grep -Fq 'ingress: []' "$out/rendered"
 if grep -Eq 'allow-writes=true|^kind: (Ingress|ClusterRoleBinding|RoleBinding)$' "$out/rendered"; then
