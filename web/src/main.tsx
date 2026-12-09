@@ -1,8 +1,8 @@
 import { VirtualNetworks } from "./virtual-networks";
-import { FavouriteLinks, ProfileProvider, PinPage } from "./desk-profile";
+import { ProfileProvider } from "./desk-profile";
 import { Settings as SettingsIcon } from "lucide-react";
 import { VMPanels } from "./vm-panels";
-import { VMWorkspace, VMCrumbs, Theme } from "./vm-workspace";
+import { VMWorkspace, VMCrumbs } from "./vm-workspace";
 import { VMTasks } from "./vm-tasks";
 import { guestURL } from "./vm-route";
 import { certificateBack, certificateURL } from "./certificate-navigation";
@@ -97,6 +97,15 @@ import { Activity } from "./activity";
 import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
+import {DeskNavigation,Library,Pin,SearchButton} from "./desk-navigation";
+import {groups,type Hit} from "./navigation";
+import {pageURL} from "./resource-route";
+import {ToolButton} from "./vm-tool-button";
+import {Ellipsis} from "lucide-react";
+import {clearTab} from "./tab-memory";
+import {preferenceKey,setPreferenceScope} from "./preference-key";
+import {Appearance} from "./appearance";
+import {Boxes as ClusterIcon} from "lucide-react";
 const Certificates = lazy(() =>
   import("./certificates").then((m) => ({ default: m.Certificates })),
 );
@@ -232,6 +241,7 @@ type Sheet =
   | { type: "upload"; resume?: KnownDisk }
   | { type: "attach"; disk: Disk };
 function App() {
+  const intent=useRef<{hash:string;sheet:Sheet}|null>(null);
   const [route, setRoute] = useState(() => ({
       ...routeFor(location.hash),
       navKey: location.hash,
@@ -326,7 +336,8 @@ function App() {
         setTemplate(false);
       }
       setRoute({ ...next, navKey: location.hash });
-      setSheet(null);
+      setSheet(intent.current?.hash===location.hash?intent.current.sheet:null);
+      intent.current=null;
       setMenu(false);
       setNotice("");
       setFocusedDisk(null);
@@ -469,7 +480,7 @@ function App() {
       services.push({ page: ("module/" + id) as Page, icon: Layers3 });
   }
   services.push({ page: "marketplace", icon: Store });
-  const navigation = {
+  const available = {
     Cluster: cluster,
     Virtualization: guests,
     Storage: storageEnabled
@@ -500,6 +511,9 @@ function App() {
     Applications: apps,
     Services: services,
   };
+  const navigation=groups(Object.values(available).flat(),enabled);
+  const context=page==="namespaces"&&!namespace?networkQuery.get("context")||"":namespace;
+  const personal=page==="favourites"||page==="recent";
   const watchRevision = useInventoryEvents(
     enabled &&
       !observePage &&
@@ -513,7 +527,7 @@ function App() {
       !platform &&
       !optional &&
       !store &&
-      page !== "settings" &&
+      !personal && page !== "settings" &&
       !activityPage
       ? "/api/v1/events" + namespaced(namespace)
       : "",
@@ -531,7 +545,7 @@ function App() {
       !platform &&
       !optional &&
       !store &&
-      page !== "settings" &&
+      !personal && page !== "settings" &&
       !activityPage
       ? "/api/v1/inventory" + namespaced(namespace)
       : "",
@@ -953,10 +967,56 @@ function App() {
     (session.busy && !session.data) ||
     (enabled &&
       ((optional && cap.busy && !cap.data) || (result.busy && !result.data)));
-  const [compactNav, collapseNav] = useState(false);
+  const clusterName=(session.data as (Session & {clusterName?:string})|undefined)?.clusterName||location.hostname;
+  const actor=enabled?JSON.stringify([session.data?.mode,session.data?.profileID,session.data?.username]):"";
+  const sessionKey=JSON.stringify([clusterName,actor]);
+  setPreferenceScope(clusterName,actor,session.data?.mode!=="local");
+
+  const [fullPath,expandPath]=useState(false);
+  useEffect(()=>expandPath(false),[route.navKey]);
+  const previous=useRef("");
+  useEffect(()=>{
+    if(!session.data){if(session.status===401||session.status===403)clearTab();return;}
+    try{
+      const key="clusterdesk.ui.active";
+      if(sessionStorage.getItem(key)!==sessionKey){clearTab();sessionStorage.setItem(key,sessionKey)}
+    }catch{}
+    if(previous.current&&previous.current!==sessionKey){
+      clearTab();
+      location.reload();
+      return;
+    }
+    previous.current=sessionKey;
+    if(!enabled){clearTab();return}
+    try{
+      const key=preferenceKey("namespace");
+      const saved=sessionStorage.getItem(key);
+      if(!location.hash&&saved&&/^[a-z0-9-]{1,63}$/.test(saved)){
+        location.replace(pageURL("dashboard",saved));return;
+      }
+      sessionStorage.setItem(key,context);
+    }catch{}
+  },[sessionKey,context,enabled,!!session.data,session.status]);
+  const [compactNav, collapseNav] = useState(()=>{try{return localStorage.getItem("clusterdesk.collapsed")==="1"}catch{return false}});
+  const actions:Hit[]=[];
+  function action(name:string,target:Page,sheet:Sheet){
+    const hash=pageURL(target,context);
+    actions.push({name,page:target,meta:"Open form · "+(context||"All namespaces"),url:hash+"#"+sheet.type,run:()=>{
+      if(location.hash===hash)setSheet(sheet);
+      else {intent.current={hash,sheet};location.hash=hash;}
+    }});
+  }
+  if(canWrite(session.data,context)){
+    if(featureEnabled("vms")&&featureEnabled("disks"))action("Create VM","vms",{type:"create"});
+    if(featureEnabled("disks")){
+      action("Create blank disk","disks",{type:"blank"});
+      if(session.data?.uploadConfigured)action("Upload image","disks",{type:"upload"});
+    }
+    if(manageApps)action("Create workload","workloads",{type:"workload"});
+  }
   const layout = (
     <div
-      className={page === "vms" && compactNav ? "layout compact-nav" : "layout"}
+      className={compactNav ? "layout compact-nav" : "layout"}
     >
       <a
         inert={menu}
@@ -995,8 +1055,8 @@ function App() {
             <X />
           </button>
         </div>
+        {enabled&&<div className="desk-cluster" title={clusterName}><ClusterIcon size={20}/><span><small>Cluster</small>{clusterName}</span></div>}
         <nav aria-label="Main navigation">
-          <FavouriteLinks close={() => setMenu(false)} />
           {Object.entries(navigation).map(
             ([label, items]) =>
               items.length > 0 && (
@@ -1008,11 +1068,7 @@ function App() {
                       aria-label={pages[p] ?? p.slice(7)}
                       title={pages[p] ?? p.slice(7)}
                       className={page === p ? "current" : ""}
-                      href={
-                        "#/" +
-                        p +
-                        (p === "namespaces" ? "" : namespaced(namespace))
-                      }
+                      href={pageURL(p,context)}
                       aria-current={page === p ? "page" : undefined}
                       onClick={() => setMenu(false)}
                     >
@@ -1048,7 +1104,7 @@ function App() {
                     headers: { "X-ClusterDesk-Request": "1" },
                   });
                   if (!r.ok) throw Error();
-                  location.reload();
+                  clearTab();location.reload();
                 } catch {
                   setNotice(
                     "Sign out failed. Retry before leaving this device.",
@@ -1073,20 +1129,23 @@ function App() {
           >
             <PanelLeft />
           </button>
+          <ToolButton styleName="compact-toggle" name={compactNav?"Expand main navigation":"Collapse main navigation"} description="Switch between labelled sections and the icon rail." icon={<PanelLeft size={18}/>} pressed={compactNav}
+            run={()=>{collapseNav(!compactNav);try{localStorage.setItem("clusterdesk.collapsed",compactNav?"0":"1")}catch{}}}/>
           <nav
             className={
-              page === "vms" ? "breadcrumbs guest-crumbs" : "breadcrumbs"
+              "breadcrumbs"+(page==="vms"?" guest-crumbs":"")+(fullPath?" full-path":"")+(detail?" has-detail":"")
             }
             aria-label="Breadcrumb"
           >
+            {detail&&<button className="path-toggle" aria-label={fullPath?"Collapse path":"Show full path"} aria-expanded={fullPath} onClick={()=>expandPath(!fullPath)}><Ellipsis size={18}/></button>}
             {page !== "dashboard" && (
               <>
                 <a
-                  href={"#/dashboard" + namespaced(namespace)}
+                  href={pageURL("dashboard",context)}
                   aria-label="Cluster dashboard"
                 >
                   <LayoutDashboard size={16} />
-                  <span>Dashboard</span>
+                  <span className="crumb-cluster" title={clusterName}>{clusterName}</span>
                 </a>
                 <ChevronRight size={14} />
               </>
@@ -1119,7 +1178,7 @@ function App() {
                                     ? networkBack(page)
                                     : page === "dns"
                                       ? dnsLink()
-                                      : "#/namespaces"
+                                      : pageURL("namespaces",context)
                   }
                 >
                   {pageName}
@@ -1163,44 +1222,16 @@ function App() {
               <span aria-current="page">{pageName}</span>
             )}
           </nav>
-          {page === "vms" && (
-            <>
-              <button
-                className="compact-toggle"
-                aria-label={
-                  compactNav
-                    ? "Expand main navigation"
-                    : "Collapse main navigation"
-                }
-                title="Toggle main navigation"
-                aria-pressed={compactNav}
-                onClick={() => collapseNav(!compactNav)}
-              >
-                <PanelLeft size={17} />
-              </button>
-              <Theme />
-            </>
-          )}
-          {enabled && page !== "settings" && !optional && (
-            <PinPage
-              url={location.hash || "#/dashboard"}
-              label={[
-                pageName,
-                namespace,
-                new URLSearchParams(location.hash.split("?")[1]).get("vm"),
-              ]
-                .filter(Boolean)
-                .join(" / ")}
-            />
-          )}
-          {page !== "settings" && (
+          {enabled&&<><SearchButton/><Pin/></>}
+          {enabled&&<Appearance/>}
+          {enabled && (
             <button
-              className="scope"
+              className="scope" title={(["nodes","settings","marketplace","activity","namespaces"].includes(page)?"Cluster-wide page. Namespace for other pages · ":"Namespace · ")+(context||"All namespaces")}
               onClick={() => {
                 setSheet({ type: "scope" });
               }}
             >
-              <span>{namespace || "All namespaces"}</span>
+              <span>{context || "All namespaces"}</span>
               <ChevronDown size={14} />
             </button>
           )}{" "}
@@ -1208,13 +1239,7 @@ function App() {
             page !== "rollouts" &&
             page !== "monitoring" &&
             !(page === "gitops" && deliveryEnabled) && (
-              <button
-                className="refresh"
-                disabled={result.busy || session.busy}
-                onClick={() => setRev((v) => v + 1)}
-              >
-                <RefreshCw size={15} /> Refresh
-              </button>
+              <ToolButton styleName="refresh" name="Refresh" description="Read the latest state from the cluster." icon={<RefreshCw size={17}/>} blocked={result.busy||session.busy?"Refresh in progress.":""} run={()=>setRev(v=>v+1)}/>
             )}
         </header>
         <main id="main" tabIndex={-1}>
@@ -1227,7 +1252,7 @@ function App() {
                     <h1 ref={top} tabIndex={-1}>
                       {pageName}
                     </h1>
-                    <p>{descriptions[page] ?? "Cluster module inventory"}</p>
+                    <p>{page==="recent"?"Resources opened in this tab":page==="favourites"?"Saved pages, views and resources":descriptions[page] ?? "Cluster module inventory"}</p>
                   </div>
                   <div className="page-actions" ref={setHeaderTarget}>
                     {enabled &&
@@ -1351,7 +1376,7 @@ function App() {
                   </p>
                 )}
               </section>
-            ) : enabled && page === "settings" ? (
+            ) : enabled && personal ? <Library recent={page==="recent"}/> : enabled && page === "settings" ? (
               <Suspense fallback={<p>Opening settings…</p>}>
                 <DeskSettings identity={session.data!} revision={revision} />
               </Suspense>
@@ -1778,14 +1803,16 @@ function App() {
         )}
       {sheet?.type === "scope" && (
         <NamespaceScope
-          current={namespace}
+          current={context}
           allowed={allowed}
           observed={[...s.vms, ...s.disks].map((v) => v.namespace)}
           discover={!!session.data?.writable && admin && known.has("workloads")}
           clusterAdmin={!!session.data?.allNamespaceAdmin}
           close={() => setSheet(null)}
           choose={(ns) => {
-            if (group) {
+            if(page==="namespaces"){
+              setSheet(null);location.hash=pageURL(page,ns);
+            }else if (group) {
               setSheet(null);
               location.hash = groupURL(ns, group, tab);
             } else if (page === "certificates") {
@@ -1946,7 +1973,7 @@ function App() {
     <NamespaceDiscovery.Provider value={!!session.data?.allNamespaceAdmin}>
       <ProfileProvider
         enabled={enabled && !!session.data?.preferences}
-        key={enabled ? session.data?.profileID : "signed-out"}
+        key={sessionKey}
       >
         <VMTasks
           background={enabled && session.data?.backgroundPower}
@@ -1963,7 +1990,7 @@ function App() {
           }
           show={page === "vms"}
         >
-          {layout}
+          <DeskNavigation enabled={enabled} page={page} ns={context} groups={navigation} inventory={inv.data} workloads={page==="workloads"?mod.data:undefined} actions={actions} revision={revision+sessionRevision}>{layout}</DeskNavigation>
         </VMTasks>
       </ProfileProvider>
     </NamespaceDiscovery.Provider>

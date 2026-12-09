@@ -6,7 +6,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Star } from "lucide-react";
+import {useTab} from "./tab-memory";
+import {isSharedLogin} from "./preference-key";
 import type { DeskProfile } from "./api/generated";
 
 export async function deskRequest<T>(
@@ -46,6 +47,8 @@ type ProfileContext = {
   profile?: DeskProfile;
   change: (patch: Partial<DeskProfile>) => void;
   pending: boolean;
+  accountLinks?: boolean;
+  shareLinks?: (on:boolean)=>void;
 };
 const Context = createContext<ProfileContext>({
   change: () => {},
@@ -82,7 +85,16 @@ export function ProfileProvider({
       live = false;
     };
   }, [enabled]);
+  const [share,shareLinks]=useTab("account-links",false);
+  const [links,saveLinks]=useTab<Pick<DeskProfile,"views"|"favourites">>("private-links",{views:[],favourites:[]});
+  const accountLinks=!isSharedLogin()||share;
   function change(patch: Partial<DeskProfile>) {
+    if(!accountLinks&&(patch.views||patch.favourites)){
+      const {views=links.views,favourites=links.favourites,...rest}=patch;
+      saveLinks({views,favourites});
+      patch=rest;
+      if(!Object.keys(patch).length)return;
+    }
     if (!enabled || !last.current) return;
     set((old) => old && { ...old, ...patch });
     busy(true);
@@ -108,7 +120,7 @@ export function ProfileProvider({
   if (enabled && !profile && !error)
     return <p role="status">Opening your workspace…</p>;
   return (
-    <Context.Provider value={{ profile, change, pending }}>
+    <Context.Provider value={{profile:profile&&!accountLinks?{...profile,...links}:profile,change,pending,accountLinks,shareLinks}}>
       {error && (
         <div className="desk-error" role="alert">
           {error} <button onClick={() => location.reload()}>Reload</button>
@@ -119,60 +131,3 @@ export function ProfileProvider({
   );
 }
 
-export function PinPage({ label, url }: { label: string; url: string }) {
-  const { profile, change } = useProfile();
-  if (!profile) return null;
-  const pinned = profile.favourites.some((f) => f.url === url);
-  const title = pinned ? "Remove from favourites" : "Add to favourites";
-  return (
-    <button
-      title={title}
-      aria-label={title}
-      aria-pressed={pinned}
-      onClick={() =>
-        change({
-          favourites: pinned
-            ? profile.favourites.filter((f) => f.url !== url)
-            : [...profile.favourites, { name: label.slice(0, 160), url }],
-        })
-      }
-    >
-      <Star size={17} fill={pinned ? "currentColor" : "none"} />
-    </button>
-  );
-}
-
-export function FavouriteLinks({ close }: { close: () => void }) {
-  const { profile } = useProfile();
-  if (!profile?.favourites.length) return null;
-  return (
-    <div role="group" aria-label="Pinned pages">
-      <p className="nav-group">Favourites</p>
-      {profile.favourites.slice(0, 6).map((f) => (
-        <a
-          key={f.url}
-          href={f.url}
-          title={f.name}
-          aria-label={"Favourite · " + f.name}
-          onClick={close}
-        >
-          <Star />
-          <span
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {f.name}
-          </span>
-        </a>
-      ))}
-      {profile.favourites.length > 6 && (
-        <a href="#/settings" onClick={close}>
-          All favourites
-        </a>
-      )}
-    </div>
-  );
-}

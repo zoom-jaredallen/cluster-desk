@@ -17,6 +17,7 @@ export function certificateBack(p = certificateParams()) {
   if (name && scope && (p.get("tab") || "inventory") === "inventory")
     p.set("focusCertificate", scope + "/" + name);
   for (const key of [
+    "uid",
     "scope",
     "certificate",
     "view",
@@ -43,6 +44,7 @@ export function certificateTab(tab: string) {
 
 export function certificateLink(ns: string, name: string, view = "") {
   const p = certificateParams();
+  if(p.get("scope")!==ns||p.get("certificate")!==name)p.delete("uid");
   p.delete("focusCertificate");
   p.set("scope", ns);
   p.set("certificate", name);

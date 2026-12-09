@@ -1,3 +1,4 @@
+import {useVisitedResource} from "./visited-resource";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -682,6 +683,7 @@ export function Namespaces({
       revision + rev,
     ),
     v = list.data?.items[0];
+  const replaced=useVisitedResource(name?v?.uid:undefined);
   useEffect(() => {
     setReview(undefined);
   }, [name]);
@@ -695,6 +697,7 @@ export function Namespaces({
     const id = setTimeout(() => refresh((n) => n + 1), 3500);
     return () => clearTimeout(id);
   }, [pending, name, list.data, rev]);
+  if(name&&v&&replaced)return <p role="alert">This namespace has been replaced. Open it again from Namespaces.</p>;
   function open(n: string) {
     say("");
     location.hash = "/namespaces" + namespaced(n);

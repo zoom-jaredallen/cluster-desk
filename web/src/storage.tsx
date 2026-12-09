@@ -1,3 +1,4 @@
+import {useVisitedResource} from "./visited-resource";
 import { useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import type {
@@ -54,7 +55,7 @@ export function storageLocation() {
 
 function storageLink(detail: Record<string, string> = {}, view?: StorageTab) {
   const q = readQuery();
-  for (const key of ["scope", "claim", "volume", "class"]) q.delete(key);
+  for (const key of ["scope", "claim", "volume", "class","uid"]) q.delete(key);
   if (view) {
     for (const key of ["q", "sort", "size", "classFilter", "phase"])
       q.delete(key);
@@ -589,6 +590,8 @@ function ClaimDetail({
     revision,
   );
   const detail = result.data;
+  const replaced=useVisitedResource(detail?.claim.uid);
+  if(replaced)return detailPlaceholder("This claim has been replaced. Select it again from Volumes and claims.","claim");
   if (!detail) return detailPlaceholder(result.error, "claim");
   const { claim, volume, storageClass } = detail;
   const canGrow =

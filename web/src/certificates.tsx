@@ -1,3 +1,4 @@
+import {useVisitedResource} from "./visited-resource";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
   Activity,
@@ -1070,7 +1071,8 @@ function CertificateDetail({
     certificatePath(ns) + "/" + encodeURIComponent(name),
     revision + tick,
   );
-  const c = result.data;
+  const replaced=useVisitedResource(result.data?.uid);
+  const c = replaced?undefined:result.data;
   const writable = canWrite(ns);
   const inspectCurrentLeaf = material && writable && view === "overview";
   const trace = useData<PKIReport>(
@@ -1115,6 +1117,7 @@ function CertificateDetail({
     }, 8000);
     return () => clearInterval(timer);
   }, [observing, result.error, view]);
+  if(replaced)return <p role="alert">The certificate identity changed. Select it again from Certificates.</p>;
   if (!c)
     return (
       <section className="panel empty" role={result.error ? "alert" : "status"}>
