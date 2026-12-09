@@ -10,7 +10,7 @@
   justify-content: space-between;
   gap: 12px;
 }
-.disk-action-heading h3 {
+.disk-action-heading h2 {
   margin: 0;
 }
 .disk-manage .disk-buttons {
@@ -33,12 +33,12 @@
   margin-top: 0;
 }
 .disk-manage .remove-disk {
-  color: #a12632;
+  color: var(--danger-text, #a12632);
 }
 .disk-manage button.remove-disk[type="submit"]:enabled {
   color: white;
   background: #a12632;
-  border-color: #a12632;
+  border-color: var(--danger-text, #a12632);
 }
 .disk-manage .field small {
   color: var(--muted);

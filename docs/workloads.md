@@ -1,6 +1,8 @@
 # Container workloads
 
-Open **Workloads** and choose a namespace. Managed inventory combines separate reads in the configured namespaces. Use the type filter or search to narrow the table. The list refreshes every 15 seconds while drawers are closed. Opening a row shows the current object. An accepted change can still fail scheduling, admission on child objects, image pull or readiness. Check the resulting controller and Pods.
+Open **Workloads** and choose a namespace. Managed inventory combines separate reads in the configured namespaces. Use the type filter or search to narrow the table. The inventory refreshes every 15 seconds outside the creation and scope drawers. Selecting a row opens the workload workspace. The **Workloads** breadcrumb restores your filters. The link includes the resource kind, namespace and UID when available, so a replacement with a different UID needs a fresh selection. An accepted change can still fail scheduling, admission on child objects, image pull or readiness. Check the resulting controller and Pods.
+
+Open the relevant action to edit the workload. A rejected input stays in the drawer for correction. If the underlying review changes, check the current object before submitting again. Pod workspaces link to logs, resource history and scheduling diagnostics where available. Supported controllers link to rollout and recovery tools.
 
 ## Create and operate
 

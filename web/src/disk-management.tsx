@@ -1,5 +1,5 @@
 import { PermissionButton } from "./permission-button";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { Copy, Expand, Trash2, RefreshCw } from "lucide-react";
 import { NamespaceField } from "./access";
@@ -17,7 +17,11 @@ import { useData } from "./use-data";
 import "./disk-management.css";
 
 const root = (ns: string) => "/api/v1/namespaces/" + encodeURIComponent(ns);
-type Done = (message: string, created?: UploadResource) => void;
+type Done = (
+  message: string,
+  created?: UploadResource,
+  removed?: boolean,
+) => void;
 async function request(path: string, method: string, body: object) {
   const res = await fetch(path, {
     method,
@@ -396,12 +400,17 @@ export function ManageDisk({
             : undefined
         }
         writable={writable && admin}
-        removed={() => done("Upload deletion requested.")}
+        removed={() => done("Upload deletion requested.", undefined, true)}
       />
     ) : null;
-  if (!writable) return recovery;
+  if (!writable)
+    return (
+      recovery && (
+        <section className="resource-section panel">{recovery}</section>
+      )
+    );
   return (
-    <section className="disk-manage" aria-label="Disk actions">
+    <section className="disk-manage panel" aria-label="Disk actions">
       {review.busy ? (
         <p role="status">Checking the claim and its consumers…</p>
       ) : review.error || review.data?.uid !== disk.uid ? (
@@ -418,7 +427,10 @@ export function ManageDisk({
           review={review.data}
           admin={admin}
           path={path}
-          done={done}
+          done={(msg, created, removed) => {
+            setRevision((v) => v + 1);
+            done(msg, created, removed);
+          }}
           refresh={refresh}
         />
       )}
@@ -452,13 +464,6 @@ function StorageReview({
     [confirm, setConfirm] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const form = useRef<HTMLFormElement>(null);
-  useLayoutEffect(() => {
-    if (action) {
-      form.current?.querySelector("input")?.focus();
-      form.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [action]);
   const { uid, resourceVersion, claimUid, claimVersion } = r;
   const ids = { uid, resourceVersion, claimUid, claimVersion };
   const valid = !!(uid && resourceVersion && claimUid && claimVersion);
@@ -504,6 +509,8 @@ function StorageReview({
         });
         done(
           "Disk deletion requested. Wait for the DataVolume and claim to disappear.",
+          undefined,
+          true,
         );
       }
     } catch (e) {
@@ -521,157 +528,178 @@ function StorageReview({
   ];
   return (
     <>
-      {!action ? (
-        <>
-          <div className="disk-action-heading">
-            <h3>Storage</h3>
-            {refresh}
-          </div>
-          <div className="disk-buttons">
+      <div className="disk-action-heading">
+        <h2>Storage</h2>
+        {refresh}
+      </div>
+      <div className="disk-buttons">
+        <PermissionButton
+          namespace={disk.namespace}
+          permission="copy"
+          title={
+            r.copyReason ||
+            (!valid
+              ? "Refresh the claim identity to copy this disk."
+              : undefined)
+          }
+          disabled={!valid || !!r.copyReason}
+          onClick={() => select("copy")}
+        >
+          <Copy size={15} />
+          Copy disk
+        </PermissionButton>
+        {admin && (
+          <>
             <PermissionButton
               namespace={disk.namespace}
-              permission="copy"
-              disabled={!valid || !!r.copyReason}
-              onClick={() => select("copy")}
+              permission="expand"
+              resourceName={disk.name}
+              title={
+                r.expandReason ||
+                (!valid
+                  ? "Refresh the claim identity to expand this disk."
+                  : undefined)
+              }
+              disabled={!valid || !!r.expandReason}
+              onClick={() => select("expand")}
             >
-              <Copy size={15} />
-              Copy disk
+              <Expand size={15} />
+              Expand claim
             </PermissionButton>
-            {admin && (
-              <>
-                <PermissionButton
-                  namespace={disk.namespace}
-                  permission="expand"
-                  resourceName={disk.name}
-                  disabled={!valid || !!r.expandReason}
-                  onClick={() => select("expand")}
-                >
-                  <Expand size={15} />
-                  Expand claim
-                </PermissionButton>
-                <PermissionButton
-                  namespace={disk.namespace}
-                  permission="diskDelete"
-                  resourceName={disk.name}
-                  className="remove-disk"
-                  disabled={!valid || !!r.deleteReason}
-                  onClick={() => select("delete")}
-                >
-                  <Trash2 size={15} />
-                  Delete disk
-                </PermissionButton>
-              </>
-            )}
-          </div>
-          {r.requested && !disk.claimRequest && (
-            <Pair name="Claim request">{displayCapacity(r.requested)}</Pair>
-          )}
-          {r.allocated && (
-            <Pair name="Allocated">{displayCapacity(r.allocated)}</Pair>
-          )}
-          {r.className && r.className !== disk.storageClass && (
-            <Pair name="Claim class">{r.className}</Pair>
-          )}
-          {r.volumeMode && <Pair name="Claim mode">{r.volumeMode}</Pair>}
-          {r.guidance && <p className="notice">{r.guidance}</p>}
-          {reasons.map((reason) => (
-            <p className="hint" key={reason}>
-              {reason}
-            </p>
-          ))}
-        </>
-      ) : (
-        <form ref={form} onSubmit={submit}>
-          <h3>
-            {action === "copy"
+            <PermissionButton
+              namespace={disk.namespace}
+              permission="diskDelete"
+              resourceName={disk.name}
+              className="remove-disk"
+              title={
+                r.deleteReason ||
+                (!valid
+                  ? "Refresh the claim identity to delete this disk."
+                  : undefined)
+              }
+              disabled={!valid || !!r.deleteReason}
+              onClick={() => select("delete")}
+            >
+              <Trash2 size={15} />
+              Delete disk
+            </PermissionButton>
+          </>
+        )}
+      </div>
+      {r.requested && !disk.claimRequest && (
+        <Pair name="Claim request">{displayCapacity(r.requested)}</Pair>
+      )}
+      {r.allocated && (
+        <Pair name="Allocated">{displayCapacity(r.allocated)}</Pair>
+      )}
+      {r.className && r.className !== disk.storageClass && (
+        <Pair name="Claim class">{r.className}</Pair>
+      )}
+      {r.volumeMode && <Pair name="Claim mode">{r.volumeMode}</Pair>}
+      {r.guidance && <p className="notice">{r.guidance}</p>}
+      {reasons.map((reason) => (
+        <p className="hint" key={reason}>
+          {reason}
+        </p>
+      ))}
+      {action && (
+        <Drawer
+          title={
+            action === "copy"
               ? "Copy disk"
               : action === "expand"
                 ? "Expand claim"
-                : "Delete disk"}
-          </h3>
-          <p className="disk-subject">
-            {disk.namespace}/{disk.name}
-          </p>
-          <fieldset disabled={busy} className="disk-fields">
-            {action === "copy" ? (
-              <>
-                <p>
-                  CDI creates an independent copy in this namespace. Keep the
-                  source offline until the copy succeeds.
-                </p>
-                <TargetFields
-                  value={target}
-                  change={setTarget}
-                  min={r.requestedGiB}
-                  busy={busy}
-                />
-              </>
-            ) : action === "expand" ? (
-              <>
-                <label className="field">
-                  New claim size (GiB)
-                  <input
-                    required
-                    type="number"
-                    min={r.minimumExpansionGiB}
-                    max={65536}
-                    value={size}
-                    onChange={(e) => setSize(e.target.value)}
-                  />
-                </label>
-                <p>
-                  This larger PVC request cannot be reduced here. The storage
-                  driver may need a remount. Grow the guest partition and
-                  filesystem separately.
-                </p>
-              </>
-            ) : (
-              <>
-                <p>
-                  Removing this DataVolume also requests deletion of its claim.
-                  The storage policy may permanently erase all data. Verify your
-                  backup and check for external consumers.
-                </p>
-                <label className="field">
-                  Confirm disk name
-                  <input
-                    autoComplete="off"
-                    required
-                    value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
-                  />
-                  <small>Type {disk.name} to confirm.</small>
-                </label>
-              </>
-            )}
-            <div className="disk-buttons">
-              <button type="button" onClick={() => select()}>
-                Cancel
-              </button>
-              <PermissionButton
-                namespace={disk.namespace}
-                permission={action === "delete" ? "diskDelete" : action}
-                resourceName={disk.name}
-                type="submit"
-                className={action === "delete" ? "remove-disk" : "primary"}
-                disabled={action === "delete" && confirm !== disk.name}
-              >
-                {busy
-                  ? "Requesting…"
-                  : action === "copy"
-                    ? "Create copy"
-                    : action === "expand"
-                      ? "Request expansion"
-                      : "Delete permanently"}
-              </PermissionButton>
-            </div>
-          </fieldset>
-          {error && (
-            <p className="error" role="alert">
-              {error}
+                : "Delete disk"
+          }
+          onClose={() => {
+            if (!busy) select();
+          }}
+        >
+          <form className="disk-manage" onSubmit={submit}>
+            <p className="disk-subject">
+              {disk.namespace}/{disk.name}
             </p>
-          )}
-        </form>
+            <fieldset disabled={busy} className="disk-fields">
+              {action === "copy" ? (
+                <>
+                  <p>
+                    CDI creates an independent copy in this namespace. Keep the
+                    source offline until the copy succeeds.
+                  </p>
+                  <TargetFields
+                    value={target}
+                    change={setTarget}
+                    min={r.requestedGiB}
+                    busy={busy}
+                  />
+                </>
+              ) : action === "expand" ? (
+                <>
+                  <label className="field">
+                    New claim size (GiB)
+                    <input
+                      required
+                      type="number"
+                      min={r.minimumExpansionGiB}
+                      max={65536}
+                      value={size}
+                      onChange={(e) => setSize(e.target.value)}
+                    />
+                  </label>
+                  <p>
+                    This larger PVC request cannot be reduced here. The storage
+                    driver may need a remount. Grow the guest partition and
+                    filesystem separately.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Removing this DataVolume also requests deletion of its
+                    claim. The storage policy may permanently erase all data.
+                    Verify your backup and check for external consumers.
+                  </p>
+                  <label className="field">
+                    Confirm disk name
+                    <input
+                      autoComplete="off"
+                      required
+                      value={confirm}
+                      onChange={(e) => setConfirm(e.target.value)}
+                    />
+                    <small>Type {disk.name} to confirm.</small>
+                  </label>
+                </>
+              )}
+              <div className="disk-buttons">
+                <button type="button" onClick={() => select()}>
+                  Cancel
+                </button>
+                <PermissionButton
+                  namespace={disk.namespace}
+                  permission={action === "delete" ? "diskDelete" : action}
+                  resourceName={disk.name}
+                  type="submit"
+                  className={action === "delete" ? "remove-disk" : "primary"}
+                  disabled={action === "delete" && confirm !== disk.name}
+                >
+                  {busy
+                    ? "Requesting…"
+                    : action === "copy"
+                      ? "Create copy"
+                      : action === "expand"
+                        ? "Request expansion"
+                        : "Delete permanently"}
+                </PermissionButton>
+              </div>
+            </fieldset>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+          </form>
+        </Drawer>
       )}
     </>
   );

@@ -54,29 +54,26 @@ import {
   ChevronDown,
   Download,
   Upload,
-  ArrowUpRight,
   LockKeyhole,
   X,
 } from "lucide-react";
-import {
-  HeaderTarget,
-  Badge,
-  Drawer,
-  Pair,
-  Status,
-  Warnings,
-} from "./components";
+import { HeaderTarget, Warnings } from "./components";
 import { Marketplace } from "./marketplace";
 import { useHistory } from "./history-view";
 import { snapshotDirectoryLink } from "./storage-navigation";
-import { displayCapacity, totalOrUnknown } from "./model";
-import { BlankDiskDrawer, BlankDiskInfo, canAttachDisk } from "./disk-actions";
-import { ImportDrawer, ManageDisk } from "./disk-management";
+import { totalOrUnknown } from "./model";
+import { BlankDiskDrawer } from "./disk-actions";
+import { ImportDrawer } from "./disk-management";
 import { Dashboard } from "./dashboard";
 import { Catalog } from "./catalog";
-import { lookupSelection } from "./catalog";
+import { ResourceWorkspace } from "./resource-workspace";
+import {
+  inventoryURL,
+  resolveResource,
+  resourceURL,
+  operationsLink,
+} from "./resource-route";
 import type { Selection } from "./catalog";
-import { BindUpload } from "./placement";
 import { CreateVM } from "./create-vm";
 import { PoolsDrawer } from "./pools";
 import { AttachDrawer, UploadDrawer } from "./actions";
@@ -86,10 +83,9 @@ import { useData } from "./use-data";
 import { SignIn, SignInBar, Handover } from "./sign-in";
 import type { SignInNotice } from "./sign-in";
 import type { TemporaryPassword } from "./api/generated";
-import { pages, namespaced, fmt } from "./model";
+import { pages, namespaced } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
-import { CreateWorkload, WorkloadActions } from "./workloads";
-import { PodLogs } from "./pod-logs";
+import { CreateWorkload } from "./workloads";
 import "./style.css";
 import type {
   Capabilities,
@@ -144,18 +140,6 @@ function operationsBack(page: Page) {
   ])
     q.delete(key);
   return "#/" + page + (q.size ? "?" + q : "");
-}
-function operationsLink(
-  page: Page,
-  namespace: string,
-  target: Record<string, string>,
-) {
-  return (
-    "#/" +
-    page +
-    "?" +
-    new URLSearchParams({ ...(namespace ? { namespace } : {}), ...target })
-  );
 }
 const Delivery = lazy(() =>
   import("./delivery").then((m) => ({ default: m.Delivery })),
@@ -233,7 +217,6 @@ const descriptions: Partial<Record<Page, string>> = {
 };
 type NavItem = { page: Page; icon: typeof Boxes };
 type Sheet =
-  | { type: "item"; value: Selection }
   | { type: "workload" }
   | { type: "access" }
   | { type: "scope" }
@@ -252,8 +235,11 @@ function App() {
     [revision, setRev] = useState(0),
     [sheet, setSheet] = useState<Sheet | null>(null),
     [menu, setMenu] = useState(false);
-  const [notice, setNotice] = useState(""),
-    [focusedDisk, setFocusedDisk] = useState<KnownDisk | null>(null);
+  const [notice, setNotice] = useState("");
+  const nextNotice = useRef<{ hash: string; message: string } | null>(null);
+  const returnRow = useRef<{ hash: string; id: string; scroll: number } | null>(
+    null,
+  );
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
   const openNav = useRef<HTMLButtonElement>(null),
@@ -287,8 +273,18 @@ function App() {
     page === "monitoring" ||
     page === "drift" ||
     page === "gitops";
-  const detail =
-    page === "vms"
+  const itemPage =
+    (page === "nodes" ||
+      page === "disks" ||
+      page === "workloads" ||
+      page.startsWith("module/") ||
+      page === "certificates" ||
+      page === "gitops") &&
+    networkQuery.has("item");
+  const parentURL = inventoryURL(page, networkQuery);
+  const detail = itemPage
+    ? networkQuery.get("item") || "Resource"
+    : page === "vms"
       ? networkQuery.get("vm") || ""
       : observePage
         ? networkQuery.get("name") ||
@@ -342,8 +338,12 @@ function App() {
       setSheet(intent.current?.hash===location.hash?intent.current.sheet:null);
       intent.current=null;
       setMenu(false);
-      setNotice("");
-      setFocusedDisk(null);
+      setNotice(
+        nextNotice.current?.hash === location.hash
+          ? nextNotice.current.message
+          : "",
+      );
+      nextNotice.current = null;
     };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
@@ -416,7 +416,6 @@ function App() {
     if (!enabled) {
       setSheet(null);
       setNotice("");
-      setFocusedDisk(null);
     }
   }, [enabled]);
   const cap = useData<Capabilities>(
@@ -613,32 +612,72 @@ function App() {
           : null,
     ],
   );
-  useEffect(() => {
-    if (!focusedDisk || !inv.data) return;
-    const d = inv.data.disks.find(
-      (x) =>
-        x.namespace === focusedDisk.namespace &&
-        x.name === focusedDisk.name &&
-        (!focusedDisk.uid || focusedDisk.uid === x.uid),
-    );
-    if (d) {
-      setFocusedDisk(null);
-      setSheet({ type: "item", value: { type: "disks", item: d } });
+  const activeItem = itemPage
+    ? resolveResource(page, networkQuery, s, mod.data?.items || [])
+    : undefined;
+  // The catalogue updates filters with replaceState. Read the live hash at selection time.
+  function navigate(hash: string, message = "") {
+    setSheet(null);
+    if (hash === location.hash) {
+      setNotice(message);
+      return;
     }
-  }, [focusedDisk, inv.data]);
+    nextNotice.current = { hash, message };
+    location.hash = hash;
+  }
+  useEffect(() => {
+    const row = returnRow.current;
+    if (!row || row.hash !== location.hash || !result.data) return;
+    returnRow.current = null;
+    const match = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-resource-id]"),
+    ).find((b) => b.dataset.resourceId === row.id);
+    if (match) {
+      match.focus({ preventScroll: true });
+      window.scrollTo(0, row.scroll);
+    }
+  }, [route.navKey, result.data]);
   const go = (p: Page, ns = namespace) => {
     setMenu(false);
     setSheet(null);
     location.hash = "/" + p + namespaced(ns);
   };
-  const pick = (s: Selection) => {
-    if (s.type === "vms") {
-      setSheet(null);
-      location.hash = guestURL(s.item);
+  const pick = (selection: Selection, message = "") => {
+    const destination = selection.type === "module" ? page : selection.type;
+    const q =
+      destination === page
+        ? new URLSearchParams(location.hash.split("?")[1])
+        : new URLSearchParams(namespaced(namespace));
+    const id = (document.activeElement as HTMLElement | null)?.dataset
+      ?.resourceId;
+    if (id)
+      returnRow.current = { hash: location.hash, id, scroll: window.scrollY };
+    navigate(resourceURL(destination, selection, q), message);
+  };
+  function diskDone(message: string, disk?: KnownDisk, removed = false) {
+    setRev((v) => v + 1);
+    let q =
+      page === "disks"
+        ? new URLSearchParams(location.hash.split("?")[1])
+        : new URLSearchParams(namespaced(namespace));
+    if (!disk) {
+      navigate(removed ? inventoryURL("disks", q) : location.hash, message);
       return;
     }
-    setSheet({ type: "item", value: s });
-  };
+    if (!disk.uid) {
+      navigate(
+        inventoryURL("disks", q),
+        message + " Check the disk identity in inventory.",
+      );
+      return;
+    }
+    if (namespace && namespace !== disk.namespace)
+      q = new URLSearchParams({ namespace: disk.namespace });
+    q.set("item", disk.name);
+    q.set("target", disk.namespace);
+    q.set("uid", disk.uid);
+    navigate("#/disks?" + q, message);
+  }
   const allowed = session.data?.writeNamespaces;
   const admin = canAdminister(session.data);
   const writable = canWrite(session.data, namespace) && !moduleMissing,
@@ -651,344 +690,7 @@ function App() {
     setNotice(message);
     setRev((v) => v + 1);
   };
-  const references = (disk: Disk) =>
-    s.vms.filter(
-      (v) => v.namespace === disk.namespace && v.diskNames?.includes(disk.name),
-    );
   const sourceDisk = sheet?.type === "create" ? sheet.source : undefined;
-  const resource = (selected: Selection) => {
-    const e = lookupSelection(selected, s, mod.data?.items || []);
-    if (!e || !enabled || result.error)
-      return (
-        <Drawer title="Resource unavailable" onClose={() => setSheet(null)}>
-          <p>The resource is no longer visible in this scope.</p>
-        </Drawer>
-      );
-    const d = e.item;
-    const users = e.type === "disks" ? references(e.item) : [];
-    const bootable =
-      e.type === "disks" &&
-      e.item.phase === "Succeeded" &&
-      !e.item.blank &&
-      e.item.format !== "ISO";
-    const bootReason =
-      e.type === "disks" && !e.item.uid
-        ? "Refresh to retrieve the disk identity."
-        : users.length
-          ? "Another VM references this disk. Use an independent copy for a new VM."
-          : "";
-    const writable =
-      "namespace" in d && canWrite(session.data, d.namespace) && !moduleMissing;
-    return (
-      <Drawer
-        title={d.name}
-        onClose={() => setSheet(null)}
-        footer={
-          e.type === "disks" &&
-          writable &&
-          featureEnabled("vms") &&
-          canAttachDisk(e.item) ? (
-            <>
-              <button
-                className={bootable && !bootReason ? undefined : "primary"}
-                disabled={!e.item.uid}
-                title={
-                  e.item.uid
-                    ? undefined
-                    : "Disk identity unavailable. Refresh before attaching."
-                }
-                onClick={() => setSheet({ type: "attach", disk: e.item })}
-              >
-                Attach to VM
-              </button>
-              {bootable && (
-                <button
-                  className="primary"
-                  disabled={!!bootReason}
-                  title={
-                    bootReason ||
-                    "Use this disk as the boot volume for a stopped VM"
-                  }
-                  onClick={() => setSheet({ type: "create", source: e.item })}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  Create VM from disk
-                </button>
-              )}
-            </>
-          ) : e.type === "disks" &&
-            writable &&
-            canUpload &&
-            e.item.phase === "UploadReady" ? (
-            <button
-              className="primary"
-              onClick={() => setSheet({ type: "upload", resume: e.item })}
-            >
-              Upload file
-            </button>
-          ) : undefined
-        }
-      >
-        {"namespace" in d && <Pair name="Namespace">{d.namespace}</Pair>}
-        {"namespace" in d && session.data?.writable && !writable && (
-          <p className="hint">
-            Read-only in {d.namespace}. Choose a managed namespace to make
-            changes.
-          </p>
-        )}
-        {e.type === "vms" ? (
-          <a href={guestURL(e.item)}>Open virtual machine</a>
-        ) : e.type === "disks" ? (
-          <>
-            <BlankDiskInfo disk={e.item} />
-            <Pair name="Phase">
-              <Status value={e.item.phase} />
-            </Pair>
-            {e.item.imageSource && (
-              <Pair name="Source">{e.item.imageSource}</Pair>
-            )}
-            {e.item.transferProgress && e.item.phase !== "Succeeded" && (
-              <Pair name="Transfer progress">{e.item.transferProgress}</Pair>
-            )}
-            <Pair name="Original request">
-              {e.item.capacity
-                ? displayCapacity(e.item.capacity)
-                : "Unavailable"}
-            </Pair>
-            <Pair name="Storage class">
-              {e.item.storageClass || "Default / unspecified"}
-            </Pair>
-            {e.item.format && <Pair name="Image format">{e.item.format}</Pair>}
-            {e.item.claimRequest && (
-              <Pair name="PVC request">
-                {storageEnabled ? (
-                  <a
-                    href={
-                      "#/storage?" +
-                      new URLSearchParams({
-                        ...(namespace ? { namespace } : {}),
-                        scope: e.item.namespace,
-                        claim: e.item.name,
-                      })
-                    }
-                  >
-                    {displayCapacity(e.item.claimRequest)} · View claim
-                  </a>
-                ) : (
-                  displayCapacity(e.item.claimRequest)
-                )}
-              </Pair>
-            )}
-            {writable && (
-              <BindUpload
-                key={"bind/" + e.item.uid}
-                disk={e.item}
-                nodes={s.nodes}
-                refresh={() => setRev((v) => v + 1)}
-              />
-            )}
-            <ManageDisk
-              key={"manage/" + e.item.uid + "/" + e.item.phase}
-              disk={e.item}
-              writable={writable}
-              inventoryRevision={revision}
-              admin={admin}
-              done={(msg, disk) => {
-                setSheet(null);
-                setNotice(msg);
-                setRev((v) => v + 1);
-                if (disk) setFocusedDisk(disk);
-              }}
-            />
-            <h3>Referencing VMs</h3>
-            {bootable && writable && featureEnabled("vms") && bootReason && (
-              <p className="hint">{bootReason}</p>
-            )}
-            {users.length ? (
-              users.map((v) => (
-                <button
-                  className="jump"
-                  key={v.name}
-                  onClick={() => pick({ type: "vms", item: v })}
-                >
-                  {v.name}
-                  <ArrowUpRight size={15} />
-                </button>
-              ))
-            ) : (
-              <p className="hint">No visible VM references this disk.</p>
-            )}
-          </>
-        ) : e.type === "nodes" ? (
-          <>
-            <Pair name="Architecture">
-              <Badge value={e.item.arch} />
-            </Pair>
-            <Pair name="CPU capacity">{fmt(e.item.cpuCores)}</Pair>
-            <Pair name="Memory capacity (GiB)">{fmt(e.item.memoryGiB)}</Pair>
-            <Pair name="CPU usage (cores)">{fmt(e.item.cpuUsedCores)}</Pair>
-            <Pair name="Memory usage (GiB)">{fmt(e.item.memoryUsedGiB)}</Pair>
-            {operationsEnabled && (
-              <a
-                className="ns-jump"
-                href={operationsLink("diagnostics", namespace, {
-                  node: e.item.name,
-                  view: "nodes",
-                })}
-              >
-                Scheduling and maintenance
-              </a>
-            )}
-            {operationsEnabled && (
-              <a
-                className="ns-jump"
-                href={operationsLink("monitoring", namespace, {
-                  node: e.item.name,
-                })}
-              >
-                Node resource history
-              </a>
-            )}
-            <h3>Visible VMs on this host</h3>
-            {s.vms.some((v) => v.node === e.item.name) &&
-              e.item.arch &&
-              !s.nodes.some(
-                (n) => n.name !== e.item.name && n.arch === e.item.arch,
-              ) && (
-                <p className="hint">
-                  No second {e.item.arch.toUpperCase()} host is visible. Review
-                  the guests below before maintenance. Moving them may require
-                  downtime.
-                </p>
-              )}
-            {s.vms.some((v) => v.node === e.item.name) ? (
-              s.vms
-                .filter((v) => v.node === e.item.name)
-                .map((v) => (
-                  <button
-                    className="jump"
-                    key={v.namespace + "/" + v.name}
-                    onClick={() => pick({ type: "vms", item: v })}
-                  >
-                    <span>
-                      {v.name}
-                      <small>{v.namespace}</small>
-                    </span>
-                    <ArrowUpRight size={14} />
-                  </button>
-                ))
-            ) : (
-              <p className="hint">No visible VMs in this scope.</p>
-            )}
-          </>
-        ) : (
-          <>
-            <Pair name="Kind">{e.item.kind}</Pair>
-            {page === "workloads" &&
-              operationsEnabled &&
-              ["Deployment", "StatefulSet", "DaemonSet"].includes(
-                e.item.kind,
-              ) && (
-                <a
-                  className="ns-jump"
-                  href={operationsLink("rollouts", namespace, {
-                    scope: e.item.namespace,
-                    kind: e.item.kind,
-                    workload: e.item.name,
-                    ...(e.item.uid ? { uid: e.item.uid } : {}),
-                  })}
-                >
-                  Rollout and recovery
-                </a>
-              )}
-            {page === "workloads" &&
-              operationsEnabled &&
-              e.item.kind === "Pod" &&
-              (["logs", "monitoring"] as const).map((destination) => (
-                <a
-                  className="ns-jump"
-                  key={destination}
-                  href={operationsLink(destination, namespace, {
-                    scope: e.item.namespace,
-                    pod: e.item.name,
-                    ...(e.item.uid ? { uid: e.item.uid } : {}),
-                  })}
-                >
-                  {destination === "logs"
-                    ? "Search pod logs"
-                    : "Pod resource history"}
-                </a>
-              ))}
-            {page === "workloads" &&
-              operationsEnabled &&
-              e.item.kind === "Pod" && (
-                <a
-                  className="ns-jump"
-                  href={operationsLink("diagnostics", namespace, {
-                    view: "pods",
-                    scope: e.item.namespace,
-                    pod: e.item.name,
-                    ...(e.item.uid ? { uid: e.item.uid } : {}),
-                  })}
-                >
-                  Scheduling diagnostics
-                </a>
-              )}
-            {page === "workloads" &&
-              routingEnabled &&
-              admin &&
-              writable &&
-              ["Deployment", "StatefulSet"].includes(e.item.kind) && (
-                <a
-                  className="ns-jump"
-                  href={
-                    "#/load-balancers?" +
-                    new URLSearchParams({
-                      namespace: e.item.namespace,
-                      create: "1",
-                      target: e.item.kind + "/" + e.item.name,
-                    })
-                  }
-                >
-                  <Network size={16} />
-                  Publish service
-                </a>
-              )}
-            {page === "workloads" && admin && writable && (
-              <WorkloadActions
-                local={session.data?.mode === "local"}
-                key={e.item.uid}
-                item={e.item}
-                done={workloadDone}
-              />
-            )}
-            {page === "workloads" &&
-              e.item.kind === "Pod" &&
-              (!allowed || (admin && writable)) && (
-                <PodLogs
-                  key={e.item.namespace + "/" + e.item.name}
-                  namespace={e.item.namespace}
-                  name={e.item.name}
-                  containers={e.item.fields?.Containers ?? ""}
-                />
-              )}
-            <Pair name="Status">
-              <Status value={e.item.status} />
-            </Pair>
-            {e.item.fields && Object.keys(e.item.fields).length ? (
-              Object.entries(e.item.fields).map(([label, value]) => (
-                <Pair key={label} name={label}>
-                  {value || "—"}
-                </Pair>
-              ))
-            ) : (
-              <p className="hint">{e.item.detail}</p>
-            )}
-          </>
-        )}
-      </Drawer>
-    );
-  };
   const login = session.data?.authenticated === false,
     passwordLogin =
       session.data?.authMethod === "password" && (login || handover.length > 0),
@@ -1203,28 +905,30 @@ function App() {
                 <a
                   aria-label={"Back to " + pageName}
                   href={
-                    group
-                      ? libraryURL(
-                          namespace,
-                          isTemplate ? "Templates" : "Groups",
-                        )
-                      : page === "gitops"
-                        ? operationsBack(page)
-                        : observePage
-                          ? operationsLink(page, namespace, {})
-                          : operationsPage
-                            ? operationsBack(page)
-                            : storagePage
-                              ? storageBack(page)
-                              : page === "load-balancers"
-                                ? lbBack()
-                                : page === "certificates"
-                                  ? certificateBack()
-                                  : page === "ingresses"
-                                    ? networkBack(page)
-                                    : page === "dns"
-                                      ? dnsLink()
-                                      : pageURL("namespaces",context)
+                    itemPage
+                      ? parentURL
+                      : group
+                        ? libraryURL(
+                            namespace,
+                            isTemplate ? "Templates" : "Groups",
+                          )
+                        : page === "gitops"
+                          ? operationsBack(page)
+                          : observePage
+                            ? operationsLink(page, namespace, {})
+                            : operationsPage
+                              ? operationsBack(page)
+                              : storagePage
+                                ? storageBack(page)
+                                : page === "load-balancers"
+                                  ? lbBack()
+                                  : page === "certificates"
+                                    ? certificateBack()
+                                    : page === "ingresses"
+                                      ? networkBack(page)
+                                      : page === "dns"
+                                        ? dnsLink()
+                                        : pageURL("namespaces",context)
                   }
                 >
                   {pageName}
@@ -1327,7 +1031,8 @@ function App() {
             )
           ) : (
           <HeaderTarget.Provider value={headerTarget}>
-            {page !== "namespaces" &&
+            {!itemPage &&
+              page !== "namespaces" &&
               !(page === "vms" && detail) &&
               !(group && enabled && showGuestAdministration) && (
                 <div className="pagehead">
@@ -1790,7 +1495,59 @@ function App() {
                     "warnings" in result.data ? result.data.warnings || [] : []
                   }
                 />
-                {activityPage ? (
+                {itemPage ? (
+                  activeItem ? (
+                    <ResourceWorkspace
+                      key={JSON.stringify([
+                        page,
+                        namespace,
+                        networkQuery.get("target"),
+                        networkQuery.get("itemKind"),
+                        detail,
+                        networkQuery.get("uid"),
+                        session.data?.role,
+                        session.data?.username,
+                        session.data?.mode,
+                        writable,
+                      ])}
+                      selection={activeItem}
+                      page={page}
+                      namespace={namespace}
+                      s={s}
+                      local={session.data?.mode === "local"}
+                      allowed={allowed}
+                      admin={admin}
+                      writable={
+                        "namespace" in activeItem.item &&
+                        canWrite(session.data, activeItem.item.namespace) &&
+                        !moduleMissing
+                      }
+                      operationsEnabled={operationsEnabled}
+                      routingEnabled={routingEnabled}
+                      storageEnabled={storageEnabled}
+                      guestsEnabled={featureEnabled("vms")}
+                      canUpload={session.data?.uploadConfigured === true}
+                      revision={revision}
+                      refresh={() => setRev((v) => v + 1)}
+                      edit={setSheet}
+                      diskDone={diskDone}
+                      workloadDone={(message, removed) => {
+                        setRev((v) => v + 1);
+                        navigate(removed ? parentURL : location.hash, message);
+                      }}
+                    />
+                  ) : (
+                    <section className="panel empty">
+                      <h1>Resource unavailable</h1>
+                      <p>
+                        This resource was replaced, removed or is outside your
+                        access. Return to the inventory to select a current
+                        resource.
+                      </p>
+                      <a href={parentURL}>Return to {pageName}</a>
+                    </section>
+                  )
+                ) : activityPage ? (
                   <Activity
                     key={namespace}
                     items={activity.data?.items || []}
@@ -1941,27 +1698,23 @@ function App() {
             }
             disks={inv.error ? [] : s.disks}
             nodes={s.nodes}
-            onClose={() =>
-              sourceDisk
-                ? pick({ type: "disks", item: sourceDisk })
-                : setSheet(null)
-            }
+            onClose={() => setSheet(null)}
             onDone={(name, ns, uid) => {
-              if (uid)
-                location.hash = guestURL(
-                  { name, namespace: ns, uid },
-                  "Overview",
-                  false,
-                  new URLSearchParams({ namespace: ns }),
-                );
-              else if (sourceDisk) go("vms", ns);
-              setSheet(null);
-              setNotice(name + " created in " + ns + ".");
+              const destination = uid
+                ? guestURL(
+                    { name, namespace: ns, uid },
+                    "Overview",
+                    false,
+                    new URLSearchParams({ namespace: ns }),
+                  )
+                : sourceDisk
+                  ? "#/vms" + namespaced(ns)
+                  : location.hash;
+              navigate(destination, name + " created in " + ns + ".");
               setRev((v) => v + 1);
             }}
           />
         )}
-      {sheet?.type === "item" && resource(sheet.value)}
       {enabled &&
         writable &&
         admin &&
@@ -1972,16 +1725,7 @@ function App() {
             namespace={namespace}
             allowed={allowed}
             onClose={() => setSheet(null)}
-            done={(msg, disk) => {
-              setSheet(null);
-              setRev((v) => v + 1);
-              if (disk) {
-                if (namespace && namespace !== disk.namespace)
-                  go("disks", disk.namespace);
-                setFocusedDisk(disk);
-              }
-              setNotice(msg);
-            }}
+            done={diskDone}
           />
         )}
       {enabled &&
@@ -1993,14 +1737,9 @@ function App() {
             allowed={allowed}
             namespace={namespace}
             onClose={() => setSheet(null)}
-            onDone={(d) => {
-              setSheet(null);
-              setRev((v) => v + 1);
-              if (namespace && namespace !== d.namespace)
-                go("disks", d.namespace);
-              setFocusedDisk(d);
-              setNotice("DataVolume requested. Check its phase before use.");
-            }}
+            onDone={(d) =>
+              diskDone("DataVolume requested. Check its phase before use.", d)
+            }
           />
         )}
       {enabled &&
@@ -2017,16 +1756,9 @@ function App() {
               setSheet(null);
               setRev((v) => v + 1);
             }}
-            onDone={(d, ready) => {
-              setSheet(null);
-              setRev((v) => v + 1);
-              if (namespace && namespace !== d.namespace) {
-                go("disks", d.namespace);
-                return;
-              }
-              setFocusedDisk(d);
-              setNotice(ready ? d.name + " is ready." : "");
-            }}
+            onDone={(d, ready) =>
+              diskDone(ready ? d.name + " is ready." : "", d)
+            }
           />
         )}
       {enabled &&
@@ -2040,14 +1772,16 @@ function App() {
             onDone={(v) => {
               const diskName = sheet.disk.name;
               setRev((r) => r + 1);
-              pick({
-                type: "vms",
-                item: {
-                  ...v,
-                  diskNames: [...new Set([...(v.diskNames || []), diskName])],
+              pick(
+                {
+                  type: "vms",
+                  item: {
+                    ...v,
+                    diskNames: [...new Set([...(v.diskNames || []), diskName])],
+                  },
                 },
-              });
-              setNotice(diskName + " attached to " + v.name + ".");
+                diskName + " attached to " + v.name + ".",
+              );
             }}
           />
         )}

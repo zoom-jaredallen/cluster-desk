@@ -66,3 +66,16 @@ export function resolveResource(
     if (item) return { type: "module", item };
   }
 }
+
+export function operationsLink(
+  page: Page,
+  namespace: string,
+  target: Record<string, string>,
+) {
+  return (
+    "#/" +
+    page +
+    "?" +
+    new URLSearchParams({ ...(namespace ? { namespace } : {}), ...target })
+  );
+}

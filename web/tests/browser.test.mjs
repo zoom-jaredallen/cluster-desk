@@ -368,14 +368,14 @@ test("scope and placement use live fields and expose missing telemetry", async (
   await page.getByLabel("Host architecture filter").selectOption("arm64");
   assert.equal(await page.locator("tbody tr").count(), 1);
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
-  const panel = page.getByRole("dialog");
+  const panel = page.getByRole("article", { name: "root", exact: true });
   await vmTab(page, "Hardware");
   await page
     .locator(".vm-detail")
     .getByRole("button", { name: "root" })
     .click();
   assert.match(await panel.innerText(), /24 GiB/);
-  await panel.getByRole("button", { name: "pi-vm" }).click();
+  await panel.getByRole("link", { name: "pi-vm" }).click();
   await vmTab(page, "Console");
   await page
     .locator(".vm-detail")
@@ -1056,7 +1056,7 @@ for (const format of ["QCOW2", "ISO"]) {
       await page
         .getByLabel("Stopped VM")
         .selectOption({ label: "debian-test" });
-      await page.getByRole("button", { name: "Attach to VM" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Attach to VM" }).click();
       await page.getByRole("heading", { name: "debian-test" }).waitFor();
       assert.deepEqual(
         calls.find((c) => c.path.endsWith("/content")).bytes,
@@ -1163,7 +1163,7 @@ test("attachment requires stable disk and VM identities", async (t) => {
     1,
   );
   assert.equal(
-    await noVM.page.getByRole("button", { name: "Attach to VM" }).isDisabled(),
+    await noVM.page.getByRole("dialog").getByRole("button", { name: "Attach to VM" }).isDisabled(),
     true,
   );
 });
@@ -1175,7 +1175,7 @@ for (const replaced of ["VM", "disk"])
     await page.getByRole("button", { name: "Attach to VM" }).click();
     await page.getByLabel("Stopped VM").selectOption({ label: "debian-test" });
     (replaced === "VM" ? vms[1] : disks[0]).uid = "replacement";
-    await page.getByRole("button", { name: "Attach to VM" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Attach to VM" }).click();
     await page
       .getByRole("alert")
       .getByText(/selected resource was replaced/)
@@ -1309,18 +1309,18 @@ test("unfinished upload cleanup requires confirmation and the displayed UID", as
   assert.equal(deleted, 1);
 });
 
-test("session expiry clears the selected module and its detail drawer", async (t) => {
+test("session expiry clears the selected module and its workspace", async (t) => {
   const { page } = await fixture(t);
   await page.goto(base + "/#/workloads?namespace=lab");
   await page.getByRole("button", { name: "example" }).click();
-  await page.getByRole("dialog").waitFor();
+  await page.getByRole("article").waitFor();
   await page.route("**/api/v1/session", (route) =>
     route.fulfill({
       json: { authenticated: false, mode: "cluster", loginURL: "/auth/login" },
     }),
   );
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("article").waitFor({ state: "detached" });
   assert.equal(await page.getByRole("button", { name: "example" }).count(), 0);
 });
 
@@ -1367,13 +1367,13 @@ test("named placement reviews exact tolerations before binding or creating a VM"
   });
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "pending", exact: true }).click();
-  const drawer = page.getByRole("dialog");
-  await drawer
+  const workspace = page.getByRole("article");
+  await workspace
     .getByRole("button", { name: "Refresh storage review" })
     .waitFor();
-  assert.equal(await drawer.getByText(guidance, { exact: true }).count(), 1);
-  assert.match(await drawer.innerText(), /2 GiB/);
-  assert.ok(await drawer.getByLabel(/Target node/).isVisible());
+  assert.equal(await workspace.getByText(guidance, { exact: true }).count(), 1);
+  assert.match(await workspace.innerText(), /2 GiB/);
+  assert.ok(await workspace.getByLabel(/Target node/).isVisible());
   const target = page.getByLabel(/Target node/);
 
   const accept = page.getByRole("checkbox", { name: /Use this node/ });
@@ -1562,7 +1562,7 @@ test("blank disk discovery, delayed binding and confirmed detach preserve storag
   await panel.getByLabel("Storage class", { exact: true }).fill("local");
   await panel.getByLabel(/Volume mode/).selectOption("Filesystem");
   await panel.getByRole("button", { name: "Create disk" }).click();
-  await panel.getByText("Created blank").waitFor();
+  await page.getByRole("article").getByText("Created blank").waitFor();
   assert.deepEqual(writes, [
     [
       "1",
@@ -1575,12 +1575,12 @@ test("blank disk discovery, delayed binding and confirmed detach preserve storag
     ],
   ]);
   assert.equal(
-    await panel
+    await page.getByRole("article")
       .getByText(/Delete unfinished upload|Choose a node for local storage/)
       .count(),
     0,
   );
-  await panel.getByRole("button", { name: "Attach to VM" }).click();
+  await page.getByRole("article").getByRole("button", { name: "Attach to VM" }).click();
   await panel.getByLabel("Stopped VM").selectOption({ label: "debian-test" });
   await panel.getByRole("button", { name: "Attach to VM" }).click();
   await vmTab(page, "Hardware");
@@ -2662,6 +2662,7 @@ test("write scope includes an empty namespace and excludes existing foreign VMs 
     await page.keyboard.press("Escape");
   }
   await page.getByRole("button", { name: "root", exact: true }).click();
+  await page.getByRole("heading",{level:1,name:"root"}).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Attach to VM" }).count(),
     0,
@@ -3148,24 +3149,24 @@ test("disk actions are immediately available and survive inventory refreshes", a
   });
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "root", exact: true }).click();
-  const drawer = page.getByRole("dialog");
+  const workspace = page.getByRole("article");
   assert.equal(
-    await drawer
+    await workspace
       .getByRole("button", { name: /Manage storage|Hide storage controls/ })
       .count(),
     0,
   );
-  const copy = drawer.getByRole("button", { name: "Copy disk" });
+  const copy = workspace.getByRole("button", { name: "Copy disk" });
   await copy.waitFor();
   for (const progress of ["10%", "20%", "30%"]) {
     disks[0].transferProgress = progress;
     await page.clock.fastForward(60000);
     await page.clock.fastForward(750);
-    await drawer.getByText(progress, { exact: true }).waitFor();
+    await workspace.getByText(progress, { exact: true }).waitFor();
     assert.equal(await copy.count(), 1);
   }
   assert.equal(reads, 1);
-  const refresh = drawer.getByRole("button", {
+  const refresh = workspace.getByRole("button", {
     name: "Refresh storage review",
   });
   await refresh.click();
@@ -3174,7 +3175,7 @@ test("disk actions are immediately available and survive inventory refreshes", a
   disks[0].phase = "Succeeded";
   await page.clock.fastForward(60000);
   await page.clock.fastForward(750);
-  await drawer.getByText("Succeeded", { exact: true }).waitFor();
+  await workspace.getByText("Succeeded", { exact: true }).waitFor();
   await copy.waitFor();
   assert.equal(reads, 3);
 });
@@ -4962,9 +4963,9 @@ test("large filters are searchable and long workload details stay available on d
   await page.waitForURL(/status=Condition\+179/);
   await page.reload();
   await page.getByRole("button", { name: "payments-worker-179" }).click();
-  await drawer.getByText(items[179].detail, { exact: true }).waitFor();
-  assert.ok(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth));
-  await drawer.getByRole("button", { name: "Close drawer" }).click();
+  await page.getByRole("article").getByText(items[179].detail, { exact: true }).waitFor();
+  assert.ok(await page.getByRole("article").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.getByRole("link",{name:"Back to Workloads"}).click();
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -9912,7 +9913,7 @@ test("create a stopped VM directly from a ready imported disk with reviewed plac
   await page.goto(base + "/#/disks");
   await page.getByRole("button", { name: "root", exact: true }).click();
   const d = page.getByRole("dialog");
-  const action = d.getByRole("button", { name: "Create VM from disk" });
+  const action = page.getByRole("button", { name: "Create VM from disk" });
   await action.click();
   await d.getByRole("button", { name: "Cancel" }).click();
   await action.click();
@@ -9983,8 +9984,8 @@ test("disk shortcut respects access, readiness, identity and existing references
     await page.goto(base + "/#/disks?namespace=lab");
     await page.getByRole("button", { name: "root", exact: true }).click();
     const d = page.getByRole("dialog");
-    await d.waitFor();
-    const action = d.getByRole("button", { name: "Create VM from disk" });
+    await page.getByRole("article").waitFor();
+    const action = page.getByRole("button", { name: "Create VM from disk" });
     if (scenario === "ready") {
       await action.click();
       await d.getByLabel("VM name").fill("guest");
@@ -10013,7 +10014,7 @@ test("a replaced boot disk keeps the review open and never retries by name", asy
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "root", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Create VM from disk" }).click();
+  await page.getByRole("button", { name: "Create VM from disk" }).click();
   await dialog.getByLabel("VM name").fill("review");
 
   await nextVM(page);
@@ -10902,4 +10903,184 @@ test("a temporary password unlocks only the password change", async (t) => {
   await page.getByLabel("Temporary password").fill("K7QM-2XPD-9RTA-W4HN");
   await page.getByRole("button", { name: "Update password" }).click();
   await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+});
+test("resource workspace keeps the filtered disk route and refuses a replacement", async (t) => {
+  const { page, disks, calls } = await fixture(t);
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByLabel("Search resources").fill("root");
+  const original = page.url();
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "root" }).waitFor();
+  assert.match(page.url(), /uid=disk-root/);
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await page.reload();
+  await page.getByRole("button", { name: "Attach to VM" }).waitFor();
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Back to Disks" })
+    .click();
+  await page.waitForURL(original);
+  assert.equal(await page.getByLabel("Search resources").inputValue(), "root");
+  await page.goBack();
+  disks[0].uid = "different";
+  await page.reload();
+  await page.getByRole("heading", { name: "Resource unavailable" }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Attach to VM" }).count(),
+    0,
+  );
+  assert.equal(calls.filter((c) => c.method !== "GET").length, 0);
+});
+
+test("resource workspace links hosts and guests while retaining namespace scope", async (t) => {
+  const { page } = await fixture(t, { touch: true });
+  await page.goto(base + "/#/nodes?namespace=lab");
+  await page.getByRole("button", { name: "pi5", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "pi5" }).waitFor();
+  await page.getByRole("main").getByRole("link", { name: /pi-vm/ }).click();
+  assert.match(page.url(), /uid=vm-running/);
+  assert.match(page.url(), /namespace=lab/);
+  await page.goBack();
+  await page.getByRole("heading", { level: 1, name: "pi5" }).waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+});
+
+test("resource workspace preserves module kind filters and checks UID, kind and scope before displaying an item", async (t) => {
+  const { page, calls } = await fixture(t, { writable: false });
+  const item = {
+    namespace: "lab",
+    kind: "Deployment",
+    name: "worker",
+    uid: "deployment-v1",
+    status: "Ready",
+    detail: "Original deployment",
+    fields: {},
+  };
+  await page.route("**/api/v1/modules/workloads*", (r) =>
+    r.fulfill({ json: { module: "workloads", warnings: [], items: [item] } }),
+  );
+  const parent = base + "/#/workloads?namespace=lab&kind=Deployment";
+  await page.goto(parent);
+  await page.getByRole("button", { name: "worker", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "worker" }).waitFor();
+  const url = page.url();
+  assert.match(url, /itemKind=Deployment/);
+  await page.getByRole("link", { name: "Back to Workloads" }).click();
+  await page.waitForURL(parent);
+  for (const changed of [
+    url.replace("target=lab", "target=other"),
+    url.replace("itemKind=Deployment", "itemKind=Pod"),
+    url.replace("uid=deployment-v1", "uid=stale"),
+  ]) {
+    await page.goto(changed);
+    await page.getByRole("heading", { name: "Resource unavailable" }).waitFor();
+    assert.equal(await page.getByText("Original deployment").count(), 0);
+  }
+  assert.equal(calls.filter((c) => c.method !== "GET").length, 0);
+});
+test("resource workspace preserves a failed expansion in a focused drawer and closes on success", async (t) => {
+  const { page, disks } = await fixture(t, { touch: true });
+  Object.assign(disks[0], { claimRequest: "24Gi", provisioningNode: "pi5" });
+  let writes = 0;
+  await page.route("**/disks/root/management**", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({ json: storageReview });
+    assert.equal(r.request().postDataJSON().capacityGiB, 30);
+    return ++writes === 1
+      ? r.fulfill({
+          status: 422,
+          json: { message: "Review requested capacity" },
+        })
+      : r.fulfill({ status: 202, json: {} });
+  });
+  await page.goto(
+    base + "/#/disks?namespace=lab&item=root&target=lab&uid=disk-root",
+  );
+  await page.getByRole("button", { name: "Expand claim" }).waitFor();
+  assert.match(
+    await page.getByRole("link", { name: /View claim/ }).getAttribute("href"),
+    /scope=lab&claim=root/,
+  );
+  assert.match(
+    await page
+      .getByRole("link", { name: "pi5", exact: true })
+      .getAttribute("href"),
+    /item=pi5/,
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  assert.ok(await page.getByRole("button",{name:"Create VM from disk"}).evaluate(el=>el.scrollWidth<=el.clientWidth));
+  if (process.env.RESOURCE_SHOTS) {
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({
+        path: process.env.RESOURCE_SHOTS + "-" + width + ".png",
+        fullPage: true,
+      });
+    }
+    await page.setViewportSize({ width: 320, height: 720 });
+  }
+  await page.getByRole("button", { name: "Expand claim" }).click();
+  const d = page.getByRole("dialog", { name: "Expand claim" });
+  await d.getByLabel(/New claim size/).fill("30");
+  await d.getByRole("button", { name: "Request expansion" }).click();
+  await d.getByText("Review requested capacity").waitFor();
+  assert.equal(await d.getByLabel(/New claim size/).inputValue(), "30");
+  await d.getByRole("button", { name: "Request expansion" }).click();
+  await d.waitFor({ state: "detached" });
+  await page.getByText(/Expansion requested/).waitFor();
+  await page.getByRole("button", { name: "Expand claim" }).waitFor();
+  assert.equal(writes, 2);
+});
+
+test("workload edits retain the draft after input validation fails", async (t) => {
+  const { page } = await fixture(t);
+  const item = {
+    namespace: "lab",
+    kind: "Deployment",
+    name: "worker",
+    uid: "deployment-v1",
+    status: "Ready",
+    detail: "Original deployment",
+    fields: {},
+  };
+  await page.route("**/api/v1/modules/workloads*", (r) =>
+    r.fulfill({ json: { module: "workloads", warnings: [], items: [item] } }),
+  );
+  await page.route("**/workloads/deployments/worker", (r) =>
+    r.fulfill({
+      json: {
+        ...item,
+        resourceVersion: "1",
+        actions: ["scale"],
+        containers: [],
+        replicas: 1,
+        revisions: [],
+      },
+    }),
+  );
+  await page.route("**/workloads/deployments/worker/actions", (r) =>
+    r.fulfill({
+      status: 422,
+      json: { message: "Choose a smaller replica count." },
+    }),
+  );
+  await page.goto(base + "/#/workloads?namespace=lab");
+  await page.getByRole("button", { name: "worker", exact: true }).click();
+  await page.getByRole("button", { name: "Scale", exact: true }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Desired replicas").fill("99");
+  await d.getByRole("button", { name: "Confirm scale" }).click();
+  await d
+    .getByRole("alert")
+    .filter({ hasText: "Choose a smaller replica count." })
+    .waitFor();
+  assert.equal(await d.getByLabel("Desired replicas").inputValue(), "99");
 });

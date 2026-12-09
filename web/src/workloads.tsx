@@ -1,7 +1,7 @@
 import { AdvancedContainer } from "./advanced-container";
 import { NodePlacement } from "./placement";
 import type { Placement } from "./api/generated";
-import { submit } from "./workload-api";
+import { submit, WorkloadValidationError } from "./workload-api";
 import { useState } from "react";
 import { Box, RefreshCw, Trash2 } from "lucide-react";
 import { Drawer, Pair } from "./components";
@@ -359,7 +359,7 @@ export function WorkloadActions({
 }: {
   local: boolean;
   item: ModuleItem;
-  done: Done;
+  done: (message: string, removed?: boolean) => void;
 }) {
   const [rev, setRev] = useState(0),
     [action, choose] = useState(""),
@@ -375,13 +375,14 @@ export function WorkloadActions({
     rev,
   );
   const r = review.data;
-  if (!item.uid) return null;
+  if (!item.uid || !kinds.includes(item.kind))
+    return <p className="hint">No changes are available for this resource.</p>;
   if (review.busy) return <p role="status">Checking workload…</p>;
   if (review.error || !r || r.uid !== item.uid)
     return (
       <p role="alert">
         {review.error ||
-          "Workload changed. Close this drawer and refresh inventory."}
+          "Workload changed. Return to the inventory and select the current workload."}
       </p>
     );
   function select(a: string, review: WorkloadReview) {
@@ -413,6 +414,8 @@ export function WorkloadActions({
     };
     try {
       const result = await submit<WorkloadResult>(url + "/actions", change);
+      choose("");
+      setRev((n) => n + 1);
       done(
         labels[action] +
           " accepted for " +
@@ -420,9 +423,11 @@ export function WorkloadActions({
           "/" +
           result.name +
           ". Refresh to check the result.",
+        action === "delete",
       );
     } catch (e) {
       setError((e as Error).message);
+      if (e instanceof WorkloadValidationError) return;
       choose("");
       setRev((n) => n + 1);
     } finally {
@@ -453,159 +458,181 @@ export function WorkloadActions({
           <PodTerminal item={item} containers={r.containers} />
         ))}
       {r.reason && <p className="hint">{r.reason}</p>}
-      {error && (
+      {!action && error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {!action ? (
-        <>
-          <div className="work-buttons">
-            {r.actions.map((a) => (
-              <button
-                key={a}
-                className={a === "delete" ? "work-danger" : ""}
-                onClick={() => select(a, r)}
-              >
-                {a === "delete" && <Trash2 size={14} />}
-                {labels[a]}
-              </button>
-            ))}
-          </div>
+      <div className="work-buttons">
+        {r.actions.map((a) => (
           <button
-            className="text"
-            onClick={() => {
-              setRev((n) => n + 1);
-              setError("");
-            }}
+            key={a}
+            className={a === "delete" ? "work-danger" : ""}
+            onClick={() => select(a, r)}
           >
-            <RefreshCw size={14} /> Refresh review
+            {a === "delete" && <Trash2 size={14} />}
+            {labels[a]}
           </button>
-        </>
-      ) : (
-        <form
-          className="work-confirm work-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void apply(r);
+        ))}
+      </div>
+      <button
+        className="text"
+        onClick={() => {
+          setRev((n) => n + 1);
+          setError("");
+        }}
+      >
+        <RefreshCw size={14} /> Refresh review
+      </button>
+      {action && (
+        <Drawer
+          title={labels[action] + " · " + item.name}
+          onClose={() => {
+            if (!busy) {
+              setError("");
+              choose("");
+            }
           }}
         >
-          <h3>
-            {labels[action]} · {item.name}
-          </h3>
-          {action === "scale" && (
-            <label>
-              Desired replicas
-              <input
-                required
-                type="number"
-                min={0}
-                max={1000}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              />
-              <small>
-                Currently configured for {r.replicas}. Zero stops all replicas.
-              </small>
-            </label>
-          )}
-          {action === "configure" && (
-            <>
+          <form
+            className="work-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void apply(r);
+            }}
+          >
+            <p>
+              {item.kind} in {item.namespace}
+            </p>
+            {action === "scale" && (
               <label>
-                Target container
-                <select
-                  value={container}
-                  onChange={(e) => setContainer(e.target.value)}
-                >
-                  {r.containers.map((c) => (
-                    <option key={c.name}>{c.name}</option>
-                  ))}
-                </select>
+                Desired replicas
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  max={1000}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                />
+                <small>
+                  Currently configured for {r.replicas}. Zero stops all
+                  replicas.
+                </small>
               </label>
-              <AdvancedContainer required value={value} change={setValue} />
-              <p>
-                Review the complete fields above before applying. Existing
-                values are not loaded into this editor.
-              </p>
-            </>
-          )}
-          {action === "image" && (
-            <>
+            )}
+            {action === "configure" && (
+              <>
+                <label>
+                  Target container
+                  <select
+                    value={container}
+                    onChange={(e) => setContainer(e.target.value)}
+                  >
+                    {r.containers.map((c) => (
+                      <option key={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <AdvancedContainer required value={value} change={setValue} />
+                <p>
+                  Review the complete fields above before applying. Existing
+                  values are not loaded into this editor.
+                </p>
+              </>
+            )}
+            {action === "image" && (
+              <>
+                <label>
+                  Target container
+                  <select
+                    value={container}
+                    onChange={(e) => setContainer(e.target.value)}
+                  >
+                    {r.containers.map((c) => (
+                      <option key={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  New image
+                  <input
+                    required
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            {action === "schedule" && (
               <label>
-                Target container
-                <select
-                  value={container}
-                  onChange={(e) => setContainer(e.target.value)}
-                >
-                  {r.containers.map((c) => (
-                    <option key={c.name}>{c.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                New image
+                Cron schedule
                 <input
                   required
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
                 />
               </label>
-            </>
-          )}
-          {action === "schedule" && (
-            <label>
-              Cron schedule
-              <input
-                required
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              />
-            </label>
-          )}
-          {action === "image" && (
-            <small>
-              The controller applies its configured update strategy. OnDelete
-              requires manual Pod replacement. CronJob changes affect future
-              runs.
-            </small>
-          )}
-          {action === "run" && (
-            <p>
-              Start a separate Job immediately using this schedule’s current
-              template.
-            </p>
-          )}
-          {action === "suspend" && (
-            <p>
-              Suspending a Job stops active Pods. Suspending a CronJob skips
-              future starts.
-            </p>
-          )}
-          {action === "delete" && (
-            <label>
-              Type {item.name} to delete this {item.kind} and its dependents
-              <input
-                required
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-              />
+            )}
+            {action === "image" && (
               <small>
-                Check volume retention before deleting a StatefulSet.
+                The controller applies its configured update strategy. OnDelete
+                requires manual Pod replacement. CronJob changes affect future
+                runs.
               </small>
-            </label>
-          )}
-          <div className="work-buttons">
-            <button type="button" disabled={busy} onClick={() => choose("")}>
-              Cancel
-            </button>
-            <button
-              className="primary"
-              disabled={busy || (action === "delete" && confirm !== item.name)}
-            >
-              Confirm {labels[action].toLowerCase()}
-            </button>
-          </div>
-        </form>
+            )}
+            {action === "run" && (
+              <p>
+                Start a separate Job immediately using this schedule’s current
+                template.
+              </p>
+            )}
+            {action === "suspend" && (
+              <p>
+                Suspending a Job stops active Pods. Suspending a CronJob skips
+                future starts.
+              </p>
+            )}
+            {action === "delete" && (
+              <label>
+                Type {item.name} to delete this {item.kind} and its dependents
+                <input
+                  required
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                />
+                <small>
+                  Check volume retention before deleting a StatefulSet.
+                </small>
+              </label>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="work-buttons">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  choose("");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                className="primary"
+                disabled={
+                  busy || (action === "delete" && confirm !== item.name)
+                }
+              >
+                Confirm {labels[action].toLowerCase()}
+              </button>
+            </div>
+          </form>
+        </Drawer>
       )}
     </section>
   );
