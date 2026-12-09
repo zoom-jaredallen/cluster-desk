@@ -70,6 +70,10 @@ func requestExtensionJSON[T any](ctx context.Context, c *Client, method, path st
 	}
 	var out *T
 	if err := json.Unmarshal(data, &out); err != nil || out == nil {
+		// A canceled handler can return a clean EOF with an incomplete body.
+		if err := ctx.Err(); err != nil {
+			return empty, err
+		}
 		return empty, errors.New("invalid Cluster Desk JSON response")
 	}
 	return *out, nil

@@ -135,3 +135,32 @@ func TestExtensionReviewRejectsInvalidManifestUTF8(t *testing.T) {
 		t.Fatal("expected invalid signed text to be rejected")
 	}
 }
+
+type cancelOnEOF struct{ cancel context.CancelFunc }
+
+func (c cancelOnEOF) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Body != nil {
+		r.Body.Close()
+	}
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(c)}, nil
+}
+
+func (c cancelOnEOF) Read([]byte) (int, error) {
+	c.cancel()
+	return 0, io.EOF
+}
+
+// A canceled handler can finish with an empty 200 before the transport
+// observes cancellation. A clean EOF must still preserve the caller's error.
+func TestExtensionReviewCancellationAtEOF(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	api, err := client.New("https://example.invalid", "", cancelOnEOF{cancel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = api.ReviewExtension(ctx, client.ExtensionRequest{Action: "remove", Revision: "rev", Name: "backups"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation at EOF, got %v", err)
+	}
+}
