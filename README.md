@@ -2,7 +2,7 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and accesses Kubernetes using the configured identity. It runs in read-only mode by default.
 
-**[Preview v1.5.0-rc.29](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.29)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48184853320) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v1.5.0-rc.30](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.30)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48196721651) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
 The [DNS workspace](docs/dns.md) manages a dedicated pod zone in bundled K3s CoreDNS and selected ExternalDNS sources. Enable destinations explicitly.
 
@@ -82,14 +82,14 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use 
 
 ## In-cluster Helm deployment
 
-For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.29/cluster-desk-1.5.0-rc.29.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.29/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
+For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.30/cluster-desk-1.5.0-rc.30.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.30/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
 
 From the repository root, install the verified preview by digest. The chart starts read-only with individual Kubernetes identities. For shared browser access, configure [OIDC](docs/oidc.md) or [authenticated ingress](docs/managed-ingress.md) and TLS.
 
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
   --set image.repository=ghcr.io/zoom-jaredallen/cluster-desk \
-  --set image.digest=sha256:950f54b1fed18e73ba1e6c72bcbbfdcd091516b8987e540ef3e4e51e3c83c79b --wait
+  --set image.digest=sha256:33b7b3b79938a99445ae465c52be6441288cd960dbb7823090464eda6e506bc3 --wait
 ```
 
 The cluster profile accepts caller bearer tokens explicitly valid for Kubernetes. For a working Dex configuration, follow the [OIDC walkthrough](docs/oidc.md). For browser OIDC configure `CLUSTERDESK_OIDC_ISSUER`, `CLUSTERDESK_OIDC_CLIENT_ID`, `CLUSTERDESK_OIDC_CLIENT_SECRET` (if needed) and `CLUSTERDESK_PUBLIC_URL`. Register `https://YOUR_HOST/auth/callback`. Configure the API server to trust the **same issuer and ID-token audience**, with appropriate username/group mappings and RBAC bindings. Browser sessions hold their credential only on the server. One replica is the supported default. Sign-in state expires at five minutes; logout/restart clears the browser session, and API-token expiry is respected by Kubernetes.

@@ -1,6 +1,38 @@
 # Cluster Desk qualification · 9 December 2026
 
-## Current candidate · v1.5.0-rc.29
+## Current candidate · v1.5.0-rc.30
+
+[RC30 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.30) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48196721651) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/555d73243380e52e092e4d044cd41b1e92bd55f9)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/4910fe7ad4c911c7084732a20e87aab618ea7f48) adds [virtual network management](networks.md), LAN-only and mixed guest networking, and optional first-boot DHCPv4. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48196038185) passed on both architectures.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:33b7b3b79938a99445ae465c52be6441288cd960dbb7823090464eda6e506bc3` |
+| amd64 | `sha256:9c39ebcae9bf7ef8121e38148d181cf65ec9061c9dca81202eeb252f9c61f29d` |
+| arm64 | `sha256:843cbed2d6da649d63788e5c32936608ca343fd87d5f573f4224855e55ba6cff` |
+| cluster-desk-1.5.0-rc.30.tgz | `dc70e1f73ac253da489eb1a02471814e23ebd2399f9532ebcf827a7ef4de7fac` |
+| cluster-desk-values.yaml | `d876f6af38e16d93d8a8aa7c280e43fe06d76c6b5e6d70bc3b73665834881c4b` |
+| offline-amd64.tar.gz | `76f6e6bb8a1e7793a8d0709d65f2ff7a13707e5d1873219823c177796e338d9e` |
+| offline-arm64.tar.gz | `a891e37c115db524989368fe368d277322b44e624cc3b21cbc027b33c9bee473` |
+
+### Qualification
+
+- Local Go tests, storage and inventory race checks, MCP race tests, the development framework, generated contracts, explicit REST comparison against RC29, chart tests and release tooling passed. The web suites passed 25 unit tests and 188 browser tests. The Python end-to-end harness passed 68 tests. Checked the desktop network directory and both desktop and narrow-screen VM creation.
+- Native ARM64 and AMD64 jobs passed on main and the tag. Independent release verification checked both platforms and provenance. All four published downloads matched their verified hashes.
+- The lab promotion passed 16 configuration tests and server dry runs. All 12 rendered resources matched after substituting the version and digest. Flux reconciled the pinned source and Helm release. The ARM64 replica served healthy and ready responses, unauthenticated access returned 401, grants matched baseline and scheduled verification succeeded on the released digest.
+- In the live UI, inspected three Flux-managed definitions, reviewed an existing imported disk without submitting, prepared a Git manifest without writing, then registered a disposable untagged bridge definition with host and subnet declarations. Uploaded a checksum-verified [Ubuntu Minimal 24.04 AMD64 image](https://cloud-images.ubuntu.com/minimal/releases/noble/release/) to local SSD through CDI. Verified stopped creation, UID navigation, host placement, tolerations, disk reuse prevention, network references, removal protection and reversible secondary adapter edits.
+- Booted a LAN-only guest from the disk shortcut on KubeVirt 1.9.1. Verified one guest Ethernet device, the reviewed MAC, a dynamic /23 lease, the DHCP route, DNS through the gateway, completed cloud-init and SSH from the LAN with the host key checked against serial output. The VMI had no reported LAN address without guest agent reporting.
+- Booted a separate Pod + LAN guest using the same disposable disk and fixed LAN MAC after removing the first VM. Configured guest DHCP for the additional adapter using a systemd-networkd fallback. Verified both addresses, route priorities and SSH over both the LAN and a KubeVirt port forward. DHCP issued a different LAN address. Check the server's client identifier policy for reservations.
+- Removed the temporary definition through the UI, deleted the test guests and storage, checked both temporary PVs were gone and removed the test private key. Existing definition identities and configurations matched baseline, as did VM and disk inventory.
+
+Live coverage used one AMD64 guest host and an untagged bridge. Tagged VLAN traffic, ARM64 guest boot in this release, migration, other CNIs and appliance-specific DHCP were outside this run. The VLAN manifest path has automated coverage. Host declarations describe operator knowledge. Verify physical connectivity independently.
+
+### Rollback
+
+Revert the linked Kubelab rollout to restore RC29 together with its image pin. The previous builder defaults to pod networking. Rolling back the application leaves bridge definitions, VM interfaces, cloud-init data and disks intact. Manage existing LAN-only templates through their manifests if using the previous console.
+
+## Previous candidate · v1.5.0-rc.29
 
 [RC29 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.29) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48184853320) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/839b9b98bd8dcc835dcb7e9be617d1cee6b3d2b4)
 
