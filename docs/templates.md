@@ -6,7 +6,8 @@ Open **Virtual machines → Create VM** or use **Disks → Create VM from disk**
 2. Check the image architecture yourself. Cluster Desk can suggest an architecture from storage placement but cannot inspect the guest OS. Set CPU and memory or select a KubeVirt instance type.
 3. Review placement. When visible, the bound PV's required node affinity narrows the host list. Installation needs a common host for both volumes. A single match suggests a node. Confirm the live node and its exact tolerations, or clear the field for automatic scheduling. A provisioning annotation is only a hint. Unknown placement, unbound claims, instance type constraints, taints and free capacity can affect scheduling.
 4. Optionally expand **First boot** for a cloud-init hostname or SSH key. Under **Networking**, keep the pod default or select [LAN only or Pod + LAN](networks.md). Review the VM-specific adapters again after applying a template.
-5. Select **Review VM**. Each section has an **Edit** shortcut. **Create VM** opens the new stopped guest by UID. Start it separately when ready. See [Managing a VM](vm-management.md) for installation steps.
+5. In **[Firmware and boot order](hardware.md)**, match the bootloader to your image, optionally keep UEFI variables and set disk or network priorities. Recheck these choices after applying a template.
+6. Select **Review VM**. Each section has an **Edit** shortcut. **Create VM** opens the new stopped guest by UID. Start it separately when ready. See [Managing a VM](vm-management.md) for installation steps.
 
 Creating a writable boot disk reference requires permission to list VMs, instances and pods in the namespace. Cluster Desk checks these consumers and the selected disk identities again before creation. Concurrent changes are still possible. Optional topology discovery reads the claim, bound PV and matching node labels with the caller's permissions.
 

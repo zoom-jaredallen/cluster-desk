@@ -20,6 +20,9 @@ import (
 )
 
 type VMCreate struct {
+	Firmware          string                   `json:"firmware,omitempty"`
+	PersistentEFI     bool                     `json:"persistentEFI,omitempty"`
+	BootOrder         map[string]int           `json:"bootOrder,omitempty"`
 	NetworkPlan       *client.GuestNetworkPlan `json:"networkPlan,omitempty"`
 	InstanceType      *client.InstanceTypeRef  `json:"instanceType,omitempty"`
 	Placement         *Placement               `json:"placement,omitempty"`
@@ -232,7 +235,16 @@ func CreateVMWithUID(ctx context.Context, c *http.Client, base, ns string, in VM
 	if err != nil {
 		return "", err
 	}
-	created, err := client.VirtualMachines(ns).Create(ctx, in.virtualMachine(ns, iso, userData), metav1.CreateOptions{})
+	vm := in.virtualMachine(ns, iso, userData)
+	if err := in.configureBoot(&vm.Spec.Template.Spec); err != nil {
+		return "", err
+	}
+	if in.PersistentEFI {
+		if err := VerifyFirmwareStorage(ctx, c, base, in.Architecture, node); err != nil {
+			return "", err
+		}
+	}
+	created, err := client.VirtualMachines(ns).Create(ctx, vm, metav1.CreateOptions{})
 	if err != nil {
 		return "", kube.SDKError(err)
 	}
@@ -263,7 +275,7 @@ func (in VMCreate) virtualMachine(ns string, iso bool, userData string) *virtv1.
 		Architecture: in.Architecture,
 		NodeSelector: map[string]string{corev1.LabelArchStable: in.Architecture},
 		Domain: virtv1.DomainSpec{
-			Devices: virtv1.Devices{Interfaces: []virtv1.Interface{*virtv1.DefaultMasqueradeNetworkInterface()}},
+			Devices: virtv1.Devices{Interfaces: []virtv1.Interface{podInterface()}},
 		},
 		Networks: []virtv1.Network{*virtv1.DefaultPodNetwork()},
 	}

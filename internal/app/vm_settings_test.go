@@ -169,6 +169,11 @@ func TestHardwareChanges(t *testing.T) {
 		want                        int
 		paths                       string
 	}{
+		{"enable persistence", `"bios":{}`, `"efi":{"secureBoot":false,"future":1}`, `"persistentEFI":true`, 204, "firmware/bootloader/efi/persistent"},
+		{"new persistent EFI", "amd64", "arm64", `"firmware":"uefi","persistentEFI":true`, 204, "firmware/bootloader/bios firmware/bootloader/efi firmware/bootloader/efi/persistent"},
+		{"no BIOS persistence", "", "", `"persistentEFI":true`, 422, ""},
+		{"protect saved state", `"bios":{}`, `"efi":{"persistent":true}`, `"persistentEFI":false`, 422, ""},
+		{"Flux ownership", `"uid":"original"`, `"uid":"original","labels":{"kustomize.toolkit.fluxcd.io/name":"lab"}`, `"firmware":"uefi"`, 409, ""},
 		{"ARM UEFI", "amd64", "arm64", `"firmware":"uefi"`, 204, "firmware/bootloader/bios firmware/bootloader/efi"},
 		{"no firmware", `"firmware":{"serial":"keep","bootloader":{"bios":{}}},`, "", `"firmware":"uefi-secure"`, 204, "firmware firmware/bootloader firmware/bootloader/efi features"},
 		{"existing features", `"firmware":`, `"features":{"future":true},"firmware":`, `"firmware":"uefi-secure"`, 204, "firmware/bootloader/bios firmware/bootloader/efi features/smm"},

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -131,4 +132,15 @@ func (in VMCreate) configureNetworks(g *virt.VirtualMachineInstanceSpec) string 
 	}
 	data, _ := json.Marshal(map[string]any{"version": 2, "ethernets": map[string]any{"lan": map[string]any{"match": map[string]string{"macaddress": p.Adapters[0].MacAddress}, "dhcp4": true}}})
 	return string(data)
+}
+
+// Cloud images can match networking to the first boot MAC. Keep it on the
+// VM template so a replacement instance gets the same address.
+func podInterface() virt.Interface {
+	nic := virt.DefaultMasqueradeNetworkInterface()
+	mac := make(net.HardwareAddr, 6)
+	rand.Read(mac)
+	mac[0] = (mac[0] & 0xfc) | 0x02 // Locally administered unicast.
+	nic.MacAddress = mac.String()
+	return *nic
 }

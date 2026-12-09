@@ -1,3 +1,4 @@
+import { useBoot } from "./boot";
 import { useGuestNetwork } from "./guest-network";
 import { BootKeys, BootReview } from "./ssh-keys";
 import { NamespaceField } from "./access";
@@ -17,6 +18,7 @@ import { validNamespace } from "./model";
 import { useInstanceTypes } from "./create-vm-types";
 import { useId } from "react";
 import {
+  Settings2,
   AlertCircle,
   CheckCircle2,
   ChevronRight,
@@ -285,6 +287,15 @@ export function CreateVM({
     !!firstBoot,
     JSON.stringify([disk, architecture, scope]),
   );
+  const startup = useBoot(
+    architecture,
+    mode !== "disk",
+    install,
+    boot?.name ?? "",
+    target?.name ?? "",
+    placement?.node ?? "",
+    network.plan,
+  );
   const checks = [
     ["identity", identity, "Name and namespace"],
     ["media", media, "Boot media selected"],
@@ -299,6 +310,7 @@ export function CreateVM({
       placement ? "Named node confirmed" : "Automatic scheduling",
     ],
     ["network", network.issue, "Networking configured"],
+    ["firmware", startup.issue, "Boot settings configured"],
   ] as const;
   const issue = checks.find(([, message]) => !!message);
   const blocked = !!issue;
@@ -318,6 +330,7 @@ export function CreateVM({
     bootTopology,
     targetTopology,
     network.plan,
+    startup.request,
   ]);
   const changed = !!review && review !== snapshot;
   function selectDisk(uid: string) {
@@ -403,6 +416,7 @@ export function CreateVM({
             disk: boot.name,
             expectedDiskUID: boot.uid,
             networkPlan: network.plan,
+            ...startup.request,
             placement,
             installTarget: install ? target?.name : undefined,
             expectedTargetUID: install ? target?.uid : undefined,
@@ -520,6 +534,7 @@ export function CreateVM({
                     return;
                   }
                   network.clear();
+                  startup.clear();
                   setSource(template.name);
                   setArch(template.architecture);
                   if (template.version === 1) {
@@ -561,6 +576,7 @@ export function CreateVM({
                       scopeHint="Change scope in the top bar."
                       onChange={(value) => {
                         network.clear();
+                        startup.clear();
                         setNS(value);
                         refresh();
                         selectDisk("");
@@ -807,6 +823,7 @@ export function CreateVM({
                   )}
                 </section>
                 {network.editor}
+                {startup.editor}
                 <section id="build-access" tabIndex={-1}>
                   {firstBoot && (
                     <details>
@@ -901,6 +918,8 @@ export function CreateVM({
                   {firstBoot && key.trim() && <BootReview value={key} />}
                   <h4>Networking {jump("network")}</h4>
                   {network.review}
+                  <h4>Firmware and boot order {jump("firmware")}</h4>
+                  {startup.review}
                   {(!boot || (install && !target)) && (
                     <p role="alert">Go back and select current media.</p>
                   )}
@@ -947,6 +966,7 @@ export function CreateVM({
                   "placement",
                 ],
                 [Network, "Network", network.title, "network"],
+                [Settings2, "Firmware", startup.label, "firmware"],
               ] as const
             ).map(([Icon, label, value, id]) => (
               <button

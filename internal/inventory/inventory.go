@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -53,27 +54,29 @@ func fluxOwner(o *object) string {
 }
 
 type VM struct {
-	FluxOwner        string        `json:"fluxOwner,omitempty"`
-	Application      string        `json:"application,omitempty"`
-	GuestMemory      string        `json:"guestMemory,omitempty"`
-	VCPUs            int           `json:"vcpus,omitempty"`
-	Ready            bool          `json:"ready"`
-	Interfaces       []ObservedNIC `json:"interfaces,omitempty"`
-	GraphicsDisabled bool          `json:"graphicsDisabled,omitempty"`
-	SerialDisabled   bool          `json:"serialDisabled,omitempty"`
-	InstanceUID      string        `json:"instanceUID,omitempty"`
-	SSHGateway       string        `json:"sshGateway,omitempty"`
-	RDPGateway       string        `json:"rdpGateway,omitempty"`
-	UID              string        `json:"uid"`
-	Name             string        `json:"name"`
-	Namespace        string        `json:"namespace"`
-	GuestArch        string        `json:"guestArch"`
-	Node             string        `json:"node"`
-	HostArch         string        `json:"hostArch"`
-	Status           string        `json:"status"`
-	NetworkRefs      []string      `json:"networkRefs"`
-	PodNetwork       bool          `json:"podNetwork"`
-	DiskNames        []string      `json:"diskNames"`
+	TemplateBoot     *client.BootConfiguration `json:"templateBoot,omitempty"`
+	InstanceBoot     *client.BootConfiguration `json:"instanceBoot,omitempty"`
+	FluxOwner        string                    `json:"fluxOwner,omitempty"`
+	Application      string                    `json:"application,omitempty"`
+	GuestMemory      string                    `json:"guestMemory,omitempty"`
+	VCPUs            int                       `json:"vcpus,omitempty"`
+	Ready            bool                      `json:"ready"`
+	Interfaces       []ObservedNIC             `json:"interfaces,omitempty"`
+	GraphicsDisabled bool                      `json:"graphicsDisabled,omitempty"`
+	SerialDisabled   bool                      `json:"serialDisabled,omitempty"`
+	InstanceUID      string                    `json:"instanceUID,omitempty"`
+	SSHGateway       string                    `json:"sshGateway,omitempty"`
+	RDPGateway       string                    `json:"rdpGateway,omitempty"`
+	UID              string                    `json:"uid"`
+	Name             string                    `json:"name"`
+	Namespace        string                    `json:"namespace"`
+	GuestArch        string                    `json:"guestArch"`
+	Node             string                    `json:"node"`
+	HostArch         string                    `json:"hostArch"`
+	Status           string                    `json:"status"`
+	NetworkRefs      []string                  `json:"networkRefs"`
+	PodNetwork       bool                      `json:"podNetwork"`
+	DiskNames        []string                  `json:"diskNames"`
 }
 type Disk struct {
 	ProvisioningNode string `json:"provisioningNode,omitempty"`
@@ -271,6 +274,7 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 			v.Application = o.Metadata.Labels.App
 		}
 		domain := o.Spec.Template.Spec.Domain
+		v.TemplateBoot = domain.boot()
 		v.GuestMemory = domain.Memory.Guest
 		if c := domain.CPU; c != nil {
 			v.VCPUs = max(1, c.Cores) * max(1, c.Sockets) * max(1, c.Threads)
@@ -287,6 +291,9 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 		}
 		if v.Status != "Stopped" && i.Status.Phase != "Succeeded" && i.Status.Phase != "Failed" {
 			v.InstanceUID = i.Metadata.UID
+			if v.InstanceUID != "" {
+				v.InstanceBoot = i.Spec.Domain.boot()
+			}
 			devices := i.Spec.Domain.Devices
 			v.GraphicsDisabled = devices.AutoattachGraphicsDevice != nil && !*devices.AutoattachGraphicsDevice
 			v.SerialDisabled = devices.AutoattachSerialConsole != nil && !*devices.AutoattachSerialConsole

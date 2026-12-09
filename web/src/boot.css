@@ -1,0 +1,63 @@
+.efi-state {
+  margin: 16px 0;
+}
+.efi-state label,
+.boot-heading,
+.boot-heading button,
+.boot-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.efi-state label {
+  font-weight: 600;
+  cursor: pointer;
+}
+.efi-state label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  flex: none;
+}
+.efi-state p,
+.boot-hardware p {
+  color: var(--muted, #536c7c);
+  line-height: 1.5;
+}
+.boot-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 20px 0 8px;
+}
+.boot-heading h4 {
+  margin: 0;
+}
+.boot-list {
+  border-block: 1px solid var(--border, #d9e4ea);
+}
+.boot-list label {
+  padding: 12px 0;
+}
+.boot-list label + label {
+  border-top: 1px solid var(--border, #d9e4ea);
+}
+.boot-list label > span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.boot-list small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+  color: var(--muted, #536c7c);
+}
+.boot-list label select {
+  width: 84px;
+  flex: none;
+}
+.boot-hardware h4 {
+  margin: 16px 0 4px;
+}

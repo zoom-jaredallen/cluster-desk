@@ -31,6 +31,9 @@ func (d *settingsDomain) firmwareSettings(out *client.VMSettings, managed bool) 
 			if string(fields["secureBoot"]) == "false" {
 				out.Firmware = "uefi"
 			}
+			if string(fields["persistent"]) == "true" {
+				out.PersistentEFI = new(true)
+			}
 			delete(fields, "secureBoot")
 			if string(fields["persistent"]) == "false" {
 				delete(fields, "persistent")
@@ -62,6 +65,28 @@ func (d *settingsDomain) firmwareSettings(out *client.VMSettings, managed bool) 
 }
 
 func (d *settingsDomain) firmwarePatch(cur client.VMSettings, in client.VMSettingsChange) ([]settingsOp, error) {
+	ops, err := d.loaderPatch(cur, in)
+	if err != nil || in.PersistentEFI == nil {
+		return ops, err
+	}
+	saved := cur.PersistentEFI != nil && *cur.PersistentEFI
+	if saved == *in.PersistentEFI {
+		return ops, nil
+	}
+	if saved {
+		return nil, kube.E(422, "Existing persistent EFI state is protected. Review retention and recovery before changing it in the manifest.")
+	}
+	mode := in.Firmware
+	if mode == "" {
+		mode = cur.Firmware
+	}
+	if (mode != "uefi" && mode != "uefi-secure") || !slices.Contains(cur.FirmwareOptions, mode) {
+		return nil, kube.E(422, "Select an editable UEFI mode before enabling persistent state.")
+	}
+	return append(ops, settingsOp{"add", domainPath + "firmware/bootloader/efi/persistent", true}), nil
+}
+
+func (d *settingsDomain) loaderPatch(cur client.VMSettings, in client.VMSettingsChange) ([]settingsOp, error) {
 	mode := in.Firmware
 	if mode == "" {
 		return nil, nil

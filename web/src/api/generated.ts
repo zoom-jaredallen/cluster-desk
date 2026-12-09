@@ -47,6 +47,8 @@ export type VM = {
   fluxOwner?: string;
   networkRefs?: Array<string>;
   podNetwork?: boolean;
+  templateBoot?: BootConfiguration;
+  instanceBoot?: BootConfiguration;
 };
 
 export type Disk = {
@@ -127,6 +129,9 @@ export type VMCreate = {
   sshPublicKey?: string;
   instanceType?: InstanceTypeRef;
   networkPlan?: GuestNetworkPlan;
+  firmware?: "bios" | "uefi" | "uefi-secure";
+  persistentEFI?: boolean;
+  bootOrder?: Record<string, number>;
 };
 
 export type UploadCreate = {
@@ -286,6 +291,8 @@ export type VMSettings = {
   architecture?: string;
   firmwareOptions?: Array<"bios" | "uefi" | "uefi-secure">;
   firmwareReason?: string;
+  persistentEFI?: boolean;
+  stateNode?: string;
 };
 
 export type VMSettingsChange = {
@@ -296,6 +303,7 @@ export type VMSettingsChange = {
   topology?: CPUTopology;
   memoryFields?: Record<string, number>;
   firmware?: "bios" | "uefi" | "uefi-secure";
+  persistentEFI?: boolean;
 };
 
 export type StorageClassInfo = {
@@ -3074,4 +3082,15 @@ export type GuestNetworkPlan = {
 
 export type BridgeManifest = {
   yaml: string;
+};
+
+export type BootConfiguration = {
+  firmware: "default" | "custom" | "bios" | "uefi" | "uefi-secure";
+  persistentEFI: boolean;
+  bootOrder: Record<string, number>;
+};
+
+export type FirmwareStorage = {
+  state: "registered" | "blocked" | "unknown";
+  message: string;
 };

@@ -27,27 +27,29 @@ type ObservedNIC struct {
 }
 
 type VM struct {
-	Application      string        `json:"application,omitempty"`
-	GuestMemory      string        `json:"guestMemory,omitempty"`
-	Vcpus            *int          `json:"vcpus,omitempty"`
-	Ready            *bool         `json:"ready,omitempty"`
-	Interfaces       []ObservedNIC `json:"interfaces,omitempty"`
-	Name             string        `json:"name"`
-	Namespace        string        `json:"namespace"`
-	SshGateway       string        `json:"sshGateway,omitempty"`
-	RdpGateway       string        `json:"rdpGateway,omitempty"`
-	GuestArch        string        `json:"guestArch"`
-	Node             string        `json:"node"`
-	HostArch         string        `json:"hostArch"`
-	Status           string        `json:"status"`
-	DiskNames        []string      `json:"diskNames"`
-	UID              string        `json:"uid"`
-	GraphicsDisabled *bool         `json:"graphicsDisabled,omitempty"`
-	SerialDisabled   *bool         `json:"serialDisabled,omitempty"`
-	InstanceUID      string        `json:"instanceUID,omitempty"`
-	FluxOwner        string        `json:"fluxOwner,omitempty"`
-	NetworkRefs      []string      `json:"networkRefs,omitempty"`
-	PodNetwork       *bool         `json:"podNetwork,omitempty"`
+	Application      string             `json:"application,omitempty"`
+	GuestMemory      string             `json:"guestMemory,omitempty"`
+	Vcpus            *int               `json:"vcpus,omitempty"`
+	Ready            *bool              `json:"ready,omitempty"`
+	Interfaces       []ObservedNIC      `json:"interfaces,omitempty"`
+	Name             string             `json:"name"`
+	Namespace        string             `json:"namespace"`
+	SshGateway       string             `json:"sshGateway,omitempty"`
+	RdpGateway       string             `json:"rdpGateway,omitempty"`
+	GuestArch        string             `json:"guestArch"`
+	Node             string             `json:"node"`
+	HostArch         string             `json:"hostArch"`
+	Status           string             `json:"status"`
+	DiskNames        []string           `json:"diskNames"`
+	UID              string             `json:"uid"`
+	GraphicsDisabled *bool              `json:"graphicsDisabled,omitempty"`
+	SerialDisabled   *bool              `json:"serialDisabled,omitempty"`
+	InstanceUID      string             `json:"instanceUID,omitempty"`
+	FluxOwner        string             `json:"fluxOwner,omitempty"`
+	NetworkRefs      []string           `json:"networkRefs,omitempty"`
+	PodNetwork       *bool              `json:"podNetwork,omitempty"`
+	TemplateBoot     *BootConfiguration `json:"templateBoot,omitempty"`
+	InstanceBoot     *BootConfiguration `json:"instanceBoot,omitempty"`
 }
 
 type Disk struct {
@@ -128,6 +130,9 @@ type VMCreate struct {
 	SshPublicKey      string            `json:"sshPublicKey,omitempty"`
 	InstanceType      *InstanceTypeRef  `json:"instanceType,omitempty"`
 	NetworkPlan       *GuestNetworkPlan `json:"networkPlan,omitempty"`
+	Firmware          string            `json:"firmware,omitempty"`
+	PersistentEFI     *bool             `json:"persistentEFI,omitempty"`
+	BootOrder         map[string]int    `json:"bootOrder,omitempty"`
 }
 
 type UploadCreate struct {
@@ -287,6 +292,8 @@ type VMSettings struct {
 	Architecture    string         `json:"architecture,omitempty"`
 	FirmwareOptions []string       `json:"firmwareOptions,omitempty"`
 	FirmwareReason  string         `json:"firmwareReason,omitempty"`
+	PersistentEFI   *bool          `json:"persistentEFI,omitempty"`
+	StateNode       string         `json:"stateNode,omitempty"`
 }
 
 type VMSettingsChange struct {
@@ -297,6 +304,7 @@ type VMSettingsChange struct {
 	Topology        *CPUTopology   `json:"topology,omitempty"`
 	MemoryFields    map[string]int `json:"memoryFields,omitempty"`
 	Firmware        string         `json:"firmware,omitempty"`
+	PersistentEFI   *bool          `json:"persistentEFI,omitempty"`
 }
 
 type StorageClassInfo struct {
@@ -3075,4 +3083,15 @@ type GuestNetworkPlan struct {
 
 type BridgeManifest struct {
 	Yaml string `json:"yaml"`
+}
+
+type BootConfiguration struct {
+	Firmware      string         `json:"firmware"`
+	PersistentEFI bool           `json:"persistentEFI"`
+	BootOrder     map[string]int `json:"bootOrder"`
+}
+
+type FirmwareStorage struct {
+	State   string `json:"state"`
+	Message string `json:"message"`
 }

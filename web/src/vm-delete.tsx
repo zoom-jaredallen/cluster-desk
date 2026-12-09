@@ -184,6 +184,14 @@ export function DeleteReview({ vm, blocked, close, stop, accepted }: Props) {
             </p>
             <section>
               <h4>Attached storage</h4>
+              {(vm.templateBoot?.persistentEFI ||
+                vm.instanceBoot?.persistentEFI) && (
+                <p className="notice">
+                  This VM uses persistent UEFI variables. Deleting it can remove
+                  the separate KubeVirt state volume even when you keep its
+                  disks. Back up any required firmware state before continuing.
+                </p>
+              )}
               {!report.ownedDisks.length && !report.retainedDisks.length && (
                 <p>No persistent disks reported.</p>
               )}

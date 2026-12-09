@@ -46,12 +46,8 @@ type object struct {
 	Spec struct {
 		RunStrategy  string
 		Architecture string
-		Domain       struct {
-			Devices struct {
-				AutoattachGraphicsDevice, AutoattachSerialConsole *bool
-			}
-		}
-		Template struct {
+		Domain       bootDomain
+		Template     struct {
 			Spec struct {
 				Architecture string
 				Networks     []struct {
@@ -59,11 +55,7 @@ type object struct {
 					Multus *struct{ NetworkName string }
 				}
 				Volumes []volume
-				Domain  struct {
-					Devices struct{ AutoattachPodInterface *bool }
-					CPU     *struct{ Cores, Sockets, Threads int }
-					Memory  struct{ Guest string }
-				}
+				Domain  bootDomain
 			}
 		}
 		StorageClassName string

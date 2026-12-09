@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.30",
+    "version": "1.5.0-rc.31",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -9327,6 +9327,50 @@
           }
         }
       }
+    },
+    "/api/v1/firmware-storage": {
+      "get": {
+        "operationId": "firmwareStorage",
+        "description": "Check the KubeVirt state storage class and CSI registration for a node or architecture. This does not reserve capacity.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareStorage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "architecture",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "node",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "security": [
@@ -9517,6 +9561,12 @@
           },
           "podNetwork": {
             "type": "boolean"
+          },
+          "templateBoot": {
+            "$ref": "#/components/schemas/BootConfiguration"
+          },
+          "instanceBoot": {
+            "$ref": "#/components/schemas/BootConfiguration"
           }
         },
         "required": [
@@ -9831,6 +9881,28 @@
           },
           "networkPlan": {
             "$ref": "#/components/schemas/GuestNetworkPlan"
+          },
+          "firmware": {
+            "type": "string",
+            "enum": [
+              "bios",
+              "uefi",
+              "uefi-secure"
+            ],
+            "description": "Omit for architecture defaults. ARM64 supports UEFI without Secure Boot."
+          },
+          "persistentEFI": {
+            "type": "boolean",
+            "description": "Preserve EFI variables across stops using KubeVirt backend storage. Requires UEFI. Existing persistent state cannot be disabled here."
+          },
+          "bootOrder": {
+            "type": "object",
+            "description": "Optional complete priorities for disk/boot, disk/installer when installing and interface/<name>. Exclude cloud-init. Zero omits the device from explicit order. All zero uses firmware defaults. Omit for media-first defaults.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
           }
         },
         "required": [
@@ -10472,6 +10544,14 @@
           },
           "firmwareReason": {
             "type": "string"
+          },
+          "persistentEFI": {
+            "type": "boolean",
+            "description": "Preserve EFI variables across stops using KubeVirt backend storage. Requires UEFI. Existing persistent state cannot be disabled here."
+          },
+          "stateNode": {
+            "type": "string",
+            "description": "Named node required by the VM placement when known."
           }
         }
       },
@@ -10534,6 +10614,10 @@
               "uefi",
               "uefi-secure"
             ]
+          },
+          "persistentEFI": {
+            "type": "boolean",
+            "description": "Preserve EFI variables across stops using KubeVirt backend storage. Requires UEFI. Existing persistent state cannot be disabled here."
           }
         }
       },
@@ -21867,6 +21951,61 @@
         "required": [
           "yaml"
         ]
+      },
+      "BootConfiguration": {
+        "type": "object",
+        "required": [
+          "firmware",
+          "persistentEFI",
+          "bootOrder"
+        ],
+        "properties": {
+          "firmware": {
+            "type": "string",
+            "enum": [
+              "default",
+              "custom",
+              "bios",
+              "uefi",
+              "uefi-secure"
+            ]
+          },
+          "persistentEFI": {
+            "type": "boolean",
+            "description": "Preserve EFI variables across stops using KubeVirt backend storage. Requires UEFI. Existing persistent state cannot be disabled here."
+          },
+          "bootOrder": {
+            "type": "object",
+            "description": "All disk/<name> and interface/<name> devices. Positive priorities must be unique and lower numbers boot first. Zero removes explicit priority. With no priorities, firmware defaults apply.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "FirmwareStorage": {
+        "type": "object",
+        "required": [
+          "state",
+          "message"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "blocked",
+              "unknown"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

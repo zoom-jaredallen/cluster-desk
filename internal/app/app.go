@@ -290,6 +290,7 @@ func (s *Server) Handler() http.Handler {
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}/disks", false, s.recoveryDisks)
 	vmRoute("POST /api/v1/namespaces/{ns}/vms/{name}/recovery", true, s.vmRecovery)
 	vmRoute("POST /api/v1/namespaces/{ns}/bridge-networks/manifest", true, s.bridgeManifest)
+	vmRoute("GET /api/v1/firmware-storage", false, s.firmwareStorage)
 	vmRoute("GET /api/v1/bridge-networks", false, s.bridgeNetworks)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		vmRoute(method+" /api/v1/namespaces/{ns}/bridge-networks", method != "GET", s.bridgeNetworks)

@@ -1,3 +1,4 @@
+import { BootHardware } from "./boot";
 import { VMAddresses } from "./vm-addresses";
 import type { VM, Snapshot } from "./model";
 import type { Selection } from "./catalog";
@@ -124,6 +125,7 @@ export function VMPanels({
               />
             )}
           </section>
+          <BootHardware vm={vm} />
           <section className="vm-card">
             <h3>Attached storage</h3>
             {vm.diskNames?.length ? (

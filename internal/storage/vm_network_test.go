@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -51,6 +52,9 @@ func TestGuestLAN(t *testing.T) {
 	guest = in.virtualMachine("lab", false, "").Spec.Template.Spec
 	if len(guest.Networks) != 2 || guest.Networks[0].Pod == nil || guest.Domain.Devices.Interfaces[0].Masquerade == nil || guest.Networks[1].Multus == nil {
 		t.Fatal("incorrect dual binding")
+	}
+	if guest.Domain.Devices.Interfaces[0].MacAddress == "" || guest.Domain.Devices.Interfaces[1].MacAddress != nic.MacAddress {
+		t.Fatal("dual network must pin the pod MAC and preserve the requested LAN MAC")
 	}
 	in.NetworkPlan.Adapters = append(in.NetworkPlan.Adapters, nic)
 	if verify() == nil {
@@ -113,5 +117,19 @@ func TestNetworkGuards(t *testing.T) {
 				t.Fatalf("unexpected result: %v", err)
 			}
 		})
+	}
+}
+
+func TestPodNICIdentitySurvivesInstanceReplacement(t *testing.T) {
+	in := guestRequest()
+	addresses := map[string]bool{}
+	for range 2 {
+		vm := in.virtualMachine("lab", false, "")
+		addr := vm.Spec.Template.Spec.Domain.Devices.Interfaces[0].MacAddress
+		mac, err := net.ParseMAC(addr)
+		if err != nil || len(mac) != 6 || mac[0]&3 != 2 || addresses[addr] {
+			t.Fatalf("expected a fresh locally administered unicast address in the VM template, got %q", addr)
+		}
+		addresses[addr] = true
 	}
 }

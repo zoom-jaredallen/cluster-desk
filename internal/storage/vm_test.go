@@ -25,6 +25,8 @@ func makeGuest(t *testing.T, in VMCreate, source, target string, lists map[strin
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
+		case "GET /apis/kubevirt.io/v1/kubevirts":
+			w.WriteHeader(403)
 		case "GET /api/v1/namespaces/lab/persistentvolumeclaims/source", "GET /api/v1/namespaces/lab/persistentvolumeclaims/actual-claim", "GET /api/v1/namespaces/lab/persistentvolumeclaims/target":
 			w.WriteHeader(403)
 		case "GET " + guestVolumesPath + "/source":
@@ -81,7 +83,12 @@ func TestCreateVMTemplate(t *testing.T) {
 		t.Fatal(domain)
 	}
 	devices := group(domain, "devices")
-	if !reflect.DeepEqual(entries(devices, "interfaces"), []any{object{"name": "default", "masquerade": object{}}}) ||
+	nics := entries(devices, "interfaces")
+	if len(nics) != 1 {
+		t.Fatal(nics)
+	}
+	mac, _ := nics[0].(object)["macAddress"].(string)
+	if mac == "" || !reflect.DeepEqual(nics, []any{object{"name": "default", "masquerade": object{}, "macAddress": mac}}) ||
 		!reflect.DeepEqual(entries(guest, "networks"), []any{object{"name": "default", "pod": object{}}}) ||
 		!reflect.DeepEqual(entries(devices, "disks"), []any{object{"name": "boot", "bootOrder": float64(1), "disk": object{"bus": "virtio"}}}) ||
 		!reflect.DeepEqual(entries(guest, "volumes"), []any{object{"name": "boot", "dataVolume": object{"name": "source"}}}) {

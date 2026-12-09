@@ -1,3 +1,4 @@
+import { PersistentEFI, firmwareLabels, useStateStorage } from "./boot";
 import { useEffect, useState } from "react";
 import type { VM, VMSettings, VMSettingsChange } from "./api/generated";
 import "./vm-settings.css";
@@ -71,13 +72,6 @@ export function VMSettingsEditor(props: Props) {
   );
 }
 
-const firmwareLabels = {
-  default: "Cluster default",
-  custom: "Custom firmware",
-  bios: "BIOS",
-  uefi: "UEFI without Secure Boot",
-  "uefi-secure": "UEFI with Secure Boot",
-};
 const memoryLabels: Record<string, string> = {
   guest: "Guest memory",
   request: "Memory request",
@@ -134,6 +128,7 @@ function SettingsForm({
   const [firmware, setFirmware] = useState<string>(
     initial.firmware ?? "default",
   );
+  const [persistent, persist] = useState(!!initial.persistentEFI);
   const [separate, setSeparate] = useState(initial.memoryMiB === undefined);
   const [fields, setFields] = useState(() =>
     Object.fromEntries(
@@ -197,9 +192,21 @@ function SettingsForm({
   );
   if (selectedMode && selectedMode !== initial.firmware)
     change.firmware = selectedMode;
+  if (
+    persistent &&
+    !initial.persistentEFI &&
+    (firmware === "uefi" || firmware === "uefi-secure")
+  )
+    change.persistentEFI = true;
   if (devices.some((key) => order[key] !== initial.bootOrder[key]))
     change.bootOrder = order;
+  const storage = useStateStorage(
+    firmware.startsWith("uefi") && !initial.persistentEFI,
+    initial.architecture,
+    initial.stateNode,
+  );
   const disabled =
+    (!!change.persistentEFI && storage.blocked) ||
     duplicate ||
     invalidCPU ||
     (invalidMemory && !!change.memoryFields) ||
@@ -339,7 +346,10 @@ function SettingsForm({
                 Boot firmware
                 <select
                   value={firmware}
-                  onChange={(e) => setFirmware(e.target.value)}
+                  onChange={(e) => {
+                    setFirmware(e.target.value);
+                    if (!e.target.value.startsWith("uefi")) persist(false);
+                  }}
                 >
                   {[
                     ...new Set([initial.firmware, ...initial.firmwareOptions]),
@@ -352,6 +362,16 @@ function SettingsForm({
               </label>
             ) : (
               <p>{firmwareLabels[initial.firmware]}</p>
+            )}
+            {(initial.persistentEFI ||
+              ((firmware === "uefi" || firmware === "uefi-secure") &&
+                initial.firmwareOptions?.some((m) => m === firmware))) && (
+              <PersistentEFI
+                storage={storage}
+                value={persistent}
+                change={persist}
+                locked={!!initial.persistentEFI}
+              />
             )}
             {initial.firmwareReason && <small>{initial.firmwareReason}</small>}
             {change.firmware && (

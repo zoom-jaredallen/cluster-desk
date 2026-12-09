@@ -158,6 +158,11 @@ async function fixture(
         state: "unknown",
         nodes: [],
       });
+    if (path.endsWith("/firmware-storage"))
+      return send(200, {
+        state: "registered",
+        message: "State storage registered",
+      });
     if (path.endsWith("/instance-types"))
       return send(200, { items: [], warnings: [] });
     if (path.endsWith("/storage-classes")) return send(200, { items: [] });
@@ -2565,6 +2570,7 @@ test("advanced hardware sends the reviewed topology and firmware together", asyn
   await page.getByLabel("Sockets").fill("2");
   await page.getByLabel("Threads per core").fill("2");
   await page.getByLabel("Boot firmware").selectOption("uefi");
+  await page.getByLabel(/Keep UEFI variables/).check();
   await page.getByRole("button", { name: "Save settings" }).click();
   await page.getByText(/Settings saved for debian-test/).waitFor();
   assert.deepEqual(writes, [
@@ -2572,6 +2578,7 @@ test("advanced hardware sends the reviewed topology and firmware together", asyn
       resourceVersion: "8",
       topology: { cores: 1, sockets: 2, threads: 2 },
       firmware: "uefi",
+      persistentEFI: true,
     },
   ]);
 });
@@ -9122,8 +9129,10 @@ test("DNS Git handoff copies explicitly selected addresses, has no apply and res
   const pair = dialog.locator(".pair").filter({ hasText: "Destination" });
   const label = await pair.locator("span").first().boundingBox();
   const value = await pair.locator("strong").first().boundingBox();
-  assert.ok(label && value && value.y >= label.y + label.height,
-    "Phone reviews should stack long destination values below their labels");
+  assert.ok(
+    label && value && value.y >= label.y + label.height,
+    "Phone reviews should stack long destination values below their labels",
+  );
   assert.equal(await dialog.getByRole("button", { name: /Apply/ }).count(), 0);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
@@ -9265,25 +9274,47 @@ test("DNS installation hints require an explicit discovery request", async (t) =
   await page.route("**/api/v1/dns/destinations*", (r) => {
     const discover = new URL(r.request().url()).searchParams.get("discover");
     checks.push(discover);
-    return r.fulfill({ json: { items: [], hints: discover ? ["Found kube-system/coredns"] : [] } });
+    return r.fulfill({
+      json: { items: [], hints: discover ? ["Found kube-system/coredns"] : [] },
+    });
   });
   await page.goto(base + "/#/dns");
-  await page.getByRole("button", { name: "Check installed controllers" }).click();
+  await page
+    .getByRole("button", { name: "Check installed controllers" })
+    .click();
   await page.getByText("Found kube-system/coredns").waitFor();
   assert.equal(checks[0], null);
   assert.equal(checks.at(-1), "true");
 });
 
 test("DNS namespace readers must select an enrolled scope before listing", async (t) => {
-  const { page, queries } = await dnsFixture(t, { external: true, mode: "observe" });
+  const { page, queries } = await dnsFixture(t, {
+    external: true,
+    mode: "observe",
+  });
   await page.route("**/api/v1/session", (r) =>
-    r.fulfill({ json: { mode: "managed", authenticated: true, writable: true, dnsReader: true } }),
+    r.fulfill({
+      json: {
+        mode: "managed",
+        authenticated: true,
+        writable: true,
+        dnsReader: true,
+      },
+    }),
   );
   await page.goto(base + "/#/dns");
-  await page.getByText(/Choose a namespace listed under Destinations/).waitFor();
+  await page
+    .getByText(/Choose a namespace listed under Destinations/)
+    .waitFor();
   assert.equal(queries.length, 0);
-  assert.equal(await page.getByRole("button", { name: "Create record" }).count(), 0);
-  assert.equal(await page.getByRole("link", { name: "Lookup", exact: true }).count(), 0);
+  assert.equal(
+    await page.getByRole("button", { name: "Create record" }).count(),
+    0,
+  );
+  assert.equal(
+    await page.getByRole("link", { name: "Lookup", exact: true }).count(),
+    0,
+  );
 });
 
 test("RC25 toolbar keeps deletion single, visible and keyboard accessible", async (t) => {
@@ -9716,13 +9747,11 @@ async function openLocalUpload(page, items) {
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByRole("button", { name: "Upload image", exact: true }).click();
   const form = page.getByRole("dialog");
-  await form
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "local.iso",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from("original bytes"),
-    });
+  await form.locator("input[type=file]").setInputFiles({
+    name: "local.iso",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("original bytes"),
+  });
   return form;
 }
 
@@ -10229,3 +10258,119 @@ for (const mode of ["LAN only", "Pod + LAN"])
       assert.equal(plan.acknowledge, true);
     },
   );
+
+test("RC31 reviews persistent firmware, swaps priorities and resets incompatible architecture choices", async (t) => {
+  const { page, vms, calls } = await fixture(t);
+  vms.length = 0;
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  const d = page.getByRole("dialog"),
+    btn = (name) => d.getByRole("button", { name, exact: true });
+  await d.getByLabel("VM name").fill("efi-test");
+  await btn("Select root").click();
+  const firmware = d.getByLabel("Boot firmware", { exact: true });
+  await btn("ARM64").click();
+  assert.deepEqual(
+    await firmware
+      .locator("option")
+      .evaluateAll((nodes) => nodes.map((n) => n.value)),
+    ["", "uefi"],
+  );
+  await firmware.selectOption("uefi");
+  await d.getByLabel(/Keep UEFI variables/).check();
+  await d.getByText(/64 MiB variable file/).waitFor();
+  await btn("AMD64").click();
+  assert.equal(await d.getByText(/64 MiB variable file/).count(), 0);
+  await firmware.selectOption("uefi-secure");
+  await d.getByLabel(/Keep UEFI variables/).check();
+  await btn("ARM64").click();
+  assert.equal(await firmware.inputValue(), "");
+  await btn("AMD64").click();
+  await firmware.selectOption("uefi-secure");
+  assert.ok(!(await d.getByLabel(/Keep UEFI variables/).isChecked()));
+  await d.getByLabel(/Keep UEFI variables/).check();
+  await d.getByLabel("Priority for interface/default").selectOption("1");
+  assert.equal(await d.getByLabel("Priority for disk/boot").inputValue(), "0");
+  await d.getByLabel("Priority for disk/boot").selectOption("2");
+  await d
+    .locator("#build-firmware")
+    .evaluate((e) => e.scrollIntoView({ block: "start" }));
+  if (process.env.BOOT_SHOT)
+    await page.screenshot({ path: process.env.BOOT_SHOT + "-desktop.png" });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await d
+    .locator("#build-firmware")
+    .evaluate((e) => e.scrollIntoView({ block: "start" }));
+  assert.ok(
+    await d
+      .locator(".builder-pane")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+  );
+  if (process.env.BOOT_SHOT)
+    await page.screenshot({ path: process.env.BOOT_SHOT + "-phone.png" });
+  await btn("Review VM").click();
+  await btn("Edit firmware").click();
+  assert.ok(await d.getByLabel(/Keep UEFI variables/).isChecked());
+  await btn("Review VM").click();
+  await btn("Create VM").click();
+  await page.getByText("efi-test created in lab.").waitFor();
+  const body = calls.find(
+    (c) => c.method === "POST" && c.path.endsWith("/vms"),
+  ).body;
+  assert.equal(body.firmware, "uefi-secure");
+  assert.equal(body.persistentEFI, true);
+  assert.deepEqual(body.bootOrder, { "disk/boot": 2, "interface/default": 1 });
+});
+test("RC31 Hardware separates the current instance from next boot and protects saved variables", async (t) => {
+  const { page, vms } = await fixture(t);
+  const vm = vms.find((v) => v.name === "debian-test");
+  vm.templateBoot = {
+    firmware: "uefi",
+    persistentEFI: true,
+    bootOrder: { "disk/root": 1 },
+  };
+  vm.instanceBoot = { firmware: "bios", persistentEFI: false, bootOrder: {} };
+  await page.route("**/vms/debian-test/settings", (r) =>
+    r.fulfill({
+      json: {
+        resourceVersion: "8",
+        architecture: "amd64",
+        ...vm.templateBoot,
+        firmwareOptions: ["uefi", "uefi-secure"],
+      },
+    }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "debian-test", exact: true }).click();
+  await vmTab(page, "Hardware");
+  const info = page.locator(".boot-hardware");
+  await info.getByText("UEFI without Secure Boot", { exact: true }).waitFor();
+  await info.getByText("BIOS", { exact: true }).waitFor();
+  await info.getByText("Persistent", { exact: true }).waitFor();
+  await vmTab(page, "Settings");
+  await page.getByRole("button", { name: "Edit VM settings" }).click();
+  const toggle = page.getByLabel(/Keep UEFI variables/);
+  assert.ok(await toggle.isChecked());
+  assert.ok(await toggle.isDisabled());
+});
+test("RC31 blocks unavailable state storage but permits temporary UEFI", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/firmware-storage?*", (r) =>
+    r.fulfill({
+      json: {
+        state: "blocked",
+        message: "Driver unavailable on the selected host",
+      },
+    }),
+  );
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Boot firmware", { exact: true }).selectOption("uefi");
+  await d.getByText("Driver unavailable on the selected host").waitFor();
+  assert.ok(await d.getByLabel(/Keep UEFI variables/).isDisabled());
+  assert.equal(
+    await d.getByLabel("Boot firmware", { exact: true }).inputValue(),
+    "uefi",
+  );
+});

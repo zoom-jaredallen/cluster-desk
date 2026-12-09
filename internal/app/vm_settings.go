@@ -11,21 +11,27 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/storage"
+	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
 // Only project fields needed for validation. Never round-trip the VM through
 // this partial representation. Patch individual leaves at the observed revision.
 type settingsVM struct {
-	Metadata struct{ UID, ResourceVersion, DeletionTimestamp string }
-	Status   editStatus
-	Spec     struct {
+	Metadata struct {
+		UID, ResourceVersion, DeletionTimestamp string
+		Labels                                  map[string]string
+	}
+	Status editStatus
+	Spec   struct {
 		RunStrategy              string
 		Running                  *bool
 		Instancetype, Preference *json.RawMessage
 		Template                 struct {
 			Spec struct {
 				Architecture string
+				Affinity     *core.Affinity
 				Domain       *settingsDomain
 			}
 		}
@@ -98,13 +104,22 @@ func (s *Server) vmSettings(w http.ResponseWriter, r *http.Request, c *http.Clie
 	if err != nil {
 		return err
 	}
+	settings.StateNode = stateNode(spec.Template.Spec.Affinity)
 	if r.Method == http.MethodGet {
 		output(w, 200, settings)
 		return nil
 	}
+	if vm.Metadata.Labels["kustomize.toolkit.fluxcd.io/name"] != "" || vm.Metadata.Labels["helm.toolkit.fluxcd.io/name"] != "" {
+		return kube.E(409, "Flux manages this VM. Change settings in Git.")
+	}
 	patch, err := domain.patch(uid, settings, devices, change)
 	if err != nil {
 		return err
+	}
+	if change.PersistentEFI != nil && *change.PersistentEFI && settings.PersistentEFI == nil {
+		if err := storage.VerifyFirmwareStorage(r.Context(), c, s.Cluster.Base, settings.Architecture, settings.StateNode); err != nil {
+			return err
+		}
 	}
 	if err := kube.PatchVM(r.Context(), c, s.Cluster.Base, ns, name, types.JSONPatchType, patch); err != nil {
 		return err
@@ -225,4 +240,30 @@ func (st editStatus) requireStopped(ctx context.Context, c *http.Client, base, n
 		return nil
 	}
 	return err
+}
+
+// Recognize the exact host pin emitted by the builder. More complex affinity
+// requires an independent placement review.
+func stateNode(a *core.Affinity) string {
+	if a == nil || a.NodeAffinity == nil || a.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
+		return ""
+	}
+	terms := a.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+	if len(terms) != 1 {
+		return ""
+	}
+	for _, f := range terms[0].MatchFields {
+		if f.Key == "metadata.name" && f.Operator == core.NodeSelectorOpIn && len(f.Values) == 1 {
+			return f.Values[0]
+		}
+	}
+	return ""
+}
+func (s *Server) firmwareStorage(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	node, arch := r.URL.Query().Get("node"), r.URL.Query().Get("architecture")
+	if node != "" && !kube.Name(node) || arch != "" && arch != "amd64" && arch != "arm64" {
+		return kube.E(400, "Invalid host or guest architecture.")
+	}
+	output(w, 200, storage.FirmwareStorage(r.Context(), c, s.Cluster.Base, arch, node))
+	return nil
 }
