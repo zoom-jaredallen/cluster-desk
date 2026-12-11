@@ -56,7 +56,7 @@ curl -fsS http://127.0.0.1:18080/healthz
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/api/v1/inventory
 ```
 
-Port forwarding provides transport only. The cluster API accepts a caller's Kubernetes bearer identity. Browser sign-in needs [OIDC](oidc.md). Until configured, use the [local profile](../README.md#run-locally) for interactive access with your kubeconfig. Keep administrative kubeconfigs off the server.
+Port forwarding provides transport only. The cluster API accepts a caller's Kubernetes bearer identity. Browser sign-in needs [OIDC](oidc.md) or [built-in accounts](managed-ingress.md#built-in-accounts). Until configured, use the [local profile](../README.md#run-locally) for interactive access with your kubeconfig. Keep administrative kubeconfigs off the server.
 
 For shared browser access, arrange an HTTPS hostname and a trusted issuer and audience accepted by Kubernetes. Register the callback, store client credentials in a namespace Secret, and reference it with `envSecretName`. Configure the public URL, issuer and client ID. Allow just the ingress controller through `networkPolicy.allowedPeers`. Verify namespace permissions with a viewer before considering writes. Enabling writes also enables console input for authorized callers. Review [migration limitations](validation.md) first.
 
@@ -69,6 +69,8 @@ For Flux Git sources using `reconcileStrategy: Revision`, this chart normalizes 
 If adopting Flux, give a single HelmRelease ownership of the same release and namespace. Carry forward the pinned image and access settings. Avoid parallel upgrades by hand once Flux reconciles it.
 
 ## Optional trusted ingress viewer
+
+**Deprecated.** Use [built-in accounts](managed-ingress.md#built-in-accounts) with a `viewer` account instead.
 
 Starting with 0.4.0-rc.2, set `proxyViewerUser` only for a private, single-operator
 installation behind an authenticating proxy. Set `CLUSTERDESK_PUBLIC_URL` to

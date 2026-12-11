@@ -41,7 +41,7 @@ func Seal(db Store, key []byte, now time.Time) ([]byte, error) {
 	snap := Snapshot{Schema, now.UTC(), map[string]map[string]json.RawMessage{}}
 	n := 0
 	e = db.View(func(t Tx) error {
-		for _, b := range buckets[1:] {
+		for _, b := range archived {
 			rows := map[string]json.RawMessage{}
 			snap.Rows[b] = rows
 			if err := t.Each(b, func(k string, v []byte) error {
@@ -79,12 +79,29 @@ func Unseal(data, key []byte) (Snapshot, error) {
 	if e != nil {
 		return s, ErrArchive
 	}
-	if json.Unmarshal(raw, &s) != nil || s.Version != Schema || s.Created.IsZero() || len(s.Rows) != len(buckets)-1 {
+	if json.Unmarshal(raw, &s) != nil || s.Created.IsZero() {
 		return Snapshot{}, ErrArchive
 	}
-	for _, b := range buckets[1:] {
+	want := archived
+	switch s.Version {
+	case Schema:
+	case "1":
+		want = legacy
+	default:
+		return Snapshot{}, ErrArchive
+	}
+	if len(s.Rows) != len(want) {
+		return Snapshot{}, ErrArchive
+	}
+	for _, b := range want {
 		if s.Rows[b] == nil {
 			return Snapshot{}, ErrArchive
+		}
+	}
+	// Present older archives in the current shape. They carry no accounts.
+	for _, b := range archived {
+		if s.Rows[b] == nil {
+			s.Rows[b] = map[string]json.RawMessage{}
 		}
 	}
 	return s, nil

@@ -23,6 +23,7 @@ tolerations: []
 # Remove the override when the image supports /readyz.
 legacyReadinessProbe: false
 allowWrites: false
+# Deprecated. Use managed.authentication: accounts with a viewer account.
 # Optional trusted ingress viewer. Requires enforced NetworkPolicy, a single
 # authenticating ingress peer and separately managed read-only RBAC. See docs/helm.md.
 proxyViewerUser: ""
@@ -31,6 +32,14 @@ proxyViewerUser: ""
 # Provision Kubernetes permissions separately. No role grants are implicit.
 managed:
   enabled: false
+  # accounts: Cluster Desk sign-in with accounts in the application database.
+  # Requires persistence and CLUSTERDESK_PUBLIC_URL. The first start logs a
+  # one-time setup token. roles then seeds extra accounts with temporary passwords.
+  # ingress (deprecated): an authenticating ingress supplies the username.
+  authentication: ingress
+  # Accounts only. Set to an existing username to log a reset token on the next
+  # start. Remove it after the reset.
+  resetAdmin: ""
   clientCertificateSecret: ""
   roles: {}
   # auto gives administrators cluster scope on new installs and preserves

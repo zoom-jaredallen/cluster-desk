@@ -10374,3 +10374,205 @@ test("RC31 blocks unavailable state storage but permits temporary UEFI", async (
     "uefi",
   );
 });
+
+const accountIdentity = (extra) => ({
+  mode: "managed",
+  authenticated: false,
+  writable: false,
+  uploadConfigured: false,
+  loginURL: "",
+  authMethod: "password",
+  setupRequired: false,
+  writeNamespaces: [],
+  ...extra,
+});
+const signedInIdentity = accountIdentity({
+  authenticated: true,
+  writable: true,
+  uploadConfigured: true,
+  username: "admin",
+  role: "administrator",
+  allNamespaceAdmin: true,
+});
+
+test("built-in accounts sign in inside the shell, throttle and return to the same page", async (t) => {
+  const { page } = await fixture(t);
+  let signedIn = false,
+    failures = 0;
+  const posts = [];
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({ json: signedIn ? signedInIdentity : accountIdentity() }),
+  );
+  await page.route("**/auth/**", (r) => {
+    const request = r.request(),
+      path = new URL(request.url()).pathname;
+    posts.push({ path, csrf: request.headers()["x-clusterdesk-request"] });
+    if (path === "/auth/password") {
+      if (request.postDataJSON().password !== "correct horse battery") {
+        failures++;
+        return failures >= 2
+          ? r.fulfill({
+              status: 429,
+              headers: { "Retry-After": "2" },
+              json: { message: "Too many attempts. Try again later." },
+            })
+          : r.fulfill({
+              status: 401,
+              json: { message: "Username or password is incorrect." },
+            });
+      }
+      signedIn = true;
+      return r.fulfill({ status: 204 });
+    }
+    signedIn = false;
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  await page.getByText("Not signed in").waitFor();
+  assert.equal(
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link")
+      .count(),
+    0,
+  );
+  const password = page.getByLabel("Password", { exact: true });
+  const submit = page.getByRole("button", { name: "Sign in" });
+  await page.getByLabel("Username").fill("admin");
+  await password.fill("wrong password");
+  await submit.click();
+  await page
+    .getByRole("alert")
+    .getByText("Username or password is incorrect.")
+    .waitFor();
+  assert.equal(await password.inputValue(), "");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id),
+    "sign-in-password",
+  );
+  await password.fill("still wrong");
+  await submit.click();
+  await page.getByText(/Try again in \d s\./).waitFor();
+  assert.equal(await submit.isDisabled(), true);
+  await page.waitForFunction(
+    () => !document.querySelector(".sign-in .submit")?.disabled,
+  );
+  await page.getByRole("button", { name: "Show password" }).click();
+  assert.equal(await password.getAttribute("type"), "text");
+  await password.fill("correct horse battery");
+  await submit.click();
+  await page.getByRole("heading", { name: "Virtual machines" }).waitFor();
+  assert.ok(posts.length >= 3 && posts.every((p) => p.csrf === "1"));
+  await page.getByText("administrator", { exact: true }).waitFor();
+
+  // An ended session keeps the route and says where sign-in returns.
+  signedIn = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByText("Your session ended.").waitFor();
+  await page.getByText("Returns to Virtual machines in lab").waitFor();
+  assert.equal(new URL(page.url()).hash, "#/vms?namespace=lab");
+  await page.getByLabel("Username").fill("admin");
+  await password.fill("correct horse battery");
+  await submit.click();
+  await page.getByRole("heading", { name: "Virtual machines" }).waitFor();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByText("Signed out.").waitFor();
+});
+
+test("first-run setup hands over temporary passwords once at phone width", async (t) => {
+  const { page } = await fixture(t, { touch: true });
+  let stage = "setup";
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json:
+        stage === "setup"
+          ? accountIdentity({ setupRequired: true })
+          : signedInIdentity,
+    }),
+  );
+  await page.route("**/auth/setup", (r) => {
+    const body = r.request().postDataJSON();
+    if (body.token !== "cd-setup-AAAA-BBBB-CCCC-DDDD")
+      return r.fulfill({
+        status: 403,
+        json: {
+          message:
+            "That setup token is not valid or has expired. Restart the pod to log a new one.",
+        },
+      });
+    assert.deepEqual(body, {
+      token: "cd-setup-AAAA-BBBB-CCCC-DDDD",
+      username: "admin",
+      password: "correct horse battery",
+    });
+    stage = "in";
+    return r.fulfill({
+      status: 201,
+      json: {
+        username: "admin",
+        temporaryPasswords: [
+          { username: "ops", role: "operator", password: "K7QM-2XPD-9RTA-W4HN" },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/");
+  await page.getByRole("heading", { name: "Create the administrator" }).waitFor();
+  await page.getByLabel("Setup token").fill("cd-setup-wrong");
+  await page.getByLabel("Password", { exact: true }).fill("kubernetes-lab-1");
+  await page.getByLabel("Confirm password").fill("kubernetes-lab-1");
+  assert.equal(await page.locator(".rules li.met").count(), 2);
+  await page.getByRole("button", { name: "Create administrator" }).click();
+  await page.getByText("Check the highlighted fields.").waitFor();
+  await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
+  await page.getByLabel("Confirm password").fill("correct horse battery");
+  assert.equal(await page.locator(".rules li.met").count(), 3);
+  await page.getByRole("button", { name: "Create administrator" }).click();
+  await page.getByText("That setup token is not valid or has expired.").waitFor();
+  await page.getByLabel("Setup token").fill("cd-setup-AAAA-BBBB-CCCC-DDDD");
+  await page.getByRole("button", { name: "Create administrator" }).click();
+  await page
+    .getByRole("heading", { name: "Hand over temporary passwords" })
+    .waitFor();
+  await page.getByText("K7QM-2XPD-9RTA-W4HN").waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  );
+  await page.getByRole("button", { name: "Continue to Cluster Desk" }).click();
+  await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+  assert.equal(await page.getByText("K7QM-2XPD-9RTA-W4HN").count(), 0);
+});
+
+test("a temporary password unlocks only the password change", async (t) => {
+  const { page, calls } = await fixture(t);
+  let changed = false;
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: changed
+        ? { ...signedInIdentity, username: "ops", role: "operator" }
+        : accountIdentity({ mustChangePassword: true, username: "ops", role: "operator" }),
+    }),
+  );
+  await page.route("**/auth/password/change", (r) => {
+    const body = r.request().postDataJSON();
+    if (body.current !== "K7QM-2XPD-9RTA-W4HN")
+      return r.fulfill({ status: 403, json: { message: "Current password is incorrect." } });
+    changed = true;
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto(base + "/");
+  await page.getByRole("heading", { name: "Choose a new password" }).waitFor();
+  assert.ok(!calls.some((c) => c.path.endsWith("/inventory")));
+  await page.getByLabel("Temporary password").fill("wrong");
+  await page.getByLabel("New password", { exact: true }).fill("a fresh long passphrase");
+  await page.getByLabel("Confirm new password").fill("a fresh long passphrase");
+  await page.getByRole("button", { name: "Update password" }).click();
+  await page.getByText("Current password is incorrect.").waitFor();
+  await page.getByLabel("Temporary password").fill("K7QM-2XPD-9RTA-W4HN");
+  await page.getByRole("button", { name: "Update password" }).click();
+  await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+});

@@ -95,7 +95,42 @@ for setting in managed.administratorScope=invalid tls.secretName= managed.client
   fi
 done
 
-for profile in rendered viewer managed; do
+# Built-in accounts: the app signs browsers in and trusts no ingress identity.
+cat >"$out/accounts.yaml" <<'VALUES'
+allowWrites: true
+env:
+  - name: CLUSTERDESK_PUBLIC_URL
+    value: https://desk.example
+persistence:
+  enabled: true
+managed:
+  enabled: true
+  authentication: accounts
+  roles:
+    ops: operator
+  writeNamespaces: [lab]
+VALUES
+helm template desk "$chart" -f "$out/accounts.yaml" >"$out/accounts"
+for value in mode=managed 'name: CLUSTERDESK_AUTH, value: accounts' CLUSTERDESK_DATABASE CLUSTERDESK_ROLES serviceAccountToken: 'type: Recreate'; do
+  grep -Fq "$value" "$out/accounts" || { echo "Missing $value in accounts profile"; exit 1; }
+done
+if grep -Eq 'CLUSTERDESK_INGRESS_CERT|ingress-client|CLUSTERDESK_RESET_ADMIN' "$out/accounts"; then
+  echo 'Built-in accounts must not mount or trust an ingress identity' >&2
+  exit 1
+fi
+helm template desk "$chart" -f "$out/accounts.yaml" --set managed.resetAdmin=admin | grep -Fq 'name: CLUSTERDESK_RESET_ADMIN, value: "admin"'
+for setting in persistence.enabled=false proxyViewerUser=reader 'env[0].value=http://desk.example' managed.authentication=basic 'managed.resetAdmin=Bad_Name' managed.administratorScope=listed,managed.writeNamespaces=null; do
+  if helm template desk "$chart" -f "$out/accounts.yaml" --set "$setting" >/dev/null 2>&1; then
+    echo "Unexpected acceptance of accounts setting $setting" >&2
+    exit 1
+  fi
+done
+if helm template desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" --set managed.resetAdmin=admin >/dev/null 2>&1; then
+  echo 'resetAdmin must require built-in accounts' >&2
+  exit 1
+fi
+
+for profile in rendered viewer managed accounts; do
   grep -A4 'readinessProbe:' "$out/$profile" | grep -Fq 'path: /readyz'
   grep -A4 'livenessProbe:' "$out/$profile" | grep -Fq 'path: /healthz'
   grep -A4 'startupProbe:' "$out/$profile" | grep -Fq 'path: /healthz'

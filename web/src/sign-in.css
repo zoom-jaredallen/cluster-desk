@@ -1,0 +1,301 @@
+/* Sign-in, setup and password change inside the application shell. */
+.sign-in {
+  max-width: 404px;
+  margin: clamp(28px, 9vh, 92px) auto 40px;
+}
+.sign-in .pagehead {
+  display: block;
+  margin-bottom: 18px;
+}
+.sign-in .pagehead h1:focus {
+  outline: none;
+}
+.sign-in .panel {
+  padding: 22px 22px 6px;
+  overflow: visible;
+}
+.sign-in .field input {
+  caret-color: var(--accent);
+}
+.sign-in .field input[aria-invalid="true"] {
+  border-color: #cb604c;
+}
+.sign-in .field small {
+  color: var(--muted);
+}
+.sign-in .secret {
+  display: block;
+  position: relative;
+  margin: 6px 0 3px;
+}
+.sign-in .field .secret input {
+  margin: 0;
+  padding-right: 44px;
+}
+.sign-in .reveal {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 34px;
+  height: calc(100% - 6px);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+}
+.sign-in .reveal:hover {
+  background: #edf6fa;
+  color: #183246;
+}
+.sign-in .caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: #8a5a0b;
+  font-size: 12px;
+  font-weight: 500;
+}
+.sign-in .submit {
+  width: 100%;
+  min-height: 38px;
+  margin: 4px 0 16px;
+}
+.sign-in .primary:disabled:hover {
+  background: var(--accent);
+}
+.sign-in .after {
+  margin: 14px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sign-in code,
+.sign-in .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.sign-in .return-to {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -6px 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sign-in-alert {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.sign-in-alert svg {
+  flex: none;
+  margin-top: 2px;
+}
+.sign-in-alert p {
+  margin: 0;
+}
+.sign-in-alert strong {
+  display: block;
+  font-weight: 600;
+}
+.sign-in-alert.error {
+  color: #76372d;
+  background: #fff1ed;
+  border-color: #e8c4ba;
+}
+.sign-in-alert.notice {
+  background: #ecf5f8;
+  border-color: #c9e2ec;
+}
+.sign-in-alert .retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 10px;
+  color: #183246;
+  font-size: 12px;
+}
+.sign-in .token-help {
+  display: block;
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.sign-in .command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 4px 4px 4px 10px;
+  background: #f6f9fa;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.sign-in .command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: 11.5px;
+  scrollbar-width: none;
+}
+.sign-in .command button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.sign-in .rules {
+  display: grid;
+  gap: 4px;
+  margin: -6px 0 18px;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sign-in .rules li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sign-in .rules li svg {
+  width: 14px;
+}
+.sign-in .rules li.met {
+  color: #14644f;
+}
+.sign-in .scope-note {
+  margin: 0 -22px;
+  padding: 12px 22px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.sign-in .handover ul {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.sign-in .handover .who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.sign-in .handover .command code {
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+.sign-in .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Before sign-in the top bar carries only the public host. */
+.sign-in-bar .sign-in-brand {
+  display: none;
+}
+.sign-in-bar .sign-in-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.sidebar-foot .sign-in-where {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  /* The navy band becomes a short header on phones. */
+  .topbar.sign-in-bar {
+    height: 56px;
+    background: var(--nav);
+    border-bottom: 0;
+    color: #d7e8ef;
+  }
+  .topbar.sign-in-bar .sign-in-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: #fff;
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -1px;
+    white-space: nowrap;
+  }
+  .topbar.sign-in-bar .sign-in-host {
+    margin-left: auto;
+    min-width: 0;
+    color: #9fb9c9;
+    font-size: 11px;
+  }
+  .sign-in-bar .sign-in-host span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sign-in {
+    margin-top: 18px;
+  }
+  .sign-in .panel {
+    padding: 18px 16px 4px;
+  }
+  .sign-in .scope-note {
+    margin: 0 -16px;
+    padding-inline: 16px;
+  }
+}
+
+/* After sign-in the shell stays put and the work arrives around it. */
+.layout.arrive .sidebar nav > * {
+  animation: cd-nav-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.layout.arrive .sidebar nav > :nth-child(2) { animation-delay: 35ms; }
+.layout.arrive .sidebar nav > :nth-child(3) { animation-delay: 70ms; }
+.layout.arrive .sidebar nav > :nth-child(4) { animation-delay: 105ms; }
+.layout.arrive .sidebar nav > :nth-child(5) { animation-delay: 140ms; }
+.layout.arrive .sidebar nav > :nth-child(n + 6) { animation-delay: 175ms; }
+.layout.arrive main {
+  animation: cd-main-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both 120ms;
+}
+@keyframes cd-nav-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+@keyframes cd-main-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout.arrive .sidebar nav > *,
+  .layout.arrive main {
+    animation: none;
+  }
+}

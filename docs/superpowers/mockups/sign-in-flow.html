@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cluster Desk · Sign-in flow mockup</title>
+<style>
+/* Tokens and base rules mirror web/src/style.css */
+:root {
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+  color: #183246;
+  background: #f3f6f8;
+  font-synthesis: none;
+  --nav: #112e42;
+  --muted: #536c7c;
+  --line: #d9e4ea;
+  --accent: #0877a5;
+  --panel: #fff;
+  --vh: 100dvh;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+::selection { background: #cfe8f3; color: #0d2a3d; }
+input { caret-color: var(--accent); }
+button, input, select { font: inherit; color: inherit; }
+button, a { touch-action: manipulation; }
+button { cursor: pointer; font-weight: 550; }
+button, input {
+  border: 1px solid #cad7df;
+  border-radius: 6px;
+  background: white;
+  padding: 8px 11px;
+}
+button:hover { background: #edf6fa; }
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 3px solid #189cc6;
+  outline-offset: 3px;
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+h1[tabindex="-1"]:focus { outline: none; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Stage: lets the review bar preview phone width with container queries */
+.stage { container: stage / inline-size; }
+body.phone { background: #dfe7ec; }
+body.phone .stage {
+  --vh: 780px;
+  width: 390px;
+  height: 780px;
+  margin: 24px auto 120px;
+  overflow: auto;
+  border: 1px solid #b9c9d3;
+  border-radius: 14px;
+  background: #f3f6f8;
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.22);
+  scrollbar-width: thin;
+}
+
+/* Shell */
+.layout { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: var(--vh); }
+.sidebar {
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; height: var(--vh);
+  background: var(--nav); color: #d7e8ef;
+  padding: 20px 12px 16px;
+}
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 7px;
+  font-size: 22px; font-weight: 650; letter-spacing: -1px; color: #fff;
+  white-space: nowrap;
+}
+.sidebar nav { flex: 1; min-height: 0; overflow-y: auto; margin: 14px -6px 12px; padding: 4px 6px; scrollbar-width: thin; scrollbar-color: #567284 transparent; }
+.nav-group { font-size: 10px; letter-spacing: 1.35px; font-weight: 680; text-transform: uppercase; color: #9fb9c9; margin: 18px 12px 5px; }
+.sidebar nav > div:first-child .nav-group { margin-top: 0; }
+.sidebar nav a { display: flex; align-items: center; gap: 10px; text-decoration: none; padding: 8px 12px; color: #d4e3ec; border-radius: 5px; font-size: 13px; }
+.sidebar nav a:hover, .sidebar nav a.current { background: #214a63; color: white; }
+.sidebar nav a.current { box-shadow: inset 3px 0 #5ad6ef; font-weight: 600; }
+.sidebar nav a.current svg { color: #77d7e7; }
+.sidebar nav a:focus-visible { outline-offset: -2px; }
+.sidebar-foot {
+  margin-top: auto; display: flex; gap: 10px; align-items: center;
+  border-top: 1px solid #375164; padding: 17px 7px 0; font-size: 12px; min-width: 0;
+}
+.sidebar-foot small { display: block; color: #abc1ce; font-size: 11px; }
+.sidebar-foot .who { min-width: 0; flex: 1; }
+.sidebar-foot .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-foot > svg { color: #9fb9c9; }
+.logout { background: transparent; border: 1px solid #547488; color: white; font-size: 10px; line-height: 1.2; padding: 5px; }
+.logout:hover { background: #214a63; }
+.menu-close { display: none; }
+
+.workspace { min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  height: 59px; padding: 0 3.2%;
+  display: flex; align-items: center; gap: 14px;
+  background: white; border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.topbar .host { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+.topbar .lock { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.cluster, .scope, .refresh, .icon-button { display: inline-flex; align-items: center; gap: 7px; }
+.cluster { font-weight: 600; }
+.scope, .refresh, .icon-button { background: transparent; }
+.scope { border: 0; padding-inline: 1px; }
+.slash { color: #95a9b8; }
+.refresh { margin-left: auto; font-size: 12px; }
+.mobile-menu, .brand-compact, .scrim { display: none; }
+
+main { padding: 30px 3.2%; max-width: 1700px; width: 100%; margin: 0 auto; flex: 1; }
+.pagehead { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 22px; }
+.pagehead h1 { font-size: clamp(25px, 2vw, 30px); letter-spacing: -1.4px; line-height: 1.2; margin: 0; text-wrap: balance; }
+.pagehead p { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+.panel, .metric { background: white; border: 1px solid var(--line); border-radius: 9px; }
+.panel { overflow: hidden; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 19px; border-bottom: 1px solid var(--line); }
+.panel-head h2 { font-size: 16px; margin: 0; font-weight: 650; }
+.primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  background: var(--accent); color: white; border: 1px solid var(--accent);
+  padding: 9px 15px; border-radius: 6px;
+}
+.primary:hover { background: #00668e; color: white; }
+.primary:disabled:hover { background: var(--accent); }
+.text { background: transparent; border: 0; padding: 0; color: var(--accent); font-weight: 550; }
+.text:hover { background: transparent; text-decoration: underline; text-underline-offset: 2px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+.error, .notice {
+  display: flex; gap: 9px; align-items: flex-start;
+  border: 1px solid; border-radius: 6px;
+  padding: 10px 14px; font-size: 13px; margin: 0 0 16px;
+}
+.error { color: #76372d; background: #fff1ed; border-color: #e8c4ba; }
+.notice { background: #ecf5f8; border-color: #c9e2ec; }
+.error svg, .notice svg { margin-top: 2px; }
+.error p, .notice p { margin: 0; }
+.error strong, .notice strong { display: block; font-weight: 600; }
+.error .retry { margin-top: 8px; padding: 5px 10px; font-size: 12px; color: #183246; }
+
+.field { display: block; font-size: 13px; font-weight: 600; margin: 0 0 16px; }
+.field input { display: block; width: 100%; margin: 6px 0 3px; }
+.field small { font-weight: 400; color: var(--muted); }
+.field input[aria-invalid="true"] { border-color: #cb604c; }
+
+/* Sign-in surface */
+.auth { max-width: 404px; margin: clamp(28px, 9vh, 92px) auto 40px; }
+.auth .panel { padding: 22px 22px 6px; overflow: visible; }
+.auth .pagehead { margin-bottom: 18px; display: block; }
+.secret { display: block; position: relative; margin: 6px 0 3px; }
+.field .secret input { margin: 0; }
+.secret input { padding-right: 44px; }
+.secret .reveal {
+  position: absolute; right: 3px; top: 3px;
+  width: 34px; height: 32px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; color: var(--muted); border-radius: 4px;
+}
+.secret .reveal:hover { background: #edf6fa; color: #183246; }
+.caps { display: none; align-items: center; gap: 6px; color: #8a5a0b; font-weight: 500; font-size: 12px; margin-top: 4px; }
+.caps.on { display: flex; }
+.caps svg { width: 14px; height: 14px; }
+.submit { width: 100%; margin: 4px 0 16px; min-height: 38px; }
+.after { color: var(--muted); font-size: 12px; margin: 14px 2px 0; }
+.return-to { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; margin: -6px 0 16px; }
+.return-to svg { width: 14px; height: 14px; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 2px 0 14px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.sso { display: grid; gap: 8px; margin-bottom: 18px; }
+.sso button { width: 100%; }
+
+.token-help { font-size: 12px; color: var(--muted); font-weight: 400; margin: 4px 0 8px; }
+.command {
+  display: flex; align-items: center; gap: 8px;
+  background: #f6f9fa; border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 4px 4px 10px; margin: 0 0 6px;
+}
+.command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: #183246; scrollbar-width: none; }
+.command button { flex: none; padding: 5px 8px; font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+.command button svg { width: 14px; height: 14px; }
+.rules { list-style: none; padding: 0; margin: -6px 0 18px; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.rules li { display: flex; align-items: center; gap: 7px; }
+.rules svg { width: 14px; height: 14px; }
+.rules li.met { color: #14644f; }
+.scope-note { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); margin: 0 -22px; padding: 12px 22px 14px; }
+
+/* Signed-in dashboard (synthetic) */
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 22px; }
+.metric { padding: 18px 20px; display: flex; flex-direction: column; }
+.metric-label { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted); font-size: 13px; }
+.metric-value { font-size: clamp(24px, 2.4vw, 34px); font-weight: 650; letter-spacing: -1px; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+.metric-value small { font-size: 14px; letter-spacing: 0; margin-left: 6px; font-weight: 500; color: var(--muted); }
+.metric-foot { font-size: 12px; color: var(--muted); }
+.table-wrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; text-align: left; font-variant-numeric: tabular-nums; }
+th { background: #f6f9fa; color: var(--muted); font-size: 11px; letter-spacing: 0.25px; font-weight: 630; border-bottom: 1px solid var(--line); padding: 11px 16px; }
+td { padding: 13px 16px; border-bottom: 1px solid #e4ecf0; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f8fbfc; }
+.name-cell, .status, .badge { display: inline-flex; align-items: center; gap: 7px; }
+.name-cell > svg { color: #638296; }
+.badge { background: #edf2f5; color: #526674; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.badge.teal { color: #00647f; background: #e6f4f8; }
+.badge.violet { color: #59478a; background: #f1eef9; }
+.status { font-size: 12px; }
+.status i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: #8799a5; }
+.status.green i { background: #168468; }
+.status.amber i { background: #bf831a; }
+
+/* The one authored moment: the shell stays, the work arrives */
+.arrive .sidebar nav > div { animation: navIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--n) * 35ms + 60ms); }
+.arrive .topbar .cluster, .arrive .topbar .scope, .arrive .topbar .refresh, .arrive .sidebar-foot .who, .arrive .sidebar-foot .logout { animation: fadeIn 360ms ease-out both 120ms; }
+.arrive main { animation: mainIn 460ms cubic-bezier(0.16, 1, 0.3, 1) both 140ms; }
+.leave main { animation: mainOut 160ms ease-in both; }
+@keyframes navIn { from { opacity: 0; transform: translateX(-10px); filter: blur(2px); } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes mainIn { from { opacity: 0; transform: translateY(8px); } }
+@keyframes mainOut { to { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .arrive *, .leave * { animation: none !important; }
+}
+
+/* Phone and narrow windows */
+@container stage (max-width: 1100px) {
+  .layout { grid-template-columns: 176px minmax(0, 1fr); }
+  .sidebar { padding-inline: 9px; }
+  .brand { font-size: 20px; }
+}
+@container stage (max-width: 760px) {
+  .layout { display: block; }
+  .sidebar { display: none; }
+  .layout.open .sidebar {
+    display: flex; position: fixed; z-index: 4; width: 230px; left: 0; top: 0;
+  }
+  body.phone .layout.open .sidebar { position: absolute; height: 780px; }
+  .layout.open .menu-close { display: inline-flex; margin-left: auto; background: transparent; border: 0; color: white; padding: 6px; }
+  .scrim { position: fixed; inset: 0; z-index: 3; background: #122c4a6b; border: 0; border-radius: 0; display: none; }
+  body.phone .scrim { position: absolute; }
+  .layout.open .scrim { display: block; }
+  .topbar { gap: 8px; padding-inline: 14px; }
+  .signed-in .mobile-menu { display: inline-flex; padding: 7px; }
+  .cluster, .scope { font-size: 12px; }
+  .refresh span { display: none; }
+  /* Before sign-in the navy band becomes a short header */
+  .signed-out .topbar { background: var(--nav); border-bottom: 0; color: #d7e8ef; height: 56px; }
+  .signed-out .brand-compact { display: flex; font-size: 19px; padding: 0; }
+  .signed-out .topbar .lock { margin-left: auto; color: #9fb9c9; gap: 5px; }
+  .signed-out .topbar .host { color: #9fb9c9; font-size: 11px; }
+  .signed-out .topbar .lock svg { width: 13px; height: 13px; }
+  main { padding: 22px 14px; }
+  .auth { margin-top: 18px; }
+  .auth .panel { padding: 18px 16px 4px; }
+  .scope-note { margin: 0 -16px; padding-inline: 16px; }
+  .metrics { grid-template-columns: 1fr; gap: 10px; }
+  .pagehead h1 { font-size: 27px; }
+  .hide-phone { display: none; }
+}
+
+/* Review controls: not part of the design */
+.review {
+  position: fixed; right: 16px; bottom: 16px; z-index: 20;
+  width: 300px; max-height: calc(100dvh - 32px); overflow: auto;
+  background: #fbfcfd; border: 1px solid #b9c9d3; border-radius: 9px;
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.2);
+  font-size: 12px;
+}
+.review summary { padding: 10px 14px; font-weight: 650; cursor: pointer; display: flex; justify-content: space-between; list-style: none; }
+.review summary::-webkit-details-marker { display: none; }
+.review summary span { color: var(--muted); font-weight: 500; }
+.review .body { padding: 0 14px 14px; display: grid; gap: 12px; }
+.review h4 { margin: 0 0 6px; font-size: 11px; color: var(--muted); font-weight: 650; }
+.review .states { display: flex; flex-wrap: wrap; gap: 5px; }
+.review .states button { padding: 4px 8px; font-size: 12px; font-weight: 500; }
+.review .states button[aria-pressed="true"] { background: #e6f4f8; border-color: #8fc4d8; color: #00506f; }
+.review label.toggle { display: flex; gap: 8px; align-items: center; }
+.review dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.review dt { font-family: ui-monospace, monospace; }
+.review dd { margin: 0; color: var(--muted); }
+.review p { margin: 0; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+
+<details class="review" open>
+  <summary>Mockup controls <span>not part of the design</span></summary>
+  <div class="body">
+    <div>
+      <h4>Jump to state</h4>
+      <div class="states" id="states"></div>
+    </div>
+    <div>
+      <h4>Options</h4>
+      <label class="toggle"><input type="checkbox" id="opt-phone"> Phone width (390 px)</label>
+      <label class="toggle"><input type="checkbox" id="opt-sso"> SSO providers configured (later phase)</label>
+    </div>
+    <div>
+      <h4>Demo accounts</h4>
+      <dl>
+        <dt>admin</dt><dd>lab-demo-password</dd>
+        <dt>operator</dt><dd>temporary-pass-1 · must change</dd>
+        <dt>retired</dt><dd>lab-demo-password · disabled</dd>
+      </dl>
+      <p style="margin-top:6px">Three wrong passwords trigger throttling. Setup token: <span class="mono">cd-setup-7Q4M-X2KD</span></p>
+    </div>
+    <div>
+      <button id="expire" disabled>Expire session now</button>
+    </div>
+    <p>Host, cluster, nodes and accounts are synthetic.</p>
+  </div>
+</details>
+
+<script>
+const ICONS = {
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  dot: '<circle cx="12" cy="12" r="4"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  drive: '<line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  corner: '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
+  key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+};
+const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const HOST = "desk.kubelab.lan";
+const TOKEN = "cd-setup-7Q4M-X2KD";
+const ACCOUNTS = {
+  admin: { password: "lab-demo-password", role: "administrator" },
+  operator: { password: "temporary-pass-1", role: "operator", mustChange: true },
+  retired: { password: "lab-demo-password", role: "viewer", disabled: true },
+};
+const BLOCKED = ["password1234", "clusterdesk", "kubernetes", "administrator", "changeme"];
+const CUBE = `<svg width="28" height="32" viewBox="0 0 28 32" aria-hidden="true"><path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z"/><path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z"/><path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z"/></svg>`;
+const CUBE_SM = CUBE.replace('width="28" height="32"', 'width="22" height="25"');
+
+const state = {
+  screen: "signin",        // signin | setup | change | app
+  notice: null,            // expired | signedout | setupdone | changed
+  error: null,             // wrong | throttled | disabled | unavailable
+  user: null,
+  failures: 0,
+  wait: 0,
+  sso: false,
+  menu: false,
+  pendingUser: "",
+};
+let timer = null;
+const stage = document.getElementById("stage");
+
+/* ---------- Shell ---------- */
+const NAV = {
+  Cluster: [["dashboard", "Dashboard"], ["server", "Nodes"], ["folder", "Namespaces"]],
+  Virtualization: [["monitor", "Virtual machines"], ["drive", "Disks"]],
+  Storage: [["database", "Storage"]],
+  Networking: [["globe", "Ingresses"], ["shield", "Certificates"]],
+  Desk: [["settings", "Settings"]],
+};
+function sidebar(signedIn) {
+  const nav = signedIn
+    ? Object.entries(NAV).map(([g, items], n) => `<div role="group" aria-label="${g}" style="--n:${n}"><p class="nav-group">${g}</p>${items.map(([icon, label]) => `<a href="#" ${label === "Dashboard" ? 'class="current" aria-current="page"' : ""} onclick="return false">${ic(icon)}${label}</a>`).join("")}</div>`).join("")
+    : "";
+  const foot = signedIn
+    ? `${ic("key")}<div class="who"><span>${esc(state.user.name)}</span><small>${state.user.role}</small></div><button class="logout" id="signout">Sign out</button>`
+    : `${ic("lock")}<div class="who"><span>Not signed in</span><small class="mono" style="font-size:10.5px">${HOST}</small></div>`;
+  return `<aside class="sidebar" id="main-sidebar" aria-label="Cluster Desk">
+    <div class="brand">${CUBE}Cluster Desk${signedIn ? `<button class="menu-close" aria-label="Close navigation" id="menu-close">${ic("x")}</button>` : ""}</div>
+    <nav aria-label="Main navigation">${nav}</nav>
+    <div class="sidebar-foot">${foot}</div>
+  </aside>`;
+}
+function topbar(signedIn) {
+  if (!signedIn) {
+    return `<header class="topbar"><div class="brand brand-compact">${CUBE_SM}Cluster Desk</div><span class="lock">${ic("lock")}<span class="host">${HOST}</span></span></header>`;
+  }
+  return `<header class="topbar">
+    <button class="mobile-menu icon-button" aria-label="Open navigation" aria-controls="main-sidebar" aria-expanded="${state.menu}" id="menu-open">${ic("panel")}</button>
+    <span class="cluster">${ic("server")}kubelab</span><span class="slash">/</span>
+    <button class="scope">lab-apps ${ic("chevron")}</button>
+    <button class="refresh">${ic("refresh")}<span>Updated just now</span></button>
+  </header>`;
+}
+
+/* ---------- Screens ---------- */
+const alertFor = {
+  wrong: () => ["error", "alert", `<strong>Username or password is incorrect.</strong>`],
+  throttled: () => ["error", "alert", `<strong>Too many attempts.</strong>Try again in <span id="wait">${state.wait}</span> s.`],
+  disabled: () => ["error", "alert", `<strong>This account is disabled.</strong>Ask a Cluster Desk administrator to re-enable it.`],
+  unavailable: () => ["error", "alert", `<strong>Cluster Desk can't check sign-in right now.</strong>The application database is not responding. <br><button class="retry" id="retry">${ic("refresh")} Retry</button>`],
+  mismatch: () => ["error", "alert", `<strong>Check the highlighted fields.</strong>`],
+  badtoken: () => ["error", "alert", `<strong>That setup token is not valid or has expired.</strong>Restart the pod to log a new one.`],
+  badcurrent: () => ["error", "alert", `<strong>Current password is incorrect.</strong>`],
+};
+const noticeFor = {
+  expired: `<strong>Your session ended.</strong>Sign in to continue where you left off.`,
+  signedout: `<strong>Signed out.</strong>`,
+};
+function alertBox() {
+  if (state.error) {
+    const [cls, role, html] = alertFor[state.error]();
+    return `<div class="${cls}" role="${role}">${ic("alert")}<p>${html}</p></div>`;
+  }
+  if (state.notice && noticeFor[state.notice]) return `<div class="notice" role="status">${ic("info")}<p>${noticeFor[state.notice]}</p></div>`;
+  return "";
+}
+function secretField(id, label, autocomplete, extra = "") {
+  return `<label class="field" for="${id}">${label}
+    <span class="secret"><input id="${id}" name="${id}" type="password" autocomplete="${autocomplete}" required ${extra}>
+    <button type="button" class="reveal" aria-label="Show password" aria-pressed="false" data-for="${id}">${ic("eye")}</button></span>
+    <span class="caps" data-caps="${id}">${ic("alert")}Caps Lock is on</span>
+  </label>`;
+}
+
+function signinScreen() {
+  const locked = state.error === "throttled";
+  const sso = state.sso ? `<div class="or">or</div><div class="sso"><button type="button">Continue with Google</button><button type="button">Continue with Microsoft</button><button type="button">Continue with Zoom</button></div>` : "";
+  return `<div class="auth">
+    <div class="pagehead"><div><h1 tabindex="-1">Sign in</h1><p>Use your Cluster Desk account.</p></div></div>
+    <div id="alert">${alertBox()}</div>
+    ${state.notice === "expired" ? `<p class="return-to">${ic("corner")}Returns to Virtual machines in lab-apps</p>` : ""}
+    <form class="panel" id="signin" novalidate>
+      <label class="field" for="username">Username
+        <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(state.pendingUser)}">
+      </label>
+      ${secretField("password", "Password", "current-password")}
+      <button class="primary submit" type="submit" ${locked ? "disabled" : ""}>Sign in</button>
+      ${sso}
+    </form>
+    <p class="after">Lost the administrator password? Restart the release with <span class="mono">CLUSTERDESK_RESET_ADMIN</span>. <a href="#" onclick="return false">Reset guide</a></p>
+  </div>`;
+}
+
+function setupScreen() {
+  const cmd = `kubectl -n cluster-desk logs deploy/cluster-desk | grep "setup token"`;
+  return `<div class="auth">
+    <div class="pagehead"><div><h1 tabindex="-1">Create the administrator</h1><p>No accounts exist yet. This account administers Cluster Desk and invites everyone else.</p></div></div>
+    <div id="alert">${alertBox()}</div>
+    <form class="panel" id="setup" novalidate>
+      <label class="field" for="token">Setup token
+        <p class="token-help">Printed once in the pod log when the database is empty. It expires after 30 minutes.</p>
+        <span class="command"><code>${esc(cmd)}</code><button type="button" id="copy">${ic("copy")}<span>Copy</span></button></span>
+        <input id="token" class="mono" autocomplete="off" spellcheck="false" required placeholder="cd-setup-XXXX-XXXX">
+      </label>
+      <label class="field" for="username">Username
+        <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="admin">
+        <small>Lowercase letters, digits and hyphens. Used in activity history and cannot be changed.</small>
+      </label>
+      ${secretField("password", "Password", "new-password", 'aria-describedby="rules"')}
+      ${secretField("confirm", "Confirm password", "new-password")}
+      <ul class="rules" id="rules" aria-live="polite"></ul>
+      <button class="primary submit" type="submit">Create administrator</button>
+      <p class="scope-note">Cluster Desk roles never exceed the Kubernetes permissions of the release service account.</p>
+    </form>
+  </div>`;
+}
+
+function changeScreen() {
+  return `<div class="auth">
+    <div class="pagehead"><div><h1 tabindex="-1">Choose a new password</h1><p>An administrator set a temporary password for <strong>${esc(state.pendingUser)}</strong>. Replace it to continue.</p></div></div>
+    <div id="alert">${alertBox()}</div>
+    <form class="panel" id="change" novalidate>
+      <input type="text" autocomplete="username" value="${esc(state.pendingUser)}" hidden>
+      ${secretField("current", "Temporary password", "current-password")}
+      ${secretField("password", "New password", "new-password", 'aria-describedby="rules"')}
+      ${secretField("confirm", "Confirm new password", "new-password")}
+      <ul class="rules" id="rules" aria-live="polite"></ul>
+      <button class="primary submit" type="submit">Update password</button>
+      <p class="scope-note">Other sessions for this account end when the password changes.</p>
+    </form>
+    <p class="after"><button class="text" id="cancel-change">Sign out instead</button></p>
+  </div>`;
+}
+
+const NODES = [
+  ["k3s-cp-01", "control-plane", "arm64", "Ready", "Raspberry Pi 5 · 8 GiB"],
+  ["k3s-cp-02", "control-plane", "arm64", "Ready", "Raspberry Pi 5 · 8 GiB"],
+  ["k3s-cp-03", "control-plane", "amd64", "Ready", "N100 mini PC · 16 GiB"],
+  ["k3s-worker-amd-01", "worker", "amd64", "Ready", "Ryzen 7 5825U · 64 GiB"],
+  ["k3s-worker-amd-02", "worker", "amd64", "Ready", "Ryzen 7 5825U · 64 GiB"],
+  ["k3s-worker-arm-01", "worker", "arm64", "Cordoned", "Orange Pi 5 Plus · 32 GiB"],
+];
+function appScreen() {
+  const welcome = state.notice === "changed" ? `<div class="notice" role="status">${ic("check")}<p><strong>Password updated.</strong>Other sessions for this account were signed out.</p></div>`
+    : state.notice === "setupdone" ? `<div class="notice" role="status">${ic("check")}<p><strong>Administrator created.</strong>Invite other people from Settings › Accounts.</p></div>` : "";
+  return `<div class="pagehead"><div><h1 tabindex="-1">Dashboard</h1><p>kubelab · 6 nodes · arm64 and amd64</p></div></div>
+    ${welcome}
+    <div class="metrics">
+      <div class="metric"><span class="metric-label">${ic("server")}Nodes</span><span class="metric-value">5<small>of 6 schedulable</small></span><span class="metric-foot">1 cordoned for maintenance</span></div>
+      <div class="metric"><span class="metric-label">${ic("monitor")}Virtual machines</span><span class="metric-value">14<small>running</small></span><span class="metric-foot">2 stopped in lab-apps</span></div>
+      <div class="metric"><span class="metric-label">${ic("drive")}Disks</span><span class="metric-value">31<small>bound</small></span><span class="metric-foot">412 GiB requested</span></div>
+    </div>
+    <section class="panel"><div class="panel-head"><h2>Nodes</h2></div>
+      <div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Architecture</th><th>Status</th><th class="hide-phone">Hardware</th></tr></thead><tbody>
+      ${NODES.map(([n, r, a, s, h]) => `<tr><td><span class="name-cell">${ic("server")}${n}</span></td><td>${r}</td><td><span class="badge ${a === "arm64" ? "violet" : "teal"}">${a}</span></td><td><span class="status ${s === "Ready" ? "green" : "amber"}"><i></i>${s}</span></td><td class="hide-phone">${h}</td></tr>`).join("")}
+      </tbody></table></div></section>`;
+}
+
+/* ---------- Render ---------- */
+function render({ arrive = false, focus = true } = {}) {
+  const signedIn = state.screen === "app";
+  const body = { signin: signinScreen, setup: setupScreen, change: changeScreen, app: appScreen }[state.screen]();
+  stage.innerHTML = `<div class="layout ${signedIn ? "signed-in" : "signed-out"} ${state.menu ? "open" : ""} ${arrive ? "arrive" : ""}">
+    <a class="sr-only" href="#main">Skip to content</a>
+    ${signedIn ? `<button class="scrim" aria-hidden="true" tabindex="-1" id="scrim"></button>` : ""}
+    ${sidebar(signedIn)}
+    <div class="workspace">${topbar(signedIn)}<main id="main">${body}</main></div>
+  </div>`;
+  wire();
+  syncReview();
+  if (focus) {
+    const target = state.screen === "signin"
+      ? (state.error ? stage.querySelector("#password") : stage.querySelector(state.pendingUser ? "#password" : "#username"))
+      : state.screen === "setup" ? stage.querySelector("#token")
+      : state.screen === "change" ? stage.querySelector("#current")
+      : stage.querySelector("h1");
+    target?.focus({ preventScroll: true });
+  }
+}
+
+function go(screen, opts = {}) {
+  const layout = stage.querySelector(".layout");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (layout && !reduced && opts.leave) {
+    layout.classList.add("leave");
+    setTimeout(() => { state.screen = screen; render(opts); }, 150);
+  } else { state.screen = screen; render(opts); }
+}
+
+function busy(form, label) {
+  const b = form.querySelector(".submit");
+  b.disabled = true; b.dataset.label = b.textContent; b.textContent = label;
+  form.querySelectorAll("input").forEach((i) => (i.readOnly = true));
+  return () => { b.disabled = false; b.textContent = b.dataset.label; form.querySelectorAll("input").forEach((i) => (i.readOnly = false)); };
+}
+
+function setAlert(kind) {
+  state.error = kind; state.notice = null;
+  const slot = stage.querySelector("#alert");
+  if (slot) slot.innerHTML = alertBox();
+  wireRetry();
+}
+
+function rules(pw, confirm, user) {
+  const list = [
+    [pw.length >= 12, "At least 12 characters"],
+    [pw.length > 0 && !BLOCKED.some((b) => pw.toLowerCase().includes(b)) && pw.toLowerCase() !== user, "Not a common word or your username"],
+    [pw.length > 0 && pw === confirm, "Both entries match"],
+  ];
+  const el = stage.querySelector("#rules");
+  if (el) el.innerHTML = list.map(([ok, t]) => `<li class="${ok ? "met" : ""}">${ic(ok ? "check" : "dot")}<span>${t}<span class="sr-only">${ok ? " (met)" : " (not met)"}</span></span></li>`).join("");
+  return list.every(([ok]) => ok);
+}
+
+function startThrottle(seconds) {
+  clearInterval(timer);
+  state.wait = seconds;
+  setAlert("throttled");
+  stage.querySelector(".submit").disabled = true;
+  timer = setInterval(() => {
+    state.wait -= 1;
+    const w = stage.querySelector("#wait");
+    if (w) w.textContent = state.wait;
+    if (state.wait <= 0) {
+      clearInterval(timer);
+      state.failures = 0;
+      setAlert(null);
+      const b = stage.querySelector(".submit");
+      if (b) b.disabled = false;
+      stage.querySelector("#password")?.focus();
+    }
+  }, 1000);
+}
+
+/* ---------- Wiring ---------- */
+function wireRetry() {
+  stage.querySelector("#retry")?.addEventListener("click", (e) => {
+    const b = e.currentTarget; b.disabled = true; b.lastChild.textContent = " Checking…";
+    setTimeout(() => { setAlert(null); stage.querySelector("#username")?.focus(); }, 700);
+  });
+}
+function wire() {
+  stage.querySelectorAll(".reveal").forEach((b) => b.addEventListener("click", () => {
+    const input = stage.querySelector("#" + b.dataset.for);
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.setAttribute("aria-pressed", show); b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    b.innerHTML = ic(show ? "eyeOff" : "eye");
+    input.focus();
+  }));
+  stage.querySelectorAll('input[type="password"]').forEach((input) => {
+    const caps = (e) => stage.querySelector(`[data-caps="${input.id}"]`)?.classList.toggle("on", !!e.getModifierState?.("CapsLock"));
+    input.addEventListener("keydown", caps); input.addEventListener("keyup", caps);
+    input.addEventListener("blur", () => stage.querySelector(`[data-caps="${input.id}"]`)?.classList.remove("on"));
+  });
+  wireRetry();
+
+  const signin = stage.querySelector("#signin");
+  signin?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (state.error === "unavailable") return;
+    const u = signin.username.value.trim().toLowerCase(), p = signin.password.value;
+    if (!u || !p) { (u ? signin.password : signin.username).focus(); return; }
+    state.pendingUser = u;
+    const done = busy(signin, "Signing in…");
+    setTimeout(() => {
+      done();
+      const acct = ACCOUNTS[u];
+      if (!acct || acct.password !== p) {
+        state.failures += 1;
+        signin.password.value = "";
+        if (state.failures >= 3) startThrottle(30); else setAlert("wrong");
+        signin.password.focus();
+        return;
+      }
+      state.failures = 0;
+      if (acct.disabled) { signin.password.value = ""; setAlert("disabled"); return; }
+      state.error = null; state.notice = null;
+      if (acct.mustChange) { go("change", { leave: true }); return; }
+      state.user = { name: u, role: acct.role };
+      go("app", { arrive: true, leave: true });
+    }, 650);
+  });
+
+  const setup = stage.querySelector("#setup");
+  if (setup) {
+    const check = () => rules(setup.password.value, setup.confirm.value, setup.username.value.trim());
+    check();
+    ["password", "confirm", "username"].forEach((n) => setup[n].addEventListener("input", check));
+    stage.querySelector("#copy").addEventListener("click", (e) => {
+      navigator.clipboard?.writeText(stage.querySelector(".command code").textContent).catch(() => {});
+      e.currentTarget.querySelector("span").textContent = "Copied";
+    });
+    setup.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const tokenOk = setup.token.value.trim() === TOKEN;
+      const user = setup.username.value.trim();
+      const userOk = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(user);
+      const pwOk = check();
+      setup.token.setAttribute("aria-invalid", !tokenOk);
+      setup.username.setAttribute("aria-invalid", !userOk);
+      setup.password.setAttribute("aria-invalid", !pwOk);
+      if (!userOk || !pwOk) { setAlert("mismatch"); (userOk ? setup.password : setup.username).focus(); return; }
+      const done = busy(setup, "Creating administrator…");
+      setTimeout(() => {
+        done();
+        if (!tokenOk) { setAlert("badtoken"); setup.token.focus(); return; }
+        ACCOUNTS[user] = { password: setup.password.value, role: "administrator" };
+        state.user = { name: user, role: "administrator" };
+        state.error = null; state.notice = "setupdone";
+        go("app", { arrive: true, leave: true });
+      }, 700);
+    });
+  }
+
+  const change = stage.querySelector("#change");
+  if (change) {
+    const check = () => rules(change.password.value, change.confirm.value, state.pendingUser);
+    check();
+    ["password", "confirm"].forEach((n) => change[n].addEventListener("input", check));
+    change.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const acct = ACCOUNTS[state.pendingUser] || ACCOUNTS.operator;
+      if (!check()) { change.password.setAttribute("aria-invalid", true); setAlert("mismatch"); change.password.focus(); return; }
+      const done = busy(change, "Updating password…");
+      setTimeout(() => {
+        done();
+        if (change.current.value !== acct.password) { setAlert("badcurrent"); change.current.value = ""; change.current.focus(); return; }
+        acct.password = change.password.value; acct.mustChange = false;
+        state.user = { name: state.pendingUser || "operator", role: acct.role };
+        state.error = null; state.notice = "changed";
+        go("app", { arrive: true, leave: true });
+      }, 700);
+    });
+    stage.querySelector("#cancel-change").addEventListener("click", () => signOut("signedout"));
+  }
+
+  stage.querySelector("#signout")?.addEventListener("click", () => signOut("signedout"));
+  stage.querySelector("#menu-open")?.addEventListener("click", () => { state.menu = true; render({ focus: false }); stage.querySelector("#menu-close")?.focus(); });
+  const close = () => { state.menu = false; render({ focus: false }); stage.querySelector("#menu-open")?.focus(); };
+  stage.querySelector("#menu-close")?.addEventListener("click", close);
+  stage.querySelector("#scrim")?.addEventListener("click", close);
+}
+
+function signOut(notice) {
+  clearInterval(timer);
+  state.pendingUser = notice === "expired" ? state.user?.name || "" : "";
+  state.user = null; state.menu = false; state.error = null; state.notice = notice; state.failures = 0;
+  go("signin", { leave: true });
+}
+
+/* ---------- Review controls ---------- */
+const JUMPS = [
+  ["Sign in", () => { reset(); go("signin"); }],
+  ["Wrong password", () => { reset(); state.pendingUser = "admin"; state.error = "wrong"; go("signin"); }],
+  ["Throttled", () => { reset(); state.pendingUser = "admin"; go("signin"); startThrottle(30); }],
+  ["Session expired", () => { reset(); state.pendingUser = "admin"; state.notice = "expired"; go("signin"); }],
+  ["Signed out", () => { reset(); state.notice = "signedout"; go("signin"); }],
+  ["Disabled", () => { reset(); state.pendingUser = "retired"; state.error = "disabled"; go("signin"); }],
+  ["Unavailable", () => { reset(); state.error = "unavailable"; go("signin"); }],
+  ["First run", () => { reset(); go("setup"); }],
+  ["Must change", () => { reset(); state.pendingUser = "operator"; go("change"); }],
+  ["Signed in", () => { reset(); state.user = { name: "admin", role: "administrator" }; go("app", { arrive: true }); }],
+];
+function reset() {
+  clearInterval(timer);
+  Object.assign(state, { notice: null, error: null, user: null, failures: 0, wait: 0, menu: false, pendingUser: "" });
+}
+const statesEl = document.getElementById("states");
+JUMPS.forEach(([label, fn], i) => {
+  const b = document.createElement("button");
+  b.textContent = label; b.dataset.i = i;
+  b.addEventListener("click", () => { fn(); markJump(i); });
+  statesEl.appendChild(b);
+});
+function markJump(i) { statesEl.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.i === i))); }
+function syncReview() { document.getElementById("expire").disabled = state.screen !== "app"; }
+document.getElementById("expire").addEventListener("click", () => { markJump(3); signOut("expired"); });
+document.getElementById("opt-phone").addEventListener("change", (e) => { document.body.classList.toggle("phone", e.target.checked); });
+document.getElementById("opt-sso").addEventListener("change", (e) => { state.sso = e.target.checked; if (state.screen === "signin") render({ focus: false }); });
+
+markJump(0);
+render();
+// Deep links: #First%20run opens a state; ?clean hides these controls
+const jump = JUMPS.findIndex(([l]) => l === decodeURIComponent(location.hash.slice(1)));
+if (jump >= 0) { JUMPS[jump][1](); markJump(jump); }
+const params = new URLSearchParams(location.search);
+if (params.has("clean")) document.querySelector(".review").open = false;
+if (params.has("phone")) { document.body.classList.add("phone"); document.getElementById("opt-phone").checked = true; }
+</script>
+</body>
+</html>

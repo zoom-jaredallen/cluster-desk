@@ -113,6 +113,10 @@ export type Identity = {
   applicationAdmin?: boolean;
   persistentState?: boolean;
   profileID?: string;
+  authMethod?: "password";
+  setupRequired?: boolean;
+  resetUsername?: string;
+  mustChangePassword?: boolean;
 };
 
 export type VMCreate = {
@@ -2853,6 +2857,7 @@ export type RestoreReview = {
   tasks: number;
   activity: number;
   policy: DeskPolicy;
+  accounts?: number;
 };
 
 export type DeskResult = {
@@ -3093,4 +3098,31 @@ export type BootConfiguration = {
 export type FirmwareStorage = {
   state: "registered" | "blocked" | "unknown";
   message: string;
+};
+
+export type SignInRequest = {
+  username: string;
+  password: string;
+};
+
+export type SetupRequest = {
+  token: string;
+  username: string;
+  password: string;
+};
+
+export type TemporaryPassword = {
+  username: string;
+  role: "viewer" | "operator" | "administrator";
+  password: string;
+};
+
+export type SetupResult = {
+  username: string;
+  temporaryPasswords: Array<TemporaryPassword>;
+};
+
+export type PasswordChange = {
+  current: string;
+  next: string;
 };

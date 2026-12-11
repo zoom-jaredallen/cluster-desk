@@ -48,6 +48,21 @@ func NewManaged(peerFile, roles, namespaces string) (*Managed, error) {
 	return m, nil
 }
 
+// NewManagedAccounts serves managed mode with built-in accounts. Browsers
+// sign in to Cluster Desk directly, so no ingress identity is trusted.
+func NewManagedAccounts(namespaces string) (*Managed, error) {
+	m := &Managed{allAdmins: os.Getenv("CLUSTERDESK_ALL_NAMESPACE_ADMINS") == "true"}
+	if json.Unmarshal([]byte(namespaces), &m.namespaces) != nil || m.namespaces == nil || (!m.allAdmins && len(m.namespaces) == 0) {
+		return nil, errors.New("built-in accounts require a write namespace list or cluster-wide administrators")
+	}
+	for _, ns := range m.namespaces {
+		if !kube.Label(ns) {
+			return nil, errors.New("invalid managed namespace")
+		}
+	}
+	return m, nil
+}
+
 func (m *Managed) identify(r *http.Request) (principal, bool) {
 	users := r.Header.Values("X-ClusterDesk-User")
 	if m == nil || len(users) != 1 || len(r.Header.Values("Authorization")) != 0 || r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
@@ -213,7 +228,10 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 			v["writeNamespaces"] = s.Managed.namespaces
 		}
 	}
-	if s.Desk != nil && (s.Mode=="local"||s.Mode=="managed") {
+	if s.accountsEnabled() {
+		s.accountSession(r, v)
+	}
+	if s.Desk != nil && (s.Mode == "local" || s.Mode == "managed") && v["authenticated"] == true {
 		v["preferences"] = true
 		v["profileID"] = s.profileKey(r)
 		v["persistentState"] = s.Desk.path != ""

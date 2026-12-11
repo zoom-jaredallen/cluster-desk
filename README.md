@@ -26,7 +26,7 @@ The [VM workspace](docs/vm-workspace.md) covers inventory navigation, bulk power
 - [Check VM pool placement and capacity](docs/vm-pools.md), [review migration destinations and progress](docs/runtime.md) and [reconnect to the selected guest](docs/connections.md).
 - [Operate and roll back the application](docs/operations.md) and [repeat the lab checks](docs/milestone-testing.md).
 
-See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. See [Git integration](docs/git-integration.md) for Flux ownership and optional sealed GitHub access. [Managed ingress](docs/managed-ingress.md) explains password-based access, namespace permissions and activity history. See [permission checks](docs/permissions.md) for disabled controls and Kubernetes access reviews.
+See [VM administration](docs/vm-administration.md) for power controls, reviewed settings and deletion. See [Git integration](docs/git-integration.md) for Flux ownership and optional sealed GitHub access. [Managed administration](docs/managed-ingress.md) explains built-in sign-in accounts, namespace permissions and activity history. See [permission checks](docs/permissions.md) for disabled controls and Kubernetes access reviews.
 
 See [advanced VM management](docs/advanced-vms.md) for the [Create VM form](docs/templates.md), instance types, hardware, guest details, live migration, disk hotplug and reviewed YAML edits.
 
@@ -84,7 +84,7 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use 
 
 For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.31/cluster-desk-1.5.0-rc.31.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.31/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
 
-From the repository root, install the verified preview by digest. The chart starts read-only with individual Kubernetes identities. For shared browser access, configure [OIDC](docs/oidc.md) or [authenticated ingress](docs/managed-ingress.md) and TLS.
+From the repository root, install the verified preview by digest. The chart starts read-only with individual Kubernetes identities. For shared browser access, configure [OIDC](docs/oidc.md) or [built-in accounts](docs/managed-ingress.md#built-in-accounts) and TLS.
 
 ```sh
 helm upgrade --install cluster-desk deploy/chart --namespace cluster-desk --create-namespace \
