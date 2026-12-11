@@ -130,7 +130,42 @@ if helm template desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" --se
   exit 1
 fi
 
-for profile in rendered viewer managed accounts; do
+# Quickstart: one host value gives a working single-node install with a
+# one-time welcome link. Only the code's SHA-256 digest reaches the cluster.
+quick=(--set quickstart.host=pi5.example.test)
+helm template desk "$chart" -n lab -f "$values" "${quick[@]}" >"$out/quickstart"
+for value in mode=managed allow-writes=true 'name: CLUSTERDESK_AUTH, value: accounts' 'value: https://pi5.example.test' \
+  'kind: Ingress' 'host: "pi5.example.test"' 'kind: ClusterRoleBinding' 'name: cluster-admin' 'name: desk-setup' \
+  'name: CLUSTERDESK_SETUP_CODE_HASH' 'key: codeHash' 'kind: PersistentVolumeClaim' 'kubernetes.io/metadata.name: kube-system' \
+  'app.kubernetes.io/name: traefik' CLUSTERDESK_DATABASE; do
+  grep -Fq "$value" "$out/quickstart" || { echo "Missing $value in quickstart profile" >&2; exit 1; }
+done
+if grep -Eiq 'cd-setup-[A-Z0-9]{4}' "$out/quickstart"; then
+  echo 'The setup code must never be rendered into a manifest' >&2
+  exit 1
+fi
+# NOTES and the Secret share one code. helm template omits NOTES, so render
+# it through tpl in a throwaway copy, which shares values like a real install.
+cp -R deploy/chart "$out/notes-chart"
+cp deploy/chart/templates/NOTES.txt "$out/notes-chart/notes.tpl"
+printf '%s\n' 'apiVersion: v1' 'kind: ConfigMap' 'metadata: {name: notes}' 'data:' '  notes: {{ tpl (.Files.Get "notes.tpl") . | quote }}' >"$out/notes-chart/templates/zz-notes.yaml"
+helm template desk "$out/notes-chart" -n lab -f "$values" "${quick[@]}" >"$out/quick-notes"
+link=$(grep -Eo 'https://pi5.example.test/welcome#code=cd-setup-[A-Z0-9]{4}(-[A-Z0-9]{4}){3}' "$out/quick-notes" | head -1)
+[[ -n $link ]] || { echo 'Quickstart notes must print the welcome link' >&2; exit 1; }
+code=${link#*#code=}
+want=$(printf '%s' "$code" | shasum -a 256 | cut -d' ' -f1 | tr -d '\n' | base64)
+grep -Fq "codeHash: $want" "$out/quick-notes" || { echo 'NOTES code does not match the Secret digest' >&2; exit 1; }
+grep -Fq 'kubectl -n lab exec deploy/desk -- /clusterdesk setup-code' "$out/quick-notes" || { echo 'Quickstart notes must offer setup-code' >&2; exit 1; }
+for setting in quickstart.host=Bad_Host managed.enabled=true,managed.authentication=ingress tls.secretName=desk-tls proxyViewerUser=reader \
+  'env[0].name=CLUSTERDESK_PUBLIC_URL,env[0].value=https://other.example'; do
+  if helm template desk "$chart" -f "$values" "${quick[@]}" --set "$setting" >/dev/null 2>&1; then
+    echo "Unexpected acceptance of quickstart setting $setting" >&2
+    exit 1
+  fi
+done
+helm template desk "$chart" -f "$values" "${quick[@]}" --set 'env[0].name=CLUSTERDESK_PUBLIC_URL,env[0].value=https://pi5.example.test' >/dev/null
+
+for profile in rendered viewer managed accounts quickstart; do
   grep -A4 'readinessProbe:' "$out/$profile" | grep -Fq 'path: /readyz'
   grep -A4 'livenessProbe:' "$out/$profile" | grep -Fq 'path: /healthz'
   grep -A4 'startupProbe:' "$out/$profile" | grep -Fq 'path: /healthz'

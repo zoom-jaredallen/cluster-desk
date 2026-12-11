@@ -9,6 +9,7 @@ import (
 	"clusterdesk.local/clusterdesk/web"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -16,6 +17,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -25,6 +27,9 @@ func run() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
 		return app.RunScheduledVerification(ctx)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "setup-code" {
+		return printSetupLink()
 	}
 	mode := flag.String("mode", "local", "local (loopback kubeconfig), cluster (caller credentials), proxy-viewer (trusted ingress, read-only), or managed (mutual TLS ingress)")
 	addr := flag.String("listen", "127.0.0.1:8077", "HTTP listen address")
@@ -143,6 +148,13 @@ func run() error {
 	s := &app.Server{Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Accounts: users, Proxy: proxy, Modules: reg, Files: assets}
 	workers, stopWorkers := context.WithCancel(ctx)
 	s.RunDesk(workers)
+	if users != nil {
+		go func() {
+			if err := app.ServeSetupSocket(workers, setupSocket(), users); err != nil {
+				log.Printf("setup-code is unavailable: %v", err)
+			}
+		}()
+	}
 	defer func() { stopWorkers(); desk.Wait() }()
 	logLoadedExtensions(reg)
 	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"), managed != nil && users == nil)
@@ -162,6 +174,17 @@ func openAccounts(desk *app.Desk) (*accounts.Service, error) {
 		return nil, err
 	}
 	reset := os.Getenv("CLUSTERDESK_RESET_ADMIN")
+	// The chart creates the first code at install time and prints it once as
+	// a link. Only its digest reaches the pod, so nothing is logged.
+	if hash := os.Getenv("CLUSTERDESK_SETUP_CODE_HASH"); hash != "" && reset == "" {
+		if _, err := users.Adopt(hash); err != nil {
+			return nil, err
+		}
+		if users.State().Required {
+			log.Print("Setup is open. Use the link from the Helm install output, or run `clusterdesk setup-code` in this container for a new one.")
+		}
+		return users, nil
+	}
 	token, err := users.Prepare(reset)
 	if err != nil {
 		return nil, err
@@ -175,6 +198,26 @@ func openAccounts(desk *app.Desk) (*accounts.Service, error) {
 		log.Printf("Cluster Desk setup token, valid for 30 minutes: %s", token)
 	}
 	return users, nil
+}
+
+// setupSocket sits beside the database, the only writable path in the pod.
+func setupSocket() string {
+	return filepath.Join(filepath.Dir(os.Getenv("CLUSTERDESK_DATABASE")), "setup.sock")
+}
+
+// printSetupLink runs inside the container, for example through kubectl exec,
+// and prints a fresh one-time welcome link.
+func printSetupLink() error {
+	link, err := app.SetupLink(setupSocket(), os.Getenv("CLUSTERDESK_PUBLIC_URL"))
+	if errors.Is(err, app.ErrSetupComplete) {
+		fmt.Printf("Setup is already complete. Sign in at %s\n", os.Getenv("CLUSTERDESK_PUBLIC_URL"))
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Open this link to create your account. It works once, for 30 minutes:\n\n  %s\n", link)
+	return nil
 }
 
 func main() {

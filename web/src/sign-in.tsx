@@ -21,6 +21,27 @@ import "./sign-in.css";
 
 export type SignInNotice = "expired" | "signedout" | null;
 
+const setupCommand =
+  "kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code";
+
+/** Accepts a bare code or a whole welcome link. */
+function codeFrom(value: string) {
+  const v = value.trim();
+  const m = /#code=([A-Za-z0-9-]+)\s*$/.exec(v);
+  return m ? m[1] : v;
+}
+
+// The welcome link carries the one-time code in the fragment, which the
+// browser never sends. Read it once at load and clear the address so the code
+// stays out of history, bookmarks and the hash router.
+function takeWelcomeCode() {
+  if (typeof location === "undefined") return "";
+  const m = /^#code=(cd-setup-[A-Za-z0-9-]+)$/.exec(location.hash);
+  if (location.pathname === "/welcome" || m) history.replaceState(null, "", "/");
+  return m ? m[1] : "";
+}
+let welcomeCode = takeWelcomeCode();
+
 type Failure = { status: number; message: string; retry: number };
 type Alert =
   | { kind: "error"; title: string; detail?: string; retry?: boolean }
@@ -169,7 +190,28 @@ function Secret({
   );
 }
 
-function rules(username: string, password: string, confirm: string) {
+function SetupCommand() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="command">
+      <code>{setupCommand}</code>
+      <button
+        type="button"
+        onClick={() => {
+          navigator.clipboard?.writeText(setupCommand).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          );
+        }}
+      >
+        <Copy size={14} aria-hidden="true" />
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </span>
+  );
+}
+
+function rules(username: string, password: string, confirm: string | null) {
   const low = password.toLowerCase();
   return [
     { met: [...password].length >= 12, label: "At least 12 characters" },
@@ -180,7 +222,9 @@ function rules(username: string, password: string, confirm: string) {
         !(username.length >= 4 && low.includes(username.toLowerCase())),
       label: "Not a common word or your username",
     },
-    { met: password.length > 0 && password === confirm, label: "Both entries match" },
+    ...(confirm === null
+      ? []
+      : [{ met: password.length > 0 && password === confirm, label: "Both entries match" }]),
   ];
 }
 
@@ -355,6 +399,139 @@ function PasswordForm({
   );
 }
 
+/** First run: one screen that creates the administrator account. */
+function Welcome({ onCreated }: { onCreated: (r: SetupResult) => void }) {
+  const [code, setCode] = useState(welcomeCode);
+  const [askCode, setAskCode] = useState(!welcomeCode);
+  const [username, setUsername] = useState("admin");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [alert, setAlert] = useState<Alert>(null);
+  const [wait, setWait] = useCountdown();
+  const codeInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [focusCode, setFocusCode] = useState(false);
+  const list = rules(username, password, null);
+  useEffect(() => {
+    if (focusCode) codeInput.current?.focus();
+    setFocusCode(false);
+  }, [focusCode]);
+  const validName = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(username.trim());
+  useEffect(() => {
+    if (!document.activeElement || document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+  }, []);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setChecked(true);
+    if (askCode && !codeFrom(code)) return codeInput.current?.focus();
+    if (!validName) {
+      setAlert({ kind: "error", title: "Use lowercase letters, digits and hyphens for the username." });
+      return;
+    }
+    if (!list.every((r) => r.met)) {
+      setAlert({ kind: "error", title: "Choose a stronger password." });
+      return passwordInput.current?.focus();
+    }
+    setBusy(true);
+    try {
+      const r = await post<SetupResult>("/auth/setup", {
+        token: codeFrom(code),
+        username: username.trim(),
+        password,
+      });
+      welcomeCode = "";
+      if (r) onCreated(r);
+    } catch (err) {
+      const f = failure(err);
+      if (f.status === 429) {
+        setWait(f.retry);
+        setAlert({ kind: "error", title: "Too many attempts.", detail: `Try again in ${f.retry} s.` });
+      } else if (f.status === 403) {
+        welcomeCode = "";
+        setCode("");
+        setAskCode(true);
+        setAlert({
+          kind: "error",
+          title: askCode ? "That code didn't work." : "This link has expired or was already used.",
+          detail: "Run the command below for a new one.",
+        });
+        setFocusCode(true);
+      } else if (f.status === 409 || f.status === 422 || f.status === 400)
+        setAlert({ kind: "error", title: f.message || "Setup was refused." });
+      else setAlert(unavailable());
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="sign-in welcome">
+      <svg className="welcome-mark" width="48" height="55" viewBox="0 0 28 32" aria-hidden="true">
+        <path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z" />
+        <path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z" />
+        <path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z" />
+      </svg>
+      <h1 ref={heading} tabIndex={-1}>
+        Welcome to Cluster Desk
+      </h1>
+      <p className="lead">Create the administrator account for {location.hostname}.</p>
+      <AlertBox alert={alert} onRetry={() => setAlert(null)} />
+      <form className="welcome-form" onSubmit={submit} noValidate>
+        {askCode && (
+          <label className="field" htmlFor="setup-code">
+            Setup code
+            <span className="token-help">
+              Use the link from the install output, or run this in the cluster for a new one:
+            </span>
+            <SetupCommand />
+            <input
+              ref={codeInput}
+              id="setup-code"
+              className="mono"
+              autoComplete="one-time-code"
+              spellCheck={false}
+              required
+              placeholder="cd-setup-XXXX-XXXX-XXXX-XXXX"
+              value={code}
+              aria-invalid={(checked && !codeFrom(code)) || undefined}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </label>
+        )}
+        <label className="field" htmlFor="setup-username">
+          Username
+          <input
+            id="setup-username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            value={username}
+            aria-invalid={(checked && !validName) || undefined}
+            onChange={(e) => setUsername(e.target.value.toLowerCase())}
+          />
+        </label>
+        <Secret
+          id="setup-password"
+          label="Password"
+          autoComplete="new-password"
+          value={password}
+          onChange={setPassword}
+          invalid={checked && !list.every((r) => r.met)}
+          describedBy="password-rules"
+          inputRef={passwordInput}
+        />
+        <Rules list={list} />
+        <button className="primary submit" type="submit" disabled={busy || wait > 0}>
+          {busy ? "Creating account…" : "Create account"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function SetupForm({
   reset,
   onCreated,
@@ -362,23 +539,21 @@ function SetupForm({
   reset?: string;
   onCreated: (r: SetupResult) => void;
 }) {
-  const [token, setToken] = useState("");
+  const [token, setToken] = useState(welcomeCode);
   const [username, setUsername] = useState(reset || "admin");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
   const [alert, setAlert] = useState<Alert>(null);
-  const [copied, setCopied] = useState(false);
   const [wait, setWait] = useCountdown();
   const tokenInput = useRef<HTMLInputElement>(null);
   const list = rules(username, password, confirm);
-  const command = 'kubectl -n cluster-desk logs deploy/cluster-desk | grep "setup token"';
   const validName = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(username.trim());
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setChecked(true);
-    if (!token.trim()) return tokenInput.current?.focus();
+    if (!codeFrom(token)) return tokenInput.current?.focus();
     if (!validName || !list.every((r) => r.met)) {
       setAlert({ kind: "error", title: "Check the highlighted fields." });
       return;
@@ -386,10 +561,11 @@ function SetupForm({
     setBusy(true);
     try {
       const r = await post<SetupResult>("/auth/setup", {
-        token: token.trim(),
+        token: codeFrom(token),
         username: username.trim(),
         password,
       });
+      welcomeCode = "";
       if (r) onCreated(r);
     } catch (err) {
       const f = failure(err);
@@ -420,26 +596,12 @@ function SetupForm({
       <AlertBox alert={alert} onRetry={() => setAlert(null)} />
       <form className="panel" onSubmit={submit} noValidate>
         <label className="field" htmlFor="setup-token">
-          Setup token
+          Setup code
           <span className="token-help">
-            Printed once in the pod log. It expires after 30 minutes. Adjust the
-            namespace and Deployment for your release.
+            Run this in the cluster for a one-time link. It expires after 30
+            minutes. Adjust the namespace and Deployment for your release.
           </span>
-          <span className="command">
-            <code>{command}</code>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(command).then(
-                  () => setCopied(true),
-                  () => setCopied(false),
-                );
-              }}
-            >
-              <Copy size={14} aria-hidden="true" />
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </span>
+          <SetupCommand />
           <input
             ref={tokenInput}
             id="setup-token"
@@ -450,7 +612,7 @@ function SetupForm({
             autoFocus
             placeholder="cd-setup-XXXX-XXXX-XXXX-XXXX"
             value={token}
-            aria-invalid={(checked && !token.trim()) || undefined}
+            aria-invalid={(checked && !codeFrom(token)) || undefined}
             onChange={(e) => setToken(e.target.value)}
           />
         </label>
@@ -680,14 +842,13 @@ export function SignIn({
   onSetup: (accounts: TemporaryPassword[]) => void;
   onSignOut: () => void;
 }) {
+  const created = (r: SetupResult) =>
+    r.temporaryPasswords.length ? onSetup(r.temporaryPasswords) : onDone();
   if (identity.setupRequired)
-    return (
-      <SetupForm
-        reset={identity.resetUsername || undefined}
-        onCreated={(r) =>
-          r.temporaryPasswords.length ? onSetup(r.temporaryPasswords) : onDone()
-        }
-      />
+    return identity.resetUsername ? (
+      <SetupForm reset={identity.resetUsername} onCreated={created} />
+    ) : (
+      <Welcome onCreated={created} />
     );
   if (identity.mustChangePassword && identity.username)
     return (

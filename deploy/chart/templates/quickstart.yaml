@@ -1,0 +1,64 @@
+{{- include "cluster-desk.quickstart" . -}}
+{{- with .Values.quickstart.host }}
+{{- $name := include "cluster-desk.name" $ }}
+{{- $secret := include "cluster-desk.setupSecret" $ }}
+{{- $existing := lookup "v1" "Secret" $.Release.Namespace $secret }}
+{{- $kept := dig "data" "codeHash" "" ($existing | default dict) }}
+# Only the digest of the one-time setup code. The code itself appears once,
+# in the install output. Upgrades keep the original digest.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+  labels:
+    {{- include "cluster-desk.labels" $ | nindent 4 }}
+type: Opaque
+data:
+  codeHash: {{ $kept | default (include "cluster-desk.setupCode" $ | sha256sum | b64enc) }}
+---
+# TLS ends at the ingress controller with its default certificate.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "cluster-desk.labels" $ | nindent 4 }}
+  annotations:
+    # Traefik: answer only on HTTPS, where the session cookie can be set.
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  {{- with $.Values.quickstart.ingressClassName }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  tls:
+    - hosts:
+        - {{ . | quote }}
+  rules:
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: {{ $.Values.service.port }}
+---
+# Quickstart gives Cluster Desk full control of the cluster. Every Cluster
+# Desk administrator can then change anything. See docs/helm.md.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "cluster-desk-%s-%s" $.Release.Namespace $name | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "cluster-desk.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}

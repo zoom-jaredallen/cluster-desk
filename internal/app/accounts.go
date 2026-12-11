@@ -102,7 +102,7 @@ func accountFail(w http.ResponseWriter, err error) {
 	case errors.Is(err, accounts.ErrDisabled):
 		fail(w, kube.E(403, "This account is disabled. Ask a Cluster Desk administrator to re-enable it."))
 	case errors.Is(err, accounts.ErrToken):
-		fail(w, kube.E(403, "That setup token is not valid or has expired. Restart the pod to log a new one."))
+		fail(w, kube.E(403, "That setup code is not valid or has expired. For a new link, run clusterdesk setup-code in the Cluster Desk pod."))
 	case errors.Is(err, accounts.ErrSetupClosed):
 		fail(w, kube.E(409, "Setup is already complete. Sign in instead."))
 	case errors.Is(err, accounts.ErrUsername):

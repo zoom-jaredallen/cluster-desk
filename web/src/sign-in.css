@@ -228,7 +228,57 @@
   font-size: 10.5px;
   overflow-wrap: anywhere;
 }
+/* First run: one centred question, larger type, no card. */
+.sign-in.welcome {
+  max-width: 400px;
+  margin-top: clamp(28px, 11vh, 112px);
+}
+.welcome .welcome-mark {
+  display: block;
+  margin: 0 auto 20px;
+}
+.welcome h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+  font-weight: 680;
+  line-height: 1.15;
+  letter-spacing: -0.9px;
+  text-align: center;
+  text-wrap: balance;
+}
+.welcome h1:focus {
+  outline: none;
+}
+.welcome .lead {
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.welcome .field {
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+.welcome .field input {
+  min-height: 44px;
+  font-size: 15px;
+  border-radius: 8px;
+}
+.welcome .rules {
+  margin-top: -4px;
+  font-size: 13px;
+}
+.welcome .submit {
+  min-height: 46px;
+  font-size: 15px;
+  border-radius: 8px;
+}
+
 @media (max-width: 760px) {
+  .welcome h1 {
+    font-size: 27px;
+  }
   /* The navy band becomes a short header on phones. */
   .topbar.sign-in-bar {
     height: 56px;

@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"clusterdesk.local/clusterdesk/internal/accounts"
+	"clusterdesk.local/clusterdesk/internal/state"
 )
 
 func TestLocalReadinessChecks(t *testing.T) {
@@ -170,4 +173,37 @@ func TestProbeRoutesStayNarrow(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Built-in accounts have no ingress client certificate. Readiness then
+// depends on the projected API token alone.
+func TestAccountsReadinessNeedsNoIngressCertificate(t *testing.T) {
+	token := filepath.Join(t.TempDir(), "projected")
+	db, err := state.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	users, err := accounts.New(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLUSTERDESK_ALL_NAMESPACE_ADMINS", "true")
+	m, err := NewManagedAccounts("[]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Server{Mode: "managed", Managed: m, Accounts: users, PublicURL: "https://desk.example", identityFile: token}
+	probe := func(want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/readyz", nil))
+		if w.Code != want {
+			t.Fatalf("readyz got %d, want %d", w.Code, want)
+		}
+	}
+	probe(503)
+	if err := os.WriteFile(token, []byte("test projection"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	probe(200)
 }

@@ -21,7 +21,7 @@ before(async () => {
     const pathname = new URL(req.url, "http://localhost").pathname;
     const file = resolve(
       directory,
-      "." + (pathname === "/" ? "/index.html" : pathname),
+      "." + (pathname === "/" || pathname === "/welcome" ? "/index.html" : pathname),
     );
     if (!file.startsWith(directory)) {
       res.writeHead(404).end();
@@ -10481,61 +10481,67 @@ test("built-in accounts sign in inside the shell, throttle and return to the sam
   await page.getByText("Signed out.").waitFor();
 });
 
-test("first-run setup hands over temporary passwords once at phone width", async (t) => {
-  const { page } = await fixture(t, { touch: true });
-  let stage = "setup";
-  await page.route("**/api/v1/session", (r) =>
+function setupRoutes(page, state) {
+  page.route("**/api/v1/session", (r) =>
     r.fulfill({
       json:
-        stage === "setup"
+        state.stage === "setup"
           ? accountIdentity({ setupRequired: true })
           : signedInIdentity,
     }),
   );
-  await page.route("**/auth/setup", (r) => {
+  return page.route("**/auth/setup", (r) => {
     const body = r.request().postDataJSON();
+    state.posts.push(body);
     if (body.token !== "cd-setup-AAAA-BBBB-CCCC-DDDD")
       return r.fulfill({
         status: 403,
         json: {
           message:
-            "That setup token is not valid or has expired. Restart the pod to log a new one.",
+            "That setup code is not valid or has expired. For a new link, run clusterdesk setup-code in the Cluster Desk pod.",
         },
       });
-    assert.deepEqual(body, {
-      token: "cd-setup-AAAA-BBBB-CCCC-DDDD",
-      username: "admin",
-      password: "correct horse battery",
-    });
-    stage = "in";
+    state.stage = "in";
     return r.fulfill({
       status: 201,
       json: {
-        username: "admin",
-        temporaryPasswords: [
-          { username: "ops", role: "operator", password: "K7QM-2XPD-9RTA-W4HN" },
-        ],
+        username: body.username,
+        temporaryPasswords: state.temporary || [],
       },
     });
   });
-  await page.goto(base + "/");
-  await page.getByRole("heading", { name: "Create the administrator" }).waitFor();
-  await page.getByLabel("Setup token").fill("cd-setup-wrong");
-  await page.getByLabel("Password", { exact: true }).fill("kubernetes-lab-1");
-  await page.getByLabel("Confirm password").fill("kubernetes-lab-1");
+}
+
+test("the welcome link creates the administrator without typing a code at phone width", async (t) => {
+  const { page } = await fixture(t, { touch: true });
+  const state = {
+    stage: "setup",
+    posts: [],
+    temporary: [{ username: "ops", role: "operator", password: "K7QM-2XPD-9RTA-W4HN" }],
+  };
+  await setupRoutes(page, state);
+  await page.goto(base + "/welcome#code=cd-setup-AAAA-BBBB-CCCC-DDDD");
+  await page.getByRole("heading", { name: "Welcome to Cluster Desk" }).waitFor();
+  // The code leaves the address bar and history at once.
+  const url = new URL(page.url());
+  assert.equal(url.pathname + url.hash, "/");
+  assert.equal(await page.getByLabel("Setup code").count(), 0);
+  assert.equal(await page.getByLabel("Username").inputValue(), "admin");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("kubernetes-lab-1");
+  assert.equal(await page.locator(".rules li.met").count(), 1);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByText("Choose a stronger password.").waitFor();
+  assert.equal(state.posts.length, 0);
+  await page.getByRole("button", { name: "Show password" }).click();
+  assert.equal(await password.getAttribute("type"), "text");
+  await password.fill("correct horse battery");
   assert.equal(await page.locator(".rules li.met").count(), 2);
-  await page.getByRole("button", { name: "Create administrator" }).click();
-  await page.getByText("Check the highlighted fields.").waitFor();
-  await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
-  await page.getByLabel("Confirm password").fill("correct horse battery");
-  assert.equal(await page.locator(".rules li.met").count(), 3);
-  await page.getByRole("button", { name: "Create administrator" }).click();
-  await page.getByText("That setup token is not valid or has expired.").waitFor();
-  await page.getByLabel("Setup token").fill("cd-setup-AAAA-BBBB-CCCC-DDDD");
-  await page.getByRole("button", { name: "Create administrator" }).click();
-  await page
-    .getByRole("heading", { name: "Hand over temporary passwords" })
-    .waitFor();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("heading", { name: "Hand over temporary passwords" }).waitFor();
+  assert.deepEqual(state.posts, [
+    { token: "cd-setup-AAAA-BBBB-CCCC-DDDD", username: "admin", password: "correct horse battery" },
+  ]);
   await page.getByText("K7QM-2XPD-9RTA-W4HN").waitFor();
   assert.ok(
     await page.evaluate(
@@ -10545,6 +10551,36 @@ test("first-run setup hands over temporary passwords once at phone width", async
   await page.getByRole("button", { name: "Continue to Cluster Desk" }).click();
   await page.getByRole("heading", { name: "Dashboard" }).waitFor();
   assert.equal(await page.getByText("K7QM-2XPD-9RTA-W4HN").count(), 0);
+});
+
+test("an expired link or a page opened without one asks for a code", async (t) => {
+  const { page } = await fixture(t);
+  const state = { stage: "setup", posts: [] };
+  await setupRoutes(page, state);
+  await page.goto(base + "/welcome#code=cd-setup-ZZZZ-ZZZZ-ZZZZ-ZZZZ");
+  await page.getByRole("heading", { name: "Welcome to Cluster Desk" }).waitFor();
+  await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("alert").getByText("This link has expired or was already used.").waitFor();
+  const code = page.getByLabel("Setup code");
+  await page.waitForFunction(() => document.activeElement?.id === "setup-code");
+  await page.getByText("kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code").waitFor();
+  assert.equal(await code.inputValue(), "");
+
+  // Pasting the whole new link works too.
+  await code.fill("https://pi5.example.test/welcome#code=cd-setup-AAAA-BBBB-CCCC-DDDD");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+  assert.equal(state.posts.at(-1).token, "cd-setup-AAAA-BBBB-CCCC-DDDD");
+
+  // Without any link the code field shows from the start.
+  const second = await fixture(t);
+  await setupRoutes(second.page, { stage: "setup", posts: [] });
+  await second.page.goto(base + "/");
+  await second.page.getByRole("heading", { name: "Welcome to Cluster Desk" }).waitFor();
+  await second.page.getByLabel("Setup code").waitFor();
+  await second.page.getByRole("button", { name: "Create account" }).click();
+  assert.equal(await second.page.evaluate(() => document.activeElement?.id), "setup-code");
 });
 
 test("a temporary password unlocks only the password change", async (t) => {
