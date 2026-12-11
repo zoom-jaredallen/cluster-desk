@@ -43,8 +43,8 @@ then continue to pi5-lab.local. The link works once, for 30 minutes.
 ```
 
 **How the link works**
-- The code sits in the URL fragment, the part after `#`. Browsers do not send it to the server or write it to access logs. The welcome page reads it and posts it with the new account.
-- Helm cannot ask the running pod for the code. So the chart creates the code at install time and stores only its hash in a Secret for the app to verify. The code appears in the install output and nowhere else.
+- The code sits in the URL fragment, the part after `#`. Browsers do not send it to the server or write it to access logs. The welcome page reads it, clears it from the address bar and posts it with the new account.
+- Helm cannot ask the running pod for the code. So the chart creates the code at install time and stores only its hash in a Secret for the app to verify. The code appears in the install output and in Helm's release record, never in pod logs.
 - `clusterdesk setup-code`, run on the Pi with `kubectl exec`, issues a fresh link if the first one expires.
 
 ### 1 · Welcome: create your account
@@ -168,8 +168,8 @@ These carry over from the first draft:
 ## Open decisions
 
 1. **OCI chart:** publish an OCI chart to GHCR so the one-line install works.
-2. **Setup code at install time:** generating it in the chart and storing only its hash (above) replaces logging it at startup. This needs a small change to the account setup work on the `built-in-sign-in` branch.
-3. **Kernel page size:** on the real Pi, confirm whether KubeVirt runs on the default 16 KiB kernel. If it does not, the Virtual machines offer shows a blocking fact with a fix, and the rest of the flow stays the same.
+2. **Setup code at install time:** built on the `first-run-setup` branch. The chart generates it and stores only its digest. Helm also keeps the rendered install output in its release record, so the code is readable there until it is used or expires. The 30 minutes start at the pod's first start.
+3. **Kernel page size:** the test Pi runs Ubuntu 26.10 with a 4 KiB-page kernel (7.3.0-1004-raspi) and has `/dev/kvm`, so the 16 KiB question applies only to Raspberry Pi OS. If KubeVirt does not run there, the Virtual machines offer shows a blocking fact with a fix, and the rest of the flow stays the same.
 4. **Memory:** measure each feature's memory on the Pi and replace the estimates.
 5. **Production signing key:** the catalog is signed with a preview key whose private half was discarded. Adding KubeVirt, Sealed Secrets and ExternalDNS packages, and the new copy fields, needs a new signed snapshot. That needs an independently controlled signing key, with a rotation and publishing procedure, before this ships.
 6. **Page name:** "Marketplace" suggests buying. All packages are free, so **Add-ons** may read better. The mockup keeps Marketplace to match the existing page.

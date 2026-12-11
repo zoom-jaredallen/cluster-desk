@@ -1,3 +1,4 @@
+{{- include "cluster-desk.quickstart" . -}}
 {{- $legacy := and .Values.managed.enabled .Values.managed.activityClaim }}
 {{- $claim := include "cluster-desk.claim" . }}
 {{- if and $legacy .Values.persistence.existingClaim (ne .Values.managed.activityClaim .Values.persistence.existingClaim) }}{{ fail "Do not switch the existing Activity claim during migration" }}{{ end }}
@@ -205,6 +206,13 @@ spec:
             - {name: CLUSTERDESK_AUTH, value: accounts}
             {{- with .Values.managed.resetAdmin }}
             - {name: CLUSTERDESK_RESET_ADMIN, value: {{ . | quote }}}
+            {{- end }}
+            {{- if .Values.quickstart.host }}
+            - name: CLUSTERDESK_SETUP_CODE_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "cluster-desk.setupSecret" . }}
+                  key: codeHash
             {{- end }}
             {{- end }}
             {{- if .Values.managed.enabled }}

@@ -1,3 +1,21 @@
+# One-command install for a single lab node such as a Raspberry Pi with K3s.
+# Set host to the name browsers use, for example pi5.local. This turns on
+# built-in accounts, writes and persistence, adds an Ingress that uses the
+# ingress controller's default certificate, and prints a one-time welcome
+# link. It also binds cluster-admin to the release service account, so every
+# Cluster Desk administrator can change anything in the cluster.
+quickstart:
+  host: ""
+  # Empty uses the cluster's default IngressClass (Traefik on K3s).
+  ingressClassName: ""
+  # NetworkPolicy peer for the ingress controller. The default matches K3s Traefik.
+  ingressPeer:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: traefik
 image:
   # Set to your registry for an installed deployment or import the local image.
   repository: cluster-desk
@@ -34,7 +52,8 @@ managed:
   enabled: false
   # accounts: Cluster Desk sign-in with accounts in the application database.
   # Requires persistence and CLUSTERDESK_PUBLIC_URL. The first start logs a
-  # one-time setup token. roles then seeds extra accounts with temporary passwords.
+  # one-time setup token; `clusterdesk setup-code` in the pod prints a fresh
+  # link. roles then seeds extra accounts with temporary passwords.
   # ingress (deprecated): an authenticating ingress supplies the username.
   authentication: ingress
   # Accounts only. Set to an existing username to log a reset token on the next

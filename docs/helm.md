@@ -41,6 +41,35 @@ kubectl -n cluster-desk rollout status deployment/cluster-desk
 
 GitHub provenance covers the image index, both offline archives, the chart and the pinned values. Verify each downloaded file with `gh attestation verify FILE --repo "$repo" --source-ref "refs/tags/$tag" --signer-workflow "$repo/.github/workflows/verify.yml"`.
 
+## Quickstart on one node
+
+For a single lab node, such as a Raspberry Pi 5 running K3s with its bundled Traefik, one value sets everything up. Use the release files from the previous section and choose the host name your browser will use.
+
+```sh
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.31.tgz \
+  --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
+  --set quickstart.host=pi5.local --wait --timeout 5m
+```
+
+The install output prints a one-time link such as `https://pi5.local/welcome#code=cd-setup-…`. Open it to create the administrator account. The browser warns about the certificate because Traefik serves its own default certificate. Continue past the warning once, or add a trusted certificate later.
+
+`quickstart.host` turns on:
+
+- built-in accounts, writes and a retained 1 GiB claim
+- an Ingress for the host on Traefik's HTTPS entry point only, and a NetworkPolicy peer for K3s Traefik (`quickstart.ingressPeer`)
+- **a ClusterRoleBinding to `cluster-admin` for the release service account.** Every Cluster Desk administrator can change anything in the cluster. Use the [managed profiles](managed-ingress.md) instead when that is too broad.
+
+The host must resolve to the node. A `.local` name needs mDNS on the node, for example `avahi-daemon`. Otherwise use a DNS name or a hosts file entry.
+
+**The setup link**
+
+- The chart creates the code at install time. The cluster stores only its SHA-256 digest, in the `cluster-desk-setup` Secret. The pod never logs it.
+- The code is in the install output and in Helm's release record (`helm get notes`) until it is used. It works once, for 30 minutes from the first start of the pod.
+- For a new link, for example when the first one expired or `--wait` timed out before the output was printed, run `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code`. Each new link replaces the previous one. Restarts never revive a used or expired code.
+- Upgrades keep the digest and print only the address.
+
+`helm uninstall` keeps the claim, so the accounts survive a reinstall. Delete the `cluster-desk-data` claim for a fresh start.
+
 ## Access and identity
 
 The evaluation profile creates a ClusterIP service, denies incoming pod traffic by NetworkPolicy on enforcing clusters, and leaves writes disabled. The pod service account has no application role binding. The chart creates no public route, DNS record or cluster-wide role.

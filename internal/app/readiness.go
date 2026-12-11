@@ -18,7 +18,9 @@ func unavailable(w http.ResponseWriter) {
 // Probe local prerequisites only. A slow API server or optional controller
 // must not cause all pods to leave service or trigger a restart loop.
 func (s *Server) readiness(w http.ResponseWriter, r *http.Request) {
-	if s.Mode == "managed" && !s.Managed.peerReady() {
+	// Only the ingress identity profile trusts a client certificate. Built-in
+	// accounts sign browsers in themselves.
+	if s.Mode == "managed" && s.Accounts == nil && !s.Managed.peerReady() {
 		unavailable(w)
 		return
 	}

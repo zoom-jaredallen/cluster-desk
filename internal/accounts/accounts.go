@@ -44,7 +44,7 @@ var RoleNames = []string{"viewer", "operator", "administrator"}
 var (
 	ErrInvalid     = errors.New("username or password is incorrect")
 	ErrDisabled    = errors.New("account is disabled")
-	ErrToken       = errors.New("setup token is not valid or has expired")
+	ErrToken       = errors.New("setup code is not valid or has expired")
 	ErrSetupClosed = errors.New("setup is already complete")
 	ErrUsername    = errors.New("invalid username")
 	ErrWeak        = errors.New("password does not meet the requirements")
@@ -199,6 +199,36 @@ func (s *Service) Prepare(reset string) (string, error) {
 		return "", err
 	}
 	return token, nil
+}
+
+// Adopt opens setup with the SHA-256 hex digest of a code created outside the
+// process, such as by the Helm chart at install time. Each digest is adopted
+// at most once, so a restart cannot revive a used or expired code. It returns
+// false when setup is closed, a reset is pending or the digest was seen before.
+func (s *Service) Adopt(hash string) (bool, error) {
+	hash = strings.ToLower(strings.TrimSpace(hash))
+	if b, e := hex.DecodeString(hash); e != nil || len(b) != sha256.Size {
+		return false, fmt.Errorf("setup code hash must be SHA-256 hex")
+	}
+	adopted := false
+	err := s.db.Update(func(t state.Tx) error {
+		var rec setup
+		if hasAccounts(t) || get(t, state.Setup, "token", &rec) && rec.Reset != "" || t.Get(state.Setup, "adopted:"+hash) != nil {
+			return nil
+		}
+		adopted = true
+		if e := t.Put(state.Setup, "adopted:"+hash, []byte(s.Now().UTC().Format(time.RFC3339))); e != nil {
+			return e
+		}
+		return put(t, state.Setup, "token", setup{hash, s.Now().Add(setupLimit), ""})
+	})
+	return adopted && err == nil, err
+}
+
+// Reissue replaces the open setup or reset code with a fresh one. It returns
+// "" when setup is complete and no reset is pending.
+func (s *Service) Reissue() (string, error) {
+	return s.Prepare(s.State().Reset)
 }
 
 // State reports whether the sign-in surface should offer setup.

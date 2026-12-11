@@ -1,10 +1,29 @@
+{{- include "cluster-desk.quickstart" . -}}
+{{- $name := include "cluster-desk.name" . }}
+{{- with .Values.quickstart.host }}
+{{- if lookup "v1" "Secret" $.Release.Namespace (include "cluster-desk.setupSecret" $) }}
+Cluster Desk is running at https://{{ . }}
+{{- else }}
+Cluster Desk is installed. Open this link to create your account:
+
+  https://{{ . }}/welcome#code={{ include "cluster-desk.setupCode" $ }}
+
+Your browser will say the connection is not private. That is expected:
+the cluster made its own certificate. Choose "Show details" or "Advanced",
+then continue to {{ . }}. The link works once, for 30 minutes.
+{{- end }}
+
+For a new link, run:
+  kubectl -n {{ $.Release.Namespace }} exec deploy/{{ $name }} -- /clusterdesk setup-code
+{{- else }}
 Cluster Desk renders cluster data using the permissions of each caller.
 
 Forward the application locally:
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "cluster-desk.name" . }} 18080:{{ .Values.service.port }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $name }} 18080:{{ .Values.service.port }}
 
 {{- if .Values.tls.secretName }}
 Open the HTTPS endpoint using the hostname and certificate in your TLS Secret.
 {{- else }}
 Open http://127.0.0.1:18080. To serve remote clients, configure a verified HTTPS listener.
+{{- end }}
 {{- end }}

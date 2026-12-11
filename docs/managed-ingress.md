@@ -50,7 +50,7 @@ env:
 
 The chart refuses accounts without `activityClaim`, an HTTPS `CLUSTERDESK_PUBLIC_URL` or operator namespaces, and with `proxyViewerUser` set. Sign-in cookies are bound to the public origin, so serve the application only at that URL. Keep `networkPolicy` limited to the ingress controller.
 
-1. **First run.** On a new database the server logs a setup token valid for 30 minutes. Open the public URL, read the token with `kubectl -n cluster-desk logs deploy/cluster-desk | grep "setup token"` (adjust the namespace and Deployment name), and create the first administrator. The token is printed once; restart the pod for a fresh one.
+1. **First run.** On a new database the server logs a setup code valid for 30 minutes. Open the public URL, read the code with `kubectl -n cluster-desk logs deploy/cluster-desk | grep "setup token"` (adjust the namespace and Deployment name), and create the first administrator. For a fresh one-time link at any time, run `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code`. [Quickstart installs](helm.md#quickstart-on-one-node) print the first link in the install output and never log it.
 2. **Imported users.** Each `managed.roles` entry becomes an account with that role and a temporary password, shown once on the setup screen. Hand them over out of band. Each person must choose a new password before they can do anything else. Traefik BasicAuth passwords are not imported.
 3. **Passwords** need at least 12 characters, must not contain the username and must not be a common password.
 4. **Sessions** end after 12 hours idle or 7 days in total, on sign-out, on a password change (other sessions) and on any database restore.
@@ -58,7 +58,7 @@ The chart refuses accounts without `activityClaim`, an HTTPS `CLUSTERDESK_PUBLIC
 
 ### Reset an administrator password
 
-Set `managed.resetAdmin` to an existing username and upgrade. On start the server logs a reset token for that account and the public URL offers a reset screen. Enter the token and a new password. This signs out that account's other sessions. Then set `managed.resetAdmin: ""` and upgrade again. While the value is set, every start logs a warning and issues a fresh reset token.
+Set `managed.resetAdmin` to an existing username and upgrade. On start the server logs a reset token for that account and the public URL offers a reset screen. Enter the token and a new password. `clusterdesk setup-code` also issues a fresh reset link. This signs out that account's other sessions. Then set `managed.resetAdmin: ""` and upgrade again. While the value is set, every start logs a warning and issues a fresh reset token.
 
 ### Backups
 

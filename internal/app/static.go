@@ -34,6 +34,12 @@ func assets(files fs.FS) http.Handler {
 			return
 		}
 		name := strings.TrimPrefix(r.URL.Path, "/")
+		// /welcome is the first-run link printed by the chart. The code
+		// follows in the URL fragment, which the browser never sends.
+		if name == "welcome" {
+			r = r.Clone(r.Context())
+			r.URL.Path, name = "/", ""
+		}
 		if name == "" {
 			name = "index.html"
 		}

@@ -1,3 +1,4 @@
+{{- include "cluster-desk.quickstart" . -}}
 {{- if .Values.verification.enabled }}
 {{- $v := .Values.verification }}
 {{- $name := printf "%s-verification" (include "cluster-desk.name" .) }}

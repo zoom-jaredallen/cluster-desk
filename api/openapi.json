@@ -9418,7 +9418,7 @@
     "/auth/setup": {
       "post": {
         "operationId": "completeSetup",
-        "description": "Creates the first administrator, or sets a new password for the account named by an administrator reset. Requires the one-time token from the pod log. Imported accounts receive temporary passwords returned once.",
+        "description": "Creates the first administrator, or sets a new password for the account named by an administrator reset. Requires the one-time setup code from the Helm install link or from `clusterdesk setup-code` in the pod. Imported accounts receive temporary passwords returned once.",
         "parameters": [
           {
             "name": "X-ClusterDesk-Request",
@@ -10004,11 +10004,11 @@
           },
           "setupRequired": {
             "type": "boolean",
-            "description": "No account exists, or an administrator reset is pending. Complete it with POST /auth/setup and the token from the pod log."
+            "description": "No account exists, or an administrator reset is pending. Complete it with POST /auth/setup and the one-time setup code."
           },
           "resetUsername": {
             "type": "string",
-            "description": "Account whose password the pending setup token replaces."
+            "description": "Account whose password the pending setup code replaces."
           },
           "mustChangePassword": {
             "type": "boolean",
