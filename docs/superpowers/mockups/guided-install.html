@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cluster Desk · First run and features mockup</title>
+<title>Cluster Desk · First run and Marketplace mockup</title>
 <style>
 /* Tokens and base rules mirror web/src/style.css */
 :root {
@@ -280,6 +280,9 @@ small { font-size: 12px; }
 .tint-https { background: linear-gradient(160deg, #23a07f, #11705a); }
 .tint-secrets { background: linear-gradient(160deg, #6f5ba8, #4d3c80); }
 .tint-domain { background: linear-gradient(160deg, #1689ba, #075f87); }
+.tint-git { background: linear-gradient(160deg, #4d6b80, #2c4659); }
+.app-icon.sm { width: 32px; height: 32px; border-radius: 8px; }
+.app-icon.sm svg { width: 17px; height: 17px; }
 
 /* Tiles */
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -303,6 +306,40 @@ small { font-size: 12px; }
 .section-head .text { font-size: 13px; }
 
 .sidebar nav a { white-space: nowrap; }
+.section-head .links { display: flex; gap: 18px; align-items: baseline; }
+.market-head { margin-top: 4px; }
+
+/* Marketplace: all packages */
+.pkg-list { list-style: none; margin: 0; padding: 0; max-width: 920px; background: white; border: 1px solid var(--line); border-radius: 12px; }
+.pkg-list li + li { border-top: 1px solid #e7eef2; }
+.pkg-list a { display: flex; align-items: center; gap: 14px; padding: 12px 16px; color: inherit; text-decoration: none; font-weight: 400; }
+.pkg-list a:hover { background: #f7fafb; }
+.pkg-list li:first-child a { border-radius: 12px 12px 0 0; }
+.pkg-list li:last-child a { border-radius: 0 0 12px 12px; }
+.pkg-list .name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pkg-list .name strong { font-size: 14px; font-weight: 600; }
+.pkg-list .name span { font-size: 13px; color: var(--muted); }
+.pkg-list .state { margin: 0; }
+.pkg-list .go { width: 16px; height: 16px; color: #9aafbd; flex: none; }
+.viewers { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; max-width: 920px; margin: 18px 0 0; font-size: 13px; color: var(--muted); }
+.viewers .text { font-size: 13px; }
+
+/* Offer: back to Marketplace */
+.crumb { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 550; color: var(--accent); text-decoration: none; margin: 0 0 18px -4px; padding: 2px 4px; border-radius: 4px; }
+.crumb svg { width: 16px; height: 16px; }
+.crumb:hover { text-decoration: underline; text-underline-offset: 2px; }
+.offer .crumb + .app-icon { display: flex; }
+.choice .rec { font-size: 12px; font-weight: 600; color: #14644f; margin-left: 6px; }
+
+/* Exported for review */
+.file-row { display: flex; align-items: center; gap: 12px; }
+.file-row > svg { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.file-row .mono { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.file-row button { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.file-row button svg { width: 15px; height: 15px; }
+.export-steps { margin: 14px 0 0; padding-left: 20px; font-size: 14px; color: #3d5566; display: grid; gap: 6px; }
+.export-icon { width: 72px; height: 72px; border-radius: 50%; background: #e6f1f6; color: #00506f; display: inline-flex; align-items: center; justify-content: center; }
+.export-icon svg { width: 32px; height: 32px; stroke-width: 1.7; }
 .nav-add { margin-left: auto; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1px solid #4f7a92; color: #bfe9f3; display: inline-flex; align-items: center; justify-content: center; }
 .nav-add svg { width: 10px; height: 10px; stroke-width: 2.4; }
 
@@ -433,6 +470,8 @@ details.change ul { margin: 0 0 14px; padding-left: 18px; font-size: 14px; color
   .offer-actions .meta { display: none; }
   .offer-actions .primary { flex: 1; }
   .flow > li { padding: 16px; }
+  .pkg-list a { padding: 12px; gap: 12px; }
+  .section-head .links { gap: 14px; }
   .section-head { margin-top: 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -461,12 +500,13 @@ details.change ul { margin: 0 0 14px; padding-left: 18px; font-size: 14px; color
       <label class="toggle"><input type="checkbox" id="opt-ssd"> NVMe SSD attached</label>
       <label class="toggle"><input type="checkbox" id="opt-fail"> Next install fails</label>
       <label class="toggle"><input type="checkbox" id="opt-token"> Next Cloudflare token is rejected</label>
+      <label class="toggle"><input type="checkbox" id="opt-flux"> Flux manages this cluster</label>
     </div>
     <div>
       <h4>Before the browser</h4>
       <p>The chart's install output prints one link with the setup code after <span class="mono">#</span> and one line about the certificate warning. See the brief.</p>
     </div>
-    <p>Node, versions and domain are synthetic. Product logos are an asset to supply; drawn icons stand in. Deep links: <span class="mono">#vm</span>, <span class="mono">?phone</span>, <span class="mono">?ssd</span>, <span class="mono">?clean</span>.</p>
+    <p>Node, versions and domain are synthetic. Product logos are an asset to supply; drawn icons stand in. Deep links: <span class="mono">#vm</span>, <span class="mono">#marketplace</span>, <span class="mono">?phone</span>, <span class="mono">?ssd</span>, <span class="mono">?flux</span>, <span class="mono">?clean</span>.</p>
   </div>
 </details>
 
@@ -515,6 +555,11 @@ Object.assign(ICONS, {
   boxes: '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+  git: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="8" r="3"/><path d="M6 9v6"/><path d="M18 11a6 6 0 0 1-6 6H9"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  chevronR: '<path d="m9 18 6-6-6-6"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   sd: '<path d="M6 22a2 2 0 0 1-2-2V6l4-4h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2Z"/><path d="M8 10V7"/><path d="M12 6v4"/><path d="M16 6v4"/>',
 });
 
@@ -523,26 +568,35 @@ const NODE = "pi5-lab";
 const FEATURES = {
   vm: { title: "Virtual machines", product: "KubeVirt + CDI", line: "Run full Linux guests next to your containers.", icon: "monitor", tint: "tint-vm",
     heading: "Run virtual machines", lead: "Run full Linux guests next to your containers, with a console right in your browser.", installs: "Installs KubeVirt 1.9.1 and CDI 1.64.0", mem: "about 1 GB", time: "About 5 minutes",
-    change: ["Adds the kubevirt and cdi namespaces.", "Lets Cluster Desk create, start and stop VMs, and upload disks, in any namespace.", "Remove it any time from Features. VM disks you made are kept."],
+    change: ["Adds the kubevirt and cdi namespaces.", "Lets Cluster Desk create, start and stop VMs, and upload disks, in any namespace.", "Remove it any time from Marketplace. VM disks you made are kept."],
     ready: "Virtual machines are ready", readyLine: "KubeVirt is running on pi5-lab. Your first VM is a minute away.", next: "Create your first VM" },
   https: { title: "Trusted HTTPS", product: "cert-manager", line: "Certificates that renew themselves, for this Pi and your apps.", icon: "shieldOk", tint: "tint-https",
     heading: "Add trusted HTTPS", lead: "Certificates that renew themselves, for pi5-lab and every app you publish.", installs: "Installs cert-manager 1.21.3", mem: "0.2 GB", time: "About a minute",
-    change: ["Adds the cert-manager namespace and a certificate authority for this cluster.", "Lets Cluster Desk create and renew certificates in any namespace.", "Remove it any time from Features. Issued certificates are kept."],
+    change: ["Adds the cert-manager namespace and a certificate authority for this cluster.", "Lets Cluster Desk create and renew certificates in any namespace.", "Remove it any time from Marketplace. Issued certificates are kept."],
     ready: "Trusted HTTPS is ready", readyLine: "pi5-lab now has its own certificate authority.", next: "Connect a domain" },
   secrets: { title: "Secrets in Git", product: "Sealed Secrets", line: "Encrypt passwords so they're safe to commit.", icon: "vault", tint: "tint-secrets",
     heading: "Keep secrets in Git", lead: "Encrypt passwords and keys so they're safe to commit. Only this cluster can unlock them.", installs: "Installs Sealed Secrets 0.33.1", mem: "0.1 GB", time: "Under a minute",
-    change: ["Adds the sealed-secrets namespace and one encryption key.", "Lets Cluster Desk seal new secrets. It never reads the private key.", "Remove it any time from Features. Secrets it already unlocked stay in place."],
+    change: ["Adds the sealed-secrets namespace and one encryption key.", "Lets Cluster Desk seal new secrets. It never reads the private key.", "Remove it any time from Marketplace. Secrets it already unlocked stay in place."],
     ready: "Secrets in Git is ready", readyLine: "Seal a secret from any Secret's page.", next: "Seal a secret" },
   domain: { title: "Your own domain", product: "ExternalDNS", line: "Give your apps real names, like app.example.net.", icon: "globe", tint: "tint-domain" },
+  git: { title: "Git sync", product: "Flux", line: "Keep this cluster's setup in a Git repository.", icon: "git", tint: "tint-git",
+    heading: "Sync this cluster with Git", lead: "Keep this cluster's setup in a Git repository. Changes you merge are applied for you.", installs: "Installs Flux 2.10.1", mem: "0.2 GB", time: "About 2 minutes",
+    change: ["Adds the flux-system namespace.", "Lets Cluster Desk read what Flux applies and export packages for review.", "Remove it any time from Marketplace. Everything Flux applied stays in place."],
+    ready: "Git sync is ready", readyLine: "Connect a repository next. New packages will offer Export to Git.", next: "Connect a repository" },
 };
 const ORDER = ["vm", "https", "secrets", "domain"];
+const ALL = [...ORDER, "git"];
+const VERSIONS = { vm: "KubeVirt 1.9.1 · CDI 1.64.0", https: "cert-manager 1.21.3", secrets: "Sealed Secrets 0.33.1", domain: "ExternalDNS 0.19.0", git: "Flux 2.10.1" };
+const FILES = { vm: "clusterdesk-kubevirt.yaml", https: "clusterdesk-cert-manager.yaml", secrets: "clusterdesk-sealed-secrets.yaml", git: "clusterdesk-flux.yaml" };
 const STEPS = ["Download", "Start", "Check it works"];
 
-const opts = { phone: false, noCode: false, ssd: false, failNext: false, badToken: false };
+const opts = { phone: false, noCode: false, ssd: false, failNext: false, badToken: false, flux: false };
 const state = {
-  screen: "welcome",        // welcome | app | features | offer | domain
+  screen: "welcome",        // welcome | app | market | offer | domain
   feature: "vm",
-  installed: { vm: false, https: false, secrets: false, domain: false },
+  installed: { vm: false, https: false, secrets: false, domain: false, git: false },
+  exported: { vm: false, https: false, secrets: false, git: false },
+  method: "git",            // git | now, offered only when Flux manages the cluster
   run: null,                // { id, step, pct, status: running|failed|ready }
   dashHidden: false,
   pw: "", reveal: false, user: "admin", created: false,
@@ -561,7 +615,7 @@ function currentNav() {
   if (state.screen === "app") return "Dashboard";
   if (state.screen === "offer" && state.feature === "vm") return "Virtual machines";
   if (state.screen === "offer" && state.feature === "https") return "Certificates";
-  return "Features";
+  return "Marketplace";
 }
 function sidebar() {
   const add = (id) => (state.installed[id] ? "" : `<span class="nav-add" title="Not added yet">${ic("plus")}<span class="sr-only">, not added yet</span></span>`);
@@ -569,7 +623,7 @@ function sidebar() {
     ["Cluster", [["dashboard", "Dashboard", "app"], ["server", "Nodes"], ["boxes", "Workloads"]]],
     ["Virtualization", [["monitor", "Virtual machines", "offer:vm", add("vm")]]],
     ["Networking", [["globe", "Ingresses"], ["shield", "Certificates", "offer:https", add("https")]]],
-    ["Desk", [["grid", "Features", "features"], ["settings", "Settings"]]],
+    ["Desk", [["grid", "Marketplace", "market"], ["settings", "Settings"]]],
   ];
   const cur = currentNav();
   const nav = groups.map(([g, items], n) => `<div role="group" aria-label="${g}" style="--n:${n}"><p class="nav-group">${g}</p>${items.map(([icon, label, to, extra = ""]) => `<a href="#" ${label === cur ? 'class="current" aria-current="page"' : ""} data-go="${to || ""}">${ic(icon)}${label}${extra}</a>`).join("")}</div>`).join("");
@@ -614,7 +668,8 @@ function welcome() {
 /* ---------- Dashboard and features ---------- */
 function tileState(id) {
   if (state.run && state.run.id === id && state.run.status === "running") return `<span class="state busy" id="s-${id}"><span class="spin" aria-hidden="true"></span>Installing</span>`;
-  if (state.installed[id]) return `<span class="state ok" id="s-${id}">${ic("checkCircle")}${id === "domain" ? state.dom.name : "Installed"}</span>`;
+  if (state.installed[id] || (id === "git" && opts.flux)) return `<span class="state ok" id="s-${id}">${ic("checkCircle")}${id === "domain" ? state.dom.name : "Installed"}</span>`;
+  if (state.exported[id]) return `<span class="state busy" id="s-${id}">${ic("clock")}Waiting for Flux</span>`;
   if (id === "vm" && !opts.ssd) return `<span class="state note" id="s-${id}">${ic("sd")}Best with an SSD</span>`;
   return `<span class="state" id="s-${id}">${ic("plus")}${id === "domain" ? "Connect" : "Add"}</span>`;
 }
@@ -631,12 +686,21 @@ function dashboard() {
     <div class="metric"><span class="metric-label">${ic("memory")}Memory</span><span class="metric-value">${(1.3 + (state.installed.vm ? 0.95 : 0) + (state.installed.https ? 0.16 : 0) + (state.installed.secrets ? 0.05 : 0)).toFixed(1)}<small>of 7.9 GiB</small></span><span class="metric-foot">Across all pods</span></div>
     <div class="metric"><span class="metric-label">${ic("boxes")}Workloads</span><span class="metric-value">${9 + n * 3}<small>pods running</small></span><span class="metric-foot">No problems</span></div>
   </div>
-  ${state.dashHidden || n === 4 ? "" : `<div class="section-head"><div><h2>Do more with ${NODE}</h2><p>Add any of these whenever you need them.</p></div><button class="text" data-act="hide-offer">Hide</button></div>
+  ${state.dashHidden || n === 4 ? "" : `<div class="section-head"><div><h2>Do more with ${NODE}</h2><p>Add any of these whenever you need them.</p></div><div class="links"><a class="text" href="#" data-go="market">Browse Marketplace</a><button class="text" data-act="hide-offer">Hide</button></div></div>
   <div class="tiles">${ORDER.map(tile).join("")}</div>`}`;
 }
-function features() {
-  return `<div class="pagehead"><div><h1 tabindex="-1">Features</h1><p>Add what this cluster needs. Each one installs a pinned, signed release.</p></div></div>
-  <div class="tiles large">${ORDER.map(tile).join("")}</div>`;
+function pkgRow(id) {
+  const f = FEATURES[id];
+  return `<li><a href="#" data-go="${id === "domain" ? "domain" : `offer:${id}`}" aria-labelledby="pn-${id} r-${id}">
+    ${appIcon(id, "sm")}<span class="name"><strong id="pn-${id}">${f.title}</strong><span>${VERSIONS[id]}</span></span>${tileState(id).replace(`id="s-${id}"`, `id="r-${id}"`)}${ic("chevronR", "go")}</a></li>`;
+}
+function market() {
+  return `<div class="pagehead"><div><h1 tabindex="-1">Marketplace</h1><p>Add what this cluster needs. Every package is a pinned, signed release.</p></div></div>
+  <div class="section-head market-head"><div><h2>Recommended for ${NODE}</h2><p>Picked for one Pi with 8 GB.</p></div></div>
+  <div class="tiles large">${ORDER.map(tile).join("")}</div>
+  <div class="section-head"><div><h2>All packages</h2></div></div>
+  <ul class="pkg-list" aria-label="All packages">${ALL.map(pkgRow).join("")}</ul>
+  <p class="viewers">Views for other custom resources live in <a class="text" href="#">Resource viewers</a></p>`;
 }
 
 /* ---------- Offer, progress, ready ---------- */
@@ -660,6 +724,25 @@ function decision() {
     ${ssd ? "" : `<label class="choice disabled"><input type="radio" name="disk" disabled><strong>USB or NVMe SSD</strong><small>None found. Plug one in, then <button type="button" class="text recheck" data-act="recheck">check again</button>.</small></label>`}
   </fieldset>`;
 }
+function method() {
+  if (!opts.flux || state.feature === "git") return "";
+  const m = state.method;
+  return `<fieldset class="decision"><legend>How should it be installed?</legend>
+    <label class="choice"><input type="radio" name="method" value="git" data-method ${m === "git" ? "checked" : ""}><strong>Export to Git<span class="rec">Recommended</span></strong><small>Flux manages ${NODE}. Download the files, review and merge, and Flux installs it.</small></label>
+    <label class="choice"><input type="radio" name="method" value="now" data-method ${m === "now" ? "checked" : ""}><strong>Install now</strong><small>Faster, but Flux may remove what it didn't install.</small></label>
+  </fieldset>`;
+}
+function exported() {
+  const id = state.feature, f = FEATURES[id];
+  return `<div class="ready">
+    <span class="export-icon" aria-hidden="true">${ic("git")}</span>
+    <h1 tabindex="-1">Ready to review</h1>
+    <p class="lead">${f.title} will install when Flux applies this file.</p>
+    <section class="card" aria-label="Exported file"><div class="file-row">${ic("file")}<span class="mono">${FILES[id]}</span><button data-act="download">${ic("download")} Download</button></div>
+      <ol class="export-steps"><li>Add it under this cluster's path in your Git repository.</li><li>Review and merge.</li><li>Flux installs it. This page changes to ready when it's running.</li></ol></section>
+    <div class="ready-actions"><button class="primary" data-go="market">Back to Marketplace</button></div>
+  </div>`;
+}
 function progressBlock() {
   const r = state.run;
   if (r.status === "failed") {
@@ -680,15 +763,18 @@ retrying in 10s (attempt 3 of 3)</pre></details></section>`;
 function offer() {
   const id = state.feature, f = FEATURES[id];
   const r = state.run && state.run.id === id ? state.run : null;
-  if (state.installed[id] && !(r && r.status === "running")) return ready();
+  if ((state.installed[id] || (id === "git" && opts.flux)) && !(r && r.status === "running")) return ready();
+  if (state.exported[id]) return exported();
+  const toGit = opts.flux && id !== "git" && state.method === "git";
   return `<div class="offer">
+    <a class="crumb" href="#" data-go="market">${ic("back")}Marketplace</a>
     ${appIcon(id, "xl")}
     <h1 tabindex="-1">${f.heading}</h1>
     <p class="lead">${f.lead}</p>
     <p class="product">${f.installs}</p>
-    ${r ? progressBlock() : `${facts(id)}${decision()}
-    <details class="change"><summary>What will change ${ic("chevron")}</summary><ul>${f.change.map((c) => `<li>${c}</li>`).join("")}</ul></details>
-    <div class="offer-actions"><button class="primary" data-act="install">Install</button><button data-go="app">Not now</button><span class="meta">${f.time}</span></div>`}
+    ${r ? progressBlock() : `${facts(id)}${decision()}${method()}
+    <details class="change"><summary>What will change ${ic("chevron")}</summary><ul>${f.change.map((c) => `<li>${c}</li>`).join("")}<li>Signed package from the Cluster Desk catalog, updated 3 December 2026.</li></ul></details>
+    <div class="offer-actions"><button class="primary" data-act="${toGit ? "export" : "install"}">${toGit ? "Export to Git" : "Install"}</button><button data-go="app">Not now</button><span class="meta">${toGit ? "Installs after you merge" : f.time}</span></div>`}
   </div>`;
 }
 function ready() {
@@ -756,7 +842,8 @@ function tickInstall() {
   const step = r.pct < 40 ? 0 : r.pct < 80 ? 1 : 2;
   if (opts.failNext && r.pct >= 28) { r.status = "failed"; opts.failNext = false; clearInterval(timer); syncReview(); if (onRunScreen()) render(false); refreshTiles(); document.getElementById("fail-h")?.focus(); setTimeout(() => live("Install failed. Couldn't download."), 60); return; }
   if (step !== r.step) { r.step = step; live(`${STEPS[step]}…`); }
-  if (r.pct >= 100) { r.status = "ready"; state.installed[r.id] = true; clearInterval(timer); if (onRunScreen()) render(); else refreshTiles(); setTimeout(() => live(`${FEATURES[r.id].title} ${r.id === "secrets" ? "is" : "are"} ready.`), 60); return; }
+  if (r.pct >= 100) { r.status = "ready"; state.installed[r.id] = true; clearInterval(timer); if (onRunScreen()) render(); else refreshTiles(); if (r.id === "git") { opts.flux = true; state.method = "git"; syncReview(); }
+    setTimeout(() => live(FEATURES[r.id].ready + "."), 60); return; }
   patchProgress();
 }
 const onRunScreen = () => state.screen === "offer" && state.feature === state.run?.id;
@@ -775,10 +862,15 @@ function patchProgress() {
     }
   });
 }
-function refreshTiles() { ORDER.forEach((id) => { const s = document.getElementById(`s-${id}`); if (s) s.outerHTML = tileState(id); }); }
+function refreshTiles() {
+  ALL.forEach((id) => {
+    const s = document.getElementById(`s-${id}`); if (s) s.outerHTML = tileState(id);
+    const r = document.getElementById(`r-${id}`); if (r) r.outerHTML = tileState(id).replace(`id="s-${id}"`, `id="r-${id}"`);
+  });
+}
 
 /* ---------- Render ---------- */
-const SCREENS = { app: dashboard, features, offer, domain };
+const SCREENS = { app: dashboard, market, offer, domain };
 function render(focus = true, focusSel = "h1") {
   document.body.classList.toggle("phone", opts.phone);
   if (state.screen === "welcome") stage.innerHTML = welcome() + `<p class="sr-live" id="live" role="status" aria-live="polite"></p>`;
@@ -814,6 +906,8 @@ stage.addEventListener("click", (e) => {
   if (a === "hide-offer") { state.dashHidden = true; render(false); stage.querySelector(".dash-head h1")?.focus(); }
   if (a === "install") { startInstall(state.feature); render(false); document.getElementById("prog-h")?.focus(); live(`Installing ${FEATURES[state.feature].title.toLowerCase()}.`); }
   if (a === "retry") { startInstall(state.feature); render(false); }
+  if (a === "export") { state.exported[state.feature] = true; render(); live(`${FILES[state.feature]} is ready to review.`); }
+  if (a === "download") t.innerHTML = `${ic("check")} Downloaded`;
   if (a === "cancel") { state.run = null; render(); }
   if (a === "recheck") { opts.ssd = true; state.vmDisk = "ssd"; render(false); stage.querySelector('input[value="ssd"]')?.focus(); live("NVMe SSD found."); }
   if (a === "open-cf") { t.insertAdjacentHTML("afterend", `<span class="code-help" style="margin-left:10px">Opened dash.cloudflare.com in a new tab (mockup)</span>`); }
@@ -850,19 +944,26 @@ stage.addEventListener("input", (e) => {
   }
   if (e.target.id === "dom-token") state.dom.token = e.target.value;
 });
-stage.addEventListener("change", (e) => { if (e.target.dataset.disk !== undefined) state.vmDisk = e.target.value; });
+stage.addEventListener("change", (e) => {
+  if (e.target.dataset.disk !== undefined) state.vmDisk = e.target.value;
+  if (e.target.dataset.method !== undefined) { state.method = e.target.value; const b = stage.querySelector(".offer-actions .primary"), m = stage.querySelector(".offer-actions .meta"), git = state.method === "git";
+    b.dataset.act = git ? "export" : "install"; b.textContent = git ? "Export to Git" : "Install"; m.textContent = git ? "Installs after you merge" : FEATURES[state.feature].time; }
+});
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.menu) { state.menu = false; render(false); stage.querySelector(".mobile-menu")?.focus(); } });
 
 /* ---------- Review controls ---------- */
 const JUMPS = [
-  ["Welcome", "welcome"], ["No setup link", "nocode"], ["Dashboard", "app"], ["Features", "features"],
+  ["Welcome", "welcome"], ["No setup link", "nocode"], ["Dashboard", "app"], ["Marketplace", "marketplace"],
   ["VM offer", "vm"], ["Installing", "installing"], ["Install failed", "failed"], ["VMs ready", "vmready"],
   ["Secrets ready", "secretsready"], ["HTTPS ready", "httpsready"], ["Connect domain", "domain"], ["Token rejected", "badtoken"], ["Domain connected", "connected"],
+  ["Export to Git", "export"], ["Exported", "exported"],
 ];
 function reset() {
   clearInterval(timer);
   Object.assign(state, { run: null, menu: false, arrive: false, dashHidden: false, pw: "", reveal: false, user: "admin" });
-  state.installed = { vm: false, https: false, secrets: false, domain: false };
+  state.installed = { vm: false, https: false, secrets: false, domain: false, git: false };
+  state.exported = { vm: false, https: false, secrets: false, git: false };
+  state.method = "git";
   state.dom = { stage: 0, name: "lab.example.net", token: "", status: "", reveal: false };
   opts.noCode = false;
 }
@@ -873,7 +974,7 @@ function jump(k) {
     case "welcome": S("welcome"); break;
     case "nocode": opts.noCode = true; S("welcome"); break;
     case "app": S("app"); break;
-    case "features": state.installed.https = true; S("features"); break;
+    case "marketplace": state.installed.https = true; S("market"); break;
     case "vm": S("offer", "vm"); break;
     case "installing": S("offer", "vm"); startInstall("vm"); state.run.pct = 46; state.run.step = 1; break;
     case "failed": S("offer", "vm"); state.run = { id: "vm", step: 0, pct: 28, status: "failed" }; break;
@@ -883,6 +984,8 @@ function jump(k) {
     case "domain": S("domain"); break;
     case "badtoken": S("domain"); state.dom.stage = 1; state.dom.token = "cf-token-wrong-zone"; state.dom.status = "bad"; break;
     case "connected": S("domain"); state.dom.stage = 2; state.installed.domain = true; break;
+    case "export": opts.flux = true; S("offer", "vm"); break;
+    case "exported": opts.flux = true; state.exported.vm = true; S("offer", "vm"); break;
   }
   state.jump = k;
   render();
@@ -896,19 +999,21 @@ function syncReview() {
   document.getElementById("opt-ssd").checked = opts.ssd;
   document.getElementById("opt-fail").checked = opts.failNext;
   document.getElementById("opt-token").checked = opts.badToken;
+  document.getElementById("opt-flux").checked = opts.flux;
 }
 if (document.getElementById("states")) {
   document.getElementById("states").innerHTML = JUMPS.map(([l, k]) => `<button data-to="${k}" aria-pressed="false">${l}</button>`).join("");
   document.getElementById("states").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { history.replaceState(null, "", `#${b.dataset.to}`); jump(b.dataset.to); } });
-  [["opt-phone", "phone"], ["opt-ssd", "ssd"], ["opt-fail", "failNext"], ["opt-token", "badToken"]].forEach(([id, k]) => {
-    document.getElementById(id).addEventListener("change", (e) => { opts[k] = e.target.checked; if (k === "ssd") state.vmDisk = opts.ssd ? "ssd" : "sd"; render(false); });
+  [["opt-phone", "phone"], ["opt-ssd", "ssd"], ["opt-fail", "failNext"], ["opt-token", "badToken"], ["opt-flux", "flux"]].forEach(([id, k]) => {
+    document.getElementById(id).addEventListener("change", (e) => { opts[k] = e.target.checked; if (k === "ssd") state.vmDisk = opts.ssd ? "ssd" : "sd"; if (k === "flux") state.method = "git"; render(false); });
   });
 }
 const params = new URLSearchParams(location.search);
 opts.phone = params.has("phone");
 opts.ssd = params.has("ssd");
+opts.flux = params.has("flux");
 const known = JUMPS.map((j) => j[1]);
-const startAt = location.hash.slice(1);
+const startAt = location.hash.slice(1) === "features" ? "marketplace" : location.hash.slice(1);
 jump(known.includes(startAt) ? startAt : "welcome");
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (known.includes(h) && h !== state.jump) jump(h); });
 </script>

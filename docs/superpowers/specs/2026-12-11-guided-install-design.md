@@ -1,17 +1,25 @@
 # First run and feature setup design brief
 
-**Status** · Second draft. It follows the critique of the first mockup (24/40). No code, chart or OpenAPI changes yet. Mockup: [guided-install.html](../mockups/guided-install.html).
+**Status** · Second draft, revised so features are Marketplace packages. It follows the critique of the first mockup (24/40). No code, chart or OpenAPI changes yet. Mockup: [guided-install.html](../mockups/guided-install.html).
 
 **Goal** · Cluster Desk is simple enough that a new user gets from a Raspberry Pi 5 running K3s and Helm to a working, signed-in console in about a minute. Each optional feature is added later, at the moment it is needed, with one decision and one button. The bar is Apple's setup experience: one question per screen, plain language, the right default already chosen, and nothing that sends the user to read documentation.
 
 ## Decisions
 
-1. **First run installs nothing.** First run means a welcome screen, the account and then the dashboard. Cluster Desk is useful on stock K3s, so features are offered where they are needed. Create VM asks to add virtual machines. Certificates asks to add trusted HTTPS. A Features page lists all of them.
+1. **First run installs nothing.** First run means a welcome screen, the account and then the dashboard. Cluster Desk is useful on stock K3s, so features are offered where they are needed. Create VM asks to add virtual machines. Certificates asks to add trusted HTTPS. The Marketplace lists all of them.
 2. **Account creation is the first screen.** The chart's install output prints one link with the setup code inside it. The user never types or copies the code.
 3. **The browser certificate warning is accepted and explained once,** in the install output. There is no hosted certificate service. Trusted certificates come later with Trusted HTTPS or a connected domain.
 4. **ExternalDNS is not part of first run.** It becomes **Connect a domain**: Cloudflare's pre-filled token link, one paste, checked immediately. Browser OAuth was researched and rejected for now (see below).
 5. **Setup screens get their own layout.** Welcome is full screen with no app navigation: one centred column, larger type, the question as the heading. Feature offers are pages inside the app shell built the same way. They are not admin tables.
 6. **Node checks run silently.** A check appears only on the feature it affects. For example, the SD card note appears on Virtual machines. The full check table lives under Settings → Diagnostics.
+7. **Every optional feature is a Marketplace package.** The onboarding tiles, the in-context offers and the Marketplace are three doors to the same signed catalog entries. There is no separate feature list. Each package carries:
+   - the pinned install plan (chart, values and image digests), already the shape of today's controller catalog
+   - the permissions Cluster Desk gains when the package is installed
+   - the screens it unlocks, such as Virtual machines or Certificates
+   - the outcome copy for its tile and offer page (title, one line, ready message, next action)
+   - how to remove it, and what removal keeps
+8. **Base K3s management is built in, not a package.** It works on stock K3s with nothing installed: nodes, namespaces, workloads with logs and diagnostics, Services and Ingresses (Traefik), ConfigMaps and Secrets, local-path storage, Helm releases, accounts and Activity. None of it appears in the Marketplace.
+9. **Install or export to Git.** Each package offers two methods. **Install now** runs the installer Job. **Export to Git** downloads the reviewed Flux manifests, as the controller catalog does today. When Flux manages the cluster, Export to Git is the default, and Install now warns that Flux may undo it.
 
 ## The journey
 
@@ -50,25 +58,31 @@ then continue to pi5-lab.local. The link works once, for 30 minutes.
 ### 2 · Dashboard
 
 - **Normal dashboard.** It shows the normal dashboard for a one-node cluster.
-- **Dismissible offer.** One section reads **Do more with pi5-lab** and shows the four feature tiles. **Hide** removes it for good, and the Features page keeps them.
+- **Dismissible offer.** One section reads **Do more with pi5-lab** and shows the four feature tiles. **Hide** removes it for good, and the Marketplace keeps them. **Browse Marketplace** links to the full catalog.
 - **Navigation:** the sidebar includes Virtual machines and Certificates before those features are installed. Each shows a small **Add** tag and opens that feature's offer page.
 
-### 3 · Features (Settings → Features)
+### 3 · Marketplace
 
-Four large tiles, each named by what it does, with the product as a subtitle:
+The sidebar's **Desk** group gets **Marketplace** as its own entry. The page has two sections, then a link:
 
-| Tile | Product | One line | Memory |
+**Recommended for pi5-lab.** Four large tiles, each named by what it does, with the product as a subtitle. The recommendations come from the node checks: a Pi with 8 GB gets all four, a 4 GB node drops Virtual machines.
+
+| Tile | Package | One line | Memory |
 | --- | --- | --- | --- |
 | Virtual machines | KubeVirt + CDI | Run full Linux guests next to your containers. | about 1 GB |
 | Trusted HTTPS | cert-manager | Certificates that renew themselves, for this Pi and your apps. | 0.2 GB |
 | Secrets in Git | Sealed Secrets | Encrypt passwords so they are safe to commit. | 0.1 GB |
 | Your own domain | ExternalDNS | Give your apps real names, like app.example.net. | 0.1 GB |
 
-Each tile shows its state: **Add**, **Installing**, **Installed**, or a note such as **Best with an SSD**. A tile is an icon in a rounded square, a title, one line of text and the state. The mockup uses drawn icons. Product logos are an asset to supply, used under each project's trademark guidance.
+Each tile shows its state: **Add**, **Installing**, **Installed**, **Exported**, or a note such as **Best with an SSD**. A tile is an icon in a rounded square, a title, one line of text and the state. The mockup uses drawn icons. Product logos are an asset to supply, used under each project's trademark guidance.
+
+**All packages.** A plain list, one row per package: outcome name, product and version, state, and a chevron to its offer page. It holds the four recommended packages and everything else in the catalog, such as **Git sync** (Flux 2.10.1). Packages not yet in the signed catalog do not appear. Longhorn, Prometheus and Loki are candidates for later snapshots.
+
+**Resource viewers** are linked below the list. They are the existing signed viewer packages and keep their current page.
 
 ### 4 · Offer page (one per feature)
 
-The offer page sits inside the app shell, in a centred column.
+The offer page sits inside the app shell, in a centred column. A **‹ Marketplace** link above the icon returns to the catalog.
 
 **Content, top to bottom:**
 - the icon
@@ -76,9 +90,10 @@ The offer page sits inside the app shell, in a centred column.
 - one sentence, then "Installs KubeVirt 1.9.1 and CDI 1.64.0"
 - **On pi5-lab:** at most three facts about this hardware, each with a check or a caution. Memory "Uses about 1 GB of 8 GB" is the first fact.
 - **The only real decision, if there is one.** For Virtual machines: "Where should VM disks live?" with the SD card and any SSD that was found as options. On an SD card it says "VMs will run, but slowly, and wear the card. An SSD is better."
-- **What will change,** collapsed: the namespaces created, what Cluster Desk will be allowed to do, and how to remove it. This is the trust detail from the first draft in plain words.
+- **How to install,** only when Flux manages the cluster: **Export to Git** (recommended) or **Install now**, with one line each.
+- **What will change,** collapsed: the namespaces created, what Cluster Desk will be allowed to do, how to remove it, and who signed the package with the catalog date. This is the trust detail from the first draft in plain words.
 
-**Actions:** **Install** and **Not now**.
+**Actions:** **Install** and **Not now**. With Export to Git chosen, the primary action is **Export to Git**.
 
 Trusted HTTPS and Secrets in Git have no decision. The page is the explanation and the button.
 
@@ -89,6 +104,7 @@ Trusted HTTPS and Secrets in Git have no decision. The page is the explanation a
 - **Ready** is a calm success moment. The check mark draws once. The heading is **Virtual machines are ready**, and one primary next action follows (**Create your first VM**).
   - Secrets in Git adds a **Save your recovery key** card. It gives one line on why, plus the command with Copy, because Cluster Desk never reads the private key.
   - Trusted HTTPS offers **Trust pi5-lab on your devices**, an optional download of the CA certificate.
+- **Exported** replaces progress when the user chose Export to Git. The heading is **Ready to review**. It names the file, offers **Download** and says "Add it under your cluster path, then merge. Flux installs it after you merge." The tile shows **Exported** until Flux reports the release Ready, then **Installed**.
 
 ### 6 · Connect a domain
 
@@ -114,9 +130,11 @@ The pre-filled link gives most of the benefit with no hosted service. Reconsider
 
 These carry over from the first draft:
 - **Installer:** installs run through a temporary installer Job, using a scoped account that removes its own grant when finished.
-- **Catalog:** versions are pinned and signed.
+- **Catalog:** versions are pinned and signed. The Marketplace, the onboarding tiles and the offers read the same signed index.
 - **Ownership:** installs never overwrite features someone else installed.
 - **Authorization:** only cluster-scope administrators can install features. The server re-checks the role, plan revision and catalog digest when the Job starts.
+
+**What is new in the Marketplace.** Today the browser has no install endpoint: the controller catalog exports Flux manifests and a separate administrator tool installs standalone. **Install now** adds the in-app installer Job. The package format gains the outcome copy, the screens unlocked and the permissions granted. Existing catalog fields stay as they are.
 
 ## Copy rules
 
@@ -133,7 +151,7 @@ These carry over from the first draft:
   - expired or used code ("This link has expired. Run `setup-code` on the Pi for a new one.")
   - weak password
   - account created
-- **Feature:** available, needs attention (SD card), installing, failed, installed, installed by someone else (read-only, no Install button).
+- **Package:** available, needs attention (SD card), installing, failed, installed, exported and waiting for Flux, installed by someone else (read-only, no Install button).
 - **Connect a domain:**
   - empty
   - looking up the domain
@@ -153,11 +171,14 @@ These carry over from the first draft:
 2. **Setup code at install time:** generating it in the chart and storing only its hash (above) replaces logging it at startup. This needs a small change to the account setup work on the `built-in-sign-in` branch.
 3. **Kernel page size:** on the real Pi, confirm whether KubeVirt runs on the default 16 KiB kernel. If it does not, the Virtual machines offer shows a blocking fact with a fix, and the rest of the flow stays the same.
 4. **Memory:** measure each feature's memory on the Pi and replace the estimates.
+5. **Production signing key:** the catalog is signed with a preview key whose private half was discarded. Adding KubeVirt, Sealed Secrets and ExternalDNS packages, and the new copy fields, needs a new signed snapshot. That needs an independently controlled signing key, with a rotation and publishing procedure, before this ships.
+6. **Page name:** "Marketplace" suggests buying. All packages are free, so **Add-ons** may read better. The mockup keeps Marketplace to match the existing page.
 
 ## Acceptance
 
 - **Time to dashboard:** on a fresh Pi 5 with K3s and Helm, the install command, the link and one form reach the dashboard in under two minutes, excluding image pulls. The user never types a code or a command.
 - **Virtual machines from a cold start:** Create VM leads to the offer and Install, then to a ready screen with "Create your first VM", without leaving the app.
 - **Install failure:** the cause is shown in one sentence with Try again, and nothing already installed is lost.
+- **Export to Git:** with Flux managing the cluster, Export to Git is preselected. The downloaded manifest matches the signed plan, and the tile moves from Exported to Installed when Flux reports Ready.
 - **Connect a domain:** a Cloudflare domain connects with one link and one paste. A token without DNS Edit is rejected with the exact fix.
 - **Accessibility:** keyboard-only and 390 px journeys work. Focus is never lost during progress updates. No code or token appears in logs, Activity or backups.
