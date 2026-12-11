@@ -1,6 +1,7 @@
 package app
 
 import (
+	"clusterdesk.local/clusterdesk/internal/accounts"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -274,6 +275,9 @@ func validateArchive(s state.Snapshot) error {
 			return state.ErrArchive
 		}
 	}
+	if accounts.ValidateArchive(s.Rows) != nil {
+		return state.ErrArchive
+	}
 	for k, b := range s.Rows[state.Activity] {
 		var v ActivityEntry
 		if k == "" || json.Unmarshal(b, &v) != nil || v.Time.IsZero() {
@@ -335,7 +339,8 @@ func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
 			return e
 		}
 	}
-	return nil
+	// Accounts follow the archive when it has any. Every session ends.
+	return accounts.Restore(t, s.Rows)
 }
 func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 	d := s.Desk
@@ -374,11 +379,12 @@ func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Cli
 			return kube.E(429, "Too many outstanding reviews. Wait five minutes.")
 		}
 		d.reviews[ticket] = restoreGrant{actor, digest, rev, now.Add(5 * time.Minute)}
+		accountCount := len(snap.Rows[state.Accounts])
 		var restored client.DeskPolicy
 		if e := json.Unmarshal(snap.Rows[state.Settings]["policy"], &restored); e != nil {
 			return storeError(e)
 		}
-		output(w, 200, client.RestoreReview{Policy: restored, Ticket: ticket, Created: snap.Created.Format(time.RFC3339), Profiles: len(snap.Rows[state.Profiles]), Activity: len(snap.Rows[state.Activity]), Tasks: len(snap.Rows[state.Tasks])})
+		output(w, 200, client.RestoreReview{Policy: restored, Ticket: ticket, Created: snap.Created.Format(time.RFC3339), Profiles: len(snap.Rows[state.Profiles]), Activity: len(snap.Rows[state.Activity]), Tasks: len(snap.Rows[state.Tasks]), Accounts: &accountCount})
 		return nil
 	}
 	ticket := r.Header.Get("X-Desk-Review")

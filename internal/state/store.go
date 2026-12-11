@@ -13,15 +13,28 @@ import (
 )
 
 const (
-	Schema   = "1"
+	Schema   = "2"
 	Meta     = "meta"
 	Profiles = "profiles"
 	Activity = "activity"
 	Tasks    = "tasks"
 	Settings = "settings"
+	// Schema 2 adds built-in accounts. Sessions and setup tokens never leave
+	// the local database.
+	Accounts   = "accounts"
+	Usernames  = "usernames"
+	Identities = "identities"
+	Roles      = "roles"
+	Bindings   = "bindings"
+	Sessions   = "sessions"
+	Setup      = "setup"
 )
 
-var buckets = []string{Meta, Profiles, Activity, Tasks, Settings}
+var buckets = []string{Meta, Profiles, Activity, Tasks, Settings, Accounts, Usernames, Identities, Roles, Bindings, Sessions, Setup}
+
+// archived lists the buckets carried by backups. legacy is the schema 1 set.
+var archived = []string{Profiles, Activity, Tasks, Settings, Accounts, Usernames, Identities, Roles, Bindings}
+var legacy = archived[:4]
 var ErrSchema = errors.New("unsupported or incomplete Cluster Desk database schema")
 
 // Values belong to the transaction. Copy them before retaining them.
@@ -118,13 +131,28 @@ func Open(path string) (Store, error) {
 			}
 			return transaction{t}.Put(Meta, "schema", []byte(Schema))
 		}
-		for _, b := range buckets {
+		for _, b := range buckets[:5] {
 			if t.Bucket([]byte(b)) == nil {
 				return ErrSchema
 			}
 		}
-		if string((transaction{t}).Get(Meta, "schema")) != Schema {
+		switch string((transaction{t}).Get(Meta, "schema")) {
+		case Schema:
+		case "1":
+			// Forward only. Older binaries refuse a schema 2 file.
+			for _, b := range buckets[5:] {
+				if _, e := t.CreateBucketIfNotExists([]byte(b)); e != nil {
+					return e
+				}
+			}
+			return transaction{t}.Put(Meta, "schema", []byte(Schema))
+		default:
 			return ErrSchema
+		}
+		for _, b := range buckets {
+			if t.Bucket([]byte(b)) == nil {
+				return ErrSchema
+			}
 		}
 		return nil
 	})

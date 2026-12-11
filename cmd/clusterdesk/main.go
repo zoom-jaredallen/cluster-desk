@@ -1,12 +1,14 @@
 package main
 
 import (
+	"clusterdesk.local/clusterdesk/internal/accounts"
 	"clusterdesk.local/clusterdesk/internal/app"
 	"clusterdesk.local/clusterdesk/internal/auth"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/storage"
 	"clusterdesk.local/clusterdesk/web"
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -32,6 +34,15 @@ func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	viewerUser := os.Getenv("CLUSTERDESK_VIEWER_USER")
+	builtIn := false
+	switch os.Getenv("CLUSTERDESK_AUTH") {
+	case "", "ingress":
+	case "accounts":
+		builtIn = true
+	default:
+		return fmt.Errorf("CLUSTERDESK_AUTH must be ingress or accounts")
+	}
+	oidc := os.Getenv("CLUSTERDESK_OIDC_ISSUER") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_ID") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_SECRET") != ""
 	var managed *app.Managed
 	var conn *kube.Connection
 	var err error
@@ -46,6 +57,18 @@ func run() error {
 	case "cluster":
 		conn, err = kube.Cluster()
 	case "managed":
+		if builtIn {
+			// The browser signs in to Cluster Desk. TLS may end at the ingress.
+			if os.Getenv("CLUSTERDESK_PUBLIC_URL") == "" || os.Getenv("CLUSTERDESK_DATABASE") == "" || oidc || viewerUser != "" {
+				return fmt.Errorf("built-in accounts require an HTTPS public URL, a persistent database and no OIDC or proxy viewer")
+			}
+			managed, err = app.NewManagedAccounts(os.Getenv("CLUSTERDESK_WRITE_NAMESPACES"))
+			if err != nil {
+				return err
+			}
+			conn, err = kube.Workload()
+			break
+		}
 		if os.Getenv("CLUSTERDESK_TLS_CERT") == "" || os.Getenv("CLUSTERDESK_TLS_KEY") == "" || os.Getenv("CLUSTERDESK_PUBLIC_URL") == "" || os.Getenv("CLUSTERDESK_OIDC_ISSUER") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_ID") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_SECRET") != "" || viewerUser != "" {
 			return fmt.Errorf("managed mode requires HTTPS and an exclusive ingress identity configuration")
 		}
@@ -58,6 +81,7 @@ func run() error {
 		if *writes || viewerUser == "" || os.Getenv("CLUSTERDESK_PUBLIC_URL") == "" || os.Getenv("CLUSTERDESK_OIDC_ISSUER") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_ID") != "" || os.Getenv("CLUSTERDESK_OIDC_CLIENT_SECRET") != "" {
 			return fmt.Errorf("proxy-viewer requires a viewer username, HTTPS public origin, writes disabled and no OIDC")
 		}
+		log.Print("proxy-viewer mode is deprecated and will be removed. Use managed mode with built-in accounts and a viewer account.")
 		conn, err = kube.Viewer()
 	default:
 		return fmt.Errorf("unknown mode %q", *mode)
@@ -102,6 +126,12 @@ func run() error {
 	if err := desk.ConfigureRemote(); err != nil {
 		return err
 	}
+	var users *accounts.Service
+	if builtIn && managed != nil {
+		if users, err = openAccounts(desk); err != nil {
+			return err
+		}
+	}
 	signer := os.Getenv("CLUSTERDESK_CDI_SIGNER_NAMESPACE")
 	if signer != "" && (managed == nil || !kube.Label(signer) || proxy == nil || os.Getenv("CLUSTERDESK_UPLOAD_CA") != "") {
 		return fmt.Errorf("live CDI signer requires managed mode, a namespace, a proxy URL and no static CA")
@@ -110,13 +140,43 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	s := &app.Server{Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Proxy: proxy, Modules: reg, Files: assets}
+	s := &app.Server{Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Accounts: users, Proxy: proxy, Modules: reg, Files: assets}
 	workers, stopWorkers := context.WithCancel(ctx)
 	s.RunDesk(workers)
 	defer func() { stopWorkers(); desk.Wait() }()
 	logLoadedExtensions(reg)
-	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"), managed != nil)
+	return app.Listen(ctx, s.Handler(), *addr, os.Getenv("CLUSTERDESK_TLS_CERT"), os.Getenv("CLUSTERDESK_TLS_KEY"), managed != nil && users == nil)
 }
+
+// openAccounts prepares built-in accounts. CLUSTERDESK_ROLES seeds extra
+// accounts at first setup. CLUSTERDESK_RESET_ADMIN opens a password reset.
+func openAccounts(desk *app.Desk) (*accounts.Service, error) {
+	imports := map[string]string{}
+	if raw := os.Getenv("CLUSTERDESK_ROLES"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &imports); err != nil {
+			return nil, fmt.Errorf("CLUSTERDESK_ROLES must map usernames to roles")
+		}
+	}
+	users, err := accounts.New(desk.Store(), imports)
+	if err != nil {
+		return nil, err
+	}
+	reset := os.Getenv("CLUSTERDESK_RESET_ADMIN")
+	token, err := users.Prepare(reset)
+	if err != nil {
+		return nil, err
+	}
+	if reset != "" {
+		log.Printf("CLUSTERDESK_RESET_ADMIN is set. Remove it after resetting the password for %q.", reset)
+	}
+	// Deliberate: reading pod logs proves deployment access. The token is
+	// single use, expires in 30 minutes and is only printed while setup is open.
+	if token != "" {
+		log.Printf("Cluster Desk setup token, valid for 30 minutes: %s", token)
+	}
+	return users, nil
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
