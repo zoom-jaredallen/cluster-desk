@@ -1,0 +1,7 @@
+image:
+  repository: ghcr.io/zoom-jaredallen/cluster-desk
+  digest: sha256:a46ae90e66db6e28db3d6ae0c8ddba941e530d99834df00919c5b75a4b039857
+allowWrites: false
+networkPolicy:
+  enabled: true
+  allowedPeers: []

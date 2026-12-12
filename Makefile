@@ -44,6 +44,7 @@ install-oasdiff:
 framework:
 	@test -n "$(FRAMEWORK_PYTHON)" || { echo "Set FRAMEWORK_PYTHON to Python 3.11 or newer" >&2; exit 1; }
 	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/development
+	$(FRAMEWORK_PYTHON) -B -m unittest discover -s scripts/performance
 	$(FRAMEWORK_PYTHON) -B scripts/development/check.py
 
 verify-development: export PATH := $(CURDIR)/bin/tools:$(PATH)

@@ -1,5 +1,54 @@
 # Small-node measurements
 
+## RC35 qualification of the deployed RC34 image
+
+The initial trial on 12 December 2026 used a Raspberry Pi 5 (8 GB), ARM64 K3s
+v1.37.3+k3s1 and the digest in [the pinned values](../scripts/performance/rc34-values.yaml).
+All 15 trial requests succeeded. The eight-second trial checks connectivity only.
+The full capture started at 10:29:20 UTC. Results are pending.
+
+### Reproduce the measurement
+
+Use a trusted single-node test host with Python 3.11+, local kubectl admin access,
+Helm and the verified RC34 chart. The sampler needs kubelet summary access and
+short-lived TokenRequests. Only the five restricted readers send inventory
+requests. Use the node locally because the test uses direct pod HTTP with bearer
+credentials. Keep the output private. Stop if the namespace already exists.
+
+```sh
+set -eu
+umask 077
+ns=desk-rc35
+kubectl create namespace "$ns"
+kubectl create -f scripts/performance/soak-role.yaml
+for i in 1 2 3 4 5; do
+  kubectl -n "$ns" create serviceaccount reader-$i
+  kubectl -n "$ns" create rolebinding reader-$i --role=rc35-read --serviceaccount="$ns:reader-$i"
+done
+helm install "$ns" cluster-desk-1.5.0-rc.34.tgz -n "$ns" -f scripts/performance/rc34-values.yaml --wait
+pod=$(kubectl -n "$ns" get pods -o jsonpath='{.items[0].metadata.name}')
+uid=$(kubectl -n "$ns" get pod "$pod" -o jsonpath='{.metadata.uid}')
+image=ghcr.io/zoom-jaredallen/cluster-desk@sha256:a46ae90e66db6e28db3d6ae0c8ddba941e530d99834df00919c5b75a4b039857
+python3 -B scripts/performance/soak.py "$ns" "$pod" "$uid" "$image" > samples.jsonl
+python3 -B scripts/performance/soak_report.py samples.jsonl
+```
+
+Allow 24 hours and 30 minutes. Each of the first three phases lasts ten minutes.
+Idle measures CPU over the last five minutes. Shared and distinct phases each
+issue five concurrent inventory GETs every 15 seconds using one or five identities.
+The 24-hour phase issues five distinct reads per minute. Expect 7,600 completed
+GETs overall. The empty test namespace returns two warnings per read because the
+readers lack node and node metrics access. Verify their meaning before the run.
+The report checks counts only. Traffic here measures client requests to Cluster
+Desk. Upstream Kubernetes API calls, browser rendering and large inventories
+require separate measurements.
+
+The report uses elapsed kubelet counter time for average millicores, sampled
+peak RSS and working set in MiB, and nearest-rank p95 response time. A failed
+batch can omit partial successes. Reject incomplete captures, errors or restarts.
+After collecting evidence, verify namespace ownership and contents before
+uninstalling the test release and removing its temporary resources.
+
 ## Raspberry Pi 5 (8 GB) · RC32 performance worktree
 
 Compared `ea2d742` with the `perf/pi5` working tree on the same Raspberry Pi
