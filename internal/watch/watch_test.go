@@ -11,6 +11,57 @@ import (
 	"time"
 )
 
+func TestBrokerScopeAndDisconnect(t *testing.T) {
+	var broker Broker[string]
+	started := 0
+	var upstream []*Subscription
+	var contexts []context.Context
+	start := func(ctx context.Context) *Subscription {
+		started++
+		sub := newSubscription()
+		upstream = append(upstream, sub)
+		contexts = append(contexts, ctx)
+		context.AfterFunc(ctx, func() { close(sub.Done) })
+		return sub
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	first := broker.Join(ctx, "alice/lab", start)
+	other := broker.Join(t.Context(), "bob/lab", start)
+	last, stop := context.WithCancel(t.Context())
+	defer stop()
+	second := broker.Join(last, "alice/lab", start)
+	if started != 2 {
+		t.Fatal("expected two upstream groups")
+	}
+	upstream[0].invalidate("disks")
+	for _, s := range []*Subscription{first, second} {
+		select {
+		case <-s.Updates:
+			if !slices.Equal(s.Drain(), []string{"disks"}) {
+				t.Fatal("lost batch")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing invalidation")
+		}
+	}
+	if len(other.Drain()) != 0 {
+		t.Fatal("cross-scope invalidation")
+	}
+	cancel()
+	upstream[0].invalidate("vms")
+	select {
+	case <-second.Updates:
+	case <-time.After(time.Second):
+		t.Fatal("first cancellation stopped shared watch")
+	}
+	stop()
+	select {
+	case <-contexts[0].Done():
+	case <-time.After(time.Second):
+		t.Fatal("last reader leaked watch")
+	}
+}
+
 func TestBootstrapExpiredVersionAndDeniedWatches(t *testing.T) {
 	var lists atomic.Int32
 	ended := make(chan struct{})

@@ -235,6 +235,8 @@ dialog footer button svg {
     padding: 10px 14px;
   }
   .resource-grid tbody tr {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 160px;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;

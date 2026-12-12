@@ -1,5 +1,65 @@
 # Small-node measurements
 
+## Raspberry Pi 5 (8 GB) · RC32 performance worktree
+
+Compared `ea2d742` with the `perf/pi5` working tree on the same Raspberry Pi
+5 Model B Rev 1.0, Linux ARM64, Go 1.26.4. The tests used loopback HTTP
+fixtures and a temporary local database. No cluster, provider or deployment
+was involved. These results measure the cost of completing work, not idle
+millicores, server-only RSS, Kubernetes latency or 24-hour stability.
+
+### Complete inventory HTTP requests
+
+`BenchmarkInventoryReaders` exercises the handler and a synthetic upstream
+with 100 VMs and 300 claims. Each batch starts one or five simultaneous GETs.
+Shared readers use one bearer identity; distinct readers use five.
+Values are medians of three fresh processes per case per build, with
+before/after order reversed on the middle trial. Each process performed
+100 timed batches. CPU is process user + system time divided by 100,
+including startup, Go benchmark calibration, HTTP client and fixture.
+RSS is Linux `wait4` maximum for the whole process, including the test binary.
+
+| Readers | CPU ms/batch, before → after | Peak RSS MiB | Elapsed ms/batch | Upstream lists/batch |
+| --- | ---: | ---: | ---: | ---: |
+| One | 13.72 → 9.51 | 39.28 → 39.07 | 6.08 → 4.39 | 8 → 8 |
+| Five shared | 71.87 → 12.19 | 47.54 → 39.71 | 20.58 → 4.79 | 40 → 8 |
+| Five distinct | 71.99 → 45.82 | 47.31 → 43.10 | 20.42 → 13.02 | 40 → 40 |
+
+The single-reader RSS change is negligible. Shared reads require overlap:
+there is no cache after completion. Separate identities still pay for separate
+Kubernetes requests.
+
+### Focused benchmarks
+
+Median of three runs. **Allocated bytes are cumulative per operation, not
+resident memory.** The metrics baseline built the complete inventory before
+formatting; the new run uses `ReadMetrics`. The archive fixture seals 1,024
+8 KiB JSON strings; JSON buffer reuse varies across runs.
+
+| Operation | Elapsed ms, before → after | Allocated MB (decimal), before → after |
+| --- | ---: | ---: |
+| Inventory projection, 100 VMs and 300 claims | 5.35 → 3.48 | 1.98 → 0.67 |
+| Inventory + metrics | 5.75 → 3.80 | 2.06 → 0.74 |
+| Certificate list, 500 | 19.38 → 8.90 | 4.44 → 1.84 |
+| Certificate list, 2,000 | 77.87 → 36.18 | 18.81 → 8.44 |
+| Archive seal | 102.31 → 94.39 | 45.66 → 29.32 |
+
+To repeat the HTTP comparison, copy `internal/app/inventory_bench_test.go`
+into an isolated RC32 checkout and build each revision separately. Use
+`GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go test -c -ldflags='-s -w' -o app.test ./internal/app`.
+On the board run `python3 scripts/performance/readers.py ./before.test ./after.test`
+to compare the two binaries, or run one case (`solo`, `shared`, `distinct`) separately:
+
+```sh
+./app.test -test.run='^$' -test.bench='^BenchmarkInventoryReaders$/^solo$' -test.benchtime=100x -test.benchmem
+```
+
+For focused runs build the same way for `internal/app`, `internal/inventory`
+and `internal/state`, using `-test.run='^$' -test.bench='Benchmark(SmallNode|Archive|PKIInventory)$' -test.benchmem -test.count=3`.
+The older source needs the new benchmark functions copied in, with `Read`
+in place of `ReadMetrics` for the baseline. Keep pod requests and limits
+under review until the deployment soak below is repeated with current code.
+
 ## Release candidate 3 · 3 December 2026
 
 The public image ran on a Radxa CM5 (ARM64, Debian 12) and an AMD64 worker (Debian 13), each with about 31 GiB of reported memory. Both used the chart’s 256 MiB pod memory limit. A Raspberry Pi 4 still needs a separate run. Chrome 158 on macOS used a 1280 × 720 Playwright viewport. The initial JavaScript payload was about 85 KiB gzip. Both console clients load on demand. [Image and cluster versions](validation.md) · [Kubelet samples](evidence/rc3-pod-samples.csv)

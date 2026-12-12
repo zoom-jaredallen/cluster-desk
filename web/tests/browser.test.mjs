@@ -1377,6 +1377,39 @@ for (const pending of [false, true]) {
   );
 }
 
+test("workload invalidations refresh just one kind and recover from a denied partial read", async t => {
+  const { page } = await fixture(t);
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventTarget {
+      constructor(url) {
+        super();
+        if (url.includes("topic=workloads")) window.workloadEvents = this;
+      }
+      close() {}
+    };
+  });
+  const reads = [];
+  await page.route("**/api/v1/modules/workloads*", route => {
+    const kind = new URL(route.request().url()).searchParams.get("kind");
+    reads.push(kind);
+    if (kind) return route.fulfill({ status: 403, json: { message: "access denied" } });
+    const name = reads.length === 1 ? "before-refresh" : "after-refresh";
+    return route.fulfill({ json: {
+      module: "workloads", warnings: [],
+      items: [{ namespace: "lab", kind: "Pod", name, status: "Running", detail: "", fields: {} }],
+    } });
+  });
+  await page.goto(base + "/#/workloads?namespace=lab");
+  await page.getByText("before-refresh", { exact: true }).first().waitFor();
+  await page.evaluate(() => {
+    window.workloadEvents.dispatchEvent(new MessageEvent("invalidate", {
+      data: JSON.stringify({ resources: ["Pod"] }),
+    }));
+  });
+  await page.getByText("after-refresh", { exact: true }).first().waitFor();
+  assert.deepEqual(reads, [null, "Pod", null]);
+});
+
 test("viewer directory keeps names and status reachable in a large inventory at phone width", async (t) => {
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 390, height: 844 });

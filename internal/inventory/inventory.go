@@ -109,6 +109,24 @@ func Read(ctx context.Context, client *http.Client, base, namespace string) (Sna
 	return ReadEnabled(ctx, client, base, namespace, func(string) bool { return true })
 }
 func ReadEnabled(ctx context.Context, client *http.Client, base, namespace string, enabled func(string) bool) (Snapshot, error) {
+	return ReadSection(ctx, client, base, namespace, enabled, "")
+}
+
+func ReadMetrics(ctx context.Context, client *http.Client, base, namespace string, enabled func(string) bool) (Snapshot, error) {
+	return readSnapshot(ctx, client, base, namespace, enabled, "", true)
+}
+
+func ReadSection(ctx context.Context, client *http.Client, base, namespace string, enabled func(string) bool, section string) (Snapshot, error) {
+	if section != "" && section != "compute" && section != "disks" {
+		return Snapshot{}, &APIError{400, "invalid inventory section"}
+	}
+	if section == "disks" && !enabled("disks") {
+		return Snapshot{}, &APIError{404, "Feature disabled"}
+	}
+	return readSnapshot(ctx, client, base, namespace, enabled, section, false)
+}
+
+func readSnapshot(ctx context.Context, client *http.Client, base, namespace string, enabled func(string) bool, section string, metricsOnly bool) (Snapshot, error) {
 	if namespace != "" && (len(namespace) > 63 || !dnsLabel.MatchString(namespace)) {
 		return Snapshot{}, &APIError{400, "invalid namespace"}
 	}
@@ -131,13 +149,24 @@ func ReadEnabled(ctx context.Context, client *http.Client, base, namespace strin
 		{"Persistent volume claims", "/api/v1" + scope + "/persistentvolumeclaims", "disks", true},
 	}
 	results := make([]listResult, len(lists))
+	claims := claimSummary{usage: map[string]*StorageClassUsage{}}
 	var wg sync.WaitGroup
 	for i, l := range lists {
+		if section == "disks" && l.feature != "disks" || section == "compute" && l.feature == "disks" {
+			continue
+		}
 		if l.feature != "" && !enabled(l.feature) {
 			continue
 		}
 		wg.Add(1)
-		go func() { defer wg.Done(); results[i] = list(ctx, client, base+l.path) }()
+		go func() {
+			defer wg.Done()
+			if i == 5 {
+				results[i] = claims.read(ctx, client, base+l.path, namespace, metricsOnly)
+				return
+			}
+			results[i] = list(ctx, client, base+l.path)
+		}()
 	}
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
@@ -146,7 +175,7 @@ func ReadEnabled(ctx context.Context, client *http.Client, base, namespace strin
 	s := Snapshot{Nodes: []Node{}, VMs: []VM{}, Disks: []Disk{}, Warnings: []string{}}
 	available, denied := false, false
 	for i, r := range results {
-		if lists[i].feature != "" && !enabled(lists[i].feature) {
+		if r.status == 0 && r.err == nil {
 			continue
 		}
 		label := lists[i].name
@@ -191,11 +220,11 @@ func ReadEnabled(ctx context.Context, client *http.Client, base, namespace strin
 		m := metrics[name]
 		s.Nodes = append(s.Nodes, Node{basis, name, n.Status.NodeInfo.Architecture, quantity(capacity["cpu"], 1), quantity(capacity["memory"], 1<<30), quantity(m.Usage["cpu"], 1), quantity(m.Usage["memory"], 1<<30)})
 	}
-	s.VMs = projectVMs(objects(2), objects(3), nodeByName)
-	s.Disks = projectDisks(objects(4))
+	s.VMs = vmRows(objects(2), objects(3), nodeByName, metricsOnly)
+	s.Disks = diskRows(objects(4), metricsOnly)
 	if results[5].status == http.StatusOK {
-		attachClaims(s.Disks, objects(5))
-		usage := boundStorage(objects(5), namespace)
+		claims.attach(s.Disks)
+		usage := claims.rows()
 		s.BoundStorage = &usage
 	}
 	slices.SortFunc(s.Nodes, func(a, b Node) int { return strings.Compare(a.Name, b.Name) })
@@ -204,28 +233,73 @@ func ReadEnabled(ctx context.Context, client *http.Client, base, namespace strin
 	return s, nil
 }
 
-func boundStorage(claims []object, ns string) []StorageClassUsage {
-	byClass := map[string]*StorageClassUsage{}
-	for _, p := range claims {
-		if p.Status.Phase != "Bound" || p.Metadata.Namespace == "" || ns != "" && p.Metadata.Namespace != ns {
-			continue
-		}
-		class := p.Spec.StorageClassName
-		row := byClass[class]
-		if row == nil {
-			row = &StorageClassUsage{Class: class, RequestedGiB: new(float64)}
-			byClass[class] = row
-		}
-		row.Claims++
-		value := quantity(p.Spec.Resources.Requests["storage"], 1<<30)
-		if value == nil {
-			row.RequestedGiB = nil
-		} else if row.RequestedGiB != nil {
-			*row.RequestedGiB += *value
+type claim struct {
+	Metadata struct {
+		Name, Namespace string
+		OwnerReferences []ownerReference
+		Annotations     struct {
+			SelectedNode string `json:"volume.kubernetes.io/selected-node"`
 		}
 	}
-	rows := make([]StorageClassUsage, 0, len(byClass))
-	for _, row := range byClass {
+	Spec struct {
+		StorageClassName string
+		Resources        struct{ Requests struct{ Storage string } }
+	}
+	Status struct{ Phase string }
+}
+type claimLink struct{ uid, ns, name, storage, node string }
+type claimSummary struct {
+	usage map[string]*StorageClassUsage
+	links []claimLink
+}
+
+func (a *claimSummary) read(ctx context.Context, c *http.Client, path, ns string, metricsOnly bool) listResult {
+	items := make([]claim, 0, 100)
+	cursor := ""
+	for range 100 {
+		clear(items)
+		r := decodePage(ctx, c, path, cursor, 100, &items)
+		if r.err != nil || r.status != 200 {
+			return r
+		}
+		for _, p := range items {
+			if !metricsOnly {
+				a.link(p)
+			}
+			if p.Status.Phase != "Bound" || p.Metadata.Namespace == "" || ns != "" && p.Metadata.Namespace != ns {
+				continue
+			}
+			class := p.Spec.StorageClassName
+			row := a.usage[class]
+			if row == nil {
+				row = &StorageClassUsage{Class: class, RequestedGiB: new(float64)}
+				a.usage[class] = row
+			}
+			row.Claims++
+			value := quantity(p.Spec.Resources.Requests.Storage, 1<<30)
+			if value == nil {
+				row.RequestedGiB = nil
+			} else if row.RequestedGiB != nil {
+				*row.RequestedGiB += *value
+			}
+		}
+		if r.cursor == "" {
+			return r
+		}
+		cursor = r.cursor
+	}
+	return listResult{err: &APIError{502, "inventory list exceeds 100 pages; select a smaller namespace"}}
+}
+func (a *claimSummary) link(p claim) {
+	for _, o := range p.Metadata.OwnerReferences {
+		if o.Controller && o.Kind == "DataVolume" && o.UID != "" {
+			a.links = append(a.links, claimLink{o.UID, p.Metadata.Namespace, p.Metadata.Name, p.Spec.Resources.Requests.Storage, p.Metadata.Annotations.SelectedNode})
+		}
+	}
+}
+func (a *claimSummary) rows() []StorageClassUsage {
+	rows := make([]StorageClassUsage, 0, len(a.usage))
+	for _, row := range a.usage {
 		rows = append(rows, *row)
 	}
 	slices.SortFunc(rows, func(a, b StorageClassUsage) int { return strings.Compare(a.Class, b.Class) })
@@ -233,9 +307,13 @@ func boundStorage(claims []object, ns string) []StorageClassUsage {
 }
 
 func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]string) []VM {
+	return vmRows(vmObjects, instanceObjects, nodeByName, false)
+}
+func vmRows(vmObjects, instanceObjects []object, nodeByName map[string]string, metricsOnly bool) []VM {
 	rows := make([]VM, 0, len(vmObjects))
-	instances := map[string]object{}
-	for _, i := range instanceObjects {
+	instances := make(map[string]*object, len(instanceObjects))
+	for idx := range instanceObjects {
+		i := &instanceObjects[idx]
 		for _, owner := range i.Metadata.OwnerReferences {
 			if owner.Controller && owner.Kind == "VirtualMachine" && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.UID != "" {
 				instances[i.Metadata.Namespace+"/"+owner.UID] = i
@@ -243,43 +321,53 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 			}
 		}
 	}
-	for _, o := range vmObjects {
+	var absent object
+	for idx := range vmObjects {
+		o := &vmObjects[idx]
 		i := instances[o.Metadata.Namespace+"/"+o.Metadata.UID]
-		v := VM{FluxOwner: fluxOwner(&o), UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
-		v.NetworkRefs = []string{}
-		spec := o.Spec.Template.Spec
-		auto := spec.Domain.Devices.AutoattachPodInterface
-		v.PodNetwork = len(spec.Networks) == 0 && (auto == nil || *auto)
-		for _, network := range spec.Networks {
-			if network.Pod != nil {
-				v.PodNetwork = true
-			}
-			if network.Multus != nil {
-				ref := network.Multus.NetworkName
-				if !strings.Contains(ref, "/") {
-					ref = v.Namespace + "/" + ref
-				}
-				if !slices.Contains(v.NetworkRefs, ref) {
-					v.NetworkRefs = append(v.NetworkRefs, ref)
-				}
-			}
+		if i == nil {
+			i = &absent
 		}
+		v := VM{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, GuestArch: o.Spec.Template.Spec.Architecture, Status: o.Status.PrintableStatus, DiskNames: []string{}}
+		if !metricsOnly {
+			v.FluxOwner = fluxOwner(o)
+			v.NetworkRefs = []string{}
+			spec := o.Spec.Template.Spec
+			auto := spec.Domain.Devices.AutoattachPodInterface
+			v.PodNetwork = len(spec.Networks) == 0 && (auto == nil || *auto)
+			for _, network := range spec.Networks {
+				if network.Pod != nil {
+					v.PodNetwork = true
+				}
+				if network.Multus != nil {
+					ref := network.Multus.NetworkName
+					if !strings.Contains(ref, "/") {
+						ref = v.Namespace + "/" + ref
+					}
+					if !slices.Contains(v.NetworkRefs, ref) {
+						v.NetworkRefs = append(v.NetworkRefs, ref)
+					}
+				}
+			}
 
+		}
 		// KubeVirt can keep reporting disk provisioning after a successful stop.
 		if v.Status == "Provisioning" && o.Spec.RunStrategy == "Halted" && i.Metadata.UID == "" && !o.Status.Created && !o.Status.Ready && len(o.Status.StateChangeRequests) == 0 {
 			v.Status = "Stopped"
 		}
-		v.Application = o.Metadata.Labels.Application
-		if v.Application == "" {
-			v.Application = o.Metadata.Labels.App
+		if !metricsOnly {
+			v.Application = o.Metadata.Labels.Application
+			if v.Application == "" {
+				v.Application = o.Metadata.Labels.App
+			}
+			domain := o.Spec.Template.Spec.Domain
+			v.TemplateBoot = domain.boot()
+			v.GuestMemory = domain.Memory.Guest
+			if c := domain.CPU; c != nil {
+				v.VCPUs = max(1, c.Cores) * max(1, c.Sockets) * max(1, c.Threads)
+			}
+			v.Ready = o.Status.Ready
 		}
-		domain := o.Spec.Template.Spec.Domain
-		v.TemplateBoot = domain.boot()
-		v.GuestMemory = domain.Memory.Guest
-		if c := domain.CPU; c != nil {
-			v.VCPUs = max(1, c.Cores) * max(1, c.Sockets) * max(1, c.Threads)
-		}
-		v.Ready = o.Status.Ready
 		if v.GuestArch == "" {
 			v.GuestArch = i.Spec.Architecture
 		}
@@ -290,30 +378,34 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 			v.Status = "Unknown"
 		}
 		if v.Status != "Stopped" && i.Status.Phase != "Succeeded" && i.Status.Phase != "Failed" {
-			v.InstanceUID = i.Metadata.UID
-			if v.InstanceUID != "" {
-				v.InstanceBoot = i.Spec.Domain.boot()
-			}
-			devices := i.Spec.Domain.Devices
-			v.GraphicsDisabled = devices.AutoattachGraphicsDevice != nil && !*devices.AutoattachGraphicsDevice
-			v.SerialDisabled = devices.AutoattachSerialConsole != nil && !*devices.AutoattachSerialConsole
-			for _, nic := range i.Status.Interfaces {
-				address := nic.IPAddress
-				if len(nic.IPAddresses) > 0 {
-					address = strings.Join(nic.IPAddresses, ", ")
+			if !metricsOnly {
+				v.InstanceUID = i.Metadata.UID
+				if v.InstanceUID != "" {
+					v.InstanceBoot = i.Spec.Domain.boot()
 				}
-				v.Interfaces = append(v.Interfaces, ObservedNIC{Name: nic.Name, Device: nic.InterfaceName, Address: address, MAC: nic.MAC, Source: nic.InfoSource})
+				devices := i.Spec.Domain.Devices
+				v.GraphicsDisabled = devices.AutoattachGraphicsDevice != nil && !*devices.AutoattachGraphicsDevice
+				v.SerialDisabled = devices.AutoattachSerialConsole != nil && !*devices.AutoattachSerialConsole
+				for _, nic := range i.Status.Interfaces {
+					address := nic.IPAddress
+					if len(nic.IPAddresses) > 0 {
+						address = strings.Join(nic.IPAddresses, ", ")
+					}
+					v.Interfaces = append(v.Interfaces, ObservedNIC{Name: nic.Name, Device: nic.InterfaceName, Address: address, MAC: nic.MAC, Source: nic.InfoSource})
+				}
 			}
 			v.Node = i.Status.NodeName
 			v.HostArch = nodeByName[v.Node]
 		}
-		for _, vol := range o.Spec.Template.Spec.Volumes {
-			name := vol.DataVolume.Name
-			if name == "" {
-				name = vol.PersistentVolumeClaim.ClaimName
-			}
-			if name != "" && !slices.Contains(v.DiskNames, name) {
-				v.DiskNames = append(v.DiskNames, name)
+		if !metricsOnly {
+			for _, vol := range o.Spec.Template.Spec.Volumes {
+				name := vol.DataVolume.Name
+				if name == "" {
+					name = vol.PersistentVolumeClaim.ClaimName
+				}
+				if name != "" && !slices.Contains(v.DiskNames, name) {
+					v.DiskNames = append(v.DiskNames, name)
+				}
 			}
 		}
 		rows = append(rows, v)
@@ -323,23 +415,24 @@ func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]strin
 }
 
 // A DataVolume's original requested capacity can differ from a resized PVC.
-func attachClaims(disks []Disk, claims []object) {
+func (a *claimSummary) attach(disks []Disk) {
+	if len(a.links) == 0 {
+		return
+	}
 	byUID := map[string]*Disk{}
 	for i := range disks {
 		if disks[i].UID != "" {
 			byUID[disks[i].UID] = &disks[i]
 		}
 	}
-	for _, p := range claims {
-		for _, o := range p.Metadata.OwnerReferences {
-			d := byUID[o.UID]
-			if d != nil && o.Controller && o.Kind == "DataVolume" && d.Namespace == p.Metadata.Namespace && d.Name == p.Metadata.Name {
-				d.ClaimRequest = p.Spec.Resources.Requests["storage"]
-				// The provisioner's choice is a placement hint. Shared storage
-				// can move, and the guest architecture still needs review.
-				if node := p.Metadata.Annotations.SelectedNode; len(validation.IsDNS1123Subdomain(node)) == 0 {
-					d.ProvisioningNode = node
-				}
+	for _, p := range a.links {
+		d := byUID[p.uid]
+		if d != nil && d.Namespace == p.ns && d.Name == p.name {
+			d.ClaimRequest = p.storage
+			// The provisioner's choice is a placement hint. Shared storage
+			// can move, and the guest architecture still needs review.
+			if node := p.node; len(validation.IsDNS1123Subdomain(node)) == 0 {
+				d.ProvisioningNode = node
 			}
 		}
 	}
@@ -348,30 +441,36 @@ func attachClaims(disks []Disk, claims []object) {
 var transferPercent = regexp.MustCompile(`^([0-9]{1,2}|100)(\.[0-9]{1,4})?%$`)
 
 func projectDisks(diskObjects []object) []Disk {
+	return diskRows(diskObjects, false)
+}
+func diskRows(diskObjects []object, metricsOnly bool) []Disk {
 	rows := make([]Disk, 0, len(diskObjects))
 	for _, o := range diskObjects {
 		storage := o.Spec.Storage
 		if storage == nil {
 			storage = o.Spec.PVC
 		}
-		d := Disk{FluxOwner: fluxOwner(&o), Blank: o.Spec.Source.Blank != nil, UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
-		switch {
-		case o.Spec.Source.HTTP != nil:
-			d.ImageSource = "Web image"
-		case o.Spec.Source.Registry != nil:
-			d.ImageSource = "Registry image"
-		case o.Spec.Source.PVC != nil:
-			d.ImageSource = "Claim copy"
-		}
-		if transferPercent.MatchString(o.Status.Progress) {
-			d.TransferProgress = o.Status.Progress
-		}
-		switch f := strings.ToUpper(o.Metadata.Annotations.Format); f {
-		case "QCOW2", "ISO":
-			d.Format = f
-		}
-		if d.Blank {
-			d.Format = ""
+		d := Disk{Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
+		if !metricsOnly {
+			d.FluxOwner, d.Blank, d.UID = fluxOwner(&o), o.Spec.Source.Blank != nil, o.Metadata.UID
+			switch {
+			case o.Spec.Source.HTTP != nil:
+				d.ImageSource = "Web image"
+			case o.Spec.Source.Registry != nil:
+				d.ImageSource = "Registry image"
+			case o.Spec.Source.PVC != nil:
+				d.ImageSource = "Claim copy"
+			}
+			if transferPercent.MatchString(o.Status.Progress) {
+				d.TransferProgress = o.Status.Progress
+			}
+			switch f := strings.ToUpper(o.Metadata.Annotations.Format); f {
+			case "QCOW2", "ISO":
+				d.Format = f
+			}
+			if d.Blank {
+				d.Format = ""
+			}
 		}
 		if d.Phase == "" {
 			d.Phase = "Unknown"

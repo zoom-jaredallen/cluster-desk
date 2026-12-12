@@ -12,8 +12,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -21,7 +23,31 @@ import (
 	cm "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	cmmeta "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 )
+
+func TestTypedCertificateSummaryParity(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, raw := range []string{
+		`{"metadata":{"name":"leaf","namespace":"lab","generation":2,"uid":"test","labels":{"app.kubernetes.io/managed-by":"clusterdesk"}},"spec":{"issuerRef":{"name":"ca"},"dnsNames":["example.test"],"secretName":"leaf-tls"},"status":{"revision":2,"notAfter":"2026-02-01T00:00:00Z","renewalTime":"2026-01-02T00:00:00Z","conditions":[{"type":"Ready","status":"True","observedGeneration":2,"reason":"Ready","lastTransitionTime":"2025-12-01T00:00:00Z"}]}}`,
+		`{"metadata":{"name":"leaf","namespace":"lab","generation":3,"ownerReferences":[{"kind":"Ingress"}]},"spec":{"issuerRef":{"kind":"ClusterIssuer","name":"external"}},"status":{"failedIssuanceAttempts":3,"conditions":[{"type":"Ready","status":"True","observedGeneration":1},{"type":"Issuing","status":"False","observedGeneration":3,"reason":"sensitive"},{"type":"Other","status":"True"}]}}`,
+	} {
+		var v cm.Certificate
+		if err := json.Unmarshal([]byte(raw), &v); err != nil {
+			t.Fatal(err)
+		}
+		m, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := certSummary(&unstructured.Unstructured{Object: m}, now)
+		got, err := pkiSummary(&v, now)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("typed summary differs: %#v; want %#v", got, want)
+		}
+	}
+}
 
 func signedPKITestCSR(t *testing.T, extra ...pkix.Extension) []byte {
 	t.Helper()

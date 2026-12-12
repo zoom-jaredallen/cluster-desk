@@ -38,9 +38,12 @@ func Seal(db Store, key []byte, now time.Time) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	snap := Snapshot{Schema, now.UTC(), map[string]map[string]json.RawMessage{}}
+	var raw []byte
 	n := 0
 	e = db.View(func(t Tx) error {
+		// Bolt values are valid until this read transaction returns. Encode
+		// here so we never need a second owned copy of every stored record.
+		snap := Snapshot{Schema, now.UTC(), map[string]map[string]json.RawMessage{}}
 		for _, b := range archived {
 			rows := map[string]json.RawMessage{}
 			snap.Rows[b] = rows
@@ -49,33 +52,46 @@ func Seal(db Store, key []byte, now time.Time) ([]byte, error) {
 				if n > MaxArchive {
 					return errors.New("backup exceeds size limit")
 				}
-				rows[k] = bytes.Clone(v)
+				rows[k] = v
 				return nil
 			}); err != nil {
 				return err
 			}
 		}
-		return nil
+		var err error
+		raw, err = json.Marshal(snap)
+		return err
 	})
 	if e != nil {
 		return nil, e
 	}
-	raw, e := json.Marshal(snap)
-	if e != nil {
-		return nil, e
-	}
+	defer clear(raw)
 	if len(raw)+len(header)+g.Overhead() > MaxArchive {
 		return nil, errors.New("backup exceeds size limit")
 	}
 	return g.Seal([]byte(header), nil, raw, []byte(header)), nil
 }
 func Unseal(data, key []byte) (Snapshot, error) {
+	return unseal(data, key, nil)
+}
+
+// Consume decrypts a privately owned upload in place and clears the buffer
+// before returning. Hash the ciphertext before calling, never afterwards.
+func Consume(data, key []byte) (Snapshot, error) {
+	defer clear(data)
+	if len(data) < len(header) {
+		return Snapshot{}, ErrArchive
+	}
+	return unseal(data, key, data[len(header):len(header)])
+}
+
+func unseal(data, key, dst []byte) (Snapshot, error) {
 	var s Snapshot
 	g, e := aead(key)
 	if e != nil || len(data) > MaxArchive || !bytes.HasPrefix(data, []byte(header)) {
 		return s, ErrArchive
 	}
-	raw, e := g.Open(nil, nil, data[len(header):], []byte(header))
+	raw, e := g.Open(dst, nil, data[len(header):], []byte(header))
 	if e != nil {
 		return s, ErrArchive
 	}

@@ -10,6 +10,33 @@ import (
 	"time"
 )
 
+func BenchmarkArchive(b *testing.B) {
+	db, err := Open(filepath.Join(b.TempDir(), "archive.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer db.Close()
+	row := append(append([]byte{'"'}, bytes.Repeat([]byte("a"), 8192)...), '"')
+	if err := db.Update(func(tx Tx) error {
+		for i := range 1024 {
+			if err := tx.Put(Profiles, fmt.Sprint(i), row); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		b.Fatal(err)
+	}
+	key := make([]byte, 32)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		if _, err := Seal(db, key, time.Now()); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestStore(t *testing.T) {
 	for _, path := range []string{"", filepath.Join(t.TempDir(), "desk.db")} {
 		s, e := Open(path)
@@ -39,6 +66,11 @@ func TestStore(t *testing.T) {
 		snap, e := Unseal(data, key)
 		if e != nil || string(snap.Rows[Profiles]["one"]) != `{"name":"before"}` {
 			t.Fatalf("roundtrip %v", e)
+		}
+		upload := bytes.Clone(data)
+		restored, err := Consume(upload, key)
+		if err != nil || string(restored.Rows[Profiles]["one"]) != `{"name":"before"}` || !bytes.Equal(upload, make([]byte, len(upload))) {
+			t.Fatal("in-place restore failed")
 		}
 		data[len(data)-1] ^= 1
 		if _, e = Unseal(data, key); e == nil {

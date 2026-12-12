@@ -235,6 +235,9 @@ func projectedStatus(columns, values map[string]string) string {
 // Read lists typed summaries under the caller's transport and namespace. For
 // external modules, discovery must confirm the named resource is namespaced.
 func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, name string) (Result, error) {
+	return r.ReadKind(ctx, c, base, namespace, name, "")
+}
+func (r *Registry) ReadKind(ctx context.Context, c *http.Client, base, namespace, name, kind string) (Result, error) {
 	m, ok := r.modules[name]
 	if !ok || !r.Enabled(name) {
 		return Result{}, &APIError{404, "unknown module"}
@@ -248,6 +251,9 @@ func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, na
 	available, denied := false, false
 	clients := kube.NewClients(base, c)
 	for _, res := range m.resources {
+		if kind != "" && kind != res.Kind {
+			continue
+		}
 		err := readResource(ctx, clients, namespace, res, m.viewer, &out)
 		code := 200
 		if err != nil {
@@ -275,6 +281,9 @@ func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, na
 		default:
 			return Result{}, &APIError{502, fmt.Sprintf("%s: Kubernetes returned HTTP %d", res.Kind, code)}
 		}
+	}
+	if !available && !denied && kind != "" && len(out.Warnings) == 0 {
+		return Result{}, &APIError{400, "Unknown resource kind"}
 	}
 	if !available && denied {
 		return Result{}, &APIError{403, "access denied to requested resources"}

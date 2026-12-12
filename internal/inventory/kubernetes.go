@@ -84,6 +84,13 @@ type listResult struct {
 }
 
 func listPage(ctx context.Context, c *http.Client, endpoint, cursor string, limit int) listResult {
+	var items []object
+	r := decodePage(ctx, c, endpoint, cursor, limit, &items)
+	r.items = items
+	return r
+}
+
+func decodePage[T any](ctx context.Context, c *http.Client, endpoint, cursor string, limit int, items *[]T) listResult {
 	params := url.Values{"limit": {strconv.Itoa(limit)}}
 	if cursor != "" {
 		params.Set("continue", cursor)
@@ -103,8 +110,9 @@ func listPage(ctx context.Context, c *http.Client, endpoint, cursor string, limi
 	}
 	var result struct {
 		Metadata struct{ Continue string }
-		Items    []object
+		Items    []T
 	}
+	result.Items = (*items)[:0]
 	err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&result)
 	resp.Body.Close()
 	if err != nil {
@@ -114,7 +122,8 @@ func listPage(ctx context.Context, c *http.Client, endpoint, cursor string, limi
 	if cursor != "" && result.Metadata.Continue == cursor {
 		return listResult{err: errors.New("API returned a repeated list cursor")}
 	}
-	return listResult{status: 200, items: result.Items, cursor: result.Metadata.Continue}
+	*items = result.Items
+	return listResult{status: 200, cursor: result.Metadata.Continue}
 }
 
 func list(ctx context.Context, c *http.Client, endpoint string) listResult {
@@ -125,7 +134,11 @@ func list(ctx context.Context, c *http.Client, endpoint string) listResult {
 		if result.err != nil || result.status != 200 {
 			return result
 		}
-		items = append(items, result.items...)
+		if page == 0 {
+			items = result.items
+		} else {
+			items = append(items, result.items...)
+		}
 		cursor = result.cursor
 		if cursor == "" {
 			return listResult{status: 200, items: items}

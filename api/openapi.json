@@ -68,6 +68,16 @@
         "operationId": "inventory",
         "parameters": [
           {
+            "name": "section",
+            "in": "query",
+            "description": "Read only compute (nodes, metrics, VMs and instances) or disks (DataVolumes and claims). Omitted sections have empty arrays. Warnings cover only the requested section.",
+            "schema": {
+              "type": "string",
+              "enum": ["compute", "disks"]
+            },
+            "required": false
+          },
+          {
             "name": "namespace",
             "in": "query",
             "schema": {
@@ -105,6 +115,16 @@
         "operationId": "inventoryEvents",
         "parameters": [
           {
+            "name": "topic",
+            "in": "query",
+            "description": "Select workload kind invalidations instead of inventory invalidations.",
+            "schema": {
+              "type": "string",
+              "enum": ["workloads"]
+            },
+            "required": false
+          },
+          {
             "name": "namespace",
             "in": "query",
             "schema": {
@@ -141,6 +161,16 @@
       "get": {
         "operationId": "moduleInventory",
         "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "For workloads, return only this built-in kind and its warnings.",
+            "schema": {
+              "type": "string",
+              "enum": ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"]
+            },
+            "required": false
+          },
           {
             "name": "module",
             "in": "path",

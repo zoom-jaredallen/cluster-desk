@@ -56,11 +56,11 @@ function useDeskNavigation({page,ns,groups,inventory,workloads,revision,enabled,
  const needs=new Set(browsing?saved.filter(isResource).map(u=>split(u).page):[]);
  const requested=(p:Page)=>enabled&&allowed.has(p)&&(open||needs.has(p));
  const suffix=namespaced(ns);
- const inv=useData<Snapshot>(!inventory&&["vms","disks","nodes"].some(p=>requested(p as Page))?"/api/v1/inventory"+suffix:"",revision,12000);
- const apps=useData<ModuleList>(!workloads&&requested("workloads")?"/api/v1/modules/workloads"+suffix:"",revision,12000);
- const pvc=useData<StorageClaimList>(requested("storage")?"/api/v1/storage/claims"+suffix:"",revision,12000);
- const cert=useData<CertificateList>(requested("certificates")?"/api/v1/certificates"+suffix:"",revision,12000);
- const namespaces=useData<ManagedList>(requested("namespaces")?scopeURL:"",revision,12000);
+ const inv=useData<Snapshot>(!inventory&&["vms","disks","nodes"].some(p=>requested(p as Page))?"/api/v1/inventory"+suffix:"",revision,undefined,12000);
+ const apps=useData<ModuleList>(!workloads&&requested("workloads")?"/api/v1/modules/workloads"+suffix:"",revision,undefined,12000);
+ const pvc=useData<StorageClaimList>(requested("storage")?"/api/v1/storage/claims"+suffix:"",revision,undefined,12000);
+ const cert=useData<CertificateList>(requested("certificates")?"/api/v1/certificates"+suffix:"",revision,undefined,12000);
+ const namespaces=useData<ManagedList>(requested("namespaces")?scopeURL:"",revision,undefined,12000);
  const providers=[inv,apps,pvc,cert,namespaces];
  const busy=providers.some(p=>p.busy);
  const incomplete=[

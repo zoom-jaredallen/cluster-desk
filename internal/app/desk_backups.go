@@ -356,12 +356,12 @@ func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Cli
 	if e != nil {
 		return kube.E(400, "Cannot read backup. Maximum size is 12 MiB.")
 	}
-	snap, e := state.Unseal(raw, key)
+	digest := deskDigest(raw)
+	snap, e := state.Consume(raw, key)
 	if e != nil || validateArchive(snap) != nil {
 		return kube.E(400, "Backup authentication or validation failed. Check the file and mounted key.")
 	}
 	actor := s.profileKey(r)
-	digest := deskDigest(raw)
 	now := time.Now()
 	if strings.HasSuffix(r.URL.Path, "/review") {
 		var rev string

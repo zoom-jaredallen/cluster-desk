@@ -1,5 +1,5 @@
 // Package watch signals that an authorized inventory snapshot may be stale.
-// Each subscription owns its Kubernetes client, watch streams and bounded queue.
+// Equivalent readers can share upstream streams but have independent queues.
 package watch
 
 import (
@@ -54,6 +54,12 @@ func Subscribe(ctx context.Context, c *http.Client, base, namespace string) *Sub
 	return SubscribeEnabled(ctx, c, base, namespace, func(string) bool { return true })
 }
 func SubscribeEnabled(ctx context.Context, c *http.Client, base, namespace string, enabled func(string) bool) *Subscription {
+	return SubscribeResources(ctx, c, base, namespace, enabled, nil)
+}
+
+type Resource struct{ Kind, Prefix, Plural string }
+
+func SubscribeResources(ctx context.Context, c *http.Client, base, namespace string, enabled func(string) bool, workloads []Resource) *Subscription {
 	s := newSubscription()
 	if namespace != "" && !kube.Label(namespace) {
 		close(s.Done)
@@ -68,8 +74,14 @@ func SubscribeEnabled(ctx context.Context, c *http.Client, base, namespace strin
 		{"nodes", "/api/v1/nodes"}, {"vms", "/apis/kubevirt.io/v1" + scope + "/virtualmachines"}, {"vms", "/apis/kubevirt.io/v1" + scope + "/virtualmachineinstances"}, {"disks", "/apis/cdi.kubevirt.io/v1beta1" + scope + "/datavolumes"},
 	}
 	var wg sync.WaitGroup
+	if workloads != nil {
+		endpoints = nil
+		for _, r := range workloads {
+			endpoints = append(endpoints, struct{ key, path string }{r.Kind, r.Prefix + scope + "/" + r.Plural})
+		}
+	}
 	for _, e := range endpoints {
-		if !enabled(e.key) {
+		if workloads == nil && !enabled(e.key) {
 			continue
 		}
 		wg.Add(1)
@@ -77,6 +89,79 @@ func SubscribeEnabled(ctx context.Context, c *http.Client, base, namespace strin
 	}
 	go func() { wg.Wait(); close(s.Done) }()
 	return s
+}
+
+// Broker fans out invalidations only. Each subscriber has its own bounded
+// pending set, and only the final disconnect tears down upstream streams.
+type Broker[K comparable] struct {
+	sync.Mutex
+	groups map[K]*group
+}
+type group struct {
+	cancel  context.CancelFunc
+	members map[*Subscription]bool
+	seen    map[string]bool
+}
+
+func (b *Broker[K]) Join(ctx context.Context, key K, start func(context.Context) *Subscription) *Subscription {
+	b.Lock()
+	defer b.Unlock()
+	if b.groups == nil {
+		b.groups = make(map[K]*group)
+	}
+	g := b.groups[key]
+	if g == nil {
+		work, cancel := context.WithCancel(context.Background())
+		g = &group{cancel: cancel, members: make(map[*Subscription]bool), seen: make(map[string]bool)}
+		b.groups[key] = g
+		up := start(work)
+		go func() {
+			defer cancel()
+			for {
+				select {
+				case <-up.Done:
+					b.Lock()
+					if b.groups[key] == g {
+						delete(b.groups, key)
+					}
+					for member := range g.members {
+						close(member.Done)
+					}
+					b.Unlock()
+					return
+				case <-up.Updates:
+					names := up.Drain()
+					b.Lock()
+					for _, name := range names {
+						g.seen[name] = true
+					}
+					for member := range g.members {
+						for _, name := range names {
+							member.invalidate(name)
+						}
+					}
+					b.Unlock()
+				}
+			}
+		}()
+	}
+	sub := newSubscription()
+	g.members[sub] = true
+	// A late joiner needs the same initial reconciliation as the first reader:
+	// a mutation may have occurred between its GET and joining this stream.
+	for name := range g.seen {
+		sub.invalidate(name)
+	}
+	context.AfterFunc(ctx, func() {
+		b.Lock()
+		defer b.Unlock()
+		delete(g.members, sub)
+		if len(g.members) == 0 && b.groups[key] == g {
+			delete(b.groups, key)
+			g.cancel()
+		}
+	})
+	return sub
 }
 func pause(ctx context.Context, delay time.Duration) bool {
 	t := time.NewTimer(delay)

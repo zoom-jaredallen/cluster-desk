@@ -32,6 +32,27 @@ func TestDraftPreviewUsesDeclaredColumnsOnly(t *testing.T) {
 	}
 }
 
+func TestWorkloadKind(t *testing.T) {
+	reg, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/apis/batch/v1/namespaces/lab/jobs" || r.URL.Query().Get("limit") != "100" {
+			t.Errorf("unexpected list: %s", r.URL)
+		}
+		fmt.Fprint(w, `{"items":[{"metadata":{"name":"job","namespace":"lab"}}]}`)
+	}))
+	defer up.Close()
+	out, err := reg.ReadKind(t.Context(), up.Client(), up.URL, "lab", "workloads", "Job")
+	if err != nil || len(out.Items) != 1 || out.Items[0].Kind != "Job" {
+		t.Fatal(err, out)
+	}
+	if _, err := reg.ReadKind(t.Context(), up.Client(), up.URL, "lab", "workloads", "Secret"); err == nil {
+		t.Fatal("unknown kind allowed")
+	}
+}
+
 func custom(t *testing.T, s string) (*Registry, error) {
 	t.Helper()
 	d := t.TempDir()

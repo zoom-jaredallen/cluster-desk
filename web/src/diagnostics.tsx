@@ -1,6 +1,7 @@
 import { guestURL, query } from "./vm-route";
 import { PodHistory } from "./history-view";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { Download, RefreshCw, TriangleAlert, ChevronRight } from "lucide-react";
 import type { VM, VMDiagnostics } from "./api/generated";
 import { Pair, Status, Warnings } from "./components";
@@ -103,17 +104,7 @@ export function Diagnostics({
   summary?: boolean;
 }) {
   const [rev, setRev] = useState(0);
-  useEffect(() => {
-    const refresh = () => {
-      if (!document.hidden) setRev((v) => v + 1);
-    };
-    const timer = window.setInterval(refresh, 15000);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
+  useVisibleRefresh(15000, () => setRev(v => v + 1));
   const url = vm.uid
     ? "/api/v1/namespaces/" +
       encodeURIComponent(vm.namespace) +

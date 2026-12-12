@@ -160,7 +160,7 @@ export function useRows<T>({
   const col = columns.find(
     (c) => c.key === sort && (direction === "asc" || direction === "desc"),
   );
-  const matches = rows.filter((row) => {
+  const matches = !active ? (col ? rows.slice() : rows) : rows.filter((row) => {
     const excluded = facets.some((f) => {
       const value = settings[f.key];
       if (!value) return false;
@@ -181,7 +181,9 @@ export function useRows<T>({
   });
   if (col) {
     const key = col.sort ?? col.value;
-    matches.sort((a, b) => compare(key(a), key(b), direction === "desc"));
+    const values = new Map<T, Value>();
+    for (const row of matches) values.set(row, key(row));
+    matches.sort((a, b) => compare(values.get(a), values.get(b), direction === "desc"));
   }
   const group = groups.find((g) => g.key === settings.groupBy);
   if (group)

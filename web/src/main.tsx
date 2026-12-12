@@ -78,7 +78,7 @@ import { CreateVM } from "./create-vm";
 import { PoolsDrawer } from "./pools";
 import { AttachDrawer, UploadDrawer } from "./actions";
 import type { KnownDisk } from "./actions";
-import { useInventoryEvents } from "./use-inventory-events";
+import { useInventoryEvents, mergeInventory, mergeWorkloads } from "./use-inventory-events";
 import { useData } from "./use-data";
 import { SignIn, SignInBar, Handover } from "./sign-in";
 import type { SignInNotice } from "./sign-in";
@@ -541,7 +541,7 @@ function App() {
   const navigation=groups(Object.values(available).flat(),enabled);
   const context=page==="namespaces"&&!namespace?networkQuery.get("context")||"":namespace;
   const personal=page==="favourites"||page==="recent";
-  const watchRevision = useInventoryEvents(
+  const inventoryChange = useInventoryEvents(
     enabled &&
       !observePage &&
       !operationsPage &&
@@ -558,6 +558,14 @@ function App() {
       !activityPage
       ? "/api/v1/events" + namespaced(namespace)
       : "",
+  );
+  const watchRevision = inventoryChange.revision;
+  const workloadChange = useInventoryEvents(
+    enabled && page === "workloads" && known.has("workloads") && !sheet
+      ? "/api/v1/events?topic=workloads" + (namespace ? "&namespace=" + encodeURIComponent(namespace) : "")
+      : "",
+    true,
+    session.data?.mode === "managed" && !session.data.allNamespaceAdmin && !namespace,
   );
   const inv = useData<Snapshot>(
     enabled &&
@@ -576,7 +584,8 @@ function App() {
       !activityPage
       ? "/api/v1/inventory" + namespaced(namespace)
       : "",
-    revision + watchRevision,
+    revision,
+    { ...inventoryChange, parameter: "section", canMerge: old => !old.warnings.length, merge: mergeInventory },
   );
   const mod = useData<ModuleList>(
     enabled &&
@@ -589,14 +598,8 @@ function App() {
           namespaced(namespace)
       : "",
     revision,
+    page === "workloads" ? { ...workloadChange, parameter: "kind", canMerge: old => !old.warnings.length, merge: mergeWorkloads } : undefined,
   );
-  useEffect(() => {
-    if (!enabled || page !== "workloads" || sheet) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) setRev((v) => v + 1);
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, [enabled, page, sheet]);
   const result = activityPage ? activity : optional ? mod : inv,
     s = inv.data || empty;
   const history = useHistory(

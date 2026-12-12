@@ -47,6 +47,10 @@ func TestMixedInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	scrape, err := ReadMetrics(t.Context(), server.Client(), server.URL, "lab", func(string) bool { return true })
+	if err != nil || Metrics(scrape) != Metrics(s) {
+		t.Fatalf("metrics differ from inventory: %v", err)
+	}
 	if len(s.Warnings) != 0 || len(s.VMs) != 2 || len(s.Nodes) != 2 || len(s.Disks) != 1 {
 		t.Fatalf("unexpected snapshot %+v", s)
 	}

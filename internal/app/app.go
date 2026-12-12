@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api"
@@ -136,6 +137,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	type action = func(http.ResponseWriter, *http.Request, *http.Client) error
 	allowedMethods := map[string][]string{}
+	var generation atomic.Uint64
 	registerFor := func(required ...string) func(string, bool, action) {
 		return func(pattern string, write bool, a action) {
 			method, path, _ := strings.Cut(pattern, " ")
@@ -161,6 +163,7 @@ func (s *Server) Handler() http.Handler {
 					}
 				}
 				if write {
+					defer generation.Add(1)
 					recorder := &activityWriter{ResponseWriter: w}
 					defer s.audit(recorder, r, pattern)
 					w = recorder
@@ -176,6 +179,13 @@ func (s *Server) Handler() http.Handler {
 					}
 				}
 				ctx := r.Context()
+				if pattern == "GET /api/v1/inventory" {
+					// Bind the key to the exact credential used for the client, even
+					// if the session expires while this request is in progress.
+					key := s.readKey(r, token, r.URL.Query().Get("section"))
+					key.generation = generation.Load()
+					ctx = context.WithValue(ctx, inventoryScopeKey{}, key)
+				}
 				if !strings.HasSuffix(pattern, "/content") && !strings.HasSuffix(pattern, "/stream") && !strings.HasSuffix(pattern, "/logs") {
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
@@ -469,7 +479,7 @@ func (s *Server) Handler() http.Handler {
 		default:
 			return kube.E(429, "Another inventory scrape is running")
 		}
-		data, err := inventory.ReadEnabled(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
+		data, err := inventory.ReadMetrics(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
 		if err != nil {
 			return err
 		}
@@ -477,20 +487,31 @@ func (s *Server) Handler() http.Handler {
 		_, err = io.WriteString(w, inventory.Metrics(data))
 		return err
 	})
+	var reads inventoryReads
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		snapshot, err := inventory.ReadEnabled(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), s.Modules.Enabled)
+		key := r.Context().Value(inventoryScopeKey{}).(readScope)
+		snapshot, err := reads.load(r.Context(), key, func(ctx context.Context) (inventory.Snapshot, error) {
+			data, err := inventory.ReadSection(ctx, c, s.Cluster.Base, key.namespace, s.Modules.Enabled, key.section)
+			if err == nil {
+				s.Gateways.apply(data.VMs)
+			}
+			return data, err
+		})
 		if err == nil {
-			s.Gateways.apply(snapshot.VMs)
 			output(w, 200, snapshot)
 		}
 		return err
 	})
 	register("GET /api/v1/modules/{module}/capabilities", false, s.moduleCapabilities(reviews))
 	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		kind := r.URL.Query().Get("kind")
+		if kind != "" && r.PathValue("module") != "workloads" {
+			return kube.E(400, "Kind filter requires workloads")
+		}
 		if s.Mode == "managed" && !s.allNamespaceAdmin(r) && r.PathValue("module") == "workloads" && r.URL.Query().Get("namespace") == "" {
 			result := modules.Result{Module: "workloads", Items: []modules.Item{}, Warnings: []string{}}
 			for _, ns := range s.Managed.namespaces {
-				part, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, ns, "workloads")
+				part, err := s.Modules.ReadKind(r.Context(), c, s.Cluster.Base, ns, "workloads", kind)
 				if err != nil {
 					var e *modules.APIError
 					if errors.As(err, &e) && e.StatusCode == 403 {
@@ -507,7 +528,7 @@ func (s *Server) Handler() http.Handler {
 			output(w, 200, result)
 			return nil
 		}
-		result, err := s.Modules.Read(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), r.PathValue("module"))
+		result, err := s.Modules.ReadKind(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), r.PathValue("module"), kind)
 		if err == nil {
 			output(w, 200, result)
 		}

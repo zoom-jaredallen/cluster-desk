@@ -1,4 +1,5 @@
 import { deskRequest } from "./desk-profile";
+import { useVisibleRefresh } from "./use-visible-refresh";
 import type { PowerTarget, PowerTasks } from "./api/generated";
 import {
   createContext,
@@ -90,18 +91,7 @@ export function VMTasks({
       ].sort((a, b) => b.at - a.at)
     : local;
   const pendingRemote = remote.data?.items.some(active);
-  useEffect(() => {
-    if (!background) return;
-    function refresh() {
-      if (!document.hidden) advance((n) => n + 1);
-    }
-    const interval = setInterval(refresh, pendingRemote ? 3000 : 30000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [background, pendingRemote]);
+  useVisibleRefresh(background ? (pendingRemote ? 3000 : 30000) : 0, () => advance(n => n + 1), true);
   async function batch(action: Power, targets: PowerTarget[]) {
     try {
       await deskRequest<PowerTasks>("tasks", "POST", {
@@ -150,13 +140,7 @@ export function VMTasks({
       : "",
     tick,
   );
-  useEffect(() => {
-    if (!watching) return;
-    const id = setInterval(() => {
-      if (!document.hidden) advance((n) => n + 1);
-    }, 5000);
-    return () => clearInterval(id);
-  }, [watching]);
+  useVisibleRefresh(watching ? 5000 : 0, () => advance(n => n + 1));
   useEffect(() => {
     if (watching)
       update((old) =>

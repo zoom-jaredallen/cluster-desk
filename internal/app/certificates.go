@@ -341,7 +341,10 @@ func certSummary(v *unstructured.Unstructured, now time.Time) client.Certificate
 	report.NotAfter, expiry = certTime(v.Object, "status", "notAfter")
 	report.RenewalTime, renewal = certTime(v.Object, "status", "renewalTime")
 	report.LastFailureTime, _ = certTime(v.Object, "status", "lastFailureTime")
+	return certificateState(report, v.GetDeletionTimestamp() != nil, expiry, renewal, now)
+}
 
+func certificateState(report client.Certificate, deleting bool, expiry, renewal, now time.Time) client.Certificate {
 	ready, notReady, issuing := false, false, false
 	failed := report.FailedIssuanceAttempts != nil && *report.FailedIssuanceAttempts > 0
 	for _, c := range report.Conditions {
@@ -357,7 +360,7 @@ func certSummary(v *unstructured.Unstructured, now time.Time) client.Certificate
 		}
 	}
 	switch {
-	case v.GetDeletionTimestamp() != nil:
+	case deleting:
 		report.Status = "deleting"
 	case !expiry.IsZero() && !expiry.After(now):
 		report.Status = "expired"
@@ -448,18 +451,68 @@ func certStatusInt(v *unstructured.Unstructured, key string) *int {
 	return &n
 }
 
-// Reuse the legacy status projection so issuance responses and live reads agree.
-// Only the detail route includes a complete editable policy.
-func pkiSummary(v *cm.Certificate, now time.Time) (client.Certificate, error) {
-	raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(v)
-	if err != nil {
-		return client.Certificate{}, kube.E(502, "Cannot interpret certificate status.")
+func certificateDate(t *meta.Time) string {
+	if t == nil || t.IsZero() {
+		return ""
 	}
-	row := certSummary(&unstructured.Unstructured{Object: raw}, now)
+	return t.UTC().Format(time.RFC3339)
+}
+
+func certificateCount(n *int) *int {
+	if n == nil || *n < 0 || *n > 1<<31-1 {
+		return nil
+	}
+	return n
+}
+
+// Project directly from the SDK. Avoid materializing metadata and spec maps
+// for every row, especially managedFields and unrelated issuance policy.
+func pkiSummary(v *cm.Certificate, now time.Time) (client.Certificate, error) {
+	r := v.Spec.IssuerRef
+	ref := client.CertificateIssuer{Name: r.Name, Kind: r.Kind, Group: r.Group}
+	if ref.Kind == "" {
+		ref.Kind = issuers.kind
+	}
+	if ref.Group == "" {
+		ref.Group = certGroup
+	}
+	if ref.Kind == issuers.kind {
+		ref.Namespace = v.Namespace
+	}
+	s := &v.Status
+	row := client.Certificate{
+		Name: v.Name, Namespace: v.Namespace, UID: string(v.UID), Owner: pkiOwner(v), ResourceVersion: v.ResourceVersion,
+		DnsNames: append([]string{}, v.Spec.DNSNames...), SecretName: v.Spec.SecretName, Issuer: ref,
+		Status: "unknown", Renewal: "unknown", Source: "external", Conditions: []client.CertificateCondition{},
+		Revision: certificateCount(s.Revision), FailedIssuanceAttempts: certificateCount(s.FailedIssuanceAttempts),
+		NotBefore: certificateDate(s.NotBefore), NotAfter: certificateDate(s.NotAfter),
+		RenewalTime: certificateDate(s.RenewalTime), LastFailureTime: certificateDate(s.LastFailureTime),
+	}
+	if v.Labels[certManagerLabel] == "clusterdesk" && certSecretName.MatchString(row.SecretName) && len(v.OwnerReferences) == 0 && !externallyManaged(v.ObjectMeta) {
+		row.Source = "clusterDesk"
+	}
+	for _, c := range s.Conditions {
+		if c.Type != "Ready" && c.Type != "Issuing" {
+			continue
+		}
+		status := string(c.Status)
+		if status != "True" && status != "False" {
+			status = "Unknown"
+		}
+		row.Conditions = append(row.Conditions, client.CertificateCondition{Type: string(c.Type), Status: status,
+			Current: c.ObservedGeneration > 0 && c.ObservedGeneration == v.Generation, Reason: certReason(c.Reason), LastTransitionTime: certificateDate(c.LastTransitionTime)})
+	}
 	if key := v.Spec.PrivateKey; key != nil && key.Algorithm != "" {
 		row.Policy = &client.PKIPolicy{Algorithm: string(key.Algorithm)}
 	}
-	return row, nil
+	var expiry, renewal time.Time
+	if s.NotAfter != nil {
+		expiry = s.NotAfter.Time.Truncate(time.Second)
+	}
+	if s.RenewalTime != nil {
+		renewal = s.RenewalTime.Time.Truncate(time.Second)
+	}
+	return certificateState(row, v.DeletionTimestamp != nil, expiry, renewal, now), nil
 }
 
 func pkiInventory(ctx context.Context, c *kube.Clients, ns string, report *client.CertificateList) error {

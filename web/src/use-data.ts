@@ -7,9 +7,17 @@ type Result<T> = {
   sampled?: Date;
   busy: boolean;
 };
-export function useData<T>(url: string, revision: number, timeoutMs=0): Result<T> {
+type Incremental<T> = {
+  revision: number;
+  filter: string;
+  parameter: "section" | "kind";
+  canMerge: (old: T) => boolean;
+  merge: (old: T, next: T, filter: string) => T | undefined;
+};
+export function useData<T>(url: string, revision: number, change?: Incremental<T>, timeoutMs=0): Result<T> {
   const [result, setResult] = useState<Result<T>>({ url, busy: true });
-  const refresh = useRef<(() => void) | undefined>(undefined);
+  const refresh = useRef<((filter: string) => void) | undefined>(undefined);
+  const last = useRef({ url: "", revision: -1, event: -1 });
   useEffect(() => {
     if (!url) {
       setResult({ url: "", busy: false });
@@ -17,8 +25,10 @@ export function useData<T>(url: string, revision: number, timeoutMs=0): Result<T
     }
     let pending = false;
     let running = false;
+    let current: T | undefined;
     const controller = new AbortController();
-    async function read() {
+    async function read(filter = "") {
+      if (controller.signal.aborted) return;
       if (running) {
         pending = true;
         return;
@@ -31,7 +41,9 @@ export function useData<T>(url: string, revision: number, timeoutMs=0): Result<T
       );
       let status: number | undefined;
       try {
-        const response = await fetch(url, {
+        const partial = change && current !== undefined && filter && change.canMerge(current);
+        const target = partial ? `${url}${url.includes("?") ? "&" : "?"}${change.parameter}=${encodeURIComponent(filter)}` : url;
+        const response = await fetch(target, {
           credentials: "same-origin",
           headers: { Accept: "application/json" },
           cache: "no-store",
@@ -39,6 +51,11 @@ export function useData<T>(url: string, revision: number, timeoutMs=0): Result<T
         });
         status = response.status;
         if (!response.ok) {
+          if (partial && [403, 404].includes(response.status)) {
+            current = undefined;
+            pending = true;
+            return;
+          }
           if (
             response.status === 401 &&
             url !== "/api/v1/session" &&
@@ -56,10 +73,18 @@ export function useData<T>(url: string, revision: number, timeoutMs=0): Result<T
               .join(" · "),
           );
         }
-        const data = (await response.json()) as T;
+        const next = (await response.json()) as T;
+        const data = partial && current !== undefined ? change.merge(current, next, filter) : next;
+        if (data === undefined) {
+          current = undefined;
+          pending = true;
+          return;
+        }
+        current = data;
         if (!controller.signal.aborted)
           setResult({ url, data, busy: false, sampled: new Date() });
       } catch (e) {
+        current = undefined;
         if (!controller.signal.aborted)
           setResult({
             url,
@@ -75,14 +100,17 @@ export function useData<T>(url: string, revision: number, timeoutMs=0): Result<T
         }
       }
     }
-    refresh.current = () => void read();
+    refresh.current = filter => void read(filter);
     return () => {
       refresh.current = undefined;
       controller.abort();
     };
-  }, [url,timeoutMs]);
+  }, [url, change?.merge, change?.parameter,timeoutMs]);
   useEffect(() => {
-    refresh.current?.();
-  }, [url, revision,timeoutMs]);
+    const event = change?.revision ?? 0;
+    const old = last.current;
+    last.current = { url, revision, event };
+    refresh.current?.(old.url === url && old.revision === revision && old.event !== event ? change?.filter ?? "" : "");
+  }, [url, revision, change?.revision, change?.merge, change?.parameter,timeoutMs]);
   return result.url === url ? result : { url, busy: !!url };
 }

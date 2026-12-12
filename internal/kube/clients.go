@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	apps "k8s.io/client-go/kubernetes/typed/apps/v1"
 	auth "k8s.io/client-go/kubernetes/typed/authorization/v1"
+	batch "k8s.io/client-go/kubernetes/typed/batch/v1"
 	core "k8s.io/client-go/kubernetes/typed/core/v1"
 	slicesapi "k8s.io/client-go/kubernetes/typed/discovery/v1"
 	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
@@ -31,6 +32,7 @@ type Clients struct {
 	networking    func() (*networking.NetworkingV1Client, error)
 	core          func() (*core.CoreV1Client, error)
 	apps          func() (*apps.AppsV1Client, error)
+	batch         func() (*batch.BatchV1Client, error)
 	authorization func() (*auth.AuthorizationV1Client, error)
 	dynamic       func() (*dynamic.DynamicClient, error)
 	discovery     func() (*core.CoreV1Client, error)
@@ -48,6 +50,7 @@ func NewClients(base string, caller *http.Client) *Clients {
 		networking:    sync.OnceValues(func() (*networking.NetworkingV1Client, error) { return networking.NewForConfigAndClient(cfg, c) }),
 		core:          sync.OnceValues(func() (*core.CoreV1Client, error) { return core.NewForConfigAndClient(cfg, c) }),
 		apps:          sync.OnceValues(func() (*apps.AppsV1Client, error) { return apps.NewForConfigAndClient(cfg, c) }),
+		batch:         sync.OnceValues(func() (*batch.BatchV1Client, error) { return batch.NewForConfigAndClient(cfg, c) }),
 		authorization: sync.OnceValues(func() (*auth.AuthorizationV1Client, error) { return auth.NewForConfigAndClient(cfg, c) }),
 		dynamic:       sync.OnceValues(func() (*dynamic.DynamicClient, error) { return dynamic.NewForConfigAndClient(cfg, c) }),
 		discovery: sync.OnceValues(func() (*core.CoreV1Client, error) {
@@ -126,6 +129,12 @@ func (c *Clients) ListPage(ctx context.Context, gvr schema.GroupVersionResource,
 		api = k.RESTClient()
 	case "apps/v1":
 		k, err := c.AppsV1()
+		if err != nil {
+			return err
+		}
+		api = k.RESTClient()
+	case "batch/v1":
+		k, err := c.batch()
 		if err != nil {
 			return err
 		}
