@@ -365,6 +365,7 @@ test("scope and placement use live fields and expose missing telemetry", async (
   await page.getByRole("button", { name: "pi5" }).waitFor();
   assert.equal(await page.getByText("Unavailable", { exact: true }).count(), 2);
   await page.getByRole("link", { name: "Virtual machines" }).click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Host architecture filter").selectOption("arm64");
   assert.equal(await page.locator("tbody tr").count(), 1);
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
@@ -4170,6 +4171,7 @@ test("table sorting survives reload, filters combine, and VM selections stay bou
     await page.locator("tbody .resource-name").first().innerText(),
     "pi-vm",
   );
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Host architecture filter").selectOption("arm64");
   await page.getByLabel("Search resources").fill("running root");
   assert.equal(await page.locator("tbody tr").count(), 1);
@@ -8517,6 +8519,7 @@ test("RC19 explorer, saved views, inspector, direct links and stale identities",
   vms[0].application = "edge-gateway-qualification-long-name";
   vms[0].interfaces = [{ name: "default", address: "192.0.2.11" }];
   await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await page.getByRole("button", { name: "Toggle lab" }).click();
   await page.locator(".vm-app").filter({ hasText: "edge" }).click();
   await page.getByRole("button", { name: "Views", exact: true }).click();
@@ -9330,9 +9333,10 @@ test("RC25 toolbar keeps deletion single, visible and keyboard accessible", asyn
   await page.goto(base + "/#/vms");
   const bar = page.getByRole("group", { name: "VM actions" }),
     trash = bar.getByRole("button", { name: "Review VM deletion" });
-  await trash.waitFor();
-  assert.ok(await trash.isDisabled());
+  await page.getByLabel("Select lab/debian-test").waitFor();
+  assert.equal(await bar.count(), 0);
   await page.getByLabel("Select lab/debian-test").check();
+  await trash.waitFor();
   await trash.focus();
   await page.getByRole("tooltip").getByText("Delete VM").waitFor();
   await page.keyboard.press("Escape");
@@ -9364,6 +9368,7 @@ test("RC25 toolbar keeps deletion single, visible and keyboard accessible", asyn
   await d.getByRole("button", { name: "Cancel" }).click();
   await bar.getByRole("button", { name: "Show action labels" }).click();
   await page.reload();
+  await page.getByLabel("Select lab/debian-test").check();
   await bar
     .getByRole("button", { name: "Show action labels", pressed: true })
     .waitFor();
@@ -9584,6 +9589,7 @@ test("RC25 touch labels, action names and blocked reasons fit a narrow viewport"
   const { page } = await fixture(t, { touch: true });
   await access(page, "administrator");
   await page.goto(base + "/#/vms");
+  await page.getByLabel("Select VMs on this page").check();
   const bar = page.getByRole("group", { name: "VM actions" });
   await bar
     .getByRole("button", { name: "Show action labels", pressed: true })
@@ -11083,4 +11089,118 @@ test("workload edits retain the draft after input validation fails", async (t) =
     .filter({ hasText: "Choose a smaller replica count." })
     .waitFor();
   assert.equal(await d.getByLabel("Desired replicas").inputValue(), "99");
+});
+test("inventory presentation persists per table and explicit URL order wins", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(base + "/#/disks?namespace=lab");
+  const settings = page.getByRole("button", {
+    name: "Table settings for disks",
+  });
+  await settings.click({ timeout: 3000 });
+  await page.getByLabel("Compact rows").check();
+  await page.getByLabel("Show Storage class").uncheck();
+  await page.getByLabel("Capacity width").selectOption("240");
+  await page.getByRole("button", { name: "Move Capacity earlier" }).click();
+  await page.getByLabel("Group rows by").selectOption("status");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Sort by Capacity" }).click();
+  await page.goto(base + "/#/nodes");
+  await page.getByRole("button", { name: "Table settings for nodes" }).click();
+  assert.equal(await page.getByLabel("Compact rows").isChecked(), false);
+  await page.keyboard.press("Escape");
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.locator('th[aria-sort="ascending"]').waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Sort by Storage class" }).count(),
+    0,
+  );
+  assert.match(await page.locator("thead th").nth(1).innerText(), /Capacity/);
+  await settings.click();
+  assert.ok(await page.getByLabel("Compact rows").isChecked());
+  assert.equal(await page.getByLabel("Capacity width").inputValue(), "240");
+  assert.equal(await page.getByLabel("Group rows by").inputValue(), "status");
+  await page.keyboard.press("Escape");
+  await page.goto(base + "/#/disks?sort=capacity:desc");
+  await page.locator('th[aria-sort="descending"]').waitFor();
+  await settings.click();
+  await page.getByRole("button", { name: "Reset view" }).click();
+  assert.ok(await page.getByLabel("Show Storage class").isChecked());
+  assert.equal(await page.getByLabel("Capacity width").inputValue(), "0");
+  assert.equal(await page.getByLabel("Group rows by").inputValue(), "");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("th[aria-sort]").count(), 0);
+});
+
+test("VM bulk review excludes selected rows outside the page until explicitly included", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].status = "Stopped";
+  const writes = [];
+  await page.route("**/vms/*/start", (r) => {
+    writes.push(r.request().headers()["x-clusterdesk-vm-uid"]);
+    return r.fulfill({ status: 202 });
+  });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByLabel("Select VMs on this page").check();
+  await page.getByLabel("Search resources").fill("debian-test");
+  await page
+    .getByRole("button", { name: "Show selected" })
+    .click({ timeout: 3000 });
+  await page
+    .getByRole("dialog")
+    .getByText("lab/pi-vm", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByText("1 eligible · 1 skipped").waitFor();
+  const include = page.getByLabel("Include 1 selected VM outside this page");
+  await include.check();
+  await page.getByText("2 eligible · 0 skipped").waitFor();
+  await include.uncheck();
+  await page.getByRole("button", { name: "Start 1 VM", exact: true }).click();
+  await page.getByText("Accepted", { exact: true }).waitFor();
+  assert.deepEqual(writes, ["vm-stopped"]);
+});
+
+test("VM inventories keep optional navigation and display defaults without keeping selections", async (t) => {
+  const { page, vms } = await fixture(t);
+  for (let i = 0; i < 19; i++)
+    vms.push({ ...vms[0], name: "node-" + i, uid: "node-" + i });
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByRole("button", { name: "Explorer", exact: true }).click();
+  await page
+    .getByRole("complementary", { name: "VM inventory explorer" })
+    .waitFor();
+  await page.getByRole("button", { name: "Collapse inventory" }).click();
+  await page
+    .getByLabel("Rows per page for virtual machines")
+    .selectOption("10");
+  await page
+    .getByRole("button", { name: "Table settings for virtual machines" })
+    .click();
+  await page.getByLabel("Show Guest architecture").uncheck();
+  await page.getByLabel("Compact rows").check();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: /Stopped 1/ }).click();
+  await page.getByLabel("Select lab/debian-test").check();
+  await page.goto(base + "/#/vms?namespace=lab");
+  await page.reload();
+  await page.getByText("Page 1 of 3").waitFor();
+  assert.equal(
+    await page.getByRole("group", { name: "VM actions" }).count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Sort by Guest architecture" })
+      .count(),
+    0,
+  );
+  assert.equal(await page.locator(".resource-grid.table-dense").count(), 1);
+  await page
+    .getByRole("button", { name: "Open guest settings" })
+    .first()
+    .focus();
+  await page.getByRole("tooltip").getByText("lab/pi-vm").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("tooltip").count(), 0);
 });

@@ -69,14 +69,14 @@ dialog footer button svg {
   min-width: 0;
   max-width: 100%;
   font-size: 13px;
-  color: #183246;
+  color: var(--ink, #183246);
 }
 .grid-tools .search input {
   width: 100%;
   padding-inline-start: 35px;
 }
 .grid-tools input::placeholder {
-  color: #576c7b;
+  color: var(--muted, #576c7b);
   opacity: 1;
 }
 .grid-tools .search svg {
@@ -88,7 +88,7 @@ dialog footer button svg {
   max-width: min(100%, 17rem);
 }
 .grid-tools .clear-filters {
-  color: #08678e;
+  color: var(--accent, #08678e);
   border-color: transparent;
 }
 .resource-grid .compact-order,
@@ -119,17 +119,17 @@ dialog footer button svg {
   text-align: left;
   font-size: 12px;
   font-weight: 630;
-  color: #405b6d;
+  color: var(--muted, #405b6d);
   white-space: nowrap;
 }
 .resource-grid th button svg {
-  color: #647b8a;
+  color: var(--muted, #647b8a);
   flex: none;
 }
 .resource-grid th button:hover,
 .resource-grid th[aria-sort] button {
-  color: #006993;
-  background: #e8f4f9;
+  color: var(--accent, #006993);
+  background: var(--wash, #e8f4f9);
 }
 .resource-grid th[aria-sort] svg {
   color: inherit;
@@ -158,7 +158,7 @@ dialog footer button svg {
   min-width: 0;
 }
 .resource-grid tbody tr:focus-within {
-  background: #f0f8fc;
+  background: var(--wash, #f0f8fc);
 }
 .grid-foot.table-foot {
   justify-content: flex-start;
@@ -401,7 +401,7 @@ dialog footer button svg {
   max-width: 48ch;
 }
 .inventory-empty svg {
-  color: #618296;
+  color: var(--muted, #618296);
 }
 .resource-kind {
   display: inline-block;
@@ -448,8 +448,8 @@ dialog footer button svg {
   flex: none;
 }
 .ns-option[aria-pressed="true"] {
-  background: #e5f4fc;
-  color: #08658b;
+  background: var(--wash, #e5f4fc);
+  color: var(--accent, #08658b);
 }
 .ns-option span {
   overflow-wrap: anywhere;
@@ -466,5 +466,232 @@ dialog footer button svg {
   .grid-tools select,
   .grid-tools .facet-trigger {
     min-height: 44px;
+  }
+}
+
+.table-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.table-controls .grid-tools.toolbar {
+  flex: 1 1 25rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.table-settings,
+.table-field > div,
+.table-layout .table-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.table-settings {
+  min-height: 40px;
+}
+.table-layout {
+  display: grid;
+  gap: 12px;
+}
+.table-layout h3,
+.table-layout p,
+.table-layout label {
+  margin: 0;
+}
+.table-layout h3 {
+  margin-top: 12px;
+}
+.table-layout .table-check input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+.table-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px auto;
+  gap: 8px;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.table-field select {
+  padding-inline: 6px 23px;
+}
+.table-field button {
+  min-width: 34px;
+  min-height: 36px;
+  padding: 6px;
+}
+.resource-grid.table-dense table tbody td {
+  padding-block: 5px;
+}
+.resource-grid .table-group td {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  font-weight: 620;
+  padding: 8px 16px;
+}
+.resource-grid .table-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.table-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  border: 0;
+  padding: 5px;
+  color: var(--muted);
+}
+.table-actions button[aria-pressed="true"] {
+  color: var(--accent, #ad7304);
+}
+.inventory-status {
+  display: flex;
+  overflow-x: auto;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-inline: 16px;
+}
+.inventory-status button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 43px;
+  padding: 8px 2px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+.inventory-status button[aria-pressed="true"] {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+}
+.inventory-status span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@container records (max-width:610px) {
+  .table-controls {
+    align-items: stretch;
+  }
+  .table-controls > * {
+    flex-basis: 100%;
+  }
+  .table-settings {
+    justify-content: center;
+  }
+  .resource-grid .table-group {
+    padding: 0;
+  }
+  .resource-grid .table-group td {
+    display: block;
+  }
+  .table-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 470px) {
+  .table-field {
+    grid-template-columns: 1fr auto;
+  }
+  .table-field .table-check {
+    grid-column: 1/-1;
+  }
+  .table-field button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+.collection-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 16px;
+}
+.collection-selection span {
+  margin-right: auto;
+}
+.collection-selection button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 40px;
+}
+.table-filters {
+  min-height: 40px;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+}
+.table-actions .vm-tool svg {
+  width: 17px;
+  height: 17px;
+}
+.table-layout > label:not(.table-check) {
+  display: grid;
+  gap: 6px;
+}
+@container records (max-width:610px) {
+  .resource-grid .collapsed-order {
+    display: none;
+  }
+  .resource-grid td.table-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .table-actions .vm-tool {
+    gap: 5px;
+    min-height: 44px;
+  }
+  .table-actions .vm-tool span {
+    display: inline;
+    font-size: 12px;
+  }
+  .inventory-status {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .inventory-status button {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .table-controls:has(.table-filters) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 12px;
+    gap: 8px;
+  }
+  .table-controls:has(.table-filters) .grid-tools {
+    display: contents;
+  }
+  .table-controls:has(.table-filters) .table-settings {
+    grid-area: 2 / 2;
+  }
+  .table-controls:has(.table-filters)
+    .grid-tools
+    :is(select, .facet-trigger, .clear-filters) {
+    grid-column: 1/-1;
+  }
+  .resource-grid.table-dense table tbody tr {
+    row-gap: 2px;
+    padding-block: 7px;
+  }
+  .resource-grid.table-dense table tbody td {
+    padding-block: 0;
   }
 }

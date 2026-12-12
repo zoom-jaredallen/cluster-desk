@@ -1,7 +1,12 @@
 import { createPortal } from "react-dom";
 import { Drawer } from "./components";
-import { Check, ChevronDown, Inbox } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Check, ChevronDown, Inbox, ListFilter } from "lucide-react";
+import {
+  TableSettings,
+  usePresentation,
+  type ControlledPresentation,
+} from "./table-presentation";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 
 type Value = string | number | null | undefined;
@@ -51,6 +56,9 @@ type Options<T> = {
   initialOrder?: string;
   alwaysOrder?: boolean;
   collapseFacets?: boolean;
+  presentation?: ControlledPresentation;
+  groups?: Facet<T>[];
+  quickStatus?: boolean;
 };
 export function useRows<T>({
   name,
@@ -66,23 +74,48 @@ export function useRows<T>({
   initialSize = 50,
   initialOrder = "",
   alwaysOrder,
-  collapseFacets=false,
+  collapseFacets = false,
+  presentation: controlled,
+  groups = facets,
+  quickStatus = false,
 }: Options<T>) {
-  const [expanded,setExpanded]=useState(false);
-  const keys = ["q", "sort", "size", ...facets.map((f) => f.key)];
-  const queryKey = (key: string) => queryPrefix ? queryPrefix + "-" + key : key;
-  const [settings, setSettings] = useState<Settings>(() => {
+  const [expanded, setExpanded] = useState(false);
+  const presentation = usePresentation(name, columns, controlled);
+  const keys = ["q", "sort", "size", "groupBy", ...facets.map((f) => f.key)];
+  const queryKey = (key: string) =>
+    queryPrefix ? queryPrefix + "-" + key : key;
+  function readSettings(): Settings {
     const params = new URLSearchParams(location.hash.split("?")[1]);
-    return share
-      ? Object.fromEntries(keys.map((k) => [k, params.get(queryKey(k)) || ""]))
-      : {};
-  });
-  const [page, setPage] = useState(() => {
+    const defaults: Settings = {
+      sort: presentation.layout.sort || "",
+      size: presentation.layout.size || "",
+      groupBy: presentation.layout.groupBy || "",
+    };
+    return Object.fromEntries(
+      keys.map((k) => [
+        k,
+        (share ? params.get(queryKey(k)) : null) ?? defaults[k] ?? "",
+      ]),
+    );
+  }
+  function readPage() {
     const params = new URLSearchParams(location.hash.split("?")[1]);
     const initial = Number(params.get(queryKey("page")));
     return share && sharePage && Number.isSafeInteger(initial) && initial > 0
       ? initial - 1
       : 0;
+  }
+  const [settings, setSettings] = useState(readSettings);
+  const [page, setPage] = useState(readPage);
+  // A bookmark can change the table query without changing the mounted route.
+  useEffect(() => {
+    if (!share) return;
+    const restore = () => {
+      setSettings(readSettings());
+      setPage(readPage());
+    };
+    window.addEventListener("hashchange", restore);
+    return () => window.removeEventListener("hashchange", restore);
   });
   function shareSettings(patch: Settings) {
     if (share) {
@@ -97,9 +130,16 @@ export function useRows<T>({
         "",
         path + (params.size ? "?" + params : ""),
       );
+      window.dispatchEvent(new Event("clusterdesk-view-change"));
     }
   }
-  function change(patch: Settings) {
+  function change(patch: Settings, persist = true) {
+    if (persist && ["size", "sort", "groupBy"].some((k) => k in patch)) {
+      const next = { ...presentation.layout };
+      for (const key of ["size", "sort", "groupBy"] as const)
+        if (key in patch) next[key] = patch[key];
+      presentation.save(next);
+    }
     setSettings((prev) => ({ ...prev, ...patch }));
     setPage(0);
     shareSettings(sharePage ? { ...patch, page: "" } : patch);
@@ -121,8 +161,14 @@ export function useRows<T>({
     (c) => c.key === sort && (direction === "asc" || direction === "desc"),
   );
   const matches = rows.filter((row) => {
-    if (facets.some((f) => settings[f.key] && settings[f.key] !== f.value(row)))
-      return false;
+    const excluded = facets.some((f) => {
+      const value = settings[f.key];
+      if (!value) return false;
+      if (quickStatus && f.key === "status" && value === "Other")
+        return ["Running", "Stopped"].includes(f.value(row));
+      return value !== f.value(row);
+    });
+    if (excluded) return false;
     if (!words.length) return true;
     const text = [
       ...columns.map((c) => c.value(row)),
@@ -137,10 +183,39 @@ export function useRows<T>({
     const key = col.sort ?? col.value;
     matches.sort((a, b) => compare(key(a), key(b), direction === "desc"));
   }
+  const group = groups.find((g) => g.key === settings.groupBy);
+  if (group)
+    matches.sort((a, b) => collator.compare(group.value(a), group.value(b)));
   const last = Math.max(0, Math.ceil(matches.length / size) - 1),
     current = Math.min(page, last),
     start = current * size;
   const shown = matches.slice(start, start + size);
+  const status = quickStatus
+    ? facets.find((f) => f.key === "status")
+    : undefined;
+  const quick = status && (
+    <div role="group" aria-label="VM status" className="inventory-status">
+      {["", "Running", "Stopped", "Other"].map((value) => {
+        const count = rows.filter(
+          (row) =>
+            !value ||
+            (value === "Other"
+              ? !["Running", "Stopped"].includes(status.value(row))
+              : status.value(row) === value),
+        ).length;
+        return (
+          <button
+            type="button"
+            key={value}
+            aria-pressed={(settings.status || "") === value}
+            onClick={() => change({ status: value })}
+          >
+            {value || "All"} <span>{count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
   const tools = (
     <div
       className="toolbar grid-tools"
@@ -156,45 +231,63 @@ export function useRows<T>({
           onChange={(e) => change({ q: e.target.value })}
         />
       </label>
-      {collapseFacets && <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>Filters {facets.some(f=>settings[f.key])&&"("+facets.filter(f=>settings[f.key]).length+")"}</button>}
-      {(!collapseFacets||expanded)&&facets.map((f) => {
-        const options = [
-          ...new Set(
-            [...(f.options ?? rows.map(f.value)), settings[f.key]].filter(
-              Boolean,
+      {collapseFacets && (
+        <button
+          className="table-filters"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <ListFilter size={17} />
+          Filters{" "}
+          {facets.some((f) => settings[f.key]) &&
+            "(" + facets.filter((f) => settings[f.key]).length + ")"}
+        </button>
+      )}
+      {(!collapseFacets || expanded) &&
+        facets.map((f) => {
+          const options = [
+            ...new Set(
+              [...(f.options ?? rows.map(f.value)), settings[f.key]].filter(
+                Boolean,
+              ),
             ),
-          ),
-        ].sort(collator.compare);
-        if (options.length > 20)
+          ].sort(collator.compare);
+          if (options.length > 20)
+            return (
+              <SearchFilter
+                key={f.key}
+                label={f.label}
+                all={f.all}
+                options={options}
+                display={f.display}
+                value={settings[f.key] || ""}
+                select={(v) => change({ [f.key]: v })}
+              />
+            );
           return (
-            <SearchFilter
+            <select
               key={f.key}
-              label={f.label}
-              all={f.all}
-              options={options}
-              display={f.display}
+              aria-label={f.label}
               value={settings[f.key] || ""}
-              select={(v) => change({ [f.key]: v })}
-            />
+              onChange={(e) => change({ [f.key]: e.target.value })}
+            >
+              <option value="">{f.all}</option>
+              {options.map((o) => (
+                <option key={o} value={o}>
+                  {f.display?.(o) ?? o}
+                </option>
+              ))}
+            </select>
           );
-        return (
-          <select
-            key={f.key}
-            aria-label={f.label}
-            value={settings[f.key] || ""}
-            onChange={(e) => change({ [f.key]: e.target.value })}
-          >
-            <option value="">{f.all}</option>
-            {options.map((o) => (
-              <option key={o} value={o}>
-                {f.display?.(o) ?? o}
-              </option>
-            ))}
-          </select>
-        );
-      })}
+        })}
       <select
-        className={alwaysOrder ? "" : "compact-order"}
+        className={
+          alwaysOrder
+            ? ""
+            : "compact-order" +
+              (collapseFacets && !expanded ? " collapsed-order" : "")
+        }
         aria-label={"Order " + name}
         value={col ? order : ""}
         onChange={(e) => change({ sort: e.target.value })}
@@ -225,7 +318,7 @@ export function useRows<T>({
       )}
     </div>
   );
-  const headings = columns.map((c) => {
+  function heading(c: Column<T>) {
     const on = c === col,
       desc = on && direction === "desc",
       Icon = on ? (desc ? ArrowDown : ArrowUp) : ArrowUpDown;
@@ -233,6 +326,7 @@ export function useRows<T>({
       <th
         scope="col"
         key={c.key}
+        style={{ minWidth: presentation.layout.widths?.[c.key] || undefined }}
         aria-sort={on ? (desc ? "descending" : "ascending") : undefined}
       >
         <button
@@ -250,7 +344,8 @@ export function useRows<T>({
         <span className="compact-heading">{c.label}</span>
       </th>
     );
-  });
+  }
+
   const footer = (
     <footer className="table-foot grid-foot">
       <span role="status">
@@ -289,7 +384,49 @@ export function useRows<T>({
       )}
     </footer>
   );
-  return { name, columns, tools, headings, footer, shown, active };
+  const visible = presentation.ordered.filter(presentation.visible);
+  const settingsControl = (
+    <TableSettings
+      name={name}
+      presentation={presentation}
+      groups={groups}
+      groupBy={group?.key || ""}
+      changeGroup={(groupBy) => change({ groupBy })}
+      reset={() => {
+        presentation.reset();
+        change(Object.fromEntries(keys.map((k) => [k, ""])), false);
+      }}
+    />
+  );
+  return {
+    name,
+    tools,
+    footer,
+    shown,
+    active,
+    quick,
+    group,
+    visible,
+    visibleHeadings: visible.map(heading),
+    dense: presentation.dense,
+    tableTools: (
+      <div className="table-controls">
+        {presentation.failed && (
+          <span role="alert">
+            Browser storage is unavailable. Local changes last until you leave
+            this table.
+          </span>
+        )}
+        {tools}
+        {settingsControl}
+        {col && !visible.includes(col) && (
+          <button type="button" onClick={() => change({ sort: "" })}>
+            Sorted by {col.label} · Clear
+          </button>
+        )}
+      </div>
+    ),
+  };
 }
 export function RowTable<T>({
   view,
@@ -298,6 +435,7 @@ export function RowTable<T>({
   selection,
   activateRow,
   above,
+  rowActions,
 }: {
   view: ReturnType<typeof useRows<T>>;
   rowKey: (row: T) => string;
@@ -305,6 +443,7 @@ export function RowTable<T>({
   selection?: { head: ReactNode; cell: (row: T) => ReactNode };
   activateRow?: (row: T) => void;
   above?: ReactNode;
+  rowActions?: (row: T) => ReactNode;
 }) {
   if (!view.shown.length && !view.active)
     return (
@@ -317,8 +456,9 @@ export function RowTable<T>({
       </div>
     );
   return (
-    <div className="resource-grid">
-      {view.tools}
+    <div className={"resource-grid" + (view.dense ? " table-dense" : "")}>
+      {view.quick}
+      {view.tableTools}
       {above}
       <div className="table-wrap">
         <table aria-label={view.name} role="table">
@@ -330,52 +470,79 @@ export function RowTable<T>({
                   <span className="compact-heading">Select page</span>
                 </th>
               )}
-              {view.headings}
+              {view.visibleHeadings}
+              {rowActions && (
+                <th scope="col">
+                  <span className="sort-prefix">Row actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {view.shown.map((row) => (
-              <tr
-                role="row"
-                key={rowKey(row)}
-                onClick={
-                  activateRow
-                    ? (event) => {
-                        if (
-                          !(event.target instanceof Element) ||
-                          event.target.closest(
-                            "button,input,select,textarea,a,label,dialog",
-                          ) ||
-                          window.getSelection()?.toString()
-                        )
-                          return;
-                        activateRow(row);
-                      }
-                    : undefined
-                }
-              >
-                {selection && (
-                  <td role="cell" className="pick-cell">
-                    {selection.cell(row)}
-                  </td>
-                )}
-                {view.columns.map((c, i) => (
-                  <td
-                    role="cell"
-                    key={c.key}
-                    className={i === 0 ? "grid-name" : undefined}
-                  >
-                    {i !== 0 && (
-                      <span className="cell-label" aria-hidden>
-                        {c.label}
-                      </span>
-                    )}
-                    <div className="cell-content">
-                      {c.render ? c.render(row) : (c.value(row) ?? "—")}
-                    </div>
-                  </td>
-                ))}
-              </tr>
+            {view.shown.map((row, index) => (
+              <Fragment key={rowKey(row)}>
+                {view.group &&
+                  (index === 0 ||
+                    view.group.value(row) !==
+                      view.group.value(view.shown[index - 1])) && (
+                    <tr className="table-group">
+                      <td
+                        colSpan={
+                          view.visible.length +
+                          Number(!!selection) +
+                          Number(!!rowActions)
+                        }
+                      >
+                        {view.group.display?.(view.group.value(row)) ||
+                          view.group.value(row) ||
+                          "Unassigned"}
+                      </td>
+                    </tr>
+                  )}
+                <tr
+                  role="row"
+                  onClick={
+                    activateRow
+                      ? (event) => {
+                          if (
+                            !(event.target instanceof Element) ||
+                            event.target.closest(
+                              "button,input,select,textarea,a,label,dialog",
+                            ) ||
+                            window.getSelection()?.toString()
+                          )
+                            return;
+                          activateRow(row);
+                        }
+                      : undefined
+                  }
+                >
+                  {selection && (
+                    <td role="cell" className="pick-cell">
+                      {selection.cell(row)}
+                    </td>
+                  )}
+                  {view.visible.map((c, i) => (
+                    <td
+                      role="cell"
+                      key={c.key}
+                      className={i === 0 ? "grid-name" : undefined}
+                    >
+                      {i !== 0 && (
+                        <span className="cell-label" aria-hidden>
+                          {c.label}
+                        </span>
+                      )}
+                      <div className="cell-content">
+                        {c.render ? c.render(row) : (c.value(row) ?? "—")}
+                      </div>
+                    </td>
+                  ))}
+                  {rowActions && (
+                    <td className="table-actions">{rowActions(row)}</td>
+                  )}
+                </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>

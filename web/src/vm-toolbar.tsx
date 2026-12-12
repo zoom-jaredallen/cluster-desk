@@ -1,3 +1,4 @@
+import { preferenceKey } from "./preference-key";
 import { pendingBoot } from "./vm-operations";
 import {
   Play,
@@ -9,6 +10,8 @@ import {
   Trash2,
   Pause,
   Tags,
+  ListChecks,
+  Star,
   X,
 } from "lucide-react";
 import { useTasks } from "./vm-tasks";
@@ -39,6 +42,9 @@ import "./vm-toolbar.css";
 
 type Props = {
   hidden?: number;
+  pageSelection?: VM[];
+  remove?: (vm: VM) => void;
+  favourite?: () => void;
   single?: boolean;
   selection: VM[];
   inventory: VM[];
@@ -52,7 +58,9 @@ type Props = {
 const labelsKey = "clusterdesk.vm.actionLabels";
 function initialLabels() {
   try {
-    const saved = localStorage.getItem(labelsKey);
+    const saved =
+      localStorage.getItem(preferenceKey(labelsKey)) ??
+      localStorage.getItem(labelsKey);
     if (saved !== null) return saved === "true";
   } catch {}
   return matchMedia("(pointer: coarse)").matches;
@@ -71,6 +79,7 @@ const powerIcons = {
 };
 export function VMToolbar(props: Props) {
   const [labels, setLabels] = useState(initialLabels);
+  const [showSelected, show] = useState(false);
   const [review, setReview] = useState<
     | Power
     | "more"
@@ -216,7 +225,7 @@ export function VMToolbar(props: Props) {
   function toggleLabels() {
     setLabels(!labels);
     try {
-      localStorage.setItem(labelsKey, String(!labels));
+      localStorage.setItem(preferenceKey(labelsKey), String(!labels));
     } catch {}
   }
   function accepted() {
@@ -281,6 +290,31 @@ export function VMToolbar(props: Props) {
                 )}
               </span>
               {chosen.length > 0 && (
+                <>
+                  <ToolButton
+                    name="Show selected"
+                    label="Selected"
+                    icon={<ListChecks />}
+                    description="Review selected VMs and remove individual targets."
+                    run={() => show(true)}
+                  />
+                  {props.favourite && (
+                    <ToolButton
+                      name="Favourite selected VMs on this page"
+                      label="Favourite"
+                      icon={<Star />}
+                      description="Add selected VMs on this page to favourites."
+                      blocked={
+                        props.hidden === chosen.length
+                          ? "No selected VM is on this page."
+                          : ""
+                      }
+                      run={props.favourite}
+                    />
+                  )}
+                </>
+              )}
+              {chosen.length > 0 && (
                 <ToolButton
                   name="Clear selection"
                   label="Clear"
@@ -305,6 +339,39 @@ export function VMToolbar(props: Props) {
           />
         </div>
       </div>
+      {showSelected && (
+        <Drawer
+          title="Selected virtual machines"
+          onClose={() => show(false)}
+          footer={<button onClick={() => show(false)}>Done</button>}
+        >
+          <ul className="bulk-results">
+            {chosen.map((vm, i) => (
+              <li key={vm.uid}>
+                <strong>
+                  {vm.namespace}/{vm.name}
+                </strong>
+                <small>
+                  {!live[i]
+                    ? "Unavailable or replaced"
+                    : props.pageSelection?.some((x) => sameVM(x, vm))
+                      ? "On this page"
+                      : "Outside this page"}
+                </small>
+                <button
+                  aria-label={"Deselect " + vm.namespace + "/" + vm.name}
+                  onClick={() => {
+                    props.remove?.(vm);
+                    if (chosen.length === 1) show(false);
+                  }}
+                >
+                  Deselect
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Drawer>
+      )}
       {one?.status === "Provisioning" && !singleReason && (
         <div className="vm-provisioning" role="status">
           <strong>Waiting for provisioning</strong>
@@ -397,6 +464,7 @@ type Row = {
 };
 function BulkReview({
   selection: initialSelection,
+  pageSelection,
   action,
   close,
   inventory,
@@ -405,6 +473,16 @@ function BulkReview({
   refresh,
 }: Props & { action: Power; close: () => void }) {
   const [selection] = useState(initialSelection);
+  const [outside] = useState(() =>
+    selection.filter(
+      (v) => pageSelection && !pageSelection.some((x) => sameVM(x, v)),
+    ),
+  );
+  const [includeOutside, include] = useState(false);
+  const visible = useRef(pageSelection);
+  useLayoutEffect(() => {
+    visible.current = pageSelection;
+  }, [pageSelection]);
   const [rows, setRows] = useState<Record<string, Row>>({}),
     [phase, setPhase] = useState<"review" | "sending" | "done">("review");
   const tasks = useTasks();
@@ -493,8 +571,15 @@ function BulkReview({
     void load();
     return () => abort.abort();
   }, [selection, action]);
-  function reason(vm: VM, live: VM | undefined) {
+  function reason(vm: VM, live: VM | undefined, currentPage = pageSelection) {
     if (!live) return "VM changed, disappeared or is read-only.";
+    if (outside.some((x) => sameVM(x, vm))) {
+      if (!includeOutside)
+        return "Outside this page. Excluded from this request.";
+    } else if (currentPage && !currentPage.some((x) => sameVM(x, vm)))
+      return "This VM left the page. Review it again.";
+    if (live.fluxOwner !== vm.fluxOwner)
+      return "Management changed. Select the VM again.";
     if (live.instanceUID !== vm.instanceUID)
       return "Guest instance changed. Select it again.";
     if (live.fluxOwner && (action === "start" || action === "stop"))
@@ -538,7 +623,7 @@ function BulkReview({
     setPhase("sending");
     if (tasks.batch) {
       const eligible = decisions.filter(({ vm, skip }) => {
-        const why = skip || reason(vm, current(vm));
+        const why = skip || reason(vm, current(vm), visible.current);
         if (why) update(vm, { outcome: "Skipped · " + why });
         return !why;
       });
@@ -573,7 +658,7 @@ function BulkReview({
     for (const { vm, skip, id } of queue) {
       if (!tasks.alive()) return;
       const live = current(vm),
-        why = skip || reason(vm, live);
+        why = skip || reason(vm, live, visible.current);
       if (why || !live) {
         tasks.set(id, "Skipped", why);
         update(vm, { outcome: "Skipped · " + why });
@@ -637,6 +722,18 @@ function BulkReview({
       }
     >
       <p>{impact[action]}</p>
+      {!!outside.length && (
+        <label className="vm-check">
+          <input
+            type="checkbox"
+            checked={includeOutside}
+            disabled={phase !== "review"}
+            onChange={(e) => include(e.target.checked)}
+          />
+          Include {outside.length} selected VM{outside.length === 1 ? "" : "s"}{" "}
+          outside this page
+        </label>
+      )}
       <strong>
         {ready
           ? count + " eligible · " + (selection.length - count) + " skipped"
@@ -657,7 +754,12 @@ function BulkReview({
               <strong>
                 {vm.namespace}/{vm.name}
               </strong>
-              <small>{vm.status} at selection</small>
+              <small>
+                {vm.status} at selection
+                {outside.some((x) => sameVM(x, vm))
+                  ? " · Outside this page"
+                  : ""}
+              </small>
               <span
                 className={
                   row?.outcome === "Accepted" || row?.outcome === "Queued"

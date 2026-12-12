@@ -1,3 +1,5 @@
+import { withTableDefaults } from "./table-presentation";
+import { preferenceKey, isSharedLogin } from "./preference-key";
 import { useProfile } from "./desk-profile";
 import {
   useLayoutEffect,
@@ -12,7 +14,6 @@ import {
   Boxes,
   ChevronDown,
   ChevronRight,
-  Columns3,
   Folder,
   Maximize2,
   Monitor,
@@ -39,37 +40,24 @@ import {
 } from "./vm-route";
 import "./vm-workspace.css";
 
-const columns = [
-  "arch",
-  "node",
-  "guest",
-  "application",
-  "address",
-  "compute",
-  "disks",
-];
-const names = [
-  "Host architecture",
-  "Host node",
-  "Guest architecture",
-  "Application",
-  "IP addresses",
-  "Configured compute",
-  "Disk count",
-];
+const defaultColumns = ["arch", "node", "guest", "address"];
 const group = (v: VM, node: boolean) =>
   node ? v.node || "Unassigned" : v.namespace;
 const app = (v: VM) => v.application || "Ungrouped";
-function read<T>(key: string, initial: T): T {
+function read<T>(key: string, initial: T, tab = false): T {
   try {
-    return JSON.parse(localStorage.getItem(key) || "null") ?? initial;
+    return (
+      JSON.parse(
+        (tab ? sessionStorage : localStorage).getItem(key) || "null",
+      ) ?? initial
+    );
   } catch {
     return initial;
   }
 }
-function save(key: string, value: unknown) {
+function save(key: string, value: unknown, tab = false) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    (tab ? sessionStorage : localStorage).setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;
@@ -357,43 +345,48 @@ export function VMWorkspace({
   const { profile, change } = useProfile();
   const [tree, toggle] = useState(() =>
       profile
-        ? (profile.tree ?? window.innerWidth > 940)
-        : read("clusterdesk.vm.tree", window.innerWidth > 940),
+        ? (profile.tree ?? false)
+        : read(preferenceKey("tree"), read("clusterdesk.vm.tree", false)),
     ),
     [selection, setSelection] = useState<VM[]>([]),
     [drawer, show] = useState(""),
     [term, search] = useState(""),
     [name, setName] = useState(""),
     [error, fail] = useState("");
-  const key = "clusterdesk.views." + actor;
+  const legacyKey = "clusterdesk.views." + actor;
+  const key = preferenceKey("views");
   const [views, setViews] = useState<View[]>(() => {
-    const a = profile ? profile.views : read<View[]>(key, []);
+    const a = profile
+      ? profile.views
+      : read<View[]>(
+          key,
+          isSharedLogin() ? [] : read<View[]>(legacyKey, []),
+          isSharedLogin(),
+        );
     return Array.isArray(a)
       ? a.filter(
           (x) =>
             x &&
             typeof x.name === "string" &&
             typeof x.url === "string" &&
-            x.url.startsWith("#/vms") &&
+            /^#\/vms(?:\?|$)/.test(x.url) &&
             Array.isArray(x.cols),
         )
       : [];
   });
   const [cols, setCols] = useState(() => {
     if (profile)
-      return profile.columns.length
-        ? profile.columns
-        : ["arch", "node", "guest", "address"];
-    const a = read<string[]>(key + ".columns", [
-      "arch",
-      "node",
-      "guest",
-      "address",
-    ]);
-    return Array.isArray(a) ? a : columns;
+      return profile.columns.length ? profile.columns : defaultColumns;
+    const a = read<string[]>(
+      key + ".columns",
+      read(legacyKey + ".columns", defaultColumns),
+    );
+    return Array.isArray(a) ? a : defaultColumns;
   });
   const [compact, setCompact] = useState(() =>
-    profile ? !!profile.dense : read("clusterdesk.vm.dense", false),
+    profile
+      ? !!profile.dense
+      : read(preferenceKey("dense"), read("clusterdesk.vm.dense", false)),
   );
   const scroll = useRef(0),
     was = useRef(false),
@@ -416,11 +409,11 @@ export function VMWorkspace({
   }, [location.hash]);
   function setTree(x: boolean) {
     toggle(x);
-    profile ? change({ tree: x }) : save("clusterdesk.vm.tree", x);
+    profile ? change({ tree: x }) : save(preferenceKey("tree"), x);
   }
   function store(a: View[]) {
     if (profile) change({ views: a });
-    else if (!save(key, a)) {
+    else if (!save(key, a, isSharedLogin())) {
       fail("Browser storage unavailable.");
       return;
     }
@@ -428,35 +421,46 @@ export function VMWorkspace({
     setName("");
     fail("");
   }
-  function choose(a: string[]) {
-    setCols(a);
-    profile ? change({ columns: a }) : save(key + ".columns", a);
+  function choose(visible: string[], dense = compact) {
+    // An empty profile column array means the legacy defaults.
+    const columns = visible.length ? visible : ["name", "status"];
+    setCols(columns);
+    setCompact(dense);
+    if (profile) change({ columns, dense });
+    else {
+      save(key + ".columns", columns);
+      save(preferenceKey("dense"), dense);
+    }
   }
   const filtered = rows.filter((x) =>
     (x.namespace + " " + x.name + " " + x.node)
       .toLowerCase()
       .includes(term.toLowerCase()),
   );
+  const running = rows.filter((x) => x.status === "Running");
+  const arm = running.filter(
+    (x) => x.hostArch?.toLowerCase() === "arm64",
+  ).length;
+  const amd = running.filter(
+    (x) => x.hostArch?.toLowerCase() === "amd64",
+  ).length;
+  const other = running.length - arm - amd;
   const list = (
     <>
       <div className="vm-options">
+        <span aria-label="Running VM placement">
+          Running by host · ARM64 {arm} · AMD64 {amd}
+          {other > 0 ? " · Unknown " + other : ""}
+        </span>
         {!tree && (
           <button onClick={() => setTree(true)}>
             <PanelLeft size={16} />
-            Inventory
+            Explorer
           </button>
         )}
-        <span>
-          {rows.length} in view ·{" "}
-          {rows.filter((x) => x.status === "Running").length} running
-        </span>
         <button onClick={() => show("Saved views")}>
           <Bookmark size={16} />
           Views
-        </button>
-        <button onClick={() => show("Columns")}>
-          <Columns3 size={16} />
-          Columns
         </button>
         <button
           disabled={!rows.length}
@@ -481,89 +485,75 @@ export function VMWorkspace({
         select={pick}
         canManage={canManage}
         refresh={refresh}
-        fleet={{ admin, selection, setSelection, cols, inventory: s.vms }}
+        fleet={{
+          admin,
+          selection,
+          setSelection,
+          presentation: {
+            visible: cols,
+            dense: compact,
+            update: choose,
+            defaults: defaultColumns,
+          },
+          inventory: s.vms,
+        }}
       />
       {drawer && (
         <Drawer title={drawer} onClose={() => show("")}>
-          {drawer === "Columns" ? (
-            <>
-              <label className="vm-check">
-                <input
-                  type="checkbox"
-                  checked={compact}
-                  onChange={(e) => {
-                    setCompact(e.target.checked);
-                    profile
-                      ? change({ dense: e.target.checked })
-                      : save("clusterdesk.vm.dense", e.target.checked);
-                  }}
-                />
-                Compact rows
-              </label>
-              <h3>Visible columns</h3>
-              {columns.map((k, j) => (
-                <label className="vm-check" key={k}>
-                  <input
-                    type="checkbox"
-                    checked={cols.includes(k)}
-                    onChange={(e) =>
-                      choose(
-                        e.target.checked
-                          ? [...cols, k]
-                          : cols.filter((x) => x !== k),
-                      )
-                    }
-                  />
-                  {names[j]}
-                </label>
-              ))}
-            </>
-          ) : (
-            <>
-              <p>
-                Save scope, grouping, filters, sort order and columns in this
-                browser.
-              </p>
-              <label>
-                View name
-                <input
-                  maxLength={60}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <button
-                className="primary"
-                disabled={
-                  !name.trim() ||
-                  views.some((x) => x.name === name.trim()) ||
-                  views.length >= 50
-                }
-                onClick={() =>
-                  store([...views, { name: name.trim(), url: listURL(), cols }])
-                }
+          <p>
+            Save scope, grouping, filters, order and columns
+            {isSharedLogin()
+              ? " in this tab"
+              : profile
+                ? " with your login"
+                : " on this device"}
+            .
+          </p>
+          <label>
+            View name
+            <input
+              maxLength={60}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <button
+            className="primary"
+            disabled={
+              !name.trim() ||
+              views.some((x) => x.name === name.trim()) ||
+              views.length >= 50
+            }
+            onClick={() =>
+              store([
+                ...views,
+                {
+                  name: name.trim(),
+                  url: listURL(withTableDefaults("virtual machines", query())),
+                  cols,
+                },
+              ])
+            }
+          >
+            Save current view
+          </button>
+          {error && <p role="alert">{error}</p>}
+          {views.map((x) => (
+            <div key={x.name} className="vm-line">
+              <a
+                href={x.url}
+                onClick={() => {
+                  choose(x.cols);
+                  show("");
+                }}
               >
-                Save current view
+                {x.name}
+              </a>
+              <button onClick={() => store(views.filter((y) => y !== x))}>
+                Remove
               </button>
-              {error && <p role="alert">{error}</p>}
-              {views.map((x) => (
-                <div key={x.name} className="vm-line">
-                  <a
-                    href={x.url}
-                    onClick={() => {
-                      choose(x.cols);
-                      show("");
-                    }}
-                  >
-                    {x.name}
-                  </a>
-                  <button onClick={() => store(views.filter((y) => y !== x))}>
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </>
-          )}
+            </div>
+          ))}
         </Drawer>
       )}
     </>

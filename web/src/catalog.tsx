@@ -1,5 +1,11 @@
 import { guestURL } from "./vm-route";
-import { Monitor } from "lucide-react";
+import { useContext, useState } from "react";
+import { ToolButton } from "./vm-tool-button";
+import { InventoryFavourites } from "./inventory-favourites";
+import { resourceURL } from "./resource-route";
+import { namespaced } from "./model";
+import type { ControlledPresentation } from "./table-presentation";
+import { Monitor, Star, SquareTerminal, Settings2 } from "lucide-react";
 import { VMAddresses, addressText } from "./vm-addresses";
 import { Badge, Status } from "./components";
 import { arch, fmt, quantityGiB, displayCapacity } from "./model";
@@ -18,7 +24,7 @@ type Props = {
     admin: boolean;
     selection: VM[];
     setSelection: (v: VM[]) => void;
-    cols: string[];
+    presentation: ControlledPresentation;
     inventory: VM[];
   };
   canManage: (ns: string) => boolean;
@@ -75,6 +81,13 @@ export function Catalog({
           <div>
             <button
               className="resource-name"
+              data-resource-id={JSON.stringify([
+                e.type,
+                scope(e),
+                e.type === "module" ? e.item.kind : "",
+                e.item.name,
+                "uid" in e.item ? e.item.uid || "" : "",
+              ])}
               data-guest={e.type === "vms" ? e.item.uid : undefined}
               onClick={() => select(e)}
             >
@@ -302,13 +315,23 @@ export function Catalog({
             ? "nodes"
             : "resources",
     rows: entries,
-    columns: fleet
-      ? columns.filter(
-          (c) =>
-            ["name", "status"].includes(c.key) || fleet.cols.includes(c.key),
-        )
-      : columns,
-    sharePage: !!fleet,
+    columns,
+    presentation: fleet?.presentation,
+    quickStatus: !!fleet,
+    collapseFacets: !!fleet,
+    groups:
+      page === "nodes"
+        ? facets
+        : [
+            {
+              key: "namespace",
+              label: "Namespace",
+              all: "All namespaces",
+              value: scope,
+            },
+            ...facets,
+          ],
+    sharePage: true,
     facets,
     share: true,
     searchLabel: "Search resources",
@@ -337,7 +360,60 @@ export function Catalog({
             : ["GiB"]),
     ],
   });
+  const favourites = useContext(InventoryFavourites);
+  const ns =
+    new URLSearchParams(location.hash.split("?")[1]).get("namespace") || "";
+  const destination = (e: Selection) =>
+    resourceURL(page, e, new URLSearchParams(namespaced(ns)));
+  const canPin = (e: Selection) => e.type === "nodes" || !!e.item.uid;
+  const collect =
+    !!favourites && !fleet && ["nodes", "disks", "workloads"].includes(page);
+  const [marked, mark] = useState<string[]>([]);
   const shown = view.shown;
+  const pageURLs = shown.filter(canPin).map(destination);
+  const visibleMarks = pageURLs.filter((url) => marked.includes(url));
+  const allMarked =
+    pageURLs.length > 0 && visibleMarks.length === pageURLs.length;
+  const markRows = (urls: string[], on: boolean) =>
+    mark((previous) =>
+      on
+        ? [...new Set([...previous, ...urls])].slice(0, 50)
+        : previous.filter((u) => !urls.includes(u)),
+    );
+  const hiddenMarks = marked.length - visibleMarks.length;
+  const options = collect
+    ? {
+        head: (
+          <input
+            type="checkbox"
+            aria-label="Select resources on this page"
+            checked={allMarked}
+            ref={(el) => {
+              if (el) el.indeterminate = !!visibleMarks.length && !allMarked;
+            }}
+            disabled={!pageURLs.length || (!allMarked && marked.length === 50)}
+            onChange={(e) => markRows(pageURLs, e.target.checked)}
+          />
+        ),
+        cell: (e: Selection) => (
+          <input
+            type="checkbox"
+            aria-label={
+              "Select " +
+              [scope(e), e.type === "module" ? e.item.kind : "", e.item.name]
+                .filter(Boolean)
+                .join("/")
+            }
+            checked={marked.includes(destination(e))}
+            disabled={
+              !canPin(e) ||
+              (!marked.includes(destination(e)) && marked.length === 50)
+            }
+            onChange={(ev) => markRows([destination(e)], ev.target.checked)}
+          />
+        ),
+      }
+    : undefined;
   const selection = fleet?.selection ?? [],
     setSelection = fleet?.setSelection ?? (() => {});
   const selectable = shown.flatMap((e) =>
@@ -354,19 +430,8 @@ export function Catalog({
   }
   // Selection also opens read-only details. Each mutation checks write scope.
   const multiselect = page === "vms" && !!fleet;
-  const running = s.vms.filter((v) => v.status === "Running"),
-    arm = running.filter((v) => v.hostArch?.toLowerCase() === "arm64").length,
-    amd = running.filter((v) => v.hostArch?.toLowerCase() === "amd64").length,
-    other = running.length - arm - amd;
   return (
     <>
-      {page === "vms" && (
-        <div className="fleet-stats" aria-label="Running VM placement">
-          Running VM placement <span>ARM64 {arm}</span>
-          <span>AMD64 {amd}</span>
-          {other > 0 && <span>Unknown {other}</span>}
-        </div>
-      )}
       <section className={fleet ? "panel vm-inventory" : "panel"}>
         <RowTable
           view={view}
@@ -379,8 +444,21 @@ export function Catalog({
           }
           empty="No resources visible in this scope."
           above={
-            fleet && (
+            fleet && selection.length > 0 ? (
               <VMToolbar
+                pageSelection={selectable}
+                remove={(vm) => toggle([vm], false)}
+                favourite={
+                  favourites
+                    ? () =>
+                        favourites.change(
+                          shown
+                            .filter((e) => e.type === "vms" && picked(e.item))
+                            .map(destination),
+                          true,
+                        )
+                    : undefined
+                }
                 disks={s.disks}
                 admin={fleet.admin}
                 hidden={
@@ -393,7 +471,89 @@ export function Catalog({
                 clear={() => setSelection([])}
                 refresh={refresh}
               />
+            ) : (
+              collect &&
+              marked.length > 0 && (
+                <div
+                  className="collection-selection"
+                  role="group"
+                  aria-label="Selected resources"
+                >
+                  <span aria-live="polite">
+                    {marked.length} selected · {hiddenMarks} outside this page
+                    {marked.length === 50 ? " · Selection limit reached" : ""}
+                  </span>
+                  <button
+                    disabled={!visibleMarks.length}
+                    onClick={() => favourites.change(visibleMarks, true)}
+                  >
+                    <Star size={16} />
+                    Favourite {visibleMarks.length} on this page
+                  </button>
+                  <button onClick={() => mark([])}>Clear selection</button>
+                </div>
+              )
             )
+          }
+          rowActions={
+            fleet || collect
+              ? (e) => {
+                  const url = destination(e),
+                    pinned = favourites?.pinned(url),
+                    identity = [scope(e), e.item.name]
+                      .filter(Boolean)
+                      .join("/");
+                  return (
+                    <>
+                      {favourites && canPin(e) && (
+                        <ToolButton
+                          name={
+                            pinned
+                              ? "Unfavourite resource"
+                              : "Favourite resource"
+                          }
+                          label={pinned ? "Unfavourite" : "Favourite"}
+                          description={identity}
+                          pressed={!!pinned}
+                          icon={
+                            <Star
+                              size={17}
+                              fill={pinned ? "currentColor" : "none"}
+                            />
+                          }
+                          run={() => favourites.change([url], !pinned)}
+                        />
+                      )}
+                      {e.type === "vms" && e.item.uid && (
+                        <>
+                          {e.item.status === "Running" &&
+                            (!e.item.serialDisabled ||
+                              !e.item.graphicsDisabled) && (
+                              <ToolButton
+                                name="Open guest console"
+                                label="Console"
+                                description={identity}
+                                icon={<SquareTerminal size={18} />}
+                                run={() =>
+                                  (location.hash = guestURL(e.item, "Console"))
+                                }
+                              />
+                            )}
+                          <ToolButton
+                            name="Open guest settings"
+                            label="Settings"
+                            description={identity}
+                            icon={<Settings2 size={18} />}
+                            run={() =>
+                              (location.hash = guestURL(e.item, "Settings"))
+                            }
+                          />
+                        </>
+                      )}
+                    </>
+                  );
+                }
+              : undefined
           }
           activateRow={
             multiselect
@@ -438,7 +598,7 @@ export function Catalog({
                       />
                     ),
                 }
-              : undefined
+              : options
           }
         />
       </section>

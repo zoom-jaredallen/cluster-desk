@@ -4,7 +4,7 @@
 
 Type one or more words in the search box. Each word must match somewhere in the same row. Matching ignores case. For example, `running amd64` finds running VMs with an AMD64 guest or host. Use **Host architecture** to select where a VM is actually running.
 
-Combine search with the filters beside it. Available filters depend on the view, such as node, architecture, phase, storage class, workload kind, status or access. **Clear filters** clears the search and filters together, keeping the current ordering. Search runs over the loaded inventory in your current scope. It never requests Secret values.
+Combine search with the filters beside it. On Virtual machines, choose **Filters** to see architecture, host and status. The status shortcuts show counts across the current inventory group. **Other** includes every state except Running and Stopped. Available filters depend on the view, such as node, architecture, phase, storage class, workload kind, status or access. **Clear filters** clears the search and filters together, keeping the current ordering. Search runs over the loaded inventory in your current scope. It never requests Secret values.
 
 ## Order and page through results
 
@@ -12,8 +12,19 @@ Combine search with the filters beside it. Available filters depend on the view,
 - On narrow screens, choose the column and direction from the order menu. Each resource shows its fields underneath its name.
 - Capacities sort by size across units. Hover over a disk capacity for the original Kubernetes quantity. Missing measurements sort last in either direction.
 - Filtering and sorting happen before pagination. Larger tables offer 10, 25, 50 or 100 rows per page. The dashboard host table includes nodes beyond the initial ten. Each dashboard table has independent controls.
-- VM selections follow resource identity across ordering, filtering and pages. Review the full selection before a bulk action.
 
-The VM, disk, host and module inventory links retain search, filters, order and page size on reload. Treat those URLs as potentially sensitive if they contain resource names. Dashboard, administration and Activity controls stay local to their view.
+## Adjust the view
+
+Select **View** on a resource table to set compact rows, visible columns, their order and minimum widths. Where available, **Group rows by** keeps matching resources together. A group can span several pages. The first column and essential identifiers stay visible. **Reset view** restores the default layout and clears the table filters and ordering.
+
+The browser remembers presentation settings separately for each inventory, cluster and login. VM column visibility and density also use the existing profile when available. Explicit link settings take precedence. On Virtual machines, **Explorer** opens the optional namespace or host tree. **Views** saves a named VM search including its scope, grouping, sorting and visible columns.
+
+## Work with a selection
+
+A row checkbox selects one resource. The header checkbox selects visible rows on the current page, up to 50. Selections survive ordinary filtering and paging. A star changes a favourite. Bulk favourites affect selected rows on the current page.
+
+In Virtual machines, **Show selected** lists the exact targets and lets you remove individual guests. Power reviews exclude off-page selections by default. Include them explicitly only after checking every target. The final button names the eligible count. Deleted or replaced guests need a new selection. Delete remains a single-VM review.
+
+The VM, disk, host and module inventory links retain search, filters, order and page size on reload. Treat those URLs as potentially sensitive if they contain resource names. Dashboard and Activity searches stay local to their view.
 
 Activity opens with the newest requests first. Filter by outcome, search by resource or request ID, or change ordering. Expand **Request details** for the original route and identifier.

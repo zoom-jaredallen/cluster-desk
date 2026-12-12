@@ -6,7 +6,7 @@
   align-items: flex-start;
   gap: 20px;
   --surface: var(--panel);
-  --wash: #e6f4fc;
+  --wash: var(--vm-wash, #e6f4fc);
   --subtle: #f5f8fa;
 }
 .vm-body,
@@ -324,88 +324,6 @@
 .layout:has(+ .vm-tray .tray-body) main {
   padding-bottom: calc(36vh + 75px);
 }
-:root.vm-dark {
-  color-scheme: dark;
-  --panel: #182b3a;
-  --muted: #b5c8d7;
-  --line: #385162;
-  --accent: #78d3ff;
-  background: #101d27;
-  color: #e5eff5;
-}
-:root.vm-dark .vm-shell {
-  --wash: #214357;
-  --subtle: #132430;
-}
-:root.vm-dark :is(.workspace, .sidebar, main) {
-  background: #101d27;
-  color: #e5eff5;
-}
-:root.vm-dark
-  :is(
-    .topbar,
-    .panel,
-    .drawer,
-    .vm-card,
-    .vm-tray,
-    table,
-    thead,
-    tbody,
-    tr,
-    td,
-    th,
-    details,
-    summary,
-    .pair,
-    .table-tools,
-    .table-controls,
-    .table-footer,
-    .pagination,
-    .bulk-results li,
-    .vm-card section,
-    .drawer header,
-    .drawer footer,
-    .vm-tray button,
-    button:not(.primary),
-    input,
-    select,
-    textarea,
-    pre,
-    code
-  ) {
-  background-color: var(--panel);
-  color: #e5eff5;
-  border-color: var(--line);
-}
-:root.vm-dark :is(a, .text, .resource-name, .breadcrumbs a) {
-  color: var(--accent);
-}
-:root.vm-dark
-  :is(
-    h1,
-    h2,
-    h3,
-    h4,
-    p,
-    small,
-    label,
-    .breadcrumbs,
-    .pair strong,
-    .pair span,
-    .pagehead p,
-    .sidebar a,
-    .table-tools span
-  ) {
-  color: inherit;
-}
-:root.vm-dark button.primary {
-  background: #086b94;
-  color: white;
-}
-:root.vm-dark :is(button:not(:disabled):hover, tbody tr:hover td, th) {
-  background-color: #254255;
-}
-:root.vm-dark :focus-visible,
 .vm-shell :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -474,78 +392,6 @@
   }
 }
 
-:root.vm-dark
-  :is(
-    .warnings,
-    .warnings summary,
-    .history,
-    .history header,
-    .vm-card .launcher,
-    .row-tools,
-    .page-actions,
-    .drawer-body,
-    .drawer footer,
-    .drawer header,
-    .table-toolbar,
-    .table-pagination,
-    .table-container,
-    .resource-table,
-    .topbar .scope,
-    .topbar .refresh,
-    .vm-tray .tray-toggle,
-    .vm-card .diagnostics,
-    .vm-card .diagnostics header,
-    .vm-card .pair,
-    .vm-card .history,
-    .vm-card .history-chart,
-    .vm-card .history-controls
-  ) {
-  background-color: var(--panel);
-  color: #e5eff5;
-  border-color: var(--line);
-}
-:root.vm-dark
-  :is(
-    .vm-tree,
-    .vm-picker,
-    .vm-card,
-    .panel,
-    .vm-tray,
-    .topbar,
-    .drawer,
-    .vm-title,
-    .vm-line
-  )
-  :is(
-    h1,
-    h2,
-    h3,
-    h4,
-    p,
-    small,
-    label,
-    summary,
-    th,
-    td,
-    .pair span,
-    .pair strong,
-    .breadcrumbs span,
-    .tray-toggle span
-  ) {
-  color: #d6e5ef;
-}
-:root.vm-dark input::placeholder {
-  color: #b5c8d7;
-}
-:root.vm-dark .vm-switch a[aria-current="true"] {
-  background: var(--wash);
-}
-:root.vm-dark button:disabled {
-  opacity: 0.68;
-}
-:root.vm-dark .sidebar nav a.current {
-  background: #23526a;
-}
 .compact-toggle {
   display: none;
 }
@@ -646,4 +492,26 @@
 }
 .workspace .topbar .guest-crumbs a:focus-visible {
   outline-offset: -2px;
+}
+
+:root.vm-dark .vm-shell {
+  --vm-wash: #214357;
+  --subtle: #132430;
+}
+.vm-options {
+  margin-bottom: 12px;
+}
+.vm-options button {
+  min-height: 40px;
+}
+@media (max-width: 480px) {
+  .vm-options {
+    gap: 5px;
+  }
+  .vm-options button {
+    padding: 6px 8px;
+    gap: 4px;
+    min-height: 44px;
+    font-size: 12px;
+  }
 }
