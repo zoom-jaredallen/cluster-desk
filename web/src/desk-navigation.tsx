@@ -3,6 +3,7 @@ import {Search,Star,X,ArrowRight,History,Trash2,CornerDownLeft,Layers3} from "lu
 import {type Page,type Snapshot,type ModuleList,namespaced} from "./model";
 import type {CertificateList,StorageClaimList,ManagedList,Favourite} from "./api/generated";
 import {useData} from "./use-data";
+import {pageURL} from "./resource-route";
 import {scopeURL} from "./access";
 import {useProfile} from "./desk-profile";
 import {useTab} from "./tab-memory";
@@ -51,17 +52,26 @@ function useDeskNavigation({page,ns,groups,inventory,workloads,revision,enabled,
  const current=location.hash||"#/dashboard";
  const [verified,reportVisit]=useState("");
  const browsing=enabled&&(open||personal(page)||page==="settings");
- const requested=(p:Page)=>enabled&&allowed.has(p)&&(open||(browsing&&
- [current,...(browsing?[...recent,...favourites.map(f=>f.url)]:[])].some(u=>split(u).page===p&&isResource(u))));
+ const saved=page==="recent"?recent:favourites.map(f=>f.url);
+ const needs=new Set(browsing?saved.filter(isResource).map(u=>split(u).page):[]);
+ const requested=(p:Page)=>enabled&&allowed.has(p)&&(open||needs.has(p));
  const suffix=namespaced(ns);
- const inv=useData<Snapshot>(!inventory&&["vms","disks","nodes"].some(p=>requested(p as Page))?"/api/v1/inventory"+suffix:"",revision);
- const apps=useData<ModuleList>(!workloads&&requested("workloads")?"/api/v1/modules/workloads"+suffix:"",revision);
- const pvc=useData<StorageClaimList>(requested("storage")?"/api/v1/storage/claims"+suffix:"",revision);
- const cert=useData<CertificateList>(requested("certificates")?"/api/v1/certificates"+suffix:"",revision);
- const namespaces=useData<ManagedList>(requested("namespaces")?scopeURL:"",revision);
+ const inv=useData<Snapshot>(!inventory&&["vms","disks","nodes"].some(p=>requested(p as Page))?"/api/v1/inventory"+suffix:"",revision,12000);
+ const apps=useData<ModuleList>(!workloads&&requested("workloads")?"/api/v1/modules/workloads"+suffix:"",revision,12000);
+ const pvc=useData<StorageClaimList>(requested("storage")?"/api/v1/storage/claims"+suffix:"",revision,12000);
+ const cert=useData<CertificateList>(requested("certificates")?"/api/v1/certificates"+suffix:"",revision,12000);
+ const namespaces=useData<ManagedList>(requested("namespaces")?scopeURL:"",revision,12000);
  const providers=[inv,apps,pvc,cert,namespaces];
  const busy=providers.some(p=>p.busy);
- const partial=providers.some(p=>p.error)||!!(inventory??inv.data)?.warnings?.length||!!(workloads??apps.data)?.warnings?.length||!!cert.data&&cert.data.state!=="available"||!!pvc.data&&pvc.data.state!=="available";
+ const incomplete=[
+  (inv.error||(inventory??inv.data)?.warnings?.length)?"VM, disk or host data":"",
+  (apps.error||(workloads??apps.data)?.warnings?.length)?"workloads":"",
+  pvc.error||pvc.data&&pvc.data.state!=="available"?"claims":"",
+  cert.error||cert.data&&cert.data.state!=="available"?"certificates":"",
+  namespaces.error?"namespaces":""
+ ].filter(Boolean);
+ const partial=incomplete.join(", ");
+ const timedOut=providers.some(p=>p.error&&/timeout|timed out/i.test(p.error));
  const resources=browsing||isResource(current)?directory(ns,allowed,inventory??inv.data,workloads??apps.data,pvc.data,cert.data,namespaces.data):[];
  const byKey=new Map(resources.map(h=>[identity(h.url),h]));
  function resolve(url:string):Hit|undefined{
@@ -119,7 +129,7 @@ function useDeskNavigation({page,ns,groups,inventory,workloads,revision,enabled,
  const checked=(urls:string[])=>urls.flatMap(u=>resolve(u)??[]);
  const starred=checked(favourites.map(f=>f.url)),visited=checked(recent);
  const views=(profile?.views??[]).flatMap(v=>{const hit=resolve(v.url);return hit?[{...hit,name:v.name,meta:"Saved VM view"}]:[]});
- return {reportVisit,page,ns,groups,trigger,open,setOpen,busy,partial,message,report,starred,visited,track,setTrack,remember,resolve,recent,favourites,shareLinks,accountLinks,shared:!!profile&&isSharedLogin(),pinned,update,
+ return {reportVisit,page,ns,groups,trigger,open,setOpen,busy,partial,timedOut,message,report,starred,visited,track,setTrack,remember,resolve,recent,favourites,shareLinks,accountLinks,shared:!!profile&&isSharedLogin(),pinned,update,
  pinURL:!personal(page)&&page!=="settings"&&!page.startsWith("module/")?pinURL:undefined,
  choices:[...starred,...visited,...views,...actions,...resources,...pages]};
 }
@@ -147,7 +157,8 @@ function Palette(){
  const n=useNav();
  const dialog=useRef<HTMLDialogElement>(null);
  const [query,set]=useState(""),[index,highlight]=useState(0);
- const hits=matches(n.choices,query),position=Math.min(index,hits.length-1);
+ const [kind,filter]=useState("");
+ const hits=matches(kind?n.choices.filter(h=>h.page===kind):n.choices,query),position=Math.min(index,hits.length-1);
  useEffect(()=>{
  const d=dialog.current!,previous=document.activeElement,button=n.trigger.current;
  d.showModal();d.querySelector("input")?.focus();
@@ -163,7 +174,8 @@ function Palette(){
  if(e.key==="Enter"){e.preventDefault();go(hits[position]);}
  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();highlight((position+(e.key==="ArrowDown"?1:-1)+hits.length)%Math.max(1,hits.length));}
  }}/><button aria-label="Close search" onClick={close}><X size={18}/></button></div>
- <div className="find-scope" role="status">{n.ns||"All namespaces"} · {n.busy?"Searching…":hits.length===60?"First 60 matches. Refine your search.":hits.length+" results"}{n.partial&&" · Some inventories are unavailable"}</div>
+ <div className="find-options"><span>{n.ns||"All namespaces"}</span><select aria-label="Search section" value={kind} onChange={e=>{filter(e.target.value);highlight(0);dialog.current?.querySelector("input")?.focus()}}><option value="">All sections</option>{Object.entries(n.groups).map(([group,items])=>items.length?<optgroup label={group} key={group}>{items.map(({page})=><option value={page} key={page}>{label(page)}</option>)}</optgroup>:null)}</select></div>
+ <div className="find-scope" role="status">{n.busy?"Searching…":hits.length===60?"First 60 matches. Refine your search.":hits.length+" results"}{n.partial&&" · Incomplete "+n.partial}{n.timedOut&&" · Request timed out"}</div>
  <div role="listbox" aria-label="Results" id="desk-results">{hits.map((h,i)=>{
  const Icon=Object.values(n.groups).flat().find(d=>d.page===h.page)?.icon??Layers3;
  return <div role="option" key={h.url} id={"desk-option-"+i} aria-selected={position===i} onClick={()=>go(h)}><Icon size={19}/><span>{h.name}<small>{h.meta}</small></span>{n.pinned(h.url)&&<Star size={15}/>}<ArrowRight size={15}/></div>;
@@ -174,9 +186,11 @@ function Palette(){
 export function Library({recent=false}:{recent?:boolean}){
  const n=useNav();
  const urls=recent?n.recent:n.favourites.map(f=>f.url);
+ const outside=n.ns&&urls.some(u=>split(u).page!=="namespaces"&&split(u).q.get("namespace")!==n.ns);
  return <section className="desk-library panel">
  <div className="library-tools">{recent?<><label><input type="checkbox" checked={n.track} onChange={e=>{n.setTrack(e.target.checked);if(!e.target.checked)n.remember([])}}/> Remember up to 20 resources in this tab</label><button disabled={!urls.length} onClick={()=>n.remember([])}>Clear recent</button></>:n.shared?<div><label><input type="checkbox" checked={n.accountLinks} onChange={e=>n.shareLinks?.(e.target.checked)}/> Shared with this login</label><p>Switch between this tab and the account list. When enabled, new favourites and VM views, including names and filters, are visible to everyone using this login.</p></div>:<span>{urls.length} of 100 favourites{!n.accountLinks&&" · This tab"}</span>}</div>
- {n.partial&&<p role="status">Some inventories could not be checked. Refresh to try again.</p>}
+ {outside&&<p className="library-note">Some entries use another scope. <a href={pageURL(n.page,"")}>Switch to all namespaces</a> to check them.</p>}
+ {n.partial&&<p className="library-note" role="status">Some inventories could not be checked. Refresh to try again.</p>}
  {!urls.length&&<div className="library-empty">{recent?<History/>:<Star/>}<h2>{recent?"No recent resources":"No favourites yet"}</h2><p>{recent?"Open a resource to return to it here.":"Use the star in the top bar to save a page or resource."}</p></div>}
  {urls.map(url=>{const hit=n.resolve(url);return <div className="library-item" key={url}>{hit?<a href={url}>{hit.name}<small>{hit.meta}</small></a>:<span>{n.busy?"Checking access…":"Unavailable in this scope"}</span>}<button aria-label={"Remove "+(hit?.name??"unavailable entry")} title="Remove" onClick={()=>recent?n.remember(urls.filter(u=>u!==url)):n.update([url],false)}><Trash2 size={16}/></button></div>})}
  </section>;

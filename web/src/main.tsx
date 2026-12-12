@@ -967,7 +967,7 @@ function App() {
     (session.busy && !session.data) ||
     (enabled &&
       ((optional && cap.busy && !cap.data) || (result.busy && !result.data)));
-  const clusterName=(session.data as (Session & {clusterName?:string})|undefined)?.clusterName||location.hostname;
+  const clusterName=session.data?.clusterName||location.hostname;
   const actor=enabled?JSON.stringify([session.data?.mode,session.data?.profileID,session.data?.username]):"";
   const sessionKey=JSON.stringify([clusterName,actor]);
   setPreferenceScope(clusterName,actor,session.data?.mode!=="local");

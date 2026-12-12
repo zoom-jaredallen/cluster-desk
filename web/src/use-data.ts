@@ -7,7 +7,7 @@ type Result<T> = {
   sampled?: Date;
   busy: boolean;
 };
-export function useData<T>(url: string, revision: number): Result<T> {
+export function useData<T>(url: string, revision: number, timeoutMs=0): Result<T> {
   const [result, setResult] = useState<Result<T>>({ url, busy: true });
   const refresh = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
@@ -35,7 +35,7 @@ export function useData<T>(url: string, revision: number): Result<T> {
           credentials: "same-origin",
           headers: { Accept: "application/json" },
           cache: "no-store",
-          signal: controller.signal,
+          signal: timeoutMs ? AbortSignal.any([controller.signal,AbortSignal.timeout(timeoutMs)]) : controller.signal,
         });
         status = response.status;
         if (!response.ok) {
@@ -80,9 +80,9 @@ export function useData<T>(url: string, revision: number): Result<T> {
       refresh.current = undefined;
       controller.abort();
     };
-  }, [url]);
+  }, [url,timeoutMs]);
   useEffect(() => {
     refresh.current?.();
-  }, [url, revision]);
+  }, [url, revision,timeoutMs]);
   return result.url === url ? result : { url, busy: !!url };
 }

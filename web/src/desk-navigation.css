@@ -82,3 +82,7 @@
 .desk-palette [role=option][aria-selected=true],.layout .sidebar nav a.current{outline:2px solid Highlight}
 }
 
+.find-options{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 20px 0;font-size:13px}
+.find-options span{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.find-options select{max-width:52%;font-size:13px;padding:6px}
+.library-note{padding:0 20px}

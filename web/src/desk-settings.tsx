@@ -1,3 +1,4 @@
+import {Library} from "./desk-navigation";
 import { GitSettings } from "./git-vm";
 import { GitBranch } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -184,33 +185,8 @@ function Personal({ identity }: { identity: Identity }) {
       </div>
       <div className="ds-heading">
         <h2>Favourites</h2>
-        <span>{p.favourites.length} of 100</span>
       </div>
-      <div className="ds-sheet">
-        {p.favourites.length ? (
-          p.favourites.map((f) => (
-            <div key={f.url} className="ds-link">
-              <a href={f.url}>
-                <Star size={15} />
-                {f.name}
-              </a>
-              <button
-                aria-label={"Remove " + f.name}
-                onClick={() =>
-                  change({ favourites: p.favourites.filter((x) => x !== f) })
-                }
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          ))
-        ) : (
-          <p>
-            Use the star in the top bar to pin a page, filtered inventory or
-            individual guest here.
-          </p>
-        )}
-      </div>
+      <Library />
       {old && importing && (
         <Drawer
           title="Import browser preferences"
