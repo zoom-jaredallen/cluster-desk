@@ -32,9 +32,16 @@ key. The corrected fixture included the repository's signed examples.
 Both temporary namespaces were removed. All three VM instances stayed
 Running and the three cert-manager pods retained identity and readiness.
 
-Native AMD64 controller qualification remains separate. Local
-emulation failed before the K3s server started. No release or Kubelab
-promotion is implied by this record.
+The [native Marketplace run](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49030070659)
+passed on [AMD64](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49030070659/job/150811710297)
+in 86 seconds and [ARM64](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49030070659/job/150811710426)
+in 80 seconds at [commit 22e77c2](https://github.com/zoom-jaredallen/cluster-desk/commit/22e77c2b8b4b6087f16cfd0583c2ebc7d55d283d).
+Both jobs verified standalone installation, rollback, upgrade, certificate
+issuance, refusal to remove a controller with live dependents, and retention
+of the issued Secret, six CRDs and Helm history after removal. This closes
+the AMD64 gap left by local emulation. Browser installation and live Flux
+reconciliation were exercised on ARM64 only. No release or Kubelab promotion
+was part of these checks.
 
 ## 1.5 RC34 administration, Marketplace and inventory performance
 
