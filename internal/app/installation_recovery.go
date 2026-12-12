@@ -16,8 +16,28 @@ import (
 // The worker sees an opaque correlation value, not the console actor or
 // request ID. A history restored on another cluster cannot match the marker.
 func installationRef(id, actor, mode string, t installTarget) string {
-	b, _ := json.Marshal([]string{"cert-manager", id, actor, mode, t.Cluster, t.Version, t.Digest, t.Values})
+	identity := []string{"cert-manager", id, actor, mode, t.Cluster, t.Version, t.Digest, t.Values}
+	if t.Action != "" {
+		identity = append(identity, t.Action, t.Namespace, t.Marker, t.HelmRevision, t.SourceVersion)
+	}
+	b, _ := json.Marshal(identity)
 	return deskDigest(b)
+}
+
+func marketplaceEvent(action, state string) string {
+	if action == "" {
+		action = "installation"
+	}
+	return "Marketplace " + action + " " + state
+}
+
+func eventOperation(event string) (string, bool) {
+	for _, action := range []string{"", "upgrade", "rollback", "remove"} {
+		if strings.HasPrefix(event, marketplaceEvent(action, "")) {
+			return action, true
+		}
+	}
+	return "", false
 }
 
 // There can be only one outstanding standalone release. Never look past a
@@ -27,11 +47,12 @@ func (a *Activity) interruptedInstallation() *ActivityEntry {
 	defer a.mu.Unlock()
 	var pending *ActivityEntry
 	visit := func(e ActivityEntry) bool {
-		if e.Namespace != "cert-manager" || e.Resource != "cert-manager" || !strings.HasPrefix(e.Action, "Marketplace installation ") {
+		action, known := eventOperation(e.Action)
+		if e.Namespace != "cert-manager" || e.Resource != "cert-manager" || !known {
 			return true
 		}
-		if e.Actor != "" && len(e.RequestID) == 32 && (e.Action == "Marketplace installation started" && e.Status == 202 ||
-			e.Action == "Marketplace installation unknown" && e.Status == 502) {
+		if e.Actor != "" && len(e.RequestID) == 32 && (e.Action == marketplaceEvent(action, "started") && e.Status == 202 ||
+			e.Action == marketplaceEvent(action, "unknown") && e.Status == 502) {
 			pending = &e
 		}
 		return false
@@ -113,7 +134,7 @@ func (s *Server) resumeInstallations(ctx context.Context) {
 // Accept only a terminal state written by the worker for this exact install.
 // Retain the interrupted event and append a single linked observation.
 func (s *Server) reconcileInstallation(ctx context.Context, c *http.Client, p catalog.Plan) {
-	if p.Operation == "" || p.StandaloneMarkerUID == "" || (p.State != "installed" && p.State != "failed") {
+	if p.Operation == "" || p.StandaloneMarkerUID == "" || (p.State != "installed" && p.State != "failed" && p.State != "retained") {
 		return
 	}
 	i := s.Installer
@@ -123,20 +144,41 @@ func (s *Server) reconcileInstallation(ctx context.Context, c *http.Client, p ca
 	if pending == nil {
 		return
 	}
+	action, known := eventOperation(pending.Action)
 	target, err := s.target(ctx, c, p)
-	if err != nil || target.Namespace == "" || target.Namespace != p.NamespaceUID ||
-		p.Operation != installationRef(pending.RequestID, pending.Actor, s.Mode, target) {
+	if !known || err != nil || target.Namespace == "" || target.Namespace != p.NamespaceUID {
 		return
 	}
-	job := client.PackageInstallation{Id: pending.RequestID, ClusterUID: target.Cluster, State: "failed", Message: "The installer reported a failure. Inspect Helm history before retrying."}
+	if action != "" {
+		// Recreate the reviewed source identity from a terminal revision.
+		target.bind(p, action)
+		if action != "remove" {
+			n, err := strconv.ParseUint(p.Revision, 10, 64)
+			if err != nil || n < 2 {
+				return
+			}
+			target.HelmRevision = strconv.FormatUint(n-1, 10)
+			target.SourceVersion = "v1.21.2"
+			if action == "rollback" {
+				target.SourceVersion = "v1.21.3"
+			}
+		}
+	} else if p.StandaloneVersion != target.Version {
+		return
+	}
+	target.Operation = installationRef(pending.RequestID, pending.Actor, s.Mode, target)
+	if p.Operation != target.Operation || (!(p.State == "failed" && action == "") && !terminalOutcome(target, p)) {
+		return
+	}
+	job := client.PackageInstallation{Action: action, Id: pending.RequestID, ClusterUID: target.Cluster, State: "failed", Message: "The installer reported a failure. Inspect Helm history before retrying."}
 	event := *pending
 	event.Status = 502
-	if p.State == "installed" {
+	if p.State == "installed" || p.State == "retained" {
 		revision, err := strconv.ParseUint(p.Revision, 10, 64)
 		if err != nil || revision == 0 {
 			return
 		}
-		job.State, job.Message = verifyAPIs(ctx, c, s.Cluster.Base)
+		job.State, job.Message = verifyOutcome(ctx, c, s.Cluster.Base, action)
 		if job.State != "ready" {
 			return
 		}
@@ -144,8 +186,7 @@ func (s *Server) reconcileInstallation(ctx context.Context, c *http.Client, p ca
 	}
 	// API discovery may take time: reject concurrent replacement or revision drift.
 	live, err := catalog.StandaloneMarker(ctx, c, s.Cluster.Base)
-	if err != nil || live.StandaloneMarkerUID != p.StandaloneMarkerUID || live.Operation != p.Operation ||
-		live.NamespaceUID != p.NamespaceUID || live.Revision != p.Revision || live.State != p.State {
+	if err != nil || observation(live) != observation(p) {
 		return
 	}
 	i.mu.Lock()
@@ -154,7 +195,7 @@ func (s *Server) reconcileInstallation(ctx context.Context, c *http.Client, p ca
 		return
 	}
 	event.Time = time.Now().UTC()
-	event.Action = "Marketplace installation reconciled: " + job.State
+	event.Action = marketplaceEvent(action, "reconciled: "+job.State)
 	if err := s.Activity.record(event); err != nil {
 		job.Message += " Activity could not be saved."
 	}
@@ -164,5 +205,5 @@ func (s *Server) reconcileInstallation(ctx context.Context, c *http.Client, p ca
 		i.owner.role = "administrator"
 	}
 	i.last = job
-	i.marker, i.revision = p.StandaloneMarkerUID, p.Revision
+	i.observed = observation(p)
 }

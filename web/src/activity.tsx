@@ -65,6 +65,24 @@ const names: Record<string, string> = {
 function actionName(action: string) {
   const key = action.replace("/api/v1/namespaces/{ns}/", "");
   if (Object.hasOwn(names, key)) return names[key];
+  const git = key.match(
+    /^POST \/api\/v1\/catalog\/cert-manager\/git-change\/(upgrade|rollback)\/(review|commit)$/,
+  );
+  if (git)
+    return (
+      (git[2] === "review" ? "Review" : "Commit") +
+      " cert-manager " +
+      git[1] +
+      " in Git"
+    );
+  const change = key.match(/^Marketplace (upgrade|rollback|remove) (.+)$/);
+  if (change)
+    return (
+      "cert-manager " +
+      (change[1] === "remove" ? "removal" : change[1]) +
+      " · " +
+      change[2]
+    );
   if (key.includes("/terminal/"))
     return key.endsWith("/tickets")
       ? "Request Pod terminal"
@@ -117,7 +135,9 @@ const localTime = new Intl.DateTimeFormat(undefined, {
   second: "2-digit",
 });
 function outcome({ action, status }: Entry) {
-  if (action === "Marketplace installation unknown")
+  if (
+    /^Marketplace (installation|upgrade|rollback|remove) unknown$/.test(action)
+  )
     return ["amber", "Interrupted"];
   if (status === 202) return ["amber", "Accepted"];
   if (status === 401 || status === 403) return ["red", "Denied"];

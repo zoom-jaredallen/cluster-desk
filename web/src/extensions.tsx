@@ -111,7 +111,7 @@ export default function ExtensionDirectory({
             {directory
               ? "Loaded viewers"
               : mode === "updates"
-                ? "Application updates"
+                ? "Viewer updates"
                 : "Package sources"}
           </h2>
           <p className="hint">
@@ -162,7 +162,7 @@ export default function ExtensionDirectory({
           )}
           {mode === "updates" && !offers.length && (
             <p className="empty" role="status">
-              No newer versions in the bundled catalog.
+              No newer viewer versions in the bundled catalog.
             </p>
           )}
           {mode === "repositories" && (

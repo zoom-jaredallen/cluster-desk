@@ -15,6 +15,7 @@ func (s *Server) catalogPlan(w http.ResponseWriter, r *http.Request, c *http.Cli
 	var install *client.PackageInstallation
 	if p.Package == "cert-manager" && s.canInstall(r) {
 		install = s.installReview(r, c, p)
+		p.MaintenanceAvailable = maintenanceEligible(p) && installerSocket(s.Installer.socket) && (install == nil || install.State == "review" || install.State == "ready")
 	}
 	output(w, 200, struct {
 		catalog.Plan

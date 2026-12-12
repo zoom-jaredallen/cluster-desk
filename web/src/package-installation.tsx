@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
   CircleAlert,
   CircleCheck,
@@ -16,12 +16,43 @@ export function PackageSetup({
   initial,
   open,
   refresh,
+  refreshCatalog,
 }: {
   initial: PackageInstallation;
   open?: () => void;
   refresh: () => void;
+  refreshCatalog?: () => void;
 }) {
   const [job, setJob] = useState(initial);
+  const completed = useEffectEvent(() => refreshCatalog?.());
+  const [events, setEvents] = useState<string[]>([]);
+  useEffect(() => {
+    if (job.state !== "running" || !job.message) return;
+    setEvents((items) =>
+      items.at(-1) === job.message ? items : [...items.slice(-11), job.message],
+    );
+  }, [job.state, job.message]);
+  const action = initial.action;
+  const removing = action === "remove";
+  const confirm = removing ? "remove cert-manager" : "cert-manager";
+  const verb = {
+    install: "Install",
+    upgrade: "Upgrade",
+    rollback: "Roll back",
+    remove: "Remove",
+  }[action ?? "install"];
+  const noun = {
+    install: "installation",
+    upgrade: "upgrade",
+    rollback: "rollback",
+    remove: "removal",
+  }[action ?? "install"];
+  const progress = {
+    install: "Installing",
+    upgrade: "Upgrading",
+    rollback: "Rolling back",
+    remove: "Removing",
+  }[action ?? "install"];
   const [name, setName] = useState("");
   const [approved, setApproved] = useState(false);
   const [sending, setSending] = useState(false);
@@ -58,14 +89,15 @@ export function PackageSetup({
         });
         if (!response.ok) throw new Error();
         const next: PackageInstallation = await response.json();
-        if (next.id !== job.id) throw new Error();
+        if (next.id !== job.id || next.action !== action) throw new Error();
         if (controller.signal.aborted) return;
         setJob(next);
+        if (next.state === "ready") completed();
         if (next.state === "running") timer = window.setTimeout(check, 2000);
       } catch {
         if (!controller.signal.aborted)
           setProblem(
-            "Progress unavailable. Check the live release before starting another installation.",
+            "Progress unavailable. Check the live release before starting another change.",
           );
       } finally {
         busy = false;
@@ -78,19 +110,14 @@ export function PackageSetup({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [job.id, job.state, problem]);
+  }, [job.id, job.state, problem, action]);
 
   async function install() {
-    if (
-      !job.review ||
-      sending ||
-      expired ||
-      !approved ||
-      name !== "cert-manager"
-    )
+    if (!job.review || sending || expired || !approved || name !== confirm)
       return;
     setSending(true);
     const request: PackageInstallRequest = {
+      action,
       review: job.review,
       confirmName: name,
       approveClusterScope: approved,
@@ -111,13 +138,14 @@ export function PackageSetup({
           response.status === 409
             ? "This review is no longer current. Check the live plan again."
             : response.status === 403
-              ? "Installation is not authorized for this session."
-              : "Installation could not be confirmed. Check the live plan before retrying.",
+              ? "This session cannot make that change."
+              : "The change could not be confirmed. Check the live plan before retrying.",
         );
         return;
       }
       const result: PackageInstallation = await response.json();
-      if (!result.id || result.state !== "running") throw new Error();
+      if (!result.id || result.state !== "running" || result.action !== action)
+        throw new Error();
       setJob(result);
     } catch {
       setProblem(
@@ -133,7 +161,11 @@ export function PackageSetup({
   const ready = job.state === "ready";
   const issue =
     problem ||
-    (review && expired && !sending ? "The installation review expired." : "");
+    (review && expired && !sending ? "The " + noun + " review expired." : "");
+  const previous =
+    running && !issue
+      ? events.filter((event) => event !== job.message)
+      : events;
   const Icon = issue
     ? CircleAlert
     : ready
@@ -146,23 +178,38 @@ export function PackageSetup({
   return (
     <section
       className="package-installation"
-      aria-label="Certificate controller installation"
+      aria-label={"Certificate controller " + noun}
     >
       <h4>
         <Icon size={18} aria-hidden />
         {issue
-          ? "Check installation"
+          ? "Check " + noun
           : ready
-            ? "Certificates ready"
+            ? removing
+              ? "Controller removed"
+              : "Certificates ready"
             : running || sending
-              ? "Installing cert-manager"
+              ? progress + " cert-manager"
               : review
-                ? "Confirm installation"
-                : "Installation needs attention"}
+                ? "Confirm " + noun
+                : "Controller needs attention"}
       </h4>
       <p role={issue || (!review && !running && !ready) ? "alert" : "status"}>
         {issue || (sending ? "Verifying the reviewed plan…" : job.message)}
       </p>
+      {running && !issue && (
+        <progress aria-label={progress + " cert-manager"} />
+      )}
+      {previous.length > 0 && (
+        <details>
+          <summary>Observed progress</summary>
+          <ol>
+            {previous.map((event, index) => (
+              <li key={index}>{event}</li>
+            ))}
+          </ol>
+        </details>
+      )}
       {issue ? (
         <button type="button" onClick={refresh}>
           Refresh plan
@@ -172,11 +219,27 @@ export function PackageSetup({
           <p>
             Cluster ID: <code>{job.clusterUID}</code>
           </p>
-          <p>
-            Runs the separately authorized Helm installer. Removing the app
-            keeps the controller, its resource definitions and issued
-            certificates.
-          </p>
+          {removing ? (
+            <p>
+              Certificate issuance and renewal will stop. Helm retains the
+              release history, resource definitions and issued Secrets. The
+              installer checks for dependencies again before removal.
+            </p>
+          ) : action ? (
+            <p>
+              {action === "upgrade"
+                ? "Upgrade from v1.21.2 to v1.21.3."
+                : "Roll back from v1.21.3 to v1.21.2."}{" "}
+              Helm changes the controller and its webhooks. This does not
+              restore certificate data.
+            </p>
+          ) : (
+            <p>
+              The Helm installer creates the controller. Removing the viewer
+              keeps the controller, its resource definitions and issued
+              certificates.
+            </p>
+          )}
           <label className="package-consent">
             <input
               type="checkbox"
@@ -184,11 +247,14 @@ export function PackageSetup({
               disabled={sending}
               onChange={(e) => setApproved(e.target.checked)}
             />
-            I approve the cluster-wide roles, resource definitions and webhooks
-            listed above.
+            {removing
+              ? "I approve cluster-wide controller removal and understand that renewals will stop."
+              : action
+                ? "I approve the cluster-wide change to the controller and its webhooks."
+                : "I approve the cluster-wide roles, resource definitions and webhooks listed above."}
           </label>
           <label>
-            Type cert-manager to confirm
+            Type {confirm} to confirm
             <input
               autoComplete="off"
               spellCheck={false}
@@ -199,19 +265,21 @@ export function PackageSetup({
           </label>
           <button
             type="button"
-            className="primary"
+            className={removing ? "danger" : "primary"}
             onClick={install}
-            disabled={
-              sending || !approved || name !== "cert-manager" || !job.review
-            }
+            disabled={sending || !approved || name !== confirm || !job.review}
           >
-            Install cert-manager
+            {verb} cert-manager
           </button>
         </>
       ) : running ? (
         <p>
           You can close this view. Review the package again to check progress.
         </p>
+      ) : ready && removing ? (
+        <button type="button" onClick={refresh}>
+          Refresh lifecycle
+        </button>
       ) : ready && open ? (
         <button type="button" className="primary" onClick={open}>
           Open Certificates

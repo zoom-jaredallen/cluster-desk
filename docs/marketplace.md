@@ -42,13 +42,13 @@ or certificates just to enable the controls.
 
 ### Supported controller transitions
 
-RC36 supports the exact pinned v1.21.3 and v1.21.2 recipes. Rollback reapplies
+RC37 supports the exact pinned v1.21.3 and v1.21.2 recipes. Rollback reapplies
 the verified older chart with its matching image indexes. It does not restore
 data or play arbitrary historical Helm hooks. Review upstream fixes and
 schema compatibility before choosing an older version. The older chart is
 pinned separately in the source tree, outside the current signed catalog.
 
-- **Flux** offers a Kustomize fragment when both objects are Ready and the
+- **Flux** supports a [reviewed direct commit](git-integration.md) for a dedicated, unmodified cert-manager declaration. Check the branch and current revision, compare the six pins and type the controller name. Use **Check Flux** to verify the exact applied commit, then refresh the lifecycle report. A subsequent commit can supersede that revision. For other layouts, use the Kustomize fragment when both objects are Ready and the
   source and release match the curated configuration. Append the downloaded
   entries to the owning overlay's patches list. Render with
   `kubectl kustomize PATH` and inspect the diff. Confirm that both the source
@@ -56,11 +56,11 @@ pinned separately in the source tree, outside the current signed catalog.
   requires another review. Merge through the repository owner, then verify
   both Ready conditions and the actual Helm revision. For removal, inventory
   dependents again and review pruning and retention with the Git owner.
-- **Standalone** shows commands for the existing administrator tool. Use
+- **Standalone** offers browser maintenance with the private installer, or commands for the administrator tool. Use
   one explicit kubeconfig and context. Run `report` to see the latest ten
   Helm revisions. Verify the revision, marker UID and namespace before
   changing the controller. Older markers without bound identities require
-  manual ownership review. The browser installer remains install-only.
+  manual ownership review. Keep both chart archives and their provenance files beside the keyring.
   Download the target with the verified keyring from the setup instructions.
 
 ```sh
@@ -170,8 +170,21 @@ single-use `review`, `clusterUID` and `expiresAt`. POST the review, `confirmName
 (`cert-manager`) and `approveClusterScope` (`true`) to
 `/api/v1/catalog/cert-manager/installation`. A 202 acknowledges dispatch only.
 GET the same route and match the returned `id` before displaying status.
-The legacy `standaloneAvailable` field remains false: no in-process Helm
-runner exists. An absent `installation` is never permission to execute.
+For an owned installation, open **Updates** and check the controller version.
+Choose **Review upgrade** or **Review rollback**. **Installed** also offers
+a removal review when the dependency checks pass. Confirm the exact version,
+cluster and release revision. Type `cert-manager` for a version change.
+For removal, the worker must have started with the additional
+`--approve-controller-removal` flag. Type `remove cert-manager` in the browser.
+The worker retains the namespace, CRDs and Helm history. There is no purge
+option. Check **History** for the recorded outcome.
+
+A true `maintenanceAvailable` means the console can request a maintenance
+review. Add `?action=upgrade`, `?action=rollback` or `?action=remove` to
+the plan request. Require a fresh review for that action and send the same
+`action` with the typed confirmation and cluster approval. The worker
+independently checks its permissions and the live release. An absent
+`installation` never authorizes a write.
 
 ### Recover interrupted installation history
 

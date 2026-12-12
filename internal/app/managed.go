@@ -150,6 +150,9 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if pattern == "POST "+installationPath {
 		return s.canInstall(r)
 	}
+	if pattern == catalogGitRoute {
+		return s.canCatalogGit(r)
+	}
 	if pattern == "POST /api/v1/git/connection" || pattern == "POST /api/v1/namespaces/{ns}/vms/{name}/git-change" {
 		return s.gitAdmin(r)
 	}

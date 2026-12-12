@@ -1,3 +1,4 @@
+import { post } from "./git-request";
 import { useRef, useState } from "react";
 import { GitBranch, ExternalLink, ShieldCheck } from "lucide-react";
 import type { GitConnection, VMGitChange } from "./api/generated";
@@ -7,30 +8,6 @@ import { useData } from "./use-data";
 import "./git-vm.css";
 
 const endpoint = "/api/v1/git/connection";
-async function post<T>(url: string, body: unknown, uid?: string): Promise<T> {
-  const r = await fetch(url, {
-    method: "POST",
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(35000),
-    headers: {
-      "Content-Type": "application/json",
-      "X-ClusterDesk-Request": "1",
-      ...(uid ? { "X-ClusterDesk-VM-UID": uid } : {}),
-    },
-    body: JSON.stringify(body),
-  }).catch(() => {
-    throw Error("Outcome unknown. Check the repository before trying again.");
-  });
-  if (!r.ok) {
-    const e = await r.json().catch(() => ({}));
-    throw Error(
-      e.message ||
-        "Git request failed. Check repository history before retrying.",
-    );
-  }
-  return r.json();
-}
 export function FluxMark({ owner }: { owner?: string }) {
   if (!owner) return null;
   const title = "Managed by Flux · " + owner;

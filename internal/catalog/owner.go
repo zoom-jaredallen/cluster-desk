@@ -26,7 +26,7 @@ func StandaloneMarker(ctx context.Context, c *http.Client, base string) (Plan, e
 // existing installation. Unknown ownership always blocks new install exports.
 func (p *Plan) standaloneOwner(r reader, entry Entry) (bool, error) {
 	var marker struct {
-		Metadata struct{ UID, DeletionTimestamp string }
+		Metadata struct{ UID, ResourceVersion, DeletionTimestamp string }
 		Data     struct{ ChartSHA256, ValuesSHA256, State, Revision, Operation, NamespaceUID, MarkerUID, Release, Version string }
 	}
 	err := r.get("/api/v1/namespaces/cert-manager/configmaps/clusterdesk-cert-manager-release", &marker)
@@ -52,9 +52,9 @@ func (p *Plan) standaloneOwner(r reader, entry Entry) (bool, error) {
 	if marker.Metadata.UID != "" && marker.Metadata.DeletionTimestamp == "" &&
 		marker.Data.MarkerUID == marker.Metadata.UID && (marker.Data.Version == entry.Version || prior) &&
 		marker.Data.Release == "cert-manager" && marker.Data.NamespaceUID != "" {
-		if !prior {
-			p.Operation = marker.Data.Operation
-		}
+		p.Operation = marker.Data.Operation
+		p.MarkerRevision = marker.Metadata.ResourceVersion
+		p.StandaloneVersion = marker.Data.Version
 		if marker.Data.State == "installed" && p.canChange() && entry.Version == "v1.21.3" {
 			p.Change = "rollback"
 			if prior {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -101,6 +102,11 @@ func gitMatches(raw, repo string) bool {
 	return false
 }
 func fluxSource(ctx context.Context, c *kube.Clients, owner, ns, name, op string, g gitvm.Git) (gitSource, error) {
+	return fluxSourceFor(ctx, c, owner, op == "delete", g, map[string]string{ns + "_" + name + "_kubevirt.io_VirtualMachine": "v1"})
+}
+
+// Inventory and branch checks are shared by all Git-backed changes.
+func fluxSourceFor(ctx context.Context, c *kube.Clients, owner string, prune bool, g gitvm.Git, required map[string]string) (gitSource, error) {
 	var empty gitSource
 	deny := kube.E(409, "Verify Flux ownership, pruning, source and branch. Wait for a ready, reconciled Git revision before reviewing again.")
 	kn, km, ok := strings.Cut(owner, "/")
@@ -115,7 +121,7 @@ func fluxSource(ctx context.Context, c *kube.Clients, owner, ns, name, op string
 	if err != nil {
 		return empty, err
 	}
-	if !gitReady(k) || op == "delete" && !gitFlag(k.Object, "spec", "prune") {
+	if !gitReady(k) || prune && !gitFlag(k.Object, "spec", "prune") {
 		return empty, deny
 	}
 	for _, key := range []string{"kubeConfig", "patches", "components", "postBuild", "namePrefix", "nameSuffix", "targetNamespace"} {
@@ -124,14 +130,14 @@ func fluxSource(ctx context.Context, c *kube.Clients, owner, ns, name, op string
 		}
 	}
 	entries, _, _ := u.NestedSlice(k.Object, "status", "inventory", "entries")
-	found := false
+	found := map[string]bool{}
 	for _, raw := range entries {
 		e, _ := raw.(map[string]any)
-		if e["id"] == ns+"_"+name+"_kubevirt.io_VirtualMachine" && e["v"] == "v1" {
-			found = true
+		if id, ok := e["id"].(string); ok && required[id] != "" && e["v"] == required[id] {
+			found[id] = true
 		}
 	}
-	if !found || gitText(k.Object, "spec", "sourceRef", "kind") != "GitRepository" {
+	if len(required) == 0 || len(found) != len(required) || gitText(k.Object, "spec", "sourceRef", "kind") != "GitRepository" {
 		return empty, deny
 	}
 	sn := gitText(k.Object, "spec", "sourceRef", "namespace")
@@ -143,7 +149,7 @@ func fluxSource(ctx context.Context, c *kube.Clients, owner, ns, name, op string
 		return empty, err
 	}
 	ref, _, _ := u.NestedMap(src.Object, "spec", "ref")
-	if !gitReady(src) || !gitMatches(gitText(src.Object, "spec", "url"), g.Repo) || len(ref) != 1 || ref["branch"] != g.Branch {
+	if _, included, _ := u.NestedFieldNoCopy(src.Object, "spec", "include"); included || !gitReady(src) || !gitMatches(gitText(src.Object, "spec", "url"), g.Repo) || len(ref) != 1 || ref["branch"] != g.Branch {
 		return empty, deny
 	}
 	rev := gitText(k.Object, "status", "lastAppliedRevision")
@@ -158,7 +164,7 @@ func fluxSource(ctx context.Context, c *kube.Clients, owner, ns, name, op string
 	if root != "." && !gitvm.SafePath(root) {
 		return empty, deny
 	}
-	return gitSource{root, strings.TrimPrefix(rev, prefix), string(k.GetUID()) + "/" + string(src.GetUID())}, nil
+	return gitSource{root, strings.TrimPrefix(rev, prefix), string(k.GetUID()) + ":" + strconv.FormatInt(k.GetGeneration(), 10) + "/" + string(src.GetUID()) + ":" + strconv.FormatInt(src.GetGeneration(), 10)}, nil
 }
 
 func gitEligible(a *adminReview, op string) error {

@@ -93,6 +93,7 @@ def transition(op):
         marker = op.write(marker, "changing")
         if op.release()["revision"] != op.args.expected_revision:
             raise ValueError("Revision changed before Helm execution.")
+        op.progress("applying")
         op.run(command + ["--wait", "--timeout=5m"], timeout=360)
         revision = op.args.expected_revision + 1
         return finish(op, marker, target, revision)
@@ -110,7 +111,6 @@ def finish(op, marker, target, revision):
     if op.release() != release:
         raise ValueError("Release changed during verification.")
     marker["data"].update(target.fields())
-    marker["data"].pop("operation", None)
     return op.write(marker, "installed", revision=revision)["data"]
 
 

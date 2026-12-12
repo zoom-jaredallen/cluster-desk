@@ -1,4 +1,4 @@
-# GitHub and Flux VM administration
+# GitHub and Flux administration
 
 Cluster Desk marks VMs and CDI DataVolumes with a branch icon when both Flux Kustomization tracking labels are present. Hover or focus the icon to identify the owner. Labels are a hint. Each VM commit also checks the live inventory, GitRepository, branch, applied revision, permissions and VM identity.
 
@@ -34,3 +34,38 @@ Select one marked guest and choose Start, Stop or Delete. Enter the VM file rela
 - Deletion requires pruning and a fresh storage review. VM-owned disks and disk templates require manual review. Avoid concurrent edits until reconciliation completes. Git checks the expected branch head atomically. Kubernetes can still change between review, commit and pruning.
 - Only plain local resource chains and single-document VM files with explicit identities are supported. Keep another resource in the final Kustomization. Use Git directly for generated manifests, overlays with transforms, remote clusters, Helm ownership, unsupported formatting or ambiguous paths. Cluster Desk does not automatically merge conflicts, bypass protection or issue a parallel live deletion.
 - For standalone guests waiting on a disk, Stop rechecks the pending instance and revisions. After the instance disappears a halted guest can show Stopped in inventory while KubeVirt reports Provisioning for its disk. Inspect the separate DataVolume before restarting. New local uploads default to filesystem storage with a single writer. Select the desired storage class explicitly where several defaults exist. Existing uploads are unchanged.
+
+## Review a cert-manager version change
+
+The Marketplace can commit an upgrade or rollback to the connected branch
+when Flux owns both the cert-manager HelmRelease and OCIRepository in
+`flux-system`. Enable Certificates and connect the repository as described
+above. The Git directory setting locates Cluster Desk's sealed credential.
+The controller file path comes from its owning Flux Kustomization.
+
+Use a dedicated source directory containing the exact curated
+`cert-manager.yaml` and this `kustomization.yaml` file.
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cert-manager.yaml
+```
+
+Both objects must be Ready and listed in the same Kustomization inventory.
+The Kustomization and GitRepository must have applied the configured branch
+head. Review the chart and five image digests, the destination and the branch.
+Type `cert-manager` to approve within five minutes. A changed actor, branch
+head, owner, resource revision or dependency check requires a fresh review.
+The server checks the source file against the signed recipe or its pinned
+predecessor and submits one conditional commit. The UI receives only the
+public pin summaries and source coordinates.
+
+Wait for the owning Kustomization to apply the returned commit, then check
+the HelmRelease revision and readiness. Check Git history before retrying
+an interrupted submission. If reconciliation fails, inspect the Flux
+conditions and review a revert in Git. Use manual Git review for overlays,
+custom values, installations, removal and protected branches requiring a pull
+request. See [Marketplace maintenance](marketplace.md) for version limits
+and retention checks.

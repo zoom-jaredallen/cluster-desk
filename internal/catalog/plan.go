@@ -13,25 +13,28 @@ import (
 )
 
 type Plan struct {
-	Change              string   `json:"change,omitempty"`
-	StandaloneMarkerUID string   `json:"-"`
-	Operation           string   `json:"-"`
-	NamespaceUID        string   `json:"-"`
-	Package             string   `json:"package"`
-	Version             string   `json:"version"`
-	Published           string   `json:"published"`
-	Owner               string   `json:"owner"`
-	State               string   `json:"state"`
-	Summary             string   `json:"summary"`
-	Checks              []Check  `json:"checks"`
-	Effects             []string `json:"effects"`
-	Recovery            []string `json:"recovery"`
-	Digest              string   `json:"digest"`
-	ValuesHash          string   `json:"valuesHash,omitempty"`
-	Filename            string   `json:"filename,omitempty"`
-	Manifest            string   `json:"manifest,omitempty"`
-	Revision            string   `json:"revision,omitempty"`
-	StandaloneAvailable bool     `json:"standaloneAvailable"`
+	MarkerRevision       string   `json:"-"`
+	StandaloneVersion    string   `json:"-"`
+	Change               string   `json:"change,omitempty"`
+	StandaloneMarkerUID  string   `json:"-"`
+	Operation            string   `json:"-"`
+	NamespaceUID         string   `json:"-"`
+	Package              string   `json:"package"`
+	Version              string   `json:"version"`
+	Published            string   `json:"published"`
+	Owner                string   `json:"owner"`
+	State                string   `json:"state"`
+	Summary              string   `json:"summary"`
+	Checks               []Check  `json:"checks"`
+	Effects              []string `json:"effects"`
+	Recovery             []string `json:"recovery"`
+	Digest               string   `json:"digest"`
+	ValuesHash           string   `json:"valuesHash,omitempty"`
+	Filename             string   `json:"filename,omitempty"`
+	Manifest             string   `json:"manifest,omitempty"`
+	Revision             string   `json:"revision,omitempty"`
+	StandaloneAvailable  bool     `json:"standaloneAvailable"`
+	MaintenanceAvailable bool     `json:"maintenanceAvailable,omitempty"`
 }
 type condition struct {
 	Type, Status, Reason string

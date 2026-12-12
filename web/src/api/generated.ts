@@ -192,13 +192,34 @@ export type PackageCheck = {
   state: string;
 };
 
+export type CatalogGitRequest = {
+  action: "upgrade" | "rollback";
+  review?: string;
+  confirmName?: string;
+};
+
+export type CatalogGitChange = {
+  repository: string;
+  branch: string;
+  base: string;
+  path: string;
+  before: string;
+  after: string;
+  review: string;
+  kustomizationNamespace: string;
+  kustomizationName: string;
+  commit: string;
+};
+
 export type PackageInstallRequest = {
+  action?: "upgrade" | "rollback" | "remove";
   review: string;
   confirmName: string;
   approveClusterScope: boolean;
 };
 
 export type PackageInstallation = {
+  action?: "upgrade" | "rollback" | "remove";
   state: "review" | "running" | "ready" | "failed" | "unknown" | "unavailable";
   message: string;
   id?: string;
@@ -224,6 +245,7 @@ export type PackagePlan = {
   effects: Array<string>;
   published: string;
   standaloneAvailable: false;
+  maintenanceAvailable?: boolean;
   installation?: PackageInstallation;
 };
 

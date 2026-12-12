@@ -271,3 +271,35 @@
 .package-installation button {
   min-height: 44px;
 }
+.controller-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.controller-lifecycle {
+  overflow-wrap: anywhere;
+}
+.controller-lifecycle button {
+  min-height: 44px;
+}
+.package-installation progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.app-directory + .extension-directory {
+  margin-top: 24px;
+}
+
+.controller-actions .review-removal {
+  color: var(--danger-text);
+}
+.package-installation button.danger {
+  color: white;
+  background: var(--danger-button);
+  border-color: var(--danger-button);
+}
+.package-installation button.danger:enabled:hover {
+  background: var(--danger-hover);
+}

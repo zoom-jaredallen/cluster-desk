@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.36",
+    "version": "1.5.0-rc.37",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -984,10 +984,48 @@
         }
       }
     },
+    "/api/v1/catalog/cert-manager/git-change": {
+      "post": {
+        "operationId": "reviewOrCommitCatalogGitChange",
+        "description": "Review a Flux controller change. Repeat with the review fingerprint and exact package name to commit against the reviewed repository head.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogGitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewed or committed change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogGitChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalog/cert-manager/installation": {
       "post": {
         "operationId": "startCertificateInstallation",
-        "description": "Consume a standalone review and start the pinned cert-manager installation. Requires an enabled private installer and a write-enabled local or managed cluster administrator.",
+        "description": "Consume a standalone review and start the pinned cert-manager installation or maintenance operation. Requires an enabled private installer and a write-enabled local or managed cluster administrator.",
         "requestBody": {
           "required": true,
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageInstallRequest"}}}
@@ -1011,6 +1049,7 @@
         "operationId": "marketplacePlan",
         "description": "Read a package plan and GitOps manifest for operator review.",
         "parameters": [
+          {"name": "action", "in": "query", "schema": {"type": "string", "enum": ["upgrade", "rollback", "remove"]}},
           {
             "in": "path",
             "name": "package",
@@ -10373,10 +10412,75 @@
           "state"
         ]
       },
+      "CatalogGitRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "upgrade",
+              "rollback"
+            ]
+          },
+          "review": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "CatalogGitChange": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "review": {
+            "type": "string"
+          },
+          "kustomizationNamespace": {"type":"string"},
+          "kustomizationName": {"type":"string"},
+          "commit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "branch",
+          "base",
+          "path",
+          "before",
+          "after",
+          "review",
+          "kustomizationNamespace", "kustomizationName",
+          "commit"
+        ]
+      },
       "PackageInstallRequest": {
         "type":"object",
         "additionalProperties":false,
         "properties":{
+          "action":{"type": "string", "enum": ["upgrade", "rollback", "remove"]},
           "review":{"type":"string"},
           "confirmName":{"type":"string"},
           "approveClusterScope":{"type":"boolean"}
@@ -10386,6 +10490,7 @@
       "PackageInstallation": {
         "type":"object",
         "properties":{
+          "action":{"type": "string", "enum": ["upgrade", "rollback", "remove"]},
           "state":{"type":"string","enum":["review","running","ready","failed","unknown","unavailable"]},
           "message":{"type":"string"},
           "id":{"type":"string"},
@@ -10472,6 +10577,10 @@
             "type": "boolean",
             "const": false,
             "description": "Legacy in-process Helm mode remains unavailable. Check installation for a separately authorized installer."
+          },
+          "maintenanceAvailable": {
+            "type": "boolean",
+            "description": "A separately authorized installer can review standalone maintenance."
           },
           "installation": {
             "$ref": "#/components/schemas/PackageInstallation"

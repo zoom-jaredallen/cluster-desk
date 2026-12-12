@@ -259,6 +259,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if pattern == "POST /api/v1/git/connection" && w.action == "seal" {
 		pattern += "/seal"
 	}
+	if pattern == catalogGitRoute && slices.Contains([]string{"upgrade", "rollback"}, w.operation) && slices.Contains([]string{"review", "commit"}, w.action) {
+		pattern += "/" + w.operation + "/" + w.action
+	}
 	if strings.HasSuffix(pattern, "/git-change") && slices.Contains([]string{"start", "stop", "delete"}, w.operation) && slices.Contains([]string{"review", "commit"}, w.action) {
 		pattern += "/" + w.operation + "/" + w.action
 	}

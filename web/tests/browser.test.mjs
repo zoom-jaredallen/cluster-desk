@@ -11757,14 +11757,19 @@ test("Marketplace history loads on demand and excludes unrelated activity", asyn
     reads++;
     return route.fulfill({
       json: {
-        items: ["Marketplace installation ready", "POST vms"].map((action) => ({
+        items: [
+          "Marketplace installation ready",
+          "Marketplace remove ready",
+          "POST /api/v1/catalog/cert-manager/git-change/upgrade/commit",
+          "POST vms",
+        ].map((action, index) => ({
           action,
           time: "2026-12-12T05:00:02Z",
           actor: "local",
           resource: "cert-manager",
           namespace: "cert-manager",
           status: 200,
-          requestId: "one",
+          requestId: String(index),
         })),
       },
     });
@@ -11777,12 +11782,17 @@ test("Marketplace history loads on demand and excludes unrelated activity", asyn
   await page
     .getByText("Installation verified", { exact: true })
     .waitFor({ timeout: 4000 });
-  assert.equal(await page.locator(".activity-list li").count(), 1);
+  await page.getByText("cert-manager removal · ready").waitFor({ timeout: 3500 });
+  await page.getByText("Commit cert-manager upgrade in Git").waitFor({ timeout: 3500 });
+  assert.equal(await page.locator(".activity-list li").count(), 3);
   assert.equal(reads, 1);
 });
 
 test("Marketplace removes stale controller actions on incomplete dependency review", async (t) => {
   const { page } = await fixture(t);
+  await page.route("**/api/v1/git/connection", (route) =>
+    route.fulfill({ json: { enabled: false, configured: false } }),
+  );
   let reads = 0;
   await page.route("**/api/v1/catalog", (route) =>
     route.fulfill({
@@ -11843,4 +11853,245 @@ test("Marketplace removes stale controller actions on incomplete dependency revi
   assert.equal(await download.count(), 0);
   await page.getByText("Review dependencies").click();
   await page.getByText("Unknown", { exact: true }).waitFor({ timeout: 4000 });
+});
+
+for (const action of ["upgrade", "rollback", "remove"]) {
+  test(
+    "Marketplace standalone " + action + " requires a fresh, scoped review",
+    async (t) => {
+      const { page } = await fixture(t);
+      const removing = action === "remove";
+      if (removing) await page.setViewportSize({ width: 390, height: 844 });
+      const entry = {
+        id: "cert-manager",
+        moduleId: "certificates",
+        name: "cert-manager",
+        description: "Issue certificates",
+        version: "v1.21.3",
+        state: "detected",
+        checks: [],
+      };
+      const requests = [];
+      const writes = [];
+      let stale = true;
+      await page.route("**/api/v1/catalog", (route) =>
+        route.fulfill({ json: { entries: [entry] } }),
+      );
+      await page.route("**/api/v1/catalog/cert-manager/plan*", (route) => {
+        const operation = new URL(route.request().url()).searchParams.get(
+          "action",
+        );
+        requests.push(operation);
+        return route.fulfill({
+          json: {
+            package: entry.id,
+            state: "installed",
+            revision: "4",
+            version: entry.version,
+            owner: "Standalone Helm release cert-manager/cert-manager",
+            checks: [
+              {
+                resource: "Removal preflight",
+                state:
+                  "No dependents observed · verify ownership and CRD retention before removal",
+              },
+            ],
+            effects: [],
+            recovery: [],
+            maintenanceAvailable: true,
+            change: removing ? "rollback" : action,
+            installation: operation
+              ? {
+                  state: "review",
+                  action: stale ? (removing ? "rollback" : "remove") : action,
+                  review: "one-review",
+                  clusterUID: "cluster-a",
+                  message: "Review before proceeding",
+                  expiresAt: new Date(Date.now() + 300000).toISOString(),
+                }
+              : undefined,
+          },
+        });
+      });
+      await page.route(
+        "**/api/v1/catalog/cert-manager/installation",
+        (route) => {
+          if (route.request().method() === "POST") {
+            writes.push(route.request().postDataJSON());
+            return route.fulfill({
+              status: 202,
+              json: {
+                action,
+                state: "running",
+                id: "job-a",
+                message: "Checking ownership",
+              },
+            });
+          }
+          return route.fulfill({
+            json: {
+              action,
+              state: "ready",
+              id: "job-a",
+              message: "Finished maintenance",
+            },
+          });
+        },
+      );
+      await page.goto(base + "/#/marketplace");
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      await button(removing ? "Installed resource viewers" : "Updates").click();
+      const check = button(
+        removing
+          ? "Check status of cert-manager"
+          : "Check versions of cert-manager",
+      );
+      await check.waitFor({ timeout: 3500 });
+      assert.deepEqual(requests, []);
+      await check.click();
+      const label = {
+        upgrade: "Review upgrade",
+        rollback: "Review rollback",
+        remove: "Review controller removal",
+      }[action];
+      await button(label).click();
+      await page
+        .getByText(/review no longer matches/i)
+        .waitFor({ timeout: 3500 });
+      assert.equal(
+        await page.getByRole("checkbox", { name: /cluster-wide/ }).count(),
+        0,
+      );
+      stale = false;
+      await button("Refresh lifecycle report").click();
+      await button(label).click();
+      const confirm = button(
+        { upgrade: "Upgrade", rollback: "Roll back", remove: "Remove" }[
+          action
+        ] + " cert-manager",
+      );
+      await page.getByRole("checkbox", { name: /cluster-wide/ }).check();
+      const input = page
+        .getByRole("dialog")
+        .getByRole("textbox", { name: /to confirm/ });
+      await input.fill("cert-manager");
+      const confirmName = removing ? "remove cert-manager" : "cert-manager";
+      if (removing) {
+        assert.equal(await confirm.isDisabled(), true);
+        await input.fill(confirmName);
+      }
+      assert.equal(writes.length, 0);
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+      await confirm.click();
+      await page
+        .getByText("Finished maintenance", { exact: true })
+        .waitFor({ timeout: 3500 });
+      assert.deepEqual(writes, [
+        {
+          action,
+          review: "one-review",
+          approveClusterScope: true,
+          confirmName,
+        },
+      ]);
+      assert.deepEqual(requests, [null, action, null, action]);
+      await page.getByText("Observed progress").click();
+      await page.getByText("Checking ownership", {exact:true}).waitFor({timeout:3500});
+      if (removing) {
+        assert.equal(await button("Open Certificates").count(), 0);
+        assert.equal(await button("Open resource module").count(), 0);
+      }
+    },
+  );
+}
+test("Marketplace commits reviewed controller pins and checks Flux separately", async (t) => {
+  const { page } = await fixture(t);
+  const pkg = {
+    id: "cert-manager",
+    moduleId: "certificates",
+    name: "cert-manager",
+    description: "Issue certificates",
+    version: "v1.21.3",
+    state: "detected",
+    checks: [],
+  };
+  const plan = {
+    ...pkg,
+    package: pkg.id,
+    state: "ready",
+    owner: "Flux HelmRelease flux-system/cert-manager",
+    effects: [],
+    recovery: [],
+    change: "rollback",
+    filename: "patches.json",
+    manifest: '{"patches":[]}',
+  };
+  const git = {
+    enabled: true,
+    configured: true,
+    repository: "team/lab",
+    branch: "main",
+  };
+  const commit = "d".repeat(40);
+  const calls = [];
+  const respond = (url, json) =>
+    page.route("**/api/v1/" + url, (r) => r.fulfill({ json }));
+  await respond("catalog", { entries: [pkg] });
+  await respond("catalog/cert-manager/plan", plan);
+  await respond("git/connection", git);
+  await page.route("**/api/v1/catalog/cert-manager/git-change", (r) => {
+    calls.push(r.request().postDataJSON());
+    return r.fulfill({
+      json: {
+        ...git,
+        path: "lab/cert-manager.yaml",
+        kustomizationNamespace: "flux-system",
+        kustomizationName: "apps",
+        base: "b".repeat(40),
+        before: "sha256:abc",
+        after: "sha256:def",
+        review: "fingerprint",
+        commit: calls.length === 1 ? "" : commit,
+      },
+    });
+  });
+  let checks = 0;
+  await page.route(
+    "**/api/v1/namespaces/flux-system/delivery/Kustomization/apps",
+    (r) =>
+      r.fulfill({
+        json: {
+          item: { health: "ready" },
+          applied: "main@sha1:" + (++checks > 1 ? commit : "b".repeat(40)),
+        },
+      }),
+  );
+  await page.goto(base + "/#/marketplace");
+  const btn = (name) => page.getByRole("button", { name, exact: true });
+  await page
+    .getByRole("button", { name: /View package: cert-manager/ })
+    .click();
+  await btn("Review lifecycle").click();
+  await btn("Review Git change").click({ timeout: 4000 });
+  const confirm = btn("Commit rollback");
+  await confirm.waitFor({ timeout: 4000 });
+  assert(await confirm.isDisabled());
+  await page.getByLabel("Type cert-manager to commit").fill("cert-manager");
+  await confirm.click();
+  await page
+    .getByText("Waiting for Flux", { exact: true })
+    .waitFor({ timeout: 4000 });
+  await btn("Check Flux").click();
+  await page
+    .getByText("Flux applied this commit", { exact: true })
+    .waitFor({ timeout: 4000 });
+  assert.deepEqual(calls, [
+    { action: "rollback" },
+    { action: "rollback", review: "fingerprint", confirmName: "cert-manager" },
+  ]);
 });

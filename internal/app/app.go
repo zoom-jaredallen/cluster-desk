@@ -281,6 +281,7 @@ func (s *Server) Handler() http.Handler {
 	register("GET /api/v1/extensions", false, s.extensions)
 	register(extensionReviewRoute, true, s.reviewExtension(reviews))
 	register("GET /api/v1/catalog/{package}/plan", false, s.catalogPlan)
+	register(catalogGitRoute, true, s.catalogGit)
 	register("GET "+installationPath, false, s.installation)
 	register("POST "+installationPath, true, s.installation)
 	register("GET /api/v1/catalog", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {

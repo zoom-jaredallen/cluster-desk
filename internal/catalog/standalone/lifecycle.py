@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Admin-operated lifecycle for one pinned cert-manager distribution."""
 import argparse
+from copy import copy
 import hashlib
 import json
 import os
+import signal
 import socket
 from pathlib import Path
 import subprocess
@@ -11,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from maintenance import CURRENT, PREVIOUS, transition, reconcile, check_identity, exclude_flux
+from maintenance import CURRENT, PREVIOUS, transition, reconcile, check_identity, exclude_flux, ownership
 from job import CHART, CHART_HASH, KEY_HASH, VALUES_HASH, checked
 
 NS = "cert-manager"
@@ -67,6 +69,14 @@ class Operation:
         return result
 
     def write(self, marker, state, new=False, revision=None):
+        if state in ("changing", "removing"):
+            # Bind once at the resourceVersion-guarded write. Never carry a
+            # previous browser operation into a later CLI-initiated change.
+            marker["data"].pop("operation", None)
+            if self.target is not None:
+                self.check_review()
+                self.check_marker(marker)
+                marker["data"]["operation"] = self.target["operation"]
         marker["data"]["state"] = state
         if not new and (marker["data"].get("operation") or marker["data"].get("namespaceUID")):
             # Bind the outcome to the original ConfigMap. A copy or a
@@ -190,6 +200,16 @@ class Operation:
         if req["deadline"] <= time.time():
             raise ValueError("Expired review.")
 
+    def check_marker(self, marker):
+        req = self.target
+        if (not marker or marker["metadata"].get("uid") != req["marker"]
+                or marker["metadata"].get("resourceVersion") != req["markerRevision"]
+                or marker["data"].get("namespaceUID") != req["namespace"]
+                or marker["data"].get("revision") != req["helmRevision"]
+                or marker["data"].get("version") != req["sourceVersion"]
+                or marker["data"].get("state") != "installed"):
+            raise ValueError("Reviewed release changed.")
+
     def install(self):
         self.base_preflight()
         marker = self.marker()
@@ -280,6 +300,8 @@ class Operation:
         marker = self.marker()
         if not marker:
             raise ValueError("No matching standalone owner. Removal refused.")
+        if self.target is not None:
+            self.check_marker(marker)
         release = self.release()
         if release and release["status"] == "uninstalled":
             if marker["data"]["state"] == "retained":
@@ -304,15 +326,39 @@ class Operation:
         marker = self.write(marker, "removing")
         if self.release() != release:
             raise ValueError("Release changed before removal.")
+        self.progress("applying")
         self.run(self.helm + ["uninstall", RELEASE, "--keep-history", "--wait", "--timeout=5m"], timeout=360)
+        if self.target is not None:
+            self.progress("verifying")
+            removed = self.release()
+            if not removed or removed["status"] != "uninstalled" or removed["revision"] != release["revision"]:
+                raise ValueError("Check retained Helm history.")
+            self.check_retention()
+            check_identity(self, marker)
         return self.write(marker, "retained", revision=release["revision"])["data"]
 
 
 def execute_review(op, request, send):
     """The socket accepts one pinned operation, not command arguments."""
-    if not isinstance(request, dict) or set(request) != {
-        "cluster", "namespace", "revision", "version", "digest", "values", "deadline", "operation"
-    }:
+    if not isinstance(request, dict):
+        raise ValueError("Unexpected request.")
+    fields = {"cluster", "namespace", "revision", "version", "digest", "values", "deadline", "operation"}
+    action = request.get("action")
+    if action is not None:
+        extra = {"action", "marker", "markerRevision", "helmRevision", "sourceVersion"}
+        fields.update(extra)
+        if (action not in ("rollback", "upgrade", "remove") or
+                any(not isinstance(request.get(k), str) or not request[k] for k in extra)):
+            raise ValueError("Invalid maintenance action.")
+        revision = int(request["helmRevision"])
+        if not 0 < revision < 2**32 or str(revision) != request["helmRevision"]:
+            raise ValueError("Invalid revision.")
+        source = {"rollback": CURRENT, "upgrade": PREVIOUS}.get(action)
+        if action == "remove":
+            source = CURRENT if request["sourceVersion"] == CURRENT.version else PREVIOUS
+        if source.version != request["sourceVersion"]:
+            raise ValueError("Unexpected source version.")
+    if set(request) != fields:
         raise ValueError("Unexpected request.")
     operation = request["operation"]
     if not isinstance(operation, str) or len(operation) != 64 or any(c not in "0123456789abcdef" for c in operation):
@@ -323,6 +369,9 @@ def execute_review(op, request, send):
         raise ValueError("Invalid expiry.")
     if any(not isinstance(request[k], str) for k in ("cluster", "namespace", "revision")):
         raise ValueError("Invalid identities.")
+    if action == "remove" and not getattr(op.args, "approve_controller_removal", False):
+        send("removal-disabled")
+        return
     op.target = request.copy()
     def progress(state):
         # Helm can finish after the console restarts. A lost observer must
@@ -334,7 +383,21 @@ def execute_review(op, request, send):
     op.progress = progress
     send("checking")
     op.check_review()
-    op.install()
+    if action is None:
+        op.install()
+    else:
+        # Serve creates a fresh Operation per client but shares CLI flags.
+        op.args = copy(op.args)
+        op.args.operation = action
+        op.args.expected_revision = revision
+        op.maintenance = True
+        op.check_marker(op.marker())
+        if action == "remove":
+            op.base_preflight()
+            ownership(op, source)
+            op.remove()
+        else:
+            transition(op)
     send("ready")
 
 
@@ -360,13 +423,24 @@ def serve(args):
         raise ValueError("Use an absolute socket in a private directory owned by this user.")
     config_hash = hashlib.sha256(args.kubeconfig.read_bytes()).digest()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        # Stop accepting work on SIGTERM. Finish an already accepted review
+        # on its own connection before unlinking the socket.
+        def stop(signum, frame):
+            server.close()
+
         # A second worker must never replace the socket of an existing one.
+        previous = signal.signal(signal.SIGTERM, stop)
         server.bind(str(path))
         try:
             path.chmod(0o600)
             server.listen(1)
-            while True:
-                conn, _ = server.accept()
+            while server.fileno() != -1:
+                try:
+                    conn, _ = server.accept()
+                except OSError:
+                    if server.fileno() == -1:
+                        break
+                    raise
                 with conn:
                     op = Operation(args)
                     op.config_hash = config_hash
@@ -377,6 +451,7 @@ def serve(args):
                         pass
         finally:
             path.unlink(missing_ok=True)
+            signal.signal(signal.SIGTERM, previous)
 
 
 def main():

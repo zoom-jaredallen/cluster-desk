@@ -193,13 +193,34 @@ type PackageCheck struct {
 	State    string `json:"state"`
 }
 
+type CatalogGitRequest struct {
+	Action      string `json:"action"`
+	Review      string `json:"review,omitempty"`
+	ConfirmName string `json:"confirmName,omitempty"`
+}
+
+type CatalogGitChange struct {
+	Repository             string `json:"repository"`
+	Branch                 string `json:"branch"`
+	Base                   string `json:"base"`
+	Path                   string `json:"path"`
+	Before                 string `json:"before"`
+	After                  string `json:"after"`
+	Review                 string `json:"review"`
+	KustomizationNamespace string `json:"kustomizationNamespace"`
+	KustomizationName      string `json:"kustomizationName"`
+	Commit                 string `json:"commit"`
+}
+
 type PackageInstallRequest struct {
+	Action              string `json:"action,omitempty"`
 	Review              string `json:"review"`
 	ConfirmName         string `json:"confirmName"`
 	ApproveClusterScope bool   `json:"approveClusterScope"`
 }
 
 type PackageInstallation struct {
+	Action     string `json:"action,omitempty"`
 	State      string `json:"state"`
 	Message    string `json:"message"`
 	Id         string `json:"id,omitempty"`
@@ -209,23 +230,24 @@ type PackageInstallation struct {
 }
 
 type PackagePlan struct {
-	Package             string               `json:"package"`
-	Version             string               `json:"version"`
-	Owner               string               `json:"owner"`
-	State               string               `json:"state"`
-	Summary             string               `json:"summary"`
-	Change              string               `json:"change,omitempty"`
-	Manifest            string               `json:"manifest,omitempty"`
-	Filename            string               `json:"filename,omitempty"`
-	Revision            string               `json:"revision,omitempty"`
-	Digest              string               `json:"digest"`
-	ValuesHash          string               `json:"valuesHash,omitempty"`
-	Checks              []PackageCheck       `json:"checks"`
-	Recovery            []string             `json:"recovery"`
-	Effects             []string             `json:"effects"`
-	Published           string               `json:"published"`
-	StandaloneAvailable bool                 `json:"standaloneAvailable"`
-	Installation        *PackageInstallation `json:"installation,omitempty"`
+	Package              string               `json:"package"`
+	Version              string               `json:"version"`
+	Owner                string               `json:"owner"`
+	State                string               `json:"state"`
+	Summary              string               `json:"summary"`
+	Change               string               `json:"change,omitempty"`
+	Manifest             string               `json:"manifest,omitempty"`
+	Filename             string               `json:"filename,omitempty"`
+	Revision             string               `json:"revision,omitempty"`
+	Digest               string               `json:"digest"`
+	ValuesHash           string               `json:"valuesHash,omitempty"`
+	Checks               []PackageCheck       `json:"checks"`
+	Recovery             []string             `json:"recovery"`
+	Effects              []string             `json:"effects"`
+	Published            string               `json:"published"`
+	StandaloneAvailable  bool                 `json:"standaloneAvailable"`
+	MaintenanceAvailable *bool                `json:"maintenanceAvailable,omitempty"`
+	Installation         *PackageInstallation `json:"installation,omitempty"`
 }
 
 type UploadResource struct {

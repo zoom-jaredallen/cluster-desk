@@ -1,3 +1,4 @@
+import { CatalogCommit } from "./catalog-commit";
 import { lazy, Suspense, useState } from "react";
 import {
   ArrowUpRight,
@@ -16,6 +17,7 @@ import type {
   Catalog,
   Package as PackageInfo,
   PackagePlan,
+  PackageInstallRequest,
 } from "./api/generated";
 import "./marketplace.css";
 
@@ -36,7 +38,8 @@ function MarketplaceHistory({
   if (!result.data) return <p role="status">Loading Marketplace history…</p>;
   const items = result.data.items.filter(
     ({ action }) =>
-      action.startsWith("Marketplace installation ") ||
+      /^Marketplace (installation|upgrade|rollback|remove) /.test(action) ||
+      action.startsWith("POST /api/v1/catalog/cert-manager/git-change/") ||
       action === "POST /api/v1/catalog/cert-manager/installation" ||
       action === "POST /api/v1/extensions/review",
   );
@@ -44,8 +47,8 @@ function MarketplaceHistory({
     <>
       <h2>Marketplace history</h2>
       <p className="hint">
-        Recent installation requests and viewer reviews in Cluster Desk. Check
-        Git or Helm history for changes made outside the console.
+        Controller changes, Git requests and viewer reviews in Cluster Desk.
+        Check Git or Helm history for changes made outside the console.
       </p>
       <Activity key={namespace} items={items} namespace={namespace} />
     </>
@@ -121,17 +124,28 @@ export function Marketplace({
       {viewers === "history" ? (
         <MarketplaceHistory revision={revision} namespace={namespace} />
       ) : viewers ? (
-        <Suspense fallback={<p role="status">Loading viewer directory…</p>}>
-          <ExtensionDirectory
-            key={viewers}
-            mode={viewers}
-            focusSources={viewers === "sources"}
-            revision={revision}
-            refresh={refreshViewers}
-            openModule={openModule}
-            installed={installed}
-          />
-        </Suspense>
+        <>
+          {(viewers === "directory" || viewers === "updates") && (
+            <ControllerCatalog
+              key={viewers}
+              view={viewers}
+              revision={revision}
+              openModule={openModule}
+              installed={installed}
+            />
+          )}
+          <Suspense fallback={<p role="status">Loading viewer directory…</p>}>
+            <ExtensionDirectory
+              key={viewers}
+              mode={viewers}
+              focusSources={viewers === "sources"}
+              revision={revision}
+              refresh={refreshViewers}
+              openModule={openModule}
+              installed={installed}
+            />
+          </Suspense>
+        </>
       ) : (
         <ControllerCatalog
           query={query}
@@ -164,18 +178,44 @@ function External({ href, label }: { href: string; label: string }) {
 export function Lifecycle({
   id,
   dependency = false,
+  inspect = false,
+  detected = false,
+  refreshCatalog,
   open,
 }: {
   id: string;
   dependency?: boolean;
+  inspect?: boolean;
+  detected?: boolean;
+  refreshCatalog?: () => void;
   open?: () => void;
 }) {
-  const [revision, setRevision] = useState(0);
+  const [revision, setRevision] = useState(inspect ? 1 : 0);
+  const [action, select] = useState<PackageInstallRequest["action"]>();
+  function refresh() {
+    select(undefined);
+    setRevision((n) => n + 1);
+  }
+  const suffix = action ? "?action=" + action : "";
   const result = useData<PackagePlan>(
-    revision ? "/api/v1/catalog/" + encodeURIComponent(id) + "/plan" : "",
+    revision
+      ? "/api/v1/catalog/" + encodeURIComponent(id) + "/plan" + suffix
+      : "",
     revision,
   );
   const plan = result.error ? undefined : result.data;
+  const maintenance =
+    id === "cert-manager" &&
+    !dependency &&
+    plan?.state === "installed" &&
+    plan.maintenanceAvailable &&
+    plan.change &&
+    !plan.manifest;
+  const stale =
+    action &&
+    (!maintenance ||
+      plan?.installation?.action !== action ||
+      (action !== "remove" && action !== plan?.change));
   const retention = plan?.checks.find(
     (c) => c.resource === "Removal preflight",
   );
@@ -193,12 +233,15 @@ export function Lifecycle({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
-    <section aria-label={dependency ? `${id} setup` : "Package lifecycle"}>
+    <section
+      className="controller-lifecycle"
+      aria-label={dependency ? `${id} setup` : "Package lifecycle"}
+    >
       <h3>{dependency ? `${id} setup` : "Package lifecycle"}</h3>
       <button
         type="button"
         disabled={revision > 0 && result.busy}
-        onClick={() => setRevision(revision + 1)}
+        onClick={refresh}
       >
         {dependency
           ? revision
@@ -212,7 +255,13 @@ export function Lifecycle({
         <p role="status">Checking cluster resources…</p>
       )}
       {result.error && <p role="alert">{result.error}</p>}
-      {plan && !result.busy && (
+      {plan && !result.busy && stale && (
+        <p role="alert">
+          This review no longer matches your request. Refresh the lifecycle
+          report and check the release owner and dependencies.
+        </p>
+      )}
+      {plan && !result.busy && !stale && (
         <>
           {!plan.installation && (
             <Pair name="State">
@@ -224,7 +273,9 @@ export function Lifecycle({
             <Pair
               name={
                 plan.owner.startsWith("Standalone Helm")
-                  ? "Helm revision"
+                  ? action
+                    ? "Reviewed revision"
+                    : "Helm revision"
                   : "Reconciliation revision"
               }
             >
@@ -232,7 +283,7 @@ export function Lifecycle({
             </Pair>
           )}
           {plan.change && (
-            <Pair name="Installed version">
+            <Pair name={action ? "Version before change" : "Installed version"}>
               {plan.change === "upgrade" ? "v1.21.2" : "v1.21.3"}
             </Pair>
           )}
@@ -260,6 +311,15 @@ export function Lifecycle({
           )}
 
           {!plan.installation && <p>{plan.summary}</p>}
+          {id === "cert-manager" &&
+            detected &&
+            open &&
+            !plan.installation &&
+            !action && (
+              <button type="button" onClick={open}>
+                Open Certificates
+              </button>
+            )}
           {plan.state === "review" && plan.manifest && (
             <p>
               Include this controller manifest in the reviewed Git change. Check
@@ -277,15 +337,22 @@ export function Lifecycle({
                 </ul>
               </>
             )}
-          {id === "cert-manager" && plan.installation && (
-            <Suspense fallback={<p role="status">Loading installer…</p>}>
-              <PackageSetup
-                initial={plan.installation}
-                open={open}
-                refresh={() => setRevision((n) => n + 1)}
-              />
-            </Suspense>
-          )}
+          {id === "cert-manager" &&
+            plan.installation &&
+            (!dependency || !plan.installation.action) &&
+            (action ||
+              plan.installation.state !== "review" ||
+              !plan.installation.action) && (
+              <Suspense fallback={<p role="status">Loading installer…</p>}>
+                <PackageSetup
+                  key={plan.installation.review ?? plan.installation.id}
+                  initial={plan.installation}
+                  refreshCatalog={refreshCatalog}
+                  open={open}
+                  refresh={refresh}
+                />
+              </Suspense>
+            )}
           {id === "cert-manager" &&
             !plan.installation &&
             plan.state === "standalone-review" && (
@@ -344,54 +411,76 @@ export function Lifecycle({
               </p>
             )}
           </details>
-          {plan.change && (
-            <section aria-label="Controller maintenance">
-              <h4>
-                {plan.change === "upgrade"
-                  ? "Upgrade to v1.21.3"
-                  : "Roll back to v1.21.2"}
-              </h4>
-              <p>
-                Check CRD compatibility and save the current configuration.
-                Verify the webhook and all three deployments after the change.
-              </p>
-              {plan.manifest ? (
+          {plan.change &&
+            !action &&
+            (!plan.installation || plan.installation.state === "ready") && (
+              <section aria-label="Controller maintenance">
+                <h4>
+                  {plan.change === "upgrade"
+                    ? "Upgrade to v1.21.3"
+                    : "Roll back to v1.21.2"}
+                </h4>
                 <p>
-                  Append the two patches to the owning Kustomization in Git.
-                  Render the overlay before merging. If a test fails, refresh
-                  this review and compare the source pins.
+                  Check CRD compatibility and save the current configuration.
+                  Verify the webhook and all three deployments after the change.
                 </p>
-              ) : (
-                plan.revision &&
-                /^[1-9][0-9]*$/.test(plan.revision) && (
-                  <details>
-                    <summary>Standalone administrator commands</summary>
-                    <p>
-                      Prepare the signed target chart, provenance and keyring in
-                      bundle. Choose the intended cluster and run only the
-                      reviewed command.
-                    </p>
-                    <pre
-                      style={{
-                        whiteSpace: "pre-wrap",
-                        overflowWrap: "anywhere",
-                      }}
-                    >{`python3 internal/catalog/standalone/lifecycle.py ${plan.change} --expected-revision ${plan.revision} --kubeconfig "\${KUBECONFIG:?Select one kubeconfig}" --context "\${CONTEXT:?Select a context}" --chart-dir bundle --keyring bundle/keyring.gpg --approve-cluster-scope`}</pre>
-                    <p>
-                      To retire the controller instead, review the removal
-                      separately. Helm keeps release history and CRDs.
-                    </p>
-                    <pre
-                      style={{
-                        whiteSpace: "pre-wrap",
-                        overflowWrap: "anywhere",
-                      }}
-                    >{`python3 internal/catalog/standalone/lifecycle.py remove --expected-revision ${plan.revision} --kubeconfig "\${KUBECONFIG:?Select one kubeconfig}" --context "\${CONTEXT:?Select a context}" --approve-cluster-scope --approve-controller-removal`}</pre>
-                  </details>
-                )
-              )}
-            </section>
-          )}
+                {maintenance && (
+                  <div className="controller-actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => select(plan.change)}
+                    >
+                      {plan.change === "upgrade"
+                        ? "Review upgrade"
+                        : "Review rollback"}
+                    </button>
+                    <button
+                      type="button"
+                      className="review-removal"
+                      onClick={() => select("remove")}
+                    >
+                      Review controller removal
+                    </button>
+                  </div>
+                )}
+                {plan.manifest ? (
+                  <p>
+                    Append the two patches to the owning Kustomization in Git.
+                    Render the overlay before merging. If a test fails, refresh
+                    this review and compare the source pins.
+                  </p>
+                ) : (
+                  plan.revision &&
+                  /^[1-9][0-9]*$/.test(plan.revision) && (
+                    <details>
+                      <summary>Standalone administrator commands</summary>
+                      <p>
+                        Prepare the signed target chart, provenance and keyring
+                        in bundle. Choose the intended cluster and run only the
+                        reviewed command.
+                      </p>
+                      <pre
+                        style={{
+                          whiteSpace: "pre-wrap",
+                          overflowWrap: "anywhere",
+                        }}
+                      >{`python3 internal/catalog/standalone/lifecycle.py ${plan.change} --expected-revision ${plan.revision} --kubeconfig "\${KUBECONFIG:?Select one kubeconfig}" --context "\${CONTEXT:?Select a context}" --chart-dir bundle --keyring bundle/keyring.gpg --approve-cluster-scope`}</pre>
+                      <p>
+                        To retire the controller instead, review the removal
+                        separately. Helm keeps release history and CRDs.
+                      </p>
+                      <pre
+                        style={{
+                          whiteSpace: "pre-wrap",
+                          overflowWrap: "anywhere",
+                        }}
+                      >{`python3 internal/catalog/standalone/lifecycle.py remove --expected-revision ${plan.revision} --kubeconfig "\${KUBECONFIG:?Select one kubeconfig}" --context "\${CONTEXT:?Select a context}" --approve-cluster-scope --approve-controller-removal`}</pre>
+                    </details>
+                  )
+                )}
+              </section>
+            )}
           {plan.manifest && (
             <>
               <details>
@@ -405,6 +494,9 @@ export function Lifecycle({
                   ? "Download GitOps patches"
                   : "Download GitOps manifest"}
               </button>
+              {id === "cert-manager" && !dependency && plan.change && !result.busy && (
+                <CatalogCommit key={revision} action={plan.change} />
+              )}
             </>
           )}
           <details>
@@ -421,16 +513,18 @@ export function Lifecycle({
   );
 }
 function ControllerCatalog({
-  query,
+  view,
+  query = "",
   clear,
   explore,
   revision,
   openModule,
   installed,
 }: {
-  query: string;
-  clear: () => void;
-  explore: () => void;
+  view?: "directory" | "updates";
+  query?: string;
+  clear?: () => void;
+  explore?: () => void;
   revision: number;
   openModule: (id: string) => void;
   installed: Set<string>;
@@ -440,13 +534,16 @@ function ControllerCatalog({
   const result = useData<Catalog>("/api/v1/catalog", revision + retry);
   const entries = result.data?.entries ?? [];
   const search = query.trim().toLowerCase();
-  const matches = entries.filter((pkg) =>
-    [pkg.name, pkg.description, pkg.moduleId, pkg.publisher]
-      .join(" ")
-      .toLowerCase()
-      .includes(search),
+  const matches = entries.filter(
+    (pkg) =>
+      (!view || pkg.state !== "not-detected") &&
+      [pkg.name, pkg.description, pkg.moduleId, pkg.publisher]
+        .join(" ")
+        .toLowerCase()
+        .includes(search),
   );
   const sources =
+    !view &&
     entries.some((pkg) => pkg.id === "flux") &&
     "flux sources git oci repositories".includes(search);
   const chosen = entries.find((p) => p.id === selection);
@@ -482,7 +579,7 @@ function ControllerCatalog({
               onClick={() =>
                 installed.has("flux-sources")
                   ? openModule("flux-sources")
-                  : explore()
+                  : explore?.()
               }
             >
               {installed.has("flux-sources")
@@ -517,8 +614,21 @@ function ControllerCatalog({
           </details>
         </section>
       )}
-      {matches.length > 0 && (
-        <h2 className="app-section-title">Controller catalog</h2>
+      {view ? (
+        <>
+          <h2 className="app-section-title">
+            {view === "updates" ? "Controller versions" : "Cluster controllers"}
+          </h2>
+          <p className="hint">
+            {view === "updates"
+              ? "Check the installed release against the catalog before choosing a version."
+              : "Check release ownership and readiness before changing a controller."}
+          </p>
+        </>
+      ) : (
+        matches.length > 0 && (
+          <h2 className="app-section-title">Controller catalog</h2>
+        )
       )}
       <div className="app-directory">
         {matches.map((pkg) => {
@@ -535,16 +645,26 @@ function ControllerCatalog({
               </div>
               <div className="package-name">
                 <h3>{pkg.name}</h3>
-                <p>{pkg.description}</p>
+                {!view && <p>{pkg.description}</p>}
                 <small>
-                  {states[pkg.state] || pkg.state} · {pkg.version}
+                  {states[pkg.state] || pkg.state} · Catalog {pkg.version}
                 </small>
               </div>
               <button
-                aria-label={`Review · View package: ${pkg.name}`}
+                aria-label={
+                  view
+                    ? (view === "updates"
+                        ? "Check versions of "
+                        : "Check status of ") + pkg.name
+                    : `Review · View package: ${pkg.name}`
+                }
                 onClick={() => setSelection(pkg.id)}
               >
-                Review
+                {view === "updates"
+                  ? "Check versions"
+                  : view
+                    ? "Check status"
+                    : "Review"}
               </button>
             </section>
           );
@@ -552,8 +672,14 @@ function ControllerCatalog({
       </div>
       {!!entries.length && !matches.length && !sources && (
         <div className="empty" role="status">
-          No matching applications.{" "}
-          <button onClick={clear}>Clear search</button>
+          {view ? (
+            "No controllers detected from this catalog."
+          ) : (
+            <>
+              No matching applications.{" "}
+              <button onClick={clear}>Clear search</button>
+            </>
+          )}
         </div>
       )}
       {!entries.length && (
@@ -564,8 +690,7 @@ function ControllerCatalog({
           title={chosen.name}
           onClose={() => setSelection("")}
           footer={
-            installed.has(chosen.moduleId) &&
-            (chosen.id !== "cert-manager" || chosen.state === "detected") ? (
+            installed.has(chosen.moduleId) && chosen.id !== "cert-manager" ? (
               <button
                 className="primary"
                 onClick={() => openModule(chosen.moduleId)}
@@ -578,6 +703,9 @@ function ControllerCatalog({
           <p>{chosen.description}</p>
           <Lifecycle
             key={chosen.id}
+            inspect={!!view}
+            detected={chosen.state === "detected"}
+            refreshCatalog={() => setRetry((n) => n + 1)}
             id={chosen.id}
             open={
               installed.has(chosen.moduleId)

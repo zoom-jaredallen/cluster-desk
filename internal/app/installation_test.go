@@ -305,8 +305,8 @@ func TestInstallerManagedBoundary(t *testing.T) {
 }
 
 type installationCluster struct {
-	changed, installed, flux atomic.Bool
-	marker                   atomic.Value
+	changed, installed, flux, dependent atomic.Bool
+	marker                              atomic.Value
 }
 
 func (f *installationCluster) serve(w http.ResponseWriter, r *http.Request) {
@@ -344,6 +344,14 @@ func (f *installationCluster) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fmt.Fprint(w, `{"groupVersion":"cert-manager.io/v1","resources":[{"name":"certificates","kind":"Certificate","namespaced":true,"verbs":["list"]},{"name":"issuers","kind":"Issuer","namespaced":true,"verbs":["list"]}]}`)
+	case "/apis/cert-manager.io/v1/certificates", "/apis/cert-manager.io/v1/certificaterequests",
+		"/apis/cert-manager.io/v1/issuers", "/apis/cert-manager.io/v1/clusterissuers",
+		"/apis/acme.cert-manager.io/v1/orders", "/apis/acme.cert-manager.io/v1/challenges":
+		if f.dependent.Load() {
+			fmt.Fprint(w, `{"items":[{}]}`)
+		} else {
+			fmt.Fprint(w, `{"items":[]}`)
+		}
 	case "/apis/helm.toolkit.fluxcd.io/v2":
 		if !f.flux.Load() {
 			http.NotFound(w, r)
