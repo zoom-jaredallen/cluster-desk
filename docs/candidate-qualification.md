@@ -2,6 +2,33 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC37 Marketplace administration
+
+On 13 December 2026 (Sydney), [main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49036254057)
+and the [native controller workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49036279400)
+passed at `49bcd1f`. Local `make verify-development` included 229 browser
+checks, the certificate platform test, 27 web unit tests, Go race checks,
+31 standalone tests and the framework checks. The API comparison with RC36
+passed after separating optional maintenance eligibility from the legacy
+constant field. The browser rerun included an explicit unconfigured Git
+fixture. A worker regression test verifies a fresh bind after SIGTERM.
+
+On disposable ARM64 K3s v1.34.13, Chromium and a local private worker
+installed cert-manager v1.21.3, rolled back to v1.21.2 and upgraded to
+v1.21.3. A self-signed certificate reached Ready. Removal review stayed
+blocked while dependents existed. After fixture removal, the browser
+removed the controller. All six CRDs, the issued Secret identity and three
+ConfigMap-backed Helm history entries remained. The worker released its
+socket on shutdown. The test cluster and its volumes were removed.
+
+In the shared lab, Installed and Updates identified external cert-manager
+ownership. Flux reported Ready. Rollback and removal previews left the
+viewer revision unchanged. History fit at 390 px. Git mutation tests used
+a simulated GitHub transport. The console deployment exercised real Flux
+reconciliation independently. There was no live controller mutation in
+either persistent environment. The Pi runs K3s 1.37, outside the curated
+controller range. See the [release and recovery record](validation.md#15-rc37-marketplace-administration).
+
 ## 1.5 RC36 Marketplace lifecycle
 
 On 13 December 2026 (Sydney), a disposable ARM64 K3s v1.34.13+k3s1

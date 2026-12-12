@@ -1,5 +1,45 @@
 # Cluster Desk qualification · 13 December 2026
 
+## 1.5 RC37 Marketplace administration
+
+[RC37 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.37) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49036762617) · [Lifecycle evidence](candidate-qualification.md#15-rc37-marketplace-administration)
+
+The candidate verifier confirmed commit `49bcd1f6e85ad97a230a23c71721c211d5b2ee6b`,
+the image index, both native images and the release files. All four hosted checksums matched.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:b83bc1acf8912129750acf5890cf8ffe2fbf2551a54eb53e89f50a1ca8e869b2` |
+| amd64 | `sha256:884fdf52cd5a0ea290d95c29d116c48ab37ffe772a69258e2639178eee9f2a8e` |
+| arm64 | `sha256:1b27885e4c9e2bcfa748aac9bdc03478a2220325d8833119733f9baa5785350c` |
+| cluster-desk-1.5.0-rc.37.tgz | `5d3b0fb6f905044722c0b4d83092c2fe773fa0a08fbb25c0df6f024c63cea926` |
+| cluster-desk-values.yaml | `f74ee6e3f55c79fa3667de586d6ceedda280142720e7f1de9607519d2115c2e0` |
+| offline-amd64.tar.gz | `d26531150f61e31593a0957571d2627cdd466e51a0651437272676944dd749d7` |
+| offline-arm64.tar.gz | `02a76fa91a01f1b55df4c1c8d18aea2f2f4320102bcde34950b4fd118c9c6aca` |
+
+Flux applied lab commit `224aaa5d74f2513ed81d7c8f48bdef045429ac35` on an ARM64 Radxa CM5.
+Both Kustomizations reported Ready. Helm revision 94 ran the verified image
+with no restarts. The scheduled verification job completed on the same image. Anonymous access returned 401. An authenticated administrator
+checked Marketplace, VM search, disk navigation, scope, favourites, recent
+items, workloads, nodes and settings. The Activity claim, three running VM
+instances and three ready cert-manager pods retained their identities.
+Reading certificates and listing deployments remained allowed. Deleting
+nodes and creating cluster role bindings remained denied.
+
+The ARM64 Raspberry Pi 5 development installation advanced from Helm revision
+4 (RC32) to 5 (RC37). The image digest matched, readiness and health passed,
+the data claim stayed bound and anonymous catalogue access returned 401.
+The login screen and session check used loopback through SSH with the
+default ingress certificate. No operator credentials were sent. Authenticated
+UI checks ran in the shared lab. The separate [RC35 run](performance.md) uses
+the RC34 image and cannot qualify RC37 endurance.
+
+For recovery, revert the lab promotion in Git and reconcile the RC36 chart
+and digest together (pre-upgrade revision 92). The Pi has a separate Helm
+history. Check database compatibility and back up current state before
+considering its older revision 4. Preserve both claims and recovery keys.
+A console rollback does not undo external controller or Git changes.
+
 ## 1.5 RC36 Marketplace lifecycle
 
 [RC36 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.36) · [Tagged build and attestations](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49030984505) · [Lifecycle tests](candidate-qualification.md#15-rc36-marketplace-lifecycle)

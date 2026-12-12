@@ -20,20 +20,20 @@ Before upgrading an installation with external modules, configure the separate s
 
 To enable [DNS management](dns.md), enroll each destination in `dns.destinations`. The default is empty. Review permissions and installation prerequisites before selecting a write mode.
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.36). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.37). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.36
+tag=v1.5.0-rc.37
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.36.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.37.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-f0f6aae07ae48ae190208112fb155a9163da96c3e0a366b920c872533e8529f0  cluster-desk-1.5.0-rc.36.tgz
-5fbc947b7ad26766120e423243475af96d86af65a607cd5fae9e96de14966738  cluster-desk-values.yaml
+5d3b0fb6f905044722c0b4d83092c2fe773fa0a08fbb25c0df6f024c63cea926  cluster-desk-1.5.0-rc.37.tgz
+f74ee6e3f55c79fa3667de586d6ceedda280142720e7f1de9607519d2115c2e0  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.36.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.37.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk
@@ -46,7 +46,7 @@ GitHub provenance covers the image index, both offline archives, the chart and t
 For a single lab node, such as a Raspberry Pi 5 running K3s with its bundled Traefik, one value sets everything up. Use the release files from the previous section and choose the host name your browser will use.
 
 ```sh
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.36.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.37.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --set quickstart.host=pi5.local --wait --timeout 5m
 ```

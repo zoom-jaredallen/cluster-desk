@@ -19,6 +19,12 @@ GOMAXPROCS=1 go test ./internal/catalog -run '^$' -bench '^BenchmarkControllerRe
 
 ## RC35 qualification of the deployed RC34 image
 
+During the soak, a separate development release on this board was upgraded
+from RC32 to RC37 at 23:01 UTC on 12 December 2026. The image pull, pod
+replacement and smoke checks shared host resources. The measured RC34
+release and pod identity stayed unchanged. Treat the run as a shared-host
+measurement. It cannot establish RC37 endurance or isolated idle costs.
+
 The initial trial on 12 December 2026 used a Raspberry Pi 5 (8 GB), ARM64 K3s
 v1.37.3+k3s1 and the digest in [the pinned values](../scripts/performance/rc34-values.yaml).
 All 15 trial requests succeeded. The eight-second trial checks connectivity only.
