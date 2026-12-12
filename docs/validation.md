@@ -1,4 +1,26 @@
-# Cluster Desk qualification · 12 December 2026
+# Cluster Desk qualification · 13 December 2026
+
+## 1.5 RC36 Marketplace lifecycle
+
+[RC36 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.36) · [Tagged build and attestations](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49030984505) · [Lifecycle tests](candidate-qualification.md#15-rc36-marketplace-lifecycle)
+
+The candidate verifier checked commit `9be902556113d0427940b39e256791b67e8ff14c`, the image index, both native images and the release files. All four hosted checksums matched. The development suite passed with 225 browser checks.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:20c263e5d538a837caa3256293484ddf372c3acb9c4a1f30c46f96ca3ff4e59e` |
+| amd64 | `sha256:52730f6e2c334f37d66cd674a784a05daf042efa545eaa3aecf81d5c31d5921a` |
+| arm64 | `sha256:cc82d481960e2866211771dfd74ec36c63ce4d2d1f620ad561e25c0b0bcc570b` |
+| cluster-desk-1.5.0-rc.36.tgz | `f0f6aae07ae48ae190208112fb155a9163da96c3e0a366b920c872533e8529f0` |
+| cluster-desk-values.yaml | `5fbc947b7ad26766120e423243475af96d86af65a607cd5fae9e96de14966738` |
+| offline-amd64.tar.gz | `935de5d11909a21a279986af9206c216718ed764bfbaf7ca40f1794238c604d5` |
+| offline-arm64.tar.gz | `edf56554b2c311cef77c486b9a9131502e95ca95f11c2b4f8d648e6e749e16ca` |
+
+Flux applied lab commit `8672f88e6fe64be2663ac5896f6790c1a5bab304` at Helm revision 92 on an ARM64 Radxa CM5. The pod ran the verified index with zero restarts. Both Kustomizations became Ready. Anonymous access returned 401 and the managed administrator session returned 200. VM search, disk navigation, scope, Marketplace, recent items, favourites, workloads, nodes and settings passed browser checks.
+
+The scheduled verification job completed on the RC36 image. The Activity claim stayed bound. All three VM instances and three cert-manager pods retained their identities and health. The service account could read certificates and list deployments. Node deletion and cluster role binding creation remained denied. RC36 has no 24-hour stability result.
+
+For recovery, revert the lab promotion through Flux to restore the RC34 chart and image listed below (pre-upgrade Helm revision 90). Keep the Activity claim and recovery key. RC36 requires no schema migration.
 
 ## 1.5 RC34 administration, Marketplace and inventory performance
 

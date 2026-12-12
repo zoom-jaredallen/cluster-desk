@@ -43,6 +43,14 @@ the AMD64 gap left by local emulation. Browser installation and live Flux
 reconciliation were exercised on ARM64 only. No release or Kubelab promotion
 was part of these checks.
 
+The subsequent [RC36 rollout and recovery record](validation.md#15-rc36-marketplace-lifecycle)
+covers Helm revision 92 on ARM64. In the authenticated lab UI, cert-manager
+remained externally managed. Removal was blocked. Certificates, requests,
+issuers, cluster issuers and orders were present. No challenges were observed.
+The signed flux-sources viewer stayed at 1.1.0 after previewing rollback to
+1.0.0 and removal. History showed the reviews at 390 px without horizontal
+overflow. These checks left the viewer revision and installed controllers unchanged.
+
 ## 1.5 RC34 administration, Marketplace and inventory performance
 
 [RC34 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.34) · [Native builds and attestations](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48961227402) · [Navigation and upgrades](administration-navigation.md)
