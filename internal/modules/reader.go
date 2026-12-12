@@ -307,24 +307,7 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 			if o.Metadata.Namespace == "" || namespace != "" && o.Metadata.Namespace != namespace {
 				continue
 			}
-			fs := make(map[string]string, len(res.Columns))
-			for title, path := range res.Columns {
-				v := fields[path](o)
-				r := []rune(v)
-				if len(r) > 256 {
-					v = string(r[:256]) + "…"
-				}
-				fs[title] = v
-			}
-			var status, detail string
-			if viewer != nil && viewer.APIVersion == manifestV2 {
-				// The signed declaration is the complete v2 projection;
-				// do not include legacy implicit phase or readiness fields.
-				status, detail = projectedStatus(res.Columns, fs), describeFields(fs)
-			} else {
-				status, detail = summarize(res, o, fs)
-			}
-			items = append(items, Item{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Kind: res.Kind, Status: status, Detail: detail, Fields: fs})
+			items = append(items, projectRow(res, o, viewer != nil && viewer.APIVersion == manifestV2))
 			if len(items) == limit {
 				break
 			}
@@ -343,4 +326,25 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 	}
 	out.Items = append(out.Items, items...)
 	return nil
+}
+
+func projectRow(res resource, o resourceObject, explicit bool) Item {
+	fs := make(map[string]string, len(res.Columns))
+	for title, path := range res.Columns {
+		v := fields[path](o)
+		r := []rune(v)
+		if len(r) > 256 {
+			v = string(r[:256]) + "…"
+		}
+		fs[title] = v
+	}
+	var status, detail string
+	if explicit {
+		// The signed declaration is the complete v2 projection;
+		// do not include legacy implicit phase or readiness fields.
+		status, detail = projectedStatus(res.Columns, fs), describeFields(fs)
+	} else {
+		status, detail = summarize(res, o, fs)
+	}
+	return Item{UID: o.Metadata.UID, Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Kind: res.Kind, Status: status, Detail: detail, Fields: fs}
 }

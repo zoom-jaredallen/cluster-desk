@@ -954,6 +954,28 @@
         }
       }
     },
+    "/api/v1/catalog/cert-manager/installation": {
+      "post": {
+        "operationId": "startCertificateInstallation",
+        "description": "Consume a standalone review and start the pinned cert-manager installation. Requires an enabled private installer and a write-enabled local or managed cluster administrator.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageInstallRequest"}}}
+        },
+        "responses": {
+          "202": {"description": "Installation accepted, not yet verified", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageInstallation"}}}},
+          "default": {"description": "Request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      },
+      "get": {
+        "operationId": "certificateInstallationStatus",
+        "description": "Read the current administrator's latest installation in this server process. After restart, review the live catalog plan.",
+        "responses": {
+          "200": {"description": "Latest operation", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageInstallation"}}}},
+          "default": {"description": "Request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/catalog/{package}/plan": {
       "get": {
         "operationId": "marketplacePlan",
@@ -10321,6 +10343,28 @@
           "state"
         ]
       },
+      "PackageInstallRequest": {
+        "type":"object",
+        "additionalProperties":false,
+        "properties":{
+          "review":{"type":"string"},
+          "confirmName":{"type":"string"},
+          "approveClusterScope":{"type":"boolean"}
+        },
+        "required":["review","confirmName","approveClusterScope"]
+      },
+      "PackageInstallation": {
+        "type":"object",
+        "properties":{
+          "state":{"type":"string","enum":["review","running","ready","failed","unknown","unavailable"]},
+          "message":{"type":"string"},
+          "id":{"type":"string"},
+          "clusterUID":{"type":"string"},
+          "review":{"type":"string"},
+          "expiresAt":{"type":"string","format":"date-time"}
+        },
+        "required":["state","message"]
+      },
       "PackagePlan": {
         "type": "object",
         "required": [
@@ -10391,7 +10435,11 @@
           },
           "standaloneAvailable": {
             "type": "boolean",
-            "const": false
+            "const": false,
+            "description": "Legacy in-process Helm mode remains unavailable. Check installation for a separately authorized installer."
+          },
+          "installation": {
+            "$ref": "#/components/schemas/PackageInstallation"
           }
         }
       },
@@ -19700,9 +19748,27 @@
           "revision"
         ]
       },
+      "ApplicationDependency": {
+        "type": "object",
+        "description": "A signed namespaced list requirement checked for all namespaces at review time. A missing API is not proof of an absent controller. Only the server may suggest a curated setup plan.",
+        "properties": {
+          "group": { "type": "string" },
+          "version": { "type": "string" },
+          "resource": { "type": "string" },
+          "kind": { "type": "string" },
+          "state": { "type": "string", "enum": ["allowed", "denied", "missing", "unknown"] },
+          "controller": { "type": "string", "enum": ["cert-manager", "flux"] }
+        },
+        "required": ["group", "version", "resource", "kind", "state"]
+      },
       "ExtensionPlan": {
         "type": "object",
         "properties": {
+          "dependencies": {
+            "type": "array",
+            "maxItems": 4,
+            "items": { "$ref": "#/components/schemas/ApplicationDependency" }
+          },
           "action": {
             "type": "string",
             "enum": [

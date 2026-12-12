@@ -12,6 +12,9 @@ import (
 )
 
 type Plan struct {
+	StandaloneMarkerUID string   `json:"-"`
+	Operation           string   `json:"-"`
+	NamespaceUID        string   `json:"-"`
 	Package             string   `json:"package"`
 	Version             string   `json:"version"`
 	Published           string   `json:"published"`
@@ -230,7 +233,19 @@ func Preview(ctx context.Context, c *http.Client, base, id string) (Plan, error)
 			return p, err
 		}
 	}
-	for _, path := range []string{"/apis/apiextensions.k8s.io/v1/customresourcedefinitions/certificates.cert-manager.io", "/apis/apps/v1/namespaces/cert-manager/deployments/cert-manager", "/apis/admissionregistration.k8s.io/v1/validatingwebhookconfigurations/cert-manager-webhook"} {
+	// The primary API can disappear before the rest of an installation.
+	// Match the standalone preflight using only named reads, never a global list.
+	const crd = "/apis/apiextensions.k8s.io/v1/customresourcedefinitions/"
+	const deploy = "/apis/apps/v1/namespaces/cert-manager/deployments/"
+	const admission = "/apis/admissionregistration.k8s.io/v1/"
+	for _, path := range []string{
+		crd + "certificates.cert-manager.io", crd + "certificaterequests.cert-manager.io",
+		crd + "issuers.cert-manager.io", crd + "clusterissuers.cert-manager.io",
+		crd + "orders.acme.cert-manager.io", crd + "challenges.acme.cert-manager.io",
+		deploy + "cert-manager", deploy + "cert-manager-cainjector", deploy + "cert-manager-webhook",
+		admission + "validatingwebhookconfigurations/cert-manager-webhook",
+		admission + "mutatingwebhookconfigurations/cert-manager-webhook",
+	} {
 		obj, err := r.object(path)
 		if err != nil {
 			return p, err

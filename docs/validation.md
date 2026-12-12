@@ -1,5 +1,91 @@
 # Cluster Desk qualification · 12 December 2026
 
+## Installation history recovery · Raspberry Pi 5 follow-up
+
+Repeated the interrupted-console trial below with the reconciliation changes
+in the `feature/marketplace-platform` working tree based on `95b3ca9`.
+The native ARM64 binary had SHA-256
+`13e97b8ddfc80157a29056180a8e5be800b67e81d27e61ef3b56a044b9b14fe3`;
+the standalone worker had SHA-256
+`3a6025bebfa136c863fee66c578d2bf98daaf1903cfb86a4b9ac441c7014506e`.
+The disposable KVM guest ran K3s v1.36.3+k3s1 with the same pinned Helm
+3.19.0 and cert-manager v1.21.3 artifacts as the first trial.
+
+1. Started the reviewed install from the local REST API with persistent
+   file Activity. Stopped only the console at marker state `installing`.
+   The stored events for the operation were `started` and `unknown`.
+2. Restarted the console while the worker was still running. Before any
+   Marketplace or Activity request, the file gained one correlated
+   `Marketplace installation reconciled: ready` event, 62.9 seconds after
+   the interruption. The original actor and request ID matched. This is
+   elapsed time including Helm completion, not observer latency alone.
+3. The installation status returned `ready` for that ID. Three plan
+   refreshes and another restart with the worker stopped retained exactly
+   one resolution, both original events and Helm revision 1.
+4. Verified the disposable namespace UID, removed it and destroyed the
+   guest, test services and private storage. The host reported ready and
+   the cluster and six existing workload UIDs matched the baseline.
+
+This resolves the original observation gap for installations with the new
+correlation metadata. Legacy markers are not attributed retrospectively.
+Database persistence, mismatched identities, failed outcomes and concurrent
+refreshes were exercised with isolated tests, not live failure injection.
+
+## Marketplace installer · Raspberry Pi 5 qualification
+
+The `feature/marketplace-platform` working tree based on `95b3ca9` was
+tested separately from the published RC32 image. The ARM64 management
+binary and Python installer ran natively on a Raspberry Pi 5 (8 GB, Ubuntu
+26.10). Two successive disposable ARM64 KVM guests on that board each
+ran Ubuntu 24.04, 3 vCPUs, 3,456 MiB RAM and K3s v1.36.3+k3s1. The host's
+existing K3s v1.37.3 and Helm 4.3.3 are outside this recipe's qualification
+window. Neither was replaced. Each guest had a distinct verified cluster
+identity and a loopback-only forwarded API.
+
+| Input | SHA-256 |
+| --- | --- |
+| Linux ARM64 binary (`CGO_ENABLED=0`, `-trimpath -ldflags='-s -w'`) | `38b62e7c13fd43392dd2d4bc4f1e87124553daef4482fd5d2b7ca591160edc9a` |
+| Standalone `lifecycle.py` | `f2be68f87a004c901b918d98cd6106f900e849c85acf2a130a37320b980f1833` |
+| Verified cert-manager v1.21.3 chart archive | `9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17` |
+| Pinned chart values | `7ceb2d06c7aea1910122165fd4977bf738dd753391b1a2dcfca42f7296138bd2` |
+
+**Fresh installation.** Following the [private installer workflow](marketplace.md#install-from-marketplace),
+Helm 3.19.0 verified the upstream signing key, provenance and chart. Chrome
+on macOS used a 390 × 844 viewport over SSH. From clicking Install to
+Open Certificates took 60.5 seconds, including image pulls and observation.
+The console reported checking, applying, verifying and ready. Activity
+recorded start and completion. Six CRDs were present; the three controller
+pods had zero restarts at inspection. A disposable self-signed Issuer and
+Certificate both became Ready. The issued certificate matched `sample.invalid`
+and Cluster Desk reported the same Ready certificate at revision 1 through
+the API and displayed it in the UI. A second `ensure` kept Helm revision 1
+and the same Deployment, Certificate and Issuer UIDs. A stale review returned
+409 and a new plan offered no duplicate installation.
+
+**Resource observations.** During the first run, 114 `/proc` samples over
+115 seconds showed peak process RSS of 38.41 MiB for the console and 29.97 MiB
+for the worker. The individual process measurements exclude subprocesses.
+The separate systemd service memory peaks, including children and charged
+cache, were 38.0 MiB and 67.8 MiB respectively. These are not concurrent
+totals, idle consumption, or Kubernetes pod budgets.
+
+**Interruption.** On a second fresh guest, an unapproved POST returned 400,
+the approved POST returned 202 and replay returned 409. Stopping the console
+while the marker said `installing` left the independent worker running.
+The worker completed revision 1 with all three pods ready. After restart,
+the live plan reported `installed`, the certificate inventory was available,
+and `ensure` retained revision 1 and all Deployment UIDs. Activity retained
+`unknown` for the interrupted observation; it does not backfill completion
+from the marker. This trial interrupted the console, not the Helm process.
+
+**Cleanup and limits.** Verified fixture namespace UIDs before deletion,
+stopped both guests, workers, console processes and tunnel, checked loopback
+ports and removed fixture storage, including temporary keys and kubeconfigs.
+The original host `/readyz` returned `ok`; the cluster identity and all six
+pre-existing Deployment, StatefulSet and DaemonSet UIDs matched baseline.
+No live Flux, managed-account, AMD64, host-cluster installation or long soak
+was exercised in this trial.
+
 ## Current candidate · v1.5.0-rc.32
 
 [RC32 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.32) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48924130799)

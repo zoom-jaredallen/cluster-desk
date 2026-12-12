@@ -156,6 +156,28 @@ func TestExtensionReviewAuthorization(t *testing.T) {
 
 // The curated packages exercise the same decoder, signature and live preflight
 // as uploaded files. Discovery must never read an object to check permission.
+func TestDependencyMatchesOnlyMissingCuratedAPI(t *testing.T) {
+	cert := client.ResourceCapability{Group: "cert-manager.io", Version: "v1", Resource: "certificates", Kind: "Certificate", State: "missing", Verb: "list"}
+	if dependency(cert).Controller != "cert-manager" {
+		t.Fatal("missing cert-manager mapping")
+	}
+	for _, change := range []func(*client.ResourceCapability){
+		func(r *client.ResourceCapability) { r.State = "unknown" },
+		func(r *client.ResourceCapability) { r.State = "allowed" },
+		func(r *client.ResourceCapability) { r.State = "denied" },
+		func(r *client.ResourceCapability) { r.Resource = "secrets" },
+		func(r *client.ResourceCapability) { r.Version = "v2" },
+		func(r *client.ResourceCapability) { r.Group = "other.example" },
+		func(r *client.ResourceCapability) { r.Kind = "Other" },
+	} {
+		row := cert
+		change(&row)
+		if dependency(row).Controller != "" {
+			t.Fatalf("unexpected setup: %+v", row)
+		}
+	}
+}
+
 func TestCuratedExtensionReview(t *testing.T) {
 	var incompatible atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -198,6 +220,26 @@ func TestCuratedExtensionReview(t *testing.T) {
 		}
 		if offer.Version == "1.1.0" && !strings.Contains(strings.Join(plan.Warnings, " "), "not served") {
 			t.Fatal(plan.Warnings)
+		}
+		var report struct {
+			Dependencies []struct{ Resource, State, Controller string }
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil || len(report.Dependencies) != len(plan.Candidate.Permissions) {
+			t.Fatalf("expected one dependency per signed resource: %v, %+v", err, report)
+		}
+		for _, d := range report.Dependencies {
+			switch d.Resource {
+			case "gitrepositories":
+				if d.State != "denied" || d.Controller != "" {
+					t.Fatal("denied access must not offer setup", d)
+				}
+			case "ocirepositories":
+				if d.State != "missing" || d.Controller != "flux" {
+					t.Fatal("missing Flux API not identified", d)
+				}
+			default:
+				t.Fatal("unexpected dependency", d)
+			}
 		}
 		incompatible.Store(true)
 		if w = extensionCall(h, "POST", "", body); w.Code != 422 {

@@ -280,7 +280,9 @@ function Lifecycle({
           )}
         </details>
       )}
-      {plan.standaloneAvailable === false && (
+      {plan.installation ? (
+        <p>Open Marketplace → cert-manager to review setup or check installation progress.</p>
+      ) : plan.standaloneAvailable === false && (
         <p>
           Standalone installation and recovery require the separately authorized
           operator workflow. This browser cannot launch a Helm job.

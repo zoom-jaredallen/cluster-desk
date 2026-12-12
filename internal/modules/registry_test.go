@@ -15,6 +15,23 @@ import (
 
 const example = `{"apiVersion":"clusterdesk.local/v1","name":"backups","resources":[{"group":"backup.example.org","version":"v1","resource":"backups","kind":"Backup","columns":{"Phase":"status.phase","Ready":"condition.Ready"}}]}`
 
+func TestDraftPreviewUsesDeclaredColumnsOnly(t *testing.T) {
+	draft := []byte(`{"apiVersion":"clusterdesk.local/v2","version":"1.0.0","name":"demo","resources":[{"group":"example.org","version":"v1","resource":"widgets","kind":"Widget","columns":{"Ready":"condition.Ready"}}]}`)
+	fixture := []byte(`[{"apiVersion":"example.org/v1","kind":"Widget","metadata":{"name":"sample","namespace":"lab","annotations":{"note":"private"}},"status":{"phase":"private","conditions":[{"type":"Ready","status":"True","message":"private"}]}}]`)
+	report, err := PreviewDraft(draft, fixture)
+	if err != nil || len(report.Items) != 1 || report.Items[0].Fields["Ready"] != "True" {
+		t.Fatal(err, report)
+	}
+	raw, _ := json.Marshal(report)
+	if strings.Contains(string(raw), "private") {
+		t.Fatal("undisclosed field in preview")
+	}
+	other := strings.Replace(string(fixture), `"Widget"`, `"Secret"`, 1)
+	if _, err := PreviewDraft(draft, []byte(other)); err == nil {
+		t.Fatal("unexpected fixture accepted")
+	}
+}
+
 func custom(t *testing.T, s string) (*Registry, error) {
 	t.Helper()
 	d := t.TempDir()

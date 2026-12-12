@@ -7,6 +7,16 @@ import type {
 
 // Keep the original route in request details, including future module operations.
 const names: Record<string, string> = {
+  "POST /api/v1/catalog/cert-manager/installation":
+    "Request cert-manager installation",
+  "Marketplace installation started": "Start cert-manager installation",
+  "Marketplace installation ready": "Installation verified",
+  "Marketplace installation failed": "Installation failed",
+  "Marketplace installation unknown": "Installation check interrupted",
+  "Marketplace installation reconciled: ready":
+    "Installation verified after interruption",
+  "Marketplace installation reconciled: failed":
+    "Installation failure confirmed after interruption",
   "POST /api/v1/dns/review": "Review DNS change",
   "POST /api/v1/dns/apply": "Apply DNS change",
   "POST /api/v1/dns/lookup": "Check DNS answer",
@@ -106,7 +116,9 @@ const localTime = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
   second: "2-digit",
 });
-function outcome(status: number) {
+function outcome({ action, status }: Entry) {
+  if (action === "Marketplace installation unknown")
+    return ["amber", "Interrupted"];
   if (status === 202) return ["amber", "Accepted"];
   if (status === 401 || status === 403) return ["red", "Denied"];
   if (status === 409) return ["amber", "Conflict"];
@@ -186,7 +198,7 @@ export function Activity({
         key: "outcome",
         label: "Filter outcome",
         all: "All outcomes",
-        value: (i) => outcome(i.status)[1],
+        value: (i) => outcome(i)[1],
       },
     ],
     extra: (i) => [
@@ -203,9 +215,9 @@ export function Activity({
       {view.shown.length ? (
         <ol className="activity-list">
           {view.shown.map((item, i) => {
-            const [color, label] = outcome(item.status);
+            const [color, label] = outcome(item);
             return (
-              <li key={item.requestId || item.time + "-" + i}>
+              <li key={`${item.requestId || i}:${item.time}:${item.action}`}>
                 <div>
                   <strong>{actionName(item.action)}</strong>
                   <small>

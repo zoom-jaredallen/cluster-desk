@@ -57,6 +57,42 @@ func parsePackage(key ed25519.PublicKey, data []byte, signature string) (*viewer
 	if key != nil && !validSignature(key, data, signature) {
 		return nil, errors.New("signature verification failed; sign the exact manifest bytes with the configured Ed25519 key")
 	}
+	m, err := decodeManifest(data)
+	if err != nil {
+		return nil, err
+	}
+	if m.APIVersion == manifestV2 && key == nil {
+		return nil, errors.New("v2 viewers require a configured Ed25519 public key and detached signature")
+	}
+	return &viewerPackage{manifest: *m, data: string(data), signature: signature, digest: digest(data)}, nil
+}
+
+// CheckDraft validates an unpublished v2 manifest. This never returns a
+// loadable package: startup and review still require parsePackage.
+func CheckDraft(data []byte) error {
+	_, err := draft(data)
+	return err
+}
+
+func draft(data []byte) (*manifest, error) {
+	if len(data) > maxManifest {
+		return nil, errors.New("manifest exceeds 64 KiB")
+	}
+	m, err := decodeManifest(data)
+	if err != nil {
+		return nil, err
+	}
+	if m.APIVersion != manifestV2 {
+		return nil, errors.New("new apps require clusterdesk.local/v2")
+	}
+	r := Registry{modules: builtins()}
+	if r.reservedName(m.Name) {
+		return nil, errors.New("app name is reserved")
+	}
+	return m, nil
+}
+
+func decodeManifest(data []byte) (*manifest, error) {
 	if !utf8.Valid(data) {
 		return nil, errors.New("manifest must be valid UTF-8 JSON")
 	}
@@ -74,9 +110,6 @@ func parsePackage(key ed25519.PublicKey, data []byte, signature string) (*viewer
 			return nil, errors.New("v1 manifests cannot declare a package version; use clusterdesk.local/v2 for a versioned viewer")
 		}
 	case manifestV2:
-		if key == nil {
-			return nil, errors.New("v2 viewers require a configured Ed25519 public key and detached signature")
-		}
 		if json.Unmarshal(input.Version, &m.Version) != nil || len(m.Version) > maxPackageVersion || !packageVersion.MatchString(m.Version) {
 			return nil, errors.New("set a canonical numeric package version X.Y.Z without leading zeroes (at most 64 ASCII characters)")
 		}
@@ -92,7 +125,7 @@ func parsePackage(key ed25519.PublicKey, data []byte, signature string) (*viewer
 	if err := validateResources(m.Resources); err != nil {
 		return nil, err
 	}
-	return &viewerPackage{manifest: m, data: string(data), signature: signature, digest: digest(data)}, nil
+	return &m, nil
 }
 
 func validateResources(resources []resource) error {

@@ -1,6 +1,40 @@
 # Signed resource viewers
 
-Open **Marketplace → Resource viewers** to inspect loaded packages, the signing key fingerprint and their read permissions. A viewer displays a projection of an existing Kubernetes API. Cluster Desk loads the signed JSON at startup. The Kubernetes controller continues to own its resources.
+Open **Marketplace → Installed** to inspect loaded resource viewers, the signing key fingerprint and read permissions. A viewer displays a projection of an existing Kubernetes API. Cluster Desk loads the signed JSON at startup. The Kubernetes controller continues to own its resources.
+
+## Build your first Marketplace app
+
+From a Cluster Desk checkout, choose a new directory and a unique ID:
+
+```sh
+APP="$PWD/lab-sources"
+go run ./cmd/deskapp new -template flux-sources -name lab-sources "$APP"
+go run ./cmd/deskapp check "$APP/package/app.json"
+go run ./cmd/deskapp preview "$APP/package/app.json" "$APP/samples.json"
+```
+
+The preview prints the exact declared fields, computed status and row identity
+using the server's projection functions. Look for a ready GitRepository and a
+not-ready OCIRepository. Edit `samples.json` to exercise your own resources
+or use `[]` for an empty inventory. Use synthetic examples only. The preview
+accepts at most 500 objects and 1 MiB. It does not contact Kubernetes or
+verify permissions. The `check` command validates a draft, not its signature.
+
+Other starter choices are `cert-manager` (Certificate and Issuer) and `custom`
+(replace the example Widget API). The existing `certificates` and `gitops`
+IDs are reserved. See the [v2 schema](../api/module-v2.schema.json) for
+supported columns and the [generated guide](../cmd/deskapp/starter.md) for
+signing and verification. Distribute only `app.json` and `app.json.sig`.
+Keep signing keys, fixtures and credentials out of the package.
+
+In **Marketplace → Repositories**, choose **Review signed viewer** and select
+the two files. Review the publisher, scope, API dependencies and permission
+changes. Only the platform can match an exact missing resource to a curated
+controller. A same-named resource in another group cannot choose a chart.
+After reviewing any [controller prerequisites](marketplace.md), stage the
+viewer with the normal GitOps workflow below. **Updates** compares installed
+numeric versions with the offers bundled in this release. It does not query
+external registries or automatically install an update.
 
 ## Before upgrading
 

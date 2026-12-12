@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 """Admin-operated lifecycle for one pinned cert-manager distribution."""
 import argparse
+import hashlib
 import json
 import os
+import socket
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 from job import CHART, CHART_HASH, KEY_HASH, VALUES_HASH, checked
 
 NS = "cert-manager"
 MARKER = "clusterdesk-cert-manager-release"
 RELEASE = "cert-manager"
+DEPLOYMENTS = (RELEASE, "cert-manager-cainjector", "cert-manager-webhook")
 VERSION = "v1.21.3"
 TAG = "clusterdesk:" + CHART_HASH
+OCI_DIGEST = "sha256:e482675aec32862d323a9218293ff7de81192337998615e4378c56498473f240"
 DEPENDENTS = ["certificates.cert-manager.io", "certificaterequests.cert-manager.io",
               "issuers.cert-manager.io", "clusterissuers.cert-manager.io",
               "orders.acme.cert-manager.io", "challenges.acme.cert-manager.io"]
@@ -29,8 +34,13 @@ class Operation:
         self.helm = [args.helm, "--kubeconfig", str(args.kubeconfig), "--kube-context", args.context, "-n", NS]
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("HELM_KUBE")}
         self.env["HELM_DRIVER"] = "configmap"
+        self.target = None
+        self.progress = lambda state: None
+        self.config_hash = None
 
     def run(self, cmd, stdin=None, timeout=60):
+        if self.config_hash and hashlib.sha256(self.args.kubeconfig.read_bytes()).digest() != self.config_hash:
+            raise ValueError("Kubeconfig changed. Restart the installer.")
         return subprocess.run(cmd, input=stdin, capture_output=True, text=True, check=True,
                               timeout=timeout, env=self.env).stdout
 
@@ -54,6 +64,13 @@ class Operation:
 
     def write(self, marker, state, new=False, revision=None):
         marker["data"]["state"] = state
+        if not new and marker["data"].get("operation"):
+            # Bind the outcome to the original ConfigMap. A copy or a
+            # replacement must not be accepted as evidence for this operation.
+            uid = marker["metadata"]["uid"]
+            if marker["data"].get("markerUID", uid) != uid:
+                raise ValueError("Installation marker identity changed.")
+            marker["data"]["markerUID"] = uid
         if revision is not None:
             marker["data"]["revision"] = str(revision)
         verb = "create" if new else "replace"
@@ -89,7 +106,7 @@ class Operation:
         if not nodes or any(n["status"]["nodeInfo"]["operatingSystem"] != "linux" or
                             n["status"]["nodeInfo"]["architecture"] not in ("arm64", "amd64") for n in nodes):
             raise ValueError("Every schedulable node must be Linux ARM64 or AMD64.")
-        if not self.get("namespace", NS):
+        if not self.get("namespace", NS) and self.args.operation not in ("ensure", "serve"):
             raise ValueError("The operator must prepare the dedicated cert-manager namespace first.")
 
     def empty_cluster_preflight(self):
@@ -97,7 +114,10 @@ class Operation:
                     "kustomizations.kustomize.toolkit.fluxcd.io"]:
             if self.get("crd", crd):
                 raise ValueError(f"Existing {crd} requires owner review. Use its existing installation path.")
-        for kind, name, ns in [("deployment", RELEASE, NS), ("validatingwebhookconfiguration", "cert-manager-webhook", None),
+        for name in DEPLOYMENTS:
+            if self.get("deployment", name, NS):
+                raise ValueError(f"Existing deployment/{name} requires owner review.")
+        for kind, name, ns in [("validatingwebhookconfiguration", "cert-manager-webhook", None),
                                ("mutatingwebhookconfiguration", "cert-manager-webhook", None)]:
             if self.get(kind, name, ns):
                 raise ValueError(f"Existing {kind}/{name} requires owner review.")
@@ -105,7 +125,8 @@ class Operation:
             raise ValueError("An existing release requires owner review.")
 
     def health(self):
-        for name in [RELEASE, "cert-manager-cainjector", "cert-manager-webhook"]:
+        self.progress("verifying")
+        for name in DEPLOYMENTS:
             self.run(self.kubectl + ["rollout", "status", "-n", NS, "deployment/" + name, "--timeout=90s"], timeout=100)
         issuer = {"apiVersion": "cert-manager.io/v1", "kind": "Issuer",
                   "metadata": {"generateName": "clusterdesk-check-", "namespace": NS}, "spec": {"selfSigned": {}}}
@@ -123,9 +144,52 @@ class Operation:
             marker = self.write(marker, "installed", revision=release["revision"])
         return marker
 
+    def ensure(self):
+        """Resolve the Certificates dependency without adopting another owner."""
+        if self.marker():
+            return self.install()  # Existing marker/revision and recovery checks.
+        definitions = [self.get("crd", resource) for resource in DEPENDENTS]
+        if all(crd is None for crd in definitions):
+            return self.install()  # Includes a second preflight before writing.
+        if any(crd is None for crd in definitions):
+            raise ValueError("Existing cert-manager definitions are incomplete. Repair through their owner.")
+        for crd in definitions:
+            if crd.get("metadata", {}).get("deletionTimestamp") or not any(
+                v.get("name") == "v1" and v.get("served") is True
+                for v in crd.get("spec", {}).get("versions", [])
+            ):
+                raise ValueError("Existing cert-manager API is incompatible. Review its current owner.")
+        # Verify the running deployments and webhook. Fail closed for unusual
+        # layouts; never infer absence from a failed readiness probe.
+        self.health()
+        return {"state": "reused", "owner": "existing"}
+
+    def check_target(self, cluster, namespace, revision):
+        system = self.get("namespace", "kube-system")
+        if not cluster or not system or system["metadata"]["uid"] != cluster:
+            raise ValueError("Cluster identity changed.")
+        ns = self.get("namespace", NS)
+        if ns is None and not namespace and not revision:
+            return
+        if not ns or not namespace or not revision:
+            raise ValueError("Namespace existence changed.")
+        meta = ns["metadata"]
+        if meta.get("deletionTimestamp") or (meta["uid"], meta["resourceVersion"]) != (namespace, revision):
+            raise ValueError("Namespace changed.")
+
+    def check_review(self):
+        if self.target is None:
+            return
+        req = self.target
+        self.check_target(req["cluster"], req["namespace"], req["revision"])
+        if req["deadline"] <= time.time():
+            raise ValueError("Expired review.")
+
     def install(self):
         self.base_preflight()
         marker = self.marker()
+        if marker and self.target is not None:
+            raise ValueError("Release owner changed since review.")
         if marker:
             if marker["data"]["state"] not in ("installing", "installed", "failed"):
                 raise ValueError("Release is being removed or retained. Inspect its existing owner.")
@@ -149,18 +213,33 @@ class Operation:
                 (work / name).write_bytes(data)
             args = [RELEASE, str(work / CHART), "--verify", "--keyring", str(work / "keyring.gpg"), "-f", str(work / "values.json")]
             rendered = self.run(self.helm + ["template", *args])
+            if getattr(self.args, "operation", None) in ("ensure", "serve") and not self.get("namespace", NS):
+                # Create only after validating the package and rechecking
+                # ownership. Never patch or remove an existing namespace.
+                self.empty_cluster_preflight()
+                self.check_review()
+                created = self.run(self.kubectl + ["create", "namespace", NS, "-o", "json"])
+                if self.target is not None:
+                    meta = json.loads(created)["metadata"]
+                    self.target.update(namespace=meta["uid"], revision=meta["resourceVersion"])
             self.run(self.kubectl + ["apply", "--server-side", "--dry-run=server", "-f", "-"], rendered, timeout=120)
             self.run(self.helm + ["install", *args, "--dry-run=server", "--hide-secret"], timeout=120)
             self.empty_cluster_preflight()
+            self.check_review()
             if marker:
                 marker["data"]["resumedBy"] = actor
                 marker = self.write(marker, "installing")
             else:
+                correlation = {}
+                if self.target is not None:
+                    correlation = {"operation": self.target["operation"],
+                                   "namespaceUID": self.target["namespace"]}
                 marker = self.write({"apiVersion": "v1", "kind": "ConfigMap",
                                      "metadata": {"name": MARKER, "namespace": NS},
                                      "data": {"actor": actor, "chartSHA256": CHART_HASH, "valuesSHA256": VALUES_HASH,
-                                              "release": RELEASE, "version": VERSION}}, "installing", new=True)
+                                              "release": RELEASE, "version": VERSION, **correlation}}, "installing", new=True)
             try:
+                self.progress("applying")
                 self.run(self.helm + ["install", *args, "--description", TAG, "--wait", "--timeout=5m"], timeout=360)
                 return self.recover(marker)["data"]
             except (subprocess.SubprocessError, ValueError):
@@ -200,9 +279,81 @@ class Operation:
         return self.write(marker, "retained", revision=release["revision"])["data"]
 
 
+def execute_review(op, request, send):
+    """The socket accepts one pinned operation, not command arguments."""
+    if not isinstance(request, dict) or set(request) != {
+        "cluster", "namespace", "revision", "version", "digest", "values", "deadline", "operation"
+    }:
+        raise ValueError("Unexpected request.")
+    operation = request["operation"]
+    if not isinstance(operation, str) or len(operation) != 64 or any(c not in "0123456789abcdef" for c in operation):
+        raise ValueError("Invalid operation identity.")
+    if (request["version"], request["digest"], request["values"]) != (VERSION, OCI_DIGEST, "sha256:" + VALUES_HASH):
+        raise ValueError("Recipe mismatch.")
+    if type(request["deadline"]) is not int or not time.time() < request["deadline"] <= time.time() + 301:
+        raise ValueError("Invalid expiry.")
+    if any(not isinstance(request[k], str) for k in ("cluster", "namespace", "revision")):
+        raise ValueError("Invalid identities.")
+    op.target = request.copy()
+    def progress(state):
+        # Helm can finish after the console restarts. A lost observer must
+        # never convert a healthy release into a failed ownership marker.
+        try:
+            send(state)
+        except OSError:
+            pass
+    op.progress = progress
+    send("checking")
+    op.check_review()
+    op.install()
+    send("ready")
+
+
+def handle_connection(op, conn):
+    conn.settimeout(5)
+    def send(state):
+        conn.sendall((state + "\n").encode("ascii"))
+    try:
+        with conn.makefile("rb") as reader:
+            line = reader.readline(2049)
+        if len(line) > 2048 or not line.endswith(b"\n"):
+            raise ValueError("Invalid request.")
+        execute_review(op, json.loads(line), send)
+    except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
+        # Subprocess errors may include server addresses and private output.
+        send("failed" if op.target is not None else "rejected")
+
+
+def serve(args):
+    path = args.socket
+    parent = path.parent.stat()
+    if not path.is_absolute() or parent.st_uid != os.geteuid() or parent.st_mode & 0o077:
+        raise ValueError("Use an absolute socket in a private directory owned by this user.")
+    config_hash = hashlib.sha256(args.kubeconfig.read_bytes()).digest()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        # A second worker must never replace the socket of an existing one.
+        server.bind(str(path))
+        try:
+            path.chmod(0o600)
+            server.listen(1)
+            while True:
+                conn, _ = server.accept()
+                with conn:
+                    op = Operation(args)
+                    op.config_hash = config_hash
+                    try:
+                        handle_connection(op, conn)
+                    except OSError:
+                        # The durable marker remains authoritative on disconnect.
+                        pass
+        finally:
+            path.unlink(missing_ok=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("operation", choices=["report", "install", "remove"])
+    cli.add_argument("operation", choices=["report", "ensure", "install", "remove", "serve"])
+    cli.add_argument("--socket", type=Path)
     cli.add_argument("--kubeconfig", required=True, type=Path)
     cli.add_argument("--context", required=True)
     cli.add_argument("--approve-cluster-scope", action="store_true")
@@ -217,6 +368,10 @@ def main():
         cli.error("changing cluster resources requires --approve-cluster-scope")
     if args.operation == "remove" and not args.approve_controller_removal:
         cli.error("removing controllers requires --approve-controller-removal")
+    if args.operation == "serve":
+        if not args.socket or not args.chart_dir or not args.keyring or not args.context or args.resume_interrupted:
+            cli.error("serve requires --socket, --chart-dir, --keyring and an explicit context; no resume")
+        return serve(args)
     result = getattr(Operation(args), args.operation)()
     print(json.dumps(result, indent=2))
 

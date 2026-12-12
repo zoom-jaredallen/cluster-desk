@@ -1,12 +1,28 @@
 # Marketplace
 
-Use **Resource viewers** to review signed packages, compare read permissions and export install, upgrade, rollback or removal changes for Flux. [Signed viewer guide](modules.md)
+Use **Discover** for the controller catalog, **Installed** for loaded viewers,
+**Updates** for newer bundled offers and **Repositories** for publisher trust
+and signed offline files. [Build a viewer and review its permissions](modules.md).
+
+The `dependencies` array in `POST /api/v1/extensions/review` reports each
+signed resource as `allowed`, `denied`, `missing` or `unknown` for the
+current all-namespace check. A missing API may indicate a version mismatch
+or an interrupted installation. Check the controller plan before adding
+anything. Incompatible scope, kind or list support still rejects the
+review. Review again after setup to verify API availability and access.
 
 ## Controller catalog
 
 In **Marketplace**, open a package and select **Review lifecycle**. Refresh the report to read the current conditions. Open the resource module to inspect existing objects with your Kubernetes identity. Enabling or disabling the viewer is independent of the controller lifecycle.
 
-The read-only REST operation is `GET /api/v1/catalog/{package}/plan`. Discovery and live checks use the caller’s permissions. The server exports a manifest for Git review. A separately invoked administrator tool handles standalone changes.
+The read-only REST operation is `GET /api/v1/catalog/{package}/plan`. Discovery and live checks use the caller’s permissions. The server exports a manifest for Git review. A separate administrator tool handles standalone changes, either manually or through the opt-in installer below.
+
+When cert-manager appears absent, the plan checks all six CRD names,
+the three standard Deployments in `cert-manager` and both admission webhook
+configurations by name. The reviewing Kubernetes identity needs `get` for
+these checks. A denied read or a leftover resource prevents a fresh install
+export. Resolve the existing installation through its owner before retrying.
+These checks run only on explicit setup review.
 
 ## Trust and offline copies
 
@@ -26,13 +42,98 @@ For an upgrade, change the pin and values through the same owner and review CRD 
 
 ## Standalone administrator profile
 
-Use the repository tools with Python 3, kubectl and Helm 3.19. The browser has no direct install endpoint. Choose the intended kubeconfig and context explicitly. Prepare the dedicated `cert-manager` namespace. The following commands use a local working directory named `bundle`.
+Use the repository tools with Python 3, kubectl and Helm 3.19. Choose the intended kubeconfig and context explicitly. Prepare the dedicated `cert-manager` namespace for the manual `install` workflow. The following commands use a local working directory named `bundle`.
 
 ```sh
 mkdir -p bundle
 curl -fsSL https://cert-manager.io/public-keys/cert-manager-keyring-2021-09-20-1020CF3C033D4F35BAE1C19E1226061C665DF13E.gpg -o bundle/keyring.gpg
 helm pull oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 --verify --keyring bundle/keyring.gpg --destination bundle
 ```
+
+### Install from Marketplace
+
+The built-in **Certificates** workspace needs the cert-manager controller.
+For standalone clusters the administrator can authorize one pinned recipe
+through a local Unix socket. This is off by default. The installation uses
+the worker's chosen identity, **not** the browser's credentials. Keep the
+socket in a private directory accessible only to the worker and the trusted
+Cluster Desk process. Access to it grants permission to install the controller.
+The worker never accepts chart URLs, flags, commands or credentials from an app.
+
+On a trusted administrator machine, prepare the bundle above and select a
+dedicated kubeconfig whose current context is the intended cluster. Set
+`CONFIG` to its absolute path and `CONTEXT` to the explicit context name.
+Start the worker in the repository root:
+
+```sh
+export CLUSTERDESK_INSTALLER_SOCKET="$(mktemp -d)/install.sock"
+python3 -B internal/catalog/standalone/lifecycle.py serve \
+  --socket "$CLUSTERDESK_INSTALLER_SOCKET" \
+  --kubeconfig "${CONFIG:?Select a kubeconfig}" --context "${CONTEXT:?Select a context}" \
+  --chart-dir bundle --keyring bundle/keyring.gpg --approve-cluster-scope
+```
+
+In a second terminal, set `CLUSTERDESK_INSTALLER_SOCKET` to **the same
+absolute socket path** and `CONFIG` to the same kubeconfig. Run the matching
+Cluster Desk binary with `-mode local -allow-writes -kubeconfig "$CONFIG"`.
+The local proxy uses the file's current context. The server and worker both
+check the UID of `kube-system` and the identity and revision of the target
+namespace. Changing the worker kubeconfig requires a restart. The two processes
+need compatible Unix permissions. A managed deployment requires a separately
+provisioned private socket and an all-namespace administrator. The default
+chart neither mounts a socket nor grants installer privileges.
+
+1. Open **Marketplace → Discover → cert-manager → Review → Review lifecycle**.
+   Check the cluster ID, version, affected resources and namespace. Only an
+   eligible standalone plan offers **Install cert-manager**. If Flux owns
+   deployment, use the GitOps workflow above.
+2. Confirm the cluster-wide effects and type `cert-manager`. Approval expires
+   after five minutes. Submission rechecks the live plan before dispatch.
+   A missing namespace may be created; it is retained on failure or removal.
+3. Follow preflight, Helm and webhook checks. Closing the drawer stops browser
+   polling, not the installation. Reopen the review to reconnect. **Open
+   Certificates** appears after the worker verifies rollout and webhook
+   admission, and Cluster Desk observes the matching release marker and APIs.
+   Configure issuers separately. Installing a controller does not load a
+   third-party signed viewer or change its trust key.
+4. After a timeout, disconnect or restart, inspect Activity, the release
+   marker and Helm history before retrying. The live server holds one
+   operation at a time. It never automatically resubmits a mutation.
+   For controller recovery use the administrator workflow below.
+   Stop the worker after use and unset the socket variable on the next
+   server start. Never replace a socket while its worker is still running.
+
+For API clients the optional `installation` field of the plan carries a
+single-use `review`, `clusterUID` and `expiresAt`. POST the review, `confirmName`
+(`cert-manager`) and `approveClusterScope` (`true`) to
+`/api/v1/catalog/cert-manager/installation`. A 202 acknowledges dispatch only.
+GET the same route and match the returned `id` before displaying status.
+The legacy `standaloneAvailable` field remains false: no in-process Helm
+runner exists. An absent `installation` is never permission to execute.
+
+### Recover interrupted installation history
+
+Run matching versions of the console and worker. To retain history through
+restart, configure `CLUSTERDESK_DATABASE` or `CLUSTERDESK_ACTIVITY_FILE` and
+reopen the same store with the installer enabled. No private key or kubeconfig
+is stored in Activity. The controller marker includes an opaque operation
+reference plus the target namespace and marker identities.
+
+When a connection is lost or a console restarts without observing completion,
+Cluster Desk checks the named marker with bounded backoff. After the retry
+window, **Refresh lifecycle report** can still resolve a late outcome. The
+worker does not have to remain online for verification. A matching terminal
+marker and ownership checks are required. Success also needs the current
+Certificate and Issuer APIs and a positive Helm revision.
+
+Activity retains the original event. Search by its request ID to see the
+later **Installation verified after interruption** or **Installation failure
+confirmed after interruption** event. A missing, replaced, incompatible or
+legacy marker without a matching operation reference cannot resolve history.
+Check that release manually. Reconciliation never calls Helm, writes to the
+cluster or changes the release owner.
+
+### Manual administrator commands
 
 For an independently reviewed in-cluster dry-run, prepare the isolated `clusterdesk-installer` namespace. Select the API destination IP and port seen by your CNI. Review the generated read-only bindings, bundled public files, network policy and fixed-name Job before submitting the JSON with kubectl. The Job checks hashes, Helm provenance, rendering and the server-connected Helm dry-run. Its two-minute deadline and zero retries bound execution. Inspect its logs and clean up the reviewed objects after use. Enforcement requires a network-policy-capable CNI and an isolated namespace without overlapping egress grants.
 
@@ -42,6 +143,16 @@ python3 internal/catalog/standalone/job.py --chart-dir bundle --keyring bundle/k
 ```
 
 The opt-in apply command runs as the current kubeconfig identity. It checks platform, existing ownership and artifact provenance, renders the chart, submits Kubernetes server-side dry-runs and records the authenticated actor, chart digest, values digest, phase and release revision in a fixed ConfigMap. The caller needs the chart’s cluster-level permissions, including creating CRDs, admission webhooks and RBAC, plus management of release ConfigMaps in the dedicated namespace. Inspect rendered manifests with `helm template` using the pinned values before granting permissions. Helm tracks this profile with the ConfigMap driver.
+
+For Marketplace setup use `ensure` instead of `install` below. With no
+controller present, `ensure` uses the same pinned chart and may create the
+dedicated namespace after verifying the chart. The namespace is retained
+even if a later dry-run or install fails. A complete external installation
+with all six v1 APIs is checked using the standard deployment names and
+dry-run Issuer. A healthy installation is reused without writing a marker
+or changing its owner. Incomplete APIs, custom deployment names, unhealthy
+controllers or denied reads require review by the current owner. For a
+matching standalone marker, the normal Helm revision checks apply.
 
 ```sh
 tool=internal/catalog/standalone/lifecycle.py

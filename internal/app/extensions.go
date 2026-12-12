@@ -52,6 +52,7 @@ func (s *Server) reviewExtension(cache *reviews) func(http.ResponseWriter, *http
 				return err
 			}
 			for _, row := range report.Resources {
+				plan.Dependencies = append(plan.Dependencies, dependency(row))
 				label := row.Resource + "." + row.Group + " (all namespaces). "
 				switch row.State {
 				case "incompatible":
@@ -80,4 +81,24 @@ func (s *Server) reviewExtension(cache *reviews) func(http.ResponseWriter, *http
 		output(w, http.StatusOK, plan)
 		return nil
 	}
+}
+
+// Package signatures authenticate field declarations, not installation code.
+// Only exact APIs in our controller catalog can recommend a setup review.
+func dependency(row client.ResourceCapability) client.ApplicationDependency {
+	d := client.ApplicationDependency{Group: row.Group, Version: row.Version, Resource: row.Resource, Kind: row.Kind, State: row.State}
+	if row.State != "missing" || row.Verb != "list" {
+		return d
+	}
+	switch (modules.InventoryResource{Group: row.Group, Version: row.Version, Resource: row.Resource, Kind: row.Kind}) {
+	case modules.InventoryResource{Group: "cert-manager.io", Version: "v1", Resource: "certificates", Kind: "Certificate"},
+		modules.InventoryResource{Group: "cert-manager.io", Version: "v1", Resource: "issuers", Kind: "Issuer"}:
+		d.Controller = "cert-manager"
+	case modules.InventoryResource{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "gitrepositories", Kind: "GitRepository"},
+		modules.InventoryResource{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "ocirepositories", Kind: "OCIRepository"},
+		modules.InventoryResource{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Resource: "kustomizations", Kind: "Kustomization"},
+		modules.InventoryResource{Group: "helm.toolkit.fluxcd.io", Version: "v2", Resource: "helmreleases", Kind: "HelmRelease"}:
+		d.Controller = "flux"
+	}
+	return d
 }

@@ -193,22 +193,38 @@ type PackageCheck struct {
 	State    string `json:"state"`
 }
 
+type PackageInstallRequest struct {
+	Review              string `json:"review"`
+	ConfirmName         string `json:"confirmName"`
+	ApproveClusterScope bool   `json:"approveClusterScope"`
+}
+
+type PackageInstallation struct {
+	State      string `json:"state"`
+	Message    string `json:"message"`
+	Id         string `json:"id,omitempty"`
+	ClusterUID string `json:"clusterUID,omitempty"`
+	Review     string `json:"review,omitempty"`
+	ExpiresAt  string `json:"expiresAt,omitempty"`
+}
+
 type PackagePlan struct {
-	Package             string         `json:"package"`
-	Version             string         `json:"version"`
-	Owner               string         `json:"owner"`
-	State               string         `json:"state"`
-	Summary             string         `json:"summary"`
-	Manifest            string         `json:"manifest,omitempty"`
-	Filename            string         `json:"filename,omitempty"`
-	Revision            string         `json:"revision,omitempty"`
-	Digest              string         `json:"digest"`
-	ValuesHash          string         `json:"valuesHash,omitempty"`
-	Checks              []PackageCheck `json:"checks"`
-	Recovery            []string       `json:"recovery"`
-	Effects             []string       `json:"effects"`
-	Published           string         `json:"published"`
-	StandaloneAvailable bool           `json:"standaloneAvailable"`
+	Package             string               `json:"package"`
+	Version             string               `json:"version"`
+	Owner               string               `json:"owner"`
+	State               string               `json:"state"`
+	Summary             string               `json:"summary"`
+	Manifest            string               `json:"manifest,omitempty"`
+	Filename            string               `json:"filename,omitempty"`
+	Revision            string               `json:"revision,omitempty"`
+	Digest              string               `json:"digest"`
+	ValuesHash          string               `json:"valuesHash,omitempty"`
+	Checks              []PackageCheck       `json:"checks"`
+	Recovery            []string             `json:"recovery"`
+	Effects             []string             `json:"effects"`
+	Published           string               `json:"published"`
+	StandaloneAvailable bool                 `json:"standaloneAvailable"`
+	Installation        *PackageInstallation `json:"installation,omitempty"`
 }
 
 type UploadResource struct {
@@ -2452,18 +2468,28 @@ type ExtensionRequest struct {
 	Name      string `json:"name,omitempty"`
 }
 
+type ApplicationDependency struct {
+	Group      string `json:"group"`
+	Version    string `json:"version"`
+	Resource   string `json:"resource"`
+	Kind       string `json:"kind"`
+	State      string `json:"state"`
+	Controller string `json:"controller,omitempty"`
+}
+
 type ExtensionPlan struct {
-	Action    string                `json:"action"`
-	Revision  string                `json:"revision"`
-	Signer    string                `json:"signer"`
-	Current   *ExtensionInfo        `json:"current,omitempty"`
-	Candidate *ExtensionInfo        `json:"candidate,omitempty"`
-	Added     []ExtensionPermission `json:"added"`
-	Removed   []ExtensionPermission `json:"removed"`
-	Retained  []string              `json:"retained"`
-	ConfigMap string                `json:"configMap"`
-	Values    string                `json:"values"`
-	Warnings  []string              `json:"warnings"`
+	Dependencies []ApplicationDependency `json:"dependencies,omitempty"`
+	Action       string                  `json:"action"`
+	Revision     string                  `json:"revision"`
+	Signer       string                  `json:"signer"`
+	Current      *ExtensionInfo          `json:"current,omitempty"`
+	Candidate    *ExtensionInfo          `json:"candidate,omitempty"`
+	Added        []ExtensionPermission   `json:"added"`
+	Removed      []ExtensionPermission   `json:"removed"`
+	Retained     []string                `json:"retained"`
+	ConfigMap    string                  `json:"configMap"`
+	Values       string                  `json:"values"`
+	Warnings     []string                `json:"warnings"`
 }
 
 type ExtensionOffer struct {

@@ -192,6 +192,21 @@ export type PackageCheck = {
   state: string;
 };
 
+export type PackageInstallRequest = {
+  review: string;
+  confirmName: string;
+  approveClusterScope: boolean;
+};
+
+export type PackageInstallation = {
+  state: "review" | "running" | "ready" | "failed" | "unknown" | "unavailable";
+  message: string;
+  id?: string;
+  clusterUID?: string;
+  review?: string;
+  expiresAt?: string;
+};
+
 export type PackagePlan = {
   package: string;
   version: string;
@@ -208,6 +223,7 @@ export type PackagePlan = {
   effects: Array<string>;
   published: string;
   standaloneAvailable: false;
+  installation?: PackageInstallation;
 };
 
 export type UploadResource = {
@@ -2451,7 +2467,17 @@ export type ExtensionRequest = {
   name?: string;
 };
 
+export type ApplicationDependency = {
+  group: string;
+  version: string;
+  resource: string;
+  kind: string;
+  state: "allowed" | "denied" | "missing" | "unknown";
+  controller?: "cert-manager" | "flux";
+};
+
 export type ExtensionPlan = {
+  dependencies?: Array<ApplicationDependency>;
   action: "install" | "upgrade" | "rollback" | "replace" | "remove" | "unchanged";
   revision: string;
   signer: string;

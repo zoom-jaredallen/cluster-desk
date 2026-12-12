@@ -8,8 +8,10 @@ import type {
   ExtensionPermission,
   ExtensionPlan,
   ExtensionRequest,
+  ApplicationDependency,
 } from "./api/generated";
 import { Drawer, NameList, Pair, Status } from "./components";
+import { Lifecycle } from "./marketplace";
 
 export type ViewerSelection =
   | { kind: "inspect"; name: string }
@@ -133,6 +135,70 @@ function ComparedViewer({
   );
 }
 
+const accessText: Record<ApplicationDependency["state"], string> = {
+  allowed: "List access verified",
+  denied: "List access denied",
+  unknown: "Access not verified",
+  missing: "API not served",
+};
+
+function Dependencies({ items }: { items: ApplicationDependency[] }) {
+  const controllers = new Set(
+    items.flatMap((row) =>
+      row.controller && row.state === "missing" ? [row.controller] : [],
+    ),
+  );
+  const uncertain = items.some(
+    (row) => row.state === "unknown" || row.state === "denied",
+  );
+  return (
+    <section className="app-dependencies" aria-label="Cluster requirements">
+      <h3>Cluster requirements</h3>
+      <p className="hint">
+        Checked across all namespaces with the current Kubernetes identity.
+      </p>
+      {items.map((row) => (
+        <div
+          className="app-requirement"
+          key={`${row.group}/${row.version}/${row.resource}`}
+        >
+          <div>
+            <strong>{row.kind}</strong>
+            <small>
+              {row.group}/{row.version}
+            </small>
+          </div>
+          <span>{accessText[row.state]}</span>
+        </div>
+      ))}
+      {uncertain && (
+        <p>
+          Check API discovery and list permissions for the resources above, then
+          repeat the review. A denial does not mean the controller is missing.
+        </p>
+      )}
+      {items.some((row) => row.state === "missing" && !row.controller) && (
+        <p>
+          There is no curated setup for at least one missing API. Verify its
+          provider and version with the deployment owner.
+        </p>
+      )}
+      {!uncertain && controllers.size > 0 && (
+        <>
+          <p>
+            Check the existing deployment before adding a controller. Review its
+            setup alongside the viewer files below. Repeat this review after
+            setup to verify access.
+          </p>
+          {Array.from(controllers, (id) => (
+            <Lifecycle key={id} id={id} dependency />
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 function ReviewReport({
   plan,
   baseline,
@@ -145,6 +211,9 @@ function ReviewReport({
   return (
     <>
       <p className="hint">This review prepares files for GitOps.</p>
+      {allowDownloads && !!plan.dependencies?.length && (
+        <Dependencies key={plan.revision} items={plan.dependencies} />
+      )}
       <div className="extension-comparison">
         <ComparedViewer label="Current viewer" viewer={plan.current} />
         <ComparedViewer label="Proposed viewer" viewer={plan.candidate} />

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type {
   ExtensionInfo,
@@ -20,12 +20,30 @@ function canReviewOffer(inventory: ExtensionInventory, offer: ExtensionOffer) {
   );
 }
 
+// A signed v2 version may contain components larger than JS safe integers.
+function newer(candidate: string, current: string) {
+  if (!current) return false;
+  const left = candidate.split("."),
+    right = current.split(".");
+  for (let i = 0; i < 3; i++) {
+    if (left[i] !== right[i])
+      return left[i].length === right[i].length
+        ? left[i] > right[i]
+        : left[i].length > right[i].length;
+  }
+  return false;
+}
+
 export default function ExtensionDirectory({
+  mode,
+  focusSources = false,
   revision,
   refresh,
   openModule,
   installed,
 }: {
+  mode: "directory" | "sources" | "updates" | "repositories";
+  focusSources?: boolean;
   revision: number;
   refresh: () => void;
   openModule: (id: string) => void;
@@ -34,6 +52,24 @@ export default function ExtensionDirectory({
   const [selection, select] = useState<ViewerSelection>();
   const result = useData<ExtensionInventory>("/api/v1/extensions", revision);
   const inventory = result.data;
+  const directory = mode === "directory" || mode === "sources";
+  const offers =
+    inventory?.offers?.filter(
+      (offer) =>
+        mode !== "updates" ||
+        inventory.items.some(
+          (item) =>
+            item.name === offer.name && newer(offer.version, item.version),
+        ),
+    ) ?? [];
+  const offersHeading = useRef<HTMLHeadingElement>(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focusSources && !focused.current && offersHeading.current) {
+      offersHeading.current.focus();
+      focused.current = true;
+    }
+  }, [focusSources, inventory]);
   const rows = useRows<ExtensionInfo>({
     name: "resource viewers",
     initialOrder: "name:asc",
@@ -95,9 +131,19 @@ export default function ExtensionDirectory({
       </PageActions>
       <div className="extension-heading">
         <div>
-          <h2>Loaded viewers</h2>
+          <h2>
+            {directory
+              ? "Loaded viewers"
+              : mode === "updates"
+                ? "Application updates"
+                : "Package sources"}
+          </h2>
           <p className="hint">
-            Namespaced Kubernetes reads with declared field projections.
+            {directory
+              ? "Inspect installed viewers and their namespace access."
+              : mode === "updates"
+                ? "Compare installed versions with signed offers in this release."
+                : "Inspect the bundled catalog or review signed files from an offline source."}
           </p>
         </div>
         <button disabled={result.busy} onClick={refresh}>
@@ -131,11 +177,34 @@ export default function ExtensionDirectory({
               to all namespaces.
             </p>
           ) : null}
-          <RowTable
-            view={rows}
-            rowKey={(viewer) => viewer.name}
-            empty="No resource viewers loaded."
-          />
+          {directory && (
+            <RowTable
+              view={rows}
+              rowKey={(viewer) => viewer.name}
+              empty="No resource viewers loaded."
+            />
+          )}
+          {mode === "updates" && !offers.length && (
+            <p className="empty" role="status">
+              No newer versions in the bundled catalog.
+            </p>
+          )}
+          {mode === "repositories" && (
+            <section className="extension-note">
+              <strong>Offline packages</strong>
+              <p>
+                Import a signed JSON manifest and its detached signature using
+                Review signed viewer. The deployment owner configures the
+                trusted public key separately.
+              </p>
+              <p>
+                Trusted signer:{" "}
+                <code style={{ overflowWrap: "anywhere" }}>
+                  {inventory.signer || "Not configured"}
+                </code>
+              </p>
+            </section>
+          )}
           <details className="extension-observed">
             <summary>Loaded configuration</summary>
             <dl>
@@ -153,14 +222,16 @@ export default function ExtensionDirectory({
               )}
             </dl>
           </details>
-          {!!inventory.offers?.length && (
+          {!!offers.length && (
             <section
               className="extension-offers"
               aria-labelledby="curated-viewers-title"
             >
-              <h2 id="curated-viewers-title">Curated viewers</h2>
+              <h2 id="curated-viewers-title" ref={offersHeading} tabIndex={-1}>
+                {mode === "updates" ? "Available updates" : "Curated viewers"}
+              </h2>
               <ul>
-                {inventory.offers.map((offer) => (
+                {offers.map((offer) => (
                   <li key={offer.name + "/" + offer.version}>
                     <div>
                       <strong>

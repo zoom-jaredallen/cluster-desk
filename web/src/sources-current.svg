@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 330" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="swell" x1="0" y1=".6" x2="1" y2=".2">
+      <stop stop-color="#75ddfa" stop-opacity="0"/><stop offset=".44" stop-color="#67ccfb"/><stop offset="1" stop-color="#437aea"/>
+    </linearGradient>
+    <linearGradient id="tide" x1=".1" y1=".7" x2="1" y2=".3">
+      <stop stop-color="#51e1fc" stop-opacity="0"/><stop offset=".46" stop-color="#3289f5"/><stop offset="1" stop-color="#3a57ca"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#swell)" d="M265 350C560 362 531 125 733 143S940 79 1100 -42V340Z"/>
+  <path fill="url(#tide)" d="M331 344C516 305 565 131 770 190S1012 103 1100 64V340Z"/>
+  <path fill="url(#swell)" opacity=".85" d="M371 342C635 234 716 291 860 260S1013 189 1100 141V340Z"/>
+  <path fill="url(#tide)" d="M427 343C664 227 789 400 860 329S1013 260 1100 215V340Z"/>
+</svg>

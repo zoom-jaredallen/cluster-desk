@@ -197,7 +197,7 @@ const descriptions: Partial<Record<Page, string>> = {
     "Check Flux ownership and compare desired settings with live resources",
   logs: "Search container output and inspect recent failures",
   monitoring: "Explore resource usage over time",
-  marketplace: "Controller packages and signed resource viewers",
+  marketplace: "Discover apps and check what your cluster needs.",
   "ssh-keys": "Public keys for first boot and existing guests",
   "virtual-networks": "Connect guests to Kubernetes and physical networks",
   "load-balancers":
