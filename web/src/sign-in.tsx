@@ -11,6 +11,7 @@ import {
   Info,
   LockKeyhole,
   RefreshCw,
+  X,
 } from "lucide-react";
 import type {
   Identity,
@@ -213,37 +214,61 @@ function SetupCommand({ command = setupCommand }: { command?: string }) {
   );
 }
 
-function rules(username: string, password: string, confirm: string | null) {
+type Rule = { met: boolean; failed: boolean; label: string; fix: string };
+
+/**
+ * Password rules as the person types. A rule they are still working towards
+ * stays neutral; it turns into a failure only once it is definitely broken
+ * (a common word or the username) or after they try to submit.
+ */
+function rules(username: string, password: string, confirm: string | null, checked: boolean): Rule[] {
   const low = password.toLowerCase();
+  const word = common.find((w) => low.includes(w));
+  const name = username.length >= 4 && low.includes(username.toLowerCase());
+  const long = [...password].length >= 12;
+  const match = password.length > 0 && password === confirm;
   return [
-    { met: [...password].length >= 12, label: "At least 12 characters" },
     {
-      met:
-        password.length > 0 &&
-        !common.some((w) => low.includes(w)) &&
-        !(username.length >= 4 && low.includes(username.toLowerCase())),
-      label: "Not a common word or your username",
+      met: long,
+      failed: checked && !long,
+      label: "At least 12 characters",
+      fix: "Use at least 12 characters.",
     },
+    word
+      ? { met: false, failed: true, label: `Not a common word like “${word}”`, fix: `Remove “${word}”. It's too easy to guess.` }
+      : name
+        ? { met: false, failed: true, label: "Not your username", fix: "Remove your username from the password." }
+        : {
+            met: password.length > 0,
+            failed: checked && password.length === 0,
+            label: "Not a common word or your username",
+            fix: "Enter a password.",
+          },
     ...(confirm === null
       ? []
-      : [{ met: password.length > 0 && password === confirm, label: "Both entries match" }]),
+      : [{ met: match, failed: checked && !match, label: "Both entries match", fix: "Enter the same password twice." }]),
   ];
 }
 
-function Rules({ list }: { list: ReturnType<typeof rules> }) {
+/** The fix for the first broken rule, for the error message. */
+const firstFix = (list: Rule[]) => list.find((r) => !r.met)?.fix;
+
+function Rules({ list }: { list: Rule[] }) {
   return (
     <ul className="rules" id="password-rules">
       {list.map((r) => (
-        <li key={r.label} className={r.met ? "met" : ""}>
+        <li key={r.fix} className={r.met ? "met" : r.failed ? "failed" : ""}>
           {r.met ? (
             <Check size={14} aria-hidden="true" />
+          ) : r.failed ? (
+            <X size={14} aria-hidden="true" />
           ) : (
             <Circle size={8} aria-hidden="true" />
           )}
           <span>
             {r.label}
             <span className="visually-hidden">
-              {r.met ? " (met)" : " (not met)"}
+              {r.met ? " (met)" : r.failed ? " (not met)" : " (not met yet)"}
             </span>
           </span>
         </li>
@@ -416,7 +441,7 @@ function TimedOut() {
         Restart the computer it runs on, then open this page again.
       </p>
       <button className="primary submit" type="button" onClick={() => location.reload()}>
-        Try again
+        I've restarted it
       </button>
       <details className="restart-only">
         <summary>Restart only Cluster Desk</summary>
@@ -459,7 +484,7 @@ function Welcome({
   const codeInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const [focusCode, setFocusCode] = useState(false);
-  const list = rules(username, password, null);
+  const list = rules(username, password, null, checked);
   useEffect(() => {
     if (focusCode) codeInput.current?.focus();
     setFocusCode(false);
@@ -474,7 +499,7 @@ function Welcome({
       return;
     }
     if (!list.every((r) => r.met)) {
-      setAlert({ kind: "error", title: "Choose a stronger password." });
+      setAlert({ kind: "error", title: "Choose a stronger password.", detail: firstFix(list) });
       return passwordInput.current?.focus();
     }
     setBusy(true);
@@ -526,7 +551,7 @@ function Welcome({
           <label className="field" htmlFor="setup-code">
             Setup code
             <span className="token-help">
-              Use the link from the install output, or run this in the cluster for a new one:
+              Run this in the cluster to get a one-time code:
             </span>
             <SetupCommand />
             <input
@@ -591,7 +616,7 @@ function SetupForm({
   const [alert, setAlert] = useState<Alert>(null);
   const [wait, setWait] = useCountdown();
   const tokenInput = useRef<HTMLInputElement>(null);
-  const list = rules(username, password, confirm);
+  const list = rules(username, password, confirm, checked);
   const validName = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(username.trim());
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -731,7 +756,7 @@ function ChangeForm({
   const [checked, setChecked] = useState(false);
   const [alert, setAlert] = useState<Alert>(null);
   const currentInput = useRef<HTMLInputElement>(null);
-  const list = rules(username, password, confirm);
+  const list = rules(username, password, confirm, checked);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setChecked(true);

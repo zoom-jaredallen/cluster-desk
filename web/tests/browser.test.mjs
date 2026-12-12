@@ -10557,6 +10557,36 @@ test("first run creates the administrator without any code at phone width", asyn
   assert.equal(await page.getByText("K7QM-2XPD-9RTA-W4HN").count(), 0);
 });
 
+test("the password rules say which rule fails and why", async (t) => {
+  const { page } = await fixture(t);
+  const state = { stage: "setup", access: "open", posts: [] };
+  await setupRoutes(page, state);
+  await page.goto(base + "/");
+  const password = page.getByLabel("Password", { exact: true });
+  const failed = page.locator(".rules li.failed");
+  // Still typing towards 12 characters is not a failure yet.
+  await password.fill("short");
+  assert.equal(await failed.count(), 0);
+  // A common word fails at once, and the rule names it.
+  await password.fill("kubernetes-lab-1");
+  assert.equal(await failed.count(), 1);
+  assert.match(await failed.innerText(), /“kubernetes”/);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByText("Choose a stronger password.").waitFor();
+  await page.getByText("Remove “kubernetes”. It's too easy to guess.").waitFor();
+  // Your own username counts too.
+  await page.getByLabel("Username").fill("pi-admin");
+  await password.fill("pi-admin-likes-tea");
+  assert.match(await failed.innerText(), /username/);
+  // Too short becomes a failure only after trying to submit.
+  await password.fill("tea-time");
+  await page.getByRole("button", { name: "Create account" }).click();
+  assert.equal(await failed.count(), 1);
+  assert.match(await failed.innerText(), /12 characters/);
+  await page.getByText("Use at least 12 characters.").waitFor();
+  assert.equal(state.posts.length, 0);
+});
+
 test("setup that timed out says to restart, and never asks for a code", async (t) => {
   const { page } = await fixture(t);
   // The window closes while the form is open.
@@ -10569,14 +10599,18 @@ test("setup that timed out says to restart, and never asks for a code", async (t
   await page.getByText("Restart the computer it runs on").waitFor();
   assert.equal(await page.getByLabel("Setup code").count(), 0);
   await page.getByText("Restart only Cluster Desk").click();
-  await page.getByText("kubectl -n cluster-desk rollout restart deploy/cluster-desk").waitFor();
+  const command = page.getByText("kubectl -n cluster-desk rollout restart deploy/cluster-desk");
+  await command.waitFor();
+  // The whole command is visible at desktop width, not cut off.
+  assert.ok(await command.evaluate((e) => e.scrollWidth <= e.clientWidth));
+  assert.ok(await command.evaluate((e) => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right));
 
   // A page opened after the window closed goes straight to the same screen.
   const later = await fixture(t);
   await setupRoutes(later.page, { stage: "setup", access: "expired", posts: [] });
   await later.page.goto(base + "/");
   await later.page.getByRole("heading", { name: "Setup timed out" }).waitFor();
-  await later.page.getByRole("button", { name: "Try again" }).waitFor();
+  await later.page.getByRole("button", { name: "I've restarted it" }).waitFor();
   // A setup-code link still works after the window closed.
   const linked = await fixture(t);
   const viaLink = { stage: "setup", access: "expired", posts: [] };
