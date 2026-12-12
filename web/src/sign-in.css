@@ -275,6 +275,20 @@
   border-radius: 8px;
 }
 
+.welcome .restart-only {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.welcome .restart-only summary {
+  width: fit-content;
+  margin: 0 auto 10px;
+  color: var(--accent);
+  font-weight: 550;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
 @media (max-width: 760px) {
   .welcome h1 {
     font-size: 27px;

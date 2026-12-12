@@ -174,14 +174,22 @@ func openAccounts(desk *app.Desk) (*accounts.Service, error) {
 		return nil, err
 	}
 	reset := os.Getenv("CLUSTERDESK_RESET_ADMIN")
-	// The chart creates the first code at install time and prints it once as
-	// a link. Only its digest reaches the pod, so nothing is logged.
-	if hash := os.Getenv("CLUSTERDESK_SETUP_CODE_HASH"); hash != "" && reset == "" {
-		if _, err := users.Adopt(hash); err != nil {
-			return nil, err
+	// Quickstart: whoever opens the public URL first creates the administrator,
+	// without a code, until the window closes. Each start opens a new window
+	// while no account exists, so a restart or reboot reactivates setup.
+	if raw := os.Getenv("CLUSTERDESK_OPEN_SETUP"); raw != "" && reset == "" {
+		window, err := time.ParseDuration(raw)
+		if err != nil || window < time.Minute || window > 24*time.Hour {
+			return nil, fmt.Errorf("CLUSTERDESK_OPEN_SETUP must be a duration from 1m to 24h")
 		}
 		if users.State().Required {
-			log.Print("Setup is open. Use the link from the Helm install output, or run `clusterdesk setup-code` in this container for a new one.")
+			users.OpenSetup(window)
+			log.Printf("Setup is open for %s at %s. Restart Cluster Desk to reopen it after that.", window, os.Getenv("CLUSTERDESK_PUBLIC_URL"))
+			time.AfterFunc(window, func() {
+				if users.State().Required {
+					log.Print("Setup timed out. Restart Cluster Desk to open it again.")
+				}
+			})
 		}
 		return users, nil
 	}

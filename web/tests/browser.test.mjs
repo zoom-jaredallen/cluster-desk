@@ -10486,14 +10486,19 @@ function setupRoutes(page, state) {
     r.fulfill({
       json:
         state.stage === "setup"
-          ? accountIdentity({ setupRequired: true })
+          ? accountIdentity({ setupRequired: true, setupAccess: state.access || "code" })
           : signedInIdentity,
     }),
   );
   return page.route("**/auth/setup", (r) => {
     const body = r.request().postDataJSON();
     state.posts.push(body);
-    if (body.token !== "cd-setup-AAAA-BBBB-CCCC-DDDD")
+    if (state.access === "open" && body.token === "" && state.timedOut)
+      return r.fulfill({
+        status: 403,
+        json: { message: "Setup timed out. Restart Cluster Desk to open it again." },
+      });
+    if (!(state.access === "open" && body.token === "") && body.token !== "cd-setup-AAAA-BBBB-CCCC-DDDD")
       return r.fulfill({
         status: 403,
         json: {
@@ -10512,20 +10517,19 @@ function setupRoutes(page, state) {
   });
 }
 
-test("the welcome link creates the administrator without typing a code at phone width", async (t) => {
+test("first run creates the administrator without any code at phone width", async (t) => {
   const { page } = await fixture(t, { touch: true });
   const state = {
     stage: "setup",
+    access: "open",
     posts: [],
     temporary: [{ username: "ops", role: "operator", password: "K7QM-2XPD-9RTA-W4HN" }],
   };
   await setupRoutes(page, state);
-  await page.goto(base + "/welcome#code=cd-setup-AAAA-BBBB-CCCC-DDDD");
+  await page.goto(base + "/");
   await page.getByRole("heading", { name: "Welcome to Cluster Desk" }).waitFor();
-  // The code leaves the address bar and history at once.
-  const url = new URL(page.url());
-  assert.equal(url.pathname + url.hash, "/");
   assert.equal(await page.getByLabel("Setup code").count(), 0);
+  assert.equal(await page.getByText("kubectl").count(), 0);
   assert.equal(await page.getByLabel("Username").inputValue(), "admin");
   const password = page.getByLabel("Password", { exact: true });
   await password.fill("kubernetes-lab-1");
@@ -10540,7 +10544,7 @@ test("the welcome link creates the administrator without typing a code at phone 
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("heading", { name: "Hand over temporary passwords" }).waitFor();
   assert.deepEqual(state.posts, [
-    { token: "cd-setup-AAAA-BBBB-CCCC-DDDD", username: "admin", password: "correct horse battery" },
+    { token: "", username: "admin", password: "correct horse battery" },
   ]);
   await page.getByText("K7QM-2XPD-9RTA-W4HN").waitFor();
   assert.ok(
@@ -10553,11 +10557,45 @@ test("the welcome link creates the administrator without typing a code at phone 
   assert.equal(await page.getByText("K7QM-2XPD-9RTA-W4HN").count(), 0);
 });
 
-test("an expired link or a page opened without one asks for a code", async (t) => {
+test("setup that timed out says to restart, and never asks for a code", async (t) => {
+  const { page } = await fixture(t);
+  // The window closes while the form is open.
+  const state = { stage: "setup", access: "open", posts: [], timedOut: true };
+  await setupRoutes(page, state);
+  await page.goto(base + "/");
+  await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("heading", { name: "Setup timed out" }).waitFor();
+  await page.getByText("Restart the computer it runs on").waitFor();
+  assert.equal(await page.getByLabel("Setup code").count(), 0);
+  await page.getByText("Restart only Cluster Desk").click();
+  await page.getByText("kubectl -n cluster-desk rollout restart deploy/cluster-desk").waitFor();
+
+  // A page opened after the window closed goes straight to the same screen.
+  const later = await fixture(t);
+  await setupRoutes(later.page, { stage: "setup", access: "expired", posts: [] });
+  await later.page.goto(base + "/");
+  await later.page.getByRole("heading", { name: "Setup timed out" }).waitFor();
+  await later.page.getByRole("button", { name: "Try again" }).waitFor();
+  // A setup-code link still works after the window closed.
+  const linked = await fixture(t);
+  const viaLink = { stage: "setup", access: "expired", posts: [] };
+  await setupRoutes(linked.page, viaLink);
+  await linked.page.goto(base + "/welcome#code=cd-setup-AAAA-BBBB-CCCC-DDDD");
+  await linked.page.getByRole("heading", { name: "Welcome to Cluster Desk" }).waitFor();
+  await linked.page.getByLabel("Password", { exact: true }).fill("correct horse battery");
+  await linked.page.getByRole("button", { name: "Create account" }).click();
+  await linked.page.waitForFunction(() => !document.querySelector(".sign-in"));
+  assert.equal(viaLink.posts[0].token, "cd-setup-AAAA-BBBB-CCCC-DDDD");
+});
+
+test("installs that use a setup code take it from the link or the field", async (t) => {
   const { page } = await fixture(t);
   const state = { stage: "setup", posts: [] };
   await setupRoutes(page, state);
+  // The code leaves the address bar and history at once.
   await page.goto(base + "/welcome#code=cd-setup-ZZZZ-ZZZZ-ZZZZ-ZZZZ");
+  await page.waitForFunction(() => location.pathname + location.hash === "/");
   await page.getByRole("heading", { name: "Welcome to Cluster Desk" }).waitFor();
   await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
   await page.getByRole("button", { name: "Create account" }).click();

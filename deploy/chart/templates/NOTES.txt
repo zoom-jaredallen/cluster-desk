@@ -1,20 +1,17 @@
 {{- include "cluster-desk.quickstart" . -}}
 {{- $name := include "cluster-desk.name" . }}
 {{- with .Values.quickstart.host }}
-{{- if lookup "v1" "Secret" $.Release.Namespace (include "cluster-desk.setupSecret" $) }}
-Cluster Desk is running at https://{{ . }}
-{{- else }}
-Cluster Desk is installed. Open this link to create your account:
+Cluster Desk is installed. Open this address to create your account:
 
-  https://{{ . }}/welcome#code={{ include "cluster-desk.setupCode" $ }}
+  https://{{ . }}
 
 Your browser will say the connection is not private. That is expected:
 the cluster made its own certificate. Choose "Show details" or "Advanced",
-then continue to {{ . }}. The link works once, for 30 minutes.
-{{- end }}
+then continue to {{ . }}.
 
-For a new link, run:
-  kubectl -n {{ $.Release.Namespace }} exec deploy/{{ $name }} -- /clusterdesk setup-code
+Account setup stays open for 30 minutes. If it times out, restart the
+computer, or run:
+  kubectl -n {{ $.Release.Namespace }} rollout restart deploy/{{ $name }}
 {{- else }}
 Cluster Desk renders cluster data using the permissions of each caller.
 

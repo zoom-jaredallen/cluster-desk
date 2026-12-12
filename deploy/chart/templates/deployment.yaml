@@ -208,11 +208,7 @@ spec:
             - {name: CLUSTERDESK_RESET_ADMIN, value: {{ . | quote }}}
             {{- end }}
             {{- if .Values.quickstart.host }}
-            - name: CLUSTERDESK_SETUP_CODE_HASH
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "cluster-desk.setupSecret" . }}
-                  key: codeHash
+            - {name: CLUSTERDESK_OPEN_SETUP, value: "30m"}
             {{- end }}
             {{- end }}
             {{- if .Values.managed.enabled }}

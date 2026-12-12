@@ -103,6 +103,8 @@ func accountFail(w http.ResponseWriter, err error) {
 		fail(w, kube.E(403, "This account is disabled. Ask a Cluster Desk administrator to re-enable it."))
 	case errors.Is(err, accounts.ErrToken):
 		fail(w, kube.E(403, "That setup code is not valid or has expired. For a new link, run clusterdesk setup-code in the Cluster Desk pod."))
+	case errors.Is(err, accounts.ErrSetupExpired):
+		fail(w, kube.E(403, "Setup timed out. Restart Cluster Desk to open it again."))
 	case errors.Is(err, accounts.ErrSetupClosed):
 		fail(w, kube.E(409, "Setup is already complete. Sign in instead."))
 	case errors.Is(err, accounts.ErrUsername):
@@ -194,6 +196,9 @@ func (s *Server) accountSession(r *http.Request, v map[string]any) {
 	v["authMethod"], v["setupRequired"] = "password", st.Required
 	if st.Reset != "" {
 		v["resetUsername"] = st.Reset
+	}
+	if st.Access != "" {
+		v["setupAccess"] = st.Access
 	}
 	id, ok := s.account(r)
 	v["authenticated"] = ok && !id.Account.MustChangePassword

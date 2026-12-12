@@ -10004,11 +10004,20 @@
           },
           "setupRequired": {
             "type": "boolean",
-            "description": "No account exists, or an administrator reset is pending. Complete it with POST /auth/setup and the one-time setup code."
+            "description": "No account exists, or an administrator reset is pending. Complete it with POST /auth/setup, as setupAccess describes."
           },
           "resetUsername": {
             "type": "string",
             "description": "Account whose password the pending setup code replaces."
+          },
+          "setupAccess": {
+            "type": "string",
+            "enum": [
+              "open",
+              "code",
+              "expired"
+            ],
+            "description": "Present while setupRequired. open: send an empty token to create the first administrator. code: the one-time setup code is required. expired: the codeless window closed; restart Cluster Desk to reopen it."
           },
           "mustChangePassword": {
             "type": "boolean",
@@ -22228,7 +22237,8 @@
         "additionalProperties": false,
         "properties": {
           "token": {
-            "type": "string"
+            "type": "string",
+            "description": "One-time setup or reset code. Empty while setupAccess is open."
           },
           "username": {
             "type": "string"

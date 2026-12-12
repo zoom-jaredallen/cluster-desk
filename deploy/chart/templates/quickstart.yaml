@@ -1,21 +1,6 @@
 {{- include "cluster-desk.quickstart" . -}}
 {{- with .Values.quickstart.host }}
 {{- $name := include "cluster-desk.name" $ }}
-{{- $secret := include "cluster-desk.setupSecret" $ }}
-{{- $existing := lookup "v1" "Secret" $.Release.Namespace $secret }}
-{{- $kept := dig "data" "codeHash" "" ($existing | default dict) }}
-# Only the digest of the one-time setup code. The code itself appears once,
-# in the install output. Upgrades keep the original digest.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: {{ $secret }}
-  labels:
-    {{- include "cluster-desk.labels" $ | nindent 4 }}
-type: Opaque
-data:
-  codeHash: {{ $kept | default (include "cluster-desk.setupCode" $ | sha256sum | b64enc) }}
----
 # TLS ends at the ingress controller with its default certificate.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
