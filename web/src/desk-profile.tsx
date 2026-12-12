@@ -6,8 +6,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {useTab} from "./tab-memory";
-import {isSharedLogin} from "./preference-key";
+import { useTab } from "./tab-memory";
+import { isSharedLogin } from "./preference-key";
 import type { DeskProfile } from "./api/generated";
 
 export async function deskRequest<T>(
@@ -48,7 +48,7 @@ type ProfileContext = {
   change: (patch: Partial<DeskProfile>) => void;
   pending: boolean;
   accountLinks?: boolean;
-  shareLinks?: (on:boolean)=>void;
+  shareLinks?: (on: boolean) => void;
 };
 const Context = createContext<ProfileContext>({
   change: () => {},
@@ -85,15 +85,22 @@ export function ProfileProvider({
       live = false;
     };
   }, [enabled]);
-  const [share,shareLinks]=useTab("account-links",false);
-  const [links,saveLinks]=useTab<Pick<DeskProfile,"views"|"favourites">>("private-links",{views:[],favourites:[]});
-  const accountLinks=!isSharedLogin()||share;
+  const [share, shareLinks] = useTab("account-links", false);
+  const [links, saveLinks] = useTab<Pick<DeskProfile, "views" | "favourites">>(
+    "private-links",
+    { views: [], favourites: [] },
+  );
+  const accountLinks = !isSharedLogin() || share;
   function change(patch: Partial<DeskProfile>) {
-    if(!accountLinks&&(patch.views||patch.favourites)){
-      const {views=links.views,favourites=links.favourites,...rest}=patch;
-      saveLinks({views,favourites});
-      patch=rest;
-      if(!Object.keys(patch).length)return;
+    if (!accountLinks && (patch.views || patch.favourites)) {
+      const {
+        views = links.views,
+        favourites = links.favourites,
+        ...rest
+      } = patch;
+      saveLinks({ views, favourites });
+      patch = rest;
+      if (!Object.keys(patch).length) return;
     }
     if (!enabled || !last.current) return;
     set((old) => old && { ...old, ...patch });
@@ -120,7 +127,15 @@ export function ProfileProvider({
   if (enabled && !profile && !error)
     return <p role="status">Opening your workspace…</p>;
   return (
-    <Context.Provider value={{profile:profile&&!accountLinks?{...profile,...links}:profile,change,pending,accountLinks,shareLinks}}>
+    <Context.Provider
+      value={{
+        profile: profile && !accountLinks ? { ...profile, ...links } : profile,
+        change,
+        pending,
+        accountLinks,
+        shareLinks,
+      }}
+    >
       {error && (
         <div className="desk-error" role="alert">
           {error} <button onClick={() => location.reload()}>Reload</button>
@@ -130,4 +145,3 @@ export function ProfileProvider({
     </Context.Provider>
   );
 }
-

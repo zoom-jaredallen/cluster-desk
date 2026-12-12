@@ -14,7 +14,12 @@ type Incremental<T> = {
   canMerge: (old: T) => boolean;
   merge: (old: T, next: T, filter: string) => T | undefined;
 };
-export function useData<T>(url: string, revision: number, change?: Incremental<T>, timeoutMs=0): Result<T> {
+export function useData<T>(
+  url: string,
+  revision: number,
+  change?: Incremental<T>,
+  timeoutMs = 0,
+): Result<T> {
   const [result, setResult] = useState<Result<T>>({ url, busy: true });
   const refresh = useRef<((filter: string) => void) | undefined>(undefined);
   const last = useRef({ url: "", revision: -1, event: -1 });
@@ -41,13 +46,21 @@ export function useData<T>(url: string, revision: number, change?: Incremental<T
       );
       let status: number | undefined;
       try {
-        const partial = change && current !== undefined && filter && change.canMerge(current);
-        const target = partial ? `${url}${url.includes("?") ? "&" : "?"}${change.parameter}=${encodeURIComponent(filter)}` : url;
+        const partial =
+          change && current !== undefined && filter && change.canMerge(current);
+        const target = partial
+          ? `${url}${url.includes("?") ? "&" : "?"}${change.parameter}=${encodeURIComponent(filter)}`
+          : url;
         const response = await fetch(target, {
           credentials: "same-origin",
           headers: { Accept: "application/json" },
           cache: "no-store",
-          signal: timeoutMs ? AbortSignal.any([controller.signal,AbortSignal.timeout(timeoutMs)]) : controller.signal,
+          signal: timeoutMs
+            ? AbortSignal.any([
+                controller.signal,
+                AbortSignal.timeout(timeoutMs),
+              ])
+            : controller.signal,
         });
         status = response.status;
         if (!response.ok) {
@@ -74,7 +87,10 @@ export function useData<T>(url: string, revision: number, change?: Incremental<T
           );
         }
         const next = (await response.json()) as T;
-        const data = partial && current !== undefined ? change.merge(current, next, filter) : next;
+        const data =
+          partial && current !== undefined
+            ? change.merge(current, next, filter)
+            : next;
         if (data === undefined) {
           current = undefined;
           pending = true;
@@ -100,17 +116,28 @@ export function useData<T>(url: string, revision: number, change?: Incremental<T
         }
       }
     }
-    refresh.current = filter => void read(filter);
+    refresh.current = (filter) => void read(filter);
     return () => {
       refresh.current = undefined;
       controller.abort();
     };
-  }, [url, change?.merge, change?.parameter,timeoutMs]);
+  }, [url, change?.merge, change?.parameter, timeoutMs]);
   useEffect(() => {
     const event = change?.revision ?? 0;
     const old = last.current;
     last.current = { url, revision, event };
-    refresh.current?.(old.url === url && old.revision === revision && old.event !== event ? change?.filter ?? "" : "");
-  }, [url, revision, change?.revision, change?.merge, change?.parameter,timeoutMs]);
+    refresh.current?.(
+      old.url === url && old.revision === revision && old.event !== event
+        ? (change?.filter ?? "")
+        : "",
+    );
+  }, [
+    url,
+    revision,
+    change?.revision,
+    change?.merge,
+    change?.parameter,
+    timeoutMs,
+  ]);
   return result.url === url ? result : { url, busy: !!url };
 }

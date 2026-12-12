@@ -1,197 +1,717 @@
-import {createContext,useContext,useState,useEffect,useRef,type ReactNode} from "react";
-import {Search,Star,X,ArrowRight,History,Trash2,CornerDownLeft,Layers3} from "lucide-react";
-import {type Page,type Snapshot,type ModuleList,namespaced} from "./model";
-import type {CertificateList,StorageClaimList,ManagedList,Favourite} from "./api/generated";
-import {useData} from "./use-data";
-import {pageURL} from "./resource-route";
-import {scopeURL} from "./access";
-import {useProfile} from "./desk-profile";
-import {useTab} from "./tab-memory";
-import {isSharedLogin} from "./preference-key";
-import {InventoryFavourites} from "./inventory-favourites";
-import {directory,identity,label,matches,pagesIn,split,type Destination,type Hit} from "./navigation";
-import {ToolButton} from "./vm-tool-button";
-import {VisitedResource} from "./visited-resource";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
+import {
+  Search,
+  Star,
+  X,
+  ArrowRight,
+  History,
+  Trash2,
+  CornerDownLeft,
+  Layers3,
+} from "lucide-react";
+import { type Page, type Snapshot, type ModuleList, namespaced } from "./model";
+import type {
+  CertificateList,
+  StorageClaimList,
+  ManagedList,
+  Favourite,
+} from "./api/generated";
+import { useData } from "./use-data";
+import { pageURL } from "./resource-route";
+import { scopeURL } from "./access";
+import { useProfile } from "./desk-profile";
+import { useTab } from "./tab-memory";
+import { isSharedLogin } from "./preference-key";
+import { InventoryFavourites } from "./inventory-favourites";
+import {
+  directory,
+  identity,
+  label,
+  matches,
+  pagesIn,
+  split,
+  type Destination,
+  type Hit,
+} from "./navigation";
+import { ToolButton } from "./vm-tool-button";
+import { VisitedResource } from "./visited-resource";
 import "./desk-navigation.css";
 
-type Props={page:Page;ns:string;groups:Record<string,Destination[]>;inventory?:Snapshot;workloads?:ModuleList;revision:number;enabled:boolean;actions:Hit[];children:ReactNode};
-const personal=(page:Page)=>page==="recent"||page==="favourites";
-function safe(url:string){
- return /^#\/[a-z][a-z0-9/-]*(\?[^#\\]*)?$/.test(url)&&url.length<=2048&&
- !Array.from(split(url).q.keys()).some(k=>/token|password|credential|ticket|secretvalue|manifest|command|script|payload|privatekey/i.test(k));
+type Props = {
+  page: Page;
+  ns: string;
+  groups: Record<string, Destination[]>;
+  inventory?: Snapshot;
+  workloads?: ModuleList;
+  revision: number;
+  enabled: boolean;
+  actions: Hit[];
+  children: ReactNode;
+};
+const personal = (page: Page) => page === "recent" || page === "favourites";
+function safe(url: string) {
+  return (
+    /^#\/[a-z][a-z0-9/-]*(\?[^#\\]*)?$/.test(url) &&
+    url.length <= 2048 &&
+    !Array.from(split(url).q.keys()).some((k) =>
+      /token|password|credential|ticket|secretvalue|manifest|command|script|payload|privatekey/i.test(
+        k,
+      ),
+    )
+  );
 }
-function isResource(url:string){
- const {page,q}=split(url);
- return q.has("vm")||q.has("item")||q.has("claim")||q.has("certificate")||page==="namespaces"&&q.has("namespace");
+function isResource(url: string) {
+  const { page, q } = split(url);
+  return (
+    q.has("vm") ||
+    q.has("item") ||
+    q.has("claim") ||
+    q.has("certificate") ||
+    (page === "namespaces" && q.has("namespace"))
+  );
 }
-function recentURL(url:string){
- const {page,q}=split(url);
- const clean=new URLSearchParams();
- for(const key of ["namespace","target","uid","vm","item","itemKind","scope","claim","certificate"]){
- const value=q.get(key);if(value)clean.set(key,value);
- }
- return "#/"+page+"?"+clean;
+function recentURL(url: string) {
+  const { page, q } = split(url);
+  const clean = new URLSearchParams();
+  for (const key of [
+    "namespace",
+    "target",
+    "uid",
+    "vm",
+    "item",
+    "itemKind",
+    "scope",
+    "claim",
+    "certificate",
+  ]) {
+    const value = q.get(key);
+    if (value) clean.set(key, value);
+  }
+  return "#/" + page + "?" + clean;
 }
-function pageTitle(url:string){
- const {page,q}=split(url);
- return [label(page),q.get("target")||q.get("scope")||q.get("namespace"),q.get("vm")||q.get("item")||q.get("claim")||q.get("certificate")].filter(Boolean).join(" / ").slice(0,150);
+function pageTitle(url: string) {
+  const { page, q } = split(url);
+  return [
+    label(page),
+    q.get("target") || q.get("scope") || q.get("namespace"),
+    q.get("vm") || q.get("item") || q.get("claim") || q.get("certificate"),
+  ]
+    .filter(Boolean)
+    .join(" / ")
+    .slice(0, 150);
 }
-function useDeskNavigation({page,ns,groups,inventory,workloads,revision,enabled,actions}:Props){
- const {profile,change,accountLinks,shareLinks}=useProfile();
- const [local,save]=useTab<Favourite[]>("pins",[]);
- const [recent,remember]=useTab<string[]>("recent",[]);
- const [track,setTrack]=useTab("remember",true);
- const [open,setOpen]=useState(false);
- const [message,report]=useState("");
- const trigger=useRef<HTMLButtonElement>(null);
- const favourites=profile?.favourites??local;
- const pages=pagesIn(groups,ns);
- const allowed=new Set(pages.map(p=>p.page));
- const [,redraw]=useState(0);
- useEffect(()=>{const changed=()=>redraw(n=>n+1);window.addEventListener("clusterdesk-view-change",changed);return()=>window.removeEventListener("clusterdesk-view-change",changed)},[]);
- const current=location.hash||"#/dashboard";
- const [verified,reportVisit]=useState("");
- const browsing=enabled&&(open||personal(page)||page==="settings");
- const saved=page==="recent"?recent:favourites.map(f=>f.url);
- const needs=new Set(browsing?saved.filter(isResource).map(u=>split(u).page):[]);
- const requested=(p:Page)=>enabled&&allowed.has(p)&&(open||needs.has(p));
- const suffix=namespaced(ns);
- const inv=useData<Snapshot>(!inventory&&["vms","disks","nodes"].some(p=>requested(p as Page))?"/api/v1/inventory"+suffix:"",revision,undefined,12000);
- const apps=useData<ModuleList>(!workloads&&requested("workloads")?"/api/v1/modules/workloads"+suffix:"",revision,undefined,12000);
- const pvc=useData<StorageClaimList>(requested("storage")?"/api/v1/storage/claims"+suffix:"",revision,undefined,12000);
- const cert=useData<CertificateList>(requested("certificates")?"/api/v1/certificates"+suffix:"",revision,undefined,12000);
- const namespaces=useData<ManagedList>(requested("namespaces")?scopeURL:"",revision,undefined,12000);
- const providers=[inv,apps,pvc,cert,namespaces];
- const busy=providers.some(p=>p.busy);
- const incomplete=[
-  (inv.error||(inventory??inv.data)?.warnings?.length)?"VM, disk or host data":"",
-  (apps.error||(workloads??apps.data)?.warnings?.length)?"workloads":"",
-  pvc.error||pvc.data&&pvc.data.state!=="available"?"claims":"",
-  cert.error||cert.data&&cert.data.state!=="available"?"certificates":"",
-  namespaces.error?"namespaces":""
- ].filter(Boolean);
- const partial=incomplete.join(", ");
- const timedOut=providers.some(p=>p.error&&/timeout|timed out/i.test(p.error));
- const resources=browsing||isResource(current)?directory(ns,allowed,inventory??inv.data,workloads??apps.data,pvc.data,cert.data,namespaces.data):[];
- const byKey=new Map(resources.map(h=>[identity(h.url),h]));
- function resolve(url:string):Hit|undefined{
- const {page,q}=split(url);
- if(!allowed.has(page)||!safe(url))return;
- if(current!==url&&ns&&page!=="namespaces"&&q.get("namespace")!==ns)return;
- if(isResource(url)){
- const canonical=new URLSearchParams(q);
- // Legacy links may lack an identity. Only upgrade the open route, never
- // silently redirect a stored identity to a replacement with the same name.
- if(page==="vms"&&!canonical.has("target"))canonical.set("target",q.get("namespace")??"");
- const hit=byKey.get(identity("#/"+page+"?"+canonical));
- if(hit)return {...hit,url};
- return;
- }
- return {page,name:pageTitle(url),meta:q.size?"Saved view":"Page",url};
- }
- const here=resolve(current);
- const active=here?.resource?here:resources.find(h=>{
- if(h.page!==page||!["storage","certificates","namespaces"].includes(page))return false;
- const q=split(current).q,p=split(h.url).q;
- return !q.has("uid")&&["scope","claim","certificate",...(page==="namespaces"?["namespace"]:[])].every(k=>p.get(k)===q.get(k));
- });
- const confirmed=verified&&isResource(current)&&split(verified).page===page?verified:undefined;
- const pinURL=confirmed??active?.url??here?.url;
- const visitedURL=confirmed??active?.url;
- const last=visitedURL&&safe(visitedURL)?recentURL(visitedURL):undefined;
- useEffect(()=>{
- if(!enabled||!track||!last||recent[0]===last)return;
- remember([last,...recent.filter(u=>identity(u)!==identity(last))].slice(0,20));
- },[last,track,enabled]);
- const pins=new Set(favourites.map(f=>identity(f.url)));
- const pinned=(url:string)=>pins.has(identity(url));
- function update(urls:string[],on:boolean){
- const byIdentity=new Map(favourites.map(f=>[identity(f.url),f]));
- for(const url of urls){
- if(!on)byIdentity.delete(identity(url));
- else if(safe(url)&&allowed.has(split(url).page))byIdentity.set(identity(url),{url,name:pageTitle(url)});
- }
- const next=[...byIdentity.values()];
- if(next.length>100){report("You can keep 100 favourites. Remove a favourite before adding more.");return;}
- report("");
- if(profile)change({favourites:next});else save(next);
- }
- useEffect(()=>{
- if(!enabled)return;
- function key(e:KeyboardEvent){
- if(e.defaultPrevented||e.isComposing||e.altKey||e.shiftKey||!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=="k")return;
- if(document.querySelector("dialog[open]")||trigger.current?.closest("[inert]")||(e.target instanceof Element&&e.target.closest("textarea,[contenteditable=true],.xterm,canvas,[role=application]")))return;
- e.preventDefault();setOpen(true);
- }
- window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);
- },[enabled]);
- useEffect(()=>{setOpen(false);report("")},[page,ns,enabled]);
- const checked=(urls:string[])=>urls.flatMap(u=>resolve(u)??[]);
- const starred=checked(favourites.map(f=>f.url)),visited=checked(recent);
- const views=(profile?.views??[]).flatMap(v=>{const hit=resolve(v.url);return hit?[{...hit,name:v.name,meta:"Saved VM view"}]:[]});
- return {reportVisit,page,ns,groups,trigger,open,setOpen,busy,partial,timedOut,message,report,starred,visited,track,setTrack,remember,resolve,recent,favourites,shareLinks,accountLinks,shared:!!profile&&isSharedLogin(),pinned,update,
- pinURL:!personal(page)&&page!=="settings"&&!page.startsWith("module/")?pinURL:undefined,
- choices:[...starred,...visited,...views,...actions,...resources,...pages]};
+function useDeskNavigation({
+  page,
+  ns,
+  groups,
+  inventory,
+  workloads,
+  revision,
+  enabled,
+  actions,
+}: Props) {
+  const { profile, change, accountLinks, shareLinks } = useProfile();
+  const [local, save] = useTab<Favourite[]>("pins", []);
+  const [recent, remember] = useTab<string[]>("recent", []);
+  const [track, setTrack] = useTab("remember", true);
+  const [open, setOpen] = useState(false);
+  const [message, report] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const favourites = profile?.favourites ?? local;
+  const pages = pagesIn(groups, ns);
+  const allowed = new Set(pages.map((p) => p.page));
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const changed = () => redraw((n) => n + 1);
+    window.addEventListener("clusterdesk-view-change", changed);
+    return () => window.removeEventListener("clusterdesk-view-change", changed);
+  }, []);
+  const current = location.hash || "#/dashboard";
+  const [verified, reportVisit] = useState("");
+  const browsing = enabled && (open || personal(page) || page === "settings");
+  const saved = page === "recent" ? recent : favourites.map((f) => f.url);
+  const needs = new Set(
+    browsing ? saved.filter(isResource).map((u) => split(u).page) : [],
+  );
+  const requested = (p: Page) =>
+    enabled && allowed.has(p) && (open || needs.has(p));
+  const suffix = namespaced(ns);
+  const inv = useData<Snapshot>(
+    !inventory && ["vms", "disks", "nodes"].some((p) => requested(p as Page))
+      ? "/api/v1/inventory" + suffix
+      : "",
+    revision,
+    undefined,
+    12000,
+  );
+  const apps = useData<ModuleList>(
+    !workloads && requested("workloads")
+      ? "/api/v1/modules/workloads" + suffix
+      : "",
+    revision,
+    undefined,
+    12000,
+  );
+  const pvc = useData<StorageClaimList>(
+    requested("storage") ? "/api/v1/storage/claims" + suffix : "",
+    revision,
+    undefined,
+    12000,
+  );
+  const cert = useData<CertificateList>(
+    requested("certificates") ? "/api/v1/certificates" + suffix : "",
+    revision,
+    undefined,
+    12000,
+  );
+  const namespaces = useData<ManagedList>(
+    requested("namespaces") ? scopeURL : "",
+    revision,
+    undefined,
+    12000,
+  );
+  const providers = [inv, apps, pvc, cert, namespaces];
+  const busy = providers.some((p) => p.busy);
+  const incomplete = [
+    inv.error || (inventory ?? inv.data)?.warnings?.length
+      ? "VM, disk or host data"
+      : "",
+    apps.error || (workloads ?? apps.data)?.warnings?.length ? "workloads" : "",
+    pvc.error || (pvc.data && pvc.data.state !== "available") ? "claims" : "",
+    cert.error || (cert.data && cert.data.state !== "available")
+      ? "certificates"
+      : "",
+    namespaces.error ? "namespaces" : "",
+  ].filter(Boolean);
+  const partial = incomplete.join(", ");
+  const timedOut = providers.some(
+    (p) => p.error && /timeout|timed out/i.test(p.error),
+  );
+  const resources =
+    browsing || isResource(current)
+      ? directory(
+          ns,
+          allowed,
+          inventory ?? inv.data,
+          workloads ?? apps.data,
+          pvc.data,
+          cert.data,
+          namespaces.data,
+        )
+      : [];
+  const byKey = new Map(resources.map((h) => [identity(h.url), h]));
+  function resolve(url: string): Hit | undefined {
+    const { page, q } = split(url);
+    if (!allowed.has(page) || !safe(url)) return;
+    if (
+      !isResource(url) &&
+      current !== url &&
+      ns &&
+      page !== "namespaces" &&
+      q.get("namespace") !== ns
+    )
+      return;
+    if (isResource(url)) {
+      const canonical = new URLSearchParams(q);
+      // Legacy links may lack an identity. Only upgrade the open route, never
+      // silently redirect a stored identity to a replacement with the same name.
+      if (page === "vms" && !canonical.has("target"))
+        canonical.set("target", q.get("namespace") ?? "");
+      const hit = byKey.get(identity("#/" + page + "?" + canonical));
+      if (hit) {
+        if (page !== "namespaces") {
+          if (ns) canonical.set("namespace", ns);
+          else canonical.delete("namespace");
+        }
+        return { ...hit, url: "#/" + page + "?" + canonical };
+      }
+      return;
+    }
+    return {
+      page,
+      name: pageTitle(url),
+      meta: q.size ? "Saved view" : "Page",
+      url,
+    };
+  }
+  const here = resolve(current);
+  const active = here?.resource
+    ? here
+    : resources.find((h) => {
+        if (
+          h.page !== page ||
+          !["storage", "certificates", "namespaces"].includes(page)
+        )
+          return false;
+        const q = split(current).q,
+          p = split(h.url).q;
+        return (
+          !q.has("uid") &&
+          [
+            "scope",
+            "claim",
+            "certificate",
+            ...(page === "namespaces" ? ["namespace"] : []),
+          ].every((k) => p.get(k) === q.get(k))
+        );
+      });
+  const confirmed =
+    verified && isResource(current) && split(verified).page === page
+      ? verified
+      : undefined;
+  const pinURL = confirmed ?? active?.url ?? here?.url;
+  const visitedURL = confirmed ?? active?.url;
+  const last =
+    visitedURL && safe(visitedURL) ? recentURL(visitedURL) : undefined;
+  useEffect(() => {
+    if (!enabled || !track || !last || recent[0] === last) return;
+    remember(
+      [last, ...recent.filter((u) => identity(u) !== identity(last))].slice(
+        0,
+        20,
+      ),
+    );
+  }, [last, track, enabled]);
+  const pins = new Set(favourites.map((f) => identity(f.url)));
+  const pinned = (url: string) => pins.has(identity(url));
+  function update(urls: string[], on: boolean) {
+    const byIdentity = new Map(favourites.map((f) => [identity(f.url), f]));
+    for (const url of urls) {
+      if (!on) byIdentity.delete(identity(url));
+      else if (safe(url) && allowed.has(split(url).page))
+        byIdentity.set(identity(url), { url, name: pageTitle(url) });
+    }
+    const next = [...byIdentity.values()];
+    if (next.length > 100) {
+      report(
+        "You can keep 100 favourites. Remove a favourite before adding more.",
+      );
+      return;
+    }
+    report("");
+    if (profile) change({ favourites: next });
+    else save(next);
+  }
+  useEffect(() => {
+    if (!enabled) return;
+    function key(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.altKey ||
+        e.shiftKey ||
+        !(e.metaKey || e.ctrlKey) ||
+        e.key.toLowerCase() !== "k"
+      )
+        return;
+      if (
+        document.querySelector("dialog[open]") ||
+        trigger.current?.closest("[inert]") ||
+        (e.target instanceof Element &&
+          e.target.closest(
+            "textarea,[contenteditable=true],.xterm,canvas,[role=application]",
+          ))
+      )
+        return;
+      e.preventDefault();
+      setOpen(true);
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [enabled]);
+  useEffect(() => {
+    setOpen(false);
+    report("");
+  }, [page, ns, enabled]);
+  const checked = (urls: string[]) => urls.flatMap((u) => resolve(u) ?? []);
+  const starred = checked(favourites.map((f) => f.url)),
+    visited = checked(recent);
+  const views = (profile?.views ?? []).flatMap((v) => {
+    const hit = resolve(v.url);
+    return hit ? [{ ...hit, name: v.name, meta: "Saved VM view" }] : [];
+  });
+  return {
+    reportVisit,
+    page,
+    ns,
+    groups,
+    trigger,
+    open,
+    setOpen,
+    busy,
+    partial,
+    timedOut,
+    message,
+    report,
+    starred,
+    visited,
+    track,
+    setTrack,
+    remember,
+    resolve,
+    recent,
+    favourites,
+    shareLinks,
+    accountLinks,
+    shared: !!profile && isSharedLogin(),
+    pinned,
+    update,
+    pinURL:
+      !personal(page) && page !== "settings" && !page.startsWith("module/")
+        ? pinURL
+        : undefined,
+    choices: [
+      ...starred,
+      ...visited,
+      ...views,
+      ...actions,
+      ...resources,
+      ...pages,
+    ],
+  };
 }
-const Context=createContext<ReturnType<typeof useDeskNavigation>|null>(null);
-const useNav=()=>useContext(Context)!;
-export function DeskNavigation(props:Props){
- const nav=useDeskNavigation(props);
- return <Context.Provider value={nav}><VisitedResource.Provider value={nav.reportVisit}><InventoryFavourites.Provider value={props.enabled?{pinned:nav.pinned,change:nav.update}:undefined}>{props.children}
- {nav.message&&<div className="desk-feedback" role="alert">{nav.message}<button onClick={()=>nav.report("")}>Dismiss</button></div>}
- {props.enabled&&nav.open&&<Palette/>}
- </InventoryFavourites.Provider></VisitedResource.Provider></Context.Provider>;
+const Context = createContext<ReturnType<typeof useDeskNavigation> | null>(
+  null,
+);
+const useNav = () => useContext(Context)!;
+export function DeskNavigation(props: Props) {
+  const nav = useDeskNavigation(props);
+  return (
+    <Context.Provider value={nav}>
+      <VisitedResource.Provider value={nav.reportVisit}>
+        <InventoryFavourites.Provider
+          value={
+            props.enabled
+              ? { pinned: nav.pinned, change: nav.update }
+              : undefined
+          }
+        >
+          {props.children}
+          {nav.message && (
+            <div className="desk-feedback" role="alert">
+              {nav.message}
+              <button onClick={() => nav.report("")}>Dismiss</button>
+            </div>
+          )}
+          {props.enabled && nav.open && <Palette />}
+        </InventoryFavourites.Provider>
+      </VisitedResource.Provider>
+    </Context.Provider>
+  );
 }
-export function Pin(){
- const n=useNav(),url=n.pinURL;
- if(!url)return null;
- const pinned=n.pinned(url),title=pinned?"Remove from favourites":"Add to favourites";
- return <ToolButton styleName="shell-icon" name={title} pressed={pinned} description={n.accountLinks?"Saved with this login.":"Saved in this tab."} run={()=>n.update([url],!pinned)} icon={<Star size={18} fill={pinned?"currentColor":"none"}/>}/>;
+export function Pin() {
+  const n = useNav(),
+    url = n.pinURL;
+  if (!url) return null;
+  const pinned = n.pinned(url),
+    title = pinned ? "Remove from favourites" : "Add to favourites";
+  return (
+    <ToolButton
+      styleName="shell-icon"
+      name={title}
+      pressed={pinned}
+      description={
+        n.accountLinks ? "Saved with this login." : "Saved in this tab."
+      }
+      run={() => n.update([url], !pinned)}
+      icon={<Star size={18} fill={pinned ? "currentColor" : "none"} />}
+    />
+  );
 }
-const shortcut=/Mac|iPhone|iPad/.test(navigator.platform)?"⌘ K":"Ctrl K";
-export function SearchButton(){
- const n=useNav();
- return <button ref={n.trigger} className="desk-find" aria-label="Search Cluster Desk" title={"Search Cluster Desk ("+shortcut+")"} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" onClick={()=>n.setOpen(true)}><Search size={17}/><span>Search</span><kbd>{shortcut}</kbd></button>;
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+export function SearchButton() {
+  const n = useNav();
+  return (
+    <button
+      ref={n.trigger}
+      className="desk-find"
+      aria-label="Search Cluster Desk"
+      title={"Search Cluster Desk (" + shortcut + ")"}
+      aria-keyshortcuts="Control+K Meta+K"
+      aria-haspopup="dialog"
+      onClick={() => n.setOpen(true)}
+    >
+      <Search size={17} />
+      <span>Search</span>
+      <kbd>{shortcut}</kbd>
+    </button>
+  );
 }
-function Palette(){
- const n=useNav();
- const dialog=useRef<HTMLDialogElement>(null);
- const [query,set]=useState(""),[index,highlight]=useState(0);
- const [kind,filter]=useState("");
- const hits=matches(kind?n.choices.filter(h=>h.page===kind):n.choices,query),position=Math.min(index,hits.length-1);
- useEffect(()=>{
- const d=dialog.current!,previous=document.activeElement,button=n.trigger.current;
- d.showModal();d.querySelector("input")?.focus();
- return()=>{d.close();(previous instanceof HTMLElement&&previous!==document.body&&previous.isConnected?previous:button)?.focus({preventScroll:true});};
- },[]);
- useEffect(()=>{document.getElementById("desk-option-"+position)?.scrollIntoView({block:"nearest"})},[position,query]);
- const close=()=>n.setOpen(false);
- function go(hit?:Hit){if(!hit)return;close();if(hit.run)hit.run();else location.hash=hit.url;}
- return <dialog className="desk-palette" ref={dialog} aria-label="Search Cluster Desk" onCancel={close} onClick={e=>{if(e.target===dialog.current)close()}}>
- <div><div className="find-input"><Search/><input role="combobox" aria-label="Search resources and pages" placeholder="Search by name, namespace or kind" autoComplete="off" value={query} aria-autocomplete="list" aria-expanded="true" aria-controls="desk-results" aria-activedescendant={position>=0?"desk-option-"+position:undefined}
- onChange={e=>{set(e.target.value);highlight(0)}} onKeyDown={e=>{
- if(e.nativeEvent.isComposing)return;
- if(e.key==="Enter"){e.preventDefault();go(hits[position]);}
- if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();highlight((position+(e.key==="ArrowDown"?1:-1)+hits.length)%Math.max(1,hits.length));}
- }}/><button aria-label="Close search" onClick={close}><X size={18}/></button></div>
- <div className="find-options"><span>{n.ns||"All namespaces"}</span><select aria-label="Search section" value={kind} onChange={e=>{filter(e.target.value);highlight(0);dialog.current?.querySelector("input")?.focus()}}><option value="">All sections</option>{Object.entries(n.groups).map(([group,items])=>items.length?<optgroup label={group} key={group}>{items.map(({page})=><option value={page} key={page}>{label(page)}</option>)}</optgroup>:null)}</select></div>
- <div className="find-scope" role="status">{n.busy?"Searching…":hits.length===60?"First 60 matches. Refine your search.":hits.length+" results"}{n.partial&&" · Incomplete "+n.partial}{n.timedOut&&" · Request timed out"}</div>
- <div role="listbox" aria-label="Results" id="desk-results">{hits.map((h,i)=>{
- const Icon=Object.values(n.groups).flat().find(d=>d.page===h.page)?.icon??Layers3;
- return <div role="option" key={h.url} id={"desk-option-"+i} aria-selected={position===i} onClick={()=>go(h)}><Icon size={19}/><span>{h.name}<small>{h.meta}</small></span>{n.pinned(h.url)&&<Star size={15}/>}<ArrowRight size={15}/></div>;
- })}</div>
- {!hits.length&&!n.busy&&<p className="find-scope">No matching pages or resources in this scope. Try another name or change namespace.</p>}
- <footer><span>↑ ↓ Move</span><span><CornerDownLeft size={13}/> Open</span><span>Esc Close</span><span className="find-coverage">Pages and supported inventories</span></footer></div></dialog>;
+function Palette() {
+  const n = useNav();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [query, set] = useState(""),
+    [index, highlight] = useState(0);
+  const [kind, filter] = useState("");
+  const hits = matches(
+      kind ? n.choices.filter((h) => h.page === kind) : n.choices,
+      query,
+    ),
+    position = Math.min(index, hits.length - 1);
+  useEffect(() => {
+    const d = dialog.current!,
+      previous = document.activeElement,
+      button = n.trigger.current;
+    d.showModal();
+    d.querySelector("input")?.focus();
+    return () => {
+      d.close();
+      (previous instanceof HTMLElement &&
+      previous !== document.body &&
+      previous.isConnected
+        ? previous
+        : button
+      )?.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    document
+      .getElementById("desk-option-" + position)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [position, query]);
+  const close = () => n.setOpen(false);
+  function go(hit?: Hit) {
+    if (!hit) return;
+    close();
+    if (hit.run) hit.run();
+    else location.hash = hit.url;
+  }
+  return (
+    <dialog
+      className="desk-palette"
+      ref={dialog}
+      aria-label="Search Cluster Desk"
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === dialog.current) close();
+      }}
+    >
+      <div>
+        <div className="find-input">
+          <Search />
+          <input
+            role="combobox"
+            aria-label="Search resources and pages"
+            placeholder="Search by name, namespace or kind"
+            autoComplete="off"
+            value={query}
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls="desk-results"
+            aria-activedescendant={
+              position >= 0 ? "desk-option-" + position : undefined
+            }
+            onChange={(e) => {
+              set(e.target.value);
+              highlight(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter") {
+                e.preventDefault();
+                go(hits[position]);
+              }
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                highlight(
+                  (position + (e.key === "ArrowDown" ? 1 : -1) + hits.length) %
+                    Math.max(1, hits.length),
+                );
+              }
+            }}
+          />
+          <button aria-label="Close search" onClick={close}>
+            <X size={18} />
+          </button>
+        </div>
+        <div className="find-options">
+          <span>{n.ns || "All namespaces"}</span>
+          <select
+            aria-label="Search section"
+            value={kind}
+            onChange={(e) => {
+              filter(e.target.value);
+              highlight(0);
+              dialog.current?.querySelector("input")?.focus();
+            }}
+          >
+            <option value="">All sections</option>
+            {Object.entries(n.groups).map(([group, items]) =>
+              items.length ? (
+                <optgroup label={group} key={group}>
+                  {items.map(({ page }) => (
+                    <option value={page} key={page}>
+                      {label(page)}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null,
+            )}
+          </select>
+        </div>
+        <div className="find-scope" role="status">
+          {n.busy
+            ? "Searching…"
+            : hits.length === 60
+              ? "First 60 matches. Refine your search."
+              : hits.length + " results"}
+          {n.partial && " · Incomplete " + n.partial}
+          {n.timedOut && " · Request timed out"}
+        </div>
+        <div role="listbox" aria-label="Results" id="desk-results">
+          {hits.map((h, i) => {
+            const Icon =
+              Object.values(n.groups)
+                .flat()
+                .find((d) => d.page === h.page)?.icon ?? Layers3;
+            return (
+              <div
+                role="option"
+                key={h.url}
+                id={"desk-option-" + i}
+                aria-selected={position === i}
+                onClick={() => go(h)}
+              >
+                <Icon size={19} />
+                <span>
+                  {h.name}
+                  <small>{h.meta}</small>
+                </span>
+                {n.pinned(h.url) && <Star size={15} />}
+                <ArrowRight size={15} />
+              </div>
+            );
+          })}
+        </div>
+        {!hits.length && !n.busy && (
+          <p className="find-scope">
+            No matching pages or resources in this scope. Try another name or
+            change namespace.
+          </p>
+        )}
+        <footer>
+          <span>↑ ↓ Move</span>
+          <span>
+            <CornerDownLeft size={13} /> Open
+          </span>
+          <span>Esc Close</span>
+          <span className="find-coverage">Pages and supported inventories</span>
+        </footer>
+      </div>
+    </dialog>
+  );
 }
-export function Library({recent=false}:{recent?:boolean}){
- const n=useNav();
- const urls=recent?n.recent:n.favourites.map(f=>f.url);
- const outside=n.ns&&urls.some(u=>split(u).page!=="namespaces"&&split(u).q.get("namespace")!==n.ns);
- return <section className="desk-library panel">
- <div className="library-tools">{recent?<><label><input type="checkbox" checked={n.track} onChange={e=>{n.setTrack(e.target.checked);if(!e.target.checked)n.remember([])}}/> Remember up to 20 resources in this tab</label><button disabled={!urls.length} onClick={()=>n.remember([])}>Clear recent</button></>:n.shared?<div><label><input type="checkbox" checked={n.accountLinks} onChange={e=>n.shareLinks?.(e.target.checked)}/> Shared with this login</label><p>Switch between this tab and the account list. When enabled, new favourites and VM views, including names and filters, are visible to everyone using this login.</p></div>:<span>{urls.length} of 100 favourites{!n.accountLinks&&" · This tab"}</span>}</div>
- {outside&&<p className="library-note">Some entries use another scope. <a href={pageURL(n.page,"")}>Switch to all namespaces</a> to check them.</p>}
- {n.partial&&<p className="library-note" role="status">Some inventories could not be checked. Refresh to try again.</p>}
- {!urls.length&&<div className="library-empty">{recent?<History/>:<Star/>}<h2>{recent?"No recent resources":"No favourites yet"}</h2><p>{recent?"Open a resource to return to it here.":"Use the star in the top bar to save a page or resource."}</p></div>}
- {urls.map(url=>{const hit=n.resolve(url);return <div className="library-item" key={url}>{hit?<a href={url}>{hit.name}<small>{hit.meta}</small></a>:<span>{n.busy?"Checking access…":"Unavailable in this scope"}</span>}<button aria-label={"Remove "+(hit?.name??"unavailable entry")} title="Remove" onClick={()=>recent?n.remember(urls.filter(u=>u!==url)):n.update([url],false)}><Trash2 size={16}/></button></div>})}
- </section>;
+export function Library({ recent = false }: { recent?: boolean }) {
+  const n = useNav();
+  const urls = recent ? n.recent : n.favourites.map((f) => f.url);
+  const outside =
+    n.ns &&
+    urls.some(
+      (u) =>
+        !n.resolve(u) &&
+        split(u).page !== "namespaces" &&
+        split(u).q.get("namespace") !== n.ns,
+    );
+  return (
+    <section className="desk-library panel">
+      <div className="library-tools">
+        {recent ? (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={n.track}
+                onChange={(e) => {
+                  n.setTrack(e.target.checked);
+                  if (!e.target.checked) n.remember([]);
+                }}
+              />{" "}
+              Remember up to 20 resources in this tab
+            </label>
+            <button disabled={!urls.length} onClick={() => n.remember([])}>
+              Clear recent
+            </button>
+          </>
+        ) : n.shared ? (
+          <div>
+            <label>
+              <input
+                type="checkbox"
+                checked={n.accountLinks}
+                onChange={(e) => n.shareLinks?.(e.target.checked)}
+              />{" "}
+              Shared with this login
+            </label>
+            <p>
+              Switch between this tab and the account list. When enabled, new
+              favourites and VM views, including names and filters, are visible
+              to everyone using this login.
+            </p>
+          </div>
+        ) : (
+          <span>
+            {urls.length} of 100 favourites{!n.accountLinks && " · This tab"}
+          </span>
+        )}
+      </div>
+      {outside && (
+        <p className="library-note">
+          Some entries use another scope.{" "}
+          <a href={pageURL(n.page, "")}>Switch to all namespaces</a> to check
+          them.
+        </p>
+      )}
+      {n.partial && (
+        <p className="library-note" role="status">
+          Some inventories could not be checked. Refresh to try again.
+        </p>
+      )}
+      {!urls.length && (
+        <div className="library-empty">
+          {recent ? <History /> : <Star />}
+          <h2>{recent ? "No recent resources" : "No favourites yet"}</h2>
+          <p>
+            {recent
+              ? "Open a resource to return to it here."
+              : "Use the star in the top bar to save a page or resource."}
+          </p>
+        </div>
+      )}
+      {urls.map((url) => {
+        const hit = n.resolve(url);
+        return (
+          <div className="library-item" key={url}>
+            {hit ? (
+              <a href={hit.url}>
+                {hit.name}
+                <small>{hit.meta}</small>
+              </a>
+            ) : (
+              <span>
+                {n.busy ? "Checking access…" : "Unavailable in this scope"}
+              </span>
+            )}
+            <button
+              aria-label={"Remove " + (hit?.name ?? "unavailable entry")}
+              title="Remove"
+              onClick={() =>
+                recent
+                  ? n.remember(urls.filter((u) => u !== url))
+                  : n.update([url], false)
+              }
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        );
+      })}
+    </section>
+  );
 }

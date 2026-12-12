@@ -160,30 +160,36 @@ export function useRows<T>({
   const col = columns.find(
     (c) => c.key === sort && (direction === "asc" || direction === "desc"),
   );
-  const matches = !active ? (col ? rows.slice() : rows) : rows.filter((row) => {
-    const excluded = facets.some((f) => {
-      const value = settings[f.key];
-      if (!value) return false;
-      if (quickStatus && f.key === "status" && value === "Other")
-        return ["Running", "Stopped"].includes(f.value(row));
-      return value !== f.value(row);
-    });
-    if (excluded) return false;
-    if (!words.length) return true;
-    const text = [
-      ...columns.map((c) => c.value(row)),
-      ...facets.map((f) => f.value(row)),
-      ...(extra?.(row) ?? []),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
+  const matches = !active
+    ? col
+      ? rows.slice()
+      : rows
+    : rows.filter((row) => {
+        const excluded = facets.some((f) => {
+          const value = settings[f.key];
+          if (!value) return false;
+          if (quickStatus && f.key === "status" && value === "Other")
+            return ["Running", "Stopped"].includes(f.value(row));
+          return value !== f.value(row);
+        });
+        if (excluded) return false;
+        if (!words.length) return true;
+        const text = [
+          ...columns.map((c) => c.value(row)),
+          ...facets.map((f) => f.value(row)),
+          ...(extra?.(row) ?? []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return words.every((word) => text.includes(word));
+      });
   if (col) {
     const key = col.sort ?? col.value;
     const values = new Map<T, Value>();
     for (const row of matches) values.set(row, key(row));
-    matches.sort((a, b) => compare(values.get(a), values.get(b), direction === "desc"));
+    matches.sort((a, b) =>
+      compare(values.get(a), values.get(b), direction === "desc"),
+    );
   }
   const group = groups.find((g) => g.key === settings.groupBy);
   if (group)

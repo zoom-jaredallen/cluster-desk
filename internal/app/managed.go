@@ -154,7 +154,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 		return s.gitAdmin(r)
 	}
 	if pattern == "PUT /api/v1/desk/profile" {
-		return s.Desk != nil && (s.Mode=="local"||s.Mode=="managed")
+		return s.Desk != nil && (s.Mode == "local" || s.Mode == "managed")
 	}
 	if pattern == "POST /api/v1/desk/tasks" {
 		return s.canQueue(r)
@@ -162,7 +162,9 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if strings.Contains(pattern, " /api/v1/desk/") {
 		return s.deskAdmin(r)
 	}
-	if pattern == "POST /api/v1/dns/review" { return s.dnsAdmin(r) }
+	if pattern == "POST /api/v1/dns/review" {
+		return s.dnsAdmin(r)
+	}
 	if !s.writable(r) {
 		return false
 	}
@@ -221,7 +223,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		login = "/auth/login"
 	}
 	authenticated := s.authenticated(s.Sessions.Token(r))
-	v := map[string]any{"mode": s.Mode, "authenticated": authenticated, "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "dnsAdmin": s.dnsAdmin(r), "dnsReader":s.dnsReader(r), "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
+	v := map[string]any{"mode": s.Mode, "authenticated": authenticated, "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "dnsAdmin": s.dnsAdmin(r), "dnsReader": s.dnsReader(r), "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
 	if s.ClusterName != "" && authenticated {
 		v["clusterName"] = s.ClusterName
 	}

@@ -17,11 +17,9 @@ import {
   Folder,
   Maximize2,
   Monitor,
-  Moon,
   PanelLeft,
   PanelRight,
   Server,
-  Sun,
   Tag,
 } from "lucide-react";
 import type { Snapshot, VM } from "./model";
@@ -124,28 +122,6 @@ export function VMCrumbs() {
         </>
       )}
     </>
-  );
-}
-export function Theme() {
-  const { profile, change } = useProfile();
-  const [dark, set] = useState(() =>
-    profile ? !!profile.dark : read("clusterdesk.vm.dark", false),
-  );
-  useEffect(() => {
-    document.documentElement.classList.toggle("vm-dark", dark);
-    return () => document.documentElement.classList.remove("vm-dark");
-  }, [dark]);
-  return (
-    <button
-      aria-label={dark ? "Use light theme" : "Use dark theme"}
-      title="VM colour theme"
-      onClick={() => {
-        profile ? change({ dark: !dark }) : save("clusterdesk.vm.dark", !dark);
-        set(!dark);
-      }}
-    >
-      {dark ? <Sun size={17} /> : <Moon size={17} />}
-    </button>
   );
 }
 function Tree({ rows, close }: { rows: VM[]; close: () => void }) {

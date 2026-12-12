@@ -1,4 +1,4 @@
-import {Library} from "./desk-navigation";
+import { Library } from "./desk-navigation";
 import { GitSettings } from "./git-vm";
 import { GitBranch } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";

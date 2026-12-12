@@ -11084,6 +11084,8 @@ test("administration appearance on a shared login is scoped to this browser, act
   await page.reload();
   assert.equal(await picker.inputValue(), "system");
   assert.equal(writes, 0);
+});
+
 const accountIdentity = (extra) => ({
   mode: "managed",
   authenticated: false,
@@ -11597,7 +11599,7 @@ test("inventory presentation persists per table and explicit URL order wins", as
     await page.getByRole("button", { name: "Sort by Storage class" }).count(),
     0,
   );
-  assert.match(await page.locator("thead th").nth(1).innerText(), /Capacity/);
+  assert.match(await page.locator("thead th:has(button)").nth(1).innerText(), /Capacity/);
   await settings.click();
   assert.ok(await page.getByLabel("Compact rows").isChecked());
   assert.equal(await page.getByLabel("Capacity width").inputValue(), "240");
@@ -11686,4 +11688,20 @@ test("VM inventories keep optional navigation and display defaults without keepi
   await page.getByRole("tooltip").getByText("lab/pi-vm").waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("tooltip").count(), 0);
+});
+
+test("a favourite follows the active scope without losing its resource identity", async t=>{
+ const {page}=await fixture(t);
+ await page.goto(base+"/#/disks");
+ await page.getByRole("button",{name:"Favourite resource",exact:true}).first().click();
+ await page.goto(base+"/#/favourites?namespace=lab");
+ const link=page.locator("main").getByRole("link",{name:/root/});
+ await link.click();
+ await page.waitForURL(/item=root/);
+ const q=new URLSearchParams(page.url().split("?")[1]);
+ assert.equal(q.get("namespace"),"lab");
+ assert.equal(q.get("uid"),"disk-root");
+ await page.goto(base+"/#/favourites?namespace=other");
+ await page.getByText("Unavailable in this scope").waitFor();
+ assert.equal(await page.locator("main").getByRole("link",{name:/root/}).count(),0);
 });

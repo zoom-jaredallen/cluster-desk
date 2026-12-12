@@ -235,8 +235,6 @@ dialog footer button svg {
     padding: 10px 14px;
   }
   .resource-grid tbody tr {
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 160px;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
@@ -695,5 +693,13 @@ dialog footer button svg {
   }
   .resource-grid.table-dense table tbody td {
     padding-block: 0;
+  }
+}
+
+/* Skip off-screen rendering only for long inventories. */
+@media (max-width: 760px) {
+  .resource-grid tbody:has(tr:nth-child(12)) tr {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 160px;
   }
 }
