@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC32 quickstart and first-run setup
+
+[RC32 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.32) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48924130799)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/ea2d742ede4c71d85b6c73ca5011615bc1b4b400) adds the one-value [quickstart](helm.md#quickstart-on-one-node) and first-run account setup without a setup code. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48923650691) passed on both architectures.
+
+See [qualification evidence](validation.md) for the Raspberry Pi 5 results and limits.
+
 ## 1.5 RC31 firmware and boot configuration
 
 [RC31 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.31) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48245507170) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8c4dd4b2bb245c62f06b71462c7e2ada6b94b14e)

@@ -1,3 +1,4 @@
+{{- include "cluster-desk.quickstart" . -}}
 {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) (not (and .Values.managed.enabled .Values.managed.activityClaim)) }}
 apiVersion: v1
 kind: PersistentVolumeClaim

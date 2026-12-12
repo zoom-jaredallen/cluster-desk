@@ -3,6 +3,7 @@ package app
 
 import (
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/accounts"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -43,6 +44,7 @@ type Server struct {
 	Writes          bool
 	PublicURL       string
 	Sessions        *auth.Sessions
+	Accounts        *accounts.Service
 	Proxy           *storage.Proxy
 	Modules         *modules.Registry
 	Files           fs.FS
@@ -127,6 +129,9 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /auth/login", s.Sessions.Login)
 		mux.HandleFunc("GET /auth/callback", s.Sessions.Callback)
 		mux.HandleFunc("POST /auth/logout", s.Sessions.Logout)
+	}
+	if s.accountsEnabled() {
+		s.registerAccounts(mux)
 	}
 	type action = func(http.ResponseWriter, *http.Request, *http.Client) error
 	allowedMethods := map[string][]string{}
@@ -648,7 +653,11 @@ func (s *Server) Handler() http.Handler {
 		}
 		probe := r.Method == http.MethodGet && (r.URL.Path == "/healthz" || r.URL.Path == "/readyz")
 		if s.Mode == "managed" && !probe {
-			r = s.managedRequest(w, r)
+			if s.Accounts != nil {
+				r = s.accountRequest(w, r)
+			} else {
+				r = s.managedRequest(w, r)
+			}
 			if r == nil {
 				return
 			}

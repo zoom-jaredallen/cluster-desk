@@ -153,6 +153,9 @@ func OpenDesk(path, legacy, key string) (*Desk, *Activity, error) {
 	return d, a, nil
 }
 func (d *Desk) Close() error { return d.db.Close() }
+
+// Store exposes the application database to the account service.
+func (d *Desk) Store() state.Store { return d.db }
 func activityKey(e ActivityEntry, id string) string {
 	return e.Time.UTC().Format("20060102T150405.000000000") + "-" + id
 }

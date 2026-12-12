@@ -1,0 +1,49 @@
+{{- include "cluster-desk.quickstart" . -}}
+{{- with .Values.quickstart.host }}
+{{- $name := include "cluster-desk.name" $ }}
+# TLS ends at the ingress controller with its default certificate.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "cluster-desk.labels" $ | nindent 4 }}
+  annotations:
+    # Traefik: answer only on HTTPS, where the session cookie can be set.
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  {{- with $.Values.quickstart.ingressClassName }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  tls:
+    - hosts:
+        - {{ . | quote }}
+  rules:
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: {{ $.Values.service.port }}
+---
+# Quickstart gives Cluster Desk full control of the cluster. Every Cluster
+# Desk administrator can then change anything. See docs/helm.md.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "cluster-desk-%s-%s" $.Release.Namespace $name | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "cluster-desk.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}

@@ -250,6 +250,9 @@ func (s *Server) powerAccess(ctx context.Context, p powerRecord) (*adminReview, 
 			return nil, kube.E(403, "No managed role")
 		}
 		who.role = s.Managed.roles[p.Actor]
+		if s.Accounts != nil {
+			who.role = s.Accounts.Role(p.Actor)
+		}
 	}
 	r := (&http.Request{Method: "POST"}).WithContext(context.WithValue(ctx, principalKey{}, who))
 	v := p.Target

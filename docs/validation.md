@@ -1,6 +1,33 @@
-# Cluster Desk qualification · 9 December 2026
+# Cluster Desk qualification · 12 December 2026
 
-## Current candidate · v1.5.0-rc.31
+## Current candidate · v1.5.0-rc.32
+
+[RC32 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.32) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48924130799)
+
+The [release commit](https://github.com/zoom-jaredallen/cluster-desk/commit/ea2d742ede4c71d85b6c73ca5011615bc1b4b400) adds the one-value [quickstart](helm.md#quickstart-on-one-node) for a single K3s node and first-run account setup without a setup code. [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48923650691) passed on both architectures.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:441d39edf88454c95393eea9f5014a1bc49ebedf6bd35e59c48ec13e845f9055` |
+| amd64 | `sha256:50119868ba22c72a8ed5c40705e16288be3ebc8d7dfda2cc108217f66d783894` |
+| arm64 | `sha256:4c27cc177053aea3950cd8b83d8f7d661af5c26c5b1137c8c11ae80c98d1757c` |
+| cluster-desk-1.5.0-rc.32.tgz | `26b2060a63be73e21a5082d06177f56cf9ec999d2d88dd86f70bd93643f4420f` |
+| cluster-desk-values.yaml | `a3981265a34443d3a03427ca1461beba6ef7a15a559fe80d466220f47f89adc1` |
+| offline-amd64.tar.gz | `8d9f6bb9e4dab0fa2d40a7baa378efc384e556b126944c0ab2ab4e3c31a6cb84` |
+| offline-arm64.tar.gz | `ee4878695158408d5a56c96ce3f070c9c47a04c417b80a252215fa32f5936ba0` |
+
+### Qualification
+
+- Local checks passed for Go packages, generated contracts, Helm chart and release checks, and 196 web tests. The browser checks cover first-run setup at phone width, the setup window timing out, setup-code links and password rule feedback.
+- Verified the two native images and release artifacts with the candidate verifier, then checked all four published file hashes.
+- On a Raspberry Pi 5 (8 GB, Ubuntu 26.10, kernel 7.3.0-1004-raspi, SD card, K3s v1.37.3, Helm 4.3.3), locally built ARM64 images of the same application source were installed and upgraded with `quickstart.host`. Install took about 5 seconds and the pod used about 29 MiB. The Ingress served the welcome page over Traefik's HTTPS entry point with its default certificate, and plain HTTP returned 404. During the setup window the session reported `setupAccess: open` and setup without a code was accepted; a wrong setup code was rejected. The operator then created the administrator in the browser.
+- The tagged image itself has not been rolled out through Flux or to the Pi. This candidate does not qualify trusted certificates, mDNS host names, multi-node quickstart or the Marketplace packages proposed in the [first-run design](superpowers/specs/2026-12-11-guided-install-design.md).
+
+### Rollback
+
+Upgrade to the RC31 chart without `quickstart.host` to restore the previous configuration. Built-in accounts and the data claim stay in place. Removing quickstart also removes its Ingress and `cluster-admin` binding.
+
+## Previous candidate · v1.5.0-rc.31
 
 [RC31 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.31) · [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48245507170) · [Flux rollout](https://github.com/zoom-jaredallen/kubelab/commit/8c4dd4b2bb245c62f06b71462c7e2ada6b94b14e)
 

@@ -20,26 +20,56 @@ Before upgrading an installation with external modules, configure the separate s
 
 To enable [DNS management](dns.md), enroll each destination in `dns.destinations`. The default is empty. Review permissions and installation prerequisites before selecting a write mode.
 
-Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.31). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
+Download both [release files](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.32). The values file selects the verified multi-architecture GHCR image by digest. Omitting it selects the development image. Check your Kubernetes context before installing.
 
 ```sh
 set -eu
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.31
+tag=v1.5.0-rc.32
 gh release download "$tag" --repo "$repo" \
-  --pattern 'cluster-desk-1.5.0-rc.31.tgz' --pattern 'cluster-desk-values.yaml'
+  --pattern 'cluster-desk-1.5.0-rc.32.tgz' --pattern 'cluster-desk-values.yaml'
 shasum -a 256 -c <<'SUMS'
-7785dbcfbb1e567d8ea4a5e04b6f261ce0509596144fb24b46c087d90fa13e89  cluster-desk-1.5.0-rc.31.tgz
-ff613e42425d3f41da11d1f5d00a09f332460f485973033abc5824d525ec7619  cluster-desk-values.yaml
+26b2060a63be73e21a5082d06177f56cf9ec999d2d88dd86f70bd93643f4420f  cluster-desk-1.5.0-rc.32.tgz
+a3981265a34443d3a03427ca1461beba6ef7a15a559fe80d466220f47f89adc1  cluster-desk-values.yaml
 SUMS
 kubectl config current-context
-helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.31.tgz \
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.32.tgz \
   --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
   --atomic --wait --timeout 3m
 kubectl -n cluster-desk rollout status deployment/cluster-desk
 ```
 
 GitHub provenance covers the image index, both offline archives, the chart and the pinned values. Verify each downloaded file with `gh attestation verify FILE --repo "$repo" --source-ref "refs/tags/$tag" --signer-workflow "$repo/.github/workflows/verify.yml"`.
+
+## Quickstart on one node
+
+For a single lab node, such as a Raspberry Pi 5 running K3s with its bundled Traefik, one value sets everything up. Use the release files from the previous section and choose the host name your browser will use.
+
+```sh
+helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.32.tgz \
+  --namespace cluster-desk --create-namespace --values cluster-desk-values.yaml \
+  --set quickstart.host=pi5.local --wait --timeout 5m
+```
+
+The install output prints the address, `https://pi5.local`. Open it to create the administrator account. No code is needed. The browser warns about the certificate because Traefik serves its own default certificate. Continue past the warning once, or add a trusted certificate later.
+
+`quickstart.host` turns on:
+
+- built-in accounts, writes and a retained 1 GiB claim
+- an Ingress for the host on Traefik's HTTPS entry point only, and a NetworkPolicy peer for K3s Traefik (`quickstart.ingressPeer`)
+- **a ClusterRoleBinding to `cluster-admin` for the release service account.** Every Cluster Desk administrator can change anything in the cluster. Use the [managed profiles](managed-ingress.md) instead when that is too broad.
+
+The host must resolve to the node. A `.local` name needs mDNS on the node, for example `avahi-daemon`. Otherwise use a DNS name or a hosts file entry.
+
+**Account setup**
+
+- **Whoever opens the address first creates the administrator, and so controls the cluster.** Install on a network you trust, and open the page straight after the install.
+- Setup stays open for 30 minutes after each start of the pod, and only while no account exists. Once the first account exists, setup closes for good; later restarts do not reopen it.
+- If the 30 minutes pass first, the page says so. Restart the node, or run `kubectl -n cluster-desk rollout restart deploy/cluster-desk`, then open the address again.
+- `/clusterdesk setup-code` still issues a one-time link at any time, for example to finish setup without restarting: `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code`.
+- Installs without `quickstart.host` keep requiring a setup code. Only quickstart sets `CLUSTERDESK_OPEN_SETUP`.
+
+`helm uninstall` keeps the claim, so the accounts survive a reinstall. Delete the `cluster-desk-data` claim for a fresh start.
 
 ## Access and identity
 
@@ -56,7 +86,7 @@ curl -fsS http://127.0.0.1:18080/healthz
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/api/v1/inventory
 ```
 
-Port forwarding provides transport only. The cluster API accepts a caller's Kubernetes bearer identity. Browser sign-in needs [OIDC](oidc.md). Until configured, use the [local profile](../README.md#run-locally) for interactive access with your kubeconfig. Keep administrative kubeconfigs off the server.
+Port forwarding provides transport only. The cluster API accepts a caller's Kubernetes bearer identity. Browser sign-in needs [OIDC](oidc.md) or [built-in accounts](managed-ingress.md#built-in-accounts). Until configured, use the [local profile](../README.md#run-locally) for interactive access with your kubeconfig. Keep administrative kubeconfigs off the server.
 
 For shared browser access, arrange an HTTPS hostname and a trusted issuer and audience accepted by Kubernetes. Register the callback, store client credentials in a namespace Secret, and reference it with `envSecretName`. Configure the public URL, issuer and client ID. Allow just the ingress controller through `networkPolicy.allowedPeers`. Verify namespace permissions with a viewer before considering writes. Enabling writes also enables console input for authorized callers. Review [migration limitations](validation.md) first.
 
@@ -69,6 +99,8 @@ For Flux Git sources using `reconcileStrategy: Revision`, this chart normalizes 
 If adopting Flux, give a single HelmRelease ownership of the same release and namespace. Carry forward the pinned image and access settings. Avoid parallel upgrades by hand once Flux reconciles it.
 
 ## Optional trusted ingress viewer
+
+**Deprecated.** Use [built-in accounts](managed-ingress.md#built-in-accounts) with a `viewer` account instead.
 
 Starting with 0.4.0-rc.2, set `proxyViewerUser` only for a private, single-operator
 installation behind an authenticating proxy. Set `CLUSTERDESK_PUBLIC_URL` to

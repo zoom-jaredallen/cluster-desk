@@ -1,3 +1,4 @@
+{{- include "cluster-desk.quickstart" . -}}
 {{- $legacy := and .Values.managed.enabled .Values.managed.activityClaim }}
 {{- $claim := include "cluster-desk.claim" . }}
 {{- if and $legacy .Values.persistence.existingClaim (ne .Values.managed.activityClaim .Values.persistence.existingClaim) }}{{ fail "Do not switch the existing Activity claim during migration" }}{{ end }}
@@ -37,15 +38,27 @@
 {{- end }}
 {{- $scope := .Values.managed.administratorScope }}
 {{- $allAdmins := or (eq $scope "all") (and (eq $scope "auto") (empty .Values.managed.writeNamespaces)) }}
+{{- $accounts := and .Values.managed.enabled (eq .Values.managed.authentication "accounts") }}
+{{- if not (has .Values.managed.authentication (list "ingress" "accounts")) }}{{ fail "Set managed.authentication to ingress or accounts" }}{{ end }}
+{{- if and .Values.managed.resetAdmin (not $accounts) }}{{ fail "managed.resetAdmin applies only to built-in accounts" }}{{ end }}
+{{- if and .Values.managed.resetAdmin (not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" .Values.managed.resetAdmin)) }}{{ fail "managed.resetAdmin must be an account username" }}{{ end }}
 {{- if .Values.managed.enabled }}
 {{- if or (not (has $scope (list "auto" "all" "listed"))) (not (kindIs "slice" .Values.managed.writeNamespaces)) }}
 {{- fail "Set managed.administratorScope to auto, all or listed and supply a writeNamespaces array" }}
 {{- end }}
-{{- if or .Values.proxyViewerUser (not .Values.tls.secretName) (not .Values.managed.clientCertificateSecret) (not .Values.managed.roles) (and (not $allAdmins) (not .Values.managed.writeNamespaces)) }}
+{{- if $accounts }}
+{{- $origin := "" }}
+{{- range .Values.env }}
+{{- if eq .name "CLUSTERDESK_PUBLIC_URL" }}{{ $origin = .value }}{{ end }}
+{{- end }}
+{{- if or .Values.proxyViewerUser (not $claim) (not (hasPrefix "https://" $origin)) (and (not $allAdmins) (not .Values.managed.writeNamespaces)) }}
+{{- fail "built-in accounts require persistence, an HTTPS CLUSTERDESK_PUBLIC_URL, namespaces and no proxyViewerUser" }}
+{{- end }}
+{{- else if or .Values.proxyViewerUser (not .Values.tls.secretName) (not .Values.managed.clientCertificateSecret) (not .Values.managed.roles) (and (not $allAdmins) (not .Values.managed.writeNamespaces)) }}
 {{- fail "managed mode requires exclusive proxy authentication, serving TLS, a client certificate, roles and namespaces" }}
 {{- end }}
 {{- end }}
-{{- if or .Values.proxyViewerUser .Values.managed.enabled }}
+{{- if or .Values.proxyViewerUser (and .Values.managed.enabled (not $accounts)) }}
 {{- if or (and .Values.proxyViewerUser .Values.allowWrites) (not .Values.networkPolicy.enabled) (ne (len .Values.networkPolicy.allowedPeers) 1) }}
 {{- fail "proxy profiles require one trusted ingress peer and proxyViewerUser must stay read-only" }}
 {{- end }}
@@ -195,9 +208,20 @@ spec:
             - name: CLUSTERDESK_GUEST_GATEWAYS
               value: {{ . | toJson | quote }}
             {{- end }}
+            {{- if $accounts }}
+            - {name: CLUSTERDESK_AUTH, value: accounts}
+            {{- with .Values.managed.resetAdmin }}
+            - {name: CLUSTERDESK_RESET_ADMIN, value: {{ . | quote }}}
+            {{- end }}
+            {{- if .Values.quickstart.host }}
+            - {name: CLUSTERDESK_OPEN_SETUP, value: "30m"}
+            {{- end }}
+            {{- end }}
             {{- if .Values.managed.enabled }}
+            {{- if not $accounts }}
             - name: CLUSTERDESK_INGRESS_CERT
               value: /etc/clusterdesk/ingress/tls.crt
+            {{- end }}
             - name: CLUSTERDESK_ROLES
               value: {{ .Values.managed.roles | toJson | quote }}
             - name: CLUSTERDESK_ALL_NAMESPACE_ADMINS
@@ -285,7 +309,7 @@ spec:
               mountPath: /etc/clusterdesk/exports
               readOnly: true
             {{- end }}
-            {{- if .Values.managed.enabled }}
+            {{- if and .Values.managed.enabled (not $accounts) }}
             - name: ingress-client
               mountPath: /etc/clusterdesk/ingress
               readOnly: true
@@ -339,7 +363,7 @@ spec:
             items:
               - {key: policy.json, path: policy.json}
         {{- end }}
-        {{- if .Values.managed.enabled }}
+        {{- if and .Values.managed.enabled (not $accounts) }}
         - name: ingress-client
           secret:
             secretName: {{ .Values.managed.clientCertificateSecret | quote }}

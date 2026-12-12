@@ -101,7 +101,78 @@ for setting in managed.administratorScope=invalid tls.secretName= managed.client
   fi
 done
 
-for profile in rendered viewer managed; do
+# Built-in accounts: the app signs browsers in and trusts no ingress identity.
+cat >"$out/accounts.yaml" <<'VALUES'
+allowWrites: true
+env:
+  - name: CLUSTERDESK_PUBLIC_URL
+    value: https://desk.example
+persistence:
+  enabled: true
+managed:
+  enabled: true
+  authentication: accounts
+  roles:
+    ops: operator
+  writeNamespaces: [lab]
+VALUES
+helm template desk "$chart" -f "$out/accounts.yaml" >"$out/accounts"
+for value in mode=managed 'name: CLUSTERDESK_AUTH, value: accounts' CLUSTERDESK_DATABASE CLUSTERDESK_ROLES serviceAccountToken: 'type: Recreate'; do
+  grep -Fq "$value" "$out/accounts" || { echo "Missing $value in accounts profile"; exit 1; }
+done
+if grep -Eq 'CLUSTERDESK_INGRESS_CERT|ingress-client|CLUSTERDESK_RESET_ADMIN' "$out/accounts"; then
+  echo 'Built-in accounts must not mount or trust an ingress identity' >&2
+  exit 1
+fi
+helm template desk "$chart" -f "$out/accounts.yaml" --set managed.resetAdmin=admin | grep -Fq 'name: CLUSTERDESK_RESET_ADMIN, value: "admin"'
+for setting in persistence.enabled=false proxyViewerUser=reader 'env[0].value=http://desk.example' managed.authentication=basic 'managed.resetAdmin=Bad_Name' managed.administratorScope=listed,managed.writeNamespaces=null; do
+  if helm template desk "$chart" -f "$out/accounts.yaml" --set "$setting" >/dev/null 2>&1; then
+    echo "Unexpected acceptance of accounts setting $setting" >&2
+    exit 1
+  fi
+done
+if helm template desk "$chart" -f "$out/viewer.yaml" -f "$out/managed.yaml" --set managed.resetAdmin=admin >/dev/null 2>&1; then
+  echo 'resetAdmin must require built-in accounts' >&2
+  exit 1
+fi
+
+# Quickstart: one host value gives a working single-node install. The first
+# visitor creates the administrator without a code for 30 minutes per start.
+quick=(--set quickstart.host=pi5.example.test)
+helm template desk "$chart" -n lab -f "$values" "${quick[@]}" >"$out/quickstart"
+for value in mode=managed allow-writes=true 'name: CLUSTERDESK_AUTH, value: accounts' 'value: https://pi5.example.test' \
+  'kind: Ingress' 'host: "pi5.example.test"' 'kind: ClusterRoleBinding' 'name: cluster-admin' \
+  'name: CLUSTERDESK_OPEN_SETUP, value: "30m"' 'kind: PersistentVolumeClaim' 'kubernetes.io/metadata.name: kube-system' \
+  'app.kubernetes.io/name: traefik' CLUSTERDESK_DATABASE; do
+  grep -Fq "$value" "$out/quickstart" || { echo "Missing $value in quickstart profile" >&2; exit 1; }
+done
+if grep -Eiq 'cd-setup-|codeHash|kind: Secret' "$out/quickstart"; then
+  echo 'Quickstart must not create or render a setup code' >&2
+  exit 1
+fi
+if grep -Fq CLUSTERDESK_OPEN_SETUP "$out/accounts"; then
+  echo 'Only quickstart may open setup without a code' >&2
+  exit 1
+fi
+# helm template omits NOTES, so render it through tpl in a throwaway copy.
+cp -R deploy/chart "$out/notes-chart"
+cp deploy/chart/templates/NOTES.txt "$out/notes-chart/notes.tpl"
+printf '%s\n' 'apiVersion: v1' 'kind: ConfigMap' 'metadata: {name: notes}' 'data:' '  notes: {{ tpl (.Files.Get "notes.tpl") . | quote }}' >"$out/notes-chart/templates/zz-notes.yaml"
+helm template desk "$out/notes-chart" -n lab -f "$values" "${quick[@]}" >"$out/quick-notes"
+for value in 'https://pi5.example.test\n' 'kubectl -n lab rollout restart deploy/desk' '30 minutes'; do
+  grep -Fq "$value" "$out/quick-notes" || { echo "Quickstart notes must include $value" >&2; exit 1; }
+done
+if grep -Fq 'cd-setup-' "$out/quick-notes"; then echo 'Quickstart notes must not print a code' >&2; exit 1; fi
+for setting in quickstart.host=Bad_Host managed.enabled=true,managed.authentication=ingress tls.secretName=desk-tls proxyViewerUser=reader \
+  'env[0].name=CLUSTERDESK_PUBLIC_URL,env[0].value=https://other.example'; do
+  if helm template desk "$chart" -f "$values" "${quick[@]}" --set "$setting" >/dev/null 2>&1; then
+    echo "Unexpected acceptance of quickstart setting $setting" >&2
+    exit 1
+  fi
+done
+helm template desk "$chart" -f "$values" "${quick[@]}" --set 'env[0].name=CLUSTERDESK_PUBLIC_URL,env[0].value=https://pi5.example.test' >/dev/null
+
+for profile in rendered viewer managed accounts quickstart; do
   grep -A4 'readinessProbe:' "$out/$profile" | grep -Fq 'path: /readyz'
   grep -A4 'livenessProbe:' "$out/$profile" | grep -Fq 'path: /healthz'
   grep -A4 'startupProbe:' "$out/$profile" | grep -Fq 'path: /healthz'

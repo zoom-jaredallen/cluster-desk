@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cluster Desk · First run and Marketplace mockup</title>
+<style>
+/* Tokens and base rules mirror web/src/style.css */
+:root {
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+  color: #183246;
+  background: #f3f6f8;
+  font-synthesis: none;
+  --nav: #112e42;
+  --muted: #536c7c;
+  --line: #d9e4ea;
+  --accent: #0877a5;
+  --panel: #fff;
+  --vh: 100dvh;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+::selection { background: #cfe8f3; color: #0d2a3d; }
+input { caret-color: var(--accent); }
+button, input, select { font: inherit; color: inherit; }
+button, a { touch-action: manipulation; }
+button { cursor: pointer; font-weight: 550; }
+button, input {
+  border: 1px solid #cad7df;
+  border-radius: 6px;
+  background: white;
+  padding: 8px 11px;
+}
+button:hover { background: #edf6fa; }
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 3px solid #189cc6;
+  outline-offset: 3px;
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+h1[tabindex="-1"]:focus { outline: none; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Stage: lets the review bar preview phone width with container queries */
+.stage { container: stage / inline-size; }
+body.phone { background: #dfe7ec; }
+body.phone .stage {
+  --vh: 780px;
+  width: 390px;
+  height: 780px;
+  margin: 24px auto 120px;
+  overflow: auto;
+  border: 1px solid #b9c9d3;
+  border-radius: 14px;
+  background: #f3f6f8;
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.22);
+  scrollbar-width: thin;
+}
+
+/* Shell */
+.layout { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: var(--vh); }
+.sidebar {
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; height: var(--vh);
+  background: var(--nav); color: #d7e8ef;
+  padding: 20px 12px 16px;
+}
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 7px;
+  font-size: 22px; font-weight: 650; letter-spacing: -1px; color: #fff;
+  white-space: nowrap;
+}
+.sidebar nav { flex: 1; min-height: 0; overflow-y: auto; margin: 14px -6px 12px; padding: 4px 6px; scrollbar-width: thin; scrollbar-color: #567284 transparent; }
+.nav-group { font-size: 10px; letter-spacing: 1.35px; font-weight: 680; text-transform: uppercase; color: #9fb9c9; margin: 18px 12px 5px; }
+.sidebar nav > div:first-child .nav-group { margin-top: 0; }
+.sidebar nav a { display: flex; align-items: center; gap: 10px; text-decoration: none; padding: 8px 12px; color: #d4e3ec; border-radius: 5px; font-size: 13px; }
+.sidebar nav a:hover, .sidebar nav a.current { background: #214a63; color: white; }
+.sidebar nav a.current { box-shadow: inset 3px 0 #5ad6ef; font-weight: 600; }
+.sidebar nav a.current svg { color: #77d7e7; }
+.sidebar nav a:focus-visible { outline-offset: -2px; }
+.sidebar-foot {
+  margin-top: auto; display: flex; gap: 10px; align-items: center;
+  border-top: 1px solid #375164; padding: 17px 7px 0; font-size: 12px; min-width: 0;
+}
+.sidebar-foot small { display: block; color: #abc1ce; font-size: 11px; }
+.sidebar-foot .who { min-width: 0; flex: 1; }
+.sidebar-foot .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-foot > svg { color: #9fb9c9; }
+.logout { background: transparent; border: 1px solid #547488; color: white; font-size: 10px; line-height: 1.2; padding: 5px; }
+.logout:hover { background: #214a63; }
+.menu-close { display: none; }
+
+.workspace { min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  height: 59px; padding: 0 3.2%;
+  display: flex; align-items: center; gap: 14px;
+  background: white; border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.topbar .host { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+.topbar .lock { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.cluster, .scope, .refresh, .icon-button { display: inline-flex; align-items: center; gap: 7px; }
+.cluster { font-weight: 600; }
+.scope, .refresh, .icon-button { background: transparent; }
+.scope { border: 0; padding-inline: 1px; }
+.slash { color: #95a9b8; }
+.refresh { margin-left: auto; font-size: 12px; }
+.mobile-menu, .brand-compact, .scrim { display: none; }
+
+main { padding: 30px 3.2%; max-width: 1700px; width: 100%; margin: 0 auto; flex: 1; }
+.pagehead { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 22px; }
+.pagehead h1 { font-size: clamp(25px, 2vw, 30px); letter-spacing: -1.4px; line-height: 1.2; margin: 0; text-wrap: balance; }
+.pagehead p { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+.panel, .metric { background: white; border: 1px solid var(--line); border-radius: 9px; }
+.panel { overflow: hidden; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 19px; border-bottom: 1px solid var(--line); }
+.panel-head h2 { font-size: 16px; margin: 0; font-weight: 650; }
+.primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  background: var(--accent); color: white; border: 1px solid var(--accent);
+  padding: 9px 15px; border-radius: 6px;
+}
+.primary:hover { background: #00668e; color: white; }
+.primary:disabled:hover { background: var(--accent); }
+.text { background: transparent; border: 0; padding: 0; color: var(--accent); font-weight: 550; }
+.text:hover { background: transparent; text-decoration: underline; text-underline-offset: 2px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+.error, .notice {
+  display: flex; gap: 9px; align-items: flex-start;
+  border: 1px solid; border-radius: 6px;
+  padding: 10px 14px; font-size: 13px; margin: 0 0 16px;
+}
+.error { color: #76372d; background: #fff1ed; border-color: #e8c4ba; }
+.notice { background: #ecf5f8; border-color: #c9e2ec; }
+.error svg, .notice svg { margin-top: 2px; }
+.error p, .notice p { margin: 0; }
+.error strong, .notice strong { display: block; font-weight: 600; }
+.error .retry { margin-top: 8px; padding: 5px 10px; font-size: 12px; color: #183246; }
+
+.field { display: block; font-size: 13px; font-weight: 600; margin: 0 0 16px; }
+.field input { display: block; width: 100%; margin: 6px 0 3px; }
+.field small { font-weight: 400; color: var(--muted); }
+.field input[aria-invalid="true"] { border-color: #cb604c; }
+
+/* Signed-in dashboard (synthetic) */
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 22px; }
+.metric { padding: 18px 20px; display: flex; flex-direction: column; }
+.metric-label { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted); font-size: 13px; }
+.metric-value { font-size: clamp(24px, 2.4vw, 34px); font-weight: 650; letter-spacing: -1px; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+.metric-value small { font-size: 14px; letter-spacing: 0; margin-left: 6px; font-weight: 500; color: var(--muted); }
+.metric-foot { font-size: 12px; color: var(--muted); }
+.table-wrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; text-align: left; font-variant-numeric: tabular-nums; }
+th { background: #f6f9fa; color: var(--muted); font-size: 11px; letter-spacing: 0.25px; font-weight: 630; border-bottom: 1px solid var(--line); padding: 11px 16px; }
+td { padding: 13px 16px; border-bottom: 1px solid #e4ecf0; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f8fbfc; }
+.name-cell, .status, .badge { display: inline-flex; align-items: center; gap: 7px; }
+.name-cell > svg { color: #638296; }
+.badge { background: #edf2f5; color: #526674; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.badge.teal { color: #00647f; background: #e6f4f8; }
+.badge.violet { color: #59478a; background: #f1eef9; }
+.status { font-size: 12px; }
+.status i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: #8799a5; }
+.status.green i { background: #168468; }
+.status.amber i { background: #bf831a; }
+
+/* The one authored moment: the shell stays, the work arrives */
+.arrive .sidebar nav > div { animation: navIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--n) * 35ms + 60ms); }
+.arrive .topbar .cluster, .arrive .topbar .scope, .arrive .topbar .refresh, .arrive .sidebar-foot .who, .arrive .sidebar-foot .logout { animation: fadeIn 360ms ease-out both 120ms; }
+.arrive main { animation: mainIn 460ms cubic-bezier(0.16, 1, 0.3, 1) both 140ms; }
+.leave main { animation: mainOut 160ms ease-in both; }
+@keyframes navIn { from { opacity: 0; transform: translateX(-10px); filter: blur(2px); } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes mainIn { from { opacity: 0; transform: translateY(8px); } }
+@keyframes mainOut { to { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .arrive *, .leave * { animation: none !important; }
+}
+
+/* Phone and narrow windows */
+@container stage (max-width: 1100px) {
+  .layout { grid-template-columns: 176px minmax(0, 1fr); }
+  .sidebar { padding-inline: 9px; }
+  .brand { font-size: 20px; }
+}
+@container stage (max-width: 760px) {
+  .layout { display: block; }
+  .sidebar { display: none; }
+  .layout.open .sidebar {
+    display: flex; position: fixed; z-index: 4; width: 230px; left: 0; top: 0;
+  }
+  body.phone .layout.open .sidebar { position: absolute; height: 780px; }
+  .layout.open .menu-close { display: inline-flex; margin-left: auto; background: transparent; border: 0; color: white; padding: 6px; }
+  .scrim { position: fixed; inset: 0; z-index: 3; background: #122c4a6b; border: 0; border-radius: 0; display: none; }
+  body.phone .scrim { position: absolute; }
+  .layout.open .scrim { display: block; }
+  .topbar { gap: 8px; padding-inline: 14px; }
+  .signed-in .mobile-menu { display: inline-flex; padding: 7px; }
+  .cluster, .scope { font-size: 12px; }
+  .refresh span { display: none; }
+  /* Before sign-in the navy band becomes a short header */
+  .signed-out .topbar { background: var(--nav); border-bottom: 0; color: #d7e8ef; height: 56px; }
+  .signed-out .brand-compact { display: flex; font-size: 19px; padding: 0; }
+  .signed-out .topbar .lock { margin-left: auto; color: #9fb9c9; gap: 5px; }
+  .signed-out .topbar .host { color: #9fb9c9; font-size: 11px; }
+  .signed-out .topbar .lock svg { width: 13px; height: 13px; }
+  main { padding: 22px 14px; }
+  .auth { margin-top: 18px; }
+  .auth .panel { padding: 18px 16px 4px; }
+  .scope-note { margin: 0 -16px; padding-inline: 16px; }
+  .metrics { grid-template-columns: 1fr; gap: 10px; }
+  .pagehead h1 { font-size: 27px; }
+  .hide-phone { display: none; }
+}
+
+/* Review controls: not part of the design */
+.review {
+  position: fixed; right: 16px; bottom: 16px; z-index: 20;
+  width: 300px; max-height: calc(100dvh - 32px); overflow: auto;
+  background: #fbfcfd; border: 1px solid #b9c9d3; border-radius: 9px;
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.2);
+  font-size: 12px;
+}
+.review summary { padding: 10px 14px; font-weight: 650; cursor: pointer; display: flex; justify-content: space-between; list-style: none; }
+.review summary::-webkit-details-marker { display: none; }
+.review summary span { color: var(--muted); font-weight: 500; }
+.review .body { padding: 0 14px 14px; display: grid; gap: 12px; }
+.review h4 { margin: 0 0 6px; font-size: 11px; color: var(--muted); font-weight: 650; }
+.review .states { display: flex; flex-wrap: wrap; gap: 5px; }
+.review .states button { padding: 4px 8px; font-size: 12px; font-weight: 500; }
+.review .states button[aria-pressed="true"] { background: #e6f4f8; border-color: #8fc4d8; color: #00506f; }
+.review label.toggle { display: flex; gap: 8px; align-items: center; }
+.review dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.review dt { font-family: ui-monospace, monospace; }
+.review dd { margin: 0; color: var(--muted); }
+.review p { margin: 0; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- First run and features ---------- */
+input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; padding: 0; }
+small { font-size: 12px; }
+.field small { font-size: 12px; }
+.sr-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Welcome: its own full-screen layout */
+.onboard { min-height: var(--vh); display: flex; flex-direction: column; align-items: center; padding: clamp(40px, 13vh, 132px) 20px 32px; }
+.onboard-inner { width: min(400px, 100%); }
+.onboard .mark { display: flex; justify-content: center; margin-bottom: 22px; }
+.onboard h1 { font-size: 30px; line-height: 1.15; letter-spacing: -0.9px; font-weight: 680; text-align: center; margin: 0 0 8px; text-wrap: balance; }
+.onboard .lead { font-size: 15px; color: var(--muted); text-align: center; margin: 0 0 30px; text-wrap: pretty; }
+.onboard .field { font-size: 13px; margin-bottom: 18px; }
+.onboard .field input { font-size: 15px; min-height: 44px; border-radius: 8px; margin-top: 7px; }
+.secret { display: block; position: relative; }
+.secret input { padding-right: 46px; }
+.field .secret { margin: 7px 0 0; }
+.field .secret input { margin: 0; }
+.secret .reveal { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); border-radius: 6px; }
+.secret .reveal:hover { background: #edf6fa; color: #183246; }
+.rule { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); margin: 9px 0 0; font-weight: 400; }
+.rule svg { width: 15px; height: 15px; }
+.rule.met { color: #14644f; }
+.big { width: 100%; min-height: 46px; font-size: 15px; border-radius: 8px; margin-top: 8px; }
+.onboard-foot { margin-top: auto; padding-top: 40px; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.onboard-foot .mono { font-size: 12px; }
+.code-help { font-size: 12px; color: var(--muted); font-weight: 400; margin: 8px 0 0; }
+.command { display: flex; align-items: center; gap: 8px; background: #f6f9fa; border: 1px solid var(--line); border-radius: 6px; padding: 4px 4px 4px 10px; margin-top: 6px; }
+.command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #183246; scrollbar-width: none; }
+.command button { flex: none; padding: 5px 9px; font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+.command button svg { width: 14px; height: 14px; }
+
+/* Feature icons: one shape, one tint each */
+.app-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 11px; color: white; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 3px 8px -4px rgb(10 30 45 / 0.45); }
+.app-icon svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.app-icon.xl { width: 68px; height: 68px; border-radius: 16px; }
+.app-icon.xl svg { width: 32px; height: 32px; stroke-width: 1.7; }
+.tint-vm { background: linear-gradient(160deg, #1a96b3, #0b6f88); }
+.tint-https { background: linear-gradient(160deg, #23a07f, #11705a); }
+.tint-secrets { background: linear-gradient(160deg, #6f5ba8, #4d3c80); }
+.tint-domain { background: linear-gradient(160deg, #1689ba, #075f87); }
+.tint-git { background: linear-gradient(160deg, #4d6b80, #2c4659); }
+.app-icon.sm { width: 32px; height: 32px; border-radius: 8px; }
+.app-icon.sm svg { width: 17px; height: 17px; }
+
+/* Tiles */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.tiles.large { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 920px; }
+.tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; font-weight: 400; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 18px; color: inherit; text-decoration: none; transition: border-color 160ms ease-out, box-shadow 200ms ease-out, transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.tile:hover { background: white; border-color: #b7d3e0; box-shadow: 0 8px 22px -14px rgb(17 46 66 / 0.35); transform: translateY(-1px); }
+.tile .app-icon { margin-bottom: 10px; }
+.tile h3 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.2px; }
+.tile .product { font-size: 12px; color: var(--muted); }
+.tile p { margin: 6px 0 12px; font-size: 13px; color: #3d5566; line-height: 1.45; }
+.tiles.large .tile { padding: 22px; }
+.tiles.large .tile p { font-size: 14px; max-width: 40ch; }
+.state { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.state svg { width: 15px; height: 15px; }
+.state.ok { color: #14644f; }
+.state.note { color: #8a5a0b; font-weight: 550; }
+.state.busy { color: #183246; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 28px 0 12px; }
+.section-head h2 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: -0.3px; }
+.section-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.section-head .text { font-size: 13px; }
+
+.sidebar nav a { white-space: nowrap; }
+.section-head .links { display: flex; gap: 18px; align-items: baseline; }
+.market-head { margin-top: 4px; }
+
+/* Marketplace: all packages */
+.pkg-list { list-style: none; margin: 0; padding: 0; max-width: 920px; background: white; border: 1px solid var(--line); border-radius: 12px; }
+.pkg-list li + li { border-top: 1px solid #e7eef2; }
+.pkg-list a { display: flex; align-items: center; gap: 14px; padding: 12px 16px; color: inherit; text-decoration: none; font-weight: 400; }
+.pkg-list a:hover { background: #f7fafb; }
+.pkg-list li:first-child a { border-radius: 12px 12px 0 0; }
+.pkg-list li:last-child a { border-radius: 0 0 12px 12px; }
+.pkg-list .name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pkg-list .name strong { font-size: 14px; font-weight: 600; }
+.pkg-list .name span { font-size: 13px; color: var(--muted); }
+.pkg-list .state { margin: 0; }
+.pkg-list .go { width: 16px; height: 16px; color: #9aafbd; flex: none; }
+.viewers { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; max-width: 920px; margin: 18px 0 0; font-size: 13px; color: var(--muted); }
+.viewers .text { font-size: 13px; }
+
+/* Offer: back to Marketplace */
+.crumb { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 550; color: var(--accent); text-decoration: none; margin: 0 0 18px -4px; padding: 2px 4px; border-radius: 4px; }
+.crumb svg { width: 16px; height: 16px; }
+.crumb:hover { text-decoration: underline; text-underline-offset: 2px; }
+.offer .crumb + .app-icon { display: flex; }
+.choice .rec { font-size: 12px; font-weight: 600; color: #14644f; margin-left: 6px; }
+
+/* Exported for review */
+.file-row { display: flex; align-items: center; gap: 12px; }
+.file-row > svg { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.file-row .mono { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.file-row button { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.file-row button svg { width: 15px; height: 15px; }
+.export-steps { margin: 14px 0 0; padding-left: 20px; font-size: 14px; color: #3d5566; display: grid; gap: 6px; }
+.export-icon { width: 72px; height: 72px; border-radius: 50%; background: #e6f1f6; color: #00506f; display: inline-flex; align-items: center; justify-content: center; }
+.export-icon svg { width: 32px; height: 32px; stroke-width: 1.7; }
+.nav-add { margin-left: auto; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1px solid #4f7a92; color: #bfe9f3; display: inline-flex; align-items: center; justify-content: center; }
+.nav-add svg { width: 10px; height: 10px; stroke-width: 2.4; }
+
+/* Offer page */
+.offer { max-width: 620px; margin: 6px auto 40px; }
+.offer .app-icon { margin-bottom: 18px; }
+.offer h1 { font-size: 30px; letter-spacing: -0.9px; line-height: 1.15; margin: 0 0 8px; font-weight: 680; text-wrap: balance; }
+.offer .lead { font-size: 16px; line-height: 1.5; color: #3d5566; margin: 0 0 6px; max-width: 54ch; }
+.offer .product { font-size: 13px; color: var(--muted); margin: 0 0 24px; }
+.facts { list-style: none; margin: 0 0 22px; padding: 0; background: white; border: 1px solid var(--line); border-radius: 12px; }
+.facts li { display: flex; gap: 12px; align-items: flex-start; padding: 13px 16px; border-bottom: 1px solid #e7eef2; font-size: 14px; }
+.facts li:last-child { border-bottom: 0; }
+.facts li > svg { width: 18px; height: 18px; margin-top: 1px; }
+.facts .ok > svg { color: #168468; }
+.facts .caution > svg { color: #b97a12; }
+.facts .info > svg { color: var(--accent); }
+.facts small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.decision { margin: 0 0 22px; border: 0; padding: 0; }
+.decision legend { font-size: 15px; font-weight: 650; margin-bottom: 10px; padding: 0; }
+.choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 10px; background: white; cursor: pointer; margin-bottom: 8px; }
+.choice input { margin-top: 3px; }
+.choice strong { font-weight: 600; font-size: 14px; }
+.choice small { grid-column: 2; color: var(--muted); font-size: 13px; }
+.choice:has(input:checked) { border-color: #8fc4d8; background: #f5fafc; box-shadow: 0 0 0 1px #8fc4d8; }
+.choice.disabled { cursor: not-allowed; background: #fafbfc; }
+.choice.disabled strong { color: var(--muted); }
+.recheck { font-size: 13px; }
+details.change { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 0 24px; }
+details.change summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 13px 2px; font-size: 14px; font-weight: 600; border-radius: 4px; }
+details.change summary::-webkit-details-marker { display: none; }
+details.change summary svg { transition: transform 200ms ease-out; color: var(--muted); }
+details.change[open] summary svg { transform: rotate(180deg); }
+details.change ul { margin: 0 0 14px; padding-left: 18px; font-size: 14px; color: #3d5566; display: grid; gap: 6px; }
+.offer-actions { display: flex; align-items: center; gap: 10px; }
+.offer-actions .primary { min-height: 42px; padding-inline: 22px; font-size: 15px; border-radius: 8px; }
+.offer-actions > button:not(.primary) { min-height: 42px; font-size: 15px; border-radius: 8px; }
+.offer-actions .meta { margin-left: auto; font-size: 13px; color: var(--muted); }
+
+/* Progress, in place */
+.progress { background: white; border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 0 0 20px; }
+.progress-top { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-bottom: 10px; }
+.progress-top strong { font-weight: 600; }
+.progress-top span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; border-radius: 3px; background: #e6edf1; overflow: hidden; }
+.bar span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width 500ms cubic-bezier(0.16, 1, 0.3, 1); }
+.psteps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; font-size: 14px; }
+.psteps li { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.psteps li.on { color: #183246; font-weight: 550; }
+.psteps li.done { color: #183246; }
+.psteps .ic { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; }
+.psteps .ic svg { width: 18px; height: 18px; }
+.psteps li.done .ic { color: #168468; }
+.psteps .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #9aafbd; }
+.spin { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #cfe2ea; border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.leave-note { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+.fail { border-color: #e8c4ba; background: #fffaf8; }
+.fail h2 { font-size: 16px; margin: 0 0 4px; display: flex; gap: 8px; align-items: center; color: #76372d; }
+.fail p { margin: 0 0 14px; font-size: 14px; color: #3d5566; }
+.fail .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.fail details { margin-top: 14px; font-size: 13px; }
+.fail summary { cursor: pointer; color: var(--accent); font-weight: 550; width: fit-content; border-radius: 4px; }
+.log { margin: 8px 0 0; padding: 10px 12px; background: white; border: 1px solid var(--line); border-radius: 6px; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: #2c4659; white-space: pre-wrap; }
+
+/* Ready: the one authored moment for features */
+.ready { text-align: center; max-width: 520px; margin: clamp(10px, 5vh, 50px) auto 40px; }
+.ready h1 { font-size: 30px; letter-spacing: -0.9px; margin: 18px 0 8px; font-weight: 680; }
+.ready .lead { font-size: 16px; color: #3d5566; margin: 0 0 26px; }
+.tick { width: 72px; height: 72px; }
+.tick circle { fill: #e3f3ee; }
+.tick path { fill: none; stroke: #168468; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw 520ms cubic-bezier(0.65, 0, 0.35, 1) 180ms forwards; }
+.tick circle { transform-origin: center; animation: pop 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+.ready-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.ready-actions .primary, .ready-actions button { min-height: 42px; font-size: 15px; border-radius: 8px; padding-inline: 20px; }
+.card { text-align: left; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 0 0 24px; }
+.card h2 { font-size: 15px; margin: 0 0 4px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.card h2 svg { color: #59478a; }
+.card p { margin: 0 0 10px; font-size: 14px; color: #3d5566; }
+.card .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.card .row .text { font-size: 14px; }
+
+/* Connect a domain */
+.flow { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 12px; }
+.flow > li { background: white; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.flow > li.later { background: transparent; border-style: dashed; color: var(--muted); }
+.flow h2 { font-size: 15px; margin: 0 0 4px; font-weight: 650; display: flex; align-items: center; gap: 9px; }
+.flow h2 .num { width: 22px; height: 22px; border-radius: 50%; background: #e6f1f6; color: #00506f; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.flow h2 .num.ok { background: #e3f3ee; color: #14644f; }
+.flow h2 .num.ok svg { width: 13px; height: 13px; stroke-width: 2.6; }
+.flow p { margin: 0 0 14px; font-size: 14px; color: #3d5566; max-width: 60ch; }
+.flow .done-line { margin: 0; font-size: 14px; color: #14644f; display: flex; gap: 7px; align-items: center; }
+.flow .done-line svg { width: 16px; height: 16px; }
+.inline-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.inline-form .field { margin: 0; flex: 1; min-width: 220px; }
+.inline-form .field input { width: 100%; min-height: 40px; }
+.inline-form button { min-height: 40px; }
+.open-ext { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 14px; }
+.field-error { color: #a2402f; font-size: 13px; margin: 8px 0 0; display: flex; gap: 6px; align-items: flex-start; }
+.field-error svg { width: 15px; height: 15px; margin-top: 2px; }
+.checking { font-size: 13px; color: var(--muted); display: inline-flex; gap: 8px; align-items: center; margin-top: 10px; }
+.next-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.next-list li { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid #e7eef2; font-size: 14px; }
+.next-list li:first-child { border-top: 0; }
+.next-list li span { flex: 1; }
+.next-list small { display: block; color: var(--muted); font-size: 13px; }
+.next-list button { white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+
+/* Dashboard bits */
+.dash-head h1 { font-size: 26px; letter-spacing: -0.8px; margin: 0; }
+.dash-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 7px; }
+.dash-head p i { width: 7px; height: 7px; border-radius: 50%; background: #168468; display: inline-block; }
+.dash-head { margin-bottom: 20px; }
+
+@container stage (max-width: 1100px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container stage (max-width: 760px) {
+  .onboard { padding-top: 48px; }
+  .onboard h1 { font-size: 27px; }
+  .tiles, .tiles.large { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tile, .tiles.large .tile { padding: 14px; }
+  .tile p, .tiles.large .tile p { font-size: 12.5px; }
+  .offer h1, .ready h1 { font-size: 26px; }
+  .offer .lead, .ready .lead { font-size: 15px; }
+  .offer-actions { position: sticky; bottom: 0; margin: 0 -14px -22px; padding: 12px 14px; background: white; border-top: 1px solid var(--line); z-index: 2; }
+  .offer-actions .meta { display: none; }
+  .offer-actions .primary { flex: 1; }
+  .flow > li { padding: 16px; }
+  .pkg-list a { padding: 12px; gap: 12px; }
+  .section-head .links { gap: 14px; }
+  .section-head { margin-top: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tick path { animation: none; stroke-dashoffset: 0; }
+  .tick circle { animation: none; }
+  .tile { transition: none; }
+  .tile:hover { transform: none; }
+  .spin { animation-duration: 3s; }
+}
+
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+
+<details class="review" open>
+  <summary>Mockup controls <span>not part of the design</span></summary>
+  <div class="body">
+    <div>
+      <h4>Jump to state</h4>
+      <div class="states" id="states"></div>
+    </div>
+    <div>
+      <h4>Options</h4>
+      <label class="toggle"><input type="checkbox" id="opt-phone"> Phone width (390 px)</label>
+      <label class="toggle"><input type="checkbox" id="opt-ssd"> NVMe SSD attached</label>
+      <label class="toggle"><input type="checkbox" id="opt-fail"> Next install fails</label>
+      <label class="toggle"><input type="checkbox" id="opt-token"> Next Cloudflare token is rejected</label>
+      <label class="toggle"><input type="checkbox" id="opt-flux"> Flux manages this cluster</label>
+    </div>
+    <div>
+      <h4>Before the browser</h4>
+      <p>The chart's install output prints one link with the setup code after <span class="mono">#</span> and one line about the certificate warning. See the brief.</p>
+    </div>
+    <p>Node, versions and domain are synthetic. Product logos are an asset to supply; drawn icons stand in. Deep links: <span class="mono">#vm</span>, <span class="mono">#marketplace</span>, <span class="mono">?phone</span>, <span class="mono">?ssd</span>, <span class="mono">?flux</span>, <span class="mono">?clean</span>.</p>
+  </div>
+</details>
+
+<script>
+const CLEAN = new URLSearchParams(location.search).has("clean");
+if (CLEAN) document.querySelector(".review").remove();
+const ICONS = {
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  dot: '<circle cx="12" cy="12" r="4"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  drive: '<line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  corner: '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
+  key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+};
+const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const CUBE = `<svg width="28" height="32" viewBox="0 0 28 32" aria-hidden="true"><path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z"/><path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z"/><path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z"/></svg>`;
+Object.assign(ICONS, {
+  shieldOk: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  vault: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5V7"/><path d="M12 17v-1.5"/><path d="M15.5 12H17"/><path d="M7 12h1.5"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  ext: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  memory: '<path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M8 11V9"/><path d="M16 11V9"/><path d="M12 11V9"/><path d="M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/>',
+  cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+  boxes: '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/>',
+  grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+  git: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="8" r="3"/><path d="M6 9v6"/><path d="M18 11a6 6 0 0 1-6 6H9"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  chevronR: '<path d="m9 18 6-6-6-6"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  sd: '<path d="M6 22a2 2 0 0 1-2-2V6l4-4h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2Z"/><path d="M8 10V7"/><path d="M12 6v4"/><path d="M16 6v4"/>',
+});
+
+const HOST = "pi5-lab.local";
+const NODE = "pi5-lab";
+const FEATURES = {
+  vm: { title: "Virtual machines", product: "KubeVirt + CDI", line: "Run full Linux guests next to your containers.", icon: "monitor", tint: "tint-vm",
+    heading: "Run virtual machines", lead: "Run full Linux guests next to your containers, with a console right in your browser.", installs: "Installs KubeVirt 1.9.1 and CDI 1.64.0", mem: "about 1 GB", time: "About 5 minutes",
+    change: ["Adds the kubevirt and cdi namespaces.", "Lets Cluster Desk create, start and stop VMs, and upload disks, in any namespace.", "Remove it any time from Marketplace. VM disks you made are kept."],
+    ready: "Virtual machines are ready", readyLine: "KubeVirt is running on pi5-lab. Your first VM is a minute away.", next: "Create your first VM" },
+  https: { title: "Trusted HTTPS", product: "cert-manager", line: "Certificates that renew themselves, for this Pi and your apps.", icon: "shieldOk", tint: "tint-https",
+    heading: "Add trusted HTTPS", lead: "Certificates that renew themselves, for pi5-lab and every app you publish.", installs: "Installs cert-manager 1.21.3", mem: "0.2 GB", time: "About a minute",
+    change: ["Adds the cert-manager namespace and a certificate authority for this cluster.", "Lets Cluster Desk create and renew certificates in any namespace.", "Remove it any time from Marketplace. Issued certificates are kept."],
+    ready: "Trusted HTTPS is ready", readyLine: "pi5-lab now has its own certificate authority.", next: "Connect a domain" },
+  secrets: { title: "Secrets in Git", product: "Sealed Secrets", line: "Encrypt passwords so they're safe to commit.", icon: "vault", tint: "tint-secrets",
+    heading: "Keep secrets in Git", lead: "Encrypt passwords and keys so they're safe to commit. Only this cluster can unlock them.", installs: "Installs Sealed Secrets 0.33.1", mem: "0.1 GB", time: "Under a minute",
+    change: ["Adds the sealed-secrets namespace and one encryption key.", "Lets Cluster Desk seal new secrets. It never reads the private key.", "Remove it any time from Marketplace. Secrets it already unlocked stay in place."],
+    ready: "Secrets in Git is ready", readyLine: "Seal a secret from any Secret's page.", next: "Seal a secret" },
+  domain: { title: "Your own domain", product: "ExternalDNS", line: "Give your apps real names, like app.example.net.", icon: "globe", tint: "tint-domain" },
+  git: { title: "Git sync", product: "Flux", line: "Keep this cluster's setup in a Git repository.", icon: "git", tint: "tint-git",
+    heading: "Sync this cluster with Git", lead: "Keep this cluster's setup in a Git repository. Changes you merge are applied for you.", installs: "Installs Flux 2.10.1", mem: "0.2 GB", time: "About 2 minutes",
+    change: ["Adds the flux-system namespace.", "Lets Cluster Desk read what Flux applies and export packages for review.", "Remove it any time from Marketplace. Everything Flux applied stays in place."],
+    ready: "Git sync is ready", readyLine: "Connect a repository next. New packages will offer Export to Git.", next: "Connect a repository" },
+};
+const ORDER = ["vm", "https", "secrets", "domain"];
+const ALL = [...ORDER, "git"];
+const VERSIONS = { vm: "KubeVirt 1.9.1 · CDI 1.64.0", https: "cert-manager 1.21.3", secrets: "Sealed Secrets 0.33.1", domain: "ExternalDNS 0.19.0", git: "Flux 2.10.1" };
+const FILES = { vm: "clusterdesk-kubevirt.yaml", https: "clusterdesk-cert-manager.yaml", secrets: "clusterdesk-sealed-secrets.yaml", git: "clusterdesk-flux.yaml" };
+const STEPS = ["Download", "Start", "Check it works"];
+
+const opts = { phone: false, noCode: false, ssd: false, failNext: false, badToken: false, flux: false };
+const state = {
+  screen: "welcome",        // welcome | app | market | offer | domain
+  feature: "vm",
+  installed: { vm: false, https: false, secrets: false, domain: false, git: false },
+  exported: { vm: false, https: false, secrets: false, git: false },
+  method: "git",            // git | now, offered only when Flux manages the cluster
+  run: null,                // { id, step, pct, status: running|failed|ready }
+  dashHidden: false,
+  pw: "", reveal: false, user: "admin", created: false,
+  vmDisk: "sd",
+  dom: { stage: 0, name: "lab.example.net", token: "", status: "", reveal: false },
+  menu: false, arrive: false,
+};
+const stage = document.getElementById("stage");
+let timer = null;
+
+const appIcon = (id, size = "") => `<span class="app-icon ${FEATURES[id].tint} ${size}" aria-hidden="true">${ic(FEATURES[id].icon)}</span>`;
+const live = (msg) => { const r = document.getElementById("live"); if (r) r.textContent = msg; };
+
+/* ---------- Shell ---------- */
+function currentNav() {
+  if (state.screen === "app") return "Dashboard";
+  if (state.screen === "offer" && state.feature === "vm") return "Virtual machines";
+  if (state.screen === "offer" && state.feature === "https") return "Certificates";
+  return "Marketplace";
+}
+function sidebar() {
+  const add = (id) => (state.installed[id] ? "" : `<span class="nav-add" title="Not added yet">${ic("plus")}<span class="sr-only">, not added yet</span></span>`);
+  const groups = [
+    ["Cluster", [["dashboard", "Dashboard", "app"], ["server", "Nodes"], ["boxes", "Workloads"]]],
+    ["Virtualization", [["monitor", "Virtual machines", "offer:vm", add("vm")]]],
+    ["Networking", [["globe", "Ingresses"], ["shield", "Certificates", "offer:https", add("https")]]],
+    ["Desk", [["grid", "Marketplace", "market"], ["settings", "Settings"]]],
+  ];
+  const cur = currentNav();
+  const nav = groups.map(([g, items], n) => `<div role="group" aria-label="${g}" style="--n:${n}"><p class="nav-group">${g}</p>${items.map(([icon, label, to, extra = ""]) => `<a href="#" ${label === cur ? 'class="current" aria-current="page"' : ""} data-go="${to || ""}">${ic(icon)}${label}${extra}</a>`).join("")}</div>`).join("");
+  return `<aside class="sidebar" id="main-sidebar" aria-label="Cluster Desk">
+    <div class="brand">${CUBE}Cluster Desk<button class="menu-close" aria-label="Close navigation" data-act="menu-close">${ic("x")}</button></div>
+    <nav aria-label="Main navigation">${nav}</nav>
+    <div class="sidebar-foot">${ic("key")}<div class="who"><span>${esc(state.user)}</span><small>administrator</small></div><button class="logout">Sign out</button></div>
+  </aside>`;
+}
+function topbar() {
+  return `<header class="topbar">
+    <button class="mobile-menu icon-button" aria-label="Open navigation" aria-controls="main-sidebar" aria-expanded="${state.menu}" data-act="menu-open">${ic("panel")}</button>
+    <span class="cluster">${ic("server")}${NODE}</span>
+    <span class="lock" style="margin-left:auto">${ic("lock")}<span class="host">${HOST}</span></span>
+  </header>`;
+}
+
+/* ---------- Welcome ---------- */
+function welcome() {
+  const ok = [...state.pw].length >= 12;
+  return `<div class="onboard"><div class="onboard-inner">
+    <div class="mark">${CUBE.replace('width="28" height="32"', 'width="52" height="60"')}</div>
+    <h1 tabindex="-1">Welcome to Cluster Desk</h1>
+    <p class="lead">Create the administrator account for ${NODE}.</p>
+    <form id="welcome-form" novalidate>
+      ${opts.noCode ? `<label class="field">Setup code
+        <input id="code" autocomplete="one-time-code" spellcheck="false" placeholder="cd-setup-…">
+        <p class="code-help">This page was opened without its setup link. On the Pi, run:</p>
+        <div class="command"><code>kubectl -n cluster-desk exec deploy/cluster-desk -- clusterdesk setup-code</code><button type="button" data-act="copy">${ic("copy")} Copy</button></div>
+      </label>` : ""}
+      <label class="field">Username<input id="user" value="${esc(state.user)}" autocomplete="username" spellcheck="false" autocapitalize="none"></label>
+      <label class="field">Password
+        <span class="secret"><input id="pw" type="${state.reveal ? "text" : "password"}" value="${esc(state.pw)}" autocomplete="new-password" aria-describedby="pw-rule"><button type="button" class="reveal" data-act="reveal" aria-label="${state.reveal ? "Hide password" : "Show password"}" aria-pressed="${state.reveal}">${ic(state.reveal ? "eyeOff" : "eye")}</button></span>
+        <span class="rule ${ok ? "met" : ""}" id="pw-rule">${ic(ok ? "check" : "dot")}At least 12 characters</span>
+      </label>
+      <button class="primary big" type="submit">Create account</button>
+    </form>
+  </div>
+  <p class="onboard-foot">${ic("lock")}<span class="mono">${HOST}</span></p></div>`;
+}
+
+/* ---------- Dashboard and features ---------- */
+function tileState(id) {
+  if (state.run && state.run.id === id && state.run.status === "running") return `<span class="state busy" id="s-${id}"><span class="spin" aria-hidden="true"></span>Installing</span>`;
+  if (state.installed[id] || (id === "git" && opts.flux)) return `<span class="state ok" id="s-${id}">${ic("checkCircle")}${id === "domain" ? state.dom.name : "Installed"}</span>`;
+  if (state.exported[id]) return `<span class="state busy" id="s-${id}">${ic("clock")}Waiting for Flux</span>`;
+  if (id === "vm" && !opts.ssd) return `<span class="state note" id="s-${id}">${ic("sd")}Best with an SSD</span>`;
+  return `<span class="state" id="s-${id}">${ic("plus")}${id === "domain" ? "Connect" : "Add"}</span>`;
+}
+function tile(id) {
+  const f = FEATURES[id];
+  return `<a class="tile" href="#" data-go="${id === "domain" ? "domain" : `offer:${id}`}" aria-labelledby="t-${id} s-${id}" aria-describedby="d-${id}">
+    ${appIcon(id)}<h3 id="t-${id}">${f.title}</h3><span class="product">${f.product}</span><p id="d-${id}">${f.line}</p>${tileState(id)}</a>`;
+}
+function dashboard() {
+  const n = ORDER.filter((id) => state.installed[id]).length;
+  return `<div class="dash-head"><h1 tabindex="-1">${NODE}</h1><p><i></i>1 node · K3s v1.34.2 · everything running</p></div>
+  <div class="metrics">
+    <div class="metric"><span class="metric-label">${ic("server")}Nodes</span><span class="metric-value">1<small>ready</small></span><span class="metric-foot">arm64 · 8 GB</span></div>
+    <div class="metric"><span class="metric-label">${ic("memory")}Memory</span><span class="metric-value">${(1.3 + (state.installed.vm ? 0.95 : 0) + (state.installed.https ? 0.16 : 0) + (state.installed.secrets ? 0.05 : 0)).toFixed(1)}<small>of 7.9 GiB</small></span><span class="metric-foot">Across all pods</span></div>
+    <div class="metric"><span class="metric-label">${ic("boxes")}Workloads</span><span class="metric-value">${9 + n * 3}<small>pods running</small></span><span class="metric-foot">No problems</span></div>
+  </div>
+  ${state.dashHidden || n === 4 ? "" : `<div class="section-head"><div><h2>Do more with ${NODE}</h2><p>Add any of these whenever you need them.</p></div><div class="links"><a class="text" href="#" data-go="market">Browse Marketplace</a><button class="text" data-act="hide-offer">Hide</button></div></div>
+  <div class="tiles">${ORDER.map(tile).join("")}</div>`}`;
+}
+function pkgRow(id) {
+  const f = FEATURES[id];
+  return `<li><a href="#" data-go="${id === "domain" ? "domain" : `offer:${id}`}" aria-labelledby="pn-${id} r-${id}">
+    ${appIcon(id, "sm")}<span class="name"><strong id="pn-${id}">${f.title}</strong><span>${VERSIONS[id]}</span></span>${tileState(id).replace(`id="s-${id}"`, `id="r-${id}"`)}${ic("chevronR", "go")}</a></li>`;
+}
+function market() {
+  return `<div class="pagehead"><div><h1 tabindex="-1">Marketplace</h1><p>Add what this cluster needs. Every package is a pinned, signed release.</p></div></div>
+  <div class="section-head market-head"><div><h2>Recommended for ${NODE}</h2><p>Picked for one Pi with 8 GB.</p></div></div>
+  <div class="tiles large">${ORDER.map(tile).join("")}</div>
+  <div class="section-head"><div><h2>All packages</h2></div></div>
+  <ul class="pkg-list" aria-label="All packages">${ALL.map(pkgRow).join("")}</ul>
+  <p class="viewers">Views for other custom resources live in <a class="text" href="#">Resource viewers</a></p>`;
+}
+
+/* ---------- Offer, progress, ready ---------- */
+function facts(id) {
+  const f = FEATURES[id];
+  const rows = [["ok", "memory", `Uses ${f.mem} of ${NODE}'s 8 GB`]];
+  if (id === "vm") {
+    rows.push(["ok", "cpu", "This Pi supports hardware virtualization"]);
+    rows.push(opts.ssd ? ["ok", "drive", "VM disks can go on the NVMe SSD"] : ["caution", "sd", `${NODE} stores data on its SD card<small>VMs will run, but slowly, and they wear the card. An SSD is better.</small>`]);
+  }
+  if (id === "https") rows.push(["info", "info", "Starts with a certificate authority on this Pi<small>Connect a domain later for certificates every browser trusts.</small>"]);
+  if (id === "secrets") rows.push(["info", "key", "You'll save one recovery key when it's done"]);
+  return `<ul class="facts" aria-label="On ${NODE}">${rows.map(([c, i, t]) => `<li class="${c}">${ic(i)}<span>${t}</span></li>`).join("")}</ul>`;
+}
+function decision() {
+  if (state.feature !== "vm") return "";
+  const ssd = opts.ssd;
+  return `<fieldset class="decision"><legend>Where should VM disks live?</legend>
+    ${ssd ? `<label class="choice"><input type="radio" name="disk" value="ssd" data-disk ${state.vmDisk !== "sd" ? "checked" : ""}><strong>NVMe SSD</strong><small>Recommended. Fast, and built for constant writes.</small></label>` : ""}
+    <label class="choice"><input type="radio" name="disk" value="sd" data-disk ${state.vmDisk === "sd" || !ssd ? "checked" : ""}><strong>SD card</strong><small>Works now. Slower, and wears the card over time.</small></label>
+    ${ssd ? "" : `<label class="choice disabled"><input type="radio" name="disk" disabled><strong>USB or NVMe SSD</strong><small>None found. Plug one in, then <button type="button" class="text recheck" data-act="recheck">check again</button>.</small></label>`}
+  </fieldset>`;
+}
+function method() {
+  if (!opts.flux || state.feature === "git") return "";
+  const m = state.method;
+  return `<fieldset class="decision"><legend>How should it be installed?</legend>
+    <label class="choice"><input type="radio" name="method" value="git" data-method ${m === "git" ? "checked" : ""}><strong>Export to Git<span class="rec">Recommended</span></strong><small>Flux manages ${NODE}. Download the files, review and merge, and Flux installs it.</small></label>
+    <label class="choice"><input type="radio" name="method" value="now" data-method ${m === "now" ? "checked" : ""}><strong>Install now</strong><small>Faster, but Flux may remove what it didn't install.</small></label>
+  </fieldset>`;
+}
+function exported() {
+  const id = state.feature, f = FEATURES[id];
+  return `<div class="ready">
+    <span class="export-icon" aria-hidden="true">${ic("git")}</span>
+    <h1 tabindex="-1">Ready to review</h1>
+    <p class="lead">${f.title} will install when Flux applies this file.</p>
+    <section class="card" aria-label="Exported file"><div class="file-row">${ic("file")}<span class="mono">${FILES[id]}</span><button data-act="download">${ic("download")} Download</button></div>
+      <ol class="export-steps"><li>Add it under this cluster's path in your Git repository.</li><li>Review and merge.</li><li>Flux installs it. This page changes to ready when it's running.</li></ol></section>
+    <div class="ready-actions"><button class="primary" data-go="market">Back to Marketplace</button></div>
+  </div>`;
+}
+function progressBlock() {
+  const r = state.run;
+  if (r.status === "failed") {
+    return `<section class="progress fail" aria-labelledby="fail-h"><h2 id="fail-h" tabindex="-1">${ic("alert")}Couldn't download ${FEATURES[r.id].product.split(" ")[0]}</h2>
+      <p>${NODE} can't reach quay.io. Check the Pi's network connection, then try again. Nothing else was changed.</p>
+      <div class="row"><button class="primary" data-act="retry">Try again</button><button data-act="cancel">Cancel</button></div>
+      <details><summary>Details</summary><pre class="log">pulling quay.io/kubevirt/virt-operator:v1.9.1
+dial tcp: lookup quay.io on 10.43.0.10:53: i/o timeout
+retrying in 10s (attempt 3 of 3)</pre></details></section>`;
+  }
+  return `<section class="progress" aria-labelledby="prog-h">
+    <div class="progress-top"><strong id="prog-h" tabindex="-1">Installing ${FEATURES[r.id].title.toLowerCase()}</strong><span id="prog-pct">${Math.round(r.pct)}%</span></div>
+    <div class="bar"><span id="prog-bar" style="width:${r.pct}%"></span></div>
+    <ol class="psteps" id="psteps">${STEPS.map((s, i) => `<li data-i="${i}"><span class="ic"></span>${s}</li>`).join("")}</ol>
+    <p class="leave-note">You can keep using Cluster Desk. This continues if you close the tab.</p>
+  </section>`;
+}
+function offer() {
+  const id = state.feature, f = FEATURES[id];
+  const r = state.run && state.run.id === id ? state.run : null;
+  if ((state.installed[id] || (id === "git" && opts.flux)) && !(r && r.status === "running")) return ready();
+  if (state.exported[id]) return exported();
+  const toGit = opts.flux && id !== "git" && state.method === "git";
+  return `<div class="offer">
+    <a class="crumb" href="#" data-go="market">${ic("back")}Marketplace</a>
+    ${appIcon(id, "xl")}
+    <h1 tabindex="-1">${f.heading}</h1>
+    <p class="lead">${f.lead}</p>
+    <p class="product">${f.installs}</p>
+    ${r ? progressBlock() : `${facts(id)}${decision()}${method()}
+    <details class="change"><summary>What will change ${ic("chevron")}</summary><ul>${f.change.map((c) => `<li>${c}</li>`).join("")}<li>Signed package from the Cluster Desk catalog, updated 3 December 2026.</li></ul></details>
+    <div class="offer-actions"><button class="primary" data-act="${toGit ? "export" : "install"}">${toGit ? "Export to Git" : "Install"}</button><button data-go="app">Not now</button><span class="meta">${toGit ? "Installs after you merge" : f.time}</span></div>`}
+  </div>`;
+}
+function ready() {
+  const id = state.feature, f = FEATURES[id];
+  const extra = id === "secrets"
+    ? `<section class="card" aria-labelledby="rk-h"><h2 id="rk-h">${ic("key")}Save your recovery key</h2><p>If this Pi is ever rebuilt, you'll need it to unlock secrets stored in Git. Keep it somewhere safe, away from the repository.</p>
+       <div class="command"><code>kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml &gt; recovery-key.yaml</code><button data-act="copy">${ic("copy")} Copy</button></div></section>`
+    : id === "https"
+    ? `<section class="card" aria-labelledby="tr-h"><h2 id="tr-h">${ic("shieldOk")}Trust ${NODE} on your devices</h2><p>Install this certificate once on each laptop or phone, and the browser stops warning about ${HOST}.</p><div class="row"><button>${ic("download")} Download certificate</button></div></section>`
+    : "";
+  return `<div class="ready">
+    <svg class="tick" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="36"/><path d="M23 37.5 32 46l17-19"/></svg>
+    <h1 tabindex="-1">${f.ready}</h1>
+    <p class="lead">${f.readyLine}</p>
+    ${extra}
+    <div class="ready-actions"><button class="primary" ${id === "https" ? 'data-go="domain"' : ""}>${f.next} ${ic("arrow")}</button><button data-go="app">Back to dashboard</button></div>
+  </div>`;
+}
+
+/* ---------- Connect a domain ---------- */
+function domain() {
+  const d = state.dom;
+  const s1 = d.stage >= 1, s2 = d.stage >= 2;
+  return `<div class="offer">
+    ${appIcon("domain", "xl")}
+    <h1 tabindex="-1">Connect a domain</h1>
+    <p class="lead">Give your apps real names, and get certificates every browser trusts.</p>
+    <p class="product">Installs ExternalDNS 0.19.0 when you connect</p>
+    <ol class="flow">
+      <li><h2><span class="num ${s1 ? "ok" : ""}">${s1 ? ic("check") : "1"}</span>Your domain</h2>
+        ${s1 ? `<p class="done-line">${ic("checkCircle")}<span><strong>${esc(d.name)}</strong> uses Cloudflare.</span> <button class="text" data-act="dom-edit" style="margin-left:auto">Change</button></p>`
+        : `<p>A domain you already own, such as example.net. Cluster Desk will add records under it.</p>
+          <form class="inline-form" data-form="dom1"><label class="field">Domain<input id="dom-name" value="${esc(d.name)}" spellcheck="false" autocapitalize="none" inputmode="url"></label><button class="primary" type="submit">Continue</button></form>`}
+      </li>
+      ${s1 ? `<li><h2><span class="num ${s2 ? "ok" : ""}">${s2 ? ic("check") : "2"}</span>Let Cluster Desk update its records</h2>
+        ${s2 ? `<p class="done-line">${ic("checkCircle")}Connected. Cluster Desk can update records in ${esc(d.name)}.</p>`
+        : `<p>Cloudflare opens with the right permissions already filled in. Pick ${esc(d.name)}, create the token, then paste it here.</p>
+          <a class="open-ext" href="#" data-act="open-cf">Open Cloudflare ${ic("ext")}</a>
+          <form class="inline-form" data-form="dom2"><label class="field">Cloudflare token
+            <span class="secret"><input id="dom-token" type="${d.reveal ? "text" : "password"}" value="${esc(d.token)}" autocomplete="off" spellcheck="false" aria-invalid="${d.status === "bad"}" ${d.status === "bad" ? 'aria-describedby="tok-err"' : ""}><button type="button" class="reveal" data-act="tok-reveal" aria-label="${d.reveal ? "Hide token" : "Show token"}" aria-pressed="${d.reveal}">${ic(d.reveal ? "eyeOff" : "eye")}</button></span></label>
+            <button class="primary" type="submit" ${d.status === "checking" ? "disabled" : ""}>Connect</button></form>
+          ${d.status === "checking" ? `<p class="checking" role="status"><span class="spin" aria-hidden="true"></span>Checking the token with Cloudflare…</p>` : ""}
+          ${d.status === "bad" ? `<p class="field-error" id="tok-err" role="alert">${ic("alert")}<span>That token can't edit DNS for ${esc(d.name)}. In Cloudflare, give it <strong>Zone · DNS · Edit</strong> for this domain, then paste it again.</span></p>` : ""}
+          <p class="code-help" style="margin-top:12px">Stored only in this cluster. You won't see it again.</p>`}
+      </li>` : `<li class="later"><h2><span class="num">2</span>Let Cluster Desk update its records</h2></li>`}
+      ${s2 ? `<li><h2><span class="num ok">${ic("check")}</span>Ready</h2>
+        <ul class="next-list">
+          <li><span>Use desk.${esc(d.name)} for Cluster Desk<small>${state.installed.https ? "A certificate every browser trusts." : "Adds Trusted HTTPS, then a certificate every browser trusts."}</small></span><button class="primary">Set up ${ic("arrow")}</button></li>
+          <li><span>Publish an app<small>Give any Ingress a name under ${esc(d.name)}.</small></span><button>Open Ingresses</button></li>
+        </ul></li>` : `<li class="later"><h2><span class="num">3</span>Use your domain</h2></li>`}
+    </ol>
+  </div>`;
+}
+
+/* ---------- Install simulation (updates text and bar only) ---------- */
+function startInstall(id) {
+  state.run = { id, step: 0, pct: 4, status: "running" };
+  clearInterval(timer);
+  timer = setInterval(tickInstall, 420);
+}
+function tickInstall() {
+  const r = state.run;
+  if (!r || r.status !== "running") return clearInterval(timer);
+  r.pct = Math.min(100, r.pct + 6);
+  const step = r.pct < 40 ? 0 : r.pct < 80 ? 1 : 2;
+  if (opts.failNext && r.pct >= 28) { r.status = "failed"; opts.failNext = false; clearInterval(timer); syncReview(); if (onRunScreen()) render(false); refreshTiles(); document.getElementById("fail-h")?.focus(); setTimeout(() => live("Install failed. Couldn't download."), 60); return; }
+  if (step !== r.step) { r.step = step; live(`${STEPS[step]}…`); }
+  if (r.pct >= 100) { r.status = "ready"; state.installed[r.id] = true; clearInterval(timer); if (onRunScreen()) render(); else refreshTiles(); if (r.id === "git") { opts.flux = true; state.method = "git"; syncReview(); }
+    setTimeout(() => live(FEATURES[r.id].ready + "."), 60); return; }
+  patchProgress();
+}
+const onRunScreen = () => state.screen === "offer" && state.feature === state.run?.id;
+function patchProgress() {
+  const r = state.run;
+  const bar = document.getElementById("prog-bar");
+  if (!bar) return;
+  bar.style.width = `${r.pct}%`;
+  document.getElementById("prog-pct").textContent = `${Math.round(r.pct)}%`;
+  document.querySelectorAll("#psteps li").forEach((li) => {
+    const i = +li.dataset.i;
+    const cls = i < r.step ? "done" : i === r.step ? "on" : "";
+    if (li.className !== cls) {
+      li.className = cls;
+      li.querySelector(".ic").innerHTML = i < r.step ? ic("check") : i === r.step ? '<span class="spin" aria-hidden="true"></span>' : '<span class="dot"></span>';
+    }
+  });
+}
+function refreshTiles() {
+  ALL.forEach((id) => {
+    const s = document.getElementById(`s-${id}`); if (s) s.outerHTML = tileState(id);
+    const r = document.getElementById(`r-${id}`); if (r) r.outerHTML = tileState(id).replace(`id="s-${id}"`, `id="r-${id}"`);
+  });
+}
+
+/* ---------- Render ---------- */
+const SCREENS = { app: dashboard, market, offer, domain };
+function render(focus = true, focusSel = "h1") {
+  document.body.classList.toggle("phone", opts.phone);
+  if (state.screen === "welcome") stage.innerHTML = welcome() + `<p class="sr-live" id="live" role="status" aria-live="polite"></p>`;
+  else stage.innerHTML = `<div class="layout signed-in ${state.menu ? "open" : ""} ${state.arrive ? "arrive" : ""}">
+      ${sidebar()}<button class="scrim" aria-label="Close navigation" data-act="menu-close" tabindex="-1"></button>
+      <div class="workspace">${topbar()}<main id="main">${SCREENS[state.screen]()}</main></div></div>
+      <p class="sr-live" id="live" role="status" aria-live="polite"></p>`;
+  if (state.arrive) setTimeout(() => { state.arrive = false; }, 800);
+  if (state.run && state.run.status === "running") patchProgress();
+  if (focus) stage.querySelector(focusSel)?.focus({ preventScroll: true });
+  syncReview();
+}
+function go(to) {
+  if (!to) return;
+  if (to.startsWith("offer:")) { state.screen = "offer"; state.feature = to.slice(6); }
+  else state.screen = to;
+  state.menu = false;
+  render();
+  window.scrollTo(0, 0);
+  stage.scrollTop = 0;
+}
+
+stage.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-go]");
+  if (g && g.dataset.go !== undefined && !e.target.closest("[data-act]")) { e.preventDefault(); if (g.dataset.go) go(g.dataset.go); return; }
+  const t = e.target.closest("[data-act]");
+  if (!t) return;
+  e.preventDefault();
+  const a = t.dataset.act;
+  if (a === "reveal") { state.pw = document.getElementById("pw").value; state.reveal = !state.reveal; render(false); document.getElementById("pw").focus(); }
+  if (a === "tok-reveal") { state.dom.token = document.getElementById("dom-token").value; state.dom.reveal = !state.dom.reveal; render(false); document.getElementById("dom-token").focus(); }
+  if (a === "copy") t.innerHTML = `${ic("check")} Copied`;
+  if (a === "hide-offer") { state.dashHidden = true; render(false); stage.querySelector(".dash-head h1")?.focus(); }
+  if (a === "install") { startInstall(state.feature); render(false); document.getElementById("prog-h")?.focus(); live(`Installing ${FEATURES[state.feature].title.toLowerCase()}.`); }
+  if (a === "retry") { startInstall(state.feature); render(false); }
+  if (a === "export") { state.exported[state.feature] = true; render(); live(`${FILES[state.feature]} is ready to review.`); }
+  if (a === "download") t.innerHTML = `${ic("check")} Downloaded`;
+  if (a === "cancel") { state.run = null; render(); }
+  if (a === "recheck") { opts.ssd = true; state.vmDisk = "ssd"; render(false); stage.querySelector('input[value="ssd"]')?.focus(); live("NVMe SSD found."); }
+  if (a === "open-cf") { t.insertAdjacentHTML("afterend", `<span class="code-help" style="margin-left:10px">Opened dash.cloudflare.com in a new tab (mockup)</span>`); }
+  if (a === "dom-edit") { state.dom.stage = 0; state.dom.status = ""; render(false); document.getElementById("dom-name")?.focus(); }
+  if (a === "menu-open") { state.menu = true; render(false); stage.querySelector(".menu-close")?.focus(); }
+  if (a === "menu-close") { state.menu = false; render(false); stage.querySelector(".mobile-menu")?.focus(); }
+});
+stage.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (e.target.id === "welcome-form") {
+    state.pw = document.getElementById("pw").value;
+    state.user = document.getElementById("user").value.trim() || "admin";
+    if ([...state.pw].length < 12) { const r = document.getElementById("pw-rule"); r.classList.add("err"); r.style.color = "#a2402f"; document.getElementById("pw").setAttribute("aria-invalid", "true"); document.getElementById("pw").focus(); live("Password needs at least 12 characters."); return; }
+    state.arrive = true; go("app"); return;
+  }
+  const f = e.target.dataset.form;
+  if (f === "dom1") { state.dom.name = document.getElementById("dom-name").value.trim() || "lab.example.net"; state.dom.stage = 1; render(false); document.getElementById("dom-token")?.focus(); live(`${state.dom.name} uses Cloudflare.`); }
+  if (f === "dom2") {
+    state.dom.token = document.getElementById("dom-token").value;
+    state.dom.status = "checking"; render(false);
+    setTimeout(() => {
+      if (opts.badToken || !state.dom.token.trim()) { state.dom.status = "bad"; opts.badToken = false; render(false); document.getElementById("dom-token")?.focus(); }
+      else { state.dom.status = ""; state.dom.stage = 2; state.installed.domain = true; render(false); stage.querySelectorAll(".flow > li")[2]?.querySelector("button")?.focus(); live(`Connected to ${state.dom.name}.`); }
+      syncReview();
+    }, 900);
+  }
+});
+stage.addEventListener("input", (e) => {
+  if (e.target.id === "pw") {
+    state.pw = e.target.value;
+    const ok = [...state.pw].length >= 12, r = document.getElementById("pw-rule");
+    r.className = `rule ${ok ? "met" : ""}`; r.style.color = ""; r.innerHTML = `${ic(ok ? "check" : "dot")}At least 12 characters`;
+    if (ok) e.target.removeAttribute("aria-invalid");
+  }
+  if (e.target.id === "dom-token") state.dom.token = e.target.value;
+});
+stage.addEventListener("change", (e) => {
+  if (e.target.dataset.disk !== undefined) state.vmDisk = e.target.value;
+  if (e.target.dataset.method !== undefined) { state.method = e.target.value; const b = stage.querySelector(".offer-actions .primary"), m = stage.querySelector(".offer-actions .meta"), git = state.method === "git";
+    b.dataset.act = git ? "export" : "install"; b.textContent = git ? "Export to Git" : "Install"; m.textContent = git ? "Installs after you merge" : FEATURES[state.feature].time; }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.menu) { state.menu = false; render(false); stage.querySelector(".mobile-menu")?.focus(); } });
+
+/* ---------- Review controls ---------- */
+const JUMPS = [
+  ["Welcome", "welcome"], ["No setup link", "nocode"], ["Dashboard", "app"], ["Marketplace", "marketplace"],
+  ["VM offer", "vm"], ["Installing", "installing"], ["Install failed", "failed"], ["VMs ready", "vmready"],
+  ["Secrets ready", "secretsready"], ["HTTPS ready", "httpsready"], ["Connect domain", "domain"], ["Token rejected", "badtoken"], ["Domain connected", "connected"],
+  ["Export to Git", "export"], ["Exported", "exported"],
+];
+function reset() {
+  clearInterval(timer);
+  Object.assign(state, { run: null, menu: false, arrive: false, dashHidden: false, pw: "", reveal: false, user: "admin" });
+  state.installed = { vm: false, https: false, secrets: false, domain: false, git: false };
+  state.exported = { vm: false, https: false, secrets: false, git: false };
+  state.method = "git";
+  state.dom = { stage: 0, name: "lab.example.net", token: "", status: "", reveal: false };
+  opts.noCode = false;
+}
+function jump(k) {
+  reset();
+  const S = (screen, feature) => { state.screen = screen; if (feature) state.feature = feature; };
+  switch (k) {
+    case "welcome": S("welcome"); break;
+    case "nocode": opts.noCode = true; S("welcome"); break;
+    case "app": S("app"); break;
+    case "marketplace": state.installed.https = true; S("market"); break;
+    case "vm": S("offer", "vm"); break;
+    case "installing": S("offer", "vm"); startInstall("vm"); state.run.pct = 46; state.run.step = 1; break;
+    case "failed": S("offer", "vm"); state.run = { id: "vm", step: 0, pct: 28, status: "failed" }; break;
+    case "vmready": state.installed.vm = true; S("offer", "vm"); break;
+    case "secretsready": state.installed.secrets = true; S("offer", "secrets"); break;
+    case "httpsready": state.installed.https = true; S("offer", "https"); break;
+    case "domain": S("domain"); break;
+    case "badtoken": S("domain"); state.dom.stage = 1; state.dom.token = "cf-token-wrong-zone"; state.dom.status = "bad"; break;
+    case "connected": S("domain"); state.dom.stage = 2; state.installed.domain = true; break;
+    case "export": opts.flux = true; S("offer", "vm"); break;
+    case "exported": opts.flux = true; state.exported.vm = true; S("offer", "vm"); break;
+  }
+  state.jump = k;
+  render();
+  window.scrollTo(0, 0);
+}
+function syncReview() {
+  const box = document.getElementById("states");
+  if (!box) return;
+  box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.to === state.jump)));
+  document.getElementById("opt-phone").checked = opts.phone;
+  document.getElementById("opt-ssd").checked = opts.ssd;
+  document.getElementById("opt-fail").checked = opts.failNext;
+  document.getElementById("opt-token").checked = opts.badToken;
+  document.getElementById("opt-flux").checked = opts.flux;
+}
+if (document.getElementById("states")) {
+  document.getElementById("states").innerHTML = JUMPS.map(([l, k]) => `<button data-to="${k}" aria-pressed="false">${l}</button>`).join("");
+  document.getElementById("states").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { history.replaceState(null, "", `#${b.dataset.to}`); jump(b.dataset.to); } });
+  [["opt-phone", "phone"], ["opt-ssd", "ssd"], ["opt-fail", "failNext"], ["opt-token", "badToken"], ["opt-flux", "flux"]].forEach(([id, k]) => {
+    document.getElementById(id).addEventListener("change", (e) => { opts[k] = e.target.checked; if (k === "ssd") state.vmDisk = opts.ssd ? "ssd" : "sd"; if (k === "flux") state.method = "git"; render(false); });
+  });
+}
+const params = new URLSearchParams(location.search);
+opts.phone = params.has("phone");
+opts.ssd = params.has("ssd");
+opts.flux = params.has("flux");
+const known = JUMPS.map((j) => j[1]);
+const startAt = location.hash.slice(1) === "features" ? "marketplace" : location.hash.slice(1);
+jump(known.includes(startAt) ? startAt : "welcome");
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (known.includes(h) && h !== state.jump) jump(h); });
+</script>
+</body>
+</html>

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.31",
-    "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
+    "version": "1.5.0-rc.32",
+    "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
     "/api/v1/session": {
@@ -9371,6 +9371,183 @@
           }
         ]
       }
+    },
+    "/auth/password": {
+      "post": {
+        "operationId": "signIn",
+        "description": "Built-in accounts only. Sets the __Host-cd-session cookie. Unknown users, wrong passwords and disabled accounts with wrong passwords all return 401. Repeated failures return 429 with Retry-After.",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Signed in"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/setup": {
+      "post": {
+        "operationId": "completeSetup",
+        "description": "Creates the first administrator, or sets a new password for the account named by an administrator reset. Requires the one-time setup code from the Helm install link or from `clusterdesk setup-code` in the pod. Imported accounts receive temporary passwords returned once.",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created and signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/password/change": {
+      "post": {
+        "operationId": "changePassword",
+        "description": "Replaces the signed-in account's password and ends its other sessions.",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "signOut",
+        "description": "Ends the current browser session.",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
     }
   },
   "security": [
@@ -9822,6 +9999,34 @@
           },
           "profileID": {
             "type": "string"
+          },
+          "authMethod": {
+            "type": "string",
+            "enum": [
+              "password"
+            ],
+            "description": "Built-in accounts. Sign in with POST /auth/password."
+          },
+          "setupRequired": {
+            "type": "boolean",
+            "description": "No account exists, or an administrator reset is pending. Complete it with POST /auth/setup, as setupAccess describes."
+          },
+          "resetUsername": {
+            "type": "string",
+            "description": "Account whose password the pending setup code replaces."
+          },
+          "setupAccess": {
+            "type": "string",
+            "enum": [
+              "open",
+              "code",
+              "expired"
+            ],
+            "description": "Present while setupRequired. open: send an empty token to create the first administrator. code: the one-time setup code is required. expired: the codeless window closed; restart Cluster Desk to reopen it."
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "description": "Signed in with a temporary password. Only POST /auth/password/change and sign out are available."
           }
         },
         "required": [
@@ -21093,6 +21298,10 @@
           },
           "policy": {
             "$ref": "#/components/schemas/DeskPolicy"
+          },
+          "accounts": {
+            "type": "integer",
+            "description": "Accounts in the archive. When non-zero, restore replaces current accounts. Every restore ends all sessions."
           }
         },
         "required": [
@@ -22020,6 +22229,104 @@
           }
         },
         "additionalProperties": false
+      },
+      "SignInRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "SetupRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "One-time setup or reset code. Empty while setupAccess is open."
+          },
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "username",
+          "password"
+        ]
+      },
+      "TemporaryPassword": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "operator",
+              "administrator"
+            ]
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "role",
+          "password"
+        ]
+      },
+      "SetupResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Temporary passwords are returned once and never stored in plain text.",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "temporaryPasswords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemporaryPassword"
+            }
+          }
+        },
+        "required": [
+          "username",
+          "temporaryPasswords"
+        ]
+      },
+      "PasswordChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "current",
+          "next"
+        ]
       }
     }
   }

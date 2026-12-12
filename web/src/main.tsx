@@ -83,6 +83,9 @@ import { AttachDrawer, UploadDrawer } from "./actions";
 import type { KnownDisk } from "./actions";
 import { useInventoryEvents } from "./use-inventory-events";
 import { useData } from "./use-data";
+import { SignIn, SignInBar, Handover } from "./sign-in";
+import type { SignInNotice } from "./sign-in";
+import type { TemporaryPassword } from "./api/generated";
 import { pages, namespaced, fmt } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
 import { CreateWorkload, WorkloadActions } from "./workloads";
@@ -383,7 +386,32 @@ function App() {
     "/api/v1/session",
     revision + sessionRevision,
   );
-  const enabled = !!session.data && session.data.authenticated !== false;
+  // Built-in accounts sign in inside the shell. Remember how a session ended.
+  const [ended, setEnded] = useState<SignInNotice>(() =>
+    sessionStorage.getItem("cd-signed-out") ? "signedout" : null,
+  );
+  const [handover, setHandover] = useState<TemporaryPassword[]>([]);
+  const [arrive, setArrive] = useState(false);
+  const signedIn = useRef(false);
+  useEffect(() => {
+    const now = session.data?.authenticated;
+    if (now === true) {
+      sessionStorage.removeItem("cd-signed-out");
+      signedIn.current = true;
+    } else if (now === false && signedIn.current) {
+      signedIn.current = false;
+      if (session.data?.authMethod === "password") setEnded("expired");
+    }
+  }, [session.data?.authenticated]);
+  const enabled =
+    !!session.data &&
+    session.data.authenticated !== false &&
+    handover.length === 0;
+  useEffect(() => {
+    if (!arrive || !enabled) return;
+    const t = window.setTimeout(() => setArrive(false), 1000);
+    return () => window.clearTimeout(t);
+  }, [arrive, enabled]);
   useEffect(() => {
     if (!enabled) {
       setSheet(null);
@@ -962,6 +990,8 @@ function App() {
     );
   };
   const login = session.data?.authenticated === false,
+    passwordLogin =
+      session.data?.authMethod === "password" && (login || handover.length > 0),
     error = session.error || (optional ? cap.error : undefined) || result.error;
   const loading =
     (session.busy && !session.data) ||
@@ -1016,7 +1046,10 @@ function App() {
   }
   const layout = (
     <div
-      className={compactNav ? "layout compact-nav" : "layout"}
+      className={
+        (compactNav ? "layout compact-nav" : "layout") +
+        (arrive ? " arrive" : "")
+      }
     >
       <a
         inert={menu}
@@ -1057,7 +1090,7 @@ function App() {
         </div>
         {enabled&&<div className="desk-cluster" title={clusterName}><ClusterIcon size={20}/><span><small>Cluster</small>{clusterName}</span></div>}
         <nav aria-label="Main navigation">
-          {Object.entries(navigation).map(
+          {!passwordLogin && Object.entries(navigation).map(
             ([label, items]) =>
               items.length > 0 && (
                 <div key={label} role="group" aria-label={label}>
@@ -1082,6 +1115,12 @@ function App() {
         </nav>
         <div className="sidebar-foot">
           <LockKeyhole size={16} />
+          {passwordLogin ? (
+            <span>
+              Not signed in
+              <small className="sign-in-where">{location.host}</small>
+            </span>
+          ) : (
           <span>
             {session.data?.username ||
               (session.data?.mode === "local"
@@ -1092,7 +1131,10 @@ function App() {
                 (writable ? "Write access enabled" : "Read-only inventory")}
             </small>
           </span>
-          {enabled && !!session.data?.loginURL && (
+          )}
+          {enabled &&
+            (!!session.data?.loginURL ||
+              session.data?.authMethod === "password") && (
             <button
               aria-label="Sign out"
               className="logout"
@@ -1104,6 +1146,7 @@ function App() {
                     headers: { "X-ClusterDesk-Request": "1" },
                   });
                   if (!r.ok) throw Error();
+                  sessionStorage.setItem("cd-signed-out", "1");
                   clearTab();location.reload();
                 } catch {
                   setNotice(
@@ -1118,6 +1161,9 @@ function App() {
         </div>
       </aside>
       <div className="workspace" inert={menu}>
+        {passwordLogin ? (
+          <SignInBar />
+        ) : (
         <header className="topbar">
           <button
             ref={openNav}
@@ -1242,7 +1288,44 @@ function App() {
               <ToolButton styleName="refresh" name="Refresh" description="Read the latest state from the cluster." icon={<RefreshCw size={17}/>} blocked={result.busy||session.busy?"Refresh in progress.":""} run={()=>setRev(v=>v+1)}/>
             )}
         </header>
+        )}
         <main id="main" tabIndex={-1}>
+          {passwordLogin && session.data ? (
+            handover.length > 0 ? (
+              <Handover
+                accounts={handover}
+                onDone={() => {
+                  setHandover([]);
+                  setArrive(true);
+                }}
+              />
+            ) : (
+              <SignIn
+                key={ended ?? "none"}
+                identity={session.data}
+                notice={ended}
+                returnTo={
+                  ended === "expired"
+                    ? [pageName, namespace].filter(Boolean).join(" in ")
+                    : undefined
+                }
+                onSetup={(accounts) => {
+                  setEnded(null);
+                  setHandover(accounts);
+                  checkSession((v) => v + 1);
+                }}
+                onDone={() => {
+                  setEnded(null);
+                  setArrive(true);
+                  checkSession((v) => v + 1);
+                }}
+                onSignOut={() => {
+                  setEnded("signedout");
+                  checkSession((v) => v + 1);
+                }}
+              />
+            )
+          ) : (
           <HeaderTarget.Provider value={headerTarget}>
             {page !== "namespaces" &&
               !(page === "vms" && detail) &&
@@ -1768,6 +1851,7 @@ function App() {
               </>
             ) : null}
           </HeaderTarget.Provider>
+          )}
         </main>
       </div>
       {enabled && !moduleMissing && sheet?.type === "pools" && (

@@ -115,6 +115,11 @@ type Identity struct {
 	ApplicationAdmin    *bool    `json:"applicationAdmin,omitempty"`
 	PersistentState     *bool    `json:"persistentState,omitempty"`
 	ProfileID           string   `json:"profileID,omitempty"`
+	AuthMethod          string   `json:"authMethod,omitempty"`
+	SetupRequired       *bool    `json:"setupRequired,omitempty"`
+	ResetUsername       string   `json:"resetUsername,omitempty"`
+	SetupAccess         string   `json:"setupAccess,omitempty"`
+	MustChangePassword  *bool    `json:"mustChangePassword,omitempty"`
 }
 
 type VMCreate struct {
@@ -2856,6 +2861,7 @@ type RestoreReview struct {
 	Tasks    int        `json:"tasks"`
 	Activity int        `json:"activity"`
 	Policy   DeskPolicy `json:"policy"`
+	Accounts *int       `json:"accounts,omitempty"`
 }
 
 type DeskResult struct {
@@ -3096,4 +3102,31 @@ type BootConfiguration struct {
 type FirmwareStorage struct {
 	State   string `json:"state"`
 	Message string `json:"message"`
+}
+
+type SignInRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type SetupRequest struct {
+	Token    string `json:"token"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type TemporaryPassword struct {
+	Username string `json:"username"`
+	Role     string `json:"role"`
+	Password string `json:"password"`
+}
+
+type SetupResult struct {
+	Username           string              `json:"username"`
+	TemporaryPasswords []TemporaryPassword `json:"temporaryPasswords"`
+}
+
+type PasswordChange struct {
+	Current string `json:"current"`
+	Next    string `json:"next"`
 }

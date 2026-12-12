@@ -30,3 +30,43 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | 
 {{ printf "%s-data" (include "cluster-desk.name" . | trunc 58 | trimSuffix "-") }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Quickstart turns one host value into the settings it implies. It runs at the
+top of every template and changes the shared values once.
+*/}}
+{{- define "cluster-desk.quickstart" -}}
+{{- $q := .Values.quickstart -}}
+{{- if and $q.host (not (hasKey .Values "__quickstart")) -}}
+{{- $_ := set .Values "__quickstart" true -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$" $q.host) -}}
+{{- fail "quickstart.host must be a lowercase DNS name such as pi5.local" -}}
+{{- end -}}
+{{- if and .Values.managed.enabled (ne .Values.managed.authentication "accounts") -}}
+{{- fail "quickstart uses built-in accounts. Remove managed.authentication or set it to accounts" -}}
+{{- end -}}
+{{- if or .Values.tls.secretName .Values.proxyViewerUser -}}
+{{- fail "quickstart ends TLS at the ingress. Leave tls.secretName and proxyViewerUser empty" -}}
+{{- end -}}
+{{- $url := printf "https://%s" $q.host -}}
+{{- $found := false -}}
+{{- range .Values.env -}}
+{{- if eq .name "CLUSTERDESK_PUBLIC_URL" -}}
+{{- if ne (trimSuffix "/" .value) $url -}}{{- fail (printf "CLUSTERDESK_PUBLIC_URL must be %s with quickstart.host" $url) -}}{{- end -}}
+{{- $found = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $found -}}
+{{- $_ := set .Values "env" (append .Values.env (dict "name" "CLUSTERDESK_PUBLIC_URL" "value" $url)) -}}
+{{- end -}}
+{{- $_ := set .Values.managed "enabled" true -}}
+{{- $_ := set .Values.managed "authentication" "accounts" -}}
+{{- $_ := set .Values "allowWrites" true -}}
+{{- if not .Values.persistence.existingClaim -}}
+{{- $_ := set .Values.persistence "enabled" true -}}
+{{- end -}}
+{{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.allowedPeers) -}}
+{{- $_ := set .Values.networkPolicy "allowedPeers" (list $q.ingressPeer) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
