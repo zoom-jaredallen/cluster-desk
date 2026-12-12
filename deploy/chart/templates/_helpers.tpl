@@ -70,20 +70,3 @@ top of every template and changes the shared values once.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-
-{{/* The quickstart setup Secret name. */}}
-{{- define "cluster-desk.setupSecret" -}}
-{{- printf "%s-setup" (include "cluster-desk.name" . | trunc 57 | trimSuffix "-") -}}
-{{- end -}}
-
-{{/*
-The one-time setup code, created once per render so NOTES and the Secret
-agree. Characters avoid 0/O and 1/I.
-*/}}
-{{- define "cluster-desk.setupCode" -}}
-{{- if not (hasKey .Values "__setupCode") -}}
-{{- $r := randAlphaNum 16 | upper | replace "0" "Q" | replace "O" "W" | replace "1" "X" | replace "I" "Y" -}}
-{{- $_ := set .Values "__setupCode" (printf "cd-setup-%s-%s-%s-%s" (substr 0 4 $r) (substr 4 8 $r) (substr 8 12 $r) (substr 12 16 $r)) -}}
-{{- end -}}
-{{- .Values.__setupCode -}}
-{{- end -}}

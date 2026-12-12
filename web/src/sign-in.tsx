@@ -23,6 +23,8 @@ export type SignInNotice = "expired" | "signedout" | null;
 
 const setupCommand =
   "kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code";
+const restartCommand = "kubectl -n cluster-desk rollout restart deploy/cluster-desk";
+type SetupAccess = Identity["setupAccess"];
 
 /** Accepts a bare code or a whole welcome link. */
 function codeFrom(value: string) {
@@ -190,15 +192,15 @@ function Secret({
   );
 }
 
-function SetupCommand() {
+function SetupCommand({ command = setupCommand }: { command?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <span className="command">
-      <code>{setupCommand}</code>
+      <code>{command}</code>
       <button
         type="button"
         onClick={() => {
-          navigator.clipboard?.writeText(setupCommand).then(
+          navigator.clipboard?.writeText(command).then(
             () => setCopied(true),
             () => setCopied(false),
           );
@@ -399,10 +401,55 @@ function PasswordForm({
   );
 }
 
+/** Setup closed before anyone created the administrator. */
+function TimedOut() {
+  return (
+    <div className="sign-in welcome">
+      <svg className="welcome-mark" width="48" height="55" viewBox="0 0 28 32" aria-hidden="true">
+        <path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z" />
+        <path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z" />
+        <path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z" />
+      </svg>
+      <WelcomeHeading>Setup timed out</WelcomeHeading>
+      <p className="lead">
+        For safety, account setup closes 30 minutes after Cluster Desk starts.
+        Restart the computer it runs on, then open this page again.
+      </p>
+      <button className="primary submit" type="button" onClick={() => location.reload()}>
+        Try again
+      </button>
+      <details className="restart-only">
+        <summary>Restart only Cluster Desk</summary>
+        <SetupCommand command={restartCommand} />
+      </details>
+    </div>
+  );
+}
+
+function WelcomeHeading({ children }: { children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!document.activeElement || document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h1 ref={heading} tabIndex={-1}>
+      {children}
+    </h1>
+  );
+}
+
 /** First run: one screen that creates the administrator account. */
-function Welcome({ onCreated }: { onCreated: (r: SetupResult) => void }) {
+function Welcome({
+  access,
+  onCreated,
+}: {
+  access: SetupAccess;
+  onCreated: (r: SetupResult) => void;
+}) {
   const [code, setCode] = useState(welcomeCode);
-  const [askCode, setAskCode] = useState(!welcomeCode);
+  const [askCode, setAskCode] = useState(access === "code" && !welcomeCode);
+  const [expired, setExpired] = useState(access === "expired" && !welcomeCode);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -411,7 +458,6 @@ function Welcome({ onCreated }: { onCreated: (r: SetupResult) => void }) {
   const [wait, setWait] = useCountdown();
   const codeInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const [focusCode, setFocusCode] = useState(false);
   const list = rules(username, password, null);
   useEffect(() => {
@@ -419,10 +465,6 @@ function Welcome({ onCreated }: { onCreated: (r: SetupResult) => void }) {
     setFocusCode(false);
   }, [focusCode]);
   const validName = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(username.trim());
-  useEffect(() => {
-    if (!document.activeElement || document.activeElement === document.body)
-      heading.current?.focus({ preventScroll: true });
-  }, []);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setChecked(true);
@@ -449,6 +491,8 @@ function Welcome({ onCreated }: { onCreated: (r: SetupResult) => void }) {
       if (f.status === 429) {
         setWait(f.retry);
         setAlert({ kind: "error", title: "Too many attempts.", detail: `Try again in ${f.retry} s.` });
+      } else if (f.status === 403 && !askCode && !codeFrom(code)) {
+        setExpired(true);
       } else if (f.status === 403) {
         welcomeCode = "";
         setCode("");
@@ -466,6 +510,7 @@ function Welcome({ onCreated }: { onCreated: (r: SetupResult) => void }) {
       setBusy(false);
     }
   };
+  if (expired) return <TimedOut />;
   return (
     <div className="sign-in welcome">
       <svg className="welcome-mark" width="48" height="55" viewBox="0 0 28 32" aria-hidden="true">
@@ -473,9 +518,7 @@ function Welcome({ onCreated }: { onCreated: (r: SetupResult) => void }) {
         <path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z" />
         <path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z" />
       </svg>
-      <h1 ref={heading} tabIndex={-1}>
-        Welcome to Cluster Desk
-      </h1>
+      <WelcomeHeading>Welcome to Cluster Desk</WelcomeHeading>
       <p className="lead">Create the administrator account for {location.hostname}.</p>
       <AlertBox alert={alert} onRetry={() => setAlert(null)} />
       <form className="welcome-form" onSubmit={submit} noValidate>
@@ -848,7 +891,7 @@ export function SignIn({
     return identity.resetUsername ? (
       <SetupForm reset={identity.resetUsername} onCreated={created} />
     ) : (
-      <Welcome onCreated={created} />
+      <Welcome access={identity.setupAccess} onCreated={created} />
     );
   if (identity.mustChangePassword && identity.username)
     return (

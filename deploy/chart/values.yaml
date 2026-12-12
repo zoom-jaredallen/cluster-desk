@@ -1,9 +1,10 @@
 # One-command install for a single lab node such as a Raspberry Pi with K3s.
 # Set host to the name browsers use, for example pi5.local. This turns on
-# built-in accounts, writes and persistence, adds an Ingress that uses the
-# ingress controller's default certificate, and prints a one-time welcome
-# link. It also binds cluster-admin to the release service account, so every
-# Cluster Desk administrator can change anything in the cluster.
+# built-in accounts, writes and persistence, and adds an Ingress that uses the
+# ingress controller's default certificate. For 30 minutes after each start,
+# whoever opens the address first creates the administrator, without a code;
+# restart to reopen setup. It also binds cluster-admin to the release service
+# account, so every Cluster Desk administrator can change anything.
 quickstart:
   host: ""
   # Empty uses the cluster's default IngressClass (Traefik on K3s).

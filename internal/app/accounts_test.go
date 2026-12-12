@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/accounts"
@@ -18,7 +19,7 @@ const longPassword = "correct horse battery"
 
 type signInIdentity struct {
 	Authenticated, Writable, SetupRequired, MustChangePassword bool
-	AuthMethod, Username, Role, ResetUsername                  string
+	AuthMethod, Username, Role, ResetUsername, SetupAccess     string
 }
 
 func accountServer(t *testing.T) (http.Handler, *accounts.Service, string) {
@@ -180,5 +181,33 @@ func TestRestoreRevokesSessionsAndCarriesAccounts(t *testing.T) {
 	}
 	if _, err := svc.SignIn("ops", before.Temporary[0].Password, "x"); err != nil {
 		t.Fatal("archived account state not restored", err)
+	}
+}
+
+// Quickstart: the first visitor creates the administrator without a code
+// while the window is open. The session says which form to show.
+func TestOpenSetupWindowOverHTTP(t *testing.T) {
+	h, svc, _ := accountServer(t)
+	if v := whoami(t, h, ""); v.SetupAccess != "code" {
+		t.Fatalf("setup without a window %+v", v)
+	}
+	now := time.Now()
+	svc.Now = func() time.Time { return now }
+	svc.OpenSetup(30 * time.Minute)
+	if v := whoami(t, h, ""); !v.SetupRequired || v.SetupAccess != "open" {
+		t.Fatalf("open window %+v", v)
+	}
+	now = now.Add(31 * time.Minute)
+	if v := whoami(t, h, ""); v.SetupAccess != "expired" {
+		t.Fatalf("closed window %+v", v)
+	}
+	w := accountCall(t, h, "POST", "/auth/setup", client.SetupRequest{Username: "admin", Password: longPassword}, "", 403)
+	if !strings.Contains(w.Body.String(), "Setup timed out") {
+		t.Fatalf("timeout message %s", w.Body.String())
+	}
+	svc.OpenSetup(30 * time.Minute)
+	accountCall(t, h, "POST", "/auth/setup", client.SetupRequest{Username: "admin", Password: longPassword}, "", 201)
+	if v := whoami(t, h, ""); v.SetupRequired || v.SetupAccess != "" {
+		t.Fatalf("after setup %+v", v)
 	}
 }

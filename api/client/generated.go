@@ -117,6 +117,7 @@ type Identity struct {
 	AuthMethod          string   `json:"authMethod,omitempty"`
 	SetupRequired       *bool    `json:"setupRequired,omitempty"`
 	ResetUsername       string   `json:"resetUsername,omitempty"`
+	SetupAccess         string   `json:"setupAccess,omitempty"`
 	MustChangePassword  *bool    `json:"mustChangePassword,omitempty"`
 }
 

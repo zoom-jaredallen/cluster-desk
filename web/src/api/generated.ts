@@ -116,6 +116,7 @@ export type Identity = {
   authMethod?: "password";
   setupRequired?: boolean;
   resetUsername?: string;
+  setupAccess?: "open" | "code" | "expired";
   mustChangePassword?: boolean;
 };
 

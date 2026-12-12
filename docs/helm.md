@@ -51,7 +51,7 @@ helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.31.tgz \
   --set quickstart.host=pi5.local --wait --timeout 5m
 ```
 
-The install output prints a one-time link such as `https://pi5.local/welcome#code=cd-setup-…`. Open it to create the administrator account. The browser warns about the certificate because Traefik serves its own default certificate. Continue past the warning once, or add a trusted certificate later.
+The install output prints the address, `https://pi5.local`. Open it to create the administrator account. No code is needed. The browser warns about the certificate because Traefik serves its own default certificate. Continue past the warning once, or add a trusted certificate later.
 
 `quickstart.host` turns on:
 
@@ -61,12 +61,13 @@ The install output prints a one-time link such as `https://pi5.local/welcome#cod
 
 The host must resolve to the node. A `.local` name needs mDNS on the node, for example `avahi-daemon`. Otherwise use a DNS name or a hosts file entry.
 
-**The setup link**
+**Account setup**
 
-- The chart creates the code at install time. The cluster stores only its SHA-256 digest, in the `cluster-desk-setup` Secret. The pod never logs it.
-- The code is in the install output and in Helm's release record (`helm get notes`) until it is used. It works once, for 30 minutes from the first start of the pod.
-- For a new link, for example when the first one expired or `--wait` timed out before the output was printed, run `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code`. Each new link replaces the previous one. Restarts never revive a used or expired code.
-- Upgrades keep the digest and print only the address.
+- **Whoever opens the address first creates the administrator, and so controls the cluster.** Install on a network you trust, and open the page straight after the install.
+- Setup stays open for 30 minutes after each start of the pod, and only while no account exists. Once the first account exists, setup closes for good; later restarts do not reopen it.
+- If the 30 minutes pass first, the page says so. Restart the node, or run `kubectl -n cluster-desk rollout restart deploy/cluster-desk`, then open the address again.
+- `/clusterdesk setup-code` still issues a one-time link at any time, for example to finish setup without restarting: `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code`.
+- Installs without `quickstart.host` keep requiring a setup code. Only quickstart sets `CLUSTERDESK_OPEN_SETUP`.
 
 `helm uninstall` keeps the claim, so the accounts survive a reinstall. Delete the `cluster-desk-data` claim for a fresh start.
 

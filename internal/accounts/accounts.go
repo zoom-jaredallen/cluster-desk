@@ -42,14 +42,15 @@ const (
 var RoleNames = []string{"viewer", "operator", "administrator"}
 
 var (
-	ErrInvalid     = errors.New("username or password is incorrect")
-	ErrDisabled    = errors.New("account is disabled")
-	ErrToken       = errors.New("setup code is not valid or has expired")
-	ErrSetupClosed = errors.New("setup is already complete")
-	ErrUsername    = errors.New("invalid username")
-	ErrWeak        = errors.New("password does not meet the requirements")
-	ErrSession     = errors.New("not signed in")
-	ErrCapacity    = errors.New("too many active sessions")
+	ErrInvalid      = errors.New("username or password is incorrect")
+	ErrDisabled     = errors.New("account is disabled")
+	ErrToken        = errors.New("setup code is not valid or has expired")
+	ErrSetupExpired = errors.New("open setup timed out")
+	ErrSetupClosed  = errors.New("setup is already complete")
+	ErrUsername     = errors.New("invalid username")
+	ErrWeak         = errors.New("password does not meet the requirements")
+	ErrSession      = errors.New("not signed in")
+	ErrCapacity     = errors.New("too many active sessions")
 )
 
 // ThrottleError asks the caller to wait before another attempt.
@@ -118,6 +119,9 @@ type SetupResult struct {
 type State struct {
 	Required bool
 	Reset    string
+	// Access says how setup proceeds while Required: "open" needs no code,
+	// "expired" means the open window closed, "code" needs a setup code.
+	Access string
 }
 
 type failure struct {
@@ -132,7 +136,9 @@ type Service struct {
 	slots    chan struct{}
 	mu       sync.Mutex
 	failures map[string]*failure
-	dummy    string
+	// openUntil ends the codeless setup window; zero when none was opened.
+	openUntil time.Time
+	dummy     string
 }
 
 // New opens the account service. imports maps usernames to built-in roles and
@@ -201,28 +207,19 @@ func (s *Service) Prepare(reset string) (string, error) {
 	return token, nil
 }
 
-// Adopt opens setup with the SHA-256 hex digest of a code created outside the
-// process, such as by the Helm chart at install time. Each digest is adopted
-// at most once, so a restart cannot revive a used or expired code. It returns
-// false when setup is closed, a reset is pending or the digest was seen before.
-func (s *Service) Adopt(hash string) (bool, error) {
-	hash = strings.ToLower(strings.TrimSpace(hash))
-	if b, e := hex.DecodeString(hash); e != nil || len(b) != sha256.Size {
-		return false, fmt.Errorf("setup code hash must be SHA-256 hex")
-	}
-	adopted := false
-	err := s.db.Update(func(t state.Tx) error {
-		var rec setup
-		if hasAccounts(t) || get(t, state.Setup, "token", &rec) && rec.Reset != "" || t.Get(state.Setup, "adopted:"+hash) != nil {
-			return nil
-		}
-		adopted = true
-		if e := t.Put(state.Setup, "adopted:"+hash, []byte(s.Now().UTC().Format(time.RFC3339))); e != nil {
-			return e
-		}
-		return put(t, state.Setup, "token", setup{hash, s.Now().Add(setupLimit), ""})
-	})
-	return adopted && err == nil, err
+// OpenSetup lets the first administrator be created without a code until
+// window has passed. The window lives only in this process, so a restart
+// opens a fresh one while no account exists. Resets always need their code.
+func (s *Service) OpenSetup(window time.Duration) {
+	s.mu.Lock()
+	s.openUntil = s.Now().Add(window)
+	s.mu.Unlock()
+}
+
+func (s *Service) openWindow() (opened, open bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.openUntil.IsZero(), s.Now().Before(s.openUntil)
 }
 
 // Reissue replaces the open setup or reset code with a fresh one. It returns
@@ -237,12 +234,22 @@ func (s *Service) State() State {
 	s.db.View(func(t state.Tx) error {
 		var rec setup
 		if get(t, state.Setup, "token", &rec) && rec.Reset != "" {
-			st = State{true, rec.Reset}
+			st = State{true, rec.Reset, "code"}
 			return nil
 		}
 		st.Required = !hasAccounts(t)
 		return nil
 	})
+	if st.Required && st.Access == "" {
+		switch opened, open := s.openWindow(); {
+		case open:
+			st.Access = "open"
+		case opened:
+			st.Access = "expired"
+		default:
+			st.Access = "code"
+		}
+	}
 	return st
 }
 
@@ -263,7 +270,15 @@ func (s *Service) Setup(token, username, password string) (SetupResult, error) {
 	if (!found || rec.Reset == "") && exists {
 		return SetupResult{}, ErrSetupClosed
 	}
-	if !found || !s.Now().Before(rec.Expires) || subtle.ConstantTimeCompare([]byte(rec.Hash), []byte(digest(strings.TrimSpace(token)))) != 1 {
+	// Without a code, only the open window creates the first administrator.
+	opened, open := s.openWindow()
+	codeless := strings.TrimSpace(token) == "" && opened && (!found || rec.Reset == "")
+	if codeless && !open {
+		return SetupResult{}, ErrSetupExpired
+	}
+	if codeless {
+		rec = setup{}
+	} else if !found || !s.Now().Before(rec.Expires) || subtle.ConstantTimeCompare([]byte(rec.Hash), []byte(digest(strings.TrimSpace(token)))) != 1 {
 		if e := s.fail("setup"); e != nil {
 			return SetupResult{}, e
 		}
@@ -293,7 +308,13 @@ func (s *Service) Setup(token, username, password string) (SetupResult, error) {
 	now := s.Now()
 	err := s.db.Update(func(t state.Tx) error {
 		var cur setup
-		if !get(t, state.Setup, "token", &cur) || cur.Hash != rec.Hash {
+		had := get(t, state.Setup, "token", &cur)
+		if codeless {
+			if had && cur.Reset != "" {
+				return ErrToken
+			}
+			cur = setup{}
+		} else if !had || cur.Hash != rec.Hash {
 			return ErrToken
 		}
 		var acct Account

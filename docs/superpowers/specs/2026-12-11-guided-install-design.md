@@ -7,7 +7,7 @@
 ## Decisions
 
 1. **First run installs nothing.** First run means a welcome screen, the account and then the dashboard. Cluster Desk is useful on stock K3s, so features are offered where they are needed. Create VM asks to add virtual machines. Certificates asks to add trusted HTTPS. The Marketplace lists all of them.
-2. **Account creation is the first screen.** The chart's install output prints one link with the setup code inside it. The user never types or copies the code.
+2. **Account creation is the first screen.** The chart's install output prints one plain address. Whoever opens it first creates the administrator; there is no code to type, copy or keep in a link.
 3. **The browser certificate warning is accepted and explained once,** in the install output. There is no hosted certificate service. Trusted certificates come later with Trusted HTTPS or a connected domain.
 4. **ExternalDNS is not part of first run.** It becomes **Connect a domain**: Cloudflare's pre-filled token link, one paste, checked immediately. Browser OAuth was researched and rejected for now (see below).
 5. **Setup screens get their own layout.** Welcome is full screen with no app navigation: one centred column, larger type, the question as the heading. Feature offers are pages inside the app shell built the same way. They are not admin tables.
@@ -33,26 +33,31 @@ helm install cluster-desk oci://ghcr.io/zoom-jaredallen/charts/cluster-desk \
 The chart's install output (NOTES) is the only text the user reads:
 
 ```
-Cluster Desk is ready. Open this link to create your account:
+Cluster Desk is installed. Open this address to create your account:
 
-  https://pi5-lab.local/welcome#code=cd-setup-7Q4M-X2KD-L8PW-3VNC
+  https://pi5-lab.local
 
 Your browser will say the connection is not private. That is expected:
 the Pi made its own certificate. Choose "Show details" or "Advanced",
-then continue to pi5-lab.local. The link works once, for 30 minutes.
+then continue to pi5-lab.local.
+
+Account setup stays open for 30 minutes. If it times out, restart the
+computer, or run:
+  kubectl -n cluster-desk rollout restart deploy/cluster-desk
 ```
 
-**How the link works**
-- The code sits in the URL fragment, the part after `#`. Browsers do not send it to the server or write it to access logs. The welcome page reads it, clears it from the address bar and posts it with the new account.
-- Helm cannot ask the running pod for the code. So the chart creates the code at install time and stores only its hash in a Secret for the app to verify. The code appears in the install output and in Helm's release record, never in pod logs.
-- `clusterdesk setup-code`, run on the Pi with `kubectl exec`, issues a fresh link if the first one expires.
+**How setup stays safe without a code**
+- The first visitor on the network owns the cluster. That is acceptable for a home or lab network, and it is what a new router or NAS does.
+- Setup is open for 30 minutes after each start, and only while no account exists. The window lives in memory, so a reboot reopens it; once an account exists nothing reopens it.
+- Password resets always need a code. Installs without quickstart keep the setup code, because those are often reachable from the internet.
+- `clusterdesk setup-code`, run with `kubectl exec`, still issues a one-time link.
 
 ### 1 · Welcome: create your account
 
 - **Layout:** full screen, centred, about 440 px wide. The brand mark sits above the heading **Welcome to Cluster Desk**, with the line "Create the administrator account for pi5-lab."
 - **Fields:** Username is prefilled with `admin`. There is one Password field with a show toggle, and one rule line ("At least 12 characters") that turns green when it is met. A second confirm field is not needed because the password can be shown.
 - **Action:** **Create account**, full width.
-- **Opened without the link:** one extra field, Setup code, shows the `setup-code` command with a copy button. This is the only time the user sees a command.
+- **Timed out:** the heading becomes **Setup timed out**, with one line asking the user to restart the Pi and a **Try again** button. The `rollout restart` command sits behind a collapsed "Restart only Cluster Desk". This is the only time the user can see a command.
 - **Next:** success signs the user in and the dashboard arrives using the existing arrival motion.
 
 ### 2 · Dashboard
@@ -146,9 +151,9 @@ These carry over from the first draft:
 ## States
 
 - **Welcome:**
-  - link with code
-  - opened without the code
-  - expired or used code ("This link has expired. Run `setup-code` on the Pi for a new one.")
+  - open (no code)
+  - timed out ("Setup timed out", restart to reopen)
+  - code required (installs without quickstart, or a reset)
   - weak password
   - account created
 - **Package:** available, needs attention (SD card), installing, failed, installed, exported and waiting for Flux, installed by someone else (read-only, no Install button).
@@ -168,7 +173,7 @@ These carry over from the first draft:
 ## Open decisions
 
 1. **OCI chart:** publish an OCI chart to GHCR so the one-line install works.
-2. **Setup code at install time:** built on the `first-run-setup` branch. The chart generates it and stores only its digest. Helm also keeps the rendered install output in its release record, so the code is readable there until it is used or expires. The 30 minutes start at the pod's first start.
+2. **No setup code on quickstart:** decided after testing the code link on the Pi. A link-borne code failed whenever the user opened the plain address or came back after 30 minutes. Quickstart now opens setup for 30 minutes per start with no code (`CLUSTERDESK_OPEN_SETUP`); a reboot reopens it until an account exists.
 3. **Kernel page size:** the test Pi runs Ubuntu 26.10 with a 4 KiB-page kernel (7.3.0-1004-raspi) and has `/dev/kvm`, so the 16 KiB question applies only to Raspberry Pi OS. If KubeVirt does not run there, the Virtual machines offer shows a blocking fact with a fix, and the rest of the flow stays the same.
 4. **Memory:** measure each feature's memory on the Pi and replace the estimates.
 5. **Production signing key:** the catalog is signed with a preview key whose private half was discarded. Adding KubeVirt, Sealed Secrets and ExternalDNS packages, and the new copy fields, needs a new signed snapshot. That needs an independently controlled signing key, with a rotation and publishing procedure, before this ships.
