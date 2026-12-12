@@ -39,3 +39,21 @@ Select applicable rows in the [feature brief](feature-template.md). State why a 
 - Record commit, tool and provider versions, architecture, commands, expected and observed results, redacted evidence and cleanup. Mark each case passed, failed, blocked or untested. A passing mocked test, native build or empty scheduled job establishes only that specific result.
 
 Before promotion, resolve failures in supported paths. Document outstanding limits in the [qualification record](../candidate-qualification.md) and follow the [release runbook](release.md).
+
+## Project lab access
+
+The project owner has authorised the following test targets. Confirm the actual
+host, Kubernetes context and cluster identity before each run. Keep credentials
+and private connection details outside the repository.
+
+- The project Raspberry Pi 5 is dedicated to Cluster Desk. Breaking changes,
+  replacement installations and resets are allowed for project testing. There
+  is no production data to retain. Coordinate with active tests first and save
+  measurements before resetting the host.
+- Kubelab is a shared home lab. Use it for testing while preserving existing
+  workloads, persistent data, credentials and GitOps ownership. Prefer an
+  isolated namespace. Use the dedicated Pi or disposable local K3s for
+  controller removal, CRD replacement, storage resets and disruptive failures.
+  Check workload health before and after shared tests.
+- These testing permissions do not authorise publishing a release or promoting
+  it through Flux. Follow the [release runbook](release.md) for rollout.

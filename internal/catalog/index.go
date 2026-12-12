@@ -28,6 +28,7 @@ type Index struct {
 	Published     string  `json:"published"`
 	Entries       []Entry `json:"entries"`
 	manifest      string
+	values        []byte
 }
 
 func hash(b []byte) string { return fmt.Sprintf("sha256:%x", sha256.Sum256(b)) }
@@ -75,6 +76,7 @@ func verifiedIndex(fsys fs.FS, key ed25519.PublicKey) (*Index, error) {
 		return nil, errors.New("curated plan digest mismatch")
 	}
 	index.manifest = string(manifest)
+	index.values = values
 	return &index, nil
 }
 

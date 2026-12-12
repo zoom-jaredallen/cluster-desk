@@ -214,6 +214,7 @@ type PackagePlan struct {
 	Owner               string               `json:"owner"`
 	State               string               `json:"state"`
 	Summary             string               `json:"summary"`
+	Change              string               `json:"change,omitempty"`
 	Manifest            string               `json:"manifest,omitempty"`
 	Filename            string               `json:"filename,omitempty"`
 	Revision            string               `json:"revision,omitempty"`

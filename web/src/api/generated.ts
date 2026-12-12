@@ -213,6 +213,7 @@ export type PackagePlan = {
   owner: string;
   state: string;
   summary: string;
+  change?: "upgrade" | "rollback";
   manifest?: string;
   filename?: string;
   revision?: string;

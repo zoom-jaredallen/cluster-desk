@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -12,6 +13,7 @@ import (
 )
 
 type Plan struct {
+	Change              string   `json:"change,omitempty"`
 	StandaloneMarkerUID string   `json:"-"`
 	Operation           string   `json:"-"`
 	NamespaceUID        string   `json:"-"`
@@ -41,11 +43,15 @@ type observed struct {
 		Generation      int64
 	}
 	Spec struct {
-		Suspend       bool
-		ReleaseName   string
-		Chart         struct{ Spec struct{ Chart string } }
-		ChartRef      struct{ Name string }
-		Unschedulable bool
+		Suspend                   bool
+		ReleaseName               string
+		Chart                     struct{ Spec struct{ Chart string } }
+		ChartRef                  struct{ Name, Kind, Namespace string }
+		TargetNamespace, URL      string
+		Values                    json.RawMessage
+		ValuesFrom, PostRenderers []json.RawMessage
+		Ref                       map[string]string
+		Unschedulable             bool
 	}
 	Status struct {
 		ObservedGeneration                         int64
@@ -199,9 +205,12 @@ func Preview(ctx context.Context, c *http.Client, base, id string) (Plan, error)
 			p.State = st
 			p.Summary = "Use the Git repository reconciling this HelmRelease. Review its current conditions before another change."
 			p.Revision = rel.Status.LastAttemptedRevision
-			_, sourceState, err := p.inspect(r, "OCIRepository flux-system/cert-manager", fluxSource+defaultFlux+"/ocirepositories/cert-manager")
+			source, sourceState, err := p.inspect(r, "OCIRepository flux-system/cert-manager", fluxSource+defaultFlux+"/ocirepositories/cert-manager")
 			if err != nil {
 				return p, err
+			}
+			if sourceState == "ready" && flux.State == "detected" {
+				p.fluxChange(rel, source, idx)
 			}
 			if rel.Spec.ChartRef.Name == "cert-manager" && sourceState != "ready" && st == "ready" {
 				p.State = "progressing"
@@ -210,6 +219,9 @@ func Preview(ctx context.Context, c *http.Client, base, id string) (Plan, error)
 		}
 	}
 	if found, err := p.standaloneOwner(r, entry); found || err != nil {
+		if flux.State != "not-detected" {
+			p.Change = ""
+		}
 		return p, err
 	}
 	if entry.State == "detected" || entry.State == "partial" {

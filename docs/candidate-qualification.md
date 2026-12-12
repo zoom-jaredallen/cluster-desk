@@ -2,6 +2,40 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC36 Marketplace lifecycle
+
+On 13 December 2026 (Sydney), a disposable ARM64 K3s v1.34.13+k3s1
+node ran the [Marketplace workflow](marketplace.md). Local Chromium used the
+loopback console and private installer socket. The browser installed
+cert-manager v1.21.3 and showed verified readiness. Helm 3.22.1 reapplied
+the verified v1.21.2 recipe at revision 2 and v1.21.3 at revision 3. A
+self-signed certificate reached Ready. The removal check refused live
+dependents. After fixture removal, the administrator tool retained the issued
+Secret, all six CRDs and Helm history. Run `ARCH=arm64 scripts/e2e/marketplace.sh`
+for the standalone controller portion. The script exercises the CLI path.
+
+A second disposable ARM64 K3s node used Flux CLI 2.9.4 with source,
+Kustomize and Helm controllers. The local console returned two guarded
+patches per review. Rendering and applying the overlays on the test cluster
+reconciled revisions `1.21.3+e482675aec32`, `1.21.2+634dce9c13b5` and
+`1.21.3+e482675aec32` in order. This exercised the live OCI and Helm
+controllers. A Git push and GitRepository sync were outside this check.
+Deleting the test HelmRelease retained all six CRDs. The disposable nodes
+and their volumes were removed.
+
+The [small-node benchmark](performance.md) covers a synthetic dependency
+review. Ten native Linux AMD64 Go tests passed in a temporary, unprivileged
+Kubelab pod with no service account token and deny-all networking. They
+covered catalog tampering, ownership, dependency checks, GitOps plans,
+viewer lifecycle and authorisation. The first run lacked the example public
+key. The corrected fixture included the repository's signed examples.
+Both temporary namespaces were removed. All three VM instances stayed
+Running and the three cert-manager pods retained identity and readiness.
+
+Native AMD64 controller qualification remains separate. Local
+emulation failed before the K3s server started. No release or Kubelab
+promotion is implied by this record.
+
 ## 1.5 RC34 administration, Marketplace and inventory performance
 
 [RC34 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.34) · [Native builds and attestations](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48961227402) · [Navigation and upgrades](administration-navigation.md)

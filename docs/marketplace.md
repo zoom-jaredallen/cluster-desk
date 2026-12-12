@@ -24,6 +24,68 @@ these checks. A denied read or a leftover resource prevents a fresh install
 export. Resolve the existing installation through its owner before retrying.
 These checks run only on explicit setup review.
 
+## Changing an installed application
+
+In **Installed**, select a verified viewer to see versions from the trusted
+signer. Choose **Upgrade** or **Roll back** and compare the read permissions.
+Removing the viewer leaves the controller and its data in place. Apply the
+reviewed configuration through the current owner, then refresh and compare
+the loaded revision with the proposed revision. **History** filters Activity
+to installation requests, verification outcomes and viewer reviews. A reviewed
+viewer is not evidence that Git or Helm applied the change.
+
+For cert-manager, open **Discover → cert-manager → Review lifecycle**. The
+report probes at most one object per dependent kind using your current access.
+Resolve every present or unknown result before controller maintenance. Keep
+issuance running while you arrange a migration. Never delete working issuers
+or certificates just to enable the controls.
+
+### Supported controller transitions
+
+RC36 supports the exact pinned v1.21.3 and v1.21.2 recipes. Rollback reapplies
+the verified older chart with its matching image indexes. It does not restore
+data or play arbitrary historical Helm hooks. Review upstream fixes and
+schema compatibility before choosing an older version. The older chart is
+pinned separately in the source tree, outside the current signed catalog.
+
+- **Flux** offers a Kustomize fragment when both objects are Ready and the
+  source and release match the curated configuration. Append the downloaded
+  entries to the owning overlay's patches list. Render with
+  `kubectl kustomize PATH` and inspect the diff. Confirm that both the source
+  digest and all five image pins change. A stale test or a missing target
+  requires another review. Merge through the repository owner, then verify
+  both Ready conditions and the actual Helm revision. For removal, inventory
+  dependents again and review pruning and retention with the Git owner.
+- **Standalone** shows commands for the existing administrator tool. Use
+  one explicit kubeconfig and context. Run `report` to see the latest ten
+  Helm revisions. Verify the revision, marker UID and namespace before
+  changing the controller. Older markers without bound identities require
+  manual ownership review. The browser installer remains install-only.
+  Download the target with the verified keyring from the setup instructions.
+
+```sh
+helm pull oci://quay.io/jetstack/charts/cert-manager --version v1.21.2 \
+  --verify --keyring bundle/keyring.gpg --destination bundle
+```
+
+For each operation, check the observed release and all three deployments.
+A marker in `changing` blocks replay. If Helm completed successfully but the
+client disconnected, use `reconcile --expected-revision N` with the resulting
+revision, `--approve-cluster-scope`, kubeconfig and context. This verifies the
+target release, values, revision, rollouts and admission before updating the
+marker. A failed or unexpected Helm revision requires administrator recovery.
+Serialize changes through one administrator. External writes between the
+final check and Helm execution cannot be made atomic.
+
+### Disposable qualification
+
+On a dedicated Docker host with Helm 3, kubectl, curl, shasum and Python 3,
+run `ARCH=arm64 scripts/e2e/marketplace.sh` or use `ARCH=amd64` on x86.
+This starts a privileged K3s container on a random loopback port. The script
+uses a temporary kubeconfig, checks cluster identity and removes the container
+and its volumes on exit. The manual Marketplace qualification workflow runs
+the same exercise on native GitHub runners without deployment credentials.
+
 ## Trust and offline copies
 
 The binary verifies the Ed25519 signature over the exact bytes of `internal/catalog/curated/index.json` and checks the SHA-256 hashes of the GitOps plan and Helm values. The public key is a preview snapshot trust anchor generated for this build. Rotate it with a reviewed source change when publishing a new signed snapshot. Production publishing requires an independently controlled signing key. The archive used for standalone installation also has the upstream maintainer’s Helm provenance signature.
@@ -167,7 +229,7 @@ The report counts all six cert-manager resource kinds. Stop new issuance and con
 
 ```sh
 python3 "$tool" remove --kubeconfig "$CONFIG" --context "$CONTEXT" \
-  --approve-cluster-scope --approve-controller-removal
+  --expected-revision "${REVISION:?Use the reviewed Helm revision}" --approve-cluster-scope --approve-controller-removal
 ```
 
 ## Validation

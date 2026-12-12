@@ -1601,6 +1601,7 @@ function App() {
                 )
               ) : enabled && store ? (
                 <Marketplace
+                  namespace={namespace}
                   key={JSON.stringify([
                     session.data?.mode,
                     session.data?.username,

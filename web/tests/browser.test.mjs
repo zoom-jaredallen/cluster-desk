@@ -11710,3 +11710,137 @@ test("a favourite follows the active scope without losing its resource identity"
  await page.getByText("Unavailable in this scope").waitFor();
  assert.equal(await page.locator("main").getByRole("link",{name:/root/}).count(),0);
 });
+
+test("Marketplace installed viewers expose only trusted version transitions", async (t) => {
+  const { page } = await fixture(t);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/extensions", (route) =>
+    route.fulfill({
+      json: {
+        ...extensionInventory,
+        items: [{ ...extensionCurrent, version: "1.9.0" }],
+        offers: ["1.10.0", "1.9.0", "1.8.0", "1.7.0"].map((version) => ({
+          name: "backups",
+          version,
+          description: "Backup status",
+          manifest: extensionManifest,
+          signature: extensionSignature,
+          signer: version === "1.7.0" ? "a".repeat(64) : extensionSigner,
+        })),
+      },
+    }),
+  );
+  await page.goto(base + "/#/marketplace");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Installed resource viewers").click();
+  await button("backups").click();
+  await button("Upgrade to 1.10.0").waitFor({ timeout: 3000 });
+  assert.equal(
+    await page.getByRole("button", { name: /^(Upgrade|Roll back) to/ }).count(),
+    2,
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await button("Roll back to 1.8.0").click();
+  await page
+    .getByRole("heading", { name: "backups 1.8.0", exact: true })
+    .waitFor({ timeout: 3000 });
+});
+
+test("Marketplace history loads on demand and excludes unrelated activity", async (t) => {
+  const { page } = await fixture(t);
+  let reads = 0;
+  await page.route("**/api/v1/activity", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        items: ["Marketplace installation ready", "POST vms"].map((action) => ({
+          action,
+          time: "2026-12-12T05:00:02Z",
+          actor: "local",
+          resource: "cert-manager",
+          namespace: "cert-manager",
+          status: 200,
+          requestId: "one",
+        })),
+      },
+    });
+  });
+  await page.goto(base + "/#/marketplace");
+  const history = page.getByRole("button", { name: "Marketplace history" });
+  await history.waitFor({ timeout: 3000 });
+  assert.equal(reads, 0);
+  await history.click();
+  await page
+    .getByText("Installation verified", { exact: true })
+    .waitFor({ timeout: 4000 });
+  assert.equal(await page.locator(".activity-list li").count(), 1);
+  assert.equal(reads, 1);
+});
+
+test("Marketplace removes stale controller actions on incomplete dependency review", async (t) => {
+  const { page } = await fixture(t);
+  let reads = 0;
+  await page.route("**/api/v1/catalog", (route) =>
+    route.fulfill({
+      json: {
+        entries: [
+          {
+            id: "cert-manager",
+            moduleId: "certificates",
+            name: "cert-manager",
+            description: "Issue certificates",
+            version: "v1.21.3",
+            state: "detected",
+            checks: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/catalog/cert-manager/plan", (route) => {
+    const blocked = ++reads > 1;
+    return route.fulfill({
+      json: {
+        package: "cert-manager",
+        version: "v1.21.3",
+        state: "ready",
+        owner: "Flux",
+        effects: [],
+        recovery: [],
+        checks: [
+          {
+            resource: "Removal preflight",
+            state: blocked ? "Blocked" : "No dependents observed",
+          },
+          { resource: "Issuers", state: blocked ? "Unknown" : "None observed" },
+        ],
+        ...(blocked
+          ? {}
+          : {
+              change: "rollback",
+              filename: "patches.json",
+              manifest: '{"patches":[]}',
+            }),
+      },
+    });
+  });
+  await page.goto(base + "/#/marketplace");
+  await page
+    .getByRole("button", { name: /View package: cert-manager/ })
+    .click();
+  assert.equal(reads, 0);
+  await page.getByRole("button", { name: "Review lifecycle" }).click();
+  const download = page.getByRole("button", {
+    name: "Download GitOps patches",
+  });
+  await download.waitFor({ timeout: 4000 });
+  await page.getByRole("button", { name: "Refresh lifecycle report" }).click();
+  await page.getByText("Blocked", { exact: true }).waitFor({ timeout: 4000 });
+  assert.equal(await download.count(), 0);
+  await page.getByText("Review dependencies").click();
+  await page.getByText("Unknown", { exact: true }).waitFor({ timeout: 4000 });
+});

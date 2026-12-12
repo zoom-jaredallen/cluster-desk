@@ -10,3 +10,5 @@ Build a lightweight K3s administration console for mixed ARM64 and AMD64 labs. S
 - Keep live changes with one designated coordinator following the [release runbook](docs/development/release.md). A coding assignment alone grants no deployment, external publication or shared cluster access. Use isolated fixtures for authorized lab tests. Never assume a current kube context is the intended target.
 
 Return changed paths, tested revision, evidence, limitations and integration dependencies. Separate observations from proposed work.
+
+For standing Raspberry Pi 5 and Kubelab test permissions, follow [project lab access](docs/development/testing.md#project-lab-access).

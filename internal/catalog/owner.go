@@ -40,7 +40,8 @@ func (p *Plan) standaloneOwner(r reader, entry Entry) (bool, error) {
 		}
 		return false, err
 	}
-	if "sha256:"+marker.Data.ChartSHA256 != entry.ChartArchiveDigest || "sha256:"+marker.Data.ValuesSHA256 != entry.ValuesHash {
+	prior := entry.Version == "v1.21.3" && marker.Data.Version == "v1.21.2" && marker.Data.ChartSHA256 == previousArchive && marker.Data.ValuesSHA256 == previousHash
+	if !prior && ("sha256:"+marker.Data.ChartSHA256 != entry.ChartArchiveDigest || "sha256:"+marker.Data.ValuesSHA256 != entry.ValuesHash) {
 		p.blocked("A standalone release marker exists with different inputs. Inspect its owner before changing the release.")
 		return true, nil
 	}
@@ -49,23 +50,49 @@ func (p *Plan) standaloneOwner(r reader, entry Entry) (bool, error) {
 	p.Revision = marker.Data.Revision
 	p.State = marker.Data.State
 	if marker.Metadata.UID != "" && marker.Metadata.DeletionTimestamp == "" &&
-		marker.Data.MarkerUID == marker.Metadata.UID && marker.Data.Version == entry.Version &&
+		marker.Data.MarkerUID == marker.Metadata.UID && (marker.Data.Version == entry.Version || prior) &&
 		marker.Data.Release == "cert-manager" && marker.Data.NamespaceUID != "" {
-		p.Operation = marker.Data.Operation
+		if !prior {
+			p.Operation = marker.Data.Operation
+		}
+		if marker.Data.State == "installed" && p.canChange() && entry.Version == "v1.21.3" {
+			p.Change = "rollback"
+			if prior {
+				p.Change = "upgrade"
+			}
+		}
 		p.NamespaceUID = marker.Data.NamespaceUID
 	}
 	p.Summary = "Use the standalone report and Helm history to inspect this release. Rerun the same approved install to verify an interrupted operation."
+	if p.State == "changing" {
+		p.Summary = "A version change started. Check Helm history, release values and rollout health before recovering the marker. Do not replay the change."
+	} else if p.State == "installed" {
+		p.Summary = "Check the standalone release and Helm history before maintenance. The administrator tool verifies live ownership again."
+	}
 	return true, nil
 }
 
+// Check presence only, without exporting resource names or credential data.
+// The installer repeats the full inventory immediately before removal.
 func (p *Plan) retention(r reader) {
-	var certs list
-	retention := "Certificate inventory unknown · retain data"
-	if err := r.get("/apis/cert-manager.io/v1/certificates?limit=1", &certs); err == nil && certs.Items != nil {
-		retention = "No live Certificates observed"
-		if len(certs.Items) > 0 {
-			retention = "Live Certificates present · retain CRDs, Secrets and issuer configuration"
+	summary := emptyRetention
+	for _, name := range []string{"Certificates", "CertificateRequests", "Issuers", "ClusterIssuers", "Orders", "Challenges"} {
+		group := "cert-manager.io"
+		if name == "Orders" || name == "Challenges" {
+			group = "acme.cert-manager.io"
 		}
+		var result list
+		err := r.get("/apis/"+group+"/v1/"+strings.ToLower(name)+"?limit=1", &result)
+		state := "Unknown"
+		if err == nil && len(result.Items) > 0 {
+			state = "Present"
+		} else if err == nil && result.Items != nil && result.Metadata.Continue == "" {
+			state = "None observed"
+		}
+		if state != "None observed" {
+			summary = "Blocked · resolve live dependencies and incomplete checks before removal"
+		}
+		p.Checks = append(p.Checks, Check{name, state})
 	}
-	p.Checks = append(p.Checks, Check{"Removal preflight", retention})
+	p.Checks = append(p.Checks, Check{"Removal preflight", summary})
 }

@@ -8,9 +8,11 @@ import {
   GitBranch,
   ArrowRight,
 } from "lucide-react";
+import { Activity } from "./activity";
 import { useData } from "./use-data";
 import { Drawer, Pair, Status } from "./components";
 import type {
+  ActivityReport,
   Catalog,
   Package as PackageInfo,
   PackagePlan,
@@ -22,19 +24,49 @@ const PackageSetup = lazy(() =>
   import("./package-installation").then((m) => ({ default: m.PackageSetup })),
 );
 
+function MarketplaceHistory({
+  revision,
+  namespace,
+}: {
+  revision: number;
+  namespace: string;
+}) {
+  const result = useData<ActivityReport>("/api/v1/activity", revision);
+  if (result.error) return <p role="alert">{result.error}</p>;
+  if (!result.data) return <p role="status">Loading Marketplace history…</p>;
+  const items = result.data.items.filter(
+    ({ action }) =>
+      action.startsWith("Marketplace installation ") ||
+      action === "POST /api/v1/catalog/cert-manager/installation" ||
+      action === "POST /api/v1/extensions/review",
+  );
+  return (
+    <>
+      <h2>Marketplace history</h2>
+      <p className="hint">
+        Recent installation requests and viewer reviews in Cluster Desk. Check
+        Git or Helm history for changes made outside the console.
+      </p>
+      <Activity key={namespace} items={items} namespace={namespace} />
+    </>
+  );
+}
+
 export function Marketplace({
+  namespace,
   revision,
   refreshViewers,
   openModule,
   installed,
 }: {
+  namespace: string;
   revision: number;
   refreshViewers: () => void;
   openModule: (id: string) => void;
   installed: Set<string>;
 }) {
   const [viewers, showViewers] = useState<
-    "directory" | "sources" | "updates" | "repositories" | null
+    "directory" | "sources" | "updates" | "repositories" | "history" | null
   >(null);
   const [query, setQuery] = useState("");
   return (
@@ -66,6 +98,13 @@ export function Marketplace({
         >
           Repositories
         </button>
+        <button
+          aria-label="Marketplace history"
+          aria-pressed={viewers === "history"}
+          onClick={() => showViewers("history")}
+        >
+          History
+        </button>
         {!viewers && (
           <label className="app-search">
             <Search size={16} aria-hidden />
@@ -79,7 +118,9 @@ export function Marketplace({
           </label>
         )}
       </div>
-      {viewers ? (
+      {viewers === "history" ? (
+        <MarketplaceHistory revision={revision} namespace={namespace} />
+      ) : viewers ? (
         <Suspense fallback={<p role="status">Loading viewer directory…</p>}>
           <ExtensionDirectory
             key={viewers}
@@ -134,11 +175,16 @@ export function Lifecycle({
     revision ? "/api/v1/catalog/" + encodeURIComponent(id) + "/plan" : "",
     revision,
   );
-  const plan = result.data;
+  const plan = result.error ? undefined : result.data;
+  const retention = plan?.checks.find(
+    (c) => c.resource === "Removal preflight",
+  );
   function download() {
     if (!plan?.manifest || !plan.filename) return;
     const url = URL.createObjectURL(
-      new Blob([plan.manifest], { type: "application/yaml" }),
+      new Blob([plan.manifest], {
+        type: plan.change ? "application/json" : "application/yaml",
+      }),
     );
     const a = document.createElement("a");
     a.href = url;
@@ -175,8 +221,44 @@ export function Lifecycle({
           )}
           <Pair name="Owner">{plan.owner}</Pair>
           {plan.revision && (
-            <Pair name="Reconciliation revision">{plan.revision}</Pair>
+            <Pair
+              name={
+                plan.owner.startsWith("Standalone Helm")
+                  ? "Helm revision"
+                  : "Reconciliation revision"
+              }
+            >
+              {plan.revision}
+            </Pair>
           )}
+          {plan.change && (
+            <Pair name="Installed version">
+              {plan.change === "upgrade" ? "v1.21.2" : "v1.21.3"}
+            </Pair>
+          )}
+          {retention && (
+            <section aria-label="Removal preflight">
+              <h4>Before removing cert-manager</h4>
+              <p>{retention.state}</p>
+              <details>
+                <summary>Review dependencies</summary>
+                {plan.checks
+                  .filter((c) =>
+                    ["Present", "Unknown", "None observed"].includes(c.state),
+                  )
+                  .map((c) => (
+                    <Pair key={c.resource} name={c.resource}>
+                      {c.state}
+                    </Pair>
+                  ))}
+                <p>
+                  Keep CRDs and issued Secrets. Removing a viewer leaves the
+                  controller running.
+                </p>
+              </details>
+            </section>
+          )}
+
           {!plan.installation && <p>{plan.summary}</p>}
           {plan.state === "review" && plan.manifest && (
             <p>
@@ -262,13 +344,67 @@ export function Lifecycle({
               </p>
             )}
           </details>
+          {plan.change && (
+            <section aria-label="Controller maintenance">
+              <h4>
+                {plan.change === "upgrade"
+                  ? "Upgrade to v1.21.3"
+                  : "Roll back to v1.21.2"}
+              </h4>
+              <p>
+                Check CRD compatibility and save the current configuration.
+                Verify the webhook and all three deployments after the change.
+              </p>
+              {plan.manifest ? (
+                <p>
+                  Append the two patches to the owning Kustomization in Git.
+                  Render the overlay before merging. If a test fails, refresh
+                  this review and compare the source pins.
+                </p>
+              ) : (
+                plan.revision &&
+                /^[1-9][0-9]*$/.test(plan.revision) && (
+                  <details>
+                    <summary>Standalone administrator commands</summary>
+                    <p>
+                      Prepare the signed target chart, provenance and keyring in
+                      bundle. Choose the intended cluster and run only the
+                      reviewed command.
+                    </p>
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                      }}
+                    >{`python3 internal/catalog/standalone/lifecycle.py ${plan.change} --expected-revision ${plan.revision} --kubeconfig "\${KUBECONFIG:?Select one kubeconfig}" --context "\${CONTEXT:?Select a context}" --chart-dir bundle --keyring bundle/keyring.gpg --approve-cluster-scope`}</pre>
+                    <p>
+                      To retire the controller instead, review the removal
+                      separately. Helm keeps release history and CRDs.
+                    </p>
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        overflowWrap: "anywhere",
+                      }}
+                    >{`python3 internal/catalog/standalone/lifecycle.py remove --expected-revision ${plan.revision} --kubeconfig "\${KUBECONFIG:?Select one kubeconfig}" --context "\${CONTEXT:?Select a context}" --approve-cluster-scope --approve-controller-removal`}</pre>
+                  </details>
+                )
+              )}
+            </section>
+          )}
           {plan.manifest && (
             <>
               <details>
-                <summary>Review manifest</summary>
+                <summary>
+                  {plan.change ? "Review GitOps patches" : "Review manifest"}
+                </summary>
                 <pre style={{ overflowX: "auto" }}>{plan.manifest}</pre>
               </details>
-              <button onClick={download}>Download GitOps manifest</button>
+              <button onClick={download}>
+                {plan.change
+                  ? "Download GitOps patches"
+                  : "Download GitOps manifest"}
+              </button>
             </>
           )}
           <details>

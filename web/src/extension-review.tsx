@@ -11,6 +11,7 @@ import type {
   ApplicationDependency,
 } from "./api/generated";
 import { Drawer, NameList, Pair, Status } from "./components";
+import { canReviewOffer, newer } from "./viewer-versions";
 import { Lifecycle } from "./marketplace";
 
 export type ViewerSelection =
@@ -211,6 +212,21 @@ function ReviewReport({
   return (
     <>
       <p className="hint">This review prepares files for GitOps.</p>
+      <details className="extension-note">
+        <summary>Using standalone Helm?</summary>
+        <p>
+          Save the current release values and revision. Check the loaded
+          revision again before applying the change.
+        </p>
+        <p>
+          {plan.configMap
+            ? "Create the reviewed immutable ConfigMap in the Cluster Desk namespace. Merge the downloaded values into the current release."
+            : "Merge the downloaded values to clear the viewer reference."}{" "}
+          Keep the trust key separate. Upgrade with the same chart version, then
+          compare the loaded revision with the proposed revision. If they
+          differ, inspect the rollout before restoring the previous values.
+        </p>
+      </details>
       {allowDownloads && !!plan.dependencies?.length && (
         <Dependencies key={plan.revision} items={plan.dependencies} />
       )}
@@ -485,6 +501,15 @@ export function ExtensionWorkspace({
   }
 
   const canRemove = !!inventory?.canReview && !!viewer;
+  const versions =
+    viewer?.verified && viewer.version && inventory
+      ? (inventory.offers?.filter(
+          (item) =>
+            item.name === viewer.name &&
+            item.version !== viewer.version &&
+            canReviewOffer(inventory, item),
+        ) ?? [])
+      : [];
   const canOpen = viewer?.enabled && installed.has(viewer.name);
   const title = inspection
     ? selection.name
@@ -551,6 +576,40 @@ export function ExtensionWorkspace({
           viewer ? (
             <>
               <ViewerIdentity viewer={viewer} />
+              {versions.length > 0 && (
+                <section
+                  className="extension-offers"
+                  aria-label="Available versions"
+                >
+                  <h3>Change version</h3>
+                  <p className="hint">
+                    Compare read permissions before publishing through Git or
+                    Helm.
+                  </p>
+                  <ul>
+                    {versions.map((item) => (
+                      <li key={item.version}>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            select({
+                              kind: "offer",
+                              name: item.name,
+                              version: item.version,
+                            })
+                          }
+                        >
+                          {newer(item.version, viewer.version)
+                            ? "Upgrade"
+                            : "Roll back"}{" "}
+                          to {item.version}
+                        </button>
+                        <p className="hint">{item.description}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {viewer.verified && inventory?.signer && (
                 <Pair name="Trusted signer fingerprint">
                   <code>{inventory.signer}</code>

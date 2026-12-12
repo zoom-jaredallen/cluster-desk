@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import type {
-  ExtensionInfo,
-  ExtensionInventory,
-  ExtensionOffer,
-} from "./api/generated";
+import type { ExtensionInfo, ExtensionInventory } from "./api/generated";
 import { PageActions, Status } from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
@@ -12,27 +8,7 @@ import { ExtensionWorkspace } from "./extension-review";
 import type { ViewerSelection } from "./extension-review";
 import "./extensions.css";
 
-function canReviewOffer(inventory: ExtensionInventory, offer: ExtensionOffer) {
-  return (
-    inventory.canReview &&
-    !!inventory.signer &&
-    inventory.signer === offer.signer
-  );
-}
-
-// A signed v2 version may contain components larger than JS safe integers.
-function newer(candidate: string, current: string) {
-  if (!current) return false;
-  const left = candidate.split("."),
-    right = current.split(".");
-  for (let i = 0; i < 3; i++) {
-    if (left[i] !== right[i])
-      return left[i].length === right[i].length
-        ? left[i] > right[i]
-        : left[i].length > right[i].length;
-  }
-  return false;
-}
+import { canReviewOffer, newer } from "./viewer-versions";
 
 export default function ExtensionDirectory({
   mode,

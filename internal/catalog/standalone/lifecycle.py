@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 
+from maintenance import CURRENT, PREVIOUS, transition, reconcile, check_identity, exclude_flux
 from job import CHART, CHART_HASH, KEY_HASH, VALUES_HASH, checked
 
 NS = "cert-manager"
@@ -35,6 +36,7 @@ class Operation:
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("HELM_KUBE")}
         self.env["HELM_DRIVER"] = "configmap"
         self.target = None
+        self.maintenance = getattr(args, "operation", "") in ("upgrade", "rollback", "report", "remove", "reconcile")
         self.progress = lambda state: None
         self.config_hash = None
 
@@ -57,6 +59,8 @@ class Operation:
 
     def marker(self):
         result = self.get("configmap", MARKER, NS)
+        if result and self.maintenance and all(result.get("data", {}).get(k) == v for k, v in PREVIOUS.fields().items()):
+            return result
         if result and (result.get("data", {}).get("chartSHA256") != CHART_HASH or
                        result["data"].get("valuesSHA256") != VALUES_HASH):
             raise ValueError("Release marker does not match this recipe. Inspect its existing owner.")
@@ -64,7 +68,7 @@ class Operation:
 
     def write(self, marker, state, new=False, revision=None):
         marker["data"]["state"] = state
-        if not new and marker["data"].get("operation"):
+        if not new and (marker["data"].get("operation") or marker["data"].get("namespaceUID")):
             # Bind the outcome to the original ConfigMap. A copy or a
             # replacement must not be accepted as evidence for this operation.
             uid = marker["metadata"]["uid"]
@@ -82,10 +86,11 @@ class Operation:
         entries = json.loads(output)
         if not entries:
             return None
-        if len(entries) != 1 or entries[0]["chart"] != "cert-manager-" + VERSION:
+        versions = (CURRENT, PREVIOUS) if self.maintenance else (CURRENT,)
+        if len(entries) != 1 or entries[0]["chart"] not in ["cert-manager-" + v.version for v in versions]:
             raise ValueError("Unexpected Helm release identity. Inspect the existing owner.")
         status = json.loads(self.run(self.helm + ["status", RELEASE, "-o", "json"]))
-        return {"revision": status["version"], "status": status["info"]["status"],
+        return {"version": entries[0]["chart"].removeprefix("cert-manager-"), "revision": status["version"], "status": status["info"]["status"],
                 "description": status["info"].get("description", "")}
 
     def dependents(self):
@@ -230,7 +235,7 @@ class Operation:
                 marker["data"]["resumedBy"] = actor
                 marker = self.write(marker, "installing")
             else:
-                correlation = {}
+                correlation = {"namespaceUID": self.get("namespace", NS)["metadata"]["uid"]} if self.target is None else {}
                 if self.target is not None:
                     correlation = {"operation": self.target["operation"],
                                    "namespaceUID": self.target["namespace"]}
@@ -248,8 +253,28 @@ class Operation:
 
     def report(self):
         marker = self.marker()
-        return {"marker": marker["data"] if marker else None, "release": self.release() if marker else None,
+        history = []
+        if marker:
+            entries = json.loads(self.run(self.helm + ["history", RELEASE, "--max", "10", "-o", "json"]))
+            history = [{k: item.get(k) for k in ("revision", "status", "chart", "updated")} for item in entries]
+        return {"history": history, "marker": marker["data"] if marker else None, "release": self.release() if marker else None,
                 "retainedResources": self.dependents()}
+
+    def check_retention(self):
+        for name in DEPENDENTS:
+            crd = self.get("crd", name)
+            if not crd or crd["metadata"].get("annotations", {}).get("helm.sh/resource-policy") != "keep":
+                raise ValueError(f"Missing retention annotation for {name}. Removal refused.")
+            annotations = crd["metadata"]["annotations"]
+            if (annotations.get("meta.helm.sh/release-name") != RELEASE or
+                    annotations.get("meta.helm.sh/release-namespace") != NS or
+                    crd["metadata"].get("deletionTimestamp")):
+                raise ValueError(f"Unexpected CRD owner for {name}.")
+        counts = self.dependents()
+        if any(counts.values()):
+            raise ValueError("Live dependent resources exist. Retain controllers, CRDs and issued Secrets.")
+        if set(counts) != set(DEPENDENTS):
+            raise ValueError("Incomplete dependent inventory.")
 
     def remove(self):
         marker = self.marker()
@@ -261,20 +286,24 @@ class Operation:
                 return marker["data"]
             if marker["data"]["state"] == "removing":
                 return self.write(marker, "retained", revision=release["revision"])["data"]
-        if not release or release["status"] != "deployed" or release["description"] != TAG:
+        tag = "clusterdesk:" + marker["data"].get("chartSHA256", CHART_HASH)
+        if not release or release["status"] != "deployed" or release["description"] != tag:
             raise ValueError("Unexpected release state. Inspect the previous operation before removal.")
         if str(release["revision"]) != marker["data"].get("revision"):
             raise ValueError("The Helm revision has changed. Review the owning release before removal.")
-        for name in DEPENDENTS:
-            crd = self.get("crd", name)
-            if not crd or crd["metadata"].get("annotations", {}).get("helm.sh/resource-policy") != "keep":
-                raise ValueError(f"Missing retention annotation for {name}. Removal refused.")
-        if any(self.dependents().values()):
-            raise ValueError("Live dependent resources exist. Retain controllers, CRDs and issued Secrets.")
+        if getattr(self.args, "expected_revision", None) is not None and self.args.expected_revision != release["revision"]:
+            raise ValueError("Reviewed revision changed.")
+        exclude_flux(self)
+        self.check_retention()
         if marker["data"]["state"] != "installed":
             raise ValueError("Release marker requires recovery before removal.")
+        check_identity(self, marker)
+        if self.release() != release or self.marker() != marker:
+            raise ValueError("Release changed during removal checks.")
         marker["data"]["removalActor"] = self.actor()
         marker = self.write(marker, "removing")
+        if self.release() != release:
+            raise ValueError("Release changed before removal.")
         self.run(self.helm + ["uninstall", RELEASE, "--keep-history", "--wait", "--timeout=5m"], timeout=360)
         return self.write(marker, "retained", revision=release["revision"])["data"]
 
@@ -352,7 +381,8 @@ def serve(args):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("operation", choices=["report", "ensure", "install", "remove", "serve"])
+    cli.add_argument("operation", choices=["report", "ensure", "install", "remove", "serve", "upgrade", "rollback", "reconcile"])
+    cli.add_argument("--expected-revision", type=int)
     cli.add_argument("--socket", type=Path)
     cli.add_argument("--kubeconfig", required=True, type=Path)
     cli.add_argument("--context", required=True)
@@ -366,13 +396,25 @@ def main():
     args = cli.parse_args()
     if args.operation != "report" and not args.approve_cluster_scope:
         cli.error("changing cluster resources requires --approve-cluster-scope")
-    if args.operation == "remove" and not args.approve_controller_removal:
-        cli.error("removing controllers requires --approve-controller-removal")
+    if args.operation == "remove" and (not args.approve_controller_removal or
+                                       not args.expected_revision or args.expected_revision < 1):
+        cli.error("removing controllers requires --approve-controller-removal and --expected-revision")
     if args.operation == "serve":
         if not args.socket or not args.chart_dir or not args.keyring or not args.context or args.resume_interrupted:
             cli.error("serve requires --socket, --chart-dir, --keyring and an explicit context; no resume")
         return serve(args)
-    result = getattr(Operation(args), args.operation)()
+    op = Operation(args)
+    op.config_hash = hashlib.sha256(args.kubeconfig.read_bytes()).digest()
+    if args.operation == "reconcile":
+        if not args.expected_revision:
+            cli.error("reconcile requires --expected-revision")
+        result = reconcile(op)
+    elif args.operation in ("upgrade", "rollback"):
+        if not args.chart_dir or not args.keyring or not args.expected_revision or args.expected_revision < 1:
+            cli.error("maintenance requires --expected-revision, --chart-dir and --keyring")
+        result = transition(op)
+    else:
+        result = getattr(op, args.operation)()
     print(json.dumps(result, indent=2))
 
 

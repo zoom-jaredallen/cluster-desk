@@ -1,5 +1,22 @@
 # Small-node measurements
 
+## RC36 Marketplace dependency review
+
+On 13 December 2026 (Sydney), a Raspberry Pi 5 ran a Linux ARM64 test
+binary on one CPU with GOMAXPROCS=1 and low scheduling priority. Each
+iteration read all six empty dependent lists from a loopback fixture and
+generated rollback patches for a matching Flux pair. Three runs of 100
+iterations took 744,038, 708,999 and 709,103 ns per review. The median was
+0.709 ms with 99,857 allocated bytes per review and six bounded GETs.
+Allocations include the fixture. This measures only the dependency and patch
+logic. Browser work, Kubernetes discovery, remote latency and controller
+rollout are outside the benchmark. The subsecond run fell between two RC35
+samples and used no live cluster credentials.
+
+```sh
+GOMAXPROCS=1 go test ./internal/catalog -run '^$' -bench '^BenchmarkControllerReview$' -benchtime 100x -count 3
+```
+
 ## RC35 qualification of the deployed RC34 image
 
 The initial trial on 12 December 2026 used a Raspberry Pi 5 (8 GB), ARM64 K3s

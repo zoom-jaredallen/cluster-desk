@@ -7,6 +7,9 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -131,5 +134,110 @@ func TestLifecycleReadsControllerOutcomes(t *testing.T) {
 		if err != nil || p.State != tc.state || p.Manifest != "" {
 			t.Fatal(p, err)
 		}
+	}
+}
+
+func TestRemovalPreflightCoversAllDependents(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Query().Get("limit") != "1" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		switch r.URL.Path {
+		case "/apis/acme.cert-manager.io/v1/challenges":
+			fmt.Fprint(w, `{"items":[{}]}`)
+		case "/apis/cert-manager.io/v1/clusterissuers":
+			w.WriteHeader(403)
+		case "/apis/acme.cert-manager.io/v1/orders":
+			fmt.Fprint(w, `{"items":[],"metadata":{"continue":"more"}}`)
+		default:
+			fmt.Fprint(w, `{"items":[]}`)
+		}
+	}))
+	defer srv.Close()
+	var p Plan
+	p.retention(reader{context.Background(), srv.Client(), srv.URL})
+	got := map[string]string{}
+	for _, c := range p.Checks {
+		got[c.Resource] = c.State
+	}
+	if len(got) != 7 || got["Challenges"] != "Present" || got["ClusterIssuers"] != "Unknown" || got["Orders"] != "Unknown" || got["Certificates"] != "None observed" || !strings.HasPrefix(got["Removal preflight"], "Blocked") {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestFluxMaintenanceGuardsExistingValues(t *testing.T) {
+	idx, err := currentIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rel, src observed
+	rel.Spec.ReleaseName = "cert-manager"
+	rel.Spec.TargetNamespace = "cert-manager"
+	rel.Spec.ChartRef.Kind = "OCIRepository"
+	rel.Spec.ChartRef.Name = "cert-manager"
+	rel.Spec.Values = previousValues
+	src.Spec.URL = "oci://quay.io/jetstack/charts/cert-manager"
+	src.Spec.Ref = map[string]string{"digest": previousDigest}
+	p := Plan{State: "ready", Checks: []Check{{"Removal preflight", emptyRetention}}}
+	p.fluxChange(&rel, &src, idx)
+	if p.Change != "upgrade" || !strings.Contains(p.Manifest, previousDigest) || !strings.Contains(p.Manifest, idx.Entries[0].ChartDigest) || strings.Count(p.Manifest, `\"op\": \"test\"`) < 6 {
+		t.Fatalf("%+v", p)
+	}
+	rel.Spec.Values = []byte(`{"crds":{"keep":false}}`)
+	blocked := Plan{State: "ready", Checks: p.Checks}
+	blocked.fluxChange(&rel, &src, idx)
+	if blocked.Manifest != "" {
+		t.Fatal("offered to replace custom values")
+	}
+}
+
+func TestRenderFluxMaintenance(t *testing.T) {
+	tool, err := exec.LookPath("kubectl")
+	if err != nil {
+		t.Skip("kubectl kustomize unavailable")
+	}
+	idx, err := currentIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := idx.manifest
+	for _, action := range []string{"rollback", "upgrade"} {
+		var rel, src observed
+		rel.Spec.ReleaseName = "cert-manager"
+		rel.Spec.TargetNamespace = "cert-manager"
+		rel.Spec.ChartRef.Kind = "OCIRepository"
+		rel.Spec.ChartRef.Name = "cert-manager"
+		src.Spec.URL = "oci://quay.io/jetstack/charts/cert-manager"
+		rel.Spec.Values = idx.values
+		src.Spec.Ref = map[string]string{"digest": idx.Entries[0].ChartDigest}
+		target := previousDigest
+		if action == "upgrade" {
+			rel.Spec.Values = previousValues
+			src.Spec.Ref["digest"] = previousDigest
+			target = idx.Entries[0].ChartDigest
+		}
+		plan := Plan{State: "ready", Checks: []Check{{"Removal preflight", emptyRetention}}}
+		plan.fluxChange(&rel, &src, idx)
+		if plan.Change != action {
+			t.Fatalf("expected %s", action)
+		}
+		write("source.yaml", input)
+		write("kustomization.yaml", strings.Replace(plan.Manifest, "{", `{"resources":["source.yaml"],`, 1))
+		data, err := exec.Command(tool, "kustomize", dir).CombinedOutput()
+		if err != nil || !strings.Contains(string(data), target) {
+			t.Fatalf("%s: %v %.250s", action, err, data)
+		}
+		write("source.yaml", strings.Replace(input, src.Spec.Ref["digest"], "moved", 1))
+		if exec.Command(tool, "kustomize", dir).Run() == nil {
+			t.Fatal("stale pin accepted")
+		}
+		input = string(data)
 	}
 }

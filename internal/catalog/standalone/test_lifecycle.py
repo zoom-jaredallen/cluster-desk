@@ -18,7 +18,9 @@ class LifecycleTests(TestCase):
         self.marker = {"data": {"state": "installed", "revision": "1"}}
         self.op.marker = Mock(return_value=self.marker)
         self.op.release = Mock(return_value={"status": "deployed", "description": TAG, "revision": 1})
-        self.op.get = Mock(return_value={"metadata": {"annotations": {"helm.sh/resource-policy": "keep"}}})
+        self.op.get = Mock(return_value={"metadata": {"annotations": {
+            "helm.sh/resource-policy": "keep", "meta.helm.sh/release-name": "cert-manager",
+            "meta.helm.sh/release-namespace": "cert-manager"}}})
         self.op.base_preflight = Mock()
         self.op.health = Mock()
         self.op.run = Mock(side_effect=AssertionError("unexpected mutation"))
@@ -220,6 +222,7 @@ class LifecycleTests(TestCase):
             self.op.install()
 
     def test_live_certificate_blocks_removal(self):
+        self.op.get.side_effect = lambda kind, name: None if "toolkit.fluxcd.io" in name else self.op.get.return_value
         self.op.dependents = Mock(return_value={"certificates.cert-manager.io": 1})
         with self.assertRaisesRegex(ValueError, "Live dependent"):
             self.op.remove()
@@ -230,6 +233,7 @@ class LifecycleTests(TestCase):
             self.op.remove()
 
     def test_missing_retention_policy_blocks_removal(self):
+        self.op.get.side_effect = lambda kind, name: None if "toolkit.fluxcd.io" in name else self.op.get.return_value
         self.op.get.return_value = {"metadata": {}}
         with self.assertRaisesRegex(ValueError, "retention annotation"):
             self.op.remove()

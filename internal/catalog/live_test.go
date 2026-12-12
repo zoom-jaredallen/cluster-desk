@@ -29,7 +29,7 @@ func TestDisposableCertificateRetention(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	for _, c := range p.Checks {
-		if c.Resource == "Removal preflight" && strings.HasPrefix(c.State, "Live Certificates present") {
+		if c.Resource == "Certificates" && c.State == "Present" {
 			return
 		}
 	}

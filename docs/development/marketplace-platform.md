@@ -123,4 +123,4 @@ under the same lock used for dispatch. Never rewrite the original audit event.
 | Worker protocol across Go and Python | `TestInstallerProtocol` uses an inherited Unix socket and substitutes the cluster calls. |
 | Chart pin, approval expiry, namespace replacement, rollout and marker | `python3 -B -m unittest discover -s internal/catalog/standalone` |
 | Phone confirmation, progress, stale operation ID, interrupted POST | `node --test --test-name-pattern='Marketplace' tests/browser.test.mjs` from `web` after the build |
-| Real admission, rollout, runtime cost and recovery on ARM64 and AMD64 | Pending a separately authorized disposable cluster and administrator profile. |
+| Real admission, rollout, runtime cost and recovery on ARM64 and AMD64 | See [candidate qualification](../candidate-qualification.md) for measured coverage and [lab permissions](testing.md#project-lab-access) for target selection. |
