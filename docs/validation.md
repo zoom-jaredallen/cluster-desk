@@ -1,5 +1,27 @@
 # Cluster Desk qualification · 12 December 2026
 
+## 1.5 RC34 administration, Marketplace and inventory performance
+
+[RC34 release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.34) · [Native builds and attestations](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/48961227402) · [Navigation and upgrades](administration-navigation.md)
+
+The candidate verifier independently confirmed commit `bbff7d744212e1093a83ebbba1497492bb897dc6`, the signed index, both native images, chart and offline distributions. All four hosted release files matched their verified hashes.
+
+| Artifact | Digest or SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:a46ae90e66db6e28db3d6ae0c8ddba941e530d99834df00919c5b75a4b039857` |
+| amd64 | `sha256:5e09e3079e99e544b674cfba1d230a534a637344c1983f17c2864480d2696851` |
+| arm64 | `sha256:8aa222900fd7f9a43ffa95fb7a5551718807f87c7058611499d6fc9ccaf1719b` |
+| cluster-desk-1.5.0-rc.34.tgz | `a399b70d83afb8426f8afc1b972e5e288ab624795f22a3c5c9a2002aaef29614` |
+| cluster-desk-values.yaml | `75276bc46b9d702158f419be2d24ee7b58921b58d2c71e4698ede301d1fceda0` |
+| offline-amd64.tar.gz | `abbaf5f4f1243e1328a6eb6b0c723e680269bf03c23001b854b7883eb426aa61` |
+| offline-arm64.tar.gz | `c2e53ec44e52b799726005eae4f1e63068a998cb92f746fc99d3013359b2826f` |
+
+The local suite passed 223 browser checks, 27 web unit tests, Go race tests including MCP, vet, schema migration and compatibility, Helm, standalone recovery and framework checks. The tagged run passed. The parallel main run exposed a race in the disk breadcrumb test. After waiting for the filtered URL before recording it, five local repetitions passed. Only the test and release notes changed after tagging.
+
+Flux applied the verified index and chart on an ARM64 lab host at Helm revision 90. The single-replica replacement briefly returned 502 and 503. After convergence, anonymous access returned 401 and the managed administrator session succeeded. Checked scoped VM search, disk navigation, Marketplace discovery, recent items, favourites, workloads, hosts and settings without changing lab resources through the UI. The original claim stayed bound. The verification CronJob completed on the new image. VM listing remained allowed and cluster role binding creation remained denied.
+
+The upgrade from RC31 preserved a local crash-consistent volume snapshot before schema migration. Restore that snapshot into a separate claim before reverting to RC31. The test did not include a live recovery, a new controller installation, prolonged Pi load or destructive guest actions.
+
 ## Installation history recovery · Raspberry Pi 5 follow-up
 
 Repeated the interrupted-console trial below with the reconciliation changes

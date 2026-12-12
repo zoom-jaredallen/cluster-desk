@@ -11399,6 +11399,11 @@ test("resource workspace keeps the filtered disk route and refuses a replacement
   const { page, disks, calls } = await fixture(t);
   await page.goto(base + "/#/disks?namespace=lab");
   await page.getByLabel("Search resources").fill("root");
+  // Wait for Playwright to observe the history.replaceState event before
+  // capturing the return URL. The input event can arrive first on Linux.
+  await page.waitForURL((url) =>
+    new URLSearchParams(url.hash.split("?")[1]).get("q") === "root",
+  );
   const original = page.url();
   await page.getByRole("button", { name: "root", exact: true }).click();
   await page.getByRole("heading", { level: 1, name: "root" }).waitFor();
