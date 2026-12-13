@@ -2,6 +2,33 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC41 administration workspaces
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49174796491)
+and [tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49175357364)
+passed for `f05c595`. A clean local development run passed 235 main
+browser cases, 27 unit tests, the certificate and developer preview suites,
+SDK checks, Go race tests and chart checks. Rebuilding only the UI can
+remove the SSH WebAssembly assets. Use the complete web build before
+browser testing and keep the served files unchanged during the run.
+
+The Pi development installation upgraded to revision 9. Health, readiness,
+anonymous access denial, PVC identity and Linux ARM64 starter checks passed.
+Kubelab applied GitOps commit `1425b5b2` at Helm revision 102. Both Flux
+reconciliations reached Ready. The pre-upgrade Activity claim, VM instance
+identities and states, cert-manager pod identities and sampled permissions
+matched after rollout. The scheduled verification job completed on the RC41 digest.
+
+In Chromium at 1440 × 900 the three observed guest rows measured 55 px
+each, including one with ten additional addresses. At 390 and 320 px the
+first VM started at 309 px. The address drawer and mobile tools opened
+successfully. The 1024 px dark layout kept document width within the
+viewport. A table can still scroll inside the panel. These are observations
+from one inventory, not guarantees for other column sets or assistive
+technologies. Dashboard threshold and clipboard checks used fixtures.
+Live checks covered the dashboard, workload list, guest navigation, viewer
+reviews and seven matching paged and aggregate viewer identities.
+
 ## 1.5 RC40 viewer access and pagination
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49170715841)

@@ -1,5 +1,27 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC41 administration workspaces
+
+[RC41 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.41) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49175357364) · [Test coverage](candidate-qualification.md#15-rc41-administration-workspaces)
+
+The verified tag points to `f05c595b5c858e69fea181c9d6ab9bd90d0cf66e`.
+All eight published files matched the verified hashes.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:ab2da3f177a5083c51ab2195f418f086803193ad75e31d43add0cabbb6403815` |
+| amd64 | `sha256:f97833b0e7470f56ce9b45b414cfe86ced53bc53ddc7efa942157f37444a64b5` |
+| arm64 | `sha256:d465af4f9fde1bd3920c19ecfa4c15bb87e7820f12ac668593702d4b791ab7ca` |
+| cluster-desk-1.5.0-rc.41.tgz | `eb817106a0fa2db37c36407a395967e15998deb45461acbbf7fff6fe22478b04` |
+| cluster-desk-values.yaml | `cd1e8b42f6d461f71119b87221d934cd286e2daab75fa4b1d65add28ea807284` |
+| deskapp-darwin-amd64.tar.gz | `68837330e3d9b319c083fbc5d638b4db0851ae8865d4b9edb6db952e5627da53` |
+| deskapp-darwin-arm64.tar.gz | `eca2b89caf897c1835da626d4012db02ead50e8c4f175f22c8b284b5ef33aa56` |
+| deskapp-linux-amd64.tar.gz | `10ee20e4fea295be0dd2a70c5193f57fb3a49742d9e4edd36574f664c4cce6fe` |
+| deskapp-linux-arm64.tar.gz | `dd051f236b937112cbf1f55cb44109a19862e95e935949910397dd8bf5382a2c` |
+| offline-amd64.tar.gz | `d1000670be4266f0103bd491e576636ec8b945ad9738bb49e770765b535a08de` |
+| offline-arm64.tar.gz | `be1781762efc78a9274a0deff4a2397b48fae956678e5e809845bd337a359555` |
+
+
 ## 1.5 RC40 viewer access and pagination
 
 [RC40 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.40) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49171361904) · [Test coverage](candidate-qualification.md#15-rc40-viewer-access-and-pagination)
