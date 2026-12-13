@@ -109,7 +109,21 @@ measurement. It cannot establish RC37, RC38 or RC39 endurance or isolated idle c
 The initial trial on 12 December 2026 used a Raspberry Pi 5 (8 GB), ARM64 K3s
 v1.37.3+k3s1 and the digest in [the pinned values](../scripts/performance/rc34-values.yaml).
 All 15 trial requests succeeded. The eight-second trial checks connectivity only.
-The full capture started at 10:29:20 UTC. Results are pending.
+The full capture ran from 12 December at 10:29:20 UTC to 13 December at
+10:59:21 UTC. The report found no issues. All 7,600 inventory reads completed
+without errors and the original pod had zero restarts.
+
+| Phase | Samples | Reads | p95 (ms) | Mean CPU (mCPU) | Peak RSS (MiB) | Peak working set (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Idle, 10 min | 41 | 0 | — | 0.123 | 12.03 | 13.37 |
+| Shared identity, 10 min | 41 | 200 | 9.29 | 0.739 | 11.55 | 12.78 |
+| Distinct identities, 10 min | 41 | 200 | 107.65 | 3.516 | 15.80 | 16.67 |
+| Distinct identities, 24 h | 1,441 | 7,200 | 44.16 | 0.966 | 16.12 | 17.50 |
+
+The 15,200 warnings match the expected two per read for restricted readers
+in the empty namespace. These results cover low-rate, direct-to-pod reads
+of that inventory only. Sampling can miss brief peaks. The capture remains
+private and its SHA-256 matched the host copy before test cleanup.
 
 ### Reproduce the measurement
 
