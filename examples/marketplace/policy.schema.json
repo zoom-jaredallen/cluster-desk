@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "const": "marketplace.clusterdesk.local/v1"
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "publisher": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$"
+          },
+          "repository": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$"
+          },
+          "publicKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{43}=$"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "vm-image",
+                "application",
+                "infrastructure",
+                "viewer",
+                "extension",
+                "collection"
+              ]
+            },
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 6
+          },
+          "minimumRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "viewers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$"
+            },
+            "uniqueItems": true,
+            "minItems": 0,
+            "maxItems": 64
+          }
+        },
+        "required": [
+          "publisher",
+          "repository",
+          "publicKey",
+          "kinds",
+          "minimumRevision"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true,
+      "minItems": 0,
+      "maxItems": 64
+    },
+    "revoked": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "uniqueItems": true,
+      "minItems": 0,
+      "maxItems": 128
+    }
+  },
+  "required": [
+    "apiVersion",
+    "grants",
+    "revoked"
+  ],
+  "additionalProperties": false
+}

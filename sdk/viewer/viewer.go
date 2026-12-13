@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"clusterdesk.local/clusterdesk/internal/modules"
+	"clusterdesk.local/clusterdesk/internal/projection"
 )
 
 const APIVersion = "clusterdesk.local/v2"
@@ -66,7 +66,7 @@ func Encode(m Manifest) ([]byte, error) {
 }
 
 // Check runs the host's strict v2 draft validator, including reserved names.
-func Check(data []byte) error { return modules.CheckDraft(data) }
+func Check(data []byte) error { return projection.CheckDraft(data) }
 
 // Inspect returns the API requirements without interpreting arbitrary paths.
 func Inspect(data []byte) (Report, error) {
@@ -86,10 +86,10 @@ func Inspect(data []byte) (Report, error) {
 }
 
 // Result contains only host-projected fields from synthetic fixtures.
-type Result = modules.Result
+type Result = projection.Result
 
 // Item is a row in a viewer result.
-type Item = modules.Item
+type Item = projection.Item
 
 // Preview projects at most 500 synthetic objects from a JSON array of up to 1 MiB.
-func Preview(data, samples []byte) (Result, error) { return modules.PreviewDraft(data, samples) }
+func Preview(data, samples []byte) (Result, error) { return projection.PreviewDraft(data, samples) }

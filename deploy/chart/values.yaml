@@ -101,6 +101,9 @@ modulesConfigMap: ""
 # Separate trust ConfigMap containing public.pem. Mount this first to review
 # signed viewers. Keep it when removing the last viewer.
 moduleTrustConfigMap: ""
+# Use distinct immutable ConfigMaps. Rotate names to trigger a rollout.
+publisherPolicyConfigMap: ""
+repositoryConfigMap: ""
 
 # Opt-in report processing. Supply measurements.json in the release namespace
 # or pin a trusted application test image that writes /measurements/measurements.json.

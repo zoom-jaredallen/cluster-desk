@@ -29,7 +29,11 @@ deskapp test [DIRECTORY]
 deskapp compatibility [DIRECTORY]
 deskapp benchmark [-iterations 100] [DIRECTORY]
 deskapp package -key SIGNING.pem -out VIEWER.zip [DIRECTORY]
-deskapp verify -public-key TRUSTED.pem VIEWER.zip`
+deskapp verify -public-key TRUSTED.pem VIEWER.zip
+deskapp registry sign INDEX PRIVATE.pem
+deskapp registry verify INDEX SIGNATURE POLICY
+deskapp registry git DIRECTORY COMMIT SIGNATURE POLICY
+deskapp registry oci DIRECTORY LAYER-DIGEST SIGNATURE POLICY`
 
 var ready = map[string]string{"Ready": "condition.Ready", "Interval": "spec.interval"}
 var templates = map[string][]viewer.Resource{
@@ -74,6 +78,8 @@ func run(args []string) error {
 		return nil
 	case "test", "benchmark", "compatibility":
 		return runChecks(args[0], args[1:])
+	case "registry":
+		return registry(args[1:])
 	case "dev":
 		return runDev(args[1:])
 	case "package", "verify":

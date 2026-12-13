@@ -5,9 +5,7 @@ export function canReviewOffer(
   offer: ExtensionOffer,
 ) {
   return (
-    inventory.canReview &&
-    !!inventory.signer &&
-    inventory.signer === offer.signer
+    inventory.canReview && trustsViewer(inventory, offer.name, offer.signer)
   );
 }
 
@@ -23,4 +21,16 @@ export function newer(candidate: string, current: string) {
         : left[i].length > right[i].length;
   }
   return false;
+}
+
+export function trustsViewer(
+  inventory: ExtensionInventory,
+  name: string,
+  signer: string,
+) {
+  const scoped =
+    inventory.publishers?.filter((a) => a.viewers.includes(name)) ?? [];
+  return scoped.length
+    ? scoped.some((a) => !a.revoked && a.fingerprint === signer)
+    : !!inventory.signer && inventory.signer === signer;
 }

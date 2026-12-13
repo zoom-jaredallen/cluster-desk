@@ -139,3 +139,8 @@ export async function verifySignature(
     data,
   );
 }
+export type {
+  PackageKind,
+  PackageDescriptor,
+  RepositoryIndex,
+} from "./marketplace.ts";

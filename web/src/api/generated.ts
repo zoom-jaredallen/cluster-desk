@@ -2472,6 +2472,37 @@ export type ExtensionInfo = {
   verified: boolean;
   enabled: boolean;
   permissions: Array<ExtensionPermission>;
+  signer?: string;
+};
+
+export type MarketPublisher = {
+  publisher: string;
+  repository: string;
+  fingerprint: string;
+  kinds: Array<string>;
+  viewers: Array<string>;
+  minimumRevision: number;
+  revoked: boolean;
+};
+
+export type MarketPackage = {
+  id: string;
+  title: string;
+  kind: string;
+  version: string;
+  publisher: string;
+  repository: string;
+  source: string;
+  signer: string;
+  digest: string;
+  artifact: string;
+  minHost: string;
+  architectures: Array<string>;
+  dependencies: Array<string>;
+  permissions: Array<string>;
+  memoryMiB: number;
+  cpuM: number;
+  revision: number;
 };
 
 export type ExtensionInventory = {
@@ -2480,6 +2511,10 @@ export type ExtensionInventory = {
   canReview: boolean;
   items: Array<ExtensionInfo>;
   offers?: Array<ExtensionOffer>;
+  packages?: Array<MarketPackage>;
+  publishers?: Array<MarketPublisher>;
+  registryError?: string;
+  policyDigest?: string;
 };
 
 export type ExtensionRequest = {

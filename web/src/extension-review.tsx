@@ -11,7 +11,7 @@ import type {
   ApplicationDependency,
 } from "./api/generated";
 import { Drawer, NameList, Pair, Status } from "./components";
-import { canReviewOffer, newer } from "./viewer-versions";
+import { trustsViewer, canReviewOffer, newer } from "./viewer-versions";
 import { Lifecycle } from "./marketplace";
 
 export type ViewerSelection =
@@ -397,9 +397,9 @@ export function ExtensionWorkspace({
       : undefined;
   const eligible =
     !!inventory?.canReview &&
-    !!inventory.signer &&
+    (!!inventory.signer || !!inventory.policyDigest) &&
     (manual ||
-      (removal ? !!viewer : !!offer && inventory.signer === offer.signer));
+      (removal ? !!viewer : !!offer && canReviewOffer(inventory, offer)));
 
   const expiredByRefresh =
     !!result &&
@@ -407,7 +407,11 @@ export function ExtensionWorkspace({
       (!!inventory &&
         (!inventory.canReview ||
           inventory.revision !== result.baseline ||
-          inventory.signer !== result.plan.signer)));
+          !trustsViewer(
+            inventory,
+            result.plan.candidate?.name ?? result.plan.current?.name ?? "",
+            result.plan.signer,
+          ))));
   const expired = result?.expired || expiredByRefresh;
 
   useEffect(() => {
@@ -610,9 +614,9 @@ export function ExtensionWorkspace({
                   </ul>
                 </section>
               )}
-              {viewer.verified && inventory?.signer && (
+              {viewer.verified && (viewer.signer || inventory?.signer) && (
                 <Pair name="Trusted signer fingerprint">
-                  <code>{inventory.signer}</code>
+                  <code>{viewer.signer || inventory?.signer}</code>
                 </Pair>
               )}
               <h3>Declared read permissions</h3>

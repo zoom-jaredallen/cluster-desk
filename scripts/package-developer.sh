@@ -26,10 +26,13 @@ done
 "$work/deskapp" benchmark -iterations 5 "$work/starters/custom" >/dev/null
 cp docs/developer-kit.md "$work/README.md"
 cp web/dist/third-party-notices.txt "$work/"
-cp sdk/typescript/{index.ts,contract.ts,example.ts,README.md,viewer.test.mjs,tsconfig.json} "$work/typescript/"
-cp go.mod go.sum "$work/go-sdk/"
+cp sdk/typescript/{index.ts,marketplace.ts,contract.ts,example.ts,README.md,viewer.test.mjs,tsconfig.json} "$work/typescript/"
+awk '/^module |^go / {print} $1=="sigs.k8s.io/json" {print "require " $1 " " $2}' go.mod >"$work/go-sdk/go.mod"
+grep '^sigs.k8s.io/json ' go.sum >"$work/go-sdk/go.sum"
+cp -R examples/marketplace "$work/starters/marketplace"
+cp docs/registry.md "$work/REGISTRY.md"
 # Include only the SDK's local source dependency graph. No checkout needed.
-go list -deps -f '{{if and .Module .Module.Main}}{{range .GoFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}{{end}}' ./sdk/viewer |
+go list -deps -f '{{if and .Module .Module.Main}}{{range .GoFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}{{range .EmbedFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}{{end}}' ./sdk/viewer ./sdk/marketplace |
 while IFS= read -r file; do
   [[ -n "$file" ]] || continue
   [[ "$file" == "$PWD/"* ]]
@@ -38,11 +41,11 @@ while IFS= read -r file; do
   cp "$file" "$dest"
 done
 cp sdk/viewer/{README.md,viewer_test.go} "$work/go-sdk/sdk/viewer/"
-(cd "$work/go-sdk" && go test ./sdk/viewer)
+(cd "$work/go-sdk" && go test ./sdk/...)
 node --experimental-strip-types --test "$work/typescript/viewer.test.mjs"
 pack() {
   printf '%s\n' "$commit" >"$work/COMMIT"
-  tar -czf "$out/deskapp-$1-$arch.tar.gz" -C "$work" deskapp COMMIT README.md starters go-sdk typescript third-party-notices.txt
+  tar -czf "$out/deskapp-$1-$arch.tar.gz" -C "$work" deskapp COMMIT README.md REGISTRY.md starters go-sdk typescript third-party-notices.txt
 }
 pack "$host"
 if [[ "$host" == linux ]]; then

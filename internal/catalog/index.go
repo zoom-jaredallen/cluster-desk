@@ -27,6 +27,7 @@ type Index struct {
 	SchemaVersion int     `json:"schemaVersion"`
 	Published     string  `json:"published"`
 	Entries       []Entry `json:"entries"`
+	inventory     []Entry
 	manifest      string
 	values        []byte
 }
@@ -61,8 +62,26 @@ func verifiedIndex(fsys fs.FS, key ed25519.PublicKey) (*Index, error) {
 	if err := json.Unmarshal(data, &index); err != nil {
 		return nil, err
 	}
-	if index.SchemaVersion != 1 || len(index.Entries) != 2 || index.Entries[0].ID != "cert-manager" || index.Entries[1].ID != "flux" {
+	if index.SchemaVersion != 1 || len(index.Entries) > 256 {
 		return nil, errors.New("unsupported curated catalog")
+	}
+	// The release inventory may grow independently of the two privileged
+	// controller adapters. Never dispatch an unknown entry to an installer.
+	index.inventory = index.Entries
+	entries := map[string]Entry{}
+	for _, entry := range index.inventory {
+		if entry.ID == "" || entries[entry.ID].ID != "" {
+			return nil, errors.New("invalid curated identity")
+		}
+		entries[entry.ID] = entry
+	}
+	index.Entries = nil
+	for _, id := range []string{"cert-manager", "flux"} {
+		entry, ok := entries[id]
+		if !ok {
+			return nil, errors.New("missing controller adapter input")
+		}
+		index.Entries = append(index.Entries, entry)
 	}
 	manifest, err := readLimited(fsys, "cert-manager.yaml", 64<<10)
 	if err != nil {

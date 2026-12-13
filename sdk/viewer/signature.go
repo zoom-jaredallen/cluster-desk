@@ -9,7 +9,8 @@ import (
 	"errors"
 	"strings"
 
-	"clusterdesk.local/clusterdesk/internal/modules"
+	"crypto/sha256"
+	"encoding/hex"
 )
 
 func keyBytes(data []byte, label string) ([]byte, error) {
@@ -53,7 +54,13 @@ func ParsePublicKey(data []byte) (ed25519.PublicKey, error) {
 }
 
 // Fingerprint returns the host's SHA-256 fingerprint of a raw public key.
-func Fingerprint(key ed25519.PublicKey) string { return modules.Fingerprint(key) }
+func Fingerprint(key ed25519.PublicKey) string {
+	if len(key) == 0 {
+		return ""
+	}
+	d := sha256.Sum256(key)
+	return hex.EncodeToString(d[:])
+}
 
 // Sign validates a v2 manifest and signs its exact bytes. The return value
 // is ready to write as the detached app.json.sig file.

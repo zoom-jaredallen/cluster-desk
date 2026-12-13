@@ -1,0 +1,105 @@
+# Signed Marketplace repositories
+
+RC39 reads a common inventory from bundled controller and viewer adapters
+and signed directory snapshots. Use **Marketplace → Repositories** as a
+write-enabled cluster administrator to inspect publishers, versions,
+architectures, requested permissions and artifact hashes. Select a package
+for details. The browser receives public inventory only.
+
+The bundled controller planner still recognizes its audited cert-manager
+and Flux inputs. An imported name cannot substitute a chart, grant access
+or enable a handler. Snapshot entries describe packages. This release
+does not download or execute their artifacts, install images or applications,
+resolve dependency graphs, or compare minimum versions with a live cluster.
+A signature authenticates the index bytes. Verify artifact bytes independently
+against their digest before using them.
+
+## Try a local repository
+
+Use the extracted developer kit in a temporary directory. In a checkout,
+use examples/marketplace instead of starters/marketplace. The Ubuntu Server,
+Pi-hole and cert-manager examples use invented requirements, placeholder
+digests and reserved example.invalid addresses. Never deploy these fixtures.
+
+```sh
+umask 077
+mkdir private snapshots trust
+openssl genpkey -algorithm ED25519 -out private/key.pem
+pub=$(openssl pkey -in private/key.pem -pubout -outform DER | tail -c 32 | openssl base64 -A)
+cat >trust/policy.json <<POLICY
+{
+  "apiVersion":"marketplace.clusterdesk.local/v1",
+  "grants":[{
+    "publisher":"lab","repository":"examples","publicKey":"$pub",
+    "minimumRevision":1,"kinds":["vm-image","application","infrastructure"]
+  }],
+  "revoked":[]
+}
+POLICY
+cp starters/marketplace/index.json snapshots/examples.json
+./deskapp registry sign snapshots/examples.json private/key.pem > snapshots/examples.json.sig
+./deskapp registry verify snapshots/examples.json snapshots/examples.json.sig trust/policy.json
+```
+
+In real installations provision the approved 32-byte Ed25519 public key
+independently, encoded in standard base64. Keep private keys outside the
+checkout, distribution and server. The Go package sdk/marketplace supplies
+Parse, Encode, Sign, NewStore and Verify. The editor schemas sit beside
+the reference index. The Go validator additionally checks duplicate JSON
+keys, overlapping releases, field semantics, signatures and size limits.
+
+## Stage Git or OCI snapshots
+
+Use a trusted checkout or an OCI image layout already fetched with your
+normal client. The CLI reads Git's root index.json at a full commit ID or
+the exact uncompressed JSON layer blob at a SHA-256 digest. Provide the
+detached signature and the separately approved policy. These commands
+emit the original bytes only after verification. A mutable branch, tag
+or OCI manifest digest cannot replace the requested object.
+
+```sh
+./deskapp registry git "$checkout" "$commit" "$signature" trust/policy.json > candidate.json
+./deskapp registry oci "$layout" "$layerDigest" "$signature" trust/policy.json > candidate.json
+```
+
+Choose one source. On success, stage the candidate and matching signature
+as REPOSITORY.json and REPOSITORY.json.sig. Never redirect over a live file.
+There is no background polling, outbound credential exchange or web fetch.
+Use Flux to promote versioned immutable snapshots. A repository can supply
+up to 256 offers and 256 KiB of metadata. A directory supports 32 indexes and
+512 offers total, subject to the ConfigMap size limit. An invalid index
+withholds all imported rows. A malformed trust policy or untrusted loaded
+viewer fails startup. Restore the prior validated inputs to recover.
+
+## Trust, rotation and deployment
+
+An index declares publisher, repository, positive revision and packages.
+Each package has an ID, numeric version, type, title, supported architectures,
+minimum host version, dependencies, permissions, artifact URI and digest.
+CPU in millicores and memory in MiB are optional. Zero means unspecified.
+List separate VM images per architecture. Supported kinds are vm-image,
+application, infrastructure, extension, viewer and collection. Dependencies
+refer to package IDs. Keep publisher and repository identities with every ID.
+
+Each grant authorizes one repository, publisher, allowed kinds and minimum
+revision. The minimum is an operator-managed rollback floor. Advance it
+when promoting an index. There is no implicit high-water mark. To rotate,
+temporarily add the new key with the same owner and minimum revision, sign
+the next snapshot, then revoke the old raw key's lowercase SHA-256 hex
+fingerprint in revoked. Preserve the revoked grant for an explicit denial.
+Trusted keys may sign only the listed kinds. Independently add a viewers
+array of exact viewer names to a viewer grant to authorize review and
+startup of signed viewer files. A scoped name takes precedence over the
+legacy default key, even if all its scoped grants are revoked. Removing the
+last grant returns the name to default policy. Re-sign or withdraw affected
+viewers before revoking. The controller release key remains independent.
+
+Use separate immutable ConfigMaps for policy.json and repository files.
+Set publisherPolicyConfigMap and repositoryConfigMap in the Helm values,
+keeping modulesConfigMap and moduleTrustConfigMap separate. For a direct
+process set CLUSTERDESK_PUBLISHER_POLICY to the file path and
+CLUSTERDESK_REPOSITORY_DIR to the snapshot directory. Policy alone is valid.
+Reload by changing the immutable names and rolling out. Browser refresh
+reads the running snapshot. Preserve the earlier trusted configuration for
+rollback, without re-enabling revoked keys. Before downgrading to RC38,
+remove scoped viewers or re-sign them under its single trusted key.

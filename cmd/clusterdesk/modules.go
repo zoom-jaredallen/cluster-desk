@@ -11,6 +11,13 @@ import (
 
 func loadModules(mode string) (*modules.Registry, error) {
 	dir, key := os.Getenv("CLUSTERDESK_MODULE_DIR"), os.Getenv("CLUSTERDESK_MODULE_PUBLIC_KEY")
+	policy, repos := os.Getenv("CLUSTERDESK_PUBLISHER_POLICY"), os.Getenv("CLUSTERDESK_REPOSITORY_DIR")
+	if policy != "" {
+		return modules.NewWithPublishers(dir, key, policy, repos)
+	}
+	if repos != "" {
+		return nil, errors.New("repository snapshots require a separate publisher policy")
+	}
 	if key != "" {
 		return modules.NewVerified(dir, key)
 	}

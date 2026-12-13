@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.38",
+    "version": "1.5.0-rc.39",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -19820,6 +19820,9 @@
             "items": {
               "$ref": "#/components/schemas/ExtensionPermission"
             }
+          },
+          "signer": {
+            "type": "string"
           }
         },
         "required": [
@@ -19831,6 +19834,133 @@
           "enabled",
           "permissions"
         ]
+      },
+      "MarketPublisher": {
+        "type": "object",
+        "properties": {
+          "publisher": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "viewers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minimumRevision": {
+            "type": "integer"
+          },
+          "revoked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "publisher",
+          "repository",
+          "fingerprint",
+          "kinds",
+          "viewers",
+          "minimumRevision",
+          "revoked"
+        ],
+        "additionalProperties": false
+      },
+      "MarketPackage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "artifact": {
+            "type": "string"
+          },
+          "minHost": {
+            "type": "string"
+          },
+          "architectures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memoryMiB": {
+            "type": "integer"
+          },
+          "cpuM": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "version",
+          "publisher",
+          "repository",
+          "source",
+          "signer",
+          "digest",
+          "artifact",
+          "minHost",
+          "architectures",
+          "dependencies",
+          "permissions",
+          "memoryMiB",
+          "cpuM",
+          "revision"
+        ],
+        "additionalProperties": false
       },
       "ExtensionInventory": {
         "type": "object",
@@ -19855,6 +19985,24 @@
             "items": {
               "$ref": "#/components/schemas/ExtensionOffer"
             }
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketPackage"
+            }
+          },
+          "publishers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketPublisher"
+            }
+          },
+          "registryError": {
+            "type": "string"
+          },
+          "policyDigest": {
+            "type": "string"
           }
         },
         "required": [

@@ -298,3 +298,12 @@ helm template desk "$chart" -n desk -f "$values" "${git_opts[@]}" --set gitInteg
 grep -q 'CLUSTERDESK_GIT_NAMESPACE, value: "desk"' "$out/git"
 grep -q 'secretName: cluster-desk-github' "$out/git"
 grep -q 'mountPath: /etc/clusterdesk/github, readOnly: true' "$out/git"
+
+# Trust and publisher-controlled content must never share a volume.
+helm template desk deploy/chart --set publisherPolicyConfigMap=trust,repositoryConfigMap=offers | grep 'CLUSTERDESK_REPOSITORY_DIR' >/dev/null
+for values in repositoryConfigMap=offers publisherPolicyConfigMap=same,repositoryConfigMap=same publisherPolicyConfigMap=same,modulesConfigMap=same; do
+  if helm template desk deploy/chart --set "$values" >/dev/null 2>&1; then
+    echo "unsafe marketplace settings were accepted" >&2
+    exit 1
+  fi
+done

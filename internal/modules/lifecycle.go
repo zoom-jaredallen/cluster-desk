@@ -29,11 +29,11 @@ func (r *Registry) externalPackages() packageSet {
 // contribute to its revision but their metadata is shown only to administrators.
 func (r *Registry) Extensions(admin bool) client.ExtensionInventory {
 	packages := r.externalPackages()
-	signer := Fingerprint(r.key)
+	signer := r.identity()
 	inv := client.ExtensionInventory{
 		Revision:  snapshotRevision(packages, signer, r.disabled),
-		Signer:    signer,
-		CanReview: admin && signer != "",
+		Signer:    Fingerprint(r.key),
+		CanReview: admin && r.hasSigner(),
 		Items:     []client.ExtensionInfo{},
 	}
 	for _, name := range slices.Sorted(maps.Keys(packages)) {
@@ -41,6 +41,9 @@ func (r *Registry) Extensions(admin bool) client.ExtensionInventory {
 		if admin || enabled {
 			inv.Items = append(inv.Items, packages[name].info(enabled))
 		}
+	}
+	if admin {
+		r.publishers(&inv)
 	}
 	return inv
 }
@@ -67,7 +70,7 @@ func (p *viewerPackage) info(enabled bool) client.ExtensionInfo {
 	}
 	return client.ExtensionInfo{
 		Name: p.Name, Version: p.Version, ApiVersion: p.APIVersion,
-		Digest: p.digest, Verified: p.signature != "", Enabled: enabled,
+		Signer: p.signer, Digest: p.digest, Verified: p.signature != "", Enabled: enabled,
 		Permissions: permissions,
 	}
 }
@@ -92,8 +95,8 @@ func snapshotRevision(packages packageSet, signer string, disabled map[string]bo
 // Review prepares a Git handoff without changing registry or Kubernetes state.
 // It assumes the caller has already passed the server's authorization check.
 func (r *Registry) Review(req client.ExtensionRequest) (client.ExtensionPlan, error) {
-	signer := Fingerprint(r.key)
-	if signer == "" {
+	signer := r.identity()
+	if !r.hasSigner() {
 		return client.ExtensionPlan{}, reviewError(http.StatusForbidden, "configure a trusted Ed25519 public key before reviewing viewers")
 	}
 	packages := r.externalPackages()
@@ -119,11 +122,13 @@ func (r *Registry) Review(req client.ExtensionRequest) (client.ExtensionPlan, er
 	var before, after []client.ExtensionPermission
 	var name string
 	if current != nil {
+		p.Signer = current.signer
 		name = current.Name
 		info := current.info(r.Enabled(name))
 		before, p.Current = info.Permissions, &info
 	}
 	if candidate != nil {
+		p.Signer = candidate.signer
 		name = candidate.Name
 		info := candidate.info(r.Enabled(name))
 		after, p.Candidate = info.Permissions, &info
@@ -176,7 +181,7 @@ func (r *Registry) reviewChange(req client.ExtensionRequest, packages packageSet
 		if len(req.Signature) > maxSignature {
 			return "", nil, nil, reviewError(http.StatusRequestEntityTooLarge, "the detached base64 signature must be no more than 256 bytes")
 		}
-		candidate, err = parsePackage(r.key, []byte(req.Manifest), req.Signature)
+		candidate, err = r.parse([]byte(req.Manifest), req.Signature)
 		if err != nil {
 			return "", nil, nil, reviewError(http.StatusUnprocessableEntity, err.Error())
 		}

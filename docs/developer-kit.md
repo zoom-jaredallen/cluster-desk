@@ -7,13 +7,13 @@ declaration, so it does not need a separate binary for each cluster architecture
 
 ## First preview
 
-Download the [release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.38).
+Download the [release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.39).
 Choose `linux` or `darwin` and `arm64` or `amd64`. Verify the archive on a
 connected computer with GitHub CLI before transferring it offline.
 
 ```sh
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.38
+tag=v1.5.0-rc.39
 archive=deskapp-darwin-arm64.tar.gz
 gh release download "$tag" --repo "$repo" --pattern "$archive"
 gh attestation verify "$archive" --repo "$repo" --source-ref "refs/tags/$tag" \
@@ -95,3 +95,10 @@ From the repository root with the Go and Node versions used in CI, run
 Find the host archive under `artifacts/`. The preview assets are built
 separately from the cluster console. Run `make verify-development` with
 Chrome and the repository test prerequisites for the full suite.
+
+## Publish a repository snapshot
+
+RC39 includes a lightweight Go module for viewer and Marketplace authoring.
+Use the signed repository guide in REGISTRY.md (docs/registry.md in source)
+and the example index and editor schemas in starters/marketplace. Registry
+entries are descriptive and confer no installation or viewer permissions.

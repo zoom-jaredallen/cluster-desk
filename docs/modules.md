@@ -43,9 +43,9 @@ external registries or automatically install an update.
 
 ## Before upgrading
 
-Deployed profiles now require a separate Ed25519 public key when mounting a viewer directory. Sign legacy v1 packages and set the trust reference before upgrading. As a temporary migration option, set `CLUSTERDESK_ALLOW_UNSIGNED_V1=true` without a trust key for an existing administrator-managed v1 directory. Local loopback mode also accepts that legacy format. Versioned v2 viewers always require signatures. A configured key applies to every file.
+Deployed profiles now require a separate Ed25519 public key when mounting a viewer directory. Sign legacy v1 packages and set the trust reference before upgrading. As a temporary migration option, set `CLUSTERDESK_ALLOW_UNSIGNED_V1=true` without a trust key for an existing administrator-managed v1 directory. Local loopback mode also accepts that legacy format. Versioned v2 viewers always require signatures. Explicit viewer grants take precedence over the default key.
 
-Keep trust and package publishing under separate control. Use immutable, independently named ConfigMaps and restrict who can replace them, change the Deployment or edit its Git source. One installation trusts one viewer key. To rotate, validate the complete set under the new key and roll out both references together. Retain the old pair for recovery.
+Keep trust and package publishing under separate control. Use immutable, independently named ConfigMaps and restrict who can replace them, change the Deployment or edit its Git source. The default key covers unscoped viewers. [Publisher grants](registry.md) can restrict individual names. To rotate, validate the complete set under the new key and roll out both references together. Retain the old pair for recovery.
 
 ## Try the curated Flux viewer
 

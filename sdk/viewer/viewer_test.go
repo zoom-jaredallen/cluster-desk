@@ -9,11 +9,9 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"os"
-	"path/filepath"
+
 	"testing"
 
-	"clusterdesk.local/clusterdesk/internal/modules"
 	"clusterdesk.local/clusterdesk/sdk/viewer"
 )
 
@@ -116,15 +114,5 @@ func TestSignForHost(t *testing.T) {
 	}
 	if _, err := viewer.ParsePrivateKey(append(privBytes, privBytes...)); err == nil {
 		t.Fatal("accepted concatenated keys")
-	}
-	dir := t.TempDir()
-	for name, b := range map[string][]byte{"app.json": data, "app.json.sig": []byte(sig), "trust.pem": pubBytes} {
-		if err := os.WriteFile(filepath.Join(dir, name), b, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r, err := modules.NewVerified(dir, filepath.Join(dir, "trust.pem"))
-	if err != nil || !r.Enabled("lab-widgets") {
-		t.Fatalf("host rejected signed draft: %v", err)
 	}
 }

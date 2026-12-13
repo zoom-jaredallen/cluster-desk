@@ -25,6 +25,14 @@ func (s *Server) extensions(w http.ResponseWriter, r *http.Request, c *http.Clie
 	}
 	inventory := s.Modules.Extensions(s.canReviewExtensions(r))
 	inventory.Offers = catalog.ViewerOffers()
+	if s.canReviewExtensions(r) {
+		bundled, err := (catalog.Bundled{}).Packages()
+		if err != nil {
+			inventory.RegistryError = "Bundled catalog verification failed."
+		} else {
+			inventory.Packages = append(bundled, inventory.Packages...)
+		}
+	}
 	output(w, http.StatusOK, inventory)
 	return nil
 }

@@ -30,6 +30,15 @@
 {{- fail "Private export requires managed writes, HTTPS public URL, persistent Activity and an independent export policy" }}
 {{- end }}
 {{- end }}
+{{- if and .Values.repositoryConfigMap (not .Values.publisherPolicyConfigMap) }}
+{{- fail "A repository requires an independent publisherPolicyConfigMap" }}
+{{- end }}
+{{- if and .Values.publisherPolicyConfigMap (or (eq .Values.publisherPolicyConfigMap .Values.repositoryConfigMap) (eq .Values.publisherPolicyConfigMap .Values.modulesConfigMap) (eq .Values.publisherPolicyConfigMap .Values.moduleTrustConfigMap)) }}
+{{- fail "Keep publisher trust separate from all other package files" }}
+{{- end }}
+{{- if and .Values.repositoryConfigMap (or (eq .Values.repositoryConfigMap .Values.modulesConfigMap) (eq .Values.repositoryConfigMap .Values.moduleTrustConfigMap)) }}
+{{- fail "Keep repository files separate from viewer files and trust" }}
+{{- end }}
 {{- if and .Values.modulesConfigMap (eq .Values.modulesConfigMap .Values.moduleTrustConfigMap) }}
 {{- fail "Mount viewer trust in a separate moduleTrustConfigMap" }}
 {{- end }}
@@ -256,6 +265,14 @@ spec:
             - name: CLUSTERDESK_VIEWER_USER
               value: {{ .Values.proxyViewerUser | quote }}
             {{- end }}
+            {{- if .Values.publisherPolicyConfigMap }}
+            - name: CLUSTERDESK_PUBLISHER_POLICY
+              value: /etc/clusterdesk/publishers/policy.json
+            {{- end }}
+            {{- if .Values.repositoryConfigMap }}
+            - name: CLUSTERDESK_REPOSITORY_DIR
+              value: /etc/clusterdesk/repositories
+            {{- end }}
             {{- if .Values.moduleTrustConfigMap }}
             - name: CLUSTERDESK_MODULE_PUBLIC_KEY
               value: /etc/clusterdesk/module-trust/public.pem
@@ -324,6 +341,16 @@ spec:
             {{- end }}
             - {name: backup-key, mountPath: /etc/clusterdesk/backup, readOnly: true}
             {{- end }}
+            {{- if .Values.publisherPolicyConfigMap }}
+            - name: publishers
+              mountPath: /etc/clusterdesk/publishers
+              readOnly: true
+            {{- end }}
+            {{- if .Values.repositoryConfigMap }}
+            - name: repositories
+              mountPath: /etc/clusterdesk/repositories
+              readOnly: true
+            {{- end }}
             {{- if .Values.moduleTrustConfigMap }}
             - name: module-trust
               mountPath: /etc/clusterdesk/module-trust
@@ -389,6 +416,16 @@ spec:
             defaultMode: 0440
             items:
               - {key: key, path: key}
+        {{- end }}
+        {{- if .Values.publisherPolicyConfigMap }}
+        - name: publishers
+          configMap:
+            name: {{ .Values.publisherPolicyConfigMap | quote }}
+        {{- end }}
+        {{- if .Values.repositoryConfigMap }}
+        - name: repositories
+          configMap:
+            name: {{ .Values.repositoryConfigMap | quote }}
         {{- end }}
         {{- if .Values.moduleTrustConfigMap }}
         - name: module-trust

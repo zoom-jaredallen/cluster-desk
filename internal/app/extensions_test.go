@@ -204,7 +204,7 @@ func TestCuratedExtensionReview(t *testing.T) {
 	s := Server{Mode: "local", Writes: true, Modules: reg, Cluster: &kube.Connection{Base: upstream.URL, Transport: upstream.Client().Transport}}
 	h := s.Handler()
 	var inventory client.ExtensionInventory
-	if err = json.Unmarshal(extensionCall(h, "GET", "", nil).Body.Bytes(), &inventory); err != nil || len(inventory.Offers) != 2 {
+	if err = json.Unmarshal(extensionCall(h, "GET", "", nil).Body.Bytes(), &inventory); err != nil || len(inventory.Offers) != 2 || len(inventory.Packages) != 4 {
 		t.Fatal(err)
 	}
 	for _, offer := range inventory.Offers {

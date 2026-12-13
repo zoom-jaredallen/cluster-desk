@@ -1,31 +1,59 @@
 package catalog
 
 import (
-	_ "embed"
+	"embed"
+	"errors"
+	"io/fs"
+	"strings"
+	"sync"
 
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/sdk/viewer"
 )
 
-// These are offers, never an installed trust root. Changing a single byte
-// invalidates the detached signature. The integration test checks both offers
-// against the separately distributed public.pem through the review endpoint.
-const viewerSigner = "a20b19dfc8030cea4c31db4cc2b337fd80b0766a9c7f0e0a127b5e1c438a597e"
+// These offers never establish trust for installation.
+//
+//go:embed viewers/*
+var offers embed.FS
 
-//go:embed viewers/flux-sources-1.0.0.json
-var gitViewer string
-
-//go:embed viewers/flux-sources-1.0.0.json.sig
-var gitSignature string
-
-//go:embed viewers/flux-sources-1.1.0.json
-var sourcesViewer string
-
-//go:embed viewers/flux-sources-1.1.0.json.sig
-var sourcesSignature string
-
-func ViewerOffers() []client.ExtensionOffer {
-	return []client.ExtensionOffer{
-		{Name: "flux-sources", Version: "1.1.0", Description: "Inspect readiness and refresh intervals for Flux Git and OCI repositories.", Manifest: sourcesViewer, Signature: sourcesSignature, Signer: viewerSigner},
-		{Name: "flux-sources", Version: "1.0.0", Description: "Inspect readiness and refresh intervals for Flux Git repositories.", Manifest: gitViewer, Signature: gitSignature, Signer: viewerSigner},
+var verifiedOffers = sync.OnceValues(func() ([]client.ExtensionOffer, error) {
+	pem, err := offers.ReadFile("viewers/public.pem")
+	if err != nil {
+		return nil, err
 	}
-}
+	key, err := viewer.ParsePublicKey(pem)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := fs.Glob(offers, "viewers/*.json")
+	if err != nil {
+		return nil, err
+	}
+	out := []client.ExtensionOffer{}
+	for i := len(paths) - 1; i >= 0; i-- {
+		path := paths[i]
+		data, err := offers.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		sig, err := offers.ReadFile(path + ".sig")
+		if err != nil {
+			return nil, err
+		}
+		if err := viewer.Verify(data, string(sig), key); err != nil {
+			return nil, err
+		}
+		report, err := viewer.Inspect(data)
+		if err != nil || path != "viewers/"+report.Name+"-"+report.Version+".json" {
+			return nil, errors.New("inconsistent viewer offer")
+		}
+		kinds := []string{}
+		for _, req := range report.Requirements {
+			kinds = append(kinds, req.Kind)
+		}
+		out = append(out, client.ExtensionOffer{Name: report.Name, Version: report.Version, Description: "Inspect " + strings.Join(kinds, ", ") + " resources.", Manifest: string(data), Signature: string(sig), Signer: viewer.Fingerprint(key)})
+	}
+	return out, nil
+})
+
+func ViewerOffers() []client.ExtensionOffer { v, _ := verifiedOffers(); return v }

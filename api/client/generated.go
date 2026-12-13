@@ -2473,14 +2473,49 @@ type ExtensionInfo struct {
 	Verified    bool                  `json:"verified"`
 	Enabled     bool                  `json:"enabled"`
 	Permissions []ExtensionPermission `json:"permissions"`
+	Signer      string                `json:"signer,omitempty"`
+}
+
+type MarketPublisher struct {
+	Publisher       string   `json:"publisher"`
+	Repository      string   `json:"repository"`
+	Fingerprint     string   `json:"fingerprint"`
+	Kinds           []string `json:"kinds"`
+	Viewers         []string `json:"viewers"`
+	MinimumRevision int      `json:"minimumRevision"`
+	Revoked         bool     `json:"revoked"`
+}
+
+type MarketPackage struct {
+	Id            string   `json:"id"`
+	Title         string   `json:"title"`
+	Kind          string   `json:"kind"`
+	Version       string   `json:"version"`
+	Publisher     string   `json:"publisher"`
+	Repository    string   `json:"repository"`
+	Source        string   `json:"source"`
+	Signer        string   `json:"signer"`
+	Digest        string   `json:"digest"`
+	Artifact      string   `json:"artifact"`
+	MinHost       string   `json:"minHost"`
+	Architectures []string `json:"architectures"`
+	Dependencies  []string `json:"dependencies"`
+	Permissions   []string `json:"permissions"`
+	MemoryMiB     int      `json:"memoryMiB"`
+	CPUM          int      `json:"cpuM"`
+	Revision      int      `json:"revision"`
 }
 
 type ExtensionInventory struct {
-	Revision  string           `json:"revision"`
-	Signer    string           `json:"signer"`
-	CanReview bool             `json:"canReview"`
-	Items     []ExtensionInfo  `json:"items"`
-	Offers    []ExtensionOffer `json:"offers,omitempty"`
+	Revision      string            `json:"revision"`
+	Signer        string            `json:"signer"`
+	CanReview     bool              `json:"canReview"`
+	Items         []ExtensionInfo   `json:"items"`
+	Offers        []ExtensionOffer  `json:"offers,omitempty"`
+	Packages      []MarketPackage   `json:"packages,omitempty"`
+	Publishers    []MarketPublisher `json:"publishers,omitempty"`
+	RegistryError string            `json:"registryError,omitempty"`
+	PolicyDigest  string            `json:"policyDigest,omitempty"`
 }
 
 type ExtensionRequest struct {

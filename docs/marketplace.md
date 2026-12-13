@@ -1,5 +1,7 @@
 # Marketplace
 
+See [signed repositories](registry.md) for the RC39 package specification, offline Git and OCI adapters, publisher grants and key rotation.
+
 Use **Discover** for the controller catalog, **Installed** for loaded viewers,
 **Updates** for newer bundled offers and **Repositories** for publisher trust
 and signed offline files. [Build a viewer and review its permissions](modules.md).

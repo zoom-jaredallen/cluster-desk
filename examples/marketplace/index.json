@@ -1,0 +1,68 @@
+{
+  "apiVersion": "marketplace.clusterdesk.local/v1",
+  "publisher": "lab",
+  "repository": "examples",
+  "revision": 1,
+  "packages": [
+    {
+      "id": "ubuntu-server",
+      "kind": "vm-image",
+      "version": "24.4.0",
+      "title": "Ubuntu Server",
+      "architectures": [
+        "arm64"
+      ],
+      "minHost": "1.5.0",
+      "dependencies": [
+        "cdi",
+        "kubevirt"
+      ],
+      "permissions": [
+        "create:datavolumes"
+      ],
+      "memoryMiB": 2048,
+      "cpuM": 1000,
+      "artifact": "https://example.invalid/ubuntu.qcow2",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "pi-hole",
+      "kind": "application",
+      "version": "1.0.0",
+      "title": "Pi-hole",
+      "architectures": [
+        "arm64",
+        "amd64"
+      ],
+      "minHost": "1.5.0",
+      "dependencies": [],
+      "permissions": [
+        "create:deployments",
+        "create:services"
+      ],
+      "memoryMiB": 256,
+      "cpuM": 100,
+      "artifact": "oci://example.invalid/charts/pi-hole",
+      "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "id": "cert-manager",
+      "kind": "infrastructure",
+      "version": "1.21.3",
+      "title": "cert-manager",
+      "architectures": [
+        "arm64",
+        "amd64"
+      ],
+      "minHost": "1.5.0",
+      "dependencies": [],
+      "permissions": [
+        "create:customresourcedefinitions"
+      ],
+      "memoryMiB": 128,
+      "cpuM": 100,
+      "artifact": "oci://example.invalid/charts/cert-manager",
+      "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "const": "marketplace.clusterdesk.local/v1"
+    },
+    "publisher": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+          },
+          "kind": {
+            "enum": [
+              "vm-image",
+              "application",
+              "infrastructure",
+              "viewer",
+              "extension",
+              "collection"
+            ]
+          },
+          "architectures": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "arm64",
+                "amd64"
+              ]
+            },
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "minHost": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$"
+            },
+            "uniqueItems": true,
+            "minItems": 0,
+            "maxItems": 64
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9./:-]{0,126}$"
+            },
+            "uniqueItems": true,
+            "minItems": 0,
+            "maxItems": 64
+          },
+          "memoryMiB": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          },
+          "cpuM": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1073741824
+          },
+          "artifact": {
+            "type": "string",
+            "pattern": "^(https|oci)://"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "version",
+          "kind",
+          "architectures",
+          "minHost",
+          "dependencies",
+          "permissions",
+          "artifact",
+          "digest"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 256
+    }
+  },
+  "required": [
+    "apiVersion",
+    "publisher",
+    "repository",
+    "revision",
+    "packages"
+  ],
+  "additionalProperties": false
+}

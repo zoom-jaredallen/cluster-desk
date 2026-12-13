@@ -12132,3 +12132,79 @@ test("custom viewers display projected fields with the same filters as the local
   await table.getByRole("button", { name: "small" }).click();
   await page.getByRole("article").waitFor({ timeout: 5000 });
 });
+
+test("RC39 repository filters, signed details and publisher grants fit mobile", async (t) => {
+  const { page } = await fixture(t);
+  const fingerprint = "b".repeat(64);
+  const packages = ["ubuntu-server", "pi-hole"].map((name, i) => ({
+    title: name,
+    id: name,
+    kind: i ? "application" : "vm-image",
+    architectures: ["arm64"],
+    repository: "examples",
+    source: "Snapshot",
+    signer: fingerprint,
+    publisher: "lab",
+    version: "1.0.0",
+    revision: 2,
+    minHost: "1.5.0",
+    digest: "sha256:" + fingerprint,
+    permissions: ["create:deployments"],
+    dependencies: [],
+    artifact: "oci://example.invalid/charts/" + name,
+    memoryMiB: 128,
+    cpuM: 100,
+  }));
+  await page.route("**/api/v1/extensions", (route) =>
+    route.fulfill({
+      json: {
+        ...extensionInventory,
+        packages,
+        publishers: [
+          {
+            publisher: "lab",
+            repository: "examples",
+            fingerprint,
+            minimumRevision: 1,
+            revoked: true,
+            viewers: [],
+            kinds: ["viewer"],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(base + "/#/marketplace");
+  await page.getByRole("button", { name: "Repositories", exact: true }).click();
+  await page.getByLabel("Search registry packages").fill("ubuntu");
+  await page.getByRole("button", { name: "ubuntu-server" }).click();
+  await page.getByText("create:deployments", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() =>
+      document.activeElement.getAttribute("aria-label"),
+    ),
+    "Package details",
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.evaluate(() => document.activeElement.textContent),
+    "ubuntu-server",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal(await page.getByRole("button", { name: "pi-hole" }).count(), 0);
+  await page.getByText("Publisher grants (1)").click();
+  await page.getByText("lab · examples · Revoked").waitFor();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    if (process.env.DESK_CAPTURE)
+      await page.screenshot({
+        path: process.env.DESK_CAPTURE + "/market-" + width + ".png",
+        fullPage: true,
+      });
+  }
+});

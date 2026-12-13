@@ -3,31 +3,30 @@
 package modules
 
 import (
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/projection"
+	"clusterdesk.local/clusterdesk/sdk/marketplace"
 	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 )
 
-type resource struct {
-	Group    string            `json:"group"`
-	Version  string            `json:"version"`
-	Resource string            `json:"resource"`
-	Kind     string            `json:"kind"`
-	Columns  map[string]string `json:"columns"`
-}
+type resource = projection.Resource
 type module struct {
 	resources []resource
 	viewer    *viewerPackage
 }
 type Registry struct {
-	modules  map[string]module
-	disabled map[string]bool
-	key      ed25519.PublicKey
+	trust                       *marketplace.Store
+	policyDigest, registryError string
+	packages                    []client.MarketPackage
+	modules                     map[string]module
+	disabled                    map[string]bool
+	key                         ed25519.PublicKey
 }
 type APIError struct {
 	StatusCode int
@@ -36,28 +35,22 @@ type APIError struct {
 
 func (e *APIError) Error() string { return e.Message }
 
-var (
-	label      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$`)
-	dnsLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-	plural     = regexp.MustCompile(`^[a-z][a-z0-9]{0,62}$`)
-	kindName   = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,62}$`)
-	columnName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 ]{0,30}$`)
-)
+var label = projection.Label
 
 const maxPackages = 32
 
 func (r *Registry) reservedName(name string) bool {
 	m, ok := r.modules[name]
-	return ok && m.viewer == nil || slices.Contains([]string{"dashboard", "nodes", "vms", "disks", "marketplace"}, name)
+	return ok && m.viewer == nil || projection.Reserved(name)
 }
 
 func builtins() map[string]module {
 	replicas := map[string]string{"Desired": "spec.replicas", "Ready": "status.readyReplicas", "Owner": "metadata.controller", "Rollout": "status.rollout"}
 	gitops := map[string]string{"Ready": "condition.Ready", "Interval": "spec.interval"}
 	return map[string]module{
-		"workloads":    {resources: []resource{{"apps", "v1", "deployments", "Deployment", replicas}, {"apps", "v1", "statefulsets", "StatefulSet", replicas}, {"apps", "v1", "daemonsets", "DaemonSet", nil}, {"batch", "v1", "jobs", "Job", nil}, {"batch", "v1", "cronjobs", "CronJob", nil}, {"", "v1", "pods", "Pod", map[string]string{"Phase": "status.phase", "Ready": "condition.Ready", "Owner": "metadata.controller", "Containers": "spec.containerNames"}}}},
-		"certificates": {resources: []resource{{"cert-manager.io", "v1", "certificates", "Certificate", map[string]string{"Issuer": "spec.issuerRef.name", "Ready": "condition.Ready", "Expires": "status.notAfter", "Renewal": "status.renewalTime"}}}},
-		"gitops":       {resources: []resource{{"kustomize.toolkit.fluxcd.io", "v1", "kustomizations", "Kustomization", map[string]string{"Ready": "condition.Ready", "Revision": "status.lastAppliedRevision"}}, {"helm.toolkit.fluxcd.io", "v2", "helmreleases", "HelmRelease", gitops}}},
+		"workloads":    {resources: []resource{{Group: "apps", Version: "v1", Resource: "deployments", Kind: "Deployment", Columns: replicas}, {Group: "apps", Version: "v1", Resource: "statefulsets", Kind: "StatefulSet", Columns: replicas}, {Group: "apps", Version: "v1", Resource: "daemonsets", Kind: "DaemonSet", Columns: nil}, {Group: "batch", Version: "v1", Resource: "jobs", Kind: "Job", Columns: nil}, {Group: "batch", Version: "v1", Resource: "cronjobs", Kind: "CronJob", Columns: nil}, {Group: "", Version: "v1", Resource: "pods", Kind: "Pod", Columns: map[string]string{"Phase": "status.phase", "Ready": "condition.Ready", "Owner": "metadata.controller", "Containers": "spec.containerNames"}}}},
+		"certificates": {resources: []resource{{Group: "cert-manager.io", Version: "v1", Resource: "certificates", Kind: "Certificate", Columns: map[string]string{"Issuer": "spec.issuerRef.name", "Ready": "condition.Ready", "Expires": "status.notAfter", "Renewal": "status.renewalTime"}}}},
+		"gitops":       {resources: []resource{{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Resource: "kustomizations", Kind: "Kustomization", Columns: map[string]string{"Ready": "condition.Ready", "Revision": "status.lastAppliedRevision"}}, {Group: "helm.toolkit.fluxcd.io", Version: "v2", Resource: "helmreleases", Kind: "HelmRelease", Columns: gitops}}},
 	}
 }
 
@@ -81,6 +74,9 @@ func NewVerified(dir, keyFile string) (*Registry, error) {
 }
 func loadDirectory(dir string, key ed25519.PublicKey) (*Registry, error) {
 	r := &Registry{modules: builtins(), key: key}
+	return r.load(dir)
+}
+func (r *Registry) load(dir string) (*Registry, error) {
 	if dir == "" {
 		return r, nil
 	}
@@ -97,7 +93,7 @@ func loadDirectory(dir string, key ed25519.PublicKey) (*Registry, error) {
 			return nil, errors.New("at most 32 external modules are supported")
 		}
 		p := filepath.Join(dir, entry.Name())
-		m, e := loadManifest(p, key)
+		m, e := r.loadManifest(p)
 		if e != nil {
 			return nil, fmt.Errorf("%s: %w", entry.Name(), e)
 		}

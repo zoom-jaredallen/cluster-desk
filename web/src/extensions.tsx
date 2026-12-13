@@ -1,3 +1,4 @@
+import { MarketRegistry } from "./market-registry";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { ExtensionInfo, ExtensionInventory } from "./api/generated";
@@ -141,7 +142,9 @@ export default function ExtensionDirectory({
       )}
       {inventory && (
         <>
-          {!inventory.signer ? (
+          {!inventory.signer &&
+          !inventory.canReview &&
+          !inventory.policyDigest ? (
             <p className="extension-note">
               No viewer trust key configured. Set{" "}
               <code>moduleTrustConfigMap</code> to a separate ConfigMap
@@ -165,6 +168,12 @@ export default function ExtensionDirectory({
               No newer viewer versions in the bundled catalog.
             </p>
           )}
+          {mode === "repositories" &&
+            (inventory.packages ||
+              inventory.publishers ||
+              inventory.registryError) && (
+              <MarketRegistry inventory={inventory} />
+            )}
           {mode === "repositories" && (
             <section className="extension-note">
               <strong>Offline packages</strong>
@@ -183,7 +192,7 @@ export default function ExtensionDirectory({
                 trusted public key separately.
               </p>
               <p>
-                Trusted signer:{" "}
+                Default viewer signer:{" "}
                 <code style={{ overflowWrap: "anywhere" }}>
                   {inventory.signer || "Not configured"}
                 </code>

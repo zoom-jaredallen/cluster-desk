@@ -13,13 +13,12 @@ or a populated local cache.
 
 For a separate Go project, point `DESK` at the absolute path of that module
 root. With a clean consumer module and a matching checkout, run these commands
-before importing the SDK. The second replacement matches the KubeVirt client
-pin. Go does not inherit replacements from dependencies.
+before importing the SDK. The packaged module requires only the strict JSON
+decoder. It does not import a Kubernetes client.
 
 ```sh
 go mod edit -require=clusterdesk.local/clusterdesk@v0.0.0 \
   -replace=clusterdesk.local/clusterdesk="$DESK"
-go mod edit -replace=k8s.io/kube-openapi=k8s.io/kube-openapi@v0.0.0-20260317180543-43fb72c5454a
 ```
 
 Save the following as `main.go` in the consumer project and run
