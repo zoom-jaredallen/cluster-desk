@@ -1,5 +1,41 @@
 # Cluster Desk qualification · 13 December 2026
 
+## 1.5 RC38 viewer developer kit
+
+[RC38 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.38) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49045160051) · [Test coverage](candidate-qualification.md#15-rc38-viewer-developer-kit)
+
+Independent verification matched the workflow report for commit
+`eece03d027d4f096b371c907d04388bc3adfcd63`. All eight published asset
+digests matched the verified files.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:a6bf42c2f229bb37076517640dfd30761de2098d0e1c424805bd2ef78c46c2c4` |
+| amd64 | `sha256:2ff6ccdb319a6e945d2fffdb1f2e5e93ca71e689d333046737106788c1de56cf` |
+| arm64 | `sha256:cb0240a930be263f8b977b19177c2f58bb2e94ec9106c4013ff3101e70ccb1c3` |
+| cluster-desk-1.5.0-rc.38.tgz | `f7286a8c9a29f04d09cfccd148bb568765727b63f55df2609588475711b09d43` |
+| cluster-desk-values.yaml | `59becda91c834c45ba51ba09b4eaee0f84c4e2399647d82d41e39afbac5b8876` |
+| deskapp-darwin-amd64.tar.gz | `b3163bf982371a02dd5b32d92105151e0299118f38ac26f40ca76cfafa0a1603` |
+| deskapp-darwin-arm64.tar.gz | `a239a30af25976cb5146dbf76bc4c219b00faabd4f2d78fa95552654cec4d627` |
+| deskapp-linux-amd64.tar.gz | `2cf32347d91687a6ed786426cc47b6c608be376a87a3f51cb3ce097cf9240b71` |
+| deskapp-linux-arm64.tar.gz | `659fb6a8da35c896085d6c4432bbd355c3f622bac3e3bc592b38d68c33a10be3` |
+| offline-amd64.tar.gz | `5e15457793085e9dfeaae46bab88868bd4a57edfc745b1e10c9a6379c8970216` |
+| offline-arm64.tar.gz | `dec86a8b3a4f6e44b47176956ab55e4357f6436ec04c1f091c57d453ca9d875c` |
+
+The Raspberry Pi 5 development release upgraded from revision 5 to 6.
+The data claim remained bound with the same UID. The RC35 soak kept its
+original pod. Kubelab applied GitOps commit `03924e244e1fc80f37dca3b25992c9136bfece17`
+through Flux. Helm moved from revision 94 to 96. Both installations ran
+the verified image index with zero restarts at inspection. Both lab
+Kustomizations were Ready. The Activity claim, three running VM instances,
+three ready cert-manager pods, sampled permissions and job schedule matched
+the baseline. Anonymous session access returned HTTP 401 in Kubelab.
+The scheduled verification job completed in eight seconds on the RC38 image.
+
+To roll back, restore the verified RC37 chart and image pins together
+in Git for Kubelab, or use Helm revision 5 for the Pi development release.
+Retain the data claims. No new permissions or database migration were needed.
+
 ## 1.5 RC37 Marketplace administration
 
 [RC37 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.37) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49036762617) · [Lifecycle evidence](candidate-qualification.md#15-rc37-marketplace-administration)

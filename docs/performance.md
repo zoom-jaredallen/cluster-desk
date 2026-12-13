@@ -1,5 +1,19 @@
 # Small-node measurements
 
+## RC38 local viewer projection
+
+On 13 December 2026, the verified Linux ARM64 kit ran on a Raspberry Pi 5
+with K3s and the RC35 soak active. One run of the command below projected
+two synthetic Flux rows (782 input bytes) 100 times. The p95 was 72.6 µs,
+with 6.35 ms of process CPU time, 1,384,584 bytes allocated across the run
+and 19.1 MiB peak process RSS. Peak RSS includes the CLI runtime. These
+measurements exclude browser rendering, Kubernetes requests and controller
+work. They do not estimate the cost of a live installation.
+
+```sh
+./deskapp benchmark -iterations 100 starters/flux-sources
+```
+
 ## RC36 Marketplace dependency review
 
 On 13 December 2026 (Sydney), a Raspberry Pi 5 ran a Linux ARM64 test
@@ -20,10 +34,11 @@ GOMAXPROCS=1 go test ./internal/catalog -run '^$' -bench '^BenchmarkControllerRe
 ## RC35 qualification of the deployed RC34 image
 
 During the soak, a separate development release on this board was upgraded
-from RC32 to RC37 at 23:01 UTC on 12 December 2026. The image pull, pod
-replacement and smoke checks shared host resources. The measured RC34
+from RC32 to RC37 at 23:01 UTC on 12 December 2026. On 13 December the
+RC38 SDK checks and development upgrade at 00:30 UTC also shared host
+resources with the soak. The measured RC34
 release and pod identity stayed unchanged. Treat the run as a shared-host
-measurement. It cannot establish RC37 endurance or isolated idle costs.
+measurement. It cannot establish RC37 or RC38 endurance or isolated idle costs.
 
 The initial trial on 12 December 2026 used a Raspberry Pi 5 (8 GB), ARM64 K3s
 v1.37.3+k3s1 and the digest in [the pinned values](../scripts/performance/rc34-values.yaml).

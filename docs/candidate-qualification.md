@@ -2,6 +2,33 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC38 viewer developer kit
+
+On 13 December 2026, [main](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49044658939)
+and [tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49045160051)
+passed at `eece03d`. Local `make verify-development` covered 230 application
+browser tests, the separate certificate and preview checks, 27 web unit
+tests, three TypeScript SDK tests and Go race checks. API comparison found
+no breaking changes. Both native Linux jobs tested starter projects and
+the Go reader consumed a TypeScript declaration.
+
+The downloaded Apple Silicon kit ran outside the checkout. Go SDK tests
+used cached dependencies with the proxy disabled. Chromium exercised the
+shared viewer table at desktop and phone widths, including invalid edits
+and recovery without cluster requests. The Pi ran all three starter tests,
+served the loopback preview and returned 404 for the raw fixture path.
+See [projection timing and limits](performance.md). The Intel macOS build
+was cross-compiled only. Neither macOS archive is Apple notarized.
+
+Authenticated Kubelab browser checks verified the developer guide link
+in Marketplace, opened the installed signed Flux viewer, searched, cleared
+the search, filtered GitRepositories and opened a resource. Rollback and
+removal reviews left the viewer revision unchanged. VM search, disks,
+scope, favourites, workloads, nodes and settings reported no browser errors.
+The Pi checks used verified SSH with local HTTP probes and loopback HTTPS
+without certificate validation. They included the password gate and an
+unauthenticated catalogue denial. Authenticated browser coverage used Kubelab.
+
 ## 1.5 RC37 Marketplace administration
 
 On 13 December 2026 (Sydney), [main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49036254057)
