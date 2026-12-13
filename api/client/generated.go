@@ -88,6 +88,7 @@ type ModuleItem struct {
 }
 
 type ModuleResult struct {
+	Next     string       `json:"next,omitempty"`
 	Module   string       `json:"module"`
 	Items    []ModuleItem `json:"items"`
 	Warnings []string     `json:"warnings"`
@@ -2519,11 +2520,12 @@ type ExtensionInventory struct {
 }
 
 type ExtensionRequest struct {
-	Action    string `json:"action"`
-	Revision  string `json:"revision"`
-	Manifest  string `json:"manifest,omitempty"`
-	Signature string `json:"signature,omitempty"`
-	Name      string `json:"name,omitempty"`
+	AccessNamespace string `json:"accessNamespace,omitempty"`
+	Action          string `json:"action"`
+	Revision        string `json:"revision"`
+	Manifest        string `json:"manifest,omitempty"`
+	Signature       string `json:"signature,omitempty"`
+	Name            string `json:"name,omitempty"`
 }
 
 type ApplicationDependency struct {
@@ -2536,18 +2538,23 @@ type ApplicationDependency struct {
 }
 
 type ExtensionPlan struct {
-	Dependencies []ApplicationDependency `json:"dependencies,omitempty"`
-	Action       string                  `json:"action"`
-	Revision     string                  `json:"revision"`
-	Signer       string                  `json:"signer"`
-	Current      *ExtensionInfo          `json:"current,omitempty"`
-	Candidate    *ExtensionInfo          `json:"candidate,omitempty"`
-	Added        []ExtensionPermission   `json:"added"`
-	Removed      []ExtensionPermission   `json:"removed"`
-	Retained     []string                `json:"retained"`
-	ConfigMap    string                  `json:"configMap"`
-	Values       string                  `json:"values"`
-	Warnings     []string                `json:"warnings"`
+	AccessNamespace string                  `json:"accessNamespace,omitempty"`
+	AccessSubject   string                  `json:"accessSubject,omitempty"`
+	AccessRisk      string                  `json:"accessRisk,omitempty"`
+	RbacYaml        string                  `json:"rbacYaml,omitempty"`
+	RetireGrant     string                  `json:"retireGrant,omitempty"`
+	Dependencies    []ApplicationDependency `json:"dependencies,omitempty"`
+	Action          string                  `json:"action"`
+	Revision        string                  `json:"revision"`
+	Signer          string                  `json:"signer"`
+	Current         *ExtensionInfo          `json:"current,omitempty"`
+	Candidate       *ExtensionInfo          `json:"candidate,omitempty"`
+	Added           []ExtensionPermission   `json:"added"`
+	Removed         []ExtensionPermission   `json:"removed"`
+	Retained        []string                `json:"retained"`
+	ConfigMap       string                  `json:"configMap"`
+	Values          string                  `json:"values"`
+	Warnings        []string                `json:"warnings"`
 }
 
 type ExtensionOffer struct {
@@ -2560,12 +2567,15 @@ type ExtensionOffer struct {
 }
 
 type ExtensionReviewRecord struct {
-	Action         string         `json:"action"`
-	Signer         string         `json:"signer"`
-	BaseRevision   string         `json:"baseRevision"`
-	TargetRevision string         `json:"targetRevision"`
-	Current        *ExtensionInfo `json:"current,omitempty"`
-	Candidate      *ExtensionInfo `json:"candidate,omitempty"`
+	AccessNamespace string         `json:"accessNamespace,omitempty"`
+	AccessSubject   string         `json:"accessSubject,omitempty"`
+	AccessRisk      string         `json:"accessRisk,omitempty"`
+	Action          string         `json:"action"`
+	Signer          string         `json:"signer"`
+	BaseRevision    string         `json:"baseRevision"`
+	TargetRevision  string         `json:"targetRevision"`
+	Current         *ExtensionInfo `json:"current,omitempty"`
+	Candidate       *ExtensionInfo `json:"candidate,omitempty"`
 }
 
 type PKIPolicy struct {

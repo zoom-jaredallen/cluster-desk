@@ -91,7 +91,11 @@ function Permissions({ permissions }: { permissions: ExtensionPermission[] }) {
 
 function download(contents: string, filename: string) {
   const url = URL.createObjectURL(
-    new Blob([contents], { type: "application/json" }),
+    new Blob([contents], {
+      type: filename.endsWith(".yaml")
+        ? "application/yaml"
+        : "application/json",
+    }),
   );
   const link = document.createElement("a");
   link.href = url;
@@ -143,7 +147,13 @@ const accessText: Record<ApplicationDependency["state"], string> = {
   missing: "API not served",
 };
 
-function Dependencies({ items }: { items: ApplicationDependency[] }) {
+function Dependencies({
+  items,
+  scope,
+}: {
+  items: ApplicationDependency[];
+  scope?: string;
+}) {
   const controllers = new Set(
     items.flatMap((row) =>
       row.controller && row.state === "missing" ? [row.controller] : [],
@@ -156,7 +166,8 @@ function Dependencies({ items }: { items: ApplicationDependency[] }) {
     <section className="app-dependencies" aria-label="Cluster requirements">
       <h3>Cluster requirements</h3>
       <p className="hint">
-        Checked across all namespaces with the current Kubernetes identity.
+        Checked {scope ? "in " + scope : "across all namespaces"} with the
+        current Kubernetes identity.
       </p>
       {items.map((row) => (
         <div
@@ -228,12 +239,61 @@ function ReviewReport({
         </p>
       </details>
       {allowDownloads && !!plan.dependencies?.length && (
-        <Dependencies key={plan.revision} items={plan.dependencies} />
+        <Dependencies
+          key={plan.revision}
+          items={plan.dependencies}
+          scope={plan.accessNamespace}
+        />
       )}
       <div className="extension-comparison">
         <ComparedViewer label="Current viewer" viewer={plan.current} />
         <ComparedViewer label="Proposed viewer" viewer={plan.candidate} />
       </div>
+      {plan.accessRisk && (
+        <section className="extension-note" aria-label="Permission review">
+          <h3>Host access</h3>
+          <Pair name="Risk">{plan.accessRisk}</Pair>
+          <Pair name="Scope">{plan.accessNamespace || "All namespaces"}</Pair>
+          <Pair name="Identity">
+            {plan.accessSubject || "Current Kubernetes identity"}
+          </Pair>
+          <p>
+            The host reads full Kubernetes objects. The viewer shows only
+            declared fields. This viewer needs no installer or runtime account.
+          </p>
+          {plan.rbacYaml && (
+            <>
+              <p>
+                Only denied list permissions are included. The binding affects
+                the shared host account. Review it separately before merging
+                into Git.
+              </p>
+              <details>
+                <summary>Inspect Role and RoleBinding</summary>
+                <pre
+                  style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                >
+                  {plan.rbacYaml}
+                </pre>
+              </details>
+              <button
+                disabled={!allowDownloads}
+                onClick={() => download(plan.rbacYaml!, "viewer-access.yaml")}
+              >
+                <Download size={15} aria-hidden /> Download RBAC proposal
+              </button>
+            </>
+          )}
+          {plan.retireGrant && (
+            <p>
+              Check for <code>{plan.retireGrant}</code> in{" "}
+              {plan.accessNamespace}. Before retiring its binding and Role in
+              Git, verify the original digest and ownership. Confirm all
+              remaining viewers still have access. Keep shared grants.
+            </p>
+          )}
+        </section>
+      )}
       <h3>Added permissions</h3>
       <Permissions permissions={plan.added} />
       <h3>Removed permissions</h3>
@@ -460,6 +520,8 @@ export function ExtensionWorkspace({
                   "256 bytes",
                 )),
             };
+      const scope = String(form.get("accessNamespace") ?? "").trim();
+      if (scope) draft.accessNamespace = scope;
       if (controller.signal.aborted) return;
       const response = await fetch("/api/v1/extensions/review", {
         method: "POST",
@@ -670,6 +732,20 @@ export function ExtensionWorkspace({
                   </label>
                 </fieldset>
               )}
+              <label className="field">
+                Permission review namespace
+                <input
+                  name="accessNamespace"
+                  aria-label="Permission review namespace"
+                  placeholder="All namespaces"
+                  maxLength={63}
+                  disabled={pending}
+                />
+                <small>
+                  Optional. Scope the access check and any RBAC proposal. The
+                  viewer itself remains available wherever authorized.
+                </small>
+              </label>
               {offer && <p>{offer.description}</p>}
               {!eligible && !busy && !inventoryUnavailable && (
                 <p role="alert">

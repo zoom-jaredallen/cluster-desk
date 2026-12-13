@@ -24,24 +24,25 @@ func (s *Server) readKey(r *http.Request, token, section string) readScope {
 	return readScope{principal: s.principal(r), credential: sha256.Sum256([]byte(token)), namespace: r.URL.Query().Get("namespace"), section: section}
 }
 
-type inventoryReads struct {
+type inventoryReads = activeReads[inventory.Snapshot]
+type activeReads[T any] struct {
 	sync.Mutex
-	active map[readScope]*inventoryCall
+	active map[readScope]*readCall[T]
 }
-type inventoryCall struct {
+type readCall[T any] struct {
 	done    chan struct{}
 	cancel  context.CancelFunc
 	waiters int
-	result  inventory.Snapshot
+	result  T
 	err     error
 }
 
 // No completed snapshot is cached. The final departing reader cancels all
 // outstanding Kubernetes calls; one slow tab cannot hold another tab open.
-func (g *inventoryReads) load(ctx context.Context, key readScope, read func(context.Context) (inventory.Snapshot, error)) (inventory.Snapshot, error) {
+func (g *activeReads[T]) load(ctx context.Context, key readScope, read func(context.Context) (T, error)) (T, error) {
 	g.Lock()
 	if g.active == nil {
-		g.active = make(map[readScope]*inventoryCall)
+		g.active = make(map[readScope]*readCall[T])
 	}
 	call := g.active[key]
 	if call == nil {
@@ -50,7 +51,7 @@ func (g *inventoryReads) load(ctx context.Context, key readScope, read func(cont
 			return read(ctx)
 		}
 		work, cancel := context.WithCancel(context.WithoutCancel(ctx))
-		call = &inventoryCall{done: make(chan struct{}), cancel: cancel}
+		call = &readCall[T]{done: make(chan struct{}), cancel: cancel}
 		g.active[key] = call
 		go func() {
 			defer cancel()
@@ -76,6 +77,7 @@ func (g *inventoryReads) load(ctx context.Context, key readScope, read func(cont
 			call.cancel()
 		}
 		g.Unlock()
-		return inventory.Snapshot{}, ctx.Err()
+		var zero T
+		return zero, ctx.Err()
 	}
 }

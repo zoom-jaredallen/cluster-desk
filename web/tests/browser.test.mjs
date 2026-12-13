@@ -12208,3 +12208,75 @@ test("RC39 repository filters, signed details and publisher grants fit mobile", 
       });
   }
 });
+
+test("RC40 custom viewers fetch a bounded batch and return to the first", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/modules/custom-widget**", (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    assert.equal(q.get("page"), "viewer");
+    const second = q.get("cursor") === "token";
+    return r.fulfill({
+      json: {
+        module: "custom-widget",
+        warnings: [],
+        items: [
+          {
+            name: second ? "second-row" : "first-row",
+            uid: "uid",
+            namespace: "lab",
+            kind: "Widget",
+            status: "Ready",
+            fields: {},
+            detail: "",
+          },
+        ],
+        next: second ? undefined : "token",
+      },
+    });
+  });
+  await page.goto(base + "/#/module/custom-widget");
+  await page
+    .getByRole("button", { name: "Next batch" })
+    .click({ timeout: 5000 });
+  await page
+    .getByRole("button", { name: "second-row" })
+    .waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "First batch" }).click();
+  await page
+    .getByRole("button", { name: "first-row" })
+    .waitFor({ timeout: 5000 });
+});
+
+test("review scopes the signed viewer grant separately from installation", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/extensions", (r) =>
+    r.fulfill({ json: extensionInventory }),
+  );
+  await page.route("**/api/v1/extensions/review", (r) => {
+    assert.equal(r.request().postDataJSON().accessNamespace, "lab");
+    return r.fulfill({
+      json: {
+        ...extensionPlan,
+        accessNamespace: "lab",
+        accessSubject: "system:serviceaccount:cluster-desk:desk",
+        accessRisk: "Elevated · namespace read",
+        rbacYaml: "kind: Role\n---\nkind: RoleBinding\n",
+      },
+    });
+  });
+  await page.goto(base + "/#/marketplace");
+  await page.getByRole("button", { name: "Resource viewers" }).click();
+  await page.getByRole("button", { name: "Review signed viewer" }).click();
+  await chooseSignedFiles(page);
+  await page.getByLabel("Permission review namespace").fill("lab");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Review change" })
+    .click();
+  await page
+    .getByText("system:serviceaccount:cluster-desk:desk")
+    .waitFor({ timeout: 5000 });
+  const download = page.waitForEvent("download", { timeout: 5000 });
+  await page.getByRole("button", { name: "Download RBAC proposal" }).click();
+  assert.equal((await download).suggestedFilename(), "viewer-access.yaml");
+});

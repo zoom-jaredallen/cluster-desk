@@ -96,7 +96,7 @@ func previewHandler(root *os.Root, host string, assets fs.FS) http.Handler {
 		}
 		if r.URL.Path == "/__deskapp/preview" {
 			h.Set("Content-Type", "application/json")
-			draft := localDraft(root)
+			draft := localDraft(root, r.Header.Get("If-None-Match"))
 			tag := fmt.Sprintf("%q", draft["revision"])
 			h.Set("ETag", tag)
 			if r.Header.Get("If-None-Match") == tag {
@@ -140,7 +140,7 @@ func draftFile(root *os.Root, name string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-func localDraft(root *os.Root) map[string]any {
+func localDraft(root *os.Root, previous string) map[string]any {
 	fail := func(err error) map[string]any {
 		return map[string]any{"error": err.Error(), "revision": fmt.Sprintf("%x", sha256.Sum256([]byte(err.Error())))}
 	}
@@ -148,16 +148,24 @@ func localDraft(root *os.Root) map[string]any {
 	if err != nil {
 		return fail(err)
 	}
-	if err := modules.CheckDraft(data); err != nil {
-		return fail(fmt.Errorf("package/app.json: %w", err))
-	}
 	samples, err := draftFile(root, "samples.json", 1<<20)
 	if err != nil {
 		return fail(err)
+	}
+	h := sha256.New()
+	h.Write(data)
+	h.Write([]byte{0})
+	h.Write(samples)
+	revision := fmt.Sprintf("%x", h.Sum(nil))
+	if previous == fmt.Sprintf("%q", revision) {
+		return map[string]any{"revision": revision}
+	}
+	if err := modules.CheckDraft(data); err != nil {
+		return fail(fmt.Errorf("package/app.json: %w", err))
 	}
 	result, err := modules.PreviewDraft(data, samples)
 	if err != nil {
 		return fail(fmt.Errorf("samples.json: %w", err))
 	}
-	return map[string]any{"manifest": json.RawMessage(data), "result": result, "revision": fmt.Sprintf("%x", sha256.Sum256(append(data, samples...)))}
+	return map[string]any{"manifest": json.RawMessage(data), "result": result, "revision": revision}
 }

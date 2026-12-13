@@ -144,6 +144,8 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            - {name: CLUSTERDESK_HOST_NAMESPACE, value: {{ .Release.Namespace | quote }}}
+            - {name: CLUSTERDESK_HOST_ACCOUNT, value: {{ include "cluster-desk.name" . | quote }}}
             {{- with .Values.clusterName }}
             {{- if or (not (kindIs "string" .)) (not (regexMatch "^[^[:cntrl:]]{1,80}$" .)) }}
             {{- fail "Set clusterName to a display label of up to 80 printable characters" }}

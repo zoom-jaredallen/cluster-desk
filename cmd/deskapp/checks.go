@@ -57,6 +57,11 @@ func runChecks(command string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if command == "test" {
+		if err := verifyReport(root, data); err != nil {
+			return err
+		}
+	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	if command == "compatibility" {

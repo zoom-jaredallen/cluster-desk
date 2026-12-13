@@ -21,6 +21,7 @@ for t in flux-sources cert-manager custom; do
   dir="$work/starters/$t"
   "$work/deskapp" new -template "$t" -name "lab-$t" "$dir"
   "$work/deskapp" test "$dir" >/dev/null
+  "$work/deskapp" permissions "$dir" | cmp - "$dir/permissions.yaml"
   "$work/deskapp" compatibility "$dir" >/dev/null
 done
 "$work/deskapp" benchmark -iterations 5 "$work/starters/custom" >/dev/null

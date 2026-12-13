@@ -166,3 +166,22 @@ func (c *Clients) ListPage(ctx context.Context, gvr schema.GroupVersionResource,
 }
 
 func (c *Clients) DiscoveryV1() (*slicesapi.DiscoveryV1Client, error) { return c.endpoints() }
+
+// ViewerPage uses the same bounded client-go transport as discovery. Request
+// JSON so a viewer can discard unknown fields without an unstructured tree.
+func (c *Clients) ViewerPage(ctx context.Context, gvr schema.GroupVersionResource, ns, token string, limit int64) ([]byte, error) {
+	api, err := c.discovery()
+	if err != nil {
+		return nil, err
+	}
+	path := "/apis/" + gvr.Group + "/" + gvr.Version
+	if ns != "" {
+		path += "/namespaces/" + ns
+	}
+	req := api.RESTClient().Get().AbsPath(path+"/"+gvr.Resource).SetHeader("Accept", "application/json").Param("limit", fmt.Sprint(limit))
+	if token != "" {
+		req = req.Param("continue", token)
+	}
+	b, err := req.DoRaw(ctx)
+	return b, SDKError(err)
+}

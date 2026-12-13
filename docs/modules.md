@@ -100,3 +100,15 @@ go run ./cmd/modulecheck -dir package -public-key public.pem
 To validate the bundled legacy Velero example, use `go run ./cmd/modulecheck -dir examples/modules -public-key examples/module-trust/example.pem`. Local servers load the directory from `CLUSTERDESK_MODULE_DIR`.
 
 Set `CLUSTERDESK_DISABLED_MODULES` to a comma-separated list of module IDs, including `vms`, `disks`, or `workloads`. The profile filters navigation and enforces disabled operations on the server. Disabled VM and disk features allocate no inventory lists or watch streams.
+
+### Reading large viewers
+
+Use `GET /api/v1/modules/{module}?page=viewer&namespace=lab` for a signed
+viewer. Pass the returned opaque `next` value as the URL-encoded `cursor`
+with the same scope until omitted. Each batch contains at most 100 items
+of a single kind. Search, sorting and selection apply to the current batch.
+A server restart, expired Kubernetes continuation or changed declaration
+can invalidate a cursor. Choose **First batch** to start over. Each call
+uses current access. Concurrent identical reads can share in-flight work
+within one credential and identity. Completed results are discarded.
+Omit both paging parameters for the existing aggregate endpoint.

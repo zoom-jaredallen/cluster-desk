@@ -64,3 +64,19 @@ folder. In Marketplace → Repositories, choose **Review signed viewer** and
 select those two files. Review access and version differences before applying
 through the deployment owner. Retain the prior signed package for recovery.
 A viewer cannot grant access, run custom code or install a controller.
+
+## Permission review
+
+Read permissions.yaml before approval. It includes the SHA-256 digest of
+package/app.json, the host list operations, and empty installer and runtime
+sections. This report cannot grant access. The server derives privileges
+again from the signed manifest. After changing app.json, regenerate the report
+from this directory and inspect the difference before signing.
+
+```sh
+deskapp permissions > permissions.new && mv permissions.new permissions.yaml
+deskapp test
+```
+
+Keep the report alongside the signed ZIP for review. Do not put a Role,
+RoleBinding, service account token or private key in the viewer archive.

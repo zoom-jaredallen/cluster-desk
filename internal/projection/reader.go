@@ -9,6 +9,7 @@ import (
 )
 
 type Result struct {
+	Next     string   `json:"next,omitempty"`
 	Module   string   `json:"module"`
 	Items    []Item   `json:"items"`
 	Warnings []string `json:"warnings"`
@@ -24,36 +25,59 @@ type Item struct {
 }
 
 type ownerReference struct {
-	Name, Kind string
-	Controller bool
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Controller bool   `json:"controller"`
 }
-type containerName struct{ Name string }
-type resourceCondition struct{ Type, Status, Reason string }
+type containerName struct {
+	Name string `json:"name"`
+}
+type resourceCondition struct {
+	Type   string `json:"type"`
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
 
 // Closed projection: unrelated spec fields, annotations, Secret data and
 // condition messages never enter a result or an integration tool payload.
 type Object struct {
 	Metadata struct {
-		Name, Namespace, CreationTimestamp, UID string
-		Generation                              int64
-		OwnerReferences                         []ownerReference
-	}
+		Name              string           `json:"name"`
+		Namespace         string           `json:"namespace"`
+		CreationTimestamp string           `json:"creationTimestamp"`
+		UID               string           `json:"uid"`
+		Generation        int64            `json:"generation"`
+		OwnerReferences   []ownerReference `json:"ownerReferences"`
+	} `json:"metadata"`
 	Spec struct {
-		Containers         []containerName
-		Suspend, Paused    bool
-		Schedule, NodeName string
-		Replicas           *int64
-		Interval           string
-		IssuerRef          struct{ Name string }
-	}
+		Containers []containerName `json:"containers"`
+		Suspend    bool            `json:"suspend"`
+		Paused     bool            `json:"paused"`
+		Schedule   string          `json:"schedule"`
+		NodeName   string          `json:"nodeName"`
+		Replicas   *int64          `json:"replicas"`
+		Interval   string          `json:"interval"`
+		IssuerRef  struct {
+			Name string `json:"name"`
+		} `json:"issuerRef"`
+	} `json:"spec"`
 	Status struct {
-		DesiredNumberScheduled, NumberReady, Succeeded, Failed int64
-		Active                                                 json.RawMessage // Job count or CronJob object references.
-		Phase, NotAfter, RenewalTime, LastAppliedRevision      string
-		CurrentRevision, UpdateRevision                        string
-		UpdatedReplicas, ReadyReplicas, ObservedGeneration     *int64
-		Conditions                                             []resourceCondition
-	}
+		DesiredNumberScheduled int64               `json:"desiredNumberScheduled"`
+		NumberReady            int64               `json:"numberReady"`
+		Succeeded              int64               `json:"succeeded"`
+		Failed                 int64               `json:"failed"`
+		Active                 json.RawMessage     `json:"active"`
+		Phase                  string              `json:"phase"`
+		NotAfter               string              `json:"notAfter"`
+		RenewalTime            string              `json:"renewalTime"`
+		LastAppliedRevision    string              `json:"lastAppliedRevision"`
+		CurrentRevision        string              `json:"currentRevision"`
+		UpdateRevision         string              `json:"updateRevision"`
+		UpdatedReplicas        *int64              `json:"updatedReplicas"`
+		ReadyReplicas          *int64              `json:"readyReplicas"`
+		ObservedGeneration     *int64              `json:"observedGeneration"`
+		Conditions             []resourceCondition `json:"conditions"`
+	} `json:"status"`
 }
 type fieldFunc func(Object) string
 

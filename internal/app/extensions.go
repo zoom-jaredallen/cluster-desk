@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"os"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -48,6 +49,10 @@ func (s *Server) reviewExtension(cache *reviews) func(http.ResponseWriter, *http
 		if err != nil {
 			return err
 		}
+		scope := input.AccessNamespace
+		if scope != "" && !kube.Label(scope) {
+			return kube.E(400, "Invalid permission review namespace")
+		}
 		if plan.Candidate != nil {
 			resources := make([]modules.InventoryResource, 0, len(plan.Candidate.Permissions))
 			for _, p := range plan.Candidate.Permissions {
@@ -55,13 +60,16 @@ func (s *Server) reviewExtension(cache *reviews) func(http.ResponseWriter, *http
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 			defer cancel()
-			report, err := s.checkModuleAccess(ctx, r, c, cache, resources, "", true)
+			report, err := s.checkModuleAccess(ctx, r, c, cache, resources, scope, true)
 			if err != nil {
 				return err
 			}
 			for _, row := range report.Resources {
 				plan.Dependencies = append(plan.Dependencies, dependency(row))
 				label := row.Resource + "." + row.Group + " (all namespaces). "
+				if scope != "" {
+					label = row.Resource + "." + row.Group + " (" + scope + "). "
+				}
 				switch row.State {
 				case "incompatible":
 					return kube.E(422, label+row.Reason)
@@ -71,6 +79,14 @@ func (s *Server) reviewExtension(cache *reviews) func(http.ResponseWriter, *http
 					plan.Warnings = append(plan.Warnings, label+row.Reason)
 				}
 			}
+		}
+		hostNS, account := "", ""
+		if s.Mode == "managed" {
+			hostNS = os.Getenv("CLUSTERDESK_HOST_NAMESPACE")
+			account = os.Getenv("CLUSTERDESK_HOST_ACCOUNT")
+		}
+		if err := viewerAccess(&plan, scope, hostNS, account); err != nil {
+			return err
 		}
 		if audit, ok := w.(*activityWriter); ok {
 			if plan.Current != nil {
@@ -82,7 +98,7 @@ func (s *Server) reviewExtension(cache *reviews) func(http.ResponseWriter, *http
 			// the request, package files, signatures or exported Kubernetes objects.
 			audit.extension = &client.ExtensionReviewRecord{
 				Action: plan.Action, Signer: plan.Signer,
-				BaseRevision: input.Revision, TargetRevision: plan.Revision,
+				AccessNamespace: plan.AccessNamespace, AccessSubject: plan.AccessSubject, AccessRisk: plan.AccessRisk, BaseRevision: input.Revision, TargetRevision: plan.Revision,
 				Current: plan.Current, Candidate: plan.Candidate,
 			}
 		}

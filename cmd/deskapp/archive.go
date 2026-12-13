@@ -87,6 +87,9 @@ func createDistribution(dir, keyPath, out string) error {
 	if err != nil {
 		return err
 	}
+	if err := verifyReport(root, data); err != nil {
+		return err
+	}
 	info, err := os.Stat(keyPath)
 	if err != nil {
 		return err

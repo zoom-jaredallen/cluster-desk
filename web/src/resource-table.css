@@ -703,3 +703,14 @@ dialog footer button svg {
     contain-intrinsic-block-size: auto 160px;
   }
 }
+.viewer-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 10px;
+}
+.viewer-pages span {
+  margin-right: auto;
+  color: var(--muted);
+}

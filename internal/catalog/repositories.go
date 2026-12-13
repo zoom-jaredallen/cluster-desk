@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"sync"
 )
 
 // Repository adapters emit inventory only. Catalog metadata never selects an
@@ -19,7 +20,11 @@ type Repository interface {
 }
 type Bundled struct{}
 
-func (Bundled) Packages() ([]client.MarketPackage, error) {
+// The verified release inputs are immutable for the lifetime of the process.
+var staticPackages = sync.OnceValues(buildPackages)
+
+func (Bundled) Packages() ([]client.MarketPackage, error) { return staticPackages() }
+func buildPackages() ([]client.MarketPackage, error) {
 	idx, err := currentIndex()
 	if err != nil {
 		return nil, err

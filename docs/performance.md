@@ -1,5 +1,24 @@
 # Small-node measurements
 
+## RC40 viewer benchmark on Raspberry Pi 5
+
+We repeated the RC39 signed viewer loopback benchmark below on the shared
+ARM64 K3s board after the RC35 soak ended. One Go worker ran at low
+priority. Each cell is the median of three runs of 20 operations.
+
+| 500 available rows | Elapsed per operation | Allocated bytes | HTTP requests |
+| --- | ---: | ---: | ---: |
+| Complete read | 7.30 ms | 1,526,644 | 6 |
+| First 100 | 1.56 ms | 305,880 | 2 |
+| Complete read with 4 KiB unused per row | 24.68 ms | 6,146,302 | 6 |
+| First 100 with 4 KiB unused per row | 4.93 ms | 1,227,161 | 2 |
+| Bundled catalog and JSON | 0.0086 ms | 2,334 | 0 |
+
+The first batch answers a smaller query. Fetching every batch repeats
+discovery. These measurements cover synthetic reader latency and allocation
+traffic only. Host load differed between runs. Use separate measurements
+for peak memory, sustained CPU and end-to-end latency.
+
 ## RC39 viewer and Marketplace review
 
 On 13 December 2026 the Raspberry Pi 5 ran an ARM64 test binary from

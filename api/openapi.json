@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.39",
+    "version": "1.5.0-rc.40",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -161,6 +161,8 @@
       "get": {
         "operationId": "moduleInventory",
         "parameters": [
+          {"name":"page","in":"query","description":"Use bounded viewer pages. Filters apply to the current page.","schema":{"type":"string","enum":["viewer"]}},
+          {"name":"cursor","in":"query","description":"Position from a prior viewer page.","schema":{"type":"string","maxLength":8192}},
           {
             "name": "kind",
             "in": "query",
@@ -9992,6 +9994,7 @@
       "ModuleResult": {
         "type": "object",
         "properties": {
+          "next": {"type":"string"},
           "module": {
             "type": "string"
           },
@@ -20015,6 +20018,7 @@
       "ExtensionRequest": {
         "type": "object",
         "properties": {
+          "accessNamespace": {"type": "string"},
           "action": {
             "type": "string",
             "enum": [
@@ -20056,6 +20060,11 @@
       "ExtensionPlan": {
         "type": "object",
         "properties": {
+          "accessNamespace": {"type": "string"},
+          "accessSubject": {"type": "string"},
+          "accessRisk": {"type": "string"},
+          "rbacYaml": {"type": "string"},
+          "retireGrant": {"type": "string"},
           "dependencies": {
             "type": "array",
             "maxItems": 4,
@@ -20161,6 +20170,9 @@
       "ExtensionReviewRecord": {
         "type": "object",
         "properties": {
+          "accessNamespace": {"type": "string"},
+          "accessSubject": {"type": "string"},
+          "accessRisk": {"type": "string"},
           "action": {
             "type": "string"
           },

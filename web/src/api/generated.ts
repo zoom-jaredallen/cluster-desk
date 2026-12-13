@@ -87,6 +87,7 @@ export type ModuleItem = {
 };
 
 export type ModuleResult = {
+  next?: string;
   module: string;
   items: Array<ModuleItem>;
   warnings: Array<string>;
@@ -2518,6 +2519,7 @@ export type ExtensionInventory = {
 };
 
 export type ExtensionRequest = {
+  accessNamespace?: string;
   action: "review" | "remove";
   revision: string;
   manifest?: string;
@@ -2535,6 +2537,11 @@ export type ApplicationDependency = {
 };
 
 export type ExtensionPlan = {
+  accessNamespace?: string;
+  accessSubject?: string;
+  accessRisk?: string;
+  rbacYaml?: string;
+  retireGrant?: string;
   dependencies?: Array<ApplicationDependency>;
   action: "install" | "upgrade" | "rollback" | "replace" | "remove" | "unchanged";
   revision: string;
@@ -2559,6 +2566,9 @@ export type ExtensionOffer = {
 };
 
 export type ExtensionReviewRecord = {
+  accessNamespace?: string;
+  accessSubject?: string;
+  accessRisk?: string;
   action: string;
   signer: string;
   baseRevision: string;

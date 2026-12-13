@@ -179,7 +179,7 @@ func (s *Server) Handler() http.Handler {
 					}
 				}
 				ctx := r.Context()
-				if pattern == "GET /api/v1/inventory" {
+				if pattern == "GET /api/v1/inventory" || pattern == "GET /api/v1/modules/{module}" {
 					// Bind the key to the exact credential used for the client, even
 					// if the session expires while this request is in progress.
 					key := s.readKey(r, token, r.URL.Query().Get("section"))
@@ -489,6 +489,7 @@ func (s *Server) Handler() http.Handler {
 		return err
 	})
 	var reads inventoryReads
+	var moduleReads activeReads[modules.Result]
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		key := r.Context().Value(inventoryScopeKey{}).(readScope)
 		snapshot, err := reads.load(r.Context(), key, func(ctx context.Context) (inventory.Snapshot, error) {
@@ -529,7 +530,18 @@ func (s *Server) Handler() http.Handler {
 			output(w, 200, result)
 			return nil
 		}
-		result, err := s.Modules.ReadKind(r.Context(), c, s.Cluster.Base, r.URL.Query().Get("namespace"), r.PathValue("module"), kind)
+		key := r.Context().Value(inventoryScopeKey{}).(readScope)
+		key.section = r.URL.RequestURI()
+		page, cursor := r.URL.Query().Get("page"), r.URL.Query().Get("cursor")
+		if page != "" && page != "viewer" || cursor != "" && page == "" {
+			return kube.E(400, "Invalid viewer page request")
+		}
+		result, err := moduleReads.load(r.Context(), key, func(ctx context.Context) (modules.Result, error) {
+			if page == "viewer" {
+				return s.Modules.ReadPage(ctx, c, s.Cluster.Base, key.namespace, r.PathValue("module"), cursor)
+			}
+			return s.Modules.ReadKind(ctx, c, s.Cluster.Base, key.namespace, r.PathValue("module"), kind)
+		})
 		if err == nil {
 			output(w, 200, result)
 		}

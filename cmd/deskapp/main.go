@@ -27,6 +27,7 @@ deskapp check MANIFEST
 deskapp preview MANIFEST SAMPLES
 deskapp test [DIRECTORY]
 deskapp compatibility [DIRECTORY]
+deskapp permissions [DIRECTORY]
 deskapp benchmark [-iterations 100] [DIRECTORY]
 deskapp package -key SIGNING.pem -out VIEWER.zip [DIRECTORY]
 deskapp verify -public-key TRUSTED.pem VIEWER.zip
@@ -78,6 +79,14 @@ func run(args []string) error {
 		return nil
 	case "test", "benchmark", "compatibility":
 		return runChecks(args[0], args[1:])
+	case "permissions":
+		if len(args) > 2 {
+			return errors.New(usage)
+		}
+		if len(args) == 2 {
+			return printPermissions(args[1])
+		}
+		return printPermissions(".")
 	case "registry":
 		return registry(args[1:])
 	case "dev":
@@ -128,6 +137,10 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	permissions, err := permissionReport(data)
+	if err != nil {
+		return err
+	}
 	var examples []map[string]any
 	for i, r := range templates[*template] {
 		state := "True"
@@ -159,7 +172,7 @@ func run(args []string) error {
 		return err
 	}
 	for name, contents := range map[string][]byte{
-		"package/app.json": data, "samples.json": append(samples, '\n'),
+		"permissions.yaml": permissions, "package/app.json": data, "samples.json": append(samples, '\n'),
 		"samples-empty.json": []byte("[]\n"), "samples-not-ready.json": append(notReady, '\n'),
 		"README.md": guide, "AGENTS.md": agentGuide, "module-v2.schema.json": api.ViewerSchema,
 	} {

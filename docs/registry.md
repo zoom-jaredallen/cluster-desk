@@ -115,16 +115,33 @@ remove scoped viewers or re-sign them under its single trusted key.
 
 For example, the Flux starter declares GitRepository and OCIRepository.
 Both imply the list verb in source.toolkit.fluxcd.io/v1. The check uses
-all namespaces during live review. A namespace-specific binding can allow a
+all namespaces by default or the namespace you enter during live review. A namespace-specific binding can allow a
 scoped read even when the all-namespace check fails. Offline compatibility
 reports cluster access as unknown. Managed deployments may use a shared
 service account that also has permissions for other features. The viewer's
 read-only interface does not narrow that account's Kubernetes grants.
 
-There is no separate permission YAML or automatic permission approval in
-the RC39 template. Keep publisher trust and Kubernetes authorization under
-separate review. Inspect the deployment's actual bindings before granting
-access. Removing a viewer does not remove a separately managed binding.
+RC40 starters include a generated `permissions.yaml`. Run
+`deskapp permissions . > permissions.next` in the starter and compare it
+with the report before replacing the original. The report is derived from
+the exact manifest bytes. Review uses the signed declaration directly.
+A viewer requires host reads and has no separate installer or runtime
+identity. Older projects can omit the report.
+
+For a managed deployment, enter one namespace in **Review signed viewer**.
+After discovery, denied list checks can produce a separate Role and
+RoleBinding download. Inspect the shared service account, scope and rules
+before approval in Git. Anyone using that identity could benefit from the
+additional access. Unknown checks block export. An all-namespace check
+never produces a cluster-wide grant. Nothing applies automatically.
+
+On upgrades and removal, look for the previous digest's grant in every
+namespace that was approved. The proposed name is a lookup hint only.
+Check ownership and all consumers. The export omits already allowed
+resources, including any provided by the old grant. Keep required rules
+in place until replacement access is independently verified. Review removal
+separately in Git, then retest all affected readers. Restore the prior
+binding in Git if a required read fails.
 
 ### Recommended follow-up for installation workflows
 

@@ -613,6 +613,20 @@ function App() {
       merge: mergeInventory,
     },
   );
+  const [viewerPosition, setViewerPosition] = useState<{
+    scope: string;
+    tokens: string[];
+  }>({ scope: "", tokens: [] });
+  const pagedViewer = page.startsWith("module/");
+  const viewerScope = JSON.stringify([page, namespace, revision]);
+  const tokens =
+    viewerPosition.scope === viewerScope ? viewerPosition.tokens : [];
+  const token = tokens[tokens.length - 1] || "";
+  const viewerPage = pagedViewer
+    ? (namespace ? "&" : "?") +
+      "page=viewer" +
+      (token ? "&cursor=" + encodeURIComponent(token) : "")
+    : "";
   const mod = useData<ModuleList>(
     enabled &&
       optional &&
@@ -621,7 +635,7 @@ function App() {
       known.has(moduleID)
       ? "/api/v1/modules/" +
           encodeURIComponent(moduleID) +
-          namespaced(namespace)
+          namespaced(namespace)+viewerPage
       : "",
     revision,
     page === "workloads"
@@ -1627,6 +1641,15 @@ function App() {
                     {session.error ? "session" : pageName.toLowerCase()}
                   </b>
                   <p>{error}</p>
+                  {pagedViewer && tokens.length > 0 && !session.error && (
+                    <button
+                      onClick={() =>
+                        setViewerPosition({ scope: viewerScope, tokens: [] })
+                      }
+                    >
+                      First batch
+                    </button>
+                  )}
                   <button onClick={() => setRev((v) => v + 1)}>Retry</button>
                 </div>
               ) : moduleMissing ? (
@@ -1750,15 +1773,62 @@ function App() {
                       )}
                     />
                   ) : (
-                    <Catalog
-                      key={page + namespace}
-                      page={page}
-                      s={s}
-                      items={mod.data?.items || []}
-                      select={pick}
-                      canManage={(ns) => canWrite(session.data, ns)}
-                      refresh={() => setRev((v) => v + 1)}
-                    />
+                    <>
+                      {pagedViewer && (tokens.length > 0 || mod.data?.next) && (
+                        <nav
+                          className="viewer-pages"
+                          aria-label="Kubernetes result pages"
+                        >
+                          <span>
+                            Batch {tokens.length + 1} · Search and sorting apply
+                            to this batch
+                          </span>
+                          <button
+                            disabled={!tokens.length}
+                            onClick={() =>
+                              setViewerPosition({
+                                scope: viewerScope,
+                                tokens: [],
+                              })
+                            }
+                          >
+                            First batch
+                          </button>
+                          <button
+                            disabled={!tokens.length}
+                            onClick={() =>
+                              setViewerPosition({
+                                scope: viewerScope,
+                                tokens: tokens.slice(0, -1),
+                              })
+                            }
+                          >
+                            Previous batch
+                          </button>
+                          <button
+                            disabled={!mod.data?.next || mod.busy}
+                            onClick={() => {
+                              if (mod.data?.next)
+                                setViewerPosition({
+                                  scope: viewerScope,
+                                  tokens: [...tokens, mod.data.next],
+                                });
+                            }}
+                          >
+                            Next batch
+                          </button>
+                        </nav>
+                      )}
+                      <Catalog
+                        key={page + namespace + token}
+                        page={page}
+                        s={s}
+                        items={mod.data?.items || []}
+                        select={pick}
+                        canManage={(ns) => canWrite(session.data, ns)}
+                        refresh={() => setRev((v) => v + 1)}
+                      />
+                    </>
                   )}
                 </>
               ) : null}
