@@ -17,9 +17,9 @@ Use an authenticated GitHub CLI with attestation support, Git, jq, Helm, Docker 
 scripts/development/verify-candidate.sh "$REPO" "$TAG" "$REVIEWED_SHA" "$RUN_ID"
 ```
 
-The helper checks the local tag, workflow event, revision and successful contract, native and publication jobs. It downloads the chart, values, both offline archives and the workflow report. The [release verifier](../../scripts/verify_release.py) checks provenance against the repository, signing workflow, tag and commit, renders the chart, checks the OCI index and validates offline metadata. Independent results must match the workflow report. Preserve the evidence before temporary files or GitHub artifacts expire.
+The helper checks the local tag, workflow event, revision and successful contract, native and publication jobs. It downloads the chart, values, both offline archives, the four developer kits from RC38 onward and the workflow report. The [release verifier](../../scripts/verify_release.py) checks provenance against the repository, signing workflow, tag and commit, renders the chart, checks the OCI index and validates offline metadata. Independent results must match the workflow report. Preserve the evidence before temporary files or GitHub artifacts expire.
 
-For an authorized GitHub release, attach the four verified files named in local.json and include known limitations. Mark candidates as prereleases. Check the hosted file names and digests afterwards.
+For an authorized GitHub release, attach all verified files named in local.json and include known limitations. Verify each developer archive against its target OS, architecture and source revision. Run a starter outside the checkout. Mark candidates as prereleases. Check the hosted file names and digests afterwards.
 
 ```sh
 scripts/development/verify-candidate.sh "$REPO" "$TAG" "$REVIEWED_SHA" "$RUN_ID" --published

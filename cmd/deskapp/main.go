@@ -11,43 +11,74 @@ import (
 	"os"
 	"path/filepath"
 
-	"clusterdesk.local/clusterdesk/internal/modules"
+	"clusterdesk.local/clusterdesk/api"
+	"clusterdesk.local/clusterdesk/sdk/viewer"
 )
 
 //go:embed starter.md
 var guide []byte
 
-type resource struct {
-	Group    string            `json:"group"`
-	Version  string            `json:"version"`
-	Resource string            `json:"resource"`
-	Kind     string            `json:"kind"`
-	Columns  map[string]string `json:"columns"`
-}
+//go:embed agent-guide.md
+var agentGuide []byte
+
+const usage = `deskapp new [-template flux-sources|cert-manager|custom] [-name app-id] DIRECTORY
+deskapp dev [-port 0] [DIRECTORY]
+deskapp check MANIFEST
+deskapp preview MANIFEST SAMPLES
+deskapp test [DIRECTORY]
+deskapp compatibility [DIRECTORY]
+deskapp benchmark [-iterations 100] [DIRECTORY]
+deskapp package -key SIGNING.pem -out VIEWER.zip [DIRECTORY]
+deskapp verify -public-key TRUSTED.pem VIEWER.zip`
 
 var ready = map[string]string{"Ready": "condition.Ready", "Interval": "spec.interval"}
-var templates = map[string][]resource{
+var templates = map[string][]viewer.Resource{
 	"flux-sources": {
-		{"source.toolkit.fluxcd.io", "v1", "gitrepositories", "GitRepository", ready},
-		{"source.toolkit.fluxcd.io", "v1", "ocirepositories", "OCIRepository", ready},
+		{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "gitrepositories", Kind: "GitRepository", Columns: ready},
+		{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "ocirepositories", Kind: "OCIRepository", Columns: ready},
 	},
 	"cert-manager": {
-		{"cert-manager.io", "v1", "certificates", "Certificate", map[string]string{"Ready": "condition.Ready", "Issuer": "spec.issuerRef.name", "Expires": "status.notAfter"}},
-		{"cert-manager.io", "v1", "issuers", "Issuer", map[string]string{"Ready": "condition.Ready"}},
+		{Group: "cert-manager.io", Version: "v1", Resource: "certificates", Kind: "Certificate", Columns: map[string]string{"Ready": "condition.Ready", "Issuer": "spec.issuerRef.name", "Expires": "status.notAfter"}},
+		{Group: "cert-manager.io", Version: "v1", Resource: "issuers", Kind: "Issuer", Columns: map[string]string{"Ready": "condition.Ready"}},
 	},
-	"custom": {{"example.org", "v1", "widgets", "Widget", map[string]string{"Ready": "condition.Ready"}}},
+	"custom": {{Group: "example.org", Version: "v1", Resource: "widgets", Kind: "Widget", Columns: map[string]string{"Ready": "condition.Ready"}}},
 }
 
 func read(path string, limit int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, fmt.Errorf("%s must be a regular file up to %d bytes", path, limit)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, limit+1))
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s exceeds %d bytes", path, limit)
+	}
+	return data, err
 }
 
 func run(args []string) error {
+	if len(args) == 0 {
+		return errors.New(usage)
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		fmt.Println(usage)
+		return nil
+	case "test", "benchmark", "compatibility":
+		return runChecks(args[0], args[1:])
+	case "dev":
+		return runDev(args[1:])
+	case "package", "verify":
+		return runArchive(args[0], args[1:])
+	}
 	if len(args) == 3 && args[0] == "preview" {
 		data, err := read(args[1], 64<<10)
 		if err != nil {
@@ -57,7 +88,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		out, err := modules.PreviewDraft(data, samples)
+		out, err := viewer.Preview(data, samples)
 		if err != nil {
 			return err
 		}
@@ -70,10 +101,10 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		return modules.CheckDraft(data)
+		return viewer.Check(data)
 	}
-	if len(args) == 0 || args[0] != "new" {
-		return errors.New("usage: deskapp new [-template flux-sources|cert-manager|custom] -name app-id directory | deskapp check manifest.json | deskapp preview manifest.json samples.json")
+	if args[0] != "new" {
+		return errors.New(usage)
 	}
 	flags := flag.NewFlagSet("new", flag.ContinueOnError)
 	name := flags.String("name", "", "unique app ID (lowercase DNS label)")
@@ -81,15 +112,14 @@ func run(args []string) error {
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
-	if flags.NArg() != 1 || *name == "" || templates[*template] == nil {
-		return errors.New("provide -name, a supported template and one new directory")
+	if flags.NArg() != 1 || templates[*template] == nil {
+		return errors.New("provide a supported template and one new directory")
 	}
-	data, err := json.MarshalIndent(map[string]any{"apiVersion": "clusterdesk.local/v2", "name": *name, "version": "1.0.0", "resources": templates[*template]}, "", "  ")
+	if *name == "" {
+		*name = filepath.Base(flags.Arg(0))
+	}
+	data, err := viewer.Encode(viewer.Manifest{APIVersion: viewer.APIVersion, Name: *name, Version: "1.0.0", Resources: templates[*template]})
 	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-	if err := modules.CheckDraft(data); err != nil {
 		return err
 	}
 	var examples []map[string]any
@@ -117,13 +147,21 @@ func run(args []string) error {
 	if err := os.Mkdir(pkg, 0755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(pkg, "app.json"), data, 0644); err != nil {
+	examples[0]["status"] = map[string]any{"conditions": []map[string]string{{"type": "Ready", "status": "False"}}}
+	notReady, err := json.MarshalIndent(examples[:1], "", "  ")
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "samples.json"), append(samples, '\n'), 0644); err != nil {
-		return err
+	for name, contents := range map[string][]byte{
+		"package/app.json": data, "samples.json": append(samples, '\n'),
+		"samples-empty.json": []byte("[]\n"), "samples-not-ready.json": append(notReady, '\n'),
+		"README.md": guide, "AGENTS.md": agentGuide, "module-v2.schema.json": api.ViewerSchema,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), contents, 0644); err != nil {
+			return err
+		}
 	}
-	return os.WriteFile(filepath.Join(dir, "README.md"), guide, 0644)
+	return nil
 }
 
 func main() {
@@ -134,7 +172,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if os.Args[1] != "preview" {
-		fmt.Println("Draft valid. Sign the exact manifest bytes and verify with modulecheck before distribution.")
+	if os.Args[1] == "new" || os.Args[1] == "check" {
+		fmt.Println("Draft valid. Run deskapp test in the project directory before signing.")
 	}
 }

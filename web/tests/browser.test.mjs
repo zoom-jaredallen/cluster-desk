@@ -12095,3 +12095,40 @@ test("Marketplace commits reviewed controller pins and checks Flux separately", 
     { action: "rollback", review: "fingerprint", confirmName: "cert-manager" },
   ]);
 });
+
+test("custom viewers display projected fields with the same filters as the local preview", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/modules/custom-widget**", (r) =>
+    r.fulfill({
+      json: {
+        module: "custom-widget",
+        items: [
+          {
+            name: "small",
+            namespace: "lab",
+            kind: "Widget",
+            status: "Ready",
+            detail: "Interval 30m",
+            fields: { Interval: "30m" },
+          },
+          {
+            name: "large",
+            namespace: "lab",
+            kind: "Widget",
+            status: "Not ready",
+            detail: "Interval 5m",
+            fields: { Interval: "5m" },
+          },
+        ],
+        warnings: [],
+      },
+    }),
+  );
+  await page.goto(base + "/#/module/custom-widget");
+  const table = page.getByRole("table", { name: "resources" });
+  await table.getByText("30m", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByLabel("Filter status").selectOption("Ready");
+  assert.equal(await table.getByRole("button", { name: "large" }).count(), 0);
+  await table.getByRole("button", { name: "small" }).click();
+  await page.getByRole("article").waitFor({ timeout: 5000 });
+});

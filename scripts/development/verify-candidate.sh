@@ -27,6 +27,11 @@ jq -e --arg tag "$tag" --arg sha "$commit" '
 for artifact in helm-distribution offline-distributions; do
   gh run download "$run" --repo "$repo" -n "$artifact" -D "$dir/files"
 done
+if jq -e '.jobs[] | select(.name == "Developer kit arm64")' "$dir/run.json" >/dev/null; then
+  for arch in amd64 arm64; do
+    gh run download "$run" --repo "$repo" -n "developer-$arch" -D "$dir/files"
+  done
+fi
 gh run download "$run" --repo "$repo" -n release-verification -D "$dir/report"
 python3 -B scripts/verify_release.py --repo "$repo" --tag "$tag" --commit "$commit" \
   --directory "$dir/files" >"$dir/local.json"

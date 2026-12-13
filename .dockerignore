@@ -16,3 +16,5 @@ deploy
 .env
 .env.*
 *.kubeconfig
+
+cmd/deskapp/preview/dist

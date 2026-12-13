@@ -3,3 +3,6 @@
 /web/dist/
 /web/*.tsbuildinfo
 .DS_Store
+
+/cmd/deskapp/preview/dist/
+/artifacts/deskapp-*.tar.gz

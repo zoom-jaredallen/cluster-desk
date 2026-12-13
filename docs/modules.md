@@ -4,6 +4,11 @@ Open **Marketplace → Installed** to inspect loaded resource viewers, the signi
 
 ## Build your first Marketplace app
 
+Download the [developer kit](developer-kit.md) for Linux or macOS to
+preview viewers offline. The quickstart below is for source checkouts.
+The SDKs support read-only resource viewers. The host supplies login,
+authorization, table rendering and resource navigation.
+
 From a Cluster Desk checkout, choose a new directory and a unique ID:
 
 ```sh

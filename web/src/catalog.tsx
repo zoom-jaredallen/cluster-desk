@@ -1,3 +1,4 @@
+import { ViewerTable } from "./viewer-table";
 import { guestURL } from "./vm-route";
 import { useContext, useState } from "react";
 import { ToolButton } from "./vm-tool-button";
@@ -34,7 +35,19 @@ type Props = {
   items: ModuleItem[];
   select: (s: Selection) => void;
 };
-export function Catalog({
+export function Catalog(props: Props) {
+  if (props.page.startsWith("module/")) {
+    return (
+      <ViewerTable
+        items={props.items}
+        select={(item) => props.select({ type: "module", item })}
+      />
+    );
+  }
+  return <InventoryTable {...props} />;
+}
+
+function InventoryTable({
   page,
   s,
   items,

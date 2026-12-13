@@ -169,6 +169,15 @@ export default function ExtensionDirectory({
             <section className="extension-note">
               <strong>Offline packages</strong>
               <p>
+                <a
+                  href="https://github.com/zoom-jaredallen/cluster-desk/blob/main/docs/developer-kit.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Build a resource viewer with the developer kit
+                </a>
+              </p>
+              <p>
                 Import a signed JSON manifest and its detached signature using
                 Review signed viewer. The deployment owner configures the
                 trusted public key separately.

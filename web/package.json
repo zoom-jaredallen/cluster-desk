@@ -1,12 +1,13 @@
 {
   "name": "cluster-desk-web",
-  "version": "1.5.0-rc.37",
+  "version": "1.5.0-rc.38",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "npm run build:ui && sh scripts/ssh-worker.sh",
     "build:ui": "tsc --noEmit && vite build && node scripts/assets.mjs",
+    "build:developer": "vite build --config vite.developer.config.ts",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:browser": "npm run build && node --test tests/browser.test.mjs && node --test tests/certificate-platform.test.mjs"
   },

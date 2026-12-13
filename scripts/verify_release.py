@@ -1,4 +1,4 @@
-"""Verify the four downloaded release files and their immutable GHCR image."""
+"""Verify the downloaded release files and their immutable GHCR image."""
 import argparse
 import hashlib
 import json
@@ -38,6 +38,54 @@ def check_bundle(path, arch, commit):
             raise ValueError(f"{path.name} selects a different commit or platform")
 
 
+def developer_files(directory, version):
+    base, _, suffix = version.partition("-")
+    release = tuple(map(int, base.split(".")))
+    if release < (1, 5, 0) or (release == (1, 5, 0) and
+            re.fullmatch(r"rc\.\d+", suffix) and int(suffix[3:]) < 38):
+        return []
+    return [directory / f"deskapp-{system}-{arch}.tar.gz"
+            for system in ("darwin", "linux") for arch in PLATFORMS]
+
+
+def check_developer(path, commit):
+    # Inspect without extracting executable files on the verifying machine.
+    system, arch = path.name.removesuffix(".tar.gz").split("-")[1:]
+    with tarfile.open(path, "r:gz") as bundle:
+        files = {}
+        for member in bundle:
+            if (member.name in files or member.name.startswith("/") or
+                    ".." in member.name.split("/") or not (member.isdir() or member.isfile())):
+                raise ValueError("Unsafe developer kit entry")
+            files[member.name] = member
+
+        def required(name):
+            item = files.get(name)
+            if not item or not item.isfile() or not item.size:
+                raise ValueError(f"Developer kit missing {name}")
+            return item
+
+        if bundle.extractfile(required("COMMIT")).read(64).strip() != commit.encode():
+            raise ValueError("Unexpected developer kit commit")
+        binary = required("deskapp")
+        header = bundle.extractfile(binary).read(20)
+        if system == "linux":
+            valid = (header.startswith(b"\x7fELF\x02\x01") and
+                     header[18:20] == {"amd64": b"\x3e\x00", "arm64": b"\xb7\x00"}[arch])
+        else:
+            valid = header.startswith(b"\xcf\xfa\xed\xfe" +
+                {"amd64": b"\x07", "arm64": b"\x0c"}[arch] + b"\x00\x00\x01")
+        if not valid or not binary.mode & 0o111:
+            raise ValueError("Unexpected developer kit platform or mode")
+        for name in ("README.md", "go-sdk/go.mod", "go-sdk/sdk/viewer/viewer.go",
+                     "go-sdk/sdk/viewer/viewer_test.go", "typescript/viewer.test.mjs",
+                     "typescript/index.ts", "typescript/contract.ts", "third-party-notices.txt"):
+            required(name)
+        for template in ("flux-sources", "custom", "cert-manager"):
+            for name in ("package/app.json", "samples.json", "module-v2.schema.json", "AGENTS.md"):
+                required(f"starters/{template}/{name}")
+
+
 def verify(repo, tag, commit, directory, run=command):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("Expected owner/repository")
@@ -62,6 +110,13 @@ def verify(repo, tag, commit, directory, run=command):
             raise FileNotFoundError(path)
         attest(path)
         hashes[path.name] = sha256(path)
+
+    for kit in developer_files(directory, version):
+        if not kit.is_file():
+            raise FileNotFoundError(kit)
+        attest(kit)
+        check_developer(kit, commit)
+        hashes[kit.name] = sha256(kit)
 
     # Use the verified, rendered install configuration as the sole image source.
     metadata = run("helm", "show", "chart", str(chart))

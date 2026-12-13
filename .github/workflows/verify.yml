@@ -50,7 +50,11 @@ jobs:
         working-directory: web
         env:
           CHROME_BIN: /usr/bin/google-chrome
-        run: npm ci && npm run test:browser
+        run: |
+          npm ci
+          npm run test:browser
+          npm run build:developer
+          node --test tests/developer.test.mjs
   dependencies:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -155,8 +159,44 @@ jobs:
             web-${{ matrix.arch }}.spdx.json
             tools-${{ matrix.arch }}.tar.gz
           retention-days: 1
+  developer:
+    name: Developer kit ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Build and test the offline developer kit
+        run: |
+          cd web
+          npm ci
+          npm run build:ui
+          cd ..
+          make developer-kit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: developer-${{ matrix.arch }}
+          path: artifacts/deskapp-*.tar.gz
+          if-no-files-found: error
   publish:
-    needs: [native, contracts]
+    needs: [native, contracts, developer]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
@@ -171,6 +211,14 @@ jobs:
         with:
           pattern: cluster-desk-*
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: developer-*
+          merge-multiple: true
+      - name: Attest developer kits
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: deskapp-*.tar.gz
       - name: Assemble offline distributions
         run: |
           for arch in arm64 amd64; do
@@ -241,7 +289,7 @@ jobs:
           set -euo pipefail
           # New attestations can take a moment to become visible.
           mkdir verify
-          cp helm-release/* offline-*.tar.gz verify/
+          cp helm-release/* offline-*.tar.gz deskapp-*.tar.gz verify/
           for attempt in 1 2 3; do
             if python3 -B scripts/verify_release.py --repo "$GITHUB_REPOSITORY" \
               --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" --directory verify \

@@ -1,30 +1,66 @@
-# Cluster Desk viewer
+# Your first Cluster Desk viewer
 
-Edit `package/app.json`. Replace example resources with namespaced, listable
-APIs. The application ID belongs to your package, not the controller.
-Increment the numeric version for every published change. Cluster Desk
-supplies the table, namespace controls, navigation and permission feedback.
-
-From a Cluster Desk source checkout, set `APP` to the absolute path of
-this directory. Use OpenSSL 3 and a protected Ed25519 signing key outside
-the project. `PUBLIC_KEY` must be independently trusted by the operator.
+Open a terminal in this directory with the released `deskapp` on your PATH.
+Start a private preview and open the loopback link printed in the terminal.
 
 ```sh
-set -eu
-go run ./cmd/deskapp check "$APP/package/app.json"
-go run ./cmd/deskapp preview "$APP/package/app.json" "$APP/samples.json"
-openssl pkeyutl -sign -rawin -inkey "$SIGNING_KEY" -in "$APP/package/app.json" -out "$APP/signature.bin"
-openssl base64 -A -in "$APP/signature.bin" -out "$APP/package/app.json.sig"
-go run ./cmd/modulecheck -dir "$APP/package" -public-key "$PUBLIC_KEY"
+deskapp dev
 ```
 
-Distribute only `app.json` and `app.json.sig`. In Marketplace → Resource
-viewers, review the pair and compare access, dependencies and versions.
-Controllers are managed by the deployment owner. No application grants RBAC
-or supplies executable code. Verify the loaded version after reconciliation.
+Edit a column label in `package/app.json`, save and refresh. Change
+`condition.Ready` in the manifest to an unsupported path and check the
+validation message. Undo that change before continuing. Stop the server with
+Ctrl+C. No cluster, credentials or signing key are needed for this step.
 
-Before releasing, exercise a populated namespace, an empty namespace, denied
-list access, a missing API and a stale review. Confirm that unrelated fields
-and credentials never appear. Test keyboard navigation, phone widths and
-rollback with the previous signed package. Removing this viewer must retain
-the controller and its data.
+Use the bundled `module-v2.schema.json` as the editor schema for
+`package/app.json`. Keep editor settings outside the manifest. The host
+owns navigation, tables, accessible controls, authentication and permissions.
+Choose namespaced Kubernetes APIs with list access and the smallest useful
+set of projections. Use a unique ID for the viewer and increment its numeric
+version for each published change.
+
+## Check the result
+
+```sh
+deskapp check package/app.json
+deskapp preview package/app.json samples.json
+deskapp test
+deskapp compatibility
+deskapp benchmark -iterations 100
+```
+
+The preview prints projected rows. Edit the synthetic examples to match
+any API or kind changes. The test command runs `samples.json`, then the
+optional `samples-empty.json` and `samples-not-ready.json`. The latter two
+must return zero rows and a first row with status “Not ready”, respectively.
+If your viewer has no readiness column, remove the optional not-ready fixture.
+
+The compatibility report lists required APIs and verbs. Live access stays
+unknown offline. The benchmark measures repeated local validation and
+projection of `samples.json`. The process CPU time and lifetime peak RSS
+are available on Linux and macOS. Cumulative heap allocations are separate
+from resident memory. The numbers exclude browser rendering, network requests
+and cluster controllers. Never infer a deployment minimum from these samples.
+
+## Sign and verify
+
+Keep a protected Ed25519 PKCS#8 PEM signing key outside the project. The
+operator obtains the trusted public key independently in PKIX PEM format.
+Set `SIGNING_KEY` and `PUBLIC_KEY` to their absolute paths. Restrict the
+signing key to its owner with `chmod 600` on Linux and macOS.
+
+```sh
+deskapp package -key "${SIGNING_KEY:?Select your signing key}" -out viewer.zip
+deskapp verify -public-key "${PUBLIC_KEY:?Select a trusted key}" viewer.zip
+```
+
+The command signs the exact manifest bytes, checks the result and writes a
+new ZIP. Choose a fresh output name for each build. Distribute this ZIP
+unchanged. Verification checks its canonical format and signature. Compare
+the reported signer fingerprint against the operator's trusted key.
+
+Extract only the verified `app.json` and `app.json.sig` files into a fresh
+folder. In Marketplace → Repositories, choose **Review signed viewer** and
+select those two files. Review access and version differences before applying
+through the deployment owner. Retain the prior signed package for recovery.
+A viewer cannot grant access, run custom code or install a controller.

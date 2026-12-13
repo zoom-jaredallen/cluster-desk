@@ -59,3 +59,16 @@ verify-development: framework
 	python3 -B scripts/test_compatibility.py
 	cd web && node --test tests/browser.test.mjs
 	cd web && node --test tests/certificate-platform.test.mjs
+	$(MAKE) developer-check
+	cd web && node --test tests/developer.test.mjs
+
+.PHONY: developer-check developer-kit
+developer-check:
+	python3 -B sdk/typescript/generate.py --check
+	web/node_modules/.bin/tsc -p sdk/typescript
+	node --experimental-strip-types --test sdk/typescript/viewer.test.mjs
+	cd web && npm run build:developer
+	go test ./cmd/deskapp ./sdk/viewer
+
+developer-kit: developer-check
+	bash scripts/package-developer.sh

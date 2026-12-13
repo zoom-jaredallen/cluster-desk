@@ -122,5 +122,28 @@ class Qualification(unittest.TestCase):
             verify(self.repo, self.tag, self.commit, self.root, denied)
 
 
+
+class DeveloperRelease(unittest.TestCase):
+    def test_required_kits_preserve_older_releases(self):
+        from verify_release import developer_files
+        self.assertFalse(developer_files(Path("."), "1.5.0-rc.37"))
+        self.assertEqual(len(developer_files(Path("."), "1.5.0-rc.38")), 4)
+        self.assertEqual(len(developer_files(Path("."), "1.6.0")), 4)
+
+    def test_prevent_wrong_platform_and_commit(self):
+        from verify_release import check_developer
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = Path(tmp) / "deskapp-linux-arm64.tar.gz"
+            with tarfile.open(kit, "w:gz") as tar:
+                for name, content in {"deskapp": b"\x7fELF\x02\x01"+bytes(12)+b"\x3e\0", "COMMIT": b"a"*40}.items():
+                    entry = tarfile.TarInfo(name)
+                    entry.size, entry.mode = len(content), 0o755
+                    tar.addfile(entry, io.BytesIO(content))
+            with self.assertRaisesRegex(ValueError, "platform"):
+                check_developer(kit, "a"*40)
+            with self.assertRaisesRegex(ValueError, "commit"):
+                check_developer(kit, "b"*40)
+
+
 if __name__ == "__main__":
     unittest.main()
