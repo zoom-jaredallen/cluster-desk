@@ -1,6 +1,6 @@
 # Signed Marketplace repositories
 
-RC39 reads a common inventory from bundled controller and viewer adapters
+Cluster Desk reads a common inventory from bundled controller and viewer adapters
 and signed directory snapshots. Use **Marketplace → Repositories** as a
 write-enabled cluster administrator to inspect publishers, versions,
 architectures, requested permissions and artifact hashes. Select a package
@@ -16,6 +16,9 @@ against their digest before using them.
 
 ## Try a local repository
 
+Use OpenSSL 3 with Ed25519 support. On macOS, if `openssl version`
+reports LibreSSL, use an installed OpenSSL 3 binary first on PATH.
+For Homebrew, run `export PATH="$(brew --prefix openssl@3)/bin:$PATH"`.
 Use the extracted developer kit in a temporary directory. In a checkout,
 use examples/marketplace instead of starters/marketplace. The Ubuntu Server,
 Pi-hole and cert-manager examples use invented requirements, placeholder

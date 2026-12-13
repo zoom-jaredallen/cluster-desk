@@ -1,4 +1,26 @@
-# Cluster Desk qualification · 13 December 2026
+# Cluster Desk qualification · 14 December 2026
+
+## 1.5 RC40 viewer access and pagination
+
+[RC40 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.40) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49171361904) · [Test coverage](candidate-qualification.md#15-rc40-viewer-access-and-pagination)
+
+The verified tag points to `75158e2792e985b050a7653bea1f10e365e2a8d8`.
+The published hashes of all eight assets matched independent verification.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:d72cbcfd381adaaef92dd980ee7acced9bdcbba048db4f2fd72ace0979fda971` |
+| amd64 | `sha256:1c1f7b228812a7fc872b77f4d72a13706e24dce6bf2bfb8e970c91c6a4f7619c` |
+| arm64 | `sha256:a15487dc3be9fb376418fcf4d9e2bb476cde90fd6e332e91d7bfb5c6a14bd2a1` |
+| cluster-desk-1.5.0-rc.40.tgz | `a2de2e54f7131a5f23952d5630d5ac52a20a614e6bcc236a717af77d135f7f4f` |
+| cluster-desk-values.yaml | `80893469b15e799ce9b31052884ad3da8dfe60e51626683762d3d6137ab1b409` |
+| deskapp-darwin-amd64.tar.gz | `19ff4bfe44d62296ff9d3a0d674c0b469a9f92e0aeae39cffb6fb524976de4cb` |
+| deskapp-darwin-arm64.tar.gz | `6f7be46e867c8cd3be5fffb529194e160c0babbbd19c8e8c63632dc86218bb75` |
+| deskapp-linux-amd64.tar.gz | `7692fc417f31e322c6767019920f2da413c0c01a34cee9224c71e8cdfd336e6e` |
+| deskapp-linux-arm64.tar.gz | `90ec7083a6ac28f6bb97fd54ddcd3f34ba0e6e345461d6eeb24c1f52989cc287` |
+| offline-amd64.tar.gz | `9df21b49665c83824c1b6a205b8bf8c7485038ecfb0f18ed50c5d389163db4da` |
+| offline-arm64.tar.gz | `89ed5e635956dbb2bd7e239362963957090110be597eb526b910c1f7882d39bc` |
+
 
 ## 1.5 RC39 Marketplace repositories
 

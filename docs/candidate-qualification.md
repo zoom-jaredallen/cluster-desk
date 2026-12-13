@@ -2,6 +2,33 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC40 viewer access and pagination
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49170715841)
+and [tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49171361904)
+passed for `75158e2`. Local verification included Go race checks, 233
+browser tests, 27 web unit tests, certificate and preview checks, SDK tests,
+chart validation and compatibility against RC39. Kubelab admitted a
+synthetic Role and RoleBinding proposal in a server dry run only. No
+grants were installed or removed. Upgrade and retirement remain separate
+Git approvals. Unknown and unscoped checks do not produce access files.
+
+The released macOS and Linux ARM64 tools regenerated all three viewer
+reports byte for byte and rejected a changed signed index. The macOS
+signing example required OpenSSL 3 after LibreSSL rejected Ed25519.
+The repository snapshot example is separate from the three viewer starters.
+See [Pi measurements](performance.md) for the synthetic reader workload.
+
+The Pi development release reached revision 8 with the original bound
+claim, healthy probes and anonymous catalog denial. Kubelab reconciled
+GitOps revision `2248dae1` to Helm revision 100. The signed viewer returned
+the same seven identities through paged and aggregate reads. The live
+operator reviewed namespace-scoped rollback and removal, package details,
+controller ownership, viewer search and navigation without changing the
+viewer revision. Multi-batch and denied access cases used test fixtures.
+The Activity claim, guest states, certificate controller pods and sampled
+access checks matched the baseline.
+
 ## 1.5 RC39 Marketplace repositories
 
 [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49048653770)
