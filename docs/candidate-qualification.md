@@ -2,6 +2,40 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC39 Marketplace repositories
+
+[Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49048653770)
+and [tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49049193359)
+cover commit `0f5a8d4`. The local development suite passed 231 browser
+tests, the separate developer preview and certificate checks, 27 web unit
+tests, three TypeScript SDK tests, Go race and framework checks. The focused
+20-test Marketplace rerun included keyboard focus restoration and 390 px
+layout. Comparing the API with RC38 identified no breaking changes.
+
+On macOS ARM64, Go 1.26.4 reported 150 packages for
+`go list -deps ./sdk/viewer` versus 549 in RC38, with no k8s.io client
+packages remaining. This counts build dependencies, not runtime memory.
+The packaged Go module pins the strict JSON decoder. Local tests exercised
+a pinned Git commit and a SHA-256 OCI layout blob, changed bytes, rejected
+kinds, minimum revisions, revoked keys and scoped viewer signing.
+
+With a synthetic loopback kubeconfig and temporary trust policy, the running
+server showed four bundled entries and three signed examples. After key
+revocation and restart it reported the rejected snapshot and retained
+the four bundled entries. No host trust was changed in the labs. These
+checks did not exercise remote registry synchronization, application
+installation or VM imports. The reference offers contain synthetic data.
+
+The verified macOS ARM64 and Linux ARM64 downloads signed and verified
+the reference index and rejected a one-byte change. The Pi ran all three
+viewer starters and served the preview. The macOS browser exercised narrow
+and desktop layouts, invalidation and recovery. Intel macOS was cross-built
+only. The Pi ingress checks used SSH loopback with HTTPS certificate checking
+disabled. Authenticated UI checks used Kubelab with normal TLS validation.
+
+See the [Pi measurements](performance.md) and [administrator permission
+review](registry.md#what-an-administrator-can-verify-before-approval).
+
 ## 1.5 RC38 viewer developer kit
 
 On 13 December 2026, [main](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49044658939)

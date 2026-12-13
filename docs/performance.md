@@ -1,5 +1,70 @@
 # Small-node measurements
 
+## RC39 viewer and Marketplace review
+
+On 13 December 2026 the Raspberry Pi 5 ran an ARM64 test binary from
+`0f5a8d4` with Go 1.26.4, GOMAXPROCS=1 and low scheduling priority.
+The RC35 soak and K3s shared the host. Each cell is the median of three
+20-iteration Go benchmark runs. Time is elapsed time per operation.
+Bytes allocated are cumulative heap traffic per operation, not retained
+heap, peak RSS or a memory limit.
+
+| Workload | Time | Bytes allocated | Kubernetes requests |
+| --- | ---: | ---: | ---: |
+| Synthetic SDK preview, 2 rows | 0.047 ms | 8,894 | 0 |
+| Synthetic SDK preview, 100 rows | 1.53 ms | 329,786 | 0 |
+| Synthetic SDK preview, 500 rows | 8.12 ms | 1,612,945 | 0 |
+| Reader and JSON, 2 rows | 0.35 ms | 49,317 | 2 |
+| Reader and JSON, 100 rows | 4.63 ms | 814,940 | 2 |
+| Reader and JSON, 500 rows | 21.51 ms | 3,959,037 | 6 |
+| Reader and JSON, 500 rows plus 4 KiB unused per row | 130.12 ms | 15,310,507 | 6 |
+| Four bundled entries and JSON | 0.089 ms | 14,446 | 0 |
+| Precomputed entries and JSON, comparison only | 0.008 ms | 2,334 | 0 |
+
+The reader called the signed Flux sources 1.0.0 viewer for one namespace.
+A loopback test server returned discovery and pre-encoded GitRepository
+lists in pages of 100. Each row included identity, interval and one Ready
+condition. The larger case added an unrelated 4,096-byte string to each
+resource. The benchmark included both sides of loopback HTTP, the real
+module reader and response serialization. It excluded real API-server
+latency, ingress, authentication and browser rendering. The SDK preview
+parsed a synthetic array and projected it without HTTP. The cached catalog
+comparison marshaled an already constructed slice. It is not deployed.
+
+Separately the downloaded Linux kit ran 100 iterations against the standard
+two-row, 782-byte starter. The projection p95 was 66.5 µs, with 6.00 ms total
+process CPU and 1,102,984 allocated bytes. This short run cannot establish
+a sustained improvement over RC38. The development preview and signing CLI
+run on the developer machine, outside the deployed console.
+
+### Optimization priorities
+
+1. Bound large reads before decoding. Keep the current limits and exact
+   field allowlist. Add cursor-based pages and test request cancellation,
+   missing pages and denied access. Distinguish page filters from inventory
+   search. Kubernetes list requests do not generally provide arbitrary
+   column projection.
+2. Benchmark decoding a bounded page directly into the allowed fields.
+   Keep exact key case and type semantics. Compare allocations and peak
+   working set with large managedFields, conditions and unrelated spec data.
+3. Coalesce concurrent identical reads only within the same authorization
+   scope and revision. Avoid idle watchers per installed package. Verify
+   revocation and namespace changes before reusing any result.
+4. In deskapp dev, hash the bounded source inputs before validation and
+   projection. A matching ETag currently saves the response but repeats the
+   parse every two seconds while visible. Invalidate on edits and failed reads.
+5. Cache the verified static release inventory once per process. Keep
+   caller-specific permissions and review checks separate. Absolute savings
+   are small compared with optimizing Kubernetes list calls.
+
+### Post-rollout samples
+
+Five metrics-server samples over 101 seconds showed 1 millicore and
+27 MiB for the Pi development pod. The shared lab pod reported 14–17 MiB
+and 2–122 millicores (median 3). A single higher CPU sample followed UI
+testing. These are short observations under different workloads. They
+do not establish idle costs, sustained capacity or appropriate limits.
+
 ## RC38 local viewer projection
 
 On 13 December 2026, the verified Linux ARM64 kit ran on a Raspberry Pi 5
@@ -36,9 +101,10 @@ GOMAXPROCS=1 go test ./internal/catalog -run '^$' -bench '^BenchmarkControllerRe
 During the soak, a separate development release on this board was upgraded
 from RC32 to RC37 at 23:01 UTC on 12 December 2026. On 13 December the
 RC38 SDK checks and development upgrade at 00:30 UTC also shared host
-resources with the soak. The measured RC34
+resources with the soak. RC39 kit checks, the 01:14 UTC upgrade and
+brief synthetic projection and reader benchmarks shared the board too. The measured RC34
 release and pod identity stayed unchanged. Treat the run as a shared-host
-measurement. It cannot establish RC37 or RC38 endurance or isolated idle costs.
+measurement. It cannot establish RC37, RC38 or RC39 endurance or isolated idle costs.
 
 The initial trial on 12 December 2026 used a Raspberry Pi 5 (8 GB), ARM64 K3s
 v1.37.3+k3s1 and the digest in [the pinned values](../scripts/performance/rc34-values.yaml).

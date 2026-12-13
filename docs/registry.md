@@ -103,3 +103,37 @@ Reload by changing the immutable names and rolling out. Browser refresh
 reads the running snapshot. Preserve the earlier trusted configuration for
 rollback, without re-enabling revoked keys. Before downgrading to RC38,
 remove scoped viewers or re-sign them under its single trusted key.
+
+## What an administrator can verify before approval
+
+| Input | Review | Effect |
+| --- | --- | --- |
+| Signed viewer package/app.json | Use deskapp compatibility on the project. Review signed files in Marketplace for resource types, selected fields, list access and added or removed permissions. | The host lists namespaced resources through the active Kubernetes identity. No Role or binding is created. |
+| Signed repository index.json | Select a package in Repositories. Read the publisher's permissions and dependencies alongside the digest. | Informational only. A publisher's statement cannot establish what a Helm release would actually grant. |
+| Operator policy.json | Inspect publisher grants, fingerprints, minimum revisions, allowed kinds and scoped viewer names. | Authorizes signatures for the specified inputs. It cannot grant Kubernetes access. |
+| Controller installation | Review the pinned chart and effective values or the GitOps handoff. Check the installer identity separately. | The approved installer or GitOps controller applies resources under its own permissions. Review workload service accounts independently. |
+
+For example, the Flux starter declares GitRepository and OCIRepository.
+Both imply the list verb in source.toolkit.fluxcd.io/v1. The check uses
+all namespaces during live review. A namespace-specific binding can allow a
+scoped read even when the all-namespace check fails. Offline compatibility
+reports cluster access as unknown. Managed deployments may use a shared
+service account that also has permissions for other features. The viewer's
+read-only interface does not narrow that account's Kubernetes grants.
+
+There is no separate permission YAML or automatic permission approval in
+the RC39 template. Keep publisher trust and Kubernetes authorization under
+separate review. Inspect the deployment's actual bindings before granting
+access. Removing a viewer does not remove a separately managed binding.
+
+### Recommended follow-up for installation workflows
+
+Generate a structured permissions report from the signed declaration and
+rendered Kubernetes objects, bound to the package digest, namespace and
+effective values. Separate host reads, installer operations and continuing
+workload privileges. Include API groups, subresources, verbs, scope,
+subjects and resource names. Compare declared, rendered and current grants.
+Highlight differences, wildcard access, Secrets, binding changes and cluster
+scope before approval. Mark unresolved permissions as unknown. Recalculate
+when values, identities or artifacts change. An exported Role or Git diff
+should require a distinct approval before application.

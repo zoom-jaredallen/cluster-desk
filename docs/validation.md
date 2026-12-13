@@ -1,5 +1,47 @@
 # Cluster Desk qualification · 13 December 2026
 
+## 1.5 RC39 Marketplace repositories
+
+[RC39 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.39) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49049193359) · [Test coverage](candidate-qualification.md#15-rc39-marketplace-repositories)
+
+Independent provenance and digest verification matched the tagged workflow
+for `0f5a8d43f00972dce865bbb010330473100c647d`. All eight published assets
+matched the verified files.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:e25f342e15727ae27cd3c0de982cfdc102b4288c992d5af83ea10e1bfa7f03c1` |
+| amd64 | `sha256:3dd6e7bc58dae48edba8db8204530b369197470a737c65cbe32056ddfd712f0e` |
+| arm64 | `sha256:aaa7d0b5fafb630662cb995acddbfc1d29c4e49cfa35f0cb960a51ad6e99ae65` |
+| cluster-desk-1.5.0-rc.39.tgz | `af213634160242392f193e9aea27a10f7702c80dfea35ca721e9d27d8067493f` |
+| cluster-desk-values.yaml | `7132268439ddf4882f72c20d932d52bb665fe485f16eb09ab46c5491263f322c` |
+| deskapp-darwin-amd64.tar.gz | `352c799dce7ea794650a970b91655a225d162750829a1e6597f708bbd1d799de` |
+| deskapp-darwin-arm64.tar.gz | `0a5bcd5005c7a6dad866215117672d9f314fdc139c4df85969fc2c8c725ae2fe` |
+| deskapp-linux-amd64.tar.gz | `d55551d5976f65715306e647f556dcc5e231208c7e46609d7a3295d36434429a` |
+| deskapp-linux-arm64.tar.gz | `b1a5bcac9926c1ab6c42e6934760a995feb309ded7e51699d0e2bd0ef890a3a6` |
+| offline-amd64.tar.gz | `9d81891c3faec3336e5dc449c01fd435fa152663c953ed0bc09f36fab767dd24` |
+| offline-arm64.tar.gz | `cf65afd5b81e60feda1698d5d289cbace767af54b9c31942d2b8a98e56f46624` |
+
+The Pi 5 development release moved from Helm revision 6 to 7, retaining
+its data claim and the separate RC35 soak pod. Kubelab applied GitOps
+revision `2d70b7f6de004b598fdc96c4b0a6c3d8771f511e`. Helm moved from
+revision 96 to 98. Both Flux Kustomizations were Ready. Both deployments
+matched the verified image index and reported zero restarts at inspection.
+No new key, Kubernetes permission or database migration was required.
+
+Kubelab's authenticated browser showed all four bundled offers and their
+package details. The signed Flux viewer, filters, drilldown, lifecycle
+reviews, history and general navigation checks passed without runtime errors.
+The viewer revision remained unchanged. Anonymous session access returned
+HTTP 401. The Activity claim, three running VM identities, three ready
+cert-manager pods, schedule and sampled permissions matched the baseline.
+The scheduled verification job completed in eight seconds on the new digest.
+
+Restore the verified RC38 chart and image pins together in Git or use Helm
+revision 6 on the Pi development namespace. Keep the data claims. A host
+that later adds scoped trust must first restore RC38-compatible viewer
+files and an independently approved key.
+
 ## 1.5 RC38 viewer developer kit
 
 [RC38 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.38) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49045160051) · [Test coverage](candidate-qualification.md#15-rc38-viewer-developer-kit)
