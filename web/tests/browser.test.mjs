@@ -2618,10 +2618,15 @@ test("read-only recovery shows partial access and controller failures without wr
 
 test("performance history exposes units, window controls and mobile layout", async (t) => {
   const { page } = await fixture(t, { writable: false });
+  await page.clock.install();
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(base);
   const charts = page.getByRole("region", { name: "Cluster performance" });
   await charts.getByText(/1 sample/).waitFor();
+  assert.equal(await charts.locator(".trend-grid").count(),0)
+  await page.clock.fastForward(60000)
+  await page.getByRole("button",{name:"Refresh",exact:true}).click()
+  await charts.getByText(/2 samples/).waitFor()
   await charts.getByLabel("History range").selectOption("60");
   assert.equal(
     (await charts.locator("svg[aria-hidden=true]").count()) >= 3,
@@ -9005,7 +9010,7 @@ test("RC19 explorer, saved views, inspector, direct links and stale identities",
   await page.getByRole("button", { name: "Explorer", exact: true }).click();
   await page.getByRole("button", { name: "Toggle lab" }).click();
   await page.locator(".vm-app").filter({ hasText: "edge" }).click();
-  await page.getByRole("button", { name: "Views", exact: true }).click();
+  await page.getByRole("button", { name: "Saved views", exact: true }).click();
   await page.getByLabel("View name").fill("Edge guests");
   await page.getByRole("button", { name: "Save current view" }).click();
   await page.getByRole("link", { name: "Edge guests" }).click();
@@ -12279,4 +12284,76 @@ test("review scopes the signed viewer grant separately from installation", async
   const download = page.waitForEvent("download", { timeout: 5000 });
   await page.getByRole("button", { name: "Download RBAC proposal" }).click();
   assert.equal((await download).suggestedFilename(), "viewer-access.yaml");
+});
+
+test("RC41 split packed guest addresses and keep tools accessible on phones", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].interfaces = [
+    {
+      name: "net1",
+      address:
+        "fe80::1, 192.0.2.12, " +
+        Array.from(
+          { length: 9 },
+          (_, i) => "2001:db8:100:200:300:400:500:" + i,
+        ).join(", "),
+    },
+    { name: "lan", address: "192.0.2.12" },
+  ];
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(base + "/#/vms");
+  const vm = page.getByRole("button", { name: "pi-vm", exact: true });
+  await vm.waitFor();
+  const count = page.getByRole("button", { name: /View all 11 addresses/ });
+  assert.equal(await count.count(), 1);
+  assert.ok(
+    (await vm.locator("xpath=ancestor::tr").boundingBox()).height <= 72,
+  );
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (ip) => (window.lastIP = ip) },
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Copy 192.0.2.12", exact: true })
+    .click();
+  assert.equal(await page.evaluate(() => window.lastIP), "192.0.2.12");
+  await count.click();
+  await page
+    .getByRole("dialog")
+    .getByText("2001:db8:100:200:300:400:500:8", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(180);
+  // Keep the existing telemetry warning visible. Measure the list separately.
+  const warning = await page.locator("details.warnings").first().boundingBox();
+  const firstRow = await vm.locator("xpath=ancestor::tr").boundingBox();
+  assert.ok(warning && firstRow.y < 340 + warning.height);
+
+  assert.equal(
+    await page.getByRole("button", { name: "VM pools" }).isVisible(),
+    false,
+  );
+  await page.getByRole("button", { name: "More VM tools" }).click();
+  await page.getByRole("button", { name: "VM pools" }).waitFor();
+  await page.getByRole("button", { name: "Explorer", exact: true }).waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+});
+test("RC41 dashboard surfaces threshold breaches before opening checks", async (t) => {
+  const { page, nodes } = await fixture(t);
+  Object.assign(nodes[0], { memoryUsedGiB: 3.6, cpuUsedCores: 0.2 });
+  await page.goto(base + "/#/dashboard");
+  await page.getByText("Resource checks", { exact: false }).first().waitFor();
+  assert.ok(
+    await page
+      .getByRole("button", { name: /pi5.*Memory 90.0%/ })
+      .first()
+      .isVisible(),
+  );
+  assert.equal(await page.locator(".trend-grid").count(), 0);
 });

@@ -70,7 +70,7 @@ export function History({
       <div className="trend-heading">
         <strong>
           <Activity size={17} />{" "}
-          {compact ? "Pod history" : "Performance history"}
+          {compact ? "Pod history" : "Session history"}
         </strong>
         <select
           aria-label="History range"

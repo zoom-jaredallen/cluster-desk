@@ -436,7 +436,7 @@ export function VMWorkspace({
         )}
         <button onClick={() => show("Saved views")}>
           <Bookmark size={16} />
-          Views
+          Saved views
         </button>
         <button
           disabled={!rows.length}

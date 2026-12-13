@@ -144,9 +144,13 @@ export function ResourceWorkspace({
             {d.name}
           </h1>
           <div className="resource-subtitle">
-            <Icon size={16} aria-hidden="true" />
-            {kind}
-            {"namespace" in d && d.namespace ? " · " + d.namespace : ""}
+            <span className="workspace-kind">
+              <Icon size={16} aria-hidden="true" />
+              {kind}
+            </span>
+            {"namespace" in d && d.namespace && (
+              <span className="workspace-namespace">Namespace <strong>{d.namespace}</strong></span>
+            )}
             {e.type === "disks" ? (
               <>
                 <Status value={e.item.phase} />

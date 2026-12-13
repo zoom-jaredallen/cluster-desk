@@ -34,3 +34,14 @@ Map: web/src/components.tsx
 Map: web/src/resource-table.tsx
 Map: docs/table-controls.md
 Full: .impeccable/design-full.md (read a section when you need its detail)
+
+## Inventory and workspace rules
+
+Use the shared resource table and its density preferences. Keep identifiers
+and status legible when values are long. Show one useful value and an
+explicit way to inspect the remainder of a collection. Preserve the entire
+value for search and copy. Keep touch actions reachable at 320 and 390 px.
+Use Layout for table presentation and Saved views for named queries.
+Resource workspaces should return to the same filtered inventory. Surface
+current threshold exceptions before optional charts. Distinguish missing
+data from a high reading and session observations from stored history.

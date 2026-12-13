@@ -472,6 +472,8 @@ function App() {
     featureEnabled("vms") &&
     canAdminister(session.data) &&
     session.data?.mode !== "proxy-viewer";
+  const [moreTools, setMoreTools] = useState(false);
+  useEffect(() => setMoreTools(false), [page, namespace]);
   const pageName = pages[page] ?? moduleID;
   const manageApps =
     known.has("workloads") &&
@@ -635,7 +637,8 @@ function App() {
       known.has(moduleID)
       ? "/api/v1/modules/" +
           encodeURIComponent(moduleID) +
-          namespaced(namespace)+viewerPage
+          namespaced(namespace) +
+          viewerPage
       : "",
     revision,
     page === "workloads"
@@ -1144,7 +1147,7 @@ function App() {
               )}
           </header>
         )}
-        <main id="main" tabIndex={-1}>
+        <main data-page={page} id="main" tabIndex={-1}>
           {passwordLogin && session.data ? (
             handover.length > 0 ? (
               <Handover
@@ -1201,6 +1204,20 @@ function App() {
                       </p>
                     </div>
                     <div className="page-actions" ref={setHeaderTarget}>
+                      {page === "vms" && enabled && !moduleMissing && (
+                        <button
+                          type="button"
+                          className="vm-tools-toggle"
+                          aria-label={
+                            moreTools ? "Fewer VM tools" : "More VM tools"
+                          }
+                          aria-expanded={moreTools}
+                          onClick={() => setMoreTools(!moreTools)}
+                        >
+                          <Ellipsis size={18} />{" "}
+                          {moreTools ? "Fewer tools" : "More"}
+                        </button>
+                      )}
                       {enabled &&
                         !moduleMissing &&
                         (optional || page === "vms" || page === "disks") && (
@@ -1231,7 +1248,8 @@ function App() {
                         featureEnabled("disks") &&
                         !moduleMissing && (
                           <button
-                            className="primary"
+                            className="primary vm-create-action"
+                            aria-label="Create VM"
                             disabled={!writable}
                             title={
                               writable
@@ -1244,7 +1262,7 @@ function App() {
                             }
                             onClick={() => setSheet({ type: "create" })}
                           >
-                            <Plus size={16} /> Create VM
+                            <Plus size={16} /> <span>Create VM</span>
                           </button>
                         )}
                       {enabled && page === "disks" && writable && (

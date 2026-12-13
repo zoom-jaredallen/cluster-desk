@@ -147,7 +147,7 @@ export function TableSettings<T>({
         onClick={() => setOpen(true)}
       >
         <Columns3 size={16} />
-        View
+        Layout
       </button>
       {open &&
         createPortal(

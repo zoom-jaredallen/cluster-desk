@@ -199,19 +199,29 @@ export function Dashboard({
         open={nodeDetail}
         disks={() => go("disks")}
       />
-      {monitoring && (
-        <button className="text" onClick={() => go("monitoring")}>
-          Open resource history
-        </button>
+      <div className="session-summary">
+        {history.length < 2 && (
+          <span role="region" aria-label="Cluster performance">
+            {history.length === 1 ? "1 sample" : "Collecting data"} · Session
+            trends appear after two readings
+          </span>
+        )}
+        {monitoring && (
+          <button className="text" onClick={() => go("monitoring")}>
+            Open resource history
+          </button>
+        )}
+      </div>
+      {history.length >= 2 && (
+        <History
+          rows={history}
+          metrics={[
+            ["Node CPU", "cores"],
+            ["Node memory", "GiB"],
+            ["Requested storage", "GiB"],
+          ]}
+        />
       )}
-      <History
-        rows={history}
-        metrics={[
-          ["Node CPU", "cores"],
-          ["Node memory", "GiB"],
-          ["Requested storage", "GiB"],
-        ]}
-      />
       <div className="dashboard-grid">
         <section className="panel">
           <div className="panel-head">

@@ -15,9 +15,9 @@ Combine search with the filters beside it. On Virtual machines, choose **Filters
 
 ## Adjust the view
 
-Select **View** on a resource table to set compact rows, visible columns, their order and minimum widths. Where available, **Group rows by** keeps matching resources together. A group can span several pages. The first column and essential identifiers stay visible. **Reset view** restores the default layout and clears the table filters and ordering.
+Select **Layout** on a resource table to set compact rows, visible columns, their order and minimum widths. Where available, **Group rows by** keeps matching resources together. A group can span several pages. The first column and essential identifiers stay visible. **Reset view** restores the default layout and clears the table filters and ordering.
 
-The browser remembers presentation settings separately for each inventory, cluster and login. VM column visibility and density also use the existing profile when available. Explicit link settings take precedence. On Virtual machines, **Explorer** opens the optional namespace or host tree. **Views** saves a named VM search including its scope, grouping, sorting and visible columns.
+The browser remembers presentation settings separately for each inventory, cluster and login. VM column visibility and density also use the existing profile when available. Explicit link settings take precedence. On Virtual machines, **Explorer** opens the optional namespace or host tree. **Saved views** saves a named VM search including its scope, grouping, sorting and visible columns.
 
 ## Work with a selection
 
@@ -28,3 +28,15 @@ In Virtual machines, **Show selected** lists the exact targets and lets you remo
 The VM, disk, host and module inventory links retain search, filters, order and page size on reload. Treat those URLs as potentially sensitive if they contain resource names. Dashboard and Activity searches stay local to their view.
 
 Activity opens with the newest requests first. Filter by outcome, search by resource or request ID, or change ordering. Expand **Request details** for the original route and identifier.
+
+## Move between checks and resources
+
+On the dashboard, select a highlighted host to inspect its current CPU or
+memory reading. **Resource checks** lets you change the threshold, see
+missing samples and check the rest of the affected hosts. The warning uses
+current readings. A single high reading does not establish a persistent
+capacity problem. Session charts appear after the second sample and clear
+on reload. Use **Open resource history** when historical monitoring is enabled.
+
+In a disk, workload or node workspace, use the breadcrumb link above the resource
+name to return to the inventory with its query and namespace intact.

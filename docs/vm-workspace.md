@@ -2,7 +2,7 @@
 
 Open **Virtual machines**. The explorer groups guests by namespace and then by the VM label `app.kubernetes.io/name`, falling back to `app`. Unlabelled guests appear under Ungrouped. Switch to Node for current placement. These are navigation groups. They never change Kubernetes permissions, labels or scheduling.
 
-Collapse the explorer for the fleet table. On desktop the top bar also collapses the main navigation and switches the VM colour theme. Use **Views** to save filters, scope, order and columns in your profile where available. Use **Columns** to choose details and row density. The inspector keeps a searchable guest list alongside the workspace. Open a VM name for the full page. The breadcrumb and inventory link return to the list. Detail links carry namespace, VM name and UID. A replacement needs a fresh selection.
+Collapse the explorer for the fleet table. On desktop the top bar also collapses the main navigation and switches the VM colour theme. Use **Saved views** to save filters, scope, order and columns in your profile where available. Use **Columns** to choose details and row density. The inspector keeps a searchable guest list alongside the workspace. Open a VM name for the full page. The breadcrumb and inventory link return to the list. Detail links carry namespace, VM name and UID. A replacement needs a fresh selection.
 
 ## Use the toolbar
 
@@ -37,3 +37,13 @@ Launcher CPU and memory include pod overhead. Short history accumulates while vi
 ## Deployment
 
 No additional controller, database or RBAC grant is required. Only the dedicated console document permits same-origin framing. The rest of the application retains its existing framing policy. A reverse proxy that independently blocks all frames may require a path-specific exception for the viewer. Separate-window access remains available.
+
+## Working from a phone
+
+Use **More** for API access, VM pools, Explorer, Saved views and Inspector.
+The plus button opens VM creation. Filters and Layout remain beside search.
+Choose the copy icon to copy one address, or select the additional address
+count to see all reported interfaces. A single long address has a **Full**
+action. Several interfaces can report the same address. The count includes
+each distinct address once. The displayed address is a convenience, not a
+connectivity check.

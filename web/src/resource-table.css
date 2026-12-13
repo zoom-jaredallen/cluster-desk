@@ -714,3 +714,184 @@ dialog footer button svg {
   margin-right: auto;
   color: var(--muted);
 }
+
+/* Shared inventory rhythm. Long identifiers still wrap on compact cards. */
+@container records (min-width: 611px) {
+  .resource-grid td .status {
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+  }
+  .resource-grid td:has(.status) {
+    min-width: 8.5rem;
+  }
+  .resource-grid td.grid-name {
+    min-width: 13rem;
+  }
+  .resource-grid td.grid-name .resource-name {
+    word-break: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .resource-grid:not(.table-dense) tbody td {
+    padding-block: 9px;
+  }
+  .resource-grid .name-cell small {
+    line-height: 1.3;
+  }
+  .resource-grid .resource-detail {
+    line-height: 1.4;
+  }
+}
+.resource-grid td {
+  font-variant-numeric: tabular-nums;
+}
+.resource-grid .table-settings {
+  color: var(--muted);
+}
+.workspace .page-actions .vm-tools-toggle {
+  display: none;
+}
+.resource-subtitle .workspace-kind {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+  color: var(--ink);
+}
+.resource-subtitle .workspace-namespace {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 9px;
+}
+.layout .topbar .breadcrumbs a[aria-label^="Back to "] {
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.layout .topbar .breadcrumbs a[aria-label^="Back to "]:hover {
+  text-decoration: underline;
+}
+@media (max-width: 610px) {
+  main[data-page="vms"] .pagehead:has(.vm-tools-toggle) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  main[data-page="vms"] .pagehead:has(.vm-tools-toggle) h1 {
+    font-size: clamp(16px, 4.7vw, 21px);
+  }
+  .workspace .page-actions .vm-create-action span {
+    display: none;
+  }
+  .workspace .page-actions .vm-create-action {
+    min-width: 44px;
+  }
+  main[data-page="vms"] .page-actions:has(.vm-tools-toggle) .pool-open {
+    grid-column: 2/4;
+  }
+  .workspace .page-actions .vm-tools-toggle {
+    padding: 6px 9px;
+  }
+  main[data-page="vms"] .page-actions:has(.vm-tools-toggle) button {
+    white-space: normal;
+  }
+  main[data-page="vms"] .pagehead:has(.vm-tools-toggle) p {
+    display: none;
+  }
+  main[data-page="vms"] .page-actions:has(.vm-tools-toggle) {
+    display: contents;
+  }
+  .workspace .page-actions .vm-tools-toggle {
+    display: inline-flex;
+    grid-column: 2;
+    grid-row: 1;
+  }
+  main[data-page="vms"] .page-actions:has(.vm-tools-toggle) .primary {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  main:has(.vm-tools-toggle[aria-expanded="false"])
+    .page-actions:has(.vm-tools-toggle)
+    button:not(.primary, .vm-tools-toggle),
+  main:has(.vm-tools-toggle[aria-expanded="false"]) .vm-options {
+    display: none;
+  }
+  .vm-inventory .table-controls:has(.table-filters) {
+    padding: 8px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+  }
+  .vm-inventory .table-controls:has(.table-filters) .search {
+    grid-column: 1;
+    min-width: 0;
+  }
+  .vm-inventory .table-controls:has(.table-filters) .table-settings {
+    grid-area: 1/3;
+  }
+  .vm-inventory .table-filters,
+  .vm-inventory .table-settings {
+    padding: 6px;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .vm-inventory .table-filters svg,
+  .vm-inventory .table-settings svg {
+    display: none;
+  }
+  .vm-inventory .search input {
+    text-overflow: ellipsis;
+  }
+  .vm-inventory .inventory-status button {
+    min-height: 38px;
+  }
+}
+
+@container records (min-width:611px) and (max-width:1160px) {
+  .resource-grid th button {
+    white-space: normal;
+    line-height: 1.25;
+    padding: 7px 4px;
+    gap: 4px;
+  }
+  .resource-grid th:not(.pick-cell) {
+    padding-inline: 4px;
+  }
+  .resource-grid td {
+    padding-inline: 8px;
+  }
+  .resource-grid td.grid-name {
+    min-width: 12rem;
+  }
+  .resource-grid th.pick-cell,
+  .resource-grid td.pick-cell {
+    padding-inline: 8px;
+  }
+  .resource-grid td:has(.status) {
+    min-width: 7.2rem;
+  }
+}
+@container records (min-width:611px) and (max-width:900px) {
+  .vm-inventory .resource-grid td.grid-name {
+    min-width: 10rem;
+  }
+  .vm-inventory .resource-grid .table-actions {
+    white-space: normal;
+    min-width: 6.1rem;
+  }
+  .vm-inventory .resource-grid td:has(.vm-ip) {
+    min-width: 9rem;
+  }
+  .vm-inventory .resource-grid td:has(.mono) {
+    min-width: 6.7rem;
+  }
+  .vm-inventory .resource-grid td.grid-name .name-cell > svg {
+    display: none;
+  }
+  .vm-ip {
+    flex-wrap: wrap;
+  }
+}
