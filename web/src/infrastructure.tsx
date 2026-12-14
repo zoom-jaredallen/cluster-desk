@@ -1,4 +1,5 @@
 import { workspaces } from "./workspace-host";
+import ControllerReview from "./controller-review";
 import { useState } from "react";
 import { RefreshCw, ArrowRight } from "lucide-react";
 import { Status } from "./components";
@@ -20,6 +21,19 @@ export default function InfrastructureView({ revision }: { revision: number }) {
     revision + tick,
   );
   const packages = data?.items ?? [];
+  const [review, setReview] = useState("");
+  const chosen = packages.find((p) => p.id === review);
+  if (chosen && !error && !busy)
+    return (
+      <ControllerReview
+        key={chosen.uid + chosen.id}
+        pkg={chosen}
+        back={() => setReview("")}
+        revision={revision + tick}
+        refresh={() => bump((n) => n + 1)}
+      />
+    );
+  if (review && busy) return <p role="status">Refreshing infrastructure…</p>;
   return (
     <section className="infra" aria-label="Infrastructure packages">
       <header>
@@ -75,6 +89,11 @@ export default function InfrastructureView({ revision }: { revision: number }) {
                   <a href={"#/" + routes[p.id]} aria-label={"Open " + p.name}>
                     Open <ArrowRight size={15} aria-hidden />
                   </a>
+                )}
+                {p.id === "longhorn" && (
+                  <button onClick={() => setReview(p.id)}>
+                    Review lifecycle
+                  </button>
                 )}
                 {p.id === "cert-manager" && (
                   <a href="#/marketplace?kind=controller&package=cert-manager">

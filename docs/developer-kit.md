@@ -7,13 +7,13 @@ declaration, so it does not need a separate binary for each cluster architecture
 
 ## First preview
 
-Download the [release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.48).
+Download the [release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.49).
 Choose `linux` or `darwin` and `arm64` or `amd64`. Verify the archive on a
 connected computer with GitHub CLI before transferring it offline.
 
 ```sh
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.48
+tag=v1.5.0-rc.49
 archive=deskapp-darwin-arm64.tar.gz
 gh release download "$tag" --repo "$repo" --pattern "$archive"
 gh attestation verify "$archive" --repo "$repo" --source-ref "refs/tags/$tag" \

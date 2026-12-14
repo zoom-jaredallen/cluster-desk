@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 func infrastructureTargets() []client.InfrastructurePackage {
 	return []client.InfrastructurePackage{
 		{Id: "cert-manager", Name: "cert-manager", Namespace: "cert-manager", Workload: "cert-manager", Dependencies: []string{}},
-		{Id: "longhorn", Name: "Longhorn", Namespace: "longhorn-system", Workload: "longhorn-driver-deployer", Dependencies: []string{}},
+		{Id: "longhorn", Name: "Longhorn", Namespace: longhornNamespace(), Workload: "longhorn-driver-deployer", Dependencies: []string{}},
 		{Id: "kubevirt", Name: "KubeVirt", Namespace: "kubevirt", Workload: "virt-operator", Dependencies: []string{"cdi"}},
 		{Id: "cdi", Name: "Containerized Data Importer", Namespace: "cdi", Workload: "cdi-operator", Dependencies: []string{}},
 		{Id: "flux", Name: "Flux", Namespace: "flux-system", Workload: "source-controller", Dependencies: []string{}},
@@ -100,4 +101,11 @@ func (s *Server) infrastructure(w http.ResponseWriter, r *http.Request, h *http.
 	w.Header().Set("Cache-Control", "no-store")
 	output(w, 200, data)
 	return nil
+}
+
+func longhornNamespace() string {
+	if ns := os.Getenv("CLUSTERDESK_LONGHORN_NAMESPACE"); kube.Label(ns) {
+		return ns
+	}
+	return "longhorn-system"
 }

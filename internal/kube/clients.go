@@ -20,12 +20,14 @@ import (
 	core "k8s.io/client-go/kubernetes/typed/core/v1"
 	slicesapi "k8s.io/client-go/kubernetes/typed/discovery/v1"
 	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
+	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 )
 
 // Clients belongs to one caller. The underlying transport pools connections.
 // Construct only the API groups used by this request.
 type Clients struct {
+	Metadata      func() (metadata.Interface, error)
 	certManager   func() (*cm.CertmanagerV1Client, error)
 	acme          func() (*acme.AcmeV1Client, error)
 	endpoints     func() (*slicesapi.DiscoveryV1Client, error)
@@ -44,6 +46,7 @@ type discoveryCall func() (*meta.APIResourceList, error)
 func NewClients(base string, caller *http.Client) *Clients {
 	cfg, c := sdkWithLimit(base, caller, 8<<20)
 	return &Clients{
+		Metadata:      sync.OnceValues(func() (metadata.Interface, error) { return metadata.NewForConfigAndClient(cfg, c) }),
 		certManager:   sync.OnceValues(func() (*cm.CertmanagerV1Client, error) { return cm.NewForConfigAndClient(cfg, c) }),
 		acme:          sync.OnceValues(func() (*acme.AcmeV1Client, error) { return acme.NewForConfigAndClient(cfg, c) }),
 		endpoints:     sync.OnceValues(func() (*slicesapi.DiscoveryV1Client, error) { return slicesapi.NewForConfigAndClient(cfg, c) }),

@@ -303,3 +303,30 @@ JavaScript. Third-party viewers continue through the declarative SDK.
 The controller lifecycle and Kubernetes permissions stay independent of
 workspace delivery. Opening Certificates does not adopt an existing release.
 Use the reviewed controller workflow above for changes.
+
+## Longhorn storage lifecycle
+
+Open **Infrastructure → Longhorn → Review lifecycle**. The manager and CSI
+rollouts are checked separately from the driver deployer. A one-object
+metadata check detects volumes, replicas, backups, backing images, volume
+attachments and recurring jobs. Denied reads must be resolved before
+maintenance. Check PVs, snapshots and external backup targets separately.
+
+For a new test cluster, confirm prerequisites, then select Flux or standalone
+delivery. The opt-in profile keeps the existing default StorageClass and
+uses one replica. It provides no redundancy. Review disk paths and free
+space, node iSCSI support, mount propagation, privileged workloads and NFS
+requirements before applying. Flux references a chart version. Independently
+verify the source and digest before merging. For standalone Helm, verify
+the archive hash as shown in the review.
+
+For an existing 1.12.0 release, compare the actual chart version with the
+manager image. The Flux version document is a strategic merge patch for the
+existing release, never a replacement manifest. Review the existing values,
+backup health, volume robustness, engine compatibility and upstream upgrade
+instructions. Check the new rollout, mount a disposable claim and verify
+data before migrating engines. Do not perform an automatic Helm downgrade.
+
+Controller removal is deliberately owner-operated. Resolve storage blockers,
+protect all data, then use the [upstream removal procedure](https://longhorn.io/docs/1.12.1/deploy/uninstall/).
+The Longhorn workspace can be rebuilt with `npm run package:workspace -- longhorn`.

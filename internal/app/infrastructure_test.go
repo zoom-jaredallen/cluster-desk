@@ -45,3 +45,32 @@ func TestInfrastructureDiscovery(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestInfrastructureStorageReview(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Error(r.Method)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/volumes"):
+			fmt.Fprint(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"VolumeList","items":[{"metadata":{"name":"secret-volume"}}]}`)
+		case strings.HasSuffix(r.URL.Path, "/backups"):
+			w.WriteHeader(403)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer up.Close()
+	s := Server{Mode: "cluster", Cluster: &kube.Connection{Base: up.URL}}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/", nil)
+	req.SetPathValue("package", "longhorn")
+	if err := s.infrastructureReview(w, req, up.Client()); err != nil {
+		t.Fatal(err)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "In use") || !strings.Contains(body, "Access denied") || strings.Contains(body, "secret-volume") {
+		t.Fatal(body)
+	}
+}

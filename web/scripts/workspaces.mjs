@@ -14,6 +14,7 @@ const globals = {
   "./preference-key": "ClusterDeskHost.preferences",
 };
 const entries = {
+  longhorn: ["longhorn", "Longhorn"],
   "cert-manager": ["certificates", "Certificates"],
 };
 export async function packages(only) {

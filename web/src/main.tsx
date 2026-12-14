@@ -164,9 +164,9 @@ const Storage = lazy(() =>
 const Snapshots = lazy(() =>
   import("./snapshots").then((m) => ({ default: m.Snapshots })),
 );
-const Longhorn = lazy(() =>
+const Longhorn = import.meta.env.DEV ? lazy(() =>
   import("./longhorn").then((m) => ({ default: m.Longhorn })),
-);
+) : workspace<Parameters<typeof import("./longhorn").Longhorn>[0]>("longhorn","Longhorn","Longhorn");
 function storageBack(page: Page) {
   if (page === "snapshots") return snapshotDirectoryLink();
   const q = new URLSearchParams(location.hash.split("?")[1]);

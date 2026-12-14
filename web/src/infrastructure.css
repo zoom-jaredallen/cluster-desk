@@ -22,10 +22,9 @@
 .infra article {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) minmax(9rem, 0.6fr) minmax(
-      0,
-      1.45fr
-    ) minmax(8rem, 0.65fr);
+  grid-template-columns:
+    minmax(0, 1fr) minmax(9rem, 0.6fr) minmax(0, 1.45fr)
+    minmax(8rem, 0.65fr);
   gap: 12px 20px;
   padding: 18px;
   overflow-wrap: anywhere;
@@ -59,5 +58,30 @@
   }
   .infra-links {
     justify-content: flex-start;
+  }
+}
+.infra-plan {
+  max-width: 76rem;
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.infra-plan article {
+  grid-template-columns: minmax(10rem, 1fr) minmax(9rem, 0.6fr) minmax(0, 2fr);
+}
+.infra-plan button {
+  justify-self: start;
+}
+.infra-plan p {
+  margin: 0;
+  max-width: 78ch;
+}
+.infra-plan pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .infra-plan article {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -13052,3 +13052,60 @@ test("RC48 certificate package loads on demand and fails closed on altered code"
   assert.equal(loads, 1);
   assert.equal(await page.evaluate(() => window.untrustedCode), undefined);
 });
+
+test("RC49 storage lifecycle never offers install for a partial or owned deployment", async (t) => {
+  const { page } = await fixture(t);
+  const p = {
+    id: "longhorn",
+    name: "Longhorn",
+    workload: "longhorn-driver-deployer",
+    namespace: "longhorn-system",
+    state: "Not found",
+    owner: "Unconfirmed",
+    uid: "",
+    image: "",
+    dependencies: [],
+  };
+  const checks = [
+    "longhorn-manager",
+    "longhorn-csi-plugin",
+    "volumes",
+    "replicas",
+    "backups",
+    "backingimages",
+    "volumeattachments",
+    "recurringjobs",
+  ].map((name) => ({ name, state: "Not found", detail: "Absent" }));
+  await page.route("**/api/v1/infrastructure", (r) =>
+    r.fulfill({ json: { items: [p] } }),
+  );
+  await page.route("**/infrastructure/longhorn/review", (r) =>
+    r.fulfill({ json: { id: "longhorn", checks } }),
+  );
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto(base + "/#/marketplace?view=infrastructure");
+  await click("Review lifecycle");
+  await page.getByText(/Single-node lab profile/).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /Download longhorn/ }).count(),
+    0,
+  );
+  await page.getByLabel(/I checked node prerequisites/).check();
+  await page.getByText("Download longhorn-flux.yaml").waitFor();
+  checks[2].state = "Access denied";
+  await click("Refresh checks");
+  await page.getByText(/Installation paused/).waitFor();
+  Object.assign(p, {
+    state: "Available",
+    uid: "one",
+    owner: "Flux · longhorn",
+  });
+  checks[2].state = "In use";
+  await click("Refresh checks");
+  await page.getByText(/Removal blocked by existing/).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /Download longhorn/ }).count(),
+    0,
+  );
+});
