@@ -1,3 +1,4 @@
+import { workspaces } from "./workspace-host";
 import { useState } from "react";
 import { RefreshCw, ArrowRight } from "lucide-react";
 import { Status } from "./components";
@@ -42,6 +43,24 @@ export default function InfrastructureView({ revision }: { revision: number }) {
             <article key={p.id}>
               <div>
                 <h3>{p.name}</h3>
+                {workspaces[p.id] && (
+                  <small>
+                    <a
+                      download={p.id + "-workspace.json"}
+                      href={"/workspaces/" + p.id + "/manifest.json"}
+                      aria-label={"Download " + p.name + " workspace manifest"}
+                    >
+                      Workspace {workspaces[p.id].version}
+                    </a>{" "}
+                    ·{" "}
+                    {Math.ceil(
+                      (workspaces[p.id].js.bytes +
+                        (workspaces[p.id].css?.bytes ?? 0)) /
+                        1024,
+                    )}{" "}
+                    KiB
+                  </small>
+                )}
                 <small>
                   {p.namespace} / {p.workload}
                 </small>

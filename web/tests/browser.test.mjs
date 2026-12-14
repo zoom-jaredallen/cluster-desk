@@ -13028,3 +13028,27 @@ test("RC47 infrastructure preserves ownership and shows denied dependencies", as
     );
   }
 });
+
+test("RC48 certificate package loads on demand and fails closed on altered code", async (t) => {
+  const { page } = await fixture(t);
+  let loads = 0;
+  await page.route("**/workspaces/cert-manager/*.js", async (route) => {
+    loads++;
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body: (await response.text()) + "\nwindow.untrustedCode=true;",
+    });
+  });
+  await page.goto(base + "/#/marketplace");
+  await page
+    .getByRole("button", { name: "Infrastructure", exact: true })
+    .waitFor();
+  assert.equal(loads, 0);
+  await page.goto(base + "/#/certificates");
+  await page
+    .getByText(/Certificate workspace unavailable/)
+    .waitFor({ timeout: 8000 });
+  assert.equal(loads, 1);
+  assert.equal(await page.evaluate(() => window.untrustedCode), undefined);
+});

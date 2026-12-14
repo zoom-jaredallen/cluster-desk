@@ -6,3 +6,4 @@
 
 /cmd/deskapp/preview/dist/
 /artifacts/deskapp-*.tar.gz
+/web/dist-packages/

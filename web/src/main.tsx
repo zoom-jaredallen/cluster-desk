@@ -111,9 +111,10 @@ import { clearTab } from "./tab-memory";
 import { preferenceKey, setPreferenceScope } from "./preference-key";
 import { Appearance } from "./appearance";
 import { Boxes as ClusterIcon } from "lucide-react";
-const Certificates = lazy(() =>
+import {workspace} from "./workspace-host";
+const Certificates = import.meta.env.DEV ? lazy(() =>
   import("./certificates").then((m) => ({ default: m.Certificates })),
-);
+) : workspace<Parameters<typeof import("./certificates").Certificates>[0]>("cert-manager","Certificate","Certificates");
 const DNS = lazy(() => import("./dns"));
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),

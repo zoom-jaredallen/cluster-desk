@@ -281,3 +281,25 @@ After recording retention, the test removed its own disposable CRDs and release 
 The test saved the REST-exported manifest on a local review branch and merged it. Flux fetched the pinned OCI digest. The report advanced from progressing to Ready at Helm revision `1.21.3+e482675aec32`. With the certificate module disabled, its API returned HTTP 404 and a new disposable Certificate reached Ready. Reverting the Git change removed the HelmRelease, retained the Certificate CRD and reconciled both Flux resources to the revert revision. Repeating official bootstrap reported up-to-date manifests and three healthy controllers.
 
 This run covered a local Git remote and the default Flux object names. Repository publication, PR creation and credentials remain under operator control. Native AMD64 marketplace controller qualification remains open.
+
+## First-party administration packages
+
+The certificate workspace is a separate JavaScript and CSS package. Open
+**Infrastructure** and select the workspace version to download its manifest.
+The manifest lists the shell interface version, entry point, byte sizes and
+SHA-384 integrity values. The build pins these values in the shell. The
+browser fetches the files only when opening the administration workspace.
+A missing or modified package leaves the rest of the console available.
+
+Run `npm run package:workspace -- cert-manager` in `web` to build it
+independently under `dist-packages/workspaces`. Compare the manifest with
+the release before serving those files. Production ships matching copies
+in the verified image for offline use. Replacing the pinned version requires
+a new shell build. The host exposes shared React, navigation and namespace
+contexts only to the compiled first-party entry points. These packages run
+with the authority of the signed-in user. Never load arbitrary publisher
+JavaScript. Third-party viewers continue through the declarative SDK.
+
+The controller lifecycle and Kubernetes permissions stay independent of
+workspace delivery. Opening Certificates does not adopt an existing release.
+Use the reviewed controller workflow above for changes.
