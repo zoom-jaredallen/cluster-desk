@@ -2,6 +2,21 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC46 Application recovery
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49274839736)
+and [tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49275877472)
+passed for `84033bc`. Local development verification passed 246 browser cases,
+27 web unit tests, Go race tests and the framework, chart and SDK checks.
+The API comparison against RC45.1 found no breaking changes. Both native
+builds and developer kits passed. Hosted hashes matched [the release record](validation.md).
+
+- The Pi 5 passed settings-only initialization, backup, discovery and restore using isolated worker Jobs and MinIO. Helm revision 16 passed health, readiness and anonymous access checks.
+- Kubelab deployed revision 116 through Flux. The verification Job passed. The sampled VM, certificate controller, Activity volume and authorization baseline stayed unchanged. The live Marketplace viewer and recovery workspace passed browser checks, including recovery layouts at 320, 1440 and 5120 pixels.
+- A disposable Pi-hole 1.0.0 release used a 1 GiB local-path filesystem claim. The UI created and removed a schedule. A manually triggered Job from its template completed. A separate on-demand backup restored into a fresh claim and a second private release reached Ready. A second namespace browsed the same HTTPS MinIO repository and restored the snapshot. The 4 MiB marker matched the source SHA-256 in both destinations. A local worker test also refused a nonempty restore directory. Temporary resources were removed.
+
+The trial used synthetic data and temporary in-cluster storage. It did not exercise an independent off-site provider, a transfer between clusters, a natural scheduled interval, a database recovery guarantee or a large-volume stress test. No ongoing protection was enabled. For rollback stop schedules, wait for running Jobs, retain repositories and claims and restore the RC45.1 chart and digest together. See [application recovery](application-recovery.md).
+
 ## 1.5 RC45.1 Application publishing
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49257282347)
