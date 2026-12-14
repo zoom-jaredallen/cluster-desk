@@ -337,6 +337,11 @@ func (s *Server) resolveIngress(ctx context.Context, clients *kube.Clients, netw
 		return nil, "", err
 	}
 	want := newIngress(ns, in)
+	if in.ReleaseUID != "" {
+		if err := s.bindMarketRoute(ctx, clients, service, in, want, class.Spec.Controller); err != nil {
+			return nil, "", err
+		}
+	}
 	binding, err := s.ingressTLS(ctx, clients, ns, in)
 	if err != nil {
 		return nil, "", err

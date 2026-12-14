@@ -91,3 +91,46 @@ ClusterIP services show internal DNS and ports. No public route is created.
 For API clients, pass both name and uid to the marketapps GET endpoint.
 Only that detail request includes runtime information. Directory reads
 do not fetch runtime metrics or stream logs.
+
+## Publish through Traefik
+
+Open the installed release and choose **Publishing**. This workflow creates
+one web route per application. It needs a Traefik IngressClass, Ingress
+permissions and the existing application and Service access. It uses
+the same namespace as the release. Keep the bundled RC43 application
+repository configured for these chart versions.
+
+1. Enter an exact hostname. For a new certificate, select **Request
+   certificate**, choose a ready cert-manager Issuer or ClusterIssuer and
+   confirm the reviewed request. Check issuance before proceeding. An
+   HTTP-01 solver may require DNS to point to the ingress controller first.
+   You can prepare that record in DNS management.
+2. Select **Configure route**. Choose a Traefik class and a ready
+   Certificate or existing TLS Secret. Review the proposed hostname and
+   backend before confirming. HTTP without TLS is available for tests.
+   Authentication and network restrictions are separate responsibilities.
+   Configure Home Assistant trusted proxies before enabling forwarded
+   traffic. Pi-hole exposes its web interface only.
+3. After Traefik reports an address, check the destination audience and
+   record values. A Pod-only CoreDNS record does not make the hostname
+   resolvable from a laptop. Use **Configure DNS** to review a supported
+   zone. Git-managed destinations produce a handoff for a reviewed merge.
+   Direct destinations require a separate confirmation. If an existing
+   record needs editing, use DNS management. Use the lookup where available.
+4. **Open application** opens the configured HTTP or HTTPS hostname.
+   An address is evidence of controller assignment. Verify client DNS,
+   certificate trust, upstream behavior and authentication separately.
+
+The review checks the release UID, ownership, Service identity, web port,
+host conflicts and TLS references. It accepts a root prefix on port 80 or
+8123 according to the chart. An unavailable or conflicting route does not
+produce a launch link. The release can still have an independent load
+balancer. Changes to one exposure do not withdraw the other.
+
+Use **Withdraw route** to remove the managed Ingress before replacing the
+hostname or removing the release. Reconcile DNS and certificate cleanup
+separately. Installing or removing a release checks namespace Ingresses
+for references to the Service, including separately managed routes. This
+requires Ingress list access. Routes from other APIs, such as IngressRoute,
+are outside that check. The operations use independent confirmations and
+are not a transaction. Check live state after an interrupted operation.

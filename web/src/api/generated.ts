@@ -1378,6 +1378,7 @@ export type IngressOptions = {
 };
 
 export type IngressCreate = {
+  releaseUID?: string;
   name: string;
   className: string;
   host: string;
@@ -3229,6 +3230,8 @@ export type PasswordChange = {
 };
 
 export type MarketRuntime = {
+  routeState?: string;
+  route?: IngressSummary;
   health: string;
   reason?: string;
   pod?: string;

@@ -16,6 +16,7 @@ type TLSMode = "http" | "certificate" | "secret";
 export function IngressEditor({
   namespace,
   initial,
+  application,
   service: initialService,
   certificate: initialCertificate,
   close,
@@ -23,21 +24,26 @@ export function IngressEditor({
 }: {
   namespace: string;
   initial?: IngressSummary;
+  application?: { host: string; uid: string; port: number };
   service: string;
   certificate: string;
   close: () => void;
   done: (row: IngressSummary) => void;
 }) {
   const [ns, setNS] = useState(namespace);
-  const [name, setName] = useState(initial?.name || "");
+  const [name, setName] = useState(
+    initial?.name || (application ? initialService + "-web" : ""),
+  );
   const [selectedClass, selectClass] = useState<string>();
-  const [host, setHost] = useState("");
+  const [host, setHost] = useState(application?.host ?? "");
   const [path, setPath] = useState("/");
   const [pathType, setPathType] = useState<IngressCreate["pathType"]>("Prefix");
   const [service, selectService] = useState(initialService);
-  const [selectedPort, selectPort] = useState<number>();
+  const [selectedPort, selectPort] = useState<number | undefined>(
+    application?.port,
+  );
   const [tls, setTLS] = useState<TLSMode>(
-    initialCertificate ? "certificate" : "http",
+    initialCertificate || application ? "certificate" : "http",
   );
   const [certificate, setCertificate] = useState(initialCertificate);
   const [secret, setSecret] = useState("");
@@ -58,7 +64,9 @@ export function IngressEditor({
     !withdrawal && validNamespace(ns) ? root + "/ingress-options" : "",
     revision,
   );
-  const classes = options.data?.classes ?? [];
+  const classes = (options.data?.classes ?? []).filter(
+    (c) => !application || c.controller === "traefik.io/ingress-controller",
+  );
   const services = options.data?.services ?? [];
   const defaults = classes.filter((c) => c.default);
   const className =
@@ -105,6 +113,7 @@ export function IngressEditor({
           : {
               name,
               className,
+              releaseUID: application?.uid,
               host,
               path,
               pathType,
@@ -257,27 +266,42 @@ export function IngressEditor({
           </p>
         ) : (
           <>
-            <NamespaceField
-              value={ns}
-              disabled={busy}
-              onChange={(value) => {
-                setNS(value);
-                selectService("");
-                selectPort(undefined);
-                setCertificate("");
-                setSecret("");
-              }}
-            />
-            <label className="field">
-              Ingress name
-              <input
-                value={name}
-                required
-                maxLength={253}
-                onChange={(e) => setName(e.target.value)}
-                disabled={busy}
-              />
-            </label>
+            {application ? (
+              <>
+                <Pair name="Route">
+                  {ns}/{name}
+                </Pair>
+                <Pair name="Hostname">{host}</Pair>
+                <Pair name="Web Service">
+                  {service}:{port}
+                </Pair>
+              </>
+            ) : (
+              <>
+                {" "}
+                <NamespaceField
+                  value={ns}
+                  disabled={busy}
+                  onChange={(value) => {
+                    setNS(value);
+                    selectService("");
+                    selectPort(undefined);
+                    setCertificate("");
+                    setSecret("");
+                  }}
+                />
+                <label className="field">
+                  Ingress name
+                  <input
+                    value={name}
+                    required
+                    maxLength={253}
+                    onChange={(e) => setName(e.target.value)}
+                    disabled={busy}
+                  />
+                </label>
+              </>
+            )}
             {options.busy && !options.data && (
               <p role="status">Loading Ingress classes and Services…</p>
             )}
@@ -320,82 +344,98 @@ export function IngressEditor({
                   <small>No Ingress classes are available.</small>
                 )}
             </label>
-            <label className="field">
-              Hostname
-              <input
-                value={host}
-                placeholder="app.example.test"
-                required
-                maxLength={253}
-                spellCheck={false}
-                onChange={(e) => setHost(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <label className="field">
-              Path
-              <input
-                value={path}
-                required
-                maxLength={512}
-                onChange={(e) => setPath(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <label className="field">
-              Path type
-              <select
-                value={pathType}
-                onChange={(e) =>
-                  setPathType(e.target.value === "Exact" ? "Exact" : "Prefix")
-                }
-                disabled={busy}
-              >
-                <option value="Prefix">Prefix</option>
-                <option value="Exact">Exact</option>
-              </select>
-            </label>
-            <label className="field">
-              Service
-              <select
-                value={service}
-                onChange={(e) => {
-                  selectService(e.target.value);
-                  selectPort(undefined);
-                }}
-                disabled={busy || !services.length}
-                required
-              >
-                <option value="">Choose a Service</option>
-                {services.map((entry) => (
-                  <option key={entry.name}>{entry.name}</option>
-                ))}
-              </select>
-              {options.data &&
-                !services.length &&
-                !options.data.warnings.length && (
-                  <small>No eligible TCP Services in this namespace.</small>
-                )}
-              {options.data && service && !ports.length && (
-                <small>The selected Service has no eligible TCP ports.</small>
+            {!application && (
+              <>
+                {" "}
+                <label className="field">
+                  Hostname
+                  <input
+                    value={host}
+                    placeholder="app.example.test"
+                    required
+                    maxLength={253}
+                    spellCheck={false}
+                    onChange={(e) => setHost(e.target.value)}
+                    disabled={busy}
+                  />
+                </label>
+                <label className="field">
+                  Path
+                  <input
+                    value={path}
+                    required
+                    maxLength={512}
+                    onChange={(e) => setPath(e.target.value)}
+                    disabled={busy}
+                  />
+                </label>
+                <label className="field">
+                  Path type
+                  <select
+                    value={pathType}
+                    onChange={(e) =>
+                      setPathType(
+                        e.target.value === "Exact" ? "Exact" : "Prefix",
+                      )
+                    }
+                    disabled={busy}
+                  >
+                    <option value="Prefix">Prefix</option>
+                    <option value="Exact">Exact</option>
+                  </select>
+                </label>
+                <label className="field">
+                  Service
+                  <select
+                    value={service}
+                    onChange={(e) => {
+                      selectService(e.target.value);
+                      selectPort(undefined);
+                    }}
+                    disabled={busy || !services.length}
+                    required
+                  >
+                    <option value="">Choose a Service</option>
+                    {services.map((entry) => (
+                      <option key={entry.name}>{entry.name}</option>
+                    ))}
+                  </select>
+                  {options.data &&
+                    !services.length &&
+                    !options.data.warnings.length && (
+                      <small>No eligible TCP Services in this namespace.</small>
+                    )}
+                  {options.data && service && !ports.length && (
+                    <small>
+                      The selected Service has no eligible TCP ports.
+                    </small>
+                  )}
+                </label>
+                <label className="field">
+                  Service port
+                  <select
+                    value={port || ""}
+                    onChange={(e) => selectPort(Number(e.target.value))}
+                    disabled={busy || !ports.length}
+                    required
+                  >
+                    <option value="">Choose a TCP port</option>
+                    {ports.map((p) => (
+                      <option key={p.port} value={p.port}>
+                        {p.port} TCP{p.name ? " · " + p.name : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            {application &&
+              options.data &&
+              !ports.some((p) => p.port === port) && (
+                <p role="alert">
+                  This application has no eligible web Service.
+                </p>
               )}
-            </label>
-            <label className="field">
-              Service port
-              <select
-                value={port || ""}
-                onChange={(e) => selectPort(Number(e.target.value))}
-                disabled={busy || !ports.length}
-                required
-              >
-                <option value="">Choose a TCP port</option>
-                {ports.map((p) => (
-                  <option key={p.port} value={p.port}>
-                    {p.port} TCP{p.name ? " · " + p.name : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label className="field">
               TLS
               <select
@@ -417,6 +457,11 @@ export function IngressEditor({
                 <option value="secret">Existing TLS Secret</option>
               </select>
             </label>
+            {application && tls === "http" && (
+              <p role="alert">
+                HTTP sends credentials in clear text. Use TLS for sign-in pages.
+              </p>
+            )}
             {tls === "certificate" &&
               (certificateEnabled ? (
                 <label className="field">

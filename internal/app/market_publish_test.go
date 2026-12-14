@@ -1,0 +1,83 @@
+package app
+
+import (
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"encoding/json"
+	"fmt"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestMarketWebPort(t *testing.T) {
+	svc := &core.Service{ObjectMeta: meta.ObjectMeta{Name: "desk-app", Namespace: "lab", UID: "svc", Annotations: map[string]string{"meta.helm.sh/release-name": "desk-app", "meta.helm.sh/release-namespace": "lab"}}, Spec: core.ServiceSpec{Selector: map[string]string{"desk-app": "desk-app"}, Ports: []core.ServicePort{{Name: "http", Port: 80, Protocol: "TCP"}, {Name: "dns-tcp", Port: 53, Protocol: "TCP"}}}}
+	in := client.IngressCreate{Name: "desk-app-web", Path: "/", PathType: "Prefix", Service: "desk-app", Port: 80}
+	if !marketWebPort(svc, in, "pihole") {
+		t.Fatal("web route rejected")
+	}
+	in.Port = 53
+	if marketWebPort(svc, in, "pihole") {
+		t.Fatal("DNS exposed")
+	}
+	in.Port = 80
+	if marketWebPort(svc, in, "home-assistant") {
+		t.Fatal("wrong app port")
+	}
+	svc.Annotations = nil
+	if marketWebPort(svc, in, "nginx") {
+		t.Fatal("unrelated service")
+	}
+}
+
+func TestMarketPublishRechecksReleaseAfterAdmission(t *testing.T) {
+	f := newIngressFixture(t)
+	in := ingressTestCreate()
+	in.Service = "desk-app"
+	in.Name = "desk-app-web"
+	in.Path = "/"
+	in.ReleaseUID = "original"
+	f.data["/api/v1/namespaces/lab/services/desk-app"] = `{"apiVersion":"v1","kind":"Service","metadata":{"name":"desk-app","namespace":"lab","uid":"svc","resourceVersion":"1","annotations":{"meta.helm.sh/release-name":"desk-app","meta.helm.sh/release-namespace":"lab"}},"spec":{"type":"ClusterIP","selector":{"desk-app":"desk-app"},"ports":[{"name":"http","port":80,"protocol":"TCP"}]}}`
+	release := client.ManagedChange{Name: "desk-app", Chart: "nginx", Version: "1.1.0", Data: map[string]string{"size": "small", "service": "ClusterIP"}}
+	set := func(uid string) {
+		body, err := json.Marshal(object{"apiVersion": helmGroup + "/v2", "kind": "HelmRelease", "metadata": object{"name": "desk-app", "namespace": "lab", "uid": uid, "labels": object{marketLabel: "nginx", ownerKey: "true"}, "annotations": object{marketLabel: marketRecord(release)}}, "spec": marketSpec("lab", release, false)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.data["/apis/"+helmGroup+"/v2/namespaces/lab/helmreleases/desk-app"] = string(body)
+	}
+	set("original")
+	review := f.review("POST", ingressTestBase, in)
+	in.Token, in.Expires, in.ConfirmName = review.Token, &review.Expires, in.Name
+	f.onDryRun = func() { set("replaced") }
+	f.request("POST", ingressTestBase, "alice", in, 409)
+	for _, mode := range f.writes {
+		if mode != "All" {
+			t.Fatal("created after replacement")
+		}
+	}
+}
+
+func TestMarketRouteGuard(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/apis/networking.k8s.io/v1/namespaces/lab/ingresses" {
+			t.Error(r.URL.Path)
+		}
+		if r.URL.Query().Get("continue") == "" {
+			fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[]}`)
+			return
+		}
+		fmt.Fprint(w, `{"items":[{"spec":{"defaultBackend":{"service":{"name":"desk-busy","port":{"number":80}}}}}]}`)
+	}))
+	defer server.Close()
+	c := kube.NewClients(server.URL, server.Client())
+	if marketRouteGuard(t.Context(), c, "lab", "desk-busy") == nil {
+		t.Fatal("missed default backend")
+	}
+	if err := marketRouteGuard(t.Context(), c, "lab", "desk-other"); err != nil {
+		t.Fatal(err)
+	}
+}

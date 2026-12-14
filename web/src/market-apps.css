@@ -137,5 +137,32 @@
   }
 }
 
-.marketplace-views[hidden] {display:none}
-.release-tools button {display:inline-flex;align-items:center;gap:7px}
+.marketplace-views[hidden] {
+  display: none;
+}
+.release-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.publication {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+}
+.publication > [role="status"] {
+  grid-column: 1/-1;
+}
+.publication .field {
+  display: grid;
+  gap: 6px;
+  max-width: 34rem;
+}
+.publish-zone {
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+}
+.publication input {
+  min-width: 0;
+  max-width: 100%;
+}

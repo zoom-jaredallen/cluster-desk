@@ -35,6 +35,7 @@ export function CertificateRequest({
   advanced,
   writable,
   presetIssuer,
+  application,
 }: {
   namespace: string;
   revision: number;
@@ -43,10 +44,11 @@ export function CertificateRequest({
   advanced: (draft: CertificateDraft) => void;
   writable: (namespace: string) => boolean;
   presetIssuer?: string;
+  application?: { name: string; host: string };
 }) {
   const [ns, setNamespace] = useState(namespace);
-  const [name, setName] = useState("");
-  const [names, setNames] = useState("");
+  const [name, setName] = useState(application?.name ?? "");
+  const [names, setNames] = useState(application?.host ?? "");
   const [selected, select] = useState(presetIssuer || "");
   const [review, setReview] = useState<Review>();
   const [typed, typeName] = useState("");
@@ -269,6 +271,7 @@ export function CertificateRequest({
             <label className="field">
               DNS names
               <textarea
+                readOnly={!!application}
                 value={names}
                 onChange={(e) => setNames(e.target.value)}
                 placeholder="web.example.test"
@@ -280,14 +283,17 @@ export function CertificateRequest({
                 disabled={busy}
               />
               <small>
-                Enter up to 32 fully qualified hostnames, one per line. Use the
-                advanced request for wildcards or additional names.
+                {application
+                  ? "This certificate covers the application hostname. Change the hostname in Publishing."
+                  : "Enter up to 32 fully qualified hostnames, one per line. Use the advanced request for wildcards or additional names."}
               </small>
             </label>
-            <DNSAdvice
-              names={dnsNames}
-              change={(next) => setNames(next.join("\n"))}
-            />
+            {!application && (
+              <DNSAdvice
+                names={dnsNames}
+                change={(next) => setNames(next.join("\n"))}
+              />
+            )}
             <label className="field">
               Issuer
               <select
@@ -352,24 +358,26 @@ export function CertificateRequest({
             {ns && !writable(ns) && (
               <p role="alert">Write access is required in this namespace.</p>
             )}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                advanced({
-                  namespace: ns,
-                  name,
-                  policy: {
-                    dnsNames,
-                    issuerKind: choice?.reference.kind || "Issuer",
-                    issuerName: choice?.reference.name || "",
-                    issuerGroup: choice?.reference.group,
-                  },
-                })
-              }
-            >
-              Open advanced request
-            </button>
+            {!application && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  advanced({
+                    namespace: ns,
+                    name,
+                    policy: {
+                      dnsNames,
+                      issuerKind: choice?.reference.kind || "Issuer",
+                      issuerName: choice?.reference.name || "",
+                      issuerGroup: choice?.reference.group,
+                    },
+                  })
+                }
+              >
+                Open advanced request
+              </button>
+            )}
           </>
         )}
       </form>

@@ -27,6 +27,7 @@ export type Change = {
   action: "create" | "update" | "delete" | "bootstrap";
   destination: string;
   row?: DNSRecord;
+  preset?: { name: string; type: string; values: string[] };
 };
 
 function AddressPicker({
@@ -221,15 +222,19 @@ export function Editor({
   const [destination, select] = useState(change.destination);
   const d = destinations.find((item) => item.id === destination);
   const [base, setBase] = useState(row),
-    [name, setName] = useState(row?.name ?? ""),
-    [type, setType] = useState(row?.type ?? d?.types?.[0] ?? "A");
+    [name, setName] = useState(row?.name ?? change.preset?.name ?? ""),
+    [type, setType] = useState(
+      row?.type ?? change.preset?.type ?? d?.types?.[0] ?? "A",
+    );
   const [scope, setScope] = useState(
     row?.namespace ??
       (d?.namespaces?.includes(namespace)
         ? namespace
         : (d?.namespaces?.[0] ?? "")),
   );
-  const [values, setValues] = useState(row?.values?.join("\n") ?? ""),
+  const [values, setValues] = useState(
+      row?.values?.join("\n") ?? change.preset?.values.join("\n") ?? "",
+    ),
     [ttl, setTTL] = useState(String(row?.ttl ?? 300));
   const [review, setReview] = useState<DNSReview>(),
     [confirm, typeConfirm] = useState(""),
@@ -521,6 +526,7 @@ export function Editor({
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
+                        readOnly={!!change.preset}
                         placeholder="Relative or full name"
                       />
                     </label>

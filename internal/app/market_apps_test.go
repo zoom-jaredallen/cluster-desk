@@ -46,6 +46,8 @@ func TestMarketReview(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/ingresses"):
+			fmt.Fprint(w, `{"apiVersion":"networking.k8s.io/v1","kind":"IngressList","items":[]}`)
 		case strings.HasSuffix(r.URL.Path, "/helmrepositories"):
 			fmt.Fprintf(w, `{"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"HelmRepositoryList","items":[{"metadata":{"generation":1,"name":"cluster-desk-apps"},"spec":{"url":%q},"status":{"observedGeneration":1,"conditions":[{"type":"Ready","status":"True"}]}}]}`, marketSource)
 		case strings.HasSuffix(r.URL.Path, "/helmreleases") && r.Method == "POST":

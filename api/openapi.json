@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.44",
+    "version": "1.5.0-rc.45",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -15087,6 +15087,10 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "releaseUID": {
+            "type": "string",
+            "description": "Bind a Marketplace web route to the selected release UID."
+          },
           "name": {
             "type": "string",
             "maxLength": 253
@@ -22723,6 +22727,12 @@
       "MarketRuntime": {
         "type": "object",
         "properties": {
+          "routeState": {
+            "type": "string"
+          },
+          "route": {
+            "$ref": "#/components/schemas/IngressSummary"
+          },
           "health": {
             "type": "string"
           },

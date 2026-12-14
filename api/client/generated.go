@@ -1379,6 +1379,7 @@ type IngressOptions struct {
 }
 
 type IngressCreate struct {
+	ReleaseUID  string `json:"releaseUID,omitempty"`
 	Name        string `json:"name"`
 	ClassName   string `json:"className"`
 	Host        string `json:"host"`
@@ -3230,6 +3231,8 @@ type PasswordChange struct {
 }
 
 type MarketRuntime struct {
+	RouteState   string                  `json:"routeState,omitempty"`
+	Route        *IngressSummary         `json:"route,omitempty"`
 	Health       string                  `json:"health"`
 	Reason       string                  `json:"reason,omitempty"`
 	Pod          string                  `json:"pod,omitempty"`

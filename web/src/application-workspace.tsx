@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import {
+  Globe,
   ExternalLink,
   RefreshCw,
   Settings2,
@@ -10,6 +11,7 @@ import { Pair } from "./components";
 import { PodLogs } from "./pod-logs";
 import type { ManagedItem } from "./api/generated";
 
+const Publish = lazy(() => import("./application-publish"));
 export function ApplicationWorkspace({
   item,
   ns,
@@ -35,6 +37,20 @@ export function ApplicationWorkspace({
     usage?.memory === undefined ? undefined : usage.memory / 1048576;
   const privateService = cfg?.service === "ClusterIP";
   const port = item.chart === "home-assistant" ? 8123 : 80;
+  const route = r?.route;
+  const host = route?.rules[0]?.host;
+  const link =
+    host &&
+    r?.routeState === "addressed" &&
+    !route?.withdrawing &&
+    r.health === "Healthy" &&
+    /^[a-z0-9.-]+$/.test(host)
+      ? (route?.tls.some((t) => t.hosts.includes(host))
+          ? "https://"
+          : "http://") +
+        host +
+        "/"
+      : "";
   const access =
     r?.address?.match(/^http:\/\/[a-z0-9.:[\]-]+\/$/i) &&
     !privateService &&
@@ -49,7 +65,12 @@ export function ApplicationWorkspace({
           </span>
         </div>
         <div className="release-tools">
-          {access && (
+          {link && (
+            <a href={link} target="_blank" rel="noopener noreferrer">
+              Open application <ExternalLink size={15} />
+            </a>
+          )}
+          {!link && access && (
             <a href={r?.address} target="_blank" rel="noopener noreferrer">
               Open application <ExternalLink size={15} />
             </a>
@@ -76,6 +97,7 @@ export function ApplicationWorkspace({
       >
         {[
           ["Overview", Activity],
+          ["Publishing", Globe],
           ["Logs", ScrollText],
           ["Configuration", Settings2],
         ].map(([text, Icon]) => (
@@ -161,12 +183,21 @@ export function ApplicationWorkspace({
               <Pair name="DNS port">53 TCP and UDP</Pair>
             )}
             <p>
-              {privateService
-                ? "Internal service. Use a private connection to reach it from your browser."
-                : r?.address || "No verified external address yet."}
+              {host
+                ? "Traefik · " + host
+                : privateService
+                  ? "Internal service. Use a private connection to reach it from your browser."
+                  : r?.address || "No verified external address yet."}
             </p>
+            <button onClick={() => show("Publishing")}>
+              {host ? "Manage route" : "Publish application"}
+            </button>
           </section>
         </div>
+      ) : tab === "Publishing" ? (
+        <Suspense fallback={<p role="status">Loading publishing controls…</p>}>
+          <Publish item={item} ns={ns} refresh={refresh} />
+        </Suspense>
       ) : tab === "Logs" ? (
         <section>
           <h3>Pod logs</h3>
