@@ -2,6 +2,42 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC45.1 Application publishing
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49257282347)
+and [tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49258453651)
+passed for `45fb82f`. Local verification passed 245 browser cases, 27 web
+unit tests, certificate and developer suites, SDK and chart checks and Go
+race checks. No breaking API changes were detected. Both native builds
+and release verification passed.
+
+RC45 at `69e2e96` passed CI but blocked first publication during live
+qualification. The shared transport wraps Kubernetes errors. RC45.1
+recognizes its HTTP 404 while keeping 403 and 500 unavailable. Regression
+tests also check release replacement during admission, web port restrictions
+and paginated Ingress references.
+
+The Pi 5 passed kit, health and authentication boundary checks at Helm
+revision 15. Kubelab applied GitOps revision `347b81d0` and Helm revision
+114. The live UI issued a temporary certificate from a namespace-scoped
+self-signed Issuer and published an isolated NGINX release via Traefik.
+OpenSSL verified the exact certificate and hostname using the assigned
+address and SNI. HTTPS returned the expected page and HTTP 200. The
+macOS system curl and Python TLS clients rejected the self-signed leaf
+with an empty issuer. This does not establish public or browser trust.
+
+The workspace displayed the HTTPS link and prepared a CoreDNS Git
+handoff. No DNS configuration was applied. Light and dark layouts fit
+six widths from 320 to 5120 pixels. Removal was blocked until withdrawal.
+The certificate remained ready after withdrawal. All test resources were
+cleaned up. Viewer checks and scheduled verification passed. Sampled VM
+identities, controller pods, activity storage and permissions were unchanged.
+
+Public DNS, ACME, direct DNS writes, authenticated Pi publishing and
+stateful application publishing were outside this live check. For recovery
+restore the RC44 chart and image from GitOps revision `00944e28` or Pi
+Helm revision 13. Review existing routes separately before downgrading.
+
 ## 1.5 RC44 Application workspace
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49246362032)

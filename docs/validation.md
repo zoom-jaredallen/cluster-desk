@@ -1,5 +1,27 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC45.1 Application publishing
+
+[RC45.1 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.45.1) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49258453651) · [Test coverage](candidate-qualification.md#15-rc451-application-publishing)
+
+The verified tag points to `45fb82ffa9ea87ca8bbdca4af2f6f505d1cf40d6`.
+All eight published assets matched the verified hashes. RC45.1 supersedes
+RC45, which misclassified a missing route on the live Kubernetes transport.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:f5092201b687b245c8c5fd603655fef6768371718fb5d836698c9c49e1edc2f6` |
+| amd64 | `sha256:da3867f394555d9956e59e31d9bb5d989e17afed4fe0a5812de0775b75ee1aa5` |
+| arm64 | `sha256:2041c4542de2d2379b097db844d97b23344486cee3ee94d4334d8a10a684cd2c` |
+| cluster-desk-1.5.0-rc.45.1.tgz | `4f75ac3346d4d696af76c637f4fc2da48713716db8b8ebf52b13df2b06b380ac` |
+| cluster-desk-values.yaml | `53af6d7ea90e10321e282c79e00c42f90ae6be37de536ea666277c75f932457d` |
+| deskapp-darwin-amd64.tar.gz | `f1cbb336ce8f9ffc1f1e64ea284894932a382ff29ba0b8aae9facca47b8e2b62` |
+| deskapp-darwin-arm64.tar.gz | `1f1b7ca0c4d5d564fbedb89d439f5491eb1cb3bb7ee42c12457afaf32648e76e` |
+| deskapp-linux-amd64.tar.gz | `3912fe200b18f4f38fae18911dcf7bc62b173b53b59ae62d4b9013510ecd1133` |
+| deskapp-linux-arm64.tar.gz | `ac7a301f3c3cf466fd45d1f1d2fa0762249a6023af7e930e33106fdbdc4225be` |
+| offline-amd64.tar.gz | `acad4d3488fe012320efe670c10a2c14f7bfef89c9e186ca294bc261be9528de` |
+| offline-arm64.tar.gz | `e0816b3dfd9feb5296737004d986ebfbdf0fbcb234972d33da76b411b887cd8a` |
+
 ## 1.5 RC44 Application workspace
 
 [RC44 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.44) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49247369292) · [Test coverage](candidate-qualification.md#15-rc44-application-workspace)
