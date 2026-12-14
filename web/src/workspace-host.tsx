@@ -1,3 +1,6 @@
+import * as tasks from "./vm-tasks";
+import * as catalog from "./catalog";
+import * as favourites from "./inventory-favourites";
 import * as react from "react";
 import * as dom from "react-dom";
 import * as jsx from "react/jsx-runtime";
@@ -21,6 +24,9 @@ declare const __WORKSPACES__: Record<string, Workspace>;
 export const workspaces = __WORKSPACES__;
 const loaded = new Map<string, Promise<Record<string, unknown>>>();
 const host = Object.freeze({
+  tasks,
+  catalog,
+  favourites,
   react,
   dom,
   jsx,

@@ -2,8 +2,8 @@ import { DeskMark } from "./desk-mark";
 import { VirtualNetworks } from "./virtual-networks";
 import { ProfileProvider } from "./desk-profile";
 import { Settings as SettingsIcon } from "lucide-react";
-import { VMPanels } from "./vm-panels";
-import { VMWorkspace, VMCrumbs } from "./vm-workspace";
+import { VMPanels } from "./guest-packages";
+import { VMWorkspace, VMCrumbs } from "./guest-packages";
 import { VMTasks } from "./vm-tasks";
 import { guestURL } from "./vm-route";
 import { certificateBack, certificateURL } from "./certificate-navigation";
@@ -63,8 +63,8 @@ import { Marketplace } from "./marketplace";
 import { useHistory } from "./history-view";
 import { snapshotDirectoryLink } from "./storage-navigation";
 import { totalOrUnknown } from "./model";
-import { BlankDiskDrawer } from "./disk-actions";
-import { ImportDrawer } from "./disk-management";
+import { BlankDiskDrawer } from "./guest-packages";
+import { ImportDrawer } from "./guest-packages";
 import { Dashboard } from "./dashboard";
 import { Catalog } from "./catalog";
 import { ResourceWorkspace } from "./resource-workspace";
@@ -75,9 +75,9 @@ import {
   operationsLink,
 } from "./resource-route";
 import type { Selection } from "./catalog";
-import { CreateVM } from "./create-vm";
-import { PoolsDrawer } from "./pools";
-import { AttachDrawer, UploadDrawer } from "./actions";
+import { CreateVM } from "./guest-packages";
+import { PoolsDrawer } from "./guest-packages";
+import { AttachDrawer, UploadDrawer } from "./guest-packages";
 import type { KnownDisk } from "./actions";
 import {
   useInventoryEvents,

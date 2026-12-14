@@ -74,3 +74,36 @@ func TestInfrastructureStorageReview(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+func TestInfrastructureArchitecture(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Error(r.Method)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/nodes") {
+			fmt.Fprint(w, `{"apiVersion":"v1","kind":"NodeList","items":[{"metadata":{"labels":{"kubevirt.io/schedulable":"true"}},"status":{"nodeInfo":{"architecture":"arm64","operatingSystem":"linux"},"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"devices.kubevirt.io/kvm":"1k"}}},{"spec":{"unschedulable":true},"status":{"nodeInfo":{"architecture":"amd64","operatingSystem":"linux"},"conditions":[{"type":"Ready","status":"True"}]}}]}`)
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer up.Close()
+	s := Server{Mode: "cluster", Cluster: &kube.Connection{Base: up.URL}}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/", nil)
+	req.SetPathValue("package", "kubevirt")
+	if err := s.infrastructureReview(w, req, up.Client()); err != nil {
+		t.Fatal(err)
+	}
+	var out client.InfrastructureReview
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]string{}
+	for _, c := range out.Checks {
+		states[c.Name] = c.State
+	}
+	if states["ARM64"] != "KVM advertised" || states["AMD64"] != "No ready nodes" {
+		t.Fatal(states)
+	}
+}

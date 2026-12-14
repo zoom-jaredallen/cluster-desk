@@ -16,7 +16,7 @@ import { guestURL } from "./vm-route";
 import { resourceURL, operationsLink } from "./resource-route";
 import { Badge, Pair, Status } from "./components";
 import { BlankDiskInfo, canAttachDisk } from "./disk-actions";
-import { ManageDisk } from "./disk-management";
+import { ManageDisk } from "./guest-packages";
 import { BindUpload } from "./placement";
 import { WorkloadActions } from "./workloads";
 import { PodLogs } from "./pod-logs";

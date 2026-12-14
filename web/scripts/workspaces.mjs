@@ -4,6 +4,9 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const version = JSON.parse(await readFile("package.json", "utf8")).version;
 const globals = {
+  "./vm-tasks": "ClusterDeskHost.tasks",
+  "./catalog": "ClusterDeskHost.catalog",
+  "./inventory-favourites": "ClusterDeskHost.favourites",
   react: "ClusterDeskHost.react",
   "react-dom": "ClusterDeskHost.dom",
   "react/jsx-runtime": "ClusterDeskHost.jsx",
@@ -14,6 +17,8 @@ const globals = {
   "./preference-key": "ClusterDeskHost.preferences",
 };
 const entries = {
+  kubevirt: ["kubevirt-package", "VMWorkspace"],
+  cdi: ["cdi-package", "UploadDrawer"],
   longhorn: ["longhorn", "Longhorn"],
   "cert-manager": ["certificates", "Certificates"],
 };

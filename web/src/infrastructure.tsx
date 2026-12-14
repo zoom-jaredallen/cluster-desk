@@ -90,7 +90,7 @@ export default function InfrastructureView({ revision }: { revision: number }) {
                     Open <ArrowRight size={15} aria-hidden />
                   </a>
                 )}
-                {p.id === "longhorn" && (
+                {["longhorn", "kubevirt", "cdi"].includes(p.id) && (
                   <button onClick={() => setReview(p.id)}>
                     Review lifecycle
                   </button>

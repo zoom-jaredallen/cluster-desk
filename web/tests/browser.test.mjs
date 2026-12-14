@@ -1591,6 +1591,7 @@ test("attachment requires stable disk and VM identities", async (t) => {
   await noVM.page.goto(base + "/#/disks?namespace=lab");
   await noVM.page.getByRole("button", { name: "root", exact: true }).click();
   await noVM.page.getByRole("button", { name: "Attach to VM" }).click();
+  await noVM.page.getByLabel("Stopped VM").waitFor();
   assert.equal(
     await noVM.page
       .getByLabel("Stopped VM")
@@ -3085,6 +3086,7 @@ test("write scope includes an empty namespace and excludes existing foreign VMs 
   );
   await inventoryBack(page);
   await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByLabel("Namespace", { exact: true }).waitFor();
   assert.deepEqual(
     await page
       .getByLabel("Namespace", { exact: true })
@@ -13106,6 +13108,41 @@ test("RC49 storage lifecycle never offers install for a partial or owned deploym
   await page.getByText(/Removal blocked by existing/).waitFor();
   assert.equal(
     await page.getByRole("button", { name: /Download longhorn/ }).count(),
+    0,
+  );
+});
+
+test("RC50 infrastructure separates guest placement from controller installation", async (t) => {
+  const { page } = await fixture(t);
+  const pkg = {
+    id: "kubevirt",
+    name: "KubeVirt",
+    workload: "virt-operator",
+    namespace: "kubevirt",
+    state: "Available",
+    owner: "Flux · ops",
+    uid: "v1",
+    image: "operator:v1.9.1",
+    dependencies: ["cdi"],
+  };
+  const checks = [
+    { name: "ARM64", state: "KVM advertised", detail: "One candidate" },
+    { name: "AMD64", state: "No ready nodes", detail: "No candidates" },
+    { name: "virtualmachines", state: "In use", detail: "Existing guests" },
+  ];
+  await page.route("**/api/v1/infrastructure", (r) =>
+    r.fulfill({ json: { items: [pkg] } }),
+  );
+  await page.route("**/infrastructure/kubevirt/review", (r) =>
+    r.fulfill({ json: { id: "kubevirt", checks } }),
+  );
+  await page.goto(base + "/#/marketplace?view=infrastructure");
+  await page.getByRole("button", { name: "Review lifecycle" }).click();
+  await page.getByText("KVM advertised", { exact: true }).waitFor();
+  await page.getByText("No ready nodes", { exact: true }).waitFor();
+  await page.getByText(/Keep the current controller owner/).waitFor();
+  assert.equal(
+    await page.getByLabel(/I checked for existing controllers/).count(),
     0,
   );
 });

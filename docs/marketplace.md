@@ -330,3 +330,28 @@ data before migrating engines. Do not perform an automatic Helm downgrade.
 Controller removal is deliberately owner-operated. Resolve storage blockers,
 protect all data, then use the [upstream removal procedure](https://longhorn.io/docs/1.12.1/deploy/uninstall/).
 The Longhorn workspace can be rebuilt with `npm run package:workspace -- longhorn`.
+
+## KubeVirt and CDI
+
+**Infrastructure → Review lifecycle** distinguishes node architecture,
+readiness, KubeVirt schedulability, advertised KVM and CPU Manager labels.
+These are placement hints. Node taints, resource requests, firmware and
+accelerator availability still determine whether a specific guest can run.
+A partial or denied inventory blocks the new-install handoff.
+
+The KubeVirt plan checks virt-handler and existing operators, VMs, instances
+and disk import resources. The CDI plan checks CDI declarations, DataVolumes,
+DataImportCrons and the upload proxy. Inspect retained claims independently.
+The standard installation review references KubeVirt v1.9.1 and CDI v1.66.1.
+The generated download commands verify the upstream operator and custom
+resource files against fixed SHA-256 digests. Verify compatibility with
+the Kubernetes version and installed extensions. Apply the operator and
+wait for API establishment before reviewing the custom resource separately.
+Reconcile CDI before offering image imports. Keep Flux changes in Git.
+Never use the fresh installation manifests to replace an existing deployment.
+
+Build with `npm run package:workspace -- kubevirt` or
+`npm run package:workspace -- cdi` from the web directory. The VM
+workspace, creation and pools use the KubeVirt package. The CDI package
+delivers import, upload, blank disk, attachment and disk management
+controls. Host integration retains navigation, task tracking and identity.

@@ -1,3 +1,4 @@
+import { VirtualizationPlan } from "./virtualization-plan";
 import { useState } from "react";
 import type {
   InfrastructurePackage,
@@ -267,7 +268,11 @@ export default function ControllerReview({
               </article>
             ))}
           </div>
-          <LonghornPlan pkg={pkg} review={data} />
+          {pkg.id === "longhorn" ? (
+            <LonghornPlan pkg={pkg} review={data} />
+          ) : (
+            <VirtualizationPlan pkg={pkg} review={data} />
+          )}
         </>
       )}
     </section>
