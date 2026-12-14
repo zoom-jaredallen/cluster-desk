@@ -14,6 +14,7 @@ import { DeskMark } from "./desk-mark";
 import { ViewerTable } from "./viewer-table";
 import "./style.css";
 import "./resource-table.css";
+import "./adaptive.css";
 import "./developer.css";
 
 type Manifest = {

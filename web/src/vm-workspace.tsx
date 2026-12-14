@@ -421,6 +421,22 @@ export function VMWorkspace({
     (x) => x.hostArch?.toLowerCase() === "amd64",
   ).length;
   const other = running.length - arm - amd;
+  const widthKey = preferenceKey(inspect ? "pickerWidth" : "explorerWidth");
+  const [widths, resize] = useState<Record<string, number>>({});
+  const stored =
+    widths[widthKey] ?? read<number>(widthKey, inspect ? 300 : 248, true);
+  const width = Number.isFinite(stored)
+    ? Math.max(210, Math.min(480, stored))
+    : 248;
+  function setWidth(value: number) {
+    const next = Math.max(210, Math.min(480, Math.round(value)));
+    resize({ ...widths, [widthKey]: next });
+    save(widthKey, next, true);
+  }
+  const preview =
+    selection.length === 1
+      ? rows.find((row) => row.uid === selection[0].uid)
+      : undefined;
   const list = (
     <>
       <div className="vm-options">
@@ -564,10 +580,48 @@ export function VMWorkspace({
     </aside>
   );
   return (
-    <div className={"vm-shell" + (compact ? " vm-dense" : "")}>
+    <div
+      className={"vm-shell" + (compact ? " vm-dense" : "")}
+      style={{ "--pane": width + "px" } as React.CSSProperties}
+    >
       {inspect
         ? picker
         : tree && <Tree rows={s.vms} close={() => setTree(false)} />}
+      {(inspect || tree) && (
+        <div
+          className="panel-width"
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-valuemin={210}
+          aria-valuemax={480}
+          aria-label={inspect ? "Inspector list width" : "Explorer width"}
+          aria-valuenow={width}
+          aria-valuetext={width + " pixels"}
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              setWidth(
+                e.clientX -
+                  e.currentTarget.parentElement!.getBoundingClientRect().left -
+                  10,
+              );
+            }
+          }}
+          onKeyDown={(e) => {
+            const target = {
+              ArrowLeft: width - 10,
+              ArrowRight: width + 10,
+              Home: 210,
+              End: 480,
+            }[e.key];
+            if (target !== undefined) {
+              e.preventDefault();
+              setWidth(target);
+            }
+          }}
+        />
+      )}
       <div className="vm-body">
         {!q.get("vm") ? (
           list
@@ -629,6 +683,32 @@ export function VMWorkspace({
           </article>
         )}
       </div>
+      {!q.get("vm") && preview && (
+        <aside
+          className="vm-card selection-preview"
+          aria-label="Selected virtual machine"
+        >
+          <h2>
+            <a href={guestURL(preview)}>{preview.name}</a>
+          </h2>
+          <Status value={preview.status} />
+          <dl>
+            <dt>Namespace</dt>
+            <dd>{preview.namespace}</dd>
+            <dt>Guest</dt>
+            <dd>{preview.guestArch?.toUpperCase() || "Unknown"}</dd>
+            <dt>Host</dt>
+            <dd>{preview.node || "Unassigned"}</dd>
+            <dt>vCPUs</dt>
+            <dd>{preview.vcpus ?? "Unknown"}</dd>
+            <dt>Memory</dt>
+            <dd>{preview.guestMemory || "Unknown"}</dd>
+            <dt>Disks</dt>
+            <dd>{preview.diskNames?.join(", ") || "None listed"}</dd>
+          </dl>
+          <a href={guestURL(preview, "Overview", true)}>Open inspector</a>
+        </aside>
+      )}
     </div>
   );
 }

@@ -60,6 +60,7 @@ async function fixture(
     loggedIn = true,
     diskUID = "disk-root",
     vmUID = "vm-stopped",
+    deviceScaleFactor = 1,
     touch = false,
   } = {},
 ) {
@@ -70,7 +71,7 @@ async function fixture(
           viewport: { width: 320, height: 720 },
           reducedMotion: "reduce",
         }
-      : {},
+      : { deviceScaleFactor },
   );
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
@@ -4689,6 +4690,7 @@ test("disk sizes sort by capacity and mobile retains all fields and ordering", a
   assert.equal(new Set(heights).size, 1);
   assert.ok(heights[0] >= 44);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Order disks").selectOption("capacity:desc");
   assert.deepEqual(await names(), ["large", "root", "small", "unknown"]);
   assert(
@@ -5445,6 +5447,7 @@ test("large filters are searchable and long workload details stay available on d
     ),
   );
   await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await trigger.click();
   const drawer = page.getByRole("dialog");
   assert.equal(await drawer.locator(".ns-option").count(), 11);
@@ -5461,6 +5464,7 @@ test("large filters are searchable and long workload details stay available on d
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await trigger.click();
   await drawer.getByText("All statuses", { exact: true }).click();
   await trigger.focus();
@@ -8916,7 +8920,7 @@ test("certificate health links real observations, scoped dates and inventory fil
   await page.getByText(/Showing Delivery mismatch/).waitFor();
   assert.equal(await page.locator("tbody tr").count(), 1);
   await shot("inventory-phone");
-  await page.getByRole("link", { name: "Health", exact: true }).click();
+  await page.getByLabel("Certificate section").selectOption("health");
   await page
     .getByRole("link", { name: /renewal targets,/ })
     .first()
@@ -10032,7 +10036,7 @@ test("RC25 gateway uncertainty allows a read-only removal check without replay",
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Recent tasks/ }).click();
   await page.getByRole("button", { name: "Check removal" }).click();
-  await page.getByText("Observed", { exact: true }).waitFor();
+  await page.locator(".tray-body").getByText("Observed", { exact: true }).waitFor();
   assert.equal(writes, 1);
 });
 
@@ -12356,4 +12360,113 @@ test("RC41 dashboard surfaces threshold breaches before opening checks", async (
       .isVisible(),
   );
   assert.equal(await page.locator(".trend-grid").count(), 0);
+});
+
+test("Responsive foundation keeps inventory usable from phone to 5K", async (t) => {
+  const { page } = await fixture(t);
+  await page.goto(base + "/#/vms");
+  await page.locator(".vm-inventory tbody tr").first().waitFor();
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    let previous = 0;
+    for (const [width, height] of [
+      [320, 640],
+      [390, 844],
+      [430, 932],
+      [768, 1024],
+      [1024, 768],
+      [1366, 768],
+      [1440, 900],
+      [1920, 1080],
+      [2560, 1440],
+      [3440, 1440],
+      [3840, 2160],
+      [5120, 2880],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(120);
+      const sizes = await page.evaluate(() => {
+        const table = document.querySelector(".vm-inventory .table-wrap");
+        return [
+          document.documentElement.scrollWidth,
+          table.clientWidth,
+          table.scrollWidth,
+        ];
+      });
+      assert.ok(sizes[0] <= width, JSON.stringify(sizes));
+      assert.ok(sizes[2] <= sizes[1] + 1, JSON.stringify(sizes));
+      if (width >= 1920) {
+        assert.ok(sizes[1] > previous, JSON.stringify(sizes));
+        previous = sizes[1];
+      }
+    }
+  }
+});
+
+test("Responsive foundation keeps touch filters and keyboard actions reachable", async (t) => {
+  const { page } = await fixture(t, { touch: true });
+  for (const view of ["disks", "workloads"]) {
+    await page.goto(base + "/#/" + view);
+    const filters = page.locator(".table-filters").first();
+    await filters.tap();
+    await page.locator(".grid-tools select").first().waitFor();
+    await filters.tap();
+    const row = await page.locator("tbody tr").first().boundingBox();
+    assert.ok(row && row.y < 490, JSON.stringify(row));
+  }
+  await page.goto(base + "/#/vms");
+  await page.locator(".tray-toggle").waitFor();
+  await page.locator("main .search input").first().focus();
+  for (let i = 0; i < 32; i++) {
+    await page.keyboard.press("Tab");
+    const state = await page.evaluate(() => {
+      const e = document.activeElement;
+      if (!e.closest("main")) return null;
+      return [
+        e.getBoundingClientRect().bottom,
+        document.querySelector(".vm-tray").getBoundingClientRect().top,
+        e.outerHTML.slice(0, 100),
+      ];
+    });
+    if (!state) break;
+    assert.ok(state[0] <= state[1] + 1, JSON.stringify(state));
+  }
+});
+test("Responsive foundation supports a keyboard-adjustable explorer at 5K Retina", async (t) => {
+  const { page } = await fixture(t, { deviceScaleFactor: 2 });
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "Explorer", exact: true }).click();
+  const handle = page.getByRole("separator", { name: "Explorer width" });
+  await handle.press("End");
+  assert.equal((await page.locator(".vm-tree").boundingBox()).width, 480);
+  await page.reload();
+  await handle.waitFor();
+  assert.equal(await handle.getAttribute("aria-valuenow"), "480");
+  await page
+    .locator(".vm-inventory tbody input[type=checkbox]")
+    .first()
+    .check();
+  await page
+    .getByRole("complementary", { name: "Selected virtual machine" })
+    .waitFor();
+  await handle.press("Home");
+  assert.equal(await handle.getAttribute("aria-valuenow"), "210");
+});
+
+test("Responsive foundation keeps risk and section navigation available at 320px", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t, "viewer");
+  await reply("certificates?*", { state: "available", items: [certificate] });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  const risk = page.getByLabel("Certificate risk", { exact: true });
+  await risk.waitFor();
+  const row = await page.locator("main tbody tr").first().boundingBox();
+  assert.ok(row && row.y < 520, JSON.stringify(row));
+  await risk.selectOption({ index: 1 });
+  assert.ok(page.url().includes("risk="));
+  await page
+    .getByLabel("Certificate section", { exact: true })
+    .selectOption("health");
+  assert.ok(page.url().includes("tab=health"));
 });

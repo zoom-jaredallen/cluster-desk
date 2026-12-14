@@ -250,7 +250,10 @@ export function VMTasks({
           >
             <ListChecks size={17} />
             Recent tasks · {rows.length}
-            <span aria-live="polite">
+            <span className="tray-outcome" aria-live="polite">
+              {pending ? pending + " pending" : rows[0]?.state || "VM operations"}
+            </span>
+            <span className="tray-summary" aria-live="polite">
               {rows[0]?.action === "delete" && rows[0].state === "Requested"
                 ? "Deletion requested for " +
                   rows[0].namespace +

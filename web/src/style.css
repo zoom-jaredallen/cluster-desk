@@ -324,8 +324,8 @@ a.primary:hover {
   top: 8px;
 }
 main {
-  padding: 30px 3.2%;
-  max-width: 1700px;
+  padding: 30px clamp(16px, 2vw, 48px);
+  max-width: 100%;
   margin: auto;
 }
 .pagehead {

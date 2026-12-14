@@ -45,3 +45,23 @@ Use Layout for table presentation and Saved views for named queries.
 Resource workspaces should return to the same filtered inventory. Surface
 current threshold exceptions before optional charts. Distinguish missing
 data from a high reading and session observations from stored history.
+
+## Adaptive workspaces
+
+Use the available panel width for tables. Resource cards take over at
+610 CSS pixels, or 840 for VM inventory. Preserve sorting, selection and
+filter state across transitions. Keep Activity filters directly accessible.
+Phone catalogue tables group ordering and secondary filters under Filters.
+Use the same components in the local developer preview and installed viewers.
+
+Bound page gutters independently of viewport width. Keep explanatory text
+readable while letting inventories and independent panels use the remaining
+space. The VM explorer and inspector list are adjustable from 1440 pixels.
+At 1920 pixels a single selected VM can show a summary from the current
+inventory. Match its UID and avoid extra reads on resize or selection.
+
+Check 320, 390, 430, 768, 1024, 1366, 1440, 1920, 2560, 3440, 3840 and
+5120 CSS pixels, plus 2560 at double pixel density. Include both themes,
+touch, keyboard traversal, browser zoom, long names, empty and large lists.
+Check the first actionable row, horizontal overflow, focus above Recent
+tasks and access to drawer footers. Keep warnings visible.

@@ -331,7 +331,7 @@ function InventoryTable({
     columns,
     presentation: fleet?.presentation,
     quickStatus: !!fleet,
-    collapseFacets: !!fleet,
+    collapseFacets: fleet ? true : "phone",
     groups:
       page === "nodes"
         ? facets

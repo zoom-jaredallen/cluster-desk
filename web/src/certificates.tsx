@@ -1447,6 +1447,16 @@ export function Certificates({
 
   return (
     <div className="certificate-workspace">
+      <select
+        className="cert-view-select"
+        aria-label="Certificate section"
+        value={tab}
+        onChange={(e) => (location.hash = certificateTab(e.target.value))}
+      >
+        {workspaceTabs.map(([id, label]) => (
+          <option key={id} value={id}>{label}</option>
+        ))}
+      </select>
       <nav className="certificate-tabs" aria-label="Certificate workspace">
         {workspaceTabs.map(([id, label, Icon]) => (
           <a

@@ -101,6 +101,7 @@ import { Activity } from "./activity";
 import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
+import "./adaptive.css";
 import { DeskNavigation, Library, Pin, SearchButton } from "./desk-navigation";
 import { groups, type Hit } from "./navigation";
 import { pageURL } from "./resource-route";
@@ -1111,6 +1112,7 @@ function App() {
             {enabled && (
               <button
                 className="scope"
+                aria-label={context || "All namespaces"}
                 title={
                   ([
                     "nodes",
@@ -1126,7 +1128,14 @@ function App() {
                   setSheet({ type: "scope" });
                 }}
               >
-                <span>{context || "All namespaces"}</span>
+                <span>
+                  {context || (
+                    <>
+                      <span className="scope-all">All namespaces</span>
+                      <span className="scope-short">All</span>
+                    </>
+                  )}
+                </span>
                 <ChevronDown size={14} />
               </button>
             )}{" "}

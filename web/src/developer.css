@@ -4,7 +4,7 @@
 }
 .dev-bar > div,
 .dev-workspace {
-  width: min(1200px, 93%);
+  width: calc(100% - 2 * clamp(14px, 2vw, 48px));
   margin-inline: auto;
   padding: 0;
 }

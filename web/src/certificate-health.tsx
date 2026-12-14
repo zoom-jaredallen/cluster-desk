@@ -68,8 +68,28 @@ export function Zone() {
 type Props = { items: Certificate[]; now: number };
 export function Metrics({ items, now, health }: { health: boolean } & Props) {
   const risk = certificateParams().get("risk") || metrics[0];
+  const counts = new Map(
+    metrics.map((label) => [
+      label,
+      items.filter((c) => includesRisk(c, label, now)).length,
+    ]),
+  );
   return (
     <nav className="cert-metrics" aria-label="Certificate totals in scope">
+      {!health && (
+        <select
+          className="cert-view-select"
+          aria-label="Certificate risk"
+          value={risk}
+          onChange={(e) => (location.hash = inventory(e.target.value))}
+        >
+          {metrics.map((label) => (
+            <option value={label} key={label}>
+              {label} · {counts.get(label)}
+            </option>
+          ))}
+        </select>
+      )}
       {metrics.map((label, i) => {
         const Icon = [Files, TriangleAlert, Clock, ShieldAlert, ScanLine][i];
         return (
@@ -82,9 +102,7 @@ export function Metrics({ items, now, health }: { health: boolean } & Props) {
               <Icon size={16} aria-hidden />
               {label}
             </span>
-            <strong>
-              {items.filter((c) => includesRisk(c, label, now)).length}
-            </strong>
+            <strong>{counts.get(label)}</strong>
           </a>
         );
       })}

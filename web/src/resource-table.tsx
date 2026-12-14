@@ -55,7 +55,7 @@ type Options<T> = {
   initialSize?: number;
   initialOrder?: string;
   alwaysOrder?: boolean;
-  collapseFacets?: boolean;
+  collapseFacets?: boolean | "phone";
   presentation?: ControlledPresentation;
   groups?: Facet<T>[];
   quickStatus?: boolean;
@@ -74,12 +74,25 @@ export function useRows<T>({
   initialSize = 50,
   initialOrder = "",
   alwaysOrder,
-  collapseFacets = false,
+  collapseFacets: collapsible = false,
   presentation: controlled,
   groups = facets,
   quickStatus = false,
 }: Options<T>) {
   const [expanded, setExpanded] = useState(false);
+  const [phone, setPhone] = useState(
+    () => collapsible === "phone" && matchMedia("(max-width: 610px)").matches,
+  );
+  useEffect(() => {
+    if (collapsible !== "phone") return;
+    const media = matchMedia("(max-width: 610px)");
+    const sync = () => setPhone(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [collapsible]);
+  const collapseFacets =
+    collapsible === "phone" ? phone && facets.length > 0 : collapsible;
   const presentation = usePresentation(name, columns, controlled);
   const keys = ["q", "sort", "size", "groupBy", ...facets.map((f) => f.key)];
   const queryKey = (key: string) =>

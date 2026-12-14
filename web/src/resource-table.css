@@ -186,7 +186,8 @@ dialog footer button svg {
 .activity-grid .activity-list strong {
   overflow-wrap: anywhere;
 }
-@container records (max-width: 610px) {
+.vm-inventory .resource-grid { --inventory: vm; }
+@container records (max-width: 610px) or ((max-width: 840px) and style(--inventory: vm)) {
   .resource-grid .grid-tools {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
@@ -355,7 +356,7 @@ dialog footer button svg {
 .resource-grid td.pick-cell input:disabled {
   cursor: not-allowed;
 }
-@container records (max-width:610px) {
+@container records (max-width: 610px) or ((max-width: 840px) and style(--inventory: vm)) {
   .resource-grid .grid-tools .compact-order {
     grid-column: 1/-1;
   }
@@ -417,7 +418,7 @@ dialog footer button svg {
   line-height: 1.55;
   color: var(--muted);
 }
-@container records (min-width:611px) {
+@container records (min-width: 611px) {
   .resource-grid td:has(.resource-kind) {
     min-width: 8rem;
   }
@@ -579,7 +580,7 @@ dialog footer button svg {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-@container records (max-width:610px) {
+@container records (max-width: 610px) or ((max-width: 840px) and style(--inventory: vm)) {
   .table-controls {
     align-items: stretch;
   }
@@ -644,7 +645,7 @@ dialog footer button svg {
   display: grid;
   gap: 6px;
 }
-@container records (max-width:610px) {
+@container records (max-width: 610px) or ((max-width: 840px) and style(--inventory: vm)) {
   .resource-grid .collapsed-order {
     display: none;
   }
@@ -818,28 +819,28 @@ dialog footer button svg {
   main:has(.vm-tools-toggle[aria-expanded="false"]) .vm-options {
     display: none;
   }
-  .vm-inventory .table-controls:has(.table-filters) {
+  .resource-grid .table-controls:has(.table-filters) {
     padding: 8px;
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 6px;
   }
-  .vm-inventory .table-controls:has(.table-filters) .search {
+  .resource-grid .table-controls:has(.table-filters) .search {
     grid-column: 1;
     min-width: 0;
   }
-  .vm-inventory .table-controls:has(.table-filters) .table-settings {
+  .resource-grid .table-controls:has(.table-filters) .table-settings {
     grid-area: 1/3;
   }
-  .vm-inventory .table-filters,
-  .vm-inventory .table-settings {
+  .resource-grid .table-filters,
+  .resource-grid .table-settings {
     padding: 6px;
     min-width: 44px;
     min-height: 44px;
     font-size: 12px;
     gap: 4px;
   }
-  .vm-inventory .table-filters svg,
-  .vm-inventory .table-settings svg {
+  .resource-grid .table-filters svg,
+  .resource-grid .table-settings svg {
     display: none;
   }
   .vm-inventory .search input {
@@ -850,7 +851,7 @@ dialog footer button svg {
   }
 }
 
-@container records (min-width:611px) and (max-width:1160px) {
+@container records (min-width: 611px) and (max-width:1160px) {
   .resource-grid th button {
     white-space: normal;
     line-height: 1.25;
@@ -874,7 +875,7 @@ dialog footer button svg {
     min-width: 7.2rem;
   }
 }
-@container records (min-width:611px) and (max-width:900px) {
+@container records (min-width: 611px) and (max-width:900px) {
   .vm-inventory .resource-grid td.grid-name {
     min-width: 10rem;
   }
