@@ -2,6 +2,36 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC41.1 responsive foundation
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49193364851)
+and [tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49193987717)
+passed for `e896ec6`. The local development suite passed 239 browser
+cases, 27 web unit tests, certificate and developer checks, Go race tests
+and chart validation. The API comparison found no breaking change.
+
+The signed candidate ran on a Raspberry Pi 5 and a Flux-managed mixed
+cluster. The Pi passed readiness and unauthenticated access checks. A
+100-iteration two-row synthetic viewer projection measured 69.13 µs p95.
+That measurement excludes browser rendering and Kubernetes requests.
+
+Chromium checked VMs, Dashboard, Workloads, Disks, Marketplace and
+Certificates at 12 CSS widths from 320 to 5120 and at 2560 with double
+pixel density. Both colour schemes completed 156 checks in total with no
+document overflow or uncaught page errors. The default VM inventory fit
+at 1024. At 320 by 640 the first VM, workload, disk and certificate rows
+started at 309, 316, 368 and 446 CSS pixels from the top. The tray began at 592.
+These positions depend on data and visible warnings. The Marketplace
+featured action precedes the controller list. Dashboard metrics precede
+host rows. Touch and keyboard coverage used browser automation. Physical
+phone safe areas, other browser engines and sustained Pi load remain
+unqualified.
+
+Both Flux reconciliations and scheduled verification succeeded. The
+sampled VM identities, retained claim, certificate controller pods and
+access checks matched the pre-upgrade baseline. Viewer navigation and
+filtering left the extension revision unchanged.
+
 ## 1.5 RC41 administration workspaces
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49174796491)
