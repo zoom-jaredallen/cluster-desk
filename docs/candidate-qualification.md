@@ -2,6 +2,31 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC42 Marketplace discovery
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49218852212)
+and [tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49219568509)
+passed for `7565125`. Local verification passed 242 Chromium cases, 27
+web unit tests, certificate and developer suites, Go race checks, SDK and
+chart checks. The API comparison against RC41.1 found no breaking changes.
+
+Live checks on a Flux-managed cluster exercised the directory, signed viewer
+and controller details at seven widths from 320 to 5120 pixels in both themes.
+All 42 states fit without horizontal page or dialog overflow. The separate
+156-case responsive sweep passed. Search by ID, spaced title and publisher
+found one viewer with two versions. Reload and Back preserved context.
+Certificates opened directly. An external controller's installed version
+remained unverified. Cancelling review returned to package details. Rollback
+and removal previews preserved the viewer revision. The live run did not
+install, remove or change a controller. Standalone operations, denied review
+and same-name snapshot isolation used browser fixtures.
+
+The Pi 5 passed developer kit, readiness and authentication boundary
+checks. Both Flux reconciliations and the scheduled verification job
+succeeded. Sampled VM identities, the activity claim, controller pods and
+access checks matched the prior baseline. Touch was emulated. Physical
+phones and sustained large-catalog performance remain unqualified.
+
 ## 1.5 RC41.1 responsive foundation
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49193364851)
