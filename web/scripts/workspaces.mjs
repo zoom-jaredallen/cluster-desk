@@ -4,6 +4,16 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const version = JSON.parse(await readFile("package.json", "utf8")).version;
 const globals = {
+  "./resource-table": "ClusterDeskHost.table",
+  "./use-data": "ClusterDeskHost.requests",
+  "./model": "ClusterDeskHost.model",
+  "./table-presentation": "ClusterDeskHost.presentation",
+  "./vm-toolbar": "ClusterDeskHost.toolbar",
+  "./vm-delete": "ClusterDeskHost.deletion",
+  "./vm-operations": "ClusterDeskHost.operations",
+  "./vm-route": "ClusterDeskHost.routes",
+  "./vm-addresses": "ClusterDeskHost.addresses",
+
   "./vm-tasks": "ClusterDeskHost.tasks",
   "./catalog": "ClusterDeskHost.catalog",
   "./inventory-favourites": "ClusterDeskHost.favourites",
@@ -55,7 +65,7 @@ export async function packages(only) {
         },
       },
     });
-    const record = { id, name, component, version, host: 1 };
+    const record = { id, name, component, version, host: 2 };
     for (const part of [result].flat().flatMap((x) => x.output)) {
       const ext = part.type === "chunk" ? "js" : "css";
       if (record[ext] || !part.fileName.endsWith("." + ext))

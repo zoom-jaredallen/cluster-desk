@@ -13146,3 +13146,45 @@ test("RC50 infrastructure separates guest placement from controller installation
     0,
   );
 });
+
+test("RC51 idle dashboard leaves packages and recurring VM task reads asleep", async (t) => {
+  const { page } = await fixture(t);
+  const resources = [];
+  let reads = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/workspaces/")) resources.push(r.url());
+  });
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        mode: "managed",
+        authenticated: true,
+        writable: true,
+        role: "administrator",
+        username: "operator",
+        backgroundPower: true,
+      },
+    }),
+  );
+  await page.route("**/desk/tasks?recent=true", (r) => {
+    reads++;
+    return r.fulfill({ json: { items: [] } });
+  });
+  await page.clock.install();
+  const initial = page.waitForResponse((r) =>
+    r.url().includes("desk/tasks?recent=true"),
+  );
+  await page.goto(base + "/#/dashboard");
+  await initial;
+  await page.waitForTimeout(250);
+  await page.clock.fastForward(32000);
+  await page.waitForTimeout(200);
+  assert.equal(reads, 1);
+  assert.deepEqual(resources, []);
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).waitFor();
+  assert.equal(resources.filter((n) => n.endsWith(".js")).length, 1);
+  await page.clock.fastForward(32000);
+  await page.waitForTimeout(200);
+  assert.ok(reads >= 2);
+});

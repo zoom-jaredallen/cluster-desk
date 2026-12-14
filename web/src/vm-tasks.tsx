@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -84,14 +85,22 @@ export function VMTasks({
     background ? "/api/v1/desk/tasks?recent=true" : "",
     tick,
   );
-  const rows = background
+  const rows = useMemo(()=>background
     ? [
         ...local,
         ...(remote.data?.items ?? []).filter((t) => !hidden.includes(t.id)),
       ].sort((a, b) => b.at - a.at)
-    : local;
+    : local,[background,local,remote.data,hidden]);
   const pendingRemote = remote.data?.items.some(active);
-  useVisibleRefresh(background ? (pendingRemote ? 3000 : 30000) : 0, () => advance(n => n + 1), true);
+  // Keep active work visible across pages. An empty, collapsed tray needs
+  // no interval outside the VM workspace. Refresh on return.
+  const visible = show || open;
+  const previous = useRef(visible);
+  useEffect(() => {
+    if (background && visible && !previous.current) advance(n => n + 1);
+    previous.current = visible;
+  }, [visible, background]);
+  useVisibleRefresh(background ? (pendingRemote ? 3000 : visible ? 30000 : 0) : 0, () => advance(n => n + 1), true);
   async function batch(action: Power, targets: PowerTarget[]) {
     try {
       await deskRequest<PowerTasks>("tasks", "POST", {

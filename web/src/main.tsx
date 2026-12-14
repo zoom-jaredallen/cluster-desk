@@ -1,5 +1,4 @@
 import { DeskMark } from "./desk-mark";
-import { VirtualNetworks } from "./virtual-networks";
 import { ProfileProvider } from "./desk-profile";
 import { Settings as SettingsIcon } from "lucide-react";
 import { VMPanels } from "./guest-packages";
@@ -9,13 +8,10 @@ import { guestURL } from "./vm-route";
 import { certificateBack, certificateURL } from "./certificate-navigation";
 import { dnsLink } from "./dns-navigation";
 import { diagnosticBack } from "./diagnostics-navigation";
-import { LoadBalancers, lbLocation, lbBack } from "./load-balancers";
+import { lbLocation, lbBack } from "./load-balancer-route";
 import { routeFor, groupURL, libraryURL } from "./group-route";
-import { SecurityGroups } from "./security-groups";
-import { KeyLibrary } from "./ssh-keys";
 import { NamespaceDiscovery } from "./access";
 import { NamespaceScope } from "./namespace-scope";
-import { Namespaces } from "./namespaces";
 import { Platform, sections, guidance } from "./platform";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ModuleAccess } from "./module-access";
@@ -59,7 +55,6 @@ import {
   X,
 } from "lucide-react";
 import { HeaderTarget, Warnings } from "./components";
-import { Marketplace } from "./marketplace";
 import { useHistory } from "./history-view";
 import { snapshotDirectoryLink } from "./storage-navigation";
 import { totalOrUnknown } from "./model";
@@ -67,7 +62,6 @@ import { BlankDiskDrawer } from "./guest-packages";
 import { ImportDrawer } from "./guest-packages";
 import { Dashboard } from "./dashboard";
 import { Catalog } from "./catalog";
-import { ResourceWorkspace } from "./resource-workspace";
 import {
   inventoryURL,
   resolveResource,
@@ -90,14 +84,12 @@ import type { SignInNotice } from "./sign-in";
 import type { TemporaryPassword } from "./api/generated";
 import { pages, namespaced } from "./model";
 import type { Snapshot, Page, Disk, ModuleList } from "./model";
-import { CreateWorkload } from "./workloads";
 import "./style.css";
 import type {
   Capabilities,
   Identity as Session,
   ActivityReport,
 } from "./api/generated";
-import { Activity } from "./activity";
 import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
@@ -111,10 +103,63 @@ import { clearTab } from "./tab-memory";
 import { preferenceKey, setPreferenceScope } from "./preference-key";
 import { Appearance } from "./appearance";
 import { Boxes as ClusterIcon } from "lucide-react";
-import {workspace} from "./workspace-host";
-const Certificates = import.meta.env.DEV ? lazy(() =>
-  import("./certificates").then((m) => ({ default: m.Certificates })),
-) : workspace<Parameters<typeof import("./certificates").Certificates>[0]>("cert-manager","Certificate","Certificates");
+import { workspace } from "./workspace-host";
+function onDemand<T extends object>(
+  load: () => Promise<{ default: import("react").ComponentType<T> }>,
+) {
+  const Page = lazy(load);
+  return function Section(props: T) {
+    return (
+      <Suspense fallback={<p role="status">Loading workspace…</p>}>
+        <Page {...props} />
+      </Suspense>
+    );
+  };
+}
+const CreateWorkload = onDemand<
+  Parameters<typeof import("./workloads").CreateWorkload>[0]
+>(() => import("./workloads").then((m) => ({ default: m.CreateWorkload })));
+const Activity = onDemand<Parameters<typeof import("./activity").Activity>[0]>(
+  () => import("./activity").then((m) => ({ default: m.Activity })),
+);
+const LoadBalancers = onDemand<
+  Parameters<typeof import("./load-balancers").LoadBalancers>[0]
+>(() => import("./load-balancers").then((m) => ({ default: m.LoadBalancers })));
+const VirtualNetworks = onDemand<
+  Parameters<typeof import("./virtual-networks").VirtualNetworks>[0]
+>(() =>
+  import("./virtual-networks").then((m) => ({ default: m.VirtualNetworks })),
+);
+const SecurityGroups = onDemand<
+  Parameters<typeof import("./security-groups").SecurityGroups>[0]
+>(() =>
+  import("./security-groups").then((m) => ({ default: m.SecurityGroups })),
+);
+const Namespaces = onDemand<
+  Parameters<typeof import("./namespaces").Namespaces>[0]
+>(() => import("./namespaces").then((m) => ({ default: m.Namespaces })));
+const KeyLibrary = onDemand<
+  Parameters<typeof import("./ssh-keys").KeyLibrary>[0]
+>(() => import("./ssh-keys").then((m) => ({ default: m.KeyLibrary })));
+const Marketplace = onDemand<
+  Parameters<typeof import("./marketplace").Marketplace>[0]
+>(() => import("./marketplace").then((m) => ({ default: m.Marketplace })));
+const ResourceWorkspace = onDemand<
+  Parameters<typeof import("./resource-workspace").ResourceWorkspace>[0]
+>(() =>
+  import("./resource-workspace").then((m) => ({
+    default: m.ResourceWorkspace,
+  })),
+);
+const Certificates = import.meta.env.DEV
+  ? lazy(() =>
+      import("./certificates").then((m) => ({ default: m.Certificates })),
+    )
+  : workspace<Parameters<typeof import("./certificates").Certificates>[0]>(
+      "cert-manager",
+      "Certificate",
+      "Certificates",
+    );
 const DNS = lazy(() => import("./dns"));
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),
@@ -2048,7 +2093,7 @@ function App() {
         key={sessionKey}
       >
         <VMTasks
-          background={enabled && session.data?.backgroundPower}
+          background={enabled && featureEnabled("vms") && session.data?.backgroundPower}
           persistent={session.data?.persistentState}
           key={
             enabled

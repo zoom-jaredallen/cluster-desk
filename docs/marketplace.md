@@ -355,3 +355,17 @@ Build with `npm run package:workspace -- kubevirt` or
 workspace, creation and pools use the KubeVirt package. The CDI package
 delivers import, upload, blank disk, attachment and disk management
 controls. Host integration retains navigation, task tracking and identity.
+
+## Workspace host compatibility
+
+RC51 uses first-party workspace host version 2. Shared components, table
+preferences, request helpers and VM controls are supplied by the shell.
+Serve the exact version of each package in the release. Retain the previous
+image for rollback. A browser holding the previous shell during deployment
+may need a reload to obtain the new pins. A denied request or failed package
+check must never trigger controller installation.
+
+Administration packages are distributed with the image. The controller
+catalogue, signed third-party viewer registry and namespaced Helm applications
+are distinct from these trusted UI bundles. Registering a viewer does not
+grant permission to load an executable workspace.

@@ -1,3 +1,12 @@
+import * as table from "./resource-table";
+import * as requests from "./use-data";
+import * as model from "./model";
+import * as presentation from "./table-presentation";
+import * as toolbar from "./vm-toolbar";
+import * as deletion from "./vm-delete";
+import * as operations from "./vm-operations";
+import * as routes from "./vm-route";
+import * as addresses from "./vm-addresses";
 import * as tasks from "./vm-tasks";
 import * as catalog from "./catalog";
 import * as favourites from "./inventory-favourites";
@@ -24,6 +33,15 @@ declare const __WORKSPACES__: Record<string, Workspace>;
 export const workspaces = __WORKSPACES__;
 const loaded = new Map<string, Promise<Record<string, unknown>>>();
 const host = Object.freeze({
+  table,
+  requests,
+  model,
+  presentation,
+  toolbar,
+  deletion,
+  operations,
+  routes,
+  addresses,
   tasks,
   catalog,
   favourites,
@@ -57,11 +75,10 @@ function asset(a: Asset, css: boolean) {
 async function load(id: string) {
   if (!Object.hasOwn(workspaces, id)) throw Error("Unknown workspace");
   const spec = workspaces[id];
-  if (spec.id !== id || spec.host !== 1) throw Error("Incompatible workspace");
+  if (spec.id !== id || spec.host !== 2) throw Error("Incompatible workspace");
   if (!Object.hasOwn(window, "ClusterDeskHost"))
     Object.defineProperty(window, "ClusterDeskHost", { value: host });
-  if (spec.css) await asset(spec.css, true);
-  await asset(spec.js, false);
+  await Promise.all([asset(spec.js, false), spec.css && asset(spec.css, true)]);
   const exports = (
     window as unknown as Record<string, Record<string, unknown>>
   )[spec.name];

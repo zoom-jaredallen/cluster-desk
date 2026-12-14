@@ -17,6 +17,17 @@ export default defineConfig(async ({ command }) => {
     ],
     build: {
       rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "icons", test: /node_modules\/lucide-react\// },
+              {
+                name: "navigation",
+                test: /src\/(?:vm-route|resource-route|group-route|certificate-navigation|dns-navigation|diagnostics-navigation|load-balancer-route|storage-navigation)\.ts$/,
+              },
+            ],
+          },
+        },
         input: { app: "index.html", console: "console.html" },
       },
     },

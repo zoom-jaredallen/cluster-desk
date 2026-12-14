@@ -1,5 +1,27 @@
 # Small-node measurements
 
+## RC51 browser delivery compared with RC50
+
+The same Chromium fixture opened each route from a blank document against
+the production build. At 1.7 seconds after navigation the sample counted
+script and stylesheet resource entries and summed the precompressed gzip
+file sizes for unique local paths. Both builds used the same fixture data.
+A separate cold dashboard check verified that no administration package ran.
+
+| Route | RC50 gzip bytes | RC51 gzip bytes | Resource entries before → after |
+| --- | ---: | ---: | ---: |
+| Dashboard | 217,637 | 163,825 | 39 → 26 |
+| Virtual machines | 313,594 | 242,908 | 41 → 28 |
+| Certificates | 274,283 | 214,444 | 41 → 28 |
+| Marketplace | 217,637 | 178,447 | 39 → 31 |
+
+These samples exclude HTML, API responses and transport overhead. They
+measure payload size for the observed requests. They do not establish
+latency, sustained memory savings or CPU reduction. When no remote power
+task is pending, the closed tray outside the VM page stops its 30-second
+interval. An active operation still uses the three-second refresh. A new
+task started in another session may appear when the user returns to VMs.
+
 ## RC40 viewer benchmark on Raspberry Pi 5
 
 We repeated the RC39 signed viewer loopback benchmark below on the shared
