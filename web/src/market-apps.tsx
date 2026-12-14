@@ -1,6 +1,6 @@
 import { marketParams, marketURL } from "./market-navigation";
 import { ApplicationWorkspace } from "./application-workspace";
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { Globe, ShieldCheck, House, RefreshCw } from "lucide-react";
 import { NamespaceField } from "./access";
 import { Drawer, Pair } from "./components";
@@ -14,6 +14,7 @@ import type {
 } from "./api/generated";
 import "./market-apps.css";
 
+const Recovery = lazy(() => import("./application-recovery"));
 const apps = [
   {
     id: "nginx",
@@ -57,6 +58,7 @@ export default function Applications({
   namespace: string;
   revision: number;
 }) {
+  const [recover, selectRecovery] = useState(false);
   const [ns, setNS] = useState(namespace);
   const [tick, refresh] = useState(0);
   const [message, setMessage] = useState("");
@@ -110,6 +112,7 @@ export default function Applications({
               item={selected}
               ns={ns}
               manager={list?.sources?.[0] ?? ""}
+              install={setDraft}
               edit={edit}
               refresh={() => refresh((n) => n + 1)}
               sampled={query.sampled}
@@ -129,6 +132,13 @@ export default function Applications({
               <h2>Helm applications</h2>
               <p>Cluster Desk charts for ARM64 and AMD64</p>
             </div>
+            <button
+              disabled={!ns}
+              aria-pressed={recover}
+              onClick={() => selectRecovery(!recover)}
+            >
+              {recover ? "Back to applications" : "Recover application"}
+            </button>
             <NamespaceField
               value={ns}
               onChange={(v) => {
@@ -159,81 +169,91 @@ export default function Applications({
               source cluster-desk-apps.
             </p>
           ) : null}
-          {!!list?.items.length && (
+          {recover && ns ? (
+            <Suspense fallback={<p>Loading recovery…</p>}>
+              <Recovery key={ns} ns={ns} install={setDraft} />
+            </Suspense>
+          ) : (
             <>
-              <h3>Installed in {ns}</h3>
+              {!!list?.items.length && (
+                <>
+                  <h3>Installed in {ns}</h3>
+                  <div className="app-directory">
+                    {list.items.map((item) => (
+                      <div key={item.uid} className="app-entry">
+                        <div>
+                          <h3>
+                            <a
+                              href={marketURL({
+                                namespace: ns,
+                                release: item.name,
+                                releaseUID: item.uid,
+                              })}
+                            >
+                              {item.name}
+                            </a>
+                          </h3>
+                          <p>
+                            {item.chart} · {item.version} · {item.status}
+                          </p>
+                          <small>
+                            {item.name}.{ns}.svc · {item.data?.service}
+                          </small>
+                        </div>
+                        <div className="market-actions">
+                          {["update", "rollback", "delete"]
+                            .filter((a) => item.actions.includes(a))
+                            .map((a) => (
+                              <button key={a} onClick={() => edit(item, a)}>
+                                {verbs[a]}
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
               <div className="app-directory">
-                {list.items.map((item) => (
-                  <div key={item.uid} className="app-entry">
+                {apps.map((a) => (
+                  <div key={a.id} className="app-entry">
+                    <a.icon size={26} aria-hidden />
                     <div>
-                      <h3>
-                        <a
-                          href={marketURL({
-                            namespace: ns,
-                            release: item.name,
-                            releaseUID: item.uid,
-                          })}
-                        >
-                          {item.name}
-                        </a>
-                      </h3>
-                      <p>
-                        {item.chart} · {item.version} · {item.status}
-                      </p>
+                      <h3>{a.name}</h3>
+                      <p>{a.description}</p>
                       <small>
-                        {item.name}.{ns}.svc · {item.data?.service}
+                        {a.ports} ·{" "}
+                        {a.id === "nginx" ? "Stateless" : "Existing volume"}
                       </small>
                     </div>
                     <div className="market-actions">
-                      {["update", "rollback", "delete"]
-                        .filter((a) => item.actions.includes(a))
-                        .map((a) => (
-                          <button key={a} onClick={() => edit(item, a)}>
-                            {verbs[a]}
-                          </button>
-                        ))}
+                      <button
+                        disabled={!list?.canCreate}
+                        aria-label={"Configure " + a.name}
+                        onClick={() =>
+                          setDraft({
+                            action: "create",
+                            name: "desk-" + a.id,
+                            chart: a.id,
+                            version: "1.1.0",
+                            data: {
+                              service: "ClusterIP",
+                              size:
+                                a.id === "home-assistant"
+                                  ? "standard"
+                                  : "small",
+                            },
+                          })
+                        }
+                      >
+                        Configure
+                      </button>
                     </div>
                   </div>
                 ))}
               </div>
             </>
           )}
-          <div className="app-directory">
-            {apps.map((a) => (
-              <div key={a.id} className="app-entry">
-                <a.icon size={26} aria-hidden />
-                <div>
-                  <h3>{a.name}</h3>
-                  <p>{a.description}</p>
-                  <small>
-                    {a.ports} ·{" "}
-                    {a.id === "nginx" ? "Stateless" : "Existing volume"}
-                  </small>
-                </div>
-                <div className="market-actions">
-                  <button
-                    disabled={!list?.canCreate}
-                    aria-label={"Configure " + a.name}
-                    onClick={() =>
-                      setDraft({
-                        action: "create",
-                        name: "desk-" + a.id,
-                        chart: a.id,
-                        version: "1.1.0",
-                        data: {
-                          service: "ClusterIP",
-                          size:
-                            a.id === "home-assistant" ? "standard" : "small",
-                        },
-                      })
-                    }
-                  >
-                    Configure
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
         </>
       )}
       {draft && (
@@ -244,6 +264,7 @@ export default function Applications({
           url={url}
           close={() => setDraft(undefined)}
           done={(name) => {
+            if (draft.action === "create") selectRecovery(false);
             if (detail && draft.action === "delete")
               location.hash = marketURL({ release: "", releaseUID: "" });
             setDraft(undefined);

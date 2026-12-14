@@ -62,6 +62,7 @@ func (c *Clients) CertManagerV1() (*cm.CertmanagerV1Client, error)       { retur
 func (c *Clients) ACMEV1() (*acme.AcmeV1Client, error)                   { return c.acme() }
 func (c *Clients) NetworkingV1() (*networking.NetworkingV1Client, error) { return c.networking() }
 func (c *Clients) CoreV1() (*core.CoreV1Client, error)                   { return c.core() }
+func (c *Clients) BatchV1() (*batch.BatchV1Client, error)                { return c.batch() }
 func (c *Clients) AppsV1() (*apps.AppsV1Client, error)                   { return c.apps() }
 func (c *Clients) AuthorizationV1() (*auth.AuthorizationV1Client, error) { return c.authorization() }
 func (c *Clients) Dynamic() (*dynamic.DynamicClient, error)              { return c.dynamic() }

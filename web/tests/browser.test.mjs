@@ -12896,3 +12896,84 @@ test("RC45 publish uses the release web port, reviews TLS and prepares DNS", asy
   );
   assert.equal(posts.length, 2);
 });
+test("RC46 reviewed recovery from repository to private release", async (t) => {
+  const { page } = await fixture(t);
+  const item = {
+    uid: "release-1",
+    name: "desk-web",
+    resourceVersion: "1",
+    chart: "nginx",
+    version: "1.1.0",
+    status: "Ready",
+    actions: ["update", "delete"],
+    data: { service: "ClusterIP", size: "small" },
+    runtime: {
+      health: "Healthy",
+      node: "edge",
+      pod: "desk-web-123",
+      podUID: "p1",
+      restarts: 0,
+      metricsState: "available",
+      usage: {
+        cpu: 0.012,
+        memory: 67108864,
+        timestamp: "2026-12-14T07:22:00Z",
+      },
+    },
+  };
+  await page.route("**/management/marketapps*", (r) =>
+    r.fulfill({ json: { canCreate: true, sources: ["Flux"], items: [item] } }),
+  );
+  const jobs = [],
+    posts = [];
+  const id = "a".repeat(64);
+  await page.route("**/management/marketbackups", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({ json: { canCreate: true, items: jobs } });
+    const input = r.request().postDataJSON();
+    posts.push(input);
+    if (!input.reviewToken)
+      return r.fulfill({ json: { reviewToken: "review", name: "desk-job" } });
+    jobs.unshift({
+      uid: input.name,
+      name: input.name,
+      detail: input.action,
+      source: input.source,
+      owner: "desk-web",
+      createdAt: new Date().toISOString(),
+      status: input.action === "catalog" ? "Complete" : "Verified",
+      history: [id + "|2026-12-14T10:00:00Z|nginx:1.1.0:small:0:desk-web"],
+      data: input.data,
+    });
+    return r.fulfill({ json: { name: input.name } });
+  });
+  await page.goto(base + "/#/marketplace?namespace=lab&view=applications");
+  await page.getByRole("link", { name: "desk-web", exact: true }).click();
+  await page.getByText("Backups", { exact: true }).click();
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Browse snapshots");
+  await click("Review operation");
+  await click("Confirm browse snapshots");
+  await page.getByText("Restore aaaaaaaa", { exact: true }).waitFor();
+  for (const width of [5120, 1440, 320]) {
+    await page.setViewportSize({ width, height: 920 });
+    await page.waitForTimeout(250);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+  }
+  await click("Restore aaaaaaaa");
+  await click("Review operation");
+  await click("Confirm restore snapshot");
+  await click("Configure recovered app");
+  assert.equal(
+    await page.getByLabel("Release name").inputValue(),
+    "desk-web-restored",
+  );
+  assert.equal(posts.length, 4);
+  assert.equal(posts[3].data.snapshot, id);
+  assert.equal(posts[3].reviewToken, "review");
+});

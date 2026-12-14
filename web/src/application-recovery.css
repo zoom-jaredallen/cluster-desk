@@ -1,0 +1,54 @@
+.recovery,
+.recovery-grid {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.recovery-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+}
+.recovery-heading,
+.recovery-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.recovery section {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  min-width: 0;
+}
+.recovery h2,
+.recovery h3 {
+  margin: 0;
+}
+.recovery p {
+  color: var(--muted);
+  margin: 6px 0;
+}
+.recovery .field {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.recovery-row {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+}
+.recovery h3 + .recovery-row {
+  margin-top: 12px;
+}
+.recovery .release-tools {
+  margin-block: 14px;
+}
+.recovery input {
+  max-width: 100%;
+  min-width: 0;
+}
+.recovery-row > div {
+  min-width: 0;
+}

@@ -1,6 +1,7 @@
 import { useState, lazy, Suspense } from "react";
 import {
   Globe,
+  Archive,
   ExternalLink,
   RefreshCw,
   Settings2,
@@ -9,13 +10,15 @@ import {
 } from "lucide-react";
 import { Pair } from "./components";
 import { PodLogs } from "./pod-logs";
-import type { ManagedItem } from "./api/generated";
+import type { ManagedItem, ManagedChange } from "./api/generated";
 
+const Recovery = lazy(() => import("./application-recovery"));
 const Publish = lazy(() => import("./application-publish"));
 export function ApplicationWorkspace({
   item,
   ns,
   manager,
+  install,
   edit,
   refresh,
   sampled,
@@ -23,6 +26,7 @@ export function ApplicationWorkspace({
   item: ManagedItem;
   ns: string;
   manager: string;
+  install: (draft: ManagedChange) => void;
   edit: (item: ManagedItem, action: string) => void;
   refresh: () => void;
   sampled?: Date;
@@ -98,6 +102,7 @@ export function ApplicationWorkspace({
         {[
           ["Overview", Activity],
           ["Publishing", Globe],
+          ["Backups", Archive],
           ["Logs", ScrollText],
           ["Configuration", Settings2],
         ].map(([text, Icon]) => (
@@ -194,6 +199,10 @@ export function ApplicationWorkspace({
             </button>
           </section>
         </div>
+      ) : tab === "Backups" ? (
+        <Suspense fallback={<p>Loading backups…</p>}>
+          <Recovery ns={ns} item={item} install={install} />
+        </Suspense>
       ) : tab === "Publishing" ? (
         <Suspense fallback={<p role="status">Loading publishing controls…</p>}>
           <Publish item={item} ns={ns} refresh={refresh} />

@@ -35,7 +35,7 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 		return kube.E(404, "Unknown resource.")
 	}
 	kind := managedKinds[k]
-	if kind == "" && k != "marketapps" {
+	if kind == "" && k != "marketapps" && k != "marketbackups" {
 		return kube.E(404, "Unknown resource.")
 	}
 	if !s.permitWrite(r, pattern) {
@@ -47,6 +47,9 @@ func (s *Server) platform(w http.ResponseWriter, r *http.Request, c *http.Client
 	dyn, err := clients.Dynamic()
 	if err != nil {
 		return workErr(err)
+	}
+	if k == "marketbackups" {
+		return s.marketBackups(w, r, clients, ns, c)
 	}
 	if k == "marketapps" {
 		return s.marketApps(w, r, dyn, ns, c)

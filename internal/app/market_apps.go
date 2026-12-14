@@ -213,6 +213,11 @@ func (s *Server) marketApps(w http.ResponseWriter, r *http.Request, d dynamic.In
 	if !ready && in.Action != "delete" {
 		return kube.E(409, "The approved Flux chart source is unavailable.")
 	}
+	if in.Action != "create" {
+		if err := checkProtection(ctx, kube.NewClients(s.Cluster.Base, c), ns, in.Name); err != nil {
+			return err
+		}
+	}
 	if in.Action == "create" || in.Action == "delete" {
 		if err := marketRouteGuard(ctx, kube.NewClients(s.Cluster.Base, c), ns, in.Name); err != nil {
 			return err

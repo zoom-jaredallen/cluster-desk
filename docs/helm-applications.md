@@ -134,3 +134,5 @@ for references to the Service, including separately managed routes. This
 requires Ingress list access. Routes from other APIs, such as IngressRoute,
 are outside that check. The operations use independent confirmations and
 are not a transaction. Check live state after an interrupted operation.
+
+See [application backup and recovery](application-recovery.md) for scheduled protection and private restores.
