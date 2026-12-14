@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC49 Review Longhorn storage lifecycle and deliver its workspace independently
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49407508375) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49408711601) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.49)
+
+Verified commit `7ca93631ed3e0e0b544c4eef486d71a1f4a4587f`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:cbe381f1fcb90ebe8d972870c3ffd13a292f6b6dc748bebcbcbb2ae664bf417e` |
+| amd64 | `sha256:2634dfc04c92a10b0c00031dec7a268786c109b10993e6e96d287b5de5e82948` |
+| arm64 | `sha256:df14b102c26307780160f5531be97bb7a457d2111d0121120ad62367f4d9be31` |
+| cluster-desk-1.5.0-rc.49.tgz | `88e42f9cda4f503fa9cfaf9d3b8db1459760ef95e881b601ef6265f387839941` |
+| cluster-desk-values.yaml | `b6acf220862d3d3f78f3e95f3654bf3f1ad9d11409bdc78ae0d939b8df65be94` |
+| deskapp-darwin-amd64.tar.gz | `62bfed0ffb6468d0759142bbed4b646b7cc2b42b51a708f578f1e4eb296b966f` |
+| deskapp-darwin-arm64.tar.gz | `507034ddbb4a88fab3a5874cdc24a176e422717b24edf0c1cc5cf15ce4c0df0c` |
+| deskapp-linux-amd64.tar.gz | `0bfc38330dce0cdf92d7e50f5569e91f481650aa5886487e0c11f64fcaa7dff8` |
+| deskapp-linux-arm64.tar.gz | `cb22ebeac1aafa547db26aeba9acdbd4803ac0d5da5869ce091f71afa3d4c8b8` |
+| offline-amd64.tar.gz | `6151cc20562b7c493bc135367b7cff50f4098b1cf679750b69fd718f99e3483d` |
+| offline-arm64.tar.gz | `aae2b7f6285c1c73b2a39da7187e191c58343172259ed117b05fb31d2a41b7f4` |
+
 ## 1.5 RC48 Package cert-manager administration separately from the shell
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49400628516) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49401743656) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.48)

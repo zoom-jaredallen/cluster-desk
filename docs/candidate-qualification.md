@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC49 Review Longhorn storage lifecycle and deliver its workspace independently
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49407508375) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49408711601) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.49)
+
+Verified commit `7ca93631ed3e0e0b544c4eef486d71a1f4a4587f`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+Local development checks passed, including 249 browser tests. Pi Helm revision 19 passed health and authentication checks. Kubelab GitOps commit `40c031c4` deployed Helm revision 122. The live infrastructure inventory and Marketplace viewer passed. The sampled workload, volume and RBAC baseline was unchanged.
+
+The isolated Pi installation exercised Helm install 1.12.0, patch upgrade to 1.12.1 and removal. Two initial manager restarts while the webhook became available resolved without intervention. A 4 MiB test file on a 256 MiB claim retained its SHA-256 after the upgrade and after detach and read-only remount. The original PV inventory was preserved. Kubelab ran read-only lifecycle checks. No production-volume migration, HA failover, engine upgrade or downgrade was tested. Controller changes remain reviewed operator handoffs.
+
+To roll back, restore the RC48 chart and image pins together. Controller ownership remains unchanged.
+
 ## 1.5 RC48 Package cert-manager administration separately from the shell
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49400628516) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49401743656) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.48)
