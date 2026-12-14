@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC48 Package cert-manager administration separately from the shell
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49400628516) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49401743656) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.48)
+
+Verified commit `505ac136f0cd3365f11500e92cdf879c9edb641d`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:1647ad8657115de09a23f2f5228c501b785a7b9036e8bf939e4b7c8a9f92fa55` |
+| amd64 | `sha256:3380f3e3316786e35225d4337222af8f3b7c29a7e0ae232cd5c44e550ca94aa4` |
+| arm64 | `sha256:1d6f9bfab79d2e4ec83f235c53d4110dd7f77a419e6bd90f3405dadd001e14f1` |
+| cluster-desk-1.5.0-rc.48.tgz | `9d7a26867f1957a4b876323446309976746ff13b0df5ae80a13b13af2355b388` |
+| cluster-desk-values.yaml | `f21c10301c5772b974f9482b89149b10ab83e828177f8b72799fc0a3e2dfe5ad` |
+| deskapp-darwin-amd64.tar.gz | `d2db82ce4a87ed891daaa1cc8f3319f8565b0819015cbc81bc70ec262c592466` |
+| deskapp-darwin-arm64.tar.gz | `7bc0a6043e185c7ce5037150cafb5058b51f5a89ccaa1e7ad3c5252c2c6d1840` |
+| deskapp-linux-amd64.tar.gz | `b68ffd0d63d6d9ffdf461a53e90fb642e707cba0b31458c29da7ab0e42f1a255` |
+| deskapp-linux-arm64.tar.gz | `2236e55b74beca3e48613dac1322b1039e00e4059145f750935d01fb0437ebdf` |
+| offline-amd64.tar.gz | `f34aba66696c09f7db18d90e884de56ec4e0dfca46803c32cf2d7814ca621a23` |
+| offline-arm64.tar.gz | `ac490dd9f417493d286c3618de058a436d5d8afa9bf4205a18dcf50a36194fd2` |
+
 ## 1.5 RC47 Discover infrastructure controllers and dependencies in Marketplace
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49394908002) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49396148435) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.47)
