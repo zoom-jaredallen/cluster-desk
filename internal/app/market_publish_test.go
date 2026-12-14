@@ -81,3 +81,15 @@ func TestMarketRouteGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMarketRouteMissingVersusDenied(t *testing.T) {
+	for code, want := range map[int]string{404: "private", 403: "unavailable", 500: "unavailable"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		item := client.ManagedItem{Name: "desk-web", Runtime: &client.MarketRuntime{}}
+		marketRoute(t.Context(), kube.NewClients(server.URL, server.Client()), "lab", &item)
+		server.Close()
+		if item.Runtime.RouteState != want {
+			t.Errorf("HTTP %d returned %s, want %s", code, item.Runtime.RouteState, want)
+		}
+	}
+}

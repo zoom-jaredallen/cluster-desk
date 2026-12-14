@@ -66,7 +66,8 @@ func marketRoute(ctx context.Context, c *kube.Clients, ns string, item *client.M
 		return
 	}
 	ingress, err := n.Ingresses(ns).Get(ctx, item.Name+"-web", meta.GetOptions{})
-	if apierrors.IsNotFound(err) {
+	status, _ := kube.SDKError(err).(*kube.Error)
+	if apierrors.IsNotFound(err) || status != nil && status.Code == 404 {
 		r.RouteState = "private"
 		return
 	}
