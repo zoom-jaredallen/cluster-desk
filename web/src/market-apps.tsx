@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { marketParams, marketURL } from "./market-navigation";
+import { ApplicationWorkspace } from "./application-workspace";
+import { useState, useEffect } from "react";
 import { Globe, ShieldCheck, House, RefreshCw } from "lucide-react";
 import { NamespaceField } from "./access";
 import { Drawer, Pair } from "./components";
@@ -62,8 +64,22 @@ export default function Applications({
   const url = ns
     ? "/api/v1/namespaces/" + encodeURIComponent(ns) + "/management/marketapps"
     : "";
-  const query = useData<ManagedList>(url, revision + tick);
-  const list = query.url === url ? query.data : undefined;
+  const release = marketParams().get("release") ?? "";
+  const uid = marketParams().get("releaseUID") ?? "";
+  const detail = !!(release && uid);
+  const readURL =
+    detail && url
+      ? url + "?" + new URLSearchParams({ name: release, uid })
+      : url;
+  useEffect(() => {
+    if (!detail || draft || !url) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh((n) => n + 1);
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [detail, draft, url]);
+  const query = useData<ManagedList>(readURL, revision + tick);
+  const list = query.url === readURL ? query.data : undefined;
   function edit(item: ManagedItem, action: string) {
     const { chart, version, data } =
       action === "rollback" ? JSON.parse(item.values!) : item;
@@ -77,104 +93,149 @@ export default function Applications({
       resourceVersion: item.resourceVersion,
     });
   }
+  const selected = list?.items.find((i) => i.uid === uid && i.name === release);
   return (
     <div className="helm-apps">
-      <div className="helm-target">
-        <div>
-          <h2>Helm applications</h2>
-          <p>Cluster Desk charts for ARM64 and AMD64</p>
-        </div>
-        <NamespaceField
-          value={ns}
-          onChange={(v) => {
-            setNS(v);
-            setMessage("");
-          }}
-        />
-        <button
-          aria-label="Refresh releases"
-          title="Refresh releases"
-          onClick={() => refresh((n) => n + 1)}
-        >
-          <RefreshCw size={16} />
-        </button>
-      </div>
-      {message && <p role="status">{message}</p>}
-      {!ns ? (
-        <p>Choose an application namespace to install or manage releases.</p>
-      ) : query.error ? (
-        <p role="alert">{query.error}</p>
-      ) : !list ? (
-        <p role="status">Checking releases…</p>
-      ) : !list.canCreate ? (
-        <p role="alert">
-          The approved chart repository is unavailable. Check the Flux source
-          cluster-desk-apps.
-        </p>
-      ) : null}
-      {!!list?.items.length && (
+      {detail ? (
         <>
-          <h3>Installed in {ns}</h3>
+          <a href={marketURL({ release: "", releaseUID: "" })}>
+            All applications
+          </a>
+          {message && <p role="status">{message}</p>}
+          {query.error ? (
+            <p role="alert">{query.error}</p>
+          ) : selected ? (
+            <ApplicationWorkspace
+              key={uid}
+              item={selected}
+              ns={ns}
+              manager={list?.sources?.[0] ?? ""}
+              edit={edit}
+              refresh={() => refresh((n) => n + 1)}
+              sampled={query.sampled}
+            />
+          ) : (
+            <p role="status">
+              {list || !ns
+                ? "Release unavailable in this namespace."
+                : "Loading release…"}
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="helm-target">
+            <div>
+              <h2>Helm applications</h2>
+              <p>Cluster Desk charts for ARM64 and AMD64</p>
+            </div>
+            <NamespaceField
+              value={ns}
+              onChange={(v) => {
+                setNS(v);
+                setMessage("");
+              }}
+            />
+            <button
+              aria-label="Refresh releases"
+              title="Refresh releases"
+              onClick={() => refresh((n) => n + 1)}
+            >
+              <RefreshCw size={16} />
+            </button>
+          </div>
+          {message && <p role="status">{message}</p>}
+          {!ns ? (
+            <p>
+              Choose an application namespace to install or manage releases.
+            </p>
+          ) : query.error ? (
+            <p role="alert">{query.error}</p>
+          ) : !list ? (
+            <p role="status">Checking releases…</p>
+          ) : !list.canCreate ? (
+            <p role="alert">
+              The approved chart repository is unavailable. Check the Flux
+              source cluster-desk-apps.
+            </p>
+          ) : null}
+          {!!list?.items.length && (
+            <>
+              <h3>Installed in {ns}</h3>
+              <div className="app-directory">
+                {list.items.map((item) => (
+                  <div key={item.uid} className="app-entry">
+                    <div>
+                      <h3>
+                        <a
+                          href={marketURL({
+                            namespace: ns,
+                            release: item.name,
+                            releaseUID: item.uid,
+                          })}
+                        >
+                          {item.name}
+                        </a>
+                      </h3>
+                      <p>
+                        {item.chart} · {item.version} · {item.status}
+                      </p>
+                      <small>
+                        {item.name}.{ns}.svc · {item.data?.service}
+                      </small>
+                    </div>
+                    <div className="market-actions">
+                      {["update", "rollback", "delete"]
+                        .filter((a) => item.actions.includes(a))
+                        .map((a) => (
+                          <button key={a} onClick={() => edit(item, a)}>
+                            {verbs[a]}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           <div className="app-directory">
-            {list.items.map((item) => (
-              <div key={item.uid} className="app-entry">
+            {apps.map((a) => (
+              <div key={a.id} className="app-entry">
+                <a.icon size={26} aria-hidden />
                 <div>
-                  <h3>{item.name}</h3>
-                  <p>
-                    {item.chart} · {item.version} · {item.status}
-                  </p>
+                  <h3>{a.name}</h3>
+                  <p>{a.description}</p>
                   <small>
-                    {item.name}.{ns}.svc · {item.data?.service}
+                    {a.ports} ·{" "}
+                    {a.id === "nginx" ? "Stateless" : "Existing volume"}
                   </small>
                 </div>
                 <div className="market-actions">
-                  {["update", "rollback", "delete"]
-                    .filter((a) => item.actions.includes(a))
-                    .map((a) => (
-                      <button key={a} onClick={() => edit(item, a)}>
-                        {verbs[a]}
-                      </button>
-                    ))}
+                  <button
+                    disabled={!list?.canCreate}
+                    aria-label={"Configure " + a.name}
+                    onClick={() =>
+                      setDraft({
+                        action: "create",
+                        name: "desk-" + a.id,
+                        chart: a.id,
+                        version: "1.1.0",
+                        data: {
+                          service: "ClusterIP",
+                          size:
+                            a.id === "home-assistant" ? "standard" : "small",
+                        },
+                      })
+                    }
+                  >
+                    Configure
+                  </button>
                 </div>
               </div>
             ))}
           </div>
         </>
       )}
-      <div className="app-directory">
-        {apps.map((a) => (
-          <div key={a.id} className="app-entry">
-            <a.icon size={26} aria-hidden />
-            <div>
-              <h3>{a.name}</h3>
-              <p>{a.description}</p>
-              <small>
-                {a.ports} · {a.id === "nginx" ? "Stateless" : "Existing volume"}
-              </small>
-            </div>
-            <div className="market-actions">
-              <button
-                disabled={!list?.canCreate}
-                aria-label={"Configure " + a.name}
-                onClick={() =>
-                  setDraft({
-                    action: "create",
-                    name: "desk-" + a.id,
-                    chart: a.id,
-                    version: "1.1.0",
-                    data: {
-                      service: "ClusterIP",
-                      size: a.id === "home-assistant" ? "standard" : "small",
-                    },
-                  })
-                }
-              >
-                Configure
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
       {draft && (
         <Editor
           initial={draft}
@@ -183,6 +244,8 @@ export default function Applications({
           url={url}
           close={() => setDraft(undefined)}
           done={(name) => {
+            if (detail && draft.action === "delete")
+              location.hash = marketURL({ release: "", releaseUID: "" });
             setDraft(undefined);
             setMessage(
               name + " submitted. Refresh releases to check progress.",

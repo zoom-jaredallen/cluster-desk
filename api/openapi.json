@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.43",
+    "version": "1.5.0-rc.44",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -4293,6 +4293,14 @@
           {
             "name": "name",
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "description": "For marketapps, supply name and uid together to inspect one release.",
             "schema": {
               "type": "string"
             }
@@ -13687,6 +13695,9 @@
           },
           "adoptedBy": {
             "type": "string"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/MarketRuntime"
           }
         },
         "required": [
@@ -22708,6 +22719,46 @@
           "current",
           "next"
         ]
+      },
+      "MarketRuntime": {
+        "type": "object",
+        "properties": {
+          "health": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          },
+          "podUID": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "metricsState": {
+            "type": "string"
+          },
+          "restarts": {
+            "type": "integer"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/ResourceHistoryCurrent"
+          }
+        },
+        "required": [
+          "health",
+          "metricsState"
+        ],
+        "additionalProperties": false
       }
     }
   }

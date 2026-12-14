@@ -54,3 +54,88 @@
     flex-wrap: wrap;
   }
 }
+.release-page header,
+.release-tools,
+.release-page .marketplace-views button,
+.release-tools a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.release-page header {
+  justify-content: space-between;
+  margin: 18px 0;
+}
+.release-page h2,
+.release-page h3 {
+  margin: 0;
+}
+.release-page header span,
+.release-page small,
+.release-page section p {
+  color: var(--muted);
+}
+.release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 16px;
+}
+.release-page section {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.release-page .pair {
+  flex-wrap: wrap;
+}
+.release-page .pair strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.release-page section .release-tools {
+  margin-top: 18px;
+}
+.release-health::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+  background: var(--muted);
+}
+.release-health[data-health="Healthy"]::before {
+  background: #159769;
+}
+.release-health[data-health="Degraded"]::before {
+  background: #dd6e27;
+}
+.release-meter progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent);
+  margin-block: 8px;
+}
+.release-page pre {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+@media (max-width: 540px) {
+  .release-page .marketplace-views svg {
+    display: none;
+  }
+  .release-page section {
+    padding: 12px;
+  }
+  .release-page .marketplace-views {
+    gap: 8px;
+  }
+}
+
+.marketplace-views[hidden] {display:none}
+.release-tools button {display:inline-flex;align-items:center;gap:7px}

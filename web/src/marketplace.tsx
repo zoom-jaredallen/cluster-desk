@@ -94,6 +94,8 @@ export function Marketplace({
   function showViewers(view: MarketTab | null) {
     location.hash = marketURL({
       view: view ?? "",
+      release: "",
+      releaseUID: "",
       package: "",
       kind: "",
       digest: "",
@@ -106,6 +108,7 @@ export function Marketplace({
         className="marketplace-views"
         role="group"
         aria-label="Marketplace views"
+        hidden={viewers==="applications"&&!!marketParams().get("release")&&!!marketParams().get("releaseUID")}
       >
         <button aria-pressed={!viewers} onClick={() => showViewers(null)}>
           Discover

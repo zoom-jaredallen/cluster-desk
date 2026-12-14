@@ -1025,6 +1025,7 @@ export type ManagedItem = {
   vmCount?: number;
   reviewToken?: string;
   adoptedBy?: string;
+  runtime?: MarketRuntime;
 };
 
 export type ManagedList = {
@@ -3225,4 +3226,17 @@ export type SetupResult = {
 export type PasswordChange = {
   current: string;
   next: string;
+};
+
+export type MarketRuntime = {
+  health: string;
+  reason?: string;
+  pod?: string;
+  podUID?: string;
+  node?: string;
+  image?: string;
+  address?: string;
+  metricsState: string;
+  restarts?: number;
+  usage?: ResourceHistoryCurrent;
 };

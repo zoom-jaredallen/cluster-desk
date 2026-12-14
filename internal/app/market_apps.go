@@ -156,7 +156,24 @@ func (s *Server) marketApps(w http.ResponseWriter, r *http.Request, d dynamic.In
 	api := d.Resource(gvr).Namespace(ns)
 	ready := local || marketSourceReady(ctx, d)
 	if r.Method == "GET" {
-		list, e := api.List(ctx, meta.ListOptions{LabelSelector: marketLabel})
+		name, uid := r.URL.Query().Get("name"), r.URL.Query().Get("uid")
+		var list *u.UnstructuredList
+		var e error
+		if name != "" || uid != "" {
+			if !kube.Label(name) || uid == "" {
+				return kube.E(400, "Specify an application and its release identity.")
+			}
+			o, err := api.Get(ctx, name, meta.GetOptions{})
+			if err != nil {
+				return workErr(err)
+			}
+			if string(o.GetUID()) != uid {
+				return kube.E(409, "This release has been replaced. Open it again from Applications.")
+			}
+			list = &u.UnstructuredList{Items: []u.Unstructured{*o}}
+		} else {
+			list, e = api.List(ctx, meta.ListOptions{LabelSelector: marketLabel})
+		}
 		if e != nil {
 			return workErr(e)
 		}
@@ -175,6 +192,9 @@ func (s *Server) marketApps(w http.ResponseWriter, r *http.Request, d dynamic.In
 					item.History = []string{prev.Version}
 					item.Values = marketRecord(prev)
 				}
+			}
+			if name != "" {
+				item.Runtime = marketRuntime(ctx, kube.NewClients(s.Cluster.Base, c), ns, in)
 			}
 			out.Items = append(out.Items, item)
 		}

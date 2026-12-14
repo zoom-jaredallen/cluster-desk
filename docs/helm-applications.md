@@ -67,3 +67,27 @@ External, redirected or unrecognized specifications are excluded.
 Rebuild with `python3 -B internal/app/charts/build.py`. Review the image
 digests, templates, generated archives and index together. Retain published
 chart versions when changing the source for future candidates.
+
+## Inspect an installed application
+
+Select the release name in **Marketplace → Applications**. The link binds
+the namespace, name and release UID. If a release is replaced, reopen it
+from the directory. The overview separates controller status from Pod
+readiness and compares current CPU and memory use with requests. The bars
+fill at the requested amount. The displayed usage can exceed that amount.
+
+The workspace refreshes every 20 seconds while visible, pausing during
+edits. Metrics Server is optional. Missing readings stay unavailable.
+Pod details require read access to the Deployment, its ReplicaSet and Pods.
+Open **Logs** and choose **View logs** or **Previous logs** to request
+bounded logs through the existing pod log endpoint.
+
+**Edit settings** opens the reviewed update flow. **Configuration** lists
+the running image, requested settings and rollback and removal actions.
+Only an NGINX LoadBalancer with a verified Service and assigned address
+gets an HTTP link. The operator's browser still needs network access.
+ClusterIP services show internal DNS and ports. No public route is created.
+
+For API clients, pass both name and uid to the marketapps GET endpoint.
+Only that detail request includes runtime information. Directory reads
+do not fetch runtime metrics or stream logs.

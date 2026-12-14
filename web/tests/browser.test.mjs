@@ -12668,3 +12668,73 @@ test("RC43 review a Helm app on mobile and desktop before submitting", async (t)
     .waitFor();
   assert.equal(posts[1].reviewToken, "bound");
 });
+
+test("RC44 workspace separates requests, current usage and scoped logs", async (t) => {
+  const { page } = await fixture(t);
+  const item = {
+    uid: "release-1",
+    name: "desk-web",
+    resourceVersion: "1",
+    chart: "nginx",
+    version: "1.1.0",
+    status: "Ready",
+    actions: ["update", "delete"],
+    data: { service: "ClusterIP", size: "small" },
+    runtime: {
+      health: "Healthy",
+      node: "edge",
+      pod: "desk-web-123",
+      podUID: "p1",
+      restarts: 0,
+      metricsState: "available",
+      usage: {
+        cpu: 0.012,
+        memory: 67108864,
+        timestamp: "2026-12-14T07:22:00Z",
+      },
+    },
+  };
+  let logs = 0;
+  await page.route("**/management/marketapps*", (r) =>
+    r.fulfill({ json: { canCreate: true, sources: ["Flux"], items: [item] } }),
+  );
+  await page.route("**/pods/desk-web-123/logs?*", (r) => {
+    logs++;
+    return r.fulfill({ body: "ready to serve" });
+  });
+  await page.goto(base + "/#/marketplace?namespace=lab&view=applications");
+  await page.getByRole("link", { name: "desk-web", exact: true }).click();
+  await page.getByText("12 mCPU").waitFor();
+  await page.getByText("64 MiB").waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: "Open application" }).count(),
+    0,
+  );
+  for (const width of [5120, 1440, 768, 320]) {
+    await page.setViewportSize({ width, height: 920 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await page.getByRole("button", { name: "Logs", exact: true }).click();
+  assert.equal(logs, 0);
+  await page.getByRole("button", { name: "View logs", exact: true }).click();
+  await page.getByText("ready to serve").waitFor();
+  await page
+    .getByRole("button", { name: "Configuration", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit settings" }).click();
+  await page.getByLabel("Resource requests").waitFor();
+  await page.keyboard.press("Escape");
+  item.runtime = {
+    health: "Degraded",
+    reason: "CrashLoopBackOff",
+    metricsState: "unavailable",
+  };
+  await page.reload();
+  await page.getByText("CrashLoopBackOff").waitFor();
+  await page.getByRole("link", { name: "All applications" }).click();
+  await page.getByRole("link", { name: "desk-web", exact: true }).waitFor();
+});

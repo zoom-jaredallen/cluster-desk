@@ -1026,6 +1026,7 @@ type ManagedItem struct {
 	VmCount         *int              `json:"vmCount,omitempty"`
 	ReviewToken     string            `json:"reviewToken,omitempty"`
 	AdoptedBy       string            `json:"adoptedBy,omitempty"`
+	Runtime         *MarketRuntime    `json:"runtime,omitempty"`
 }
 
 type ManagedList struct {
@@ -3226,4 +3227,17 @@ type SetupResult struct {
 type PasswordChange struct {
 	Current string `json:"current"`
 	Next    string `json:"next"`
+}
+
+type MarketRuntime struct {
+	Health       string                  `json:"health"`
+	Reason       string                  `json:"reason,omitempty"`
+	Pod          string                  `json:"pod,omitempty"`
+	PodUID       string                  `json:"podUID,omitempty"`
+	Node         string                  `json:"node,omitempty"`
+	Image        string                  `json:"image,omitempty"`
+	Address      string                  `json:"address,omitempty"`
+	MetricsState string                  `json:"metricsState"`
+	Restarts     *int                    `json:"restarts,omitempty"`
+	Usage        *ResourceHistoryCurrent `json:"usage,omitempty"`
 }
