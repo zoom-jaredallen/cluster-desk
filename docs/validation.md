@@ -1,5 +1,26 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC43 Helm applications
+
+[RC43 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.43) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49241513381) · [Test coverage](candidate-qualification.md#15-rc43-helm-applications)
+
+The verified tag points to `8ae5ad6cc1933a8704aae169d82d29f91c634da6`.
+All eight published assets matched the verified hashes.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:48846b043c083d41045040cbf9101af9da18eb6930fdfda5c9a46917d53a2c03` |
+| amd64 | `sha256:fc164794ef2c366cbaa7fb183ede2da14319a1f5f35ff29ec6bbcdc56506c925` |
+| arm64 | `sha256:11fb6b6ab153ef9f0740e7e09e4a11142baf3979dc7a8ed82e43e1768cf172f1` |
+| cluster-desk-1.5.0-rc.43.tgz | `662acc0f413273572e35f6db1908c22078dd5d293f8ee7fe1a8fc00c9ce9eb9e` |
+| cluster-desk-values.yaml | `94b8482b868ccbecb2e779fe2819505dcf274058f7148991d99a71065dac74bd` |
+| deskapp-darwin-amd64.tar.gz | `96e03ea583f0286e00df2d8c77b8f1bf5bf681739a234e6740b40afa7c93f534` |
+| deskapp-darwin-arm64.tar.gz | `8491ddad7b151468d8c562f1d34646e847f0c1d256558a2e2ac471dad7e9891b` |
+| deskapp-linux-amd64.tar.gz | `65be4b98ca6cd476a7fa8f8daddfc08d98dc55939c582e7ff068c17f7297a44b` |
+| deskapp-linux-arm64.tar.gz | `26f92a38befc841d97d4cf16f58e75f34cf18dc08fac26fef4acfa34a1c54a24` |
+| offline-amd64.tar.gz | `b1ff31cd44205baaab1f48fa54d15e89d554cda012f4479b0a3927ccb7eed1b6` |
+| offline-arm64.tar.gz | `cc5972d34cbd072c2d0c880587d1397eb583270354d170123625b0c931e0cd70` |
+
 ## 1.5 RC42 Marketplace discovery
 
 [RC42 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.42) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49219568509) · [Test coverage](candidate-qualification.md#15-rc42-marketplace-discovery)

@@ -2,6 +2,40 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC43 Helm applications
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49240641997)
+and [tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49241513381)
+passed for `8ae5ad6`. Local verification passed 243 Chromium cases,
+27 web unit tests, certificate and developer suites, Go race checks,
+SDK and chart checks. The RC42 API comparison found no breaking changes.
+The review test rejected changing a private service to a load balancer
+after preview. Release verification covered both native architectures.
+
+On a dedicated ARM64 Pi 5, the K3s Helm controller ran all three 1.1.0
+archives in a disposable namespace. NGINX returned 200. Pi-hole answered
+a DNS query from another Pod. Pi-hole and Home Assistant returned web
+redirects. Both claims remained bound after Helm removal. The test
+namespace was removed. These were direct controller tests. The Pi
+passed developer kit, health and authentication boundary checks at
+Helm revision 12. Its authenticated application UI was not exercised.
+
+The mixed K3s lab applied GitOps revision `95eea2d2` and Helm revision 108.
+The live UI exercised the Flux installer in an isolated namespace.
+NGINX ran on ARM64, served its welcome page, advanced from chart 1.0.0
+to 1.1.0 and returned to 1.0.0. Removal cleared the release, Deployment,
+Service and Pod. The application directory fit six widths from 320 to
+5120 pixels. Existing viewer checks and the scheduled verification job passed.
+Sampled VM identities,
+controller pods, the activity claim and selected permissions were unchanged.
+External load balancing, stateful UI upgrades, onboarding and native
+AMD64 application runtime remain unqualified.
+
+To recover, restore the RC42 chart and image together from GitOps
+revision `ae355ac7`, retaining the application repository for dependent
+releases. The Pi's prior Helm revision is 11. Reverting Cluster Desk
+leaves installed applications and their data in place.
+
 ## 1.5 RC42 Marketplace discovery
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49218852212)
