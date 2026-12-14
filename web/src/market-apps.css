@@ -1,0 +1,56 @@
+.helm-apps {
+  max-width: 80rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.helm-target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-block: 16px;
+}
+.helm-target > div:first-child,
+.helm-apps .app-entry > div:first-of-type {
+  margin-right: auto;
+}
+.helm-target :is(h2, p) {
+  margin: 0;
+}
+.helm-target p {
+  color: var(--muted);
+}
+.helm-target > :is(label, .field) {
+  width: min(100%, 19rem);
+}
+.helm-apps .app-directory {
+  margin-block: 12px 24px;
+}
+.helm-apps .app-entry > svg {
+  color: var(--accent);
+  flex: none;
+}
+.helm-settings {
+  border: 0;
+  padding: 0;
+  margin-block: 20px;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.helm-settings label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.helm-settings small {
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .helm-apps .app-entry {
+    flex-wrap: wrap;
+  }
+  .helm-apps .market-actions {
+    flex-wrap: wrap;
+  }
+}

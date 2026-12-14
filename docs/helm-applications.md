@@ -1,0 +1,69 @@
+# Helm applications
+
+Open **Marketplace → Applications**, choose an application namespace and
+select **Configure**. The charts are maintained by Cluster Desk. They use
+pinned upstream image indexes for ARM64 and AMD64. Chart versions describe
+the deployment templates. Version 1.1.0 adds a five-minute startup probe
+to the readiness check in 1.0.0. Both versions use the same image per app.
+
+| Package | Prepare before review | Service |
+| --- | --- | --- |
+| NGINX | Choose a release name beginning with `desk-` | HTTP 80, private by default. A load balancer can expose the welcome page externally. |
+| Pi-hole | Dedicated filesystem PVC and existing Secret with a non-empty `password` key | DNS 53 over UDP and TCP, web 80. Cluster only, no DHCP or host networking. |
+| Home Assistant | Dedicated filesystem PVC for /config | HTTP 8123. Cluster only. Use a private connection to finish onboarding promptly. LAN discovery and host devices are outside this profile. |
+
+Use a trusted namespace. A ClusterIP can be reachable from other namespaces.
+Restrict access with network policy as needed. The Pod receives no service
+account token. Neither chart installation nor removal grants the app RBAC.
+Requests reserve scheduling capacity. They do not limit memory or CPU.
+The installer checks claim identity and Secret metadata. It cannot verify
+the password key or prove a claim is unused. Do not share a claim.
+
+## Controllers
+
+Standalone K3s quickstart with built-in accounts uses HelmChart resources
+in the target namespace. K3s installs the bundled archive using a privileged
+controller job. Only use namespaces whose authors you trust as administrators.
+
+For Flux, provision the existing namespace-scoped Cluster Desk Helm installer
+(`cluster-desk-helm`) with access to Helm release Secrets, Deployments and
+Services. Add this source through Git and allow cross-namespace Helm references.
+
+```yaml
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: cluster-desk-apps
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: https://raw.githubusercontent.com/zoom-jaredallen/cluster-desk/v1.5.0-rc.43/internal/app/charts/
+```
+
+Flux needs access to GitHub. Nodes need access to the image registries.
+Use **Refresh releases** to check reconciliation. Review the controller's
+events and Pod conditions if a release stalls. Flux must have a ready source
+and a working installer in the target namespace. Server admission alone
+cannot establish that the controller will succeed.
+
+## Lifecycle and API
+
+The administrator endpoint is `/api/v1/namespaces/{ns}/management/marketapps`.
+GET lists recognized releases. POST a ManagedChange with action, name,
+confirmName, chart, version and data (size, service and required references).
+The first POST runs a Kubernetes server dry run. Repeat with the returned
+reviewToken to submit the exact operation within five minutes. Tokens
+expire at the second five-minute boundary. A changed UID, resource version,
+reference identity or configuration requires a new review. Acceptance
+means the request reached Kubernetes. Verify the resulting workload.
+
+Update recreates the single replica. Rollback reapplies the immediately
+preceding requested chart and settings, including network exposure. It
+cannot restore application data or guarantee that revision was healthy.
+Removal deletes the release through its controller and leaves the existing
+PVC and Secret in place. Back up stateful applications before changes.
+External, redirected or unrecognized specifications are excluded.
+
+Rebuild with `python3 -B internal/app/charts/build.py`. Review the image
+digests, templates, generated archives and index together. Retain published
+chart versions when changing the source for future candidates.

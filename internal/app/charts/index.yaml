@@ -1,0 +1,35 @@
+apiVersion: v1
+entries:
+  nginx:
+    - apiVersion: v2
+      name: nginx
+      version: 1.1.0
+      digest: 8db0d19aaf4c5ac5d43cb69e08d51476317e6e9ab92dd639481634f4b7d32721
+      urls: [nginx-1.1.0.tgz]
+    - apiVersion: v2
+      name: nginx
+      version: 1.0.0
+      digest: cca6c5788da6b75b013cf460e62adf3fe2eff47f20af80e1bdb49ea870d7dffd
+      urls: [nginx-1.0.0.tgz]
+  pihole:
+    - apiVersion: v2
+      name: pihole
+      version: 1.1.0
+      digest: 03c847cd24429776d98ad4aff7cc129565500cf6bca971e50b59ed4d88f0b5d3
+      urls: [pihole-1.1.0.tgz]
+    - apiVersion: v2
+      name: pihole
+      version: 1.0.0
+      digest: 7846879f5120a225cc076562f1042f71d5e7fcfbf6f5abfe8b064ee7b56c3096
+      urls: [pihole-1.0.0.tgz]
+  home-assistant:
+    - apiVersion: v2
+      name: home-assistant
+      version: 1.1.0
+      digest: 7a744b577213254f3a12311cd709a6621eb091af68ec52ee4bf60bf99bdaaca1
+      urls: [home-assistant-1.1.0.tgz]
+    - apiVersion: v2
+      name: home-assistant
+      version: 1.0.0
+      digest: 4be35764cff2c3322ac62020fdeb86a2bf6e545c74139887c908c928affdddee
+      urls: [home-assistant-1.0.0.tgz]

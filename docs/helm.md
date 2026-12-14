@@ -135,3 +135,5 @@ Enable Workloads or Disks for the storage workspace. Review [storage access](sto
 Leave `storage.clusterAdministration` disabled unless this installation should manage non-default classes and change eligible PVs to Retain. Grant only the required verbs and enforce allowed fields through admission where cluster writes are enabled. Kubernetes RBAC alone cannot constrain a patch to one field. Removing grants or rolling the chart back leaves persisted storage changes in place.
 
 For optional Longhorn history, set `storage.prometheusURL` to a trusted, network-reachable Prometheus endpoint without credentials. Restrict egress to that service. The console issues bounded queries on demand. Clear this value to disable history. No storage controller, backup target or metrics server is installed by the chart.
+
+See [Helm applications](helm-applications.md) for Marketplace prerequisites and release management.

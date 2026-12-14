@@ -12628,3 +12628,43 @@ test("RC42 only the matching bundled offer can start a signed review", async (t)
   await page.getByLabel("Package version").waitFor();
   assert.equal(posts, 0);
 });
+
+test("RC43 review a Helm app on mobile and desktop before submitting", async (t) => {
+  const { page } = await fixture(t);
+  const posts = [];
+  await page.route("**/management/marketapps", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({
+        json: { canCreate: true, items: [], sources: ["Flux"] },
+      });
+    posts.push(r.request().postDataJSON());
+    return r.fulfill({
+      json: {
+        name: "desk-nginx",
+        uid: "test",
+        reviewToken: posts.length === 1 ? "bound" : undefined,
+      },
+    });
+  });
+  await page.goto(base + "/#/marketplace?namespace=lab&view=applications");
+  for (const width of [5120, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.getByRole("button", { name: "Configure NGINX" }).waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await page.getByRole("button", { name: "Configure NGINX" }).click();
+  await page.getByRole("button", { name: "Review installation" }).click();
+  await page.getByText("No Kubernetes API access").waitFor();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].data.service, "ClusterIP");
+  await page.getByRole("button", { name: "Install NGINX" }).click();
+  await page
+    .getByRole("status")
+    .filter({ hasText: /submitted/ })
+    .waitFor();
+  assert.equal(posts[1].reviewToken, "bound");
+});

@@ -1,10 +1,11 @@
 export type MarketTab =
-  "directory" | "sources" | "updates" | "repositories" | "history";
+  "applications" | "directory" | "sources" | "updates" | "repositories" | "history";
 export const marketParams = () =>
   new URLSearchParams(location.hash.split("?")[1]);
 export function marketTab(): MarketTab | null {
   const name = marketParams().get("view");
   switch (name) {
+    case "applications":
     case "directory":
     case "sources":
     case "updates":

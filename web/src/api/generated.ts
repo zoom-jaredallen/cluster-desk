@@ -988,6 +988,7 @@ export type WorkloadReview = {
 };
 
 export type WorkloadResult = {
+  reviewToken?: string;
   name: string;
   uid: string;
 };

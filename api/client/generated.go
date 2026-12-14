@@ -989,8 +989,9 @@ type WorkloadReview struct {
 }
 
 type WorkloadResult struct {
-	Name string `json:"name"`
-	UID  string `json:"uid"`
+	ReviewToken string `json:"reviewToken,omitempty"`
+	Name        string `json:"name"`
+	UID         string `json:"uid"`
 }
 
 type PodTerminalRequest struct {
