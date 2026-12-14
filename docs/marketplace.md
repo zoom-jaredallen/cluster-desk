@@ -13,6 +13,20 @@ or an interrupted installation. Check the controller plan before adding
 anything. Incompatible scope, kind or list support still rejects the
 review. Review again after setup to verify API availability and access.
 
+## Infrastructure
+
+Cluster administrators can open **Marketplace → Infrastructure** to inspect
+cert-manager, Longhorn, KubeVirt, CDI and Flux. Refresh runs a bounded set
+of named Deployment reads and checks matching HelmRelease identities when
+Helm annotations are present. No polling or installation runs in the background.
+The owner column summarizes controller metadata. It grants no authority to
+modify the installation. Unknown ownership, denied access and absent standard
+names are distinct outcomes. Check custom namespaces separately.
+
+Availability describes the named Deployment. Check the corresponding workspace
+for service, volume or guest health. KubeVirt disk imports use CDI. A missing
+CDI deployment does not imply that existing guests have stopped.
+
 ## Controller catalog
 
 In **Marketplace**, open a package and select **Review lifecycle**. Refresh the report to read the current conditions. Open the resource module to inspect existing objects with your Kubernetes identity. Enabling or disabling the viewer is independent of the controller lifecycle.

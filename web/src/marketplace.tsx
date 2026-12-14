@@ -36,6 +36,7 @@ const PackageSetup = lazy(() =>
   import("./package-installation").then((m) => ({ default: m.PackageSetup })),
 );
 
+const Infrastructure = lazy(() => import("./infrastructure"));
 const Applications = lazy(() => import("./market-apps"));
 
 function MarketplaceHistory({
@@ -82,7 +83,7 @@ export function Marketplace({
 }) {
   const viewers = marketTab();
   const registry = useData<ExtensionInventory>(
-    viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
+    viewers === "infrastructure" || viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
     revision,
   );
   const [, redraw] = useState(0);
@@ -113,6 +114,7 @@ export function Marketplace({
         <button aria-pressed={!viewers} onClick={() => showViewers(null)}>
           Discover
         </button>
+        <button aria-pressed={viewers === "infrastructure"} onClick={() => showViewers("infrastructure")}>Infrastructure</button>
         <button aria-pressed={viewers === "applications"} onClick={() => showViewers("applications")}>
           Applications
         </button>
@@ -155,7 +157,9 @@ export function Marketplace({
           </label>
         )}
       </div>
-      {viewers === "applications" ? (
+      {viewers === "infrastructure" ? (
+        <Suspense fallback={<p role="status">Checking infrastructure…</p>}><Infrastructure revision={revision} /></Suspense>
+      ) : viewers === "applications" ? (
         <Suspense fallback={<p role="status">Loading applications…</p>}>
           <Applications key={namespace} namespace={namespace} revision={revision} />
         </Suspense>

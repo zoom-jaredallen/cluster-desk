@@ -12977,3 +12977,54 @@ test("RC46 reviewed recovery from repository to private release", async (t) => {
   assert.equal(posts[3].data.snapshot, id);
   assert.equal(posts[3].reviewToken, "review");
 });
+
+test("RC47 infrastructure preserves ownership and shows denied dependencies", async (t) => {
+  const { page } = await fixture(t);
+  const row = {
+    id: "kubevirt",
+    name: "KubeVirt",
+    namespace: "kubevirt",
+    workload: "virt-operator",
+    state: "Available",
+    owner: "Flux · ops",
+    uid: "abc",
+    image: "registry.example.org/virt@sha256:" + "a".repeat(64),
+    dependencies: ["cdi"],
+  };
+  await page.route("**/api/v1/infrastructure", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          row,
+          {
+            ...row,
+            id: "cdi",
+            name: "CDI",
+            state: "Access denied",
+            uid: "",
+            dependencies: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(base + "/#/marketplace?view=infrastructure");
+  const region = page.getByRole("region", { name: "Infrastructure packages" });
+  await region.getByText(/Disk imports require CDI · Access denied/).waitFor();
+  assert.equal(await region.getByRole("link", { name: "Open CDI" }).count(), 0);
+  assert.equal(
+    await region
+      .getByRole("link", { name: "Open KubeVirt" })
+      .getAttribute("href"),
+    "#/vms",
+  );
+  for (const width of [320, 1440, 5120]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(250);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+  }
+});
