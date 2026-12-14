@@ -406,7 +406,7 @@ test("scope and placement use live fields and expose missing telemetry", async (
   await page.getByRole("button", { name: "example" }).waitFor();
   await page.getByRole("link", { name: "Marketplace" }).click();
   await page.getByRole("button", { name: "View package" }).click();
-  await page.getByRole("button", { name: "Review lifecycle" }).click();
+  await page.getByRole("button", { name: "Refresh lifecycle report" }).waitFor();
   await page.getByText("main@sha1:abc").waitFor();
   assert.equal(await page.getByText("Download GitOps manifest").count(), 0);
   await page.getByRole("button", { name: "Open resource module" }).click();
@@ -530,7 +530,8 @@ test("signed viewer review preserves exact uploaded bytes and exports the GitOps
   assert.equal(reads, 0);
   await page.getByRole("link", { name: "Marketplace" }).click();
   await page.getByRole("button", { name: "View package" }).waitFor();
-  assert.equal(reads, 0);
+  // Discover and Installed share one inventory read.
+  assert.equal(reads, 1);
   await page.getByRole("button", { name: "Resource viewers" }).press("Enter");
   await page.getByRole("button", { name: "backups", exact: true }).waitFor();
   assert.equal(reads, 1);
@@ -812,7 +813,7 @@ test("Marketplace discovery filters applications and shows a standalone setup ha
   await page
     .getByRole("button", { name: "View package: cert-manager" })
     .press("Enter");
-  await page.getByRole("button", { name: "Review lifecycle" }).click();
+  await page.getByRole("button", { name: "Refresh lifecycle report" }).waitFor();
   await page.getByText("Set up cert-manager with Helm").click();
   await page.getByText(/lifecycle.py ensure/).waitFor();
   assert.equal(
@@ -896,7 +897,7 @@ test("Marketplace confirms cert-manager once, follows progress and opens Certifi
     .getByRole("button", { name: /View package: cert-manager/ })
     .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Review lifecycle" }).click();
+  await page.getByRole("button", { name: "Refresh lifecycle report" }).waitFor();
   const apply = dialog.getByRole("button", {
     name: "Install cert-manager",
     exact: true,
@@ -987,7 +988,7 @@ test("Marketplace never replays a lost install and reconnects only to the review
     .getByRole("button", { name: /View package: cert-manager/ })
     .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Review lifecycle" }).click();
+  await page.getByRole("button", { name: "Refresh lifecycle report" }).waitFor();
   await dialog.getByRole("checkbox", { name: /cluster-wide/ }).check();
   await dialog.getByLabel("Type cert-manager to confirm").fill("cert-manager");
   await dialog.getByRole("button", { name: "Install cert-manager" }).click();
@@ -1362,7 +1363,7 @@ for (const pending of [false, true]) {
       await dialog.waitFor({ state: "hidden" });
       if (aborted)
         assert.match((await aborted).failure().errorText, /aborted/i);
-      await page.getByRole("button", { name: "Resource viewers" }).click();
+      await page.getByRole("button", { name: "Installed resource viewers", exact: true }).click();
       await page.getByText(/review requires.*administrator/i).waitFor();
       assert.equal(
         await page
@@ -11851,8 +11852,7 @@ test("Marketplace removes stale controller actions on incomplete dependency revi
   await page
     .getByRole("button", { name: /View package: cert-manager/ })
     .click();
-  assert.equal(reads, 0);
-  await page.getByRole("button", { name: "Review lifecycle" }).click();
+  await page.getByRole("button", { name: "Refresh lifecycle report" }).waitFor();
   const download = page.getByRole("button", {
     name: "Download GitOps patches",
   });
@@ -12085,7 +12085,7 @@ test("Marketplace commits reviewed controller pins and checks Flux separately", 
   await page
     .getByRole("button", { name: /View package: cert-manager/ })
     .click();
-  await btn("Review lifecycle").click();
+  await btn("Refresh lifecycle report").waitFor();
   await btn("Review Git change").click({ timeout: 4000 });
   const confirm = btn("Commit rollback");
   await confirm.waitFor({ timeout: 4000 });
@@ -12469,4 +12469,162 @@ test("Responsive foundation keeps risk and section navigation available at 320px
     .getByLabel("Certificate section", { exact: true })
     .selectOption("health");
   assert.ok(page.url().includes("tab=health"));
+});
+
+test("RC42 Discover groups signed versions and restores search across refresh and Back", async (t) => {
+  const { page } = await fixture(t);
+  const packages = ["1.1.0", "1.0.0"].map((version) => ({
+    id: "flux-sources",
+    title: "flux-sources",
+    publisher: "Cluster Desk",
+    version,
+    source: "bundled",
+    repository: "viewers",
+    kind: "viewer",
+    architectures: ["arm64", "amd64"],
+    permissions: ["get gitrepositories"],
+    dependencies: ["flux"],
+    signer: "fixture",
+    artifact: "sample",
+    digest: "sha256:fixture" + version,
+    cpuM: 10,
+    memoryMiB: 32,
+  }));
+  await page.route("**/api/v1/extensions", (r) =>
+    r.fulfill({ json: { items: [], packages, canReview: false } }),
+  );
+  await page.route("**/api/v1/catalog", (r) =>
+    r.fulfill({ json: { entries: [] } }),
+  );
+  await page.goto(base + "/#/marketplace?namespace=lab");
+  const search = page.getByLabel("Search apps");
+  const open = page.getByRole("button", { name: "Inspect flux-sources" });
+  for (const input of ["flux sources", "Cluster Desk", "flux-sources"]) {
+    await search.fill(input);
+    await open.waitFor();
+    assert.equal(await open.count(), 1);
+  }
+  await open.click();
+  await page.getByLabel("Package version").selectOption({ index: 1 });
+  await page.reload();
+  await page.getByText("get gitrepositories", { exact: true }).waitFor();
+  assert.match(
+    await page
+      .getByLabel("Package version")
+      .evaluate((e) => e.selectedOptions[0].text),
+    /1.0.0/,
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "Review change" }).count(),
+    0,
+  );
+  await page.goBack();
+  await open.waitFor();
+  assert.equal(await search.inputValue(), "flux-sources");
+  assert.match(page.url(), /namespace=lab/);
+});
+
+test("RC42 API detection alone never grants access or claims the catalog version", async (t) => {
+  const { page } = await fixture(t);
+  const pkg = {
+    id: "cert-manager",
+    moduleId: "certificates",
+    name: "cert-manager",
+    publisher: "Maintainers",
+    version: "v9.0.0",
+    state: "unknown",
+    checks: [],
+  };
+  await page.route("**/api/v1/catalog", (r) =>
+    r.fulfill({ json: { entries: [pkg] } }),
+  );
+  await page.route("**/api/v1/catalog/cert-manager/plan", (r) =>
+    r.fulfill({
+      json: {
+        state: "externally-managed",
+        owner: "Existing installation",
+        checks: [],
+        effects: [],
+        recovery: [],
+        version: pkg.version,
+      },
+    }),
+  );
+  await page.goto(base + "/#/marketplace");
+  await page
+    .getByRole("button", { name: /View package: cert-manager/ })
+    .click();
+  await page.getByText("Unverified", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Open Certificates" }).count(),
+    0,
+  );
+  await page.reload();
+  await page.getByText("Existing installation", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "#/marketplace");
+});
+
+test("RC42 only the matching bundled offer can start a signed review", async (t) => {
+  const { page } = await fixture(t);
+  const offer = {
+    name: "backups",
+    version: "2.0.0",
+    signer: extensionSigner,
+    signature: extensionSignature,
+    manifest: extensionManifest,
+    description: "Backups",
+  };
+  const pkg = {
+    id: offer.name,
+    version: offer.version,
+    signer: offer.signer,
+    title: "Backups",
+    publisher: "Lab",
+    kind: "viewer",
+    architectures: ["arm64"],
+    permissions: ["list backups"],
+    dependencies: [],
+    repository: "viewers",
+    source: "Bundled",
+    digest: "sha256:bundled",
+  };
+  await page.route("**/api/v1/extensions", (r) =>
+    r.fulfill({
+      json: {
+        ...extensionInventory,
+        items: [],
+        offers: [offer],
+        packages: [
+          pkg,
+          {
+            ...pkg,
+            source: "Snapshot",
+            publisher: "Independent",
+            digest: "sha256:other",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/catalog", (r) =>
+    r.fulfill({ json: { entries: [] } }),
+  );
+  let posts = 0;
+  await page.route("**/api/v1/extensions/review", (r) => {
+    posts++;
+    return r.fulfill({ json: extensionPlan });
+  });
+  await page.goto(base + "/#/marketplace");
+  const inspect = page.getByRole("button", { name: "Inspect backups" });
+  await inspect.last().click();
+  await page.getByText(/Inspection only/).waitFor();
+  await page.keyboard.press("Escape");
+  await inspect.first().click();
+  await page.getByRole("button", { name: "Review version 2.0.0" }).click();
+  await page.getByRole("button", { name: "Review change" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Package version").waitFor();
+  assert.equal(posts, 0);
 });

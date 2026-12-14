@@ -13,6 +13,8 @@ import (
 )
 
 type Plan struct {
+	InstalledVersion     string   `json:"installedVersion,omitempty"`
+	PinnedVersion        string   `json:"pinnedVersion,omitempty"`
 	MarkerRevision       string   `json:"-"`
 	StandaloneVersion    string   `json:"-"`
 	Change               string   `json:"change,omitempty"`

@@ -246,6 +246,8 @@ export type PackagePlan = {
   effects: Array<string>;
   published: string;
   standaloneAvailable: false;
+  installedVersion?: string;
+  pinnedVersion?: string;
   maintenanceAvailable?: boolean;
   installation?: PackageInstallation;
 };

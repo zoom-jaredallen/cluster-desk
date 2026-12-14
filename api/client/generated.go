@@ -247,6 +247,8 @@ type PackagePlan struct {
 	Effects              []string             `json:"effects"`
 	Published            string               `json:"published"`
 	StandaloneAvailable  bool                 `json:"standaloneAvailable"`
+	InstalledVersion     string               `json:"installedVersion,omitempty"`
+	PinnedVersion        string               `json:"pinnedVersion,omitempty"`
 	MaintenanceAvailable *bool                `json:"maintenanceAvailable,omitempty"`
 	Installation         *PackageInstallation `json:"installation,omitempty"`
 }

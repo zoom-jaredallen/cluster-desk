@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from "react";
+import { marketParams, openPackage, closePackage } from "./market-navigation";
+import { useRef, useEffect } from "react";
 import type { ExtensionInventory, MarketPackage } from "./api/generated";
 import { RowTable, useRows } from "./resource-table";
 
@@ -19,11 +20,20 @@ export function MarketRegistry({
 }: {
   inventory: ExtensionInventory;
 }) {
-  const [selected, select] = useState("");
+  const params = marketParams();
+  const packages = inventory.packages ?? [];
+  const matches = packages.filter(
+    (p) => p.id === params.get("package") && p.digest === params.get("digest"),
+  );
+  const active =
+    params.get("kind") === "repository" && matches.length === 1
+      ? matches[0]
+      : undefined;
+  const selected = active ? identity(active) : "";
   const opener = useRef<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLElement>(null);
   function close() {
-    select("");
+    closePackage();
     opener.current?.focus();
   }
   useEffect(() => {
@@ -32,8 +42,7 @@ export function MarketRegistry({
       panel.current?.scrollIntoView({ block: "nearest" });
     }
   }, [selected]);
-  const packages = inventory.packages ?? [];
-  const active = packages.find((p) => identity(p) === selected);
+
   const rows = useRows<MarketPackage>({
     name: "registry packages",
     rows: packages,
@@ -49,7 +58,8 @@ export function MarketRegistry({
             aria-expanded={identity(p) === selected}
             onClick={(event) => {
               opener.current = event.currentTarget;
-              select(active === p ? "" : identity(p));
+              if (active === p) close();
+              else openPackage("repository", p.id, p.digest);
             }}
           >
             {p.title}
@@ -81,7 +91,9 @@ export function MarketRegistry({
       },
     ],
     extra: (p) => [p.id, p.digest, p.signer],
-    share: false,
+    share: true,
+    sharePage: true,
+    queryPrefix: "registry",
     searchLabel: "Search registry packages",
     placeholder: "Search packages or publishers…",
   });
@@ -113,35 +125,7 @@ export function MarketRegistry({
             </strong>
             <button onClick={close}>Close details</button>
           </div>
-          <dl>
-            {Object.entries({
-              Source:
-                active.source +
-                " · " +
-                active.repository +
-                (active.revision ? " · revision " + active.revision : ""),
-              Publisher: active.publisher,
-              "Signing key": active.signer,
-              Artifact: active.artifact,
-              "SHA-256": active.digest.replace(/^sha256:/, ""),
-              Architecture: arch(active),
-              "Minimum host": active.minHost || "Unspecified",
-              "Requested resources":
-                [
-                  active.cpuM ? active.cpuM + "m CPU" : "",
-                  active.memoryMiB ? active.memoryMiB + " MiB RAM" : "",
-                ]
-                  .filter(Boolean)
-                  .join(", ") || "Unspecified",
-              Dependencies: active.dependencies.join(", ") || "None declared",
-              Permissions: active.permissions.join(", ") || "None declared",
-            }).map(([name, val]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{val}</dd>
-              </div>
-            ))}
-          </dl>
+          <PackageFacts active={active} />
         </section>
       )}
       <RowTable
@@ -172,5 +156,39 @@ export function MarketRegistry({
         ))}
       </details>
     </section>
+  );
+}
+
+export function PackageFacts({ active }: { active: MarketPackage }) {
+  return (
+    <dl>
+      {Object.entries({
+        Architecture: arch(active),
+        "Minimum host": active.minHost || "Unspecified",
+        "Requested resources":
+          [
+            active.cpuM ? active.cpuM + "m CPU" : "",
+            active.memoryMiB ? active.memoryMiB + " MiB RAM" : "",
+          ]
+            .filter(Boolean)
+            .join(", ") || "Unspecified",
+        Dependencies: active.dependencies.join(", ") || "None declared",
+        Permissions: active.permissions.join(", ") || "None declared",
+        Source:
+          active.source +
+          " · " +
+          active.repository +
+          (active.revision ? " · revision " + active.revision : ""),
+        Publisher: active.publisher,
+        "Signing key": active.signer,
+        Artifact: active.artifact,
+        "SHA-256": active.digest.replace(/^sha256:/, ""),
+      }).map(([name, val]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{val}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

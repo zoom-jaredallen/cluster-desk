@@ -180,7 +180,7 @@ func TestFluxMaintenanceGuardsExistingValues(t *testing.T) {
 	src.Spec.Ref = map[string]string{"digest": previousDigest}
 	p := Plan{State: "ready", Checks: []Check{{"Removal preflight", emptyRetention}}}
 	p.fluxChange(&rel, &src, idx)
-	if p.Change != "upgrade" || !strings.Contains(p.Manifest, previousDigest) || !strings.Contains(p.Manifest, idx.Entries[0].ChartDigest) || strings.Count(p.Manifest, `\"op\": \"test\"`) < 6 {
+	if p.PinnedVersion != "v1.21.2" || p.InstalledVersion != "" || p.Change != "upgrade" || !strings.Contains(p.Manifest, previousDigest) || !strings.Contains(p.Manifest, idx.Entries[0].ChartDigest) || strings.Count(p.Manifest, `\"op\": \"test\"`) < 6 {
 		t.Fatalf("%+v", p)
 	}
 	rel.Spec.Values = []byte(`{"crds":{"keep":false}}`)

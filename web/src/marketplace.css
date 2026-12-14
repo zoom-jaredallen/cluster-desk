@@ -303,3 +303,78 @@
 .package-installation button.danger:enabled:hover {
   background: var(--danger-hover);
 }
+
+.market-actions {
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.app-entry .market-actions button {
+  margin: 0;
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.app-entry .market-actions button:hover {
+  background: var(--wash);
+}
+.app-directory + .app-section-title {
+  margin-top: 24px;
+}
+.app-entry .package-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+dialog.drawer:has(.market-sheet) {
+  width: min(1080px, 100vw);
+}
+.market-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 32px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.market-sheet > :last-child {
+  margin: 0;
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+.market-sheet dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.market-sheet dd {
+  margin: 2px 0 16px;
+  font-weight: 550;
+}
+.market-sheet label {
+  display: grid;
+  gap: 6px;
+}
+.market-sheet select {
+  width: 100%;
+  min-height: 44px;
+}
+.market-sheet :is(pre, code) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 899px) {
+  .market-actions {
+    grid-column: 2;
+    margin-left: 0;
+  }
+  .market-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .market-sheet > :last-child {
+    padding: 16px 0 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}

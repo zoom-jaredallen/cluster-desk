@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.41.1",
+    "version": "1.5.0-rc.42",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -10580,6 +10580,14 @@
             "type": "boolean",
             "const": false,
             "description": "Legacy in-process Helm mode remains unavailable. Check installation for a separately authorized installer."
+          },
+          "installedVersion": {
+            "type": "string",
+            "description": "Version recorded by a validated standalone installation marker."
+          },
+          "pinnedVersion": {
+            "type": "string",
+            "description": "Recognized GitOps chart pin, independent of the running controller version."
           },
           "maintenanceAvailable": {
             "type": "boolean",

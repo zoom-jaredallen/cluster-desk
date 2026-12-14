@@ -1,5 +1,15 @@
+import { discover, DiscoverPackages, normalize } from "./market-discovery";
+import {
+  marketParams,
+  marketTab,
+  marketURL,
+  openPackage,
+  closePackage,
+  type MarketTab,
+} from "./market-navigation";
+import type { ExtensionInventory } from "./api/generated";
 import { CatalogCommit } from "./catalog-commit";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import {
   ArrowUpRight,
   GitFork,
@@ -68,10 +78,26 @@ export function Marketplace({
   openModule: (id: string) => void;
   installed: Set<string>;
 }) {
-  const [viewers, showViewers] = useState<
-    "directory" | "sources" | "updates" | "repositories" | "history" | null
-  >(null);
-  const [query, setQuery] = useState("");
+  const viewers = marketTab();
+  const registry = useData<ExtensionInventory>(
+    viewers === "history" ? "" : "/api/v1/extensions",
+    revision,
+  );
+  const [, redraw] = useState(0);
+  const query = marketParams().get("search") ?? "";
+  function setQuery(value: string) {
+    history.replaceState(history.state, "", marketURL({ search: value }));
+    redraw((n) => n + 1);
+  }
+  function showViewers(view: MarketTab | null) {
+    location.hash = marketURL({
+      view: view ?? "",
+      package: "",
+      kind: "",
+      digest: "",
+    });
+  }
+
   return (
     <>
       <div
@@ -114,7 +140,7 @@ export function Marketplace({
             <input
               type="search"
               aria-label="Search apps"
-              placeholder="Search apps"
+              placeholder="Name, ID or publisher"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -128,6 +154,7 @@ export function Marketplace({
           {(viewers === "directory" || viewers === "updates") && (
             <ControllerCatalog
               key={viewers}
+              registry={registry}
               view={viewers}
               revision={revision}
               openModule={openModule}
@@ -139,7 +166,7 @@ export function Marketplace({
               key={viewers}
               mode={viewers}
               focusSources={viewers === "sources"}
-              revision={revision}
+              result={registry}
               refresh={refreshViewers}
               openModule={openModule}
               installed={installed}
@@ -148,9 +175,11 @@ export function Marketplace({
         </>
       ) : (
         <ControllerCatalog
+          registry={registry}
           query={query}
           clear={() => setQuery("")}
           explore={() => showViewers("sources")}
+          refresh={refreshViewers}
           revision={revision}
           openModule={openModule}
           installed={installed}
@@ -282,11 +311,16 @@ export function Lifecycle({
               {plan.revision}
             </Pair>
           )}
-          {plan.change && (
-            <Pair name={action ? "Version before change" : "Installed version"}>
-              {plan.change === "upgrade" ? "v1.21.2" : "v1.21.3"}
-            </Pair>
-          )}
+          <Pair
+            name={plan.pinnedVersion ? "Git version pin" : "Installed version"}
+          >
+            {plan.installedVersion ||
+              plan.pinnedVersion ||
+              (plan.state === "standalone-review" || plan.state === "review"
+                ? "None detected"
+                : "Unverified")}
+          </Pair>
+          {!plan.installation && <p>{plan.summary}</p>}
           {retention && (
             <section aria-label="Removal preflight">
               <h4>Before removing cert-manager</h4>
@@ -310,7 +344,6 @@ export function Lifecycle({
             </section>
           )}
 
-          {!plan.installation && <p>{plan.summary}</p>}
           {id === "cert-manager" &&
             detected &&
             open &&
@@ -494,9 +527,12 @@ export function Lifecycle({
                   ? "Download GitOps patches"
                   : "Download GitOps manifest"}
               </button>
-              {id === "cert-manager" && !dependency && plan.change && !result.busy && (
-                <CatalogCommit key={revision} action={plan.change} />
-              )}
+              {id === "cert-manager" &&
+                !dependency &&
+                plan.change &&
+                !result.busy && (
+                  <CatalogCommit key={revision} action={plan.change} />
+                )}
             </>
           )}
           <details>
@@ -513,41 +549,71 @@ export function Lifecycle({
   );
 }
 function ControllerCatalog({
+  registry,
   view,
   query = "",
   clear,
   explore,
+  refresh,
   revision,
   openModule,
   installed,
 }: {
+  registry: ReturnType<typeof useData<ExtensionInventory>>;
   view?: "directory" | "updates";
   query?: string;
   clear?: () => void;
   explore?: () => void;
+  refresh?: () => void;
   revision: number;
   openModule: (id: string) => void;
   installed: Set<string>;
 }) {
-  const [selection, setSelection] = useState("");
+  const selection =
+    marketParams().get("kind") === "controller"
+      ? marketParams().get("package")
+      : "";
+
+  const inventory = registry.error ? undefined : registry.data;
   const [retry, setRetry] = useState(0);
   const result = useData<Catalog>("/api/v1/catalog", revision + retry);
-  const entries = result.data?.entries ?? [];
-  const search = query.trim().toLowerCase();
+  const entries = result.error ? [] : (result.data?.entries ?? []);
+  const search = normalize(query);
+  const groups = discover(
+    view ? [] : inventory?.packages ?? [],
+    query,
+    new Set(entries.map((e) => e.id)),
+  );
+  const detail = marketParams().get("package");
+  useEffect(() => {
+    if (
+      detail ||
+      result.busy ||
+      registry.busy ||
+      typeof history.state?.marketScroll !== "number"
+    )
+      return;
+    const y = history.state.marketScroll;
+    const frame = requestAnimationFrame(() => window.scrollTo(0, y));
+    return () => cancelAnimationFrame(frame);
+  }, [detail, result.busy, registry.busy]);
   const matches = entries.filter(
     (pkg) =>
       (!view || pkg.state !== "not-detected") &&
-      [pkg.name, pkg.description, pkg.moduleId, pkg.publisher]
-        .join(" ")
-        .toLowerCase()
-        .includes(search),
+      normalize(
+        [pkg.id, pkg.name, pkg.description, pkg.moduleId, pkg.publisher].join(
+          " ",
+        ),
+      ).includes(search),
   );
   const sources =
     !view &&
     entries.some((pkg) => pkg.id === "flux") &&
+    !registry.busy &&
+    !inventory?.packages?.some((p) => p.id === "flux-sources") &&
     "flux sources git oci repositories".includes(search);
   const chosen = entries.find((p) => p.id === selection);
-  if (result.error)
+  if (result.error && view)
     return (
       <div className="error" role="alert">
         <b>Unable to load the controller catalog</b>
@@ -563,6 +629,35 @@ function ControllerCatalog({
     );
   return (
     <>
+      {result.error && (
+        <div className="error" role="alert">
+          <b>Unable to load the controller catalog</b>
+          <p>{result.error}</p>
+          <button onClick={() => setRetry((n) => n + 1)}>Retry</button>
+        </div>
+      )}
+      {inventory?.registryError && (
+        <p className="error" role="alert">
+          {inventory.registryError}
+        </p>
+      )}
+      {!view && registry.error && (
+        <p className="hint" role="status">
+          Package inventory unavailable. Controller results are shown
+          separately.
+        </p>
+      )}
+      {inventory && refresh && (
+        <DiscoverPackages
+          key={detail}
+          busy={registry.busy}
+          inventory={inventory}
+          groups={groups}
+          installed={installed}
+          openModule={openModule}
+          refresh={refresh}
+        />
+      )}
       {sources && (
         <section className="sources-preview" aria-label="Flux Sources">
           <div>
@@ -650,45 +745,71 @@ function ControllerCatalog({
                   {states[pkg.state] || pkg.state} · Catalog {pkg.version}
                 </small>
               </div>
-              <button
-                aria-label={
-                  view
-                    ? (view === "updates"
-                        ? "Check versions of "
-                        : "Check status of ") + pkg.name
-                    : `Review · View package: ${pkg.name}`
-                }
-                onClick={() => setSelection(pkg.id)}
-              >
-                {view === "updates"
-                  ? "Check versions"
-                  : view
-                    ? "Check status"
-                    : "Review"}
-              </button>
+              <div className="market-actions">
+                {!selection &&
+                  pkg.state === "detected" &&
+                  installed.has(pkg.moduleId) && (
+                    <button onClick={() => openModule(pkg.moduleId)}>
+                      {pkg.id === "cert-manager"
+                        ? "Open Certificates"
+                        : "Open " + pkg.name}
+                      <ArrowUpRight size={15} />
+                    </button>
+                  )}
+                <button
+                  aria-label={
+                    view
+                      ? (view === "updates"
+                          ? "Check versions of "
+                          : "Check status of ") + pkg.name
+                      : `Review · View package: ${pkg.name}`
+                  }
+                  onClick={() => openPackage("controller", pkg.id)}
+                >
+                  {view === "updates"
+                    ? "Check versions"
+                    : view
+                      ? "Check status"
+                      : "Details"}
+                </button>
+              </div>
             </section>
           );
         })}
       </div>
-      {!!entries.length && !matches.length && !sources && (
-        <div className="empty" role="status">
-          {view ? (
-            "No controllers detected from this catalog."
-          ) : (
-            <>
-              No matching applications.{" "}
-              <button onClick={clear}>Clear search</button>
-            </>
-          )}
-        </div>
-      )}
-      {!entries.length && (
-        <p className="empty">The catalog has no package entries.</p>
+      {!groups.length &&
+        !registry.busy &&
+        (!!entries.length || !!query) &&
+        !matches.length &&
+        !sources && (
+          <div className="empty" role="status">
+            {view ? (
+              "No controllers detected from this catalog."
+            ) : (
+              <>
+                No matching applications.{" "}
+                <button onClick={clear}>Clear search</button>
+              </>
+            )}
+          </div>
+        )}
+      {!result.error &&
+        !query &&
+        !entries.length &&
+        !groups.length &&
+        !registry.busy && (
+          <p className="empty">The catalog has no package entries.</p>
+        )}
+      {selection && !chosen && (
+        <p role="alert">
+          The selected controller is no longer available.{" "}
+          <button onClick={closePackage}>Back to catalog</button>
+        </p>
       )}
       {chosen && (
         <Drawer
           title={chosen.name}
-          onClose={() => setSelection("")}
+          onClose={closePackage}
           footer={
             installed.has(chosen.moduleId) && chosen.id !== "cert-manager" ? (
               <button
@@ -700,47 +821,66 @@ function ControllerCatalog({
             ) : undefined
           }
         >
-          <p>{chosen.description}</p>
-          <Lifecycle
-            key={chosen.id}
-            inspect={!!view}
-            detected={chosen.state === "detected"}
-            refreshCatalog={() => setRetry((n) => n + 1)}
-            id={chosen.id}
-            open={
-              installed.has(chosen.moduleId)
-                ? () => openModule(chosen.moduleId)
-                : undefined
-            }
-          />
-          <h3>Package information</h3>
-          <Pair name="Catalog version">{chosen.version}</Pair>
-          {chosen.published && (
-            <Pair name="Index published">{chosen.published}</Pair>
-          )}
-          {chosen.publisher && (
-            <Pair name="Publisher">
-              {chosen.publisher} · {chosen.license}
-            </Pair>
-          )}
-          {chosen.kubernetes && (
-            <Pair name="Kubernetes">{chosen.kubernetes}</Pair>
-          )}
-          <Pair name="Cluster API detection">
-            {states[chosen.state] || chosen.state}
-          </Pair>
-          <h3>API resources</h3>
-          {chosen.checks.map((c) => (
-            <Pair key={c.resource} name={c.resource}>
-              {c.state}
-            </Pair>
-          ))}
-          <p className="hint">{chosen.ownerGuidance}</p>
-          <h3>Upstream documentation</h3>
-          <div className="console-links">
-            <External href={chosen.sourceUrl} label="Project" />
-            <External href={chosen.gitopsUrl} label="GitOps" />
-            <External href={chosen.standaloneUrl} label="Standalone" />
+          <div className="market-sheet">
+            <div>
+              <p>{chosen.description}</p>
+              <Lifecycle
+                key={chosen.id}
+                inspect
+                detected={chosen.state === "detected"}
+                refreshCatalog={() => setRetry((n) => n + 1)}
+                id={chosen.id}
+                open={
+                  installed.has(chosen.moduleId)
+                    ? () => openModule(chosen.moduleId)
+                    : undefined
+                }
+              />
+            </div>
+            <div>
+              <h3>Package information</h3>
+              {inventory?.packages
+                ?.filter(
+                  (p) =>
+                    p.source === "Bundled" &&
+                    p.repository === "controllers" &&
+                    p.id === chosen.id,
+                )
+                .map((p) => (
+                  <Pair key={p.digest} name="Architecture">
+                    {p.architectures.map((a) => a.toUpperCase()).join(", ") ||
+                      "Unspecified"}
+                  </Pair>
+                ))}
+              <Pair name="Catalog version">{chosen.version}</Pair>
+              {chosen.published && (
+                <Pair name="Index published">{chosen.published}</Pair>
+              )}
+              {chosen.publisher && (
+                <Pair name="Publisher">
+                  {chosen.publisher} · {chosen.license}
+                </Pair>
+              )}
+              {chosen.kubernetes && (
+                <Pair name="Kubernetes">{chosen.kubernetes}</Pair>
+              )}
+              <Pair name="Cluster API detection">
+                {states[chosen.state] || chosen.state}
+              </Pair>
+              <h3>API resources</h3>
+              {chosen.checks.map((c) => (
+                <Pair key={c.resource} name={c.resource}>
+                  {c.state}
+                </Pair>
+              ))}
+              <p className="hint">{chosen.ownerGuidance}</p>
+              <h3>Upstream documentation</h3>
+              <div className="console-links">
+                <External href={chosen.sourceUrl} label="Project" />
+                <External href={chosen.gitopsUrl} label="GitOps" />
+                <External href={chosen.standaloneUrl} label="Standalone" />
+              </div>
+            </div>
           </div>
         </Drawer>
       )}

@@ -69,6 +69,10 @@ func (p *Plan) fluxChange(rel, src *observed, idx *Index) {
 		return
 	}
 	p.Change = action
+	p.PinnedVersion = entry.Version
+	if action == "upgrade" {
+		p.PinnedVersion = "v1.21.2"
+	}
 	p.Manifest = string(data) + "\n"
 	p.Filename = "cert-manager-" + action + "-patches.json"
 }

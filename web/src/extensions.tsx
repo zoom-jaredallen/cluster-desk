@@ -4,7 +4,7 @@ import { RefreshCw } from "lucide-react";
 import type { ExtensionInfo, ExtensionInventory } from "./api/generated";
 import { PageActions, Status } from "./components";
 import { RowTable, useRows } from "./resource-table";
-import { useData } from "./use-data";
+import type { useData } from "./use-data";
 import { ExtensionWorkspace } from "./extension-review";
 import type { ViewerSelection } from "./extension-review";
 import "./extensions.css";
@@ -14,20 +14,19 @@ import { canReviewOffer, newer } from "./viewer-versions";
 export default function ExtensionDirectory({
   mode,
   focusSources = false,
-  revision,
+  result,
   refresh,
   openModule,
   installed,
 }: {
   mode: "directory" | "sources" | "updates" | "repositories";
   focusSources?: boolean;
-  revision: number;
+  result: ReturnType<typeof useData<ExtensionInventory>>;
   refresh: () => void;
   openModule: (id: string) => void;
   installed: Set<string>;
 }) {
   const [selection, select] = useState<ViewerSelection>();
-  const result = useData<ExtensionInventory>("/api/v1/extensions", revision);
   const inventory = result.data;
   const directory = mode === "directory" || mode === "sources";
   const offers =
@@ -49,6 +48,9 @@ export default function ExtensionDirectory({
   }, [focusSources, inventory]);
   const rows = useRows<ExtensionInfo>({
     name: "resource viewers",
+    share: true,
+    sharePage: true,
+    queryPrefix: "viewers",
     initialOrder: "name:asc",
     rows: inventory?.items ?? [],
     columns: [

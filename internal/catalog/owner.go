@@ -55,6 +55,9 @@ func (p *Plan) standaloneOwner(r reader, entry Entry) (bool, error) {
 		p.Operation = marker.Data.Operation
 		p.MarkerRevision = marker.Metadata.ResourceVersion
 		p.StandaloneVersion = marker.Data.Version
+		if p.State == "installed" {
+			p.InstalledVersion = marker.Data.Version
+		}
 		if marker.Data.State == "installed" && p.canChange() && entry.Version == "v1.21.3" {
 			p.Change = "rollback"
 			if prior {

@@ -1,5 +1,20 @@
 # Signed Marketplace repositories
 
+In **Marketplace → Discover**, search by ID, title or publisher. For example,
+`flux-sources` and `Flux Sources` find the same viewer. Open **Details** to
+compare versions and their permissions, architectures and declared resources.
+Only a matching trusted bundled offer can enter viewer review. Check the
+namespace and permission changes before exporting a GitOps proposal.
+
+Controller details load a read-only lifecycle report. API detection can
+make a resource workspace available even when another tool owns the
+controller. Check the owner before planning maintenance. A catalog version
+describes the package on offer. A Git pin describes desired configuration.
+An unverified installed version means the report lacks reliable evidence.
+
+Browser history retains Marketplace tabs, discovery searches and package
+links. Keep secrets out of search fields. A reload never confirms a change.
+
 Cluster Desk reads a common inventory from bundled controller and viewer adapters
 and signed directory snapshots. Use **Marketplace → Repositories** as a
 write-enabled cluster administrator to inspect publishers, versions,
