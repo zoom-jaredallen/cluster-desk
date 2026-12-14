@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC47 Discover infrastructure controllers and dependencies in Marketplace
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49394908002) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49396148435) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.47)
+
+Verified commit `59cb00da2bb52bbe16123cd9d320e4a179d6607c`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:69dad19bd9afe00cf683f505d366b35c4694a3c4a45904fa5cc3da57d05cc911` |
+| amd64 | `sha256:481635c6d1b7b60a76a9879c1e7bb26bf53c05c9b47e60e60d0c1eb4cc8d0bcd` |
+| arm64 | `sha256:2613ca6f0d405dddc93062f32022181330ee9fe5e2c69c81a49884b4cb3b3b95` |
+| cluster-desk-1.5.0-rc.47.tgz | `da17e8b0282bf557b1ba21683c824decc9e102dacb7b2133345e6cb1c1636df7` |
+| cluster-desk-values.yaml | `b7687caf180c4669869b7a6871a4e59657ec02a221bb12a1de0fd98e17e2dbc1` |
+| deskapp-darwin-amd64.tar.gz | `b9b44be5f33b3dc90fc45083ebd4a41c5bcd9ac709d8396120d4dccde9df3e2f` |
+| deskapp-darwin-arm64.tar.gz | `7194e2b2aa578b575e8bcfc8f55e479fabce408a3afa76cfb72b374782a55e33` |
+| deskapp-linux-amd64.tar.gz | `11a393cd2131f00b5de15d9361a6738ed73bdb582057aa06d411b8d0d91c353a` |
+| deskapp-linux-arm64.tar.gz | `e78c22d7fd912109d93280bbd4acee107acedc41c34385e1ad0bef0c848c03b8` |
+| offline-amd64.tar.gz | `9f00c47ec8e5e99720ccac2dbe614f0356c01f10b60d716b41c6ae926cad99f6` |
+| offline-arm64.tar.gz | `cb402461a32cd2eabbaba1ae1ef7c8d04b6dbfe0198d6cae7277f066e408de9b` |
+
 ## 1.5 RC46 Application recovery
 
 [RC46 prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.46) · [Tagged build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49275877472) · [Recovery guide](application-recovery.md)

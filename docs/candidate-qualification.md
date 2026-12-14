@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC47 Discover infrastructure controllers and dependencies in Marketplace
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49394908002) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49396148435) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.47)
+
+Verified commit `59cb00da2bb52bbe16123cd9d320e4a179d6607c`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+Local development checks passed, including 247 browser tests. Pi Helm revision 17 passed health and authentication checks. Kubelab GitOps commit `97ef0346` deployed Helm revision 118. The live infrastructure inventory and Marketplace viewer passed. The sampled workload, volume and RBAC baseline was unchanged.
+
+Tested named deployment discovery across all five targets on Kubelab. The availability signal covers one deployment per target. Custom namespaces and alternate release names may need manual inspection.
+
+To roll back, restore the RC46 chart and image pins together. Controller ownership remains unchanged.
+
 ## 1.5 RC46 Application recovery
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49274839736)
