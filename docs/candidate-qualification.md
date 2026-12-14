@@ -2,6 +2,35 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC44 Application workspace
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49246362032)
+and [tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49247369292)
+passed for `424835e`. Local verification passed 244 Chromium cases,
+27 web unit tests, certificate and developer suites, Go race checks,
+SDK and chart checks. The RC43 API comparison found no breaking changes.
+Tests covered unrelated ReplicaSet ownership, private Services, malformed
+addresses, resource readings, on-demand logs and degraded Pod state.
+
+The Pi 5 passed developer kit, authentication boundary and health checks
+at Helm revision 13. The mixed K3s lab applied GitOps revision `00944e28`
+and Helm revision 110. The live workspace passed at six widths from 320
+to 5120 pixels in light and dark themes. An isolated ARM64 NGINX Pod
+served a test request. Its log entry, CPU and memory appeared in the
+workspace. A stale UID returned HTTP 409. Metrics were initially missing
+during startup and became available on a subsequent read.
+
+Workspace controls changed chart 1.0.0 to 1.1.0 and restored 1.0.0.
+Removal cleared the test release, Deployment, Service and Pod. Existing
+viewer checks and the scheduled verification job passed. Sampled VM
+identities, controller pods, activity
+storage and selected permissions were unchanged.
+
+External HTTP links used test fixtures. Authenticated Pi UI, stateful
+workloads and AMD64 runtime were outside this live check. Restore the
+RC43 chart commit and image together from GitOps revision `95eea2d2`
+or Pi Helm revision 12 for recovery. Application charts are unchanged.
+
 ## 1.5 RC43 Helm applications
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49240641997)
