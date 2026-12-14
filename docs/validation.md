@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC50 Package KubeVirt and CDI workspaces and review mixed-architecture placement
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49414163889) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49415382045) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.50)
+
+Verified commit `18ace89b002b50affa48804b7607b8c06caf4632`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:a7da9869463369014dc7c08acde28259e2eb83d2d08304d11383c52831dc4b37` |
+| amd64 | `sha256:b4dda2281575e75e600dc31058d59f03d7108c89b03775a00b6fd54cd2dabac5` |
+| arm64 | `sha256:fd9c699308ce9cf607ff7332c8606f8df4facdda3e5830c977fe259b6594cb3f` |
+| cluster-desk-1.5.0-rc.50.tgz | `622ddcbb5d9decefb42df23c18c18375f33f96b9619a7a8050de20083c542c7c` |
+| cluster-desk-values.yaml | `a43df362a5c27dd372672d54406ce2c28939779b94c1bc644b8a87a28d0c9579` |
+| deskapp-darwin-amd64.tar.gz | `993c88a2b40c43ba58bc5b1a462d5f144b2e7dfab3590d698cde8a571510aa4f` |
+| deskapp-darwin-arm64.tar.gz | `8fdc9d07ee9194cb5668b970a8e652d9232e4ab25ebfacf5057f71c0625ce69b` |
+| deskapp-linux-amd64.tar.gz | `ef25cd74d69724573ae6eed4ef3b7dfa2c96a85f4459864e7fc18233160f9b7b` |
+| deskapp-linux-arm64.tar.gz | `c1231faa775e284ad2ac85852805597bc9ab12ee98e066ac15e90a55ea0a67a4` |
+| offline-amd64.tar.gz | `454b638c354177fc129a350a0fbf4525c6da392a859df79d2a7351a410f263c3` |
+| offline-arm64.tar.gz | `1164ef5d6d809c9fd511522608a36efaccf7d2c8a7b9683250ea6f011b81f12f` |
+
 ## 1.5 RC49 Review Longhorn storage lifecycle and deliver its workspace independently
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49407508375) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49408711601) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.49)

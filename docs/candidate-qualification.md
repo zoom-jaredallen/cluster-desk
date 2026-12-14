@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC50 Package KubeVirt and CDI workspaces and review mixed-architecture placement
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49414163889) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49415382045) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.50)
+
+Verified commit `18ace89b002b50affa48804b7607b8c06caf4632`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+Local development checks passed, including 250 browser tests. Pi Helm revision 20 passed health and authentication checks. Kubelab GitOps commit `42648a01` deployed Helm revision 124. The live infrastructure inventory and Marketplace viewer passed. The sampled workload, volume and RBAC baseline was unchanged.
+
+Two disposable network-isolated CirrOS guests booted on native AMD64 and ARM64 hosts in Kubelab. Guest serial console markers confirmed x86_64 and aarch64. The ARM guest used dedicated CPU placement. Both test guests were removed. This verified the existing hypervisors independently of the packaging change. No controller replacement or end-to-end fresh KubeVirt installation was performed.
+
+To roll back, restore the RC49 chart and image pins together. Controller ownership remains unchanged.
+
 ## 1.5 RC49 Review Longhorn storage lifecycle and deliver its workspace independently
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49407508375) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49408711601) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.49)
