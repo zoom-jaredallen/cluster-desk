@@ -209,7 +209,7 @@ main[data-page="apps"] .pagehead p {
     flex-wrap: wrap;
   }
   .workspace main[data-page="apps"] .page-actions :is(button, a) {
-    min-height: 42px;
+    min-height: 44px;
     width: auto;
     font-size: 13px;
     padding: 8px;

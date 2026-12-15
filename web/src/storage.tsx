@@ -36,7 +36,7 @@ import "./storage-core.css";
 const tabs = {
   claims: "Claims",
   volumes: "Volumes",
-  classes: "StorageClasses",
+  classes: "Classes",
   capacity: "Capacity",
 };
 
@@ -154,6 +154,7 @@ function ClaimDirectory({
     share: true,
     initialOrder: "name:asc",
     searchLabel: "Search claims",
+    placeholder: "Search claims",
     columns: [
       {
         key: "name",
@@ -191,6 +192,7 @@ function ClaimDirectory({
         value: (v) => v.volumeName || undefined,
       },
     ],
+    collapseFacets: "drawer",
     facets: [
       {
         key: "phase",
@@ -229,6 +231,7 @@ function VolumeDirectory({ revision }: { revision: number }) {
     share: true,
     initialOrder: "name:asc",
     searchLabel: "Search volumes",
+    placeholder: "Search volumes",
     columns: [
       {
         key: "name",
@@ -264,6 +267,7 @@ function VolumeDirectory({ revision }: { revision: number }) {
         value: (v) => v.driver || undefined,
       },
     ],
+    collapseFacets: "drawer",
     facets: [
       {
         key: "phase",

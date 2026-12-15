@@ -326,7 +326,7 @@
   .certificates-directory .grid-tools .search {
     flex: 1 1 100%;
   }
-  .certificates-directory .grid-tools button,
+  .certificates-directory .grid-tools button:where(:not(.action-icon)),
   .certificates-directory .grid-tools select {
     flex: 1 1 42%;
     min-width: 0;

@@ -180,7 +180,7 @@ button.action-icon:active:enabled,
     flex-wrap: wrap;
     gap: 4px;
   }
-  .workspace main:is([data-page="disks"],[data-page="workloads"]) .pagehead > div:first-child {
+  .workspace main:is([data-page="disks"],[data-page="workloads"],[data-page="certificates"]) .pagehead > div:first-child {
     flex-basis: auto;
   }
 }

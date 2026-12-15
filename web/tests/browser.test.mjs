@@ -13856,3 +13856,33 @@ test("icon tools show names on focus and touch hold without activating", async (
   await add.tap();
   await page.getByRole("dialog").waitFor();
 });
+
+test("short phones keep claim paging visible and move filters into a drawer", async (t) => {
+  const { page, reply } = await storageFixture(t);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await reply("storage/claims*", {
+    state: "available",
+    items: Array.from({ length: 30 }, (_, i) => ({
+      uid: String(i), namespace: "lab", name: "claim-" + i,
+      phase: i === 5 ? "Pending" : "Bound", storageClass: "local",
+      requested: "1Gi", capacity: "1Gi",
+    })),
+  });
+  await page.goto(base + "/#/storage");
+  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  await filters.waitFor({timeout: 4000});
+  await page.waitForFunction(() => {
+    const pager = document.querySelector(".pager");
+    const tray = document.querySelector(".vm-tray");
+    return pager && pager.getBoundingClientRect().bottom <= (tray?.getBoundingClientRect().top ?? innerHeight);
+  }, undefined, {timeout: 4000});
+  await filters.click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByLabel("Status", { exact: true }).selectOption("Pending");
+  await drawer.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("link", { name: "claim-5", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await drawer.waitFor({ state: "hidden" });
+  assert.equal(await page.getByLabel("Status", { exact: true }).inputValue(), "Pending");
+});

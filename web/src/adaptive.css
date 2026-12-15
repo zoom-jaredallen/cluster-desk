@@ -137,6 +137,8 @@ html:has(.vm-tray .tray-body) {
   .workspace
     main:is(
       [data-page="disks"],
+      [data-page="storage"],
+      [data-page="snapshots"],
       [data-page="certificates"],
       [data-page="workloads"]
     )

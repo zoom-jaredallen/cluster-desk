@@ -9,7 +9,7 @@ import {
   FileCheck,
   History,
   List,
-  Plus,
+  ShieldPlus,
   RefreshCw,
   ScrollText,
   ShieldCheck,
@@ -233,9 +233,8 @@ function CertificateDirectory({
     name: "Certificates",
     rows: items.filter((c) => includesRisk(c, risk, now)),
     collapseFacets: true,
-    initialSize: 10,
     searchLabel: "Search certificates",
-    placeholder: "Search names, issuers or DNS names",
+    placeholder: "Search…",
     initialOrder: "status:asc",
     share: true,
     sharePage: true,
@@ -452,9 +451,12 @@ function CertificateDirectory({
     <>
       {canRequest && (
         <PageActions>
-          <button className="primary" onClick={() => request(true)}>
-            <Plus size={16} aria-hidden /> Request certificate
-          </button>
+          <IconButton
+            name="Request certificate"
+            className="primary"
+            icon={<ShieldPlus />}
+            onClick={() => request(true)}
+          />
         </PageActions>
       )}
       {list.state === "partial" && (

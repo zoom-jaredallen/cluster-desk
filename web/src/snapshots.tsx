@@ -129,9 +129,10 @@ function SnapshotDirectory({ namespace, revision, writable }: Props) {
       ? (list?.items ?? []).filter((item) => item.sourceClaim === claimFilter)
       : (list?.items ?? []),
     searchLabel: "Search snapshots",
-    placeholder: "Search names, claims or classes",
+    placeholder: "Search…",
     initialOrder: "name:asc",
     share: true,
+    collapseFacets: "drawer",
     facets: [
       {
         key: "status",
