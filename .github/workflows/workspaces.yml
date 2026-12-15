@@ -32,7 +32,7 @@ jobs:
         run: |
           npm ci
           npm test
-          npm run package:workspace
+          WORKSPACE_RELEASE_SEQUENCE="$GITHUB_RUN_NUMBER" npm run package:workspace
       - name: Require successful main push checks on this exact commit
         env:
           GH_TOKEN: ${{ github.token }}

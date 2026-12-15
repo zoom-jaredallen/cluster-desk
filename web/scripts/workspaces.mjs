@@ -1,3 +1,4 @@
+import { releaseVersion } from "./workspace-codec.mjs";
 import { build } from "vite";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
@@ -32,7 +33,8 @@ const entries = {
   longhorn: ["longhorn", "Longhorn"],
   "cert-manager": ["certificates", "Certificates"],
 };
-export async function packages(only) {
+export async function packages(only, sequence) {
+  const label = sequence ? releaseVersion(version, sequence) : version;
   const assets = {},
     index = {};
   if (only && !Object.hasOwn(entries, only)) throw Error("Unknown workspace");
@@ -65,12 +67,17 @@ export async function packages(only) {
         },
       },
     });
-    const record = { id, name, component, version, host: 2 };
+    const record = { id, name, component, version: label, host: 2 };
     for (const part of [result].flat().flatMap((x) => x.output)) {
       const ext = part.type === "chunk" ? "js" : "css";
       if (record[ext] || !part.fileName.endsWith("." + ext))
         throw Error("Unexpected workspace file " + part.fileName);
-      const bytes = part.type === "chunk" ? part.code : part.source;
+      // Make independent releases identifiable in browser source and diagnostics.
+      const bytes =
+        part.type === "chunk"
+          ? (sequence ? "/*! Cluster Desk " + id + " " + label + " */\n" : "") +
+            part.code
+          : part.source;
       const hash = createHash("sha384").update(bytes).digest();
       const fileName =
         "workspaces/" +
@@ -101,6 +108,9 @@ export async function writePackages(dir, assets) {
   }
 }
 if (process.argv[1] === resolve("scripts/workspaces.mjs")) {
-  const { assets } = await packages(process.argv[2]);
+  const { assets } = await packages(
+    process.argv[2],
+    process.env.WORKSPACE_RELEASE_SEQUENCE,
+  );
   await writePackages("dist-packages", assets);
 }

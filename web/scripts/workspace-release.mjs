@@ -47,6 +47,7 @@ for (const id of ids) {
     );
     assert.equal(manifest.id, id);
     assert.equal(manifest.host, 2);
+    assert.equal(manifest.version, version);
     const load = (ext) => {
       const ref = manifest[ext];
       if (!ref && ext === "css") return "";

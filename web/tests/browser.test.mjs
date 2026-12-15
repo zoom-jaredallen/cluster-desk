@@ -2669,12 +2669,15 @@ test("history follows observed samples and clears on scope changes", async (t) =
       },
     }),
   );
-  await page.clock.install();
+  // Fix only Date. Advancing all timers also fires background refreshes,
+  // which can straddle the 15-second sample buckets on a busy runner.
+  const start = Date.UTC(2026, 0, 1, 12, 0, 5);
+  await page.clock.setFixedTime(start);
   await page.goto(base);
   const charts = page.getByRole("region", { name: "Cluster performance" });
   await charts.getByText(/1 sample/).waitFor();
   for (let n = 0; n < 6; n++) {
-    await page.clock.fastForward(60000);
+    await page.clock.setFixedTime(start + (n + 1) * 60000);
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await charts.getByText(new RegExp(n + 2 + " samples")).waitFor();
   }
