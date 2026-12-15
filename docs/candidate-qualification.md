@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC51 Reduce initial downloads and idle VM task polling
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49420201516) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49421417850) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.51)
+
+Verified commit `0fe94710507e1bbedbd8f07ce25423c83322f8ff`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+Local development checks passed, including 251 browser tests. Pi Helm revision 21 passed health and authentication checks. Kubelab GitOps commit `56e0f09d` deployed Helm revision 126. The live infrastructure inventory and Marketplace viewer passed. The sampled workload, volume and RBAC baseline was unchanged.
+
+The four independently rebuilt workspace manifests matched the image build inputs. The fixture loaded zero workspace assets on the dashboard. A simulated 32-second clock advance produced no extra idle VM task read away from the VM page. Returning to VM inventory resumed checks. See the performance record for the scope of the browser measurements. Restore matching host and package versions together.
+
+To roll back, restore the RC50 chart and image pins together. Controller ownership remains unchanged.
+
 ## 1.5 RC50 Package KubeVirt and CDI workspaces and review mixed-architecture placement
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49414163889) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49415382045) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.50)

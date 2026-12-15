@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC51 Reduce initial downloads and idle VM task polling
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49420201516) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49421417850) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.51)
+
+Verified commit `0fe94710507e1bbedbd8f07ce25423c83322f8ff`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:e1168a5af182e12953a75afe6b9a6c83ef8eb35f5eb6151d1de878d32ba4dbbb` |
+| amd64 | `sha256:b46731d2a9af4d1d4570e32eb3b33216b4e5ae0118c67fd15463eb0fd9bbc84f` |
+| arm64 | `sha256:593ead988434ed83024d29699895177a657c375136bbd087058483e65334984f` |
+| cluster-desk-1.5.0-rc.51.tgz | `4b06179b30f7f48a85338fca8128bfb1edaabdbb32d1cf1af8ab616fffb23852` |
+| cluster-desk-values.yaml | `0de8712c55d63e6e046d15d4a03ca6f5ecf4ccb62b5a23e54fed96bfdbff6045` |
+| deskapp-darwin-amd64.tar.gz | `04bf5b4b88c7c84b865a89c2fd594f21c6791f0a18bfc4b7c139a205fdca0add` |
+| deskapp-darwin-arm64.tar.gz | `dacb51a38a8f1826b57cc4ca76f5c9a496a59924458ae742018a8bcd8e3d704d` |
+| deskapp-linux-amd64.tar.gz | `2e7b276079c92340d65a0063386f466ca977d714f95a5f95572f9e0597f8e575` |
+| deskapp-linux-arm64.tar.gz | `fb3bfca55038f9951316ceee7b67787436e0d80430d1ed1dfdc664b8217644d9` |
+| offline-amd64.tar.gz | `a2c11de47478aec88aa34b510ac46644bb4ed9ab0b887f3ecccdda4507a20028` |
+| offline-arm64.tar.gz | `7ac9e815ec6536230603d14927796ea027ebd125082aa40a13f5130f2c13cebd` |
+
 ## 1.5 RC50 Package KubeVirt and CDI workspaces and review mixed-architecture placement
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49414163889) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49415382045) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.50)
