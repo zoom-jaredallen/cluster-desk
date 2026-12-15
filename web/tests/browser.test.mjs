@@ -12523,6 +12523,16 @@ test("RC42 Discover groups signed versions and restores search across refresh an
   await page.goto(base + "/#/marketplace?namespace=lab");
   const search = page.getByLabel("Search apps");
   const open = page.getByRole("button", { name: "Inspect flux-sources" });
+  // A browser can scroll while giving keyboard focus to an off-screen action.
+  await page.setViewportSize({ width: 390, height: 460 });
+  await open.waitFor();
+  await open.focus();
+  await page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  ));
+  await page.getByRole("tooltip").getByText("Inspect flux-sources").waitFor();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 720 });
   for (const input of ["flux sources", "Cluster Desk", "flux-sources"]) {
     await search.fill(input);
     await open.waitFor();

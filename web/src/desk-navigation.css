@@ -530,6 +530,10 @@
   .layout .workspace .topbar:not(:has(.app-search-slot)) .breadcrumbs {
     flex: 1 0 calc(100% - 100px);
   }
+  .layout .topbar .breadcrumbs:not(.has-detail) > [aria-current="page"] {
+    flex-shrink: 1;
+    max-width: none;
+  }
   .layout .workspace .topbar:not(:has(.app-search-slot)) :is(.shell-icon, .appearance-picker) {
     order: 2;
   }

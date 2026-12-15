@@ -116,6 +116,15 @@ export function ToolButton({
           ? b.bottom + 7
           : Math.max(8, b.top - t.offsetHeight - 7)) + "px";
     }
+    function onScroll() {
+      // Tab can scroll the focused command into view after the hint opens.
+      const target = button.current;
+      if (!target || document.activeElement !== target) return hide();
+      const rect = target.getBoundingClientRect();
+      if (rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth)
+        return hide();
+      place();
+    }
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -124,11 +133,11 @@ export function ToolButton({
     }
     place();
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", hide, true);
+    window.addEventListener("scroll", onScroll, true);
     document.addEventListener("keydown", escape, true);
     return () => {
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("keydown", escape, true);
     };
   }, [open, why]);
