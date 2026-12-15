@@ -1637,6 +1637,7 @@ test("large inventory is paginated and preserves selection and shareable filters
     });
   }
   await page.goto(base + "/#/vms?namespace=lab");
+  await page.getByLabel("Rows per page for virtual machines").selectOption("50");
   await page.getByText("Page 1 of 21").waitFor();
   assert.equal(await page.locator("tbody tr").count(), 50);
   await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -5475,7 +5476,9 @@ test("large filters are searchable and long workload details stay available on d
   await trigger.click();
   await drawer.getByText("All statuses", { exact: true }).click();
   await trigger.focus();
-  assert.ok((await page.locator("tbody tr").count()) > 1);
+  await page.locator(".grid-foot [role=status]").filter({ hasText: /of 180$/ }).waitFor();
+  await page.locator(".pager").getByRole("button", { name: "Next" }).click();
+  await page.getByText(/Page 2 of /).waitFor();
 });
 
 test("cluster-wide directory omits redundant grants and the sidebar keeps account controls reachable", async (t) => {
@@ -9370,7 +9373,7 @@ async function dnsFixture(
     mode,
     provider: external ? "webhook" : "CoreDNS",
     status: bootstrap ? "blocked" : "ready",
-    message: "",
+    message: external ? "Watching all namespaces. Check TXT ownership." : "",
     types: ["A", "AAAA", "CNAME"],
     namespaces: ["lab"],
     policy: bootstrap ? "bootstrap" : external ? "upsert-only" : "",
@@ -13594,4 +13597,107 @@ test("Apps uses the top bar to filter and refresh web destinations without a sec
     .click();
   await page.getByRole("searchbox", { name: "Search apps" }).waitFor();
   assert.equal(await page.locator(".crumb-cluster").innerText(), "pi5");
+});
+
+test("rollout paging stays above Recent tasks with a stable namespace control", async (t) => {
+  const { page } = await fixture(t);
+  await page.addInitScript(() => {
+    sessionStorage.setItem("clusterdesk.vm.tasks.cluster", JSON.stringify([{
+      action: "start", state: "Completed", name: "guest", namespace: "lab",
+      uid: "one", id: "first", at: Date.now(), finished: Date.now(),
+    }]));
+  });
+  await page.route("**/api/v1/operations/rollouts*", (route) =>
+    route.fulfill({ json: {
+      state: "available", sources: [],
+      items: Array.from({ length: 152 }, (_, i) => ({
+        namespace: "lab", kind: "Deployment", name: "service-" + i,
+        uid: String(i), health: "Ready", ready: 1, desired: 1,
+      })),
+    }}),
+  );
+  const next = page.locator(".grid-foot .pager").getByRole("button", { name: "Next" });
+  const tray = page.locator(".vm-tray");
+  const scope = page.locator(".topbar button.scope");
+  const notice = page.locator(".grid-foot").getByText(/Page 1 of /);
+  const size = page.getByLabel("Rows per page for Rollouts");
+  const counts = [];
+  for (const [width, height] of [[1440, 800], [1024, 768], [820, 900], [390, 844], [320, 640], [2560, 1440]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(base + "/#/rollouts?namespace=cdi");
+    await notice.waitFor();
+    await tray.waitFor();
+    const first = await scope.boundingBox();
+    await page.goto(base + "/#/rollouts?namespace=long-namespace-name-for-a-large-project");
+    await page.getByRole("button", { name: "long-namespace-name-for-a-large-project", exact: true }).first().waitFor();
+    await notice.waitFor();
+    assert.deepEqual(await scope.boundingBox(), first, "Stable namespace width at " + width);
+    const bar = await tray.boundingBox();
+    const side = await page.locator(".sidebar").boundingBox();
+    assert.equal(bar.x, width > 760 ? side.x + side.width : 0);
+    assert.equal(Math.round(bar.y + bar.height), height);
+    assert.equal(await size.inputValue(), "auto");
+    counts.push(await page.locator("tbody tr").count());
+    const pager = await next.boundingBox();
+    assert.ok(pager.y >= 0 && pager.y + pager.height <= bar.y, "Next above Recent tasks at " + width);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await page.locator(".grid-foot select, .grid-tools select").evaluateAll(
+      (fields) => fields.every((field) => parseFloat(getComputedStyle(field).paddingInlineEnd) >= 30),
+    ));
+  }
+  assert.ok(counts[5] > counts[0] && counts[0] > counts[3], String(counts));
+  await size.selectOption("50");
+  await page.getByText("Page 1 of 4").waitFor();
+  const wrap = page.locator(".resource-grid .table-wrap").first();
+  await wrap.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  assert.ok(await wrap.evaluate((el) => el.scrollTop > 0));
+  await next.click();
+  await page.getByText("Page 2 of 4").waitFor();
+  assert.equal(await wrap.evaluate((el) => el.scrollTop), 0);
+  await page.route("**/api/v1/operations/rollouts/lab/Deployment/*", r =>
+    r.fulfill({ status: 403, json: { message: "No access" } }));
+  const workload = page.locator('[data-rollout="53"]');
+  await workload.click();
+  await page.getByRole("link", { name: "All rollouts" }).click();
+  await page.getByText("Page 2 of 4").waitFor();
+  await page.waitForFunction(() => document.activeElement?.dataset.rollout === "53");
+  await size.selectOption("auto");
+  await page.reload();
+  await notice.waitFor();
+  assert.equal(await size.inputValue(), "auto");
+  await page.locator(".compact-toggle").click();
+  await page.waitForFunction(() =>
+    document.querySelector(".vm-tray").getBoundingClientRect().left ===
+      document.querySelector(".sidebar").getBoundingClientRect().right);
+  await page.emulateMedia({ forcedColors: "active" });
+  assert.notEqual(await size.evaluate(el => getComputedStyle(el).appearance), "none");
+});
+
+test("Enter prefers a valid typed namespace over a sole substring during incomplete discovery", async (t) => {
+  const { page, vms } = await fixture(t);
+  vms[0].namespace = "staging-prod";
+  await page.route("**/api/v1/managed-namespaces*", r =>
+    r.fulfill({ status: 403, json: { message: "Restricted" } }));
+  await page.goto(base + "/#/vms");
+  await page.locator(".topbar .scope").click();
+  const search = page.getByRole("searchbox", { name: "Search namespaces" });
+  await search.fill("staging");
+  await page.getByRole("button", { name: "staging-prod", exact: true }).first().waitFor();
+  const manual = page.getByRole("button", { name: "staging", exact: true });
+  await manual.waitFor();
+  assert.equal(await manual.getAttribute("aria-description"), "Open by name");
+  await search.press("Enter");
+  await page.waitForURL(/namespace=staging$/);
+});
+
+test("ready external DNS separates provider status from controller diagnostics", async (t) => {
+  const { page } = await dnsFixture(t, { external: true, mode: "git", count: 0 });
+  await page.goto(base + "/#/dns");
+  await page.getByText(/Publication unverified/).waitFor();
+  const diagnostic = page.getByText("Watching all namespaces", { exact: false });
+  assert.equal(await diagnostic.isVisible(), false);
+  await page.getByText("Controller details", { exact: true }).click();
+  await diagnostic.waitFor();
+  await page.locator(".dns-records a").first().click();
+  await page.waitForURL(/tab=destinations/);
 });

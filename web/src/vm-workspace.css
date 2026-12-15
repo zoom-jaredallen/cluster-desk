@@ -1,6 +1,3 @@
-.layout:has(+ .vm-tray) main {
-  padding-bottom: 84px;
-}
 .vm-shell {
   display: flex;
   align-items: flex-start;
@@ -98,7 +95,6 @@
 .vm-title,
 .fleet-power,
 .fleet-stats,
-.task-row,
 .vm-check {
   display: flex;
   align-items: center;
@@ -169,8 +165,7 @@
 }
 .vm-options button,
 .fleet-power button,
-.vm-line button,
-.tray-toggle {
+.vm-line button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -242,8 +237,7 @@
   }
 }
 .vm-card small,
-.vm-picker small,
-.task-row small {
+.vm-picker small {
   display: block;
   color: var(--muted);
 }
@@ -280,50 +274,6 @@
 .vm-check input {
   width: auto;
 }
-.vm-tray {
-  position: fixed;
-  bottom: 0;
-  left: 208px;
-  right: 0;
-  z-index: 5;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  box-shadow: 0 -4px 12px #00000009;
-}
-.vm-tray .tray-toggle {
-  border: 0;
-  border-radius: 0;
-  width: 100%;
-  justify-content: flex-start;
-  padding: 12px 20px;
-  background: var(--panel);
-}
-.tray-toggle span {
-  margin-left: auto;
-  color: var(--muted);
-  font-weight: 450;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-.tray-body {
-  max-height: 36vh;
-  overflow: auto;
-  padding: 12px 20px;
-  border-top: 1px solid var(--line);
-}
-.task-row {
-  border-top: 1px solid var(--line);
-  padding: 10px 0;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.task-row > span {
-  flex: 1;
-}
-.layout:has(+ .vm-tray .tray-body) main {
-  padding-bottom: calc(36vh + 75px);
-}
 .vm-shell :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -354,14 +304,8 @@
   .vm-tabs {
     gap: 17px;
   }
-  .vm-tray {
-    left: 0;
-  }
 }
 @media (max-width: 600px) {
-  .task-row time {
-    display: none;
-  }
   .vm-title h1 {
     font-size: 23px;
   }
@@ -383,9 +327,6 @@
   .vm-line,
   .vm-check {
     overflow-wrap: anywhere;
-  }
-  .vm-tray .tray-toggle {
-    padding: 12px;
   }
   .vm-tabs a {
     padding-block: 13px;

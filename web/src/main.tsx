@@ -2012,6 +2012,14 @@ function App() {
               if (ns) query.set("namespace", ns);
               else query.delete("namespace");
               location.hash = certificateURL(query);
+            } else if (page === "rollouts") {
+              setSheet(null);
+              const query = new URLSearchParams(location.hash.split("?")[1]);
+              for (const key of ["page", "scope", "kind", "workload", "tab"])
+                query.delete(key);
+              if (ns) query.set("namespace", ns);
+              else query.delete("namespace");
+              location.hash = "/rollouts" + (query.size ? "?" + query : "");
             } else if (page === "dns") {
               setSheet(null);
               location.hash = dnsLink({ namespace: ns, page: "" });

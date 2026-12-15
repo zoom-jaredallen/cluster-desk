@@ -153,3 +153,33 @@ button.dns-danger:hover {
     min-width: 8.5rem;
   }
 }
+
+.dns-picker .field {
+  width: min(100%, 29rem);
+}
+.dns-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  color: var(--muted);
+  margin-block: 10px 16px;
+}
+.dns-state summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+}
+.dns-state details[open] {
+  flex-basis: 100%;
+}
+.dns-state p {
+  max-width: 70ch;
+  text-wrap: pretty;
+}
+.dns-records .empty a {
+  white-space: nowrap;
+}
+.dns-state > span {
+  text-wrap: balance;
+}

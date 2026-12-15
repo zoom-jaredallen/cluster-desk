@@ -74,3 +74,15 @@
 .rollout-review ul {
   padding-inline-start: 20px;
 }
+
+@media (max-width: 610px) {
+  main[data-page="rollouts"]:has(.rollout-panel[aria-label="Rollouts"]) .pagehead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  main[data-page="rollouts"]:has(.rollout-panel[aria-label="Rollouts"]) .pagehead p {
+    display: none;
+  }
+}

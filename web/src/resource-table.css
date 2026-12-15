@@ -342,9 +342,6 @@ dialog footer button svg {
 .topbar .scope svg {
   flex: none;
 }
-.workspace .topbar button.scope {
-  padding-inline: 3px;
-}
 .resource-grid .grid-name .resource-name {
   max-width: 100%;
 }
@@ -894,5 +891,34 @@ dialog footer button svg {
   }
   .vm-ip {
     flex-wrap: wrap;
+  }
+}
+
+/* Keep the pager outside the scroll region when names wrap or a fixed
+   page size exceeds the available space. */
+.activity-grid .activity-list {
+  overflow: auto;
+}
+.resource-grid .table-wrap {
+  scroll-padding-block: 50px 8px;
+}
+@container records (min-width: 611px) {
+  .resource-grid .paged-rows thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--subtle);
+  }
+}
+.grid-foot label {
+  min-width: 0;
+}
+.grid-foot select {
+  width: 132px;
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .grid-foot select {
+    min-height: 44px;
   }
 }

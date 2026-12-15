@@ -8,6 +8,9 @@
   background: var(--canvas);
   font-synthesis: none;
   --nav: #112e42;
+  --sidebar-width: 228px;
+  --compact-width: 70px;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23536c7c' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   color-scheme: light;
   --canvas: #f3f6f8;
   --panel: #fff;
@@ -49,6 +52,7 @@
 }
 
 :root.vm-dark {
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23b9cbd7' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   color-scheme: dark;
   --canvas: #101d27;
   --panel: #182b3a;
@@ -130,7 +134,18 @@ input {
   border: 1px solid var(--control-line);
   border-radius: 6px;
   background: var(--panel);
-  padding: 8px 11px;
+  padding: 8px 12px;
+}
+/* Keep the native menu, keyboard handling and high contrast affordance. */
+@media (forced-colors: none) {
+  select:not([multiple], [size], .appearance-picker select) {
+    appearance: none;
+    background-image: var(--select-arrow);
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-inline: 12px 34px;
+    text-overflow: ellipsis;
+  }
 }
 button {
   font-weight: 550;
@@ -156,7 +171,7 @@ a {
 }
 .layout {
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
 }
 .sidebar {
@@ -814,10 +829,12 @@ fieldset {
     animation: none;
   }
 }
-@media (max-width: 1100px) {
-  .layout {
-    grid-template-columns: 176px minmax(0, 1fr);
+@media (max-width: 960px) {
+  :root {
+    --sidebar-width: 176px;
   }
+}
+@media (max-width: 1100px) {
   .sidebar {
     padding-inline: 9px;
   }
@@ -842,6 +859,9 @@ fieldset {
   }
 }
 @media (max-width: 760px) {
+  :root {
+    --sidebar-width: 0px;
+  }
   .layout {
     display: block;
   }

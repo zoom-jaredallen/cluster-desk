@@ -54,7 +54,7 @@
 }
 .layout .sidebar nav .nav-group {
   color: #a2bdcd;
-  font-size: 10.5px;
+  font-size: 11px;
   padding-inline: 12px;
 }
 .layout .workspace .topbar {
@@ -128,8 +128,12 @@
 .layout .topbar .shell-icon[aria-pressed="true"] {
   color: var(--accent);
 }
-.layout .topbar button.scope {
-  max-width: min(200px, 21%);
+.layout .workspace .topbar button.scope {
+  width: 200px;
+  max-width: 26%;
+  flex: none;
+  justify-content: space-between;
+  padding-inline: 12px;
   margin-left: 0;
 }
 .layout .topbar button.scope span {
@@ -295,9 +299,6 @@
   box-shadow: 0 6px 24px #09223930;
 }
 @media (min-width: 961px) {
-  .layout:not(.compact-nav) {
-    grid-template-columns: 228px minmax(0, 1fr);
-  }
   .layout.compact-nav .sidebar :is(.brand, nav a) {
     font-size: 0;
     gap: 0;
@@ -335,9 +336,12 @@
   }
   .layout .workspace .topbar button.scope {
     margin-left: auto;
-    max-width: calc(100% - 228px);
+    max-width: calc(100% - 218px);
     padding-inline: 8px;
     min-width: 74px;
+  }
+  .layout .workspace .topbar:not(:has(.refresh)) button.scope {
+    max-width: calc(100% - 176px);
   }
   .layout .topbar :is(.shell-icon, .refresh, .mobile-menu, .desk-find, .scope),
   .library-item button {
@@ -448,7 +452,7 @@
     display: inline-flex;
   }
   .layout.compact-nav {
-    grid-template-columns: 70px minmax(0, 1fr);
+    grid-template-columns: var(--compact-width) minmax(0, 1fr);
   }
   .compact-nav .sidebar .brand,
   .compact-nav .sidebar nav a {
@@ -472,7 +476,7 @@
     flex-wrap: wrap;
   }
   .layout.compact-nav + .vm-tray {
-    left: 70px;
+    left: var(--compact-width);
   }
 }
 .app-search-slot {

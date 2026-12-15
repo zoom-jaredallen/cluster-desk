@@ -6,7 +6,7 @@ import {
   usePresentation,
   type ControlledPresentation,
 } from "./table-presentation";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 
 type Value = string | number | null | undefined;
@@ -41,6 +41,57 @@ function compare(a: Value, b: Value, desc: boolean) {
       : collator.compare(String(a), String(b)))
   );
 }
+
+// Measure a page once per layout, never while scrolling or paging between
+// differently sized rows. Wrapped rows can scroll inside the same budget.
+function usePageFit(enabled: boolean, layoutKey: string, start: number) {
+  const footer = useRef<HTMLElement>(null);
+  const [capacity, setCapacity] = useState(0);
+  useLayoutEffect(() => {
+    const foot = footer.current;
+    const body = foot?.previousElementSibling;
+    if (
+      !enabled || !foot || !(body instanceof HTMLElement) ||
+      !body.matches(".table-wrap, .activity-list")
+    ) return;
+    const tray = document.querySelector(".vm-tray");
+    body.classList.add("paged-rows");
+    const panel = foot.parentElement!;
+    const fit = () => {
+      const item = body.querySelector("tbody tr:not(.table-group), :scope > li");
+      if (!item) return;
+      const top = body.getBoundingClientRect().top + window.scrollY;
+      const bottom = (tray?.getBoundingClientRect().height ?? 0) + foot.offsetHeight;
+      const available = Math.max(160, Math.floor(innerHeight - top - bottom - 12));
+      const head = body.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+      const height = item.getBoundingClientRect().height;
+      if (!height) return;
+      // Keep the same page boundaries throughout this layout.
+      body.style.maxHeight = available + "px";
+      setCapacity(Math.max(1, Math.min(100, Math.floor((available - head - 2) / height))));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    for (const child of panel.children) {
+      if (child !== body) observer.observe(child);
+    }
+    if (tray) observer.observe(tray);
+    document.querySelectorAll(".pagehead, .topbar").forEach(el => observer.observe(el));
+    window.addEventListener("resize", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      observer.disconnect();
+      body.classList.remove("paged-rows");
+      body.style.removeProperty("max-height");
+    };
+  }, [enabled, layoutKey]);
+  useLayoutEffect(() => {
+    const body = footer.current?.previousElementSibling;
+    if (body?.matches(".table-wrap, .activity-list")) body.scrollTop = 0;
+  }, [start]);
+  return { footer, capacity };
+}
+
 type Options<T> = {
   name: string;
   rows: T[];
@@ -71,7 +122,7 @@ export function useRows<T>({
   share,
   sharePage,
   queryPrefix,
-  initialSize = 50,
+  initialSize,
   initialOrder = "",
   alwaysOrder,
   collapseFacets: collapsible = false,
@@ -161,10 +212,6 @@ export function useRows<T>({
     setPage(next);
     if (sharePage) shareSettings({ page: next ? String(next + 1) : "" });
   }
-  const sizes = [10, 25, 50, 100],
-    size = sizes.includes(Number(settings.size))
-      ? Number(settings.size)
-      : initialSize;
   const query = settings.q || "",
     words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const active = !!query || facets.some((f) => settings[f.key]);
@@ -207,10 +254,33 @@ export function useRows<T>({
   const group = groups.find((g) => g.key === settings.groupBy);
   if (group)
     matches.sort((a, b) => collator.compare(group.value(a), group.value(b)));
+  const sizes = [10, 25, 50, 100];
+  const fixed = sizes.includes(Number(settings.size))
+    ? Number(settings.size)
+    : settings.size === "auto"
+      ? undefined
+      : initialSize;
+  const [fit, setFit] = useState(10);
+  const size = fixed ?? (rows.length > 10 ? fit : 10);
   const last = Math.max(0, Math.ceil(matches.length / size) - 1),
     current = Math.min(page, last),
     start = current * size;
   const shown = matches.slice(start, start + size);
+  const { footer: footerRef, capacity } = usePageFit(
+    matches.length > 0 && rows.length > 10,
+    JSON.stringify([presentation.dense, settings.groupBy, expanded, phone, fixed, name]),
+    start,
+  );
+  const measured = useRef(false);
+  useLayoutEffect(() => {
+    if (fixed || !capacity) return;
+    // Resolve a shared page number at the first measured size. On resize,
+    // keep the first previously visible result on the new page.
+    if (measured.current && fit !== capacity && current > 0)
+      move(Math.floor(start / capacity));
+    measured.current = true;
+    setFit(capacity);
+  }, [capacity, fixed]);
   const status = quickStatus
     ? facets.find((f) => f.key === "status")
     : undefined;
@@ -368,7 +438,7 @@ export function useRows<T>({
   }
 
   const footer = (
-    <footer className="table-foot grid-foot">
+    <footer ref={footerRef} className="table-foot grid-foot">
       <span role="status">
         {matches.length ? start + 1 : 0}–{start + shown.length} of{" "}
         {matches.length}
@@ -376,14 +446,15 @@ export function useRows<T>({
           ? " matching (" + rows.length + " total)"
           : ""}
       </span>
-      {rows.length > 10 && (
+      {(rows.length > 10 || last > 0) && (
         <label>
           Rows per page
           <select
             aria-label={"Rows per page for " + name}
-            value={size}
+            value={fixed ?? "auto"}
             onChange={(e) => change({ size: e.target.value })}
           >
+            <option value="auto">Fit to screen</option>
             {sizes.map((n) => (
               <option key={n}>{n}</option>
             ))}
@@ -460,7 +531,7 @@ export function RowTable<T>({
 }: {
   view: ReturnType<typeof useRows<T>>;
   rowKey: (row: T) => string;
-  empty: string;
+  empty: ReactNode;
   selection?: { head: ReactNode; cell: (row: T) => ReactNode };
   activateRow?: (row: T) => void;
   above?: ReactNode;

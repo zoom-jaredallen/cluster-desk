@@ -68,13 +68,9 @@ export function NamespaceScope({
   const pages = Math.max(1, Math.ceil(matches.length / pageSize)),
     index = Math.min(page, pages - 1);
   const start = index * pageSize;
-  const exact = matches.includes(term)
+  const exact = manual || matches.includes(term)
     ? term
-    : matches.length === 1
-      ? matches[0]
-      : manual
-        ? term
-        : undefined;
+    : matches.length === 1 ? matches[0] : undefined;
   function option(name: string, detail?: string) {
     return (
       <button
@@ -82,6 +78,7 @@ export function NamespaceScope({
         key={name}
         className="ns-option"
         aria-label={name || "All namespaces"}
+        aria-description={detail}
         aria-current={current === name ? "true" : undefined}
         onClick={() => choose(name)}
       >

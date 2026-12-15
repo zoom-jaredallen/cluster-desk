@@ -11,7 +11,7 @@ Combine search with the filters beside it. On Virtual machines, choose **Filters
 - Select a column heading to sort. Select it again to reverse the order. The arrow shows which column is active. Keyboard users can focus the heading button and press Enter or Space.
 - On narrow screens, choose the column and direction from the order menu. Each resource shows its fields underneath its name.
 - Capacities sort by size across units. Hover over a disk capacity for the original Kubernetes quantity. Missing measurements sort last in either direction.
-- Filtering and sorting happen before pagination. Larger tables offer 10, 25, 50 or 100 rows per page. The dashboard host table includes nodes beyond the initial ten. Each dashboard table has independent controls.
+- Filtering and sorting happen before pagination. Long inventories default to **Fit to screen**. The row count adjusts to the available height. Choose 10, 25, 50 or 100 under **Rows per page** for a fixed count. Taller rows scroll inside the table. Short lists stay together. The dashboard host table includes nodes beyond the initial ten. Each dashboard table has independent controls.
 
 ## Adjust the view
 

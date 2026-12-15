@@ -1,5 +1,5 @@
 import { observationLink } from "./diagnostics-navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type {
   RolloutChangeResult,
@@ -84,7 +84,9 @@ function Refresh({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   );
 }
 
-function RolloutDirectoryView({ namespace, revision }: Props) {
+function RolloutDirectoryView({ namespace, revision, returnTo }: Props & {
+  returnTo: { current: string | null };
+}) {
   const [refreshed, setRefreshed] = useState(0);
   const result = useData<RolloutDirectory>(
     root + (namespace ? "?" + new URLSearchParams({ namespace }) : ""),
@@ -98,6 +100,8 @@ function RolloutDirectoryView({ namespace, revision }: Props) {
     placeholder: "Search rollouts",
     initialOrder: "name:asc",
     share: true,
+    sharePage: true,
+    collapseFacets: "phone",
     facets: [
       {
         key: "rolloutKind",
@@ -119,8 +123,23 @@ function RolloutDirectoryView({ namespace, revision }: Props) {
         label: "Workload",
         value: (workload) => workload.name,
         render: (workload) => (
-          <a href={rolloutLink(workload)}>{workload.name}</a>
+          <a
+            href={rolloutLink(workload)}
+            data-rollout={workload.uid}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey)
+                returnTo.current = workload.uid;
+            }}
+          >
+            {workload.name}
+          </a>
         ),
+      },
+      {
+        key: "health",
+        label: "Health",
+        value: (workload) => workload.health,
+        render: (workload) => <Status value={workload.health} />,
       },
       {
         key: "namespace",
@@ -129,12 +148,6 @@ function RolloutDirectoryView({ namespace, revision }: Props) {
       },
       { key: "kind", label: "Kind", value: (workload) => workload.kind },
       {
-        key: "health",
-        label: "Health",
-        value: (workload) => workload.health,
-        render: (workload) => <Status value={workload.health} />,
-      },
-      {
         key: "ready",
         label: "Ready / desired",
         sort: (workload) => workload.ready,
@@ -142,6 +155,18 @@ function RolloutDirectoryView({ namespace, revision }: Props) {
       },
     ],
   });
+  useEffect(() => {
+    if (!returnTo.current || !report) return;
+    const frame = requestAnimationFrame(() => {
+      const link = document.querySelector<HTMLAnchorElement>(
+        '[data-rollout="' + CSS.escape(returnTo.current ?? "") + '"]',
+      );
+      returnTo.current = null;
+      link?.focus({ preventScroll: true });
+      link?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [report, returnTo]);
   const incomplete =
     report?.sources.filter((source) => source.state !== "available") ?? [];
   return (
@@ -509,7 +534,8 @@ function RolloutDetailView({
 export function Rollouts(props: Props) {
   const params = routeQuery();
   const name = params.get("workload");
-  if (name === null) return <RolloutDirectoryView {...props} />;
+  const returnTo = useRef<string | null>(null);
+  if (name === null) return <RolloutDirectoryView {...props} returnTo={returnTo} />;
   const namespace = params.get("scope") || props.namespace;
   const kind = kinds.find((value) => value === params.get("kind"));
   if (!kind || !namespace || !name) {

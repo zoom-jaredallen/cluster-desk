@@ -252,7 +252,11 @@ function Directory({
         empty={
           partial
             ? "No records could be shown from the available sources. Check the warnings and refresh."
-            : "No requested records here. Check Destinations or change the namespace scope."
+            : <>
+                No requested records.{" "}
+                <a href={dnsLink({ tab: "destinations", page: "" })}>Check destinations</a>
+                {d.canLookup && <> or <a href={dnsLink({ tab: "lookup", page: "" })}>look up a name</a></>}.
+              </>
         }
       />
     </div>
@@ -461,11 +465,25 @@ export default function DNS({
                 </select>
               </label>
               <span>
-                {mode(d)} · <Status value={d.status} />
+                {d.kind === "external" ? "Controller" : "Zone"}{" "}
+                <Status value={d.status} /> · {mode(d)}
               </span>
             </div>
           )}
-          {d.message && <p>{d.message}</p>}
+          {d.status !== "ready" ? (
+            d.message && <p role="status">{d.message}</p>
+          ) : (
+            <div className="dns-state">
+              {d.kind === "external" && <span>Publication unverified · Kubernetes requests only</span>}
+              <details key={d.id}>
+                <summary>{d.kind === "external" ? "Controller details" : "Zone details"}</summary>
+                {d.message && <p>{d.message}</p>}
+                <p>{d.kind === "core"
+                  ? "Pods use cluster DNS. Custom resolvers may return different answers."
+                  : "This list excludes records created directly at the provider."}</p>
+              </details>
+            </div>
+          )}
           {needsScope ? (
             <p role="status">Choose a namespace listed under Destinations.</p>
           ) : admin && tab === "lookup" ? (
@@ -588,11 +606,6 @@ export default function DNS({
                       </button>
                     </PageActions>
                   )}
-                  <p>
-                    {d.kind === "core"
-                      ? "Pods across namespaces can query this zone through cluster DNS. Custom resolvers may answer differently."
-                      : "These requests come from Kubernetes sources. Provider-only records and publication status are unavailable."}
-                  </p>
                   {(!records.error || records.items.length > 0) && (
                     <Directory
                       rows={records.items}
