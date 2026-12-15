@@ -1,4 +1,34 @@
-# Cluster Desk qualification · 15 December 2026
+# Cluster Desk qualification · 16 December 2026
+
+## 1.5 RC62 Workloads, storage and certificate details
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49646837120) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49646957695) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.62)
+
+Verified `543cd44cc80817ab36fd751af5c30dd972106926` on ARM64 and AMD64. The development suite passed, including the Go race tests, 31 web unit tests, 265 Chromium browser tests and the certificate platform test. Eleven focused browser cases passed on each of WebKit and Firefox. Independent provenance checks matched the workflow report and all eight prerelease assets. Developer kit checks passed on Apple silicon and the Raspberry Pi 5.
+
+Pod logs now sit alongside diagnostics. Complete storage reads with at most one consumer or attachment show the result directly. The new partial-read test verifies the incomplete result warning, an attachment being removed and suppression of claim deletion. Certificates distinguish issuance from delivery and keep the inspection command beside the evidence.
+
+At 390 × 844, the top of View logs moved from 1,251 to 575 CSS pixels and Inspect public certificate moved from 849 to 566. On the same claim, the main content height fell from 1,657 to 1,136 pixels. Consumer details still require scrolling at this size. These measurements compare RC61 and the RC62 preview against the same Kubelab resources.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:0d9283e361b7ebdec8df6b6649bc6bdb40013300fb85f5e1f7a4f7b6db5d2112` |
+| amd64 | `sha256:1a645f70bf57530c13614b4b46f62265c33e508a8c6704bd708b2824bea28a89` |
+| arm64 | `sha256:a2f5355a83c9ed87c6ca1825af34617f05206750709fcc9dad5dd48543c3ff2e` |
+| cluster-desk-1.5.0-rc.62.tgz | `a98711f82581c181e9f252bb9dc1a5998f2af33e2f355af4b03a7f815c82663a` |
+| cluster-desk-values.yaml | `467e6f171903b340d8c367b5e9cddeae3e2d230f82106e1cda2fd98a442b84da` |
+| deskapp-darwin-amd64.tar.gz | `e896bc1b97f5e13fdf9133c06be9eab88d41fdda3b72f6c4b19ef0f5a8534112` |
+| deskapp-darwin-arm64.tar.gz | `55fe2088b965896c0aaab69ca36293b2f38d5b770718322d6d8aae08fc9a4c3e` |
+| deskapp-linux-amd64.tar.gz | `4538eed38dfbab672af59433f26bc31cc0904a870237687be25d09609d4cd6e7` |
+| deskapp-linux-arm64.tar.gz | `94c8e042bb09bd7a6674c0683b9a993840b35de8dc614a959f53e2888772c15b` |
+| offline-amd64.tar.gz | `a18271dfdd51dad6007d425ebabceb2442ae24c0afc64e20281b90bf58bb70db` |
+| offline-arm64.tar.gz | `2830a7b09191958c4bd4191c12a27f6c12d291070f2d59db7175b78870337b8c` |
+
+Flux reconciled Kubelab commit `a1868a132d226967127ec015d95fb7a0ba9058f7` at Helm revision 142. Revision 141 briefly used the RC61 chart with the RC62 image while Flux reconciled the chart source. Revision 142 matched both RC62 pins. The Raspberry Pi 5 reached revision 29. Both deployments used the verified image with zero restarts. Kubelab retained the activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only checks covered the three detail routes in both themes from 320 through 5,120 CSS pixels. Additional checks covered a Deployment, PersistentVolume and StorageClass. The preview also passed at 2× density and touch holds exposed six tooltips without activation. The live smoke run included Workloads and Rollouts paging and the VM overview. Mutations, log streaming and certificate inspection used fixtures. No live terminal session, certificate renewal or authenticated Pi browser session was exercised.
+
+Revision 140 was the last complete RC61 pair on Kubelab. For rollback, restore the paired RC61 Git and image pins from Kubelab `7426bcabeef54d42a3e758c270c21b4e99946c1b` and the Pi chart and values at revision 28. Verify retained volumes and readiness after reconciliation.
 
 ## 1.5 RC61 Keyboard tooltips and mobile inventories
 

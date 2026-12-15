@@ -2,6 +2,22 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC62 Workloads, storage and certificate details
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49646837120) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49646957695) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.62)
+
+Verified `543cd44cc80817ab36fd751af5c30dd972106926` on ARM64 and AMD64. The development suite passed, including the Go race tests, 31 web unit tests, 265 Chromium browser tests and the certificate platform test. Eleven focused browser cases passed on each of WebKit and Firefox. Independent provenance checks matched the workflow report and all eight prerelease assets. Developer kit checks passed on Apple silicon and the Raspberry Pi 5.
+
+Pod logs now sit alongside diagnostics. Complete storage reads with at most one consumer or attachment show the result directly. The new partial-read test verifies the incomplete result warning, an attachment being removed and suppression of claim deletion. Certificates distinguish issuance from delivery and keep the inspection command beside the evidence.
+
+At 390 × 844, the top of View logs moved from 1,251 to 575 CSS pixels and Inspect public certificate moved from 849 to 566. On the same claim, the main content height fell from 1,657 to 1,136 pixels. Consumer details still require scrolling at this size. These measurements compare RC61 and the RC62 preview against the same Kubelab resources.
+
+Flux reconciled Kubelab commit `a1868a132d226967127ec015d95fb7a0ba9058f7` at Helm revision 142. Revision 141 briefly used the RC61 chart with the RC62 image while Flux reconciled the chart source. Revision 142 matched both RC62 pins. The Raspberry Pi 5 reached revision 29. Both deployments used the verified image with zero restarts. Kubelab retained the activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only checks covered the three detail routes in both themes from 320 through 5,120 CSS pixels. Additional checks covered a Deployment, PersistentVolume and StorageClass. The preview also passed at 2× density and touch holds exposed six tooltips without activation. The live smoke run included Workloads and Rollouts paging and the VM overview. Mutations, log streaming and certificate inspection used fixtures. No live terminal session, certificate renewal or authenticated Pi browser session was exercised.
+
+Revision 140 was the last complete RC61 pair on Kubelab. For rollback, restore the paired RC61 Git and image pins from Kubelab `7426bcabeef54d42a3e758c270c21b4e99946c1b` and the Pi chart and values at revision 28. Verify retained volumes and readiness after reconciliation.
+
 ## 1.5 RC61 Keyboard tooltips and mobile inventories
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49520728828) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49520775430) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.61)
