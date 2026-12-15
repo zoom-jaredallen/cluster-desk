@@ -69,8 +69,7 @@ export function History({
     >
       <div className="trend-heading">
         <strong>
-          <Activity size={17} />{" "}
-          {compact ? "Pod history" : "Session history"}
+          <Activity size={17} /> {compact ? "Pod history" : "Session history"}
         </strong>
         <select
           aria-label="History range"
@@ -87,89 +86,95 @@ export function History({
           ))}
         </select>
       </div>
-      <div className="trend-grid">
-        {metrics.map(([name, unit], i) => {
-          const lines = series(samples, i, compact ? 60000 : 100000);
-          const peak = Math.max(0, ...lines.flat().map((p) => p[1]));
-          const y = (n: number) => 65 - (60 * n) / (peak || 1);
-          const value = current?.values[i];
-          return (
-            <div className="trend" key={name}>
-              <div>
-                {name}
-                <b>
-                  {value == null
-                    ? "No reading"
-                    : number.format(value) + " " + unit}
-                </b>
+      {compact && samples.length === 1 ? (
+        <p className="first-reading" role="status">
+          Waiting for a second reading
+        </p>
+      ) : (
+        <div className="trend-grid">
+          {metrics.map(([name, unit], i) => {
+            const lines = series(samples, i, compact ? 60000 : 100000);
+            const peak = Math.max(0, ...lines.flat().map((p) => p[1]));
+            const y = (n: number) => 65 - (60 * n) / (peak || 1);
+            const value = current?.values[i];
+            return (
+              <div className="trend" key={name}>
+                <div>
+                  {name}
+                  <b>
+                    {value == null
+                      ? "No reading"
+                      : number.format(value) + " " + unit}
+                  </b>
+                </div>
+                <svg
+                  viewBox="0 0 300 70"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  onPointerMove={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    inspect((e.clientX - r.left) / r.width);
+                  }}
+                  onPointerLeave={() => setCursor(null)}
+                >
+                  <path
+                    d="M2 5H298M2 35H298M2 65H298"
+                    stroke="var(--line)"
+                    strokeDasharray="3 3"
+                  />
+                  {lines.map((line) => (
+                    <g key={line[0][0]}>
+                      {line.length > 1 ? (
+                        <polyline
+                          points={line
+                            .map(([t, v]) => x(t) + "," + y(v))
+                            .join(" ")}
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ) : (
+                        <circle
+                          cx={x(line[0][0])}
+                          cy={y(line[0][1])}
+                          r="2"
+                          fill="currentColor"
+                        />
+                      )}
+                    </g>
+                  ))}
+                  {current && (
+                    <line
+                      x1={x(current.at)}
+                      x2={x(current.at)}
+                      y1="3"
+                      y2="67"
+                      stroke="var(--chart-muted)"
+                    />
+                  )}
+                  {value != null && (
+                    <circle
+                      cx={x(current.at)}
+                      cy={y(value)}
+                      r="3"
+                      fill="currentColor"
+                    />
+                  )}
+                </svg>
+                <small>
+                  {samples.length === 1 && value != null
+                    ? "Waiting for a second reading"
+                    : lines.length
+                      ? "Peak " + number.format(peak) + " " + unit
+                      : "No samples in this range"}
+                </small>
               </div>
-              <svg
-                viewBox="0 0 300 70"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-                onPointerMove={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  inspect((e.clientX - r.left) / r.width);
-                }}
-                onPointerLeave={() => setCursor(null)}
-              >
-                <path
-                  d="M2 5H298M2 35H298M2 65H298"
-                  stroke="var(--line)"
-                  strokeDasharray="3 3"
-                />
-                {lines.map((line) => (
-                  <g key={line[0][0]}>
-                    {line.length > 1 ? (
-                      <polyline
-                        points={line
-                          .map(([t, v]) => x(t) + "," + y(v))
-                          .join(" ")}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    ) : (
-                      <circle
-                        cx={x(line[0][0])}
-                        cy={y(line[0][1])}
-                        r="2"
-                        fill="currentColor"
-                      />
-                    )}
-                  </g>
-                ))}
-                {current && (
-                  <line
-                    x1={x(current.at)}
-                    x2={x(current.at)}
-                    y1="3"
-                    y2="67"
-                    stroke="var(--chart-muted)"
-                  />
-                )}
-                {value != null && (
-                  <circle
-                    cx={x(current.at)}
-                    cy={y(value)}
-                    r="3"
-                    fill="currentColor"
-                  />
-                )}
-              </svg>
-              <small>
-                {samples.length === 1 && value != null
-                  ? "Waiting for a second reading"
-                  : lines.length
-                    ? "Peak " + number.format(peak) + " " + unit
-                    : "No samples in this range"}
-              </small>
-            </div>
-          );
-        })}
-      </div>
-      {current && (
+            );
+          })}
+        </div>
+      )}
+      {current && (!compact || samples.length > 1) && (
         <div className="trend-time">
           <time>{clock(start)}</time>
           <input
@@ -199,8 +204,9 @@ export function History({
           </button>
         )}
         <small>
-          Collected in this tab while {compact ? "this drawer" : "inventory"} is
-          active. Gaps indicate missing readings. Reload clears history.
+          {compact
+            ? "This tab only. Reload clears history."
+            : "Collected in this tab while inventory is active. Gaps indicate missing readings. Reload clears history."}
         </small>
       </div>
     </section>

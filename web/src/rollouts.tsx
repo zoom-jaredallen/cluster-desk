@@ -1,3 +1,5 @@
+import { RotateCw } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { observationLink } from "./diagnostics-navigation";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -438,14 +440,14 @@ function RolloutDetailView({
       <PageActions>
         <Refresh busy={result.busy} sampled={result.sampled} onClick={refresh} />
         {canRestart && (
-          <button
+          <IconButton
+            name="Review restart"
+            icon={<RotateCw />}
             className="primary"
             onClick={() =>
               setReview({ operation: "restart", workload: detail.workload })
             }
-          >
-            Review restart
-          </button>
+          />
         )}
       </PageActions>
       <p className="rollout-identity">

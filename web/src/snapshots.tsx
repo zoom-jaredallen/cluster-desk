@@ -1,3 +1,5 @@
+import { Archive, Camera, History, RefreshCw, Trash2 } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { snapshotDirectoryLink as directoryLink } from "./storage-navigation";
 import { useState } from "react";
 import type {
@@ -181,16 +183,18 @@ function SnapshotDirectory({ namespace, revision, writable }: Props) {
     <div className="storage-recovery-stack">
       {writable && available && (
         <PageActions>
-          <button type="button" onClick={() => setAction("backup")}>
-            Create backup
-          </button>
-          <button
-            type="button"
+          <IconButton
+            name="Create backup"
+            icon={<Archive />}
+            onClick={() => setAction("backup")}
+          />
+          <IconButton
+            name="New snapshot"
+            icon={<Camera />}
+
             className="primary"
             onClick={() => setAction("snapshot")}
-          >
-            New snapshot
-          </button>
+          />
         </PageActions>
       )}
       <section
@@ -295,26 +299,29 @@ function SnapshotDetail({
   return (
     <div className="network-detail storage-recovery-detail">
       <PageActions>
-        <button
-          type="button"
+        <IconButton
+          name="Refresh snapshot"
+          icon={<RefreshCw />}
+
           onClick={() => setRefresh((v) => v + 1)}
           disabled={result.busy}
-        >
-          Refresh snapshot
-        </button>
+        />
         {writable && item?.deletable && (!notice || notice.claim) && (
-          <button type="button" onClick={() => setAction("delete")}>
-            Delete snapshot
-          </button>
+          <IconButton
+            name="Delete snapshot"
+            icon={<Trash2 />}
+            onClick={() => setAction("delete")}
+            className="destructive"
+          />
         )}
         {writable && item?.restorable && (!notice || notice.claim) && (
-          <button
-            type="button"
+          <IconButton
+            name="Restore to new claim"
+            icon={<History />}
+
             className="primary"
             onClick={() => setAction("restore")}
-          >
-            Restore to new claim
-          </button>
+          />
         )}
       </PageActions>
       <header>

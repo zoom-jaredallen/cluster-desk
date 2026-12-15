@@ -5,8 +5,43 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type ButtonHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
+
+type ButtonProps = Pick<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "aria-haspopup" | "aria-expanded" | "aria-controls" | "disabled"
+>;
+
+export function IconButton({
+  name,
+  icon,
+  onClick,
+  className = "",
+  description,
+  ...props
+}: ButtonProps & {
+  name: string;
+  icon: ReactNode;
+  onClick: () => void;
+  className?: string;
+  description?: string;
+}) {
+  return (
+    <ToolButton
+      name={name}
+      icon={icon}
+      run={onClick}
+      description={description || ""}
+      iconOnly
+      styleName={"action-icon " + className}
+      {...props}
+      disabled={props.disabled && !description}
+      blocked={props.disabled ? description : undefined}
+    />
+  );
+}
 
 export function ToolButton({
   name,
@@ -17,7 +52,9 @@ export function ToolButton({
   run,
   pressed,
   styleName = "",
-}: {
+  iconOnly = false,
+  ...props
+}: ButtonProps & {
   name: string;
   label?: string;
   icon: ReactNode;
@@ -26,6 +63,7 @@ export function ToolButton({
   run: () => void;
   pressed?: boolean;
   styleName?: string;
+  iconOnly?: boolean;
 }) {
   const id = useId(),
     button = useRef<HTMLButtonElement>(null),
@@ -33,6 +71,23 @@ export function ToolButton({
   const [open, show] = useState(false),
     timer = useRef<number>(0);
   const why = blocked || description;
+  const held = useRef(false);
+  const hold = useRef<number>(0);
+  function clearHold() {
+    window.clearTimeout(hold.current);
+  }
+  useEffect(() => clearHold, []);
+  function startHold(e: React.PointerEvent<HTMLButtonElement>) {
+    clearHold();
+    held.current = false;
+    if (e.pointerType !== "touch") return;
+    const target = e.currentTarget;
+    hold.current = window.setTimeout(() => {
+      held.current = true;
+      target.focus({ preventScroll: true });
+      show(true);
+    }, 450);
+  }
   function hide() {
     window.clearTimeout(timer.current);
     show(false);
@@ -80,14 +135,24 @@ export function ToolButton({
   return (
     <>
       <button
+        {...props}
         type="button"
+        onPointerDown={startHold}
+        onPointerCancel={clearHold}
+        onPointerUp={clearHold}
+        onContextMenu={(e) => {
+          if (held.current) e.preventDefault();
+        }}
         ref={button}
         className={"vm-tool " + styleName}
         aria-label={name}
-        aria-describedby={id}
-        aria-disabled={!!blocked}
+        aria-describedby={!iconOnly && why ? id : undefined}
+        aria-description={iconOnly && why ? why : undefined}
+        aria-disabled={!!blocked || props.disabled}
         aria-pressed={pressed}
-        onMouseEnter={() => delay(true)}
+        onMouseEnter={() => {
+          if (!held.current) delay(true);
+        }}
         onMouseLeave={() => delay(false)}
         onFocus={() => {
           window.clearTimeout(timer.current);
@@ -95,6 +160,11 @@ export function ToolButton({
         }}
         onBlur={hide}
         onClick={(event) => {
+          if (held.current && event.detail !== 0) {
+            event.preventDefault();
+            held.current = false;
+            return;
+          }
           // WebKit does not focus clicked buttons. Give the drawer a return target.
           event.currentTarget.focus({ preventScroll: true });
           hide();
@@ -103,9 +173,9 @@ export function ToolButton({
         }}
       >
         {icon}
-        <span>{label}</span>
+        {iconOnly ? null : <span>{label}</span>}
       </button>
-      {open ? (
+      {open && (
         createPortal(
           <div
             ref={tip}
@@ -116,15 +186,12 @@ export function ToolButton({
             onMouseLeave={() => delay(false)}
           >
             <strong>{label}</strong>
-            <div>{why}</div>
+            {why && <div>{why}</div>}
           </div>,
-          document.body,
+          button.current?.closest("dialog") ?? document.body,
         )
-      ) : (
-        <span hidden id={id}>
-          {why}
-        </span>
       )}
+      {!iconOnly && !open && why && <span hidden id={id}>{why}</span>}
     </>
   );
 }

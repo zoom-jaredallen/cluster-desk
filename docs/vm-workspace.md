@@ -6,7 +6,9 @@ Collapse the explorer for the fleet table. On desktop the top bar also collapses
 
 ## Use the toolbar
 
-The inventory, inspector and full guest page share Start, Stop, Restart, Console, Settings, More and a separate trash icon. Hover or focus an icon for its purpose and any restriction. Escape dismisses the hint. **More** lists actions with their names and explanations, including Settings on narrow screens. The tag icon toggles labels and remembers the choice in this browser. Touch devices start with labels visible.
+Select a guest to see its power controls. The first icon starts a stopped VM, pauses a running VM or resumes a paused VM. Stop and Restart stay in place. The trash icon opens a separate deletion review.
+
+Hover, focus or press and hold an icon to see its purpose and any restriction. Escape dismisses the hint. **More** lists all commands, including Settings on narrow screens. To keep labels beside the icons, use **More → Show action labels** on the guest page or the captions icon in the inventory. This browser remembers the choice.
 
 Click unused space in a row to select that VM alone. Open its name to work on that guest independently of any fleet selection. The IP column favours a usable IPv4 address and keeps the row compact. Select **+N** for the reported addresses by interface. Search also matches the additional addresses.
 

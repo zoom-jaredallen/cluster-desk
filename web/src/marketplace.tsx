@@ -1,3 +1,5 @@
+import { Download, X, Info, History, Activity as Health } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { createPortal } from "react-dom";
 import { AppIcon } from "./app-icon";
 import { MarketShowcase, matchingCharts } from "./market-showcase";
@@ -544,11 +546,15 @@ export function Lifecycle({
                 </summary>
                 <pre style={{ overflowX: "auto" }}>{plan.manifest}</pre>
               </details>
-              <button onClick={download}>
-                {plan.change
-                  ? "Download GitOps patches"
-                  : "Download GitOps manifest"}
-              </button>
+              <IconButton
+                name={
+                  plan.change
+                    ? "Download GitOps patches"
+                    : "Download GitOps manifest"
+                }
+                icon={<Download />}
+                onClick={download}
+              />
               {id === "cert-manager" &&
                 !dependency &&
                 plan.change &&
@@ -751,7 +757,7 @@ function ControllerCatalog({
         {matches.map((pkg) => {
           return (
             <section className="app-entry" key={pkg.id}>
-              <AppIcon id={pkg.id}/>
+              <AppIcon id={pkg.id} />
               <div className="package-name">
                 <h3>{pkg.name}</h3>
                 {!view && <p>{pkg.description}</p>}
@@ -763,29 +769,35 @@ function ControllerCatalog({
                 {!selection &&
                   pkg.state === "detected" &&
                   installed.has(pkg.moduleId) && (
-                    <button onClick={() => openModule(pkg.moduleId)}>
-                      {pkg.id === "cert-manager"
-                        ? "Open Certificates"
-                        : "Open " + pkg.name}
-                      <ArrowUpRight size={15} />
-                    </button>
+                    <IconButton
+                      name={
+                        pkg.id === "cert-manager"
+                          ? "Open Certificates"
+                          : "Open " + pkg.name
+                      }
+                      icon={<ArrowUpRight />}
+                      onClick={() => openModule(pkg.moduleId)}
+                    />
                   )}
-                <button
-                  aria-label={
+                <IconButton
+                  name={
                     view
                       ? (view === "updates"
                           ? "Check versions of "
                           : "Check status of ") + pkg.name
                       : `Review · View package: ${pkg.name}`
                   }
+                  icon={
+                    view === "updates" ? (
+                      <History />
+                    ) : view ? (
+                      <Health />
+                    ) : (
+                      <Info />
+                    )
+                  }
                   onClick={() => openPackage("controller", pkg.id)}
-                >
-                  {view === "updates"
-                    ? "Check versions"
-                    : view
-                      ? "Check status"
-                      : "Details"}
-                </button>
+                />
               </div>
             </section>
           );
@@ -803,14 +815,21 @@ function ControllerCatalog({
             ) : (
               <>
                 No matching applications.{" "}
-                <button onClick={clear}>Clear search</button>
+                {clear && (
+                  <IconButton
+                    name="Clear search"
+                    icon={<X />}
+                    onClick={clear}
+                  />
+                )}
               </>
             )}
           </div>
         )}
       {!result.error &&
         !query &&
-        view && !entries.length &&
+        view &&
+        !entries.length &&
         !groups.length &&
         !registry.busy && (
           <p className="empty">The catalog has no package entries.</p>

@@ -1,3 +1,4 @@
+import { IconButton } from "./vm-tool-button";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, Columns3 } from "lucide-react";
@@ -139,16 +140,15 @@ export function TableSettings<T>({
   }
   return (
     <>
-      <button
-        type="button"
+      <IconButton
+        name={"Table settings for " + name}
+        icon={<Columns3 />}
+
         className="table-settings"
         aria-haspopup="dialog"
-        aria-label={"Table settings for " + name}
+
         onClick={() => setOpen(true)}
-      >
-        <Columns3 size={16} />
-        Layout
-      </button>
+      />
       {open &&
         createPortal(
           <Drawer

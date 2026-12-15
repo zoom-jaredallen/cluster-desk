@@ -1,3 +1,4 @@
+import { IconButton } from "./vm-tool-button";
 import {useVisitedResource} from "./visited-resource";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
@@ -1183,9 +1184,11 @@ function CertificateDetail({
           </button>
         )}
         {writable && (
-          <button type="button" onClick={() => setExport(true)}>
-            <Download size={15} aria-hidden /> Export
-          </button>
+          <IconButton
+            name="Export"
+            icon={<Download />}
+            onClick={() => setExport(true)}
+          />
         )}
       </PageActions>
       <header className="certificate-detail-head">

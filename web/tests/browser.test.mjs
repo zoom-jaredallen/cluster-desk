@@ -3129,7 +3129,7 @@ test("operator reviews running actions with the current instance identity", asyn
   await page.getByRole("button", { name: "pi-vm", exact: true }).click();
   await vmTab(page, "Settings");
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Pause", exact: true }).click();
   assert.equal(writes.length, 0);
   await page.getByRole("button", { name: "Pause 1 VM" }).click();
   await page.getByText("Accepted", { exact: true }).waitFor();
@@ -9042,7 +9042,7 @@ test("RC19 explorer, saved views, inspector, direct links and stale identities",
   await page.getByRole("button", { name: "Save current view" }).click();
   await page.getByRole("link", { name: "Edge guests" }).click();
   await page.getByRole("button", { name: "Inspector", exact: true }).click();
-  await page.getByText(/No second ARM64/).waitFor();
+  await page.getByText(/Single visible ARM64 host/).waitFor();
   await page.setViewportSize({ width: 320, height: 760 });
   assert.ok(
     await page.evaluate(
@@ -10101,12 +10101,13 @@ test("RC25 selectable inventory caps mixed scopes at 50 and keeps the toolbar re
   );
 });
 
-test("RC25 touch labels, action names and blocked reasons fit a narrow viewport", async (t) => {
+test("Touch icons, optional labels and blocked reasons fit a narrow viewport", async (t) => {
   const { page } = await fixture(t, { touch: true });
   await access(page, "administrator");
   await page.goto(base + "/#/vms");
   await page.getByLabel("Select VMs on this page").check();
   const bar = page.getByRole("group", { name: "VM actions" });
+  await bar.getByRole("button", {name:"Show action labels",pressed:false}).tap();
   await bar
     .getByRole("button", { name: "Show action labels", pressed: true })
     .waitFor();
@@ -13796,4 +13797,62 @@ test("interrupted rollout confirmation makes the uncertainty explicit and discar
   assert.equal(writes[2].confirm, undefined);
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
+});
+
+test("VM power controls expose pause directly and describe it before any write", async (t) => {
+  const { page } = await fixture(t);
+  await access(page, "administrator");
+  const writes = await administration(page, {
+    ...adminReport,
+    name: "pi-vm",
+    uid: "vm-running",
+    instanceUID: "running-boot",
+    instanceVersion: "24",
+    actions: ["pause", "restart"],
+  });
+  await page.goto(base + "/#/vms");
+  await page.getByRole("button", { name: "pi-vm", exact: true }).click();
+  const bar = page.getByRole("group", { name: "VM actions" });
+  const pause = bar.getByRole("button", { name: "Pause", exact: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await pause.waitFor();
+  const positions = await bar
+    .locator("button:visible")
+    .evaluateAll((buttons) =>
+      buttons.map((b) => Math.round(b.getBoundingClientRect().top)),
+    );
+  assert.equal(new Set(positions).size, 1);
+  await pause.focus();
+  await page.getByRole("tooltip").getByText("Pause", { exact: true }).waitFor();
+  assert.equal(await pause.innerText(), "");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("tooltip").count(), 0);
+  await pause.click();
+  await page.getByRole("button", { name: "Pause 1 VM" }).waitFor();
+  assert.equal(writes.length, 0);
+});
+test("icon tools show names on focus and touch hold without activating", async (t) => {
+  const { page } = await fixture(t, { touch: true });
+  await access(page, "administrator");
+  await page.goto(base + "/#/disks");
+  const add = page.getByRole("button", { name: "Create blank disk" });
+  await add.focus();
+  await page.getByRole("tooltip").getByText("Create blank disk").waitFor();
+  await page.keyboard.press("Escape");
+  await add.blur();
+  assert.ok((await add.boundingBox()).height >= 44);
+  const box = await add.boundingBox();
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: box.x + 15, y: box.y + 15 }],
+  });
+  await page.getByRole("tooltip").waitFor();
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await add.tap();
+  await page.getByRole("dialog").waitFor();
 });

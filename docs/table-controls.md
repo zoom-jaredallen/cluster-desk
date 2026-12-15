@@ -1,5 +1,7 @@
 # Finding resources in Cluster Desk
 
+Hover, focus or press and hold a toolbar icon to see what it does. Use the filter icon to narrow the list, the columns icon for table settings, and the left and right arrows to move between pages.
+
 ## Search and narrow the list
 
 Type one or more words in the search box. Each word must match somewhere in the same row. Matching ignores case. For example, `running amd64` finds running VMs with an AMD64 guest or host. Use **Host architecture** to select where a VM is actually running.

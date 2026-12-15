@@ -1,3 +1,5 @@
+import { Pencil, UploadCloud } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { ServiceEditor } from "./load-balancer-editor";
 import { useEffect, useState } from "react";
 import type { LBList, LBService, LBBackend, LBPort } from "./api/generated";
@@ -541,18 +543,21 @@ export function LoadBalancers({
       {writable && !withdrawing && (
         <PageActions>
           {!name ? (
-            <button className="primary" onClick={() => open({ remove: false })}>
-              Publish service
-            </button>
+            <IconButton
+              name="Publish service"
+              icon={<UploadCloud />}
+              className="primary"
+              onClick={() => open({ remove: false })}
+            />
           ) : detail.data?.managed ? (
             <>
               {detail.data.editable && (
-                <button
+                <IconButton
+                  name="Edit service"
+                  icon={<Pencil />}
                   className="primary"
                   onClick={() => open({ initial: detail.data, remove: false })}
-                >
-                  Edit service
-                </button>
+                />
               )}
               <button
                 onClick={() => open({ initial: detail.data, remove: true })}

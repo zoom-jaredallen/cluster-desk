@@ -1,5 +1,6 @@
 import { useState, lazy, Suspense } from "react";
-import { Package, ArrowUpRight } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
+import { Package, ArrowUpRight, Info } from "lucide-react";
 import type { ExtensionInventory, MarketPackage } from "./api/generated";
 import { Drawer } from "./components";
 import { canReviewOffer } from "./viewer-versions";
@@ -139,17 +140,20 @@ export function DiscoverPackages({
                 </div>
                 <div className="market-actions">
                   {item?.enabled && installed.has(p.id) && (
-                    <button onClick={() => openModule(p.id)}>
-                      Open {p.id === "flux-sources" ? "Flux Sources" : p.title}
-                      <ArrowUpRight size={15} />
-                    </button>
+                    <IconButton
+                      name={
+                        "Open " +
+                        (p.id === "flux-sources" ? "Flux Sources" : p.title)
+                      }
+                      icon={<ArrowUpRight />}
+                      onClick={() => openModule(p.id)}
+                    />
                   )}
-                  <button
-                    aria-label={"Inspect " + p.id}
+                  <IconButton
+                    name={"Inspect " + p.id}
+                    icon={<Info />}
                     onClick={() => openPackage("registry", p.id, p.digest)}
-                  >
-                    Details
-                  </button>
+                  />
                 </div>
               </section>
             );

@@ -1,3 +1,5 @@
+import { ArrowUpCircle, Settings2, Trash2, Undo2 } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { marketParams, marketURL } from "./market-navigation";
 import { ApplicationWorkspace } from "./application-workspace";
 import { lazy, Suspense, useState, useEffect } from "react";
@@ -168,9 +170,21 @@ export default function Applications({
                           {["update", "rollback", "delete"]
                             .filter((a) => item.actions.includes(a))
                             .map((a) => (
-                              <button key={a} onClick={() => edit(item, a)}>
-                                {verbs[a]}
-                              </button>
+                              <IconButton
+                                name={verbs[a]}
+                                icon={
+                                  a === "delete" ? (
+                                    <Trash2 />
+                                  ) : a === "rollback" ? (
+                                    <Undo2 />
+                                  ) : (
+                                    <ArrowUpCircle />
+                                  )
+                                }
+                                key={a}
+                                onClick={() => edit(item, a)}
+                                className={a === "delete" ? "destructive" : ""}
+                              />
                             ))}
                         </div>
                       </div>
@@ -191,9 +205,11 @@ export default function Applications({
                       </small>
                     </div>
                     <div className="market-actions">
-                      <button
+                      <IconButton
+                        name={"Configure " + a.name}
+                        icon={<Settings2 />}
                         disabled={!list?.canCreate}
-                        aria-label={"Configure " + a.name}
+
                         onClick={() =>
                           setDraft({
                             action: "create",
@@ -209,9 +225,7 @@ export default function Applications({
                             },
                           })
                         }
-                      >
-                        Configure
-                      </button>
+                      />
                     </div>
                   </div>
                 ))}

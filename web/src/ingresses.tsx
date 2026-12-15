@@ -1,3 +1,5 @@
+import { Plus } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { useEffect, useState } from "react";
 import type { IngressList, IngressSummary } from "./api/generated";
 import { NameList, PageActions, Pair, Status } from "./components";
@@ -328,9 +330,12 @@ export function Ingresses({
       {writable && (
         <PageActions>
           {!route.name ? (
-            <button className="primary" onClick={() => startCreation(true)}>
-              Create ingress
-            </button>
+            <IconButton
+              name="Create ingress"
+              icon={<Plus />}
+              className="primary"
+              onClick={() => startCreation(true)}
+            />
           ) : row?.managed && !isPending ? (
             <button onClick={() => startWithdrawal(row)}>
               Withdraw ingress

@@ -1,3 +1,4 @@
+import { IconButton } from "./vm-tool-button";
 import { withTableDefaults } from "./table-presentation";
 import { preferenceKey, isSharedLogin } from "./preference-key";
 import { useProfile } from "./desk-profile";
@@ -10,6 +11,15 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  LayoutDashboard,
+  SquareTerminal,
+  Cpu,
+  Globe,
+  History,
+  Activity,
+  Settings2,
+  TriangleAlert,
+  Info,
   Bookmark,
   Boxes,
   ChevronDown,
@@ -38,6 +48,33 @@ import {
 } from "./vm-route";
 import "./vm-workspace.css";
 
+const sectionIcons = {
+  Overview: LayoutDashboard,
+  Console: SquareTerminal,
+  Hardware: Cpu,
+  Network: Globe,
+  Recovery: History,
+  Events: Activity,
+  Settings: Settings2,
+};
+function HostAdvice({ vm, nodes }: { vm: VM; nodes: Snapshot["nodes"] }) {
+  const arch = vm.hostArch || vm.guestArch;
+  const single =
+    arch &&
+    nodes.some((n) => n.name === vm.node) &&
+    !nodes.some((n) => n.name !== vm.node && n.arch === arch);
+  return (
+    <div className={"vm-advice" + (single ? " host-warning" : "")}>
+      {single ? <TriangleAlert size={20} /> : <Info size={19} />}
+      <div>
+        {single && <strong>Single visible {arch.toUpperCase()} host</strong>}
+        {single
+          ? "Plan for an interruption before draining this node."
+          : placement(vm, nodes)}
+      </div>
+    </div>
+  );
+}
 const defaultColumns = ["arch", "node", "guest", "address"];
 const group = (v: VM, node: boolean) =>
   node ? v.node || "Unassigned" : v.namespace;
@@ -445,16 +482,20 @@ export function VMWorkspace({
           {other > 0 ? " · Unknown " + other : ""}
         </span>
         {!tree && (
-          <button onClick={() => setTree(true)}>
-            <PanelLeft size={16} />
-            Explorer
-          </button>
+          <IconButton
+            name="Explorer"
+            icon={<PanelLeft />}
+            onClick={() => setTree(true)}
+          />
         )}
-        <button onClick={() => show("Saved views")}>
-          <Bookmark size={16} />
-          Saved views
-        </button>
-        <button
+        <IconButton
+          name="Saved views"
+          icon={<Bookmark />}
+          onClick={() => show("Saved views")}
+        />
+        <IconButton
+          name="Inspector"
+          icon={<PanelRight />}
           disabled={!rows.length}
           onClick={() =>
             (location.hash = guestURL(
@@ -464,10 +505,7 @@ export function VMWorkspace({
               true,
             ))
           }
-        >
-          <PanelRight size={16} />
-          Inspector
-        </button>
+        />
       </div>
       <Catalog
         key={listKey}
@@ -642,16 +680,21 @@ export function VMWorkspace({
                 {inspect ? " Full page" : " Inspector"}
               </a>
             </div>
-            <div className="vm-title">
-              <h1>{v.name}</h1>
-              <FluxMark owner={v.fluxOwner} />
-              <Status value={v.status} />
-            </div>
-            <p>
-              {v.namespace} ·{" "}
-              {v.guestArch?.toUpperCase() || "Unknown architecture"} ·{" "}
-              {v.node || "Unassigned"}
-            </p>
+            <header className="guest-heading">
+              <Monitor className="guest-symbol" aria-hidden="true" />
+              <div>
+                <div className="vm-title">
+                  <h1>{v.name}</h1>
+                  <FluxMark owner={v.fluxOwner} />
+                  <Status value={v.status} />
+                </div>
+                <p>
+                  {v.namespace} ·{" "}
+                  {v.guestArch?.toUpperCase() || "Unknown architecture"} ·{" "}
+                  {v.node || "Unassigned"}
+                </p>
+              </div>
+            </header>
             <VMToolbar
               disks={s.disks}
               admin={admin}
@@ -662,22 +705,30 @@ export function VMWorkspace({
               clear={() => setSelection([])}
               refresh={refresh}
             >
-              <nav className="vm-tabs" aria-label="VM sections">
-                {panes.map((t) => (
-                  <a
-                    key={t}
-                    aria-current={t === pane ? "page" : undefined}
-                    href={guestURL(v, t, inspect)}
-                  >
-                    {t}
-                  </a>
-                ))}
-              </nav>
-              {["Overview", "Hardware"].includes(pane) && v.node && (
-                <p className="vm-advice">{placement(v, s.nodes)}</p>
-              )}
-              <div key={pane} className="vm-content">
-                {panel(v, pane)}
+              <div className="guest-sections">
+                <nav className="vm-tabs" aria-label="VM sections">
+                  {panes.map((t) => {
+                    const Icon = sectionIcons[t];
+                    return (
+                      <a
+                        key={t}
+                        aria-current={t === pane ? "page" : undefined}
+                        href={guestURL(v, t, inspect)}
+                      >
+                        <Icon size={17} aria-hidden="true" />
+                        {t}
+                      </a>
+                    );
+                  })}
+                </nav>
+                <div className="guest-pane">
+                  {["Overview", "Hardware"].includes(pane) && v.node && (
+                    <HostAdvice vm={v} nodes={s.nodes} />
+                  )}
+                  <div key={pane} className="vm-content">
+                    {panel(v, pane)}
+                  </div>
+                </div>
               </div>
             </VMToolbar>
           </article>

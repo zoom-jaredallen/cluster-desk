@@ -1,3 +1,4 @@
+import { IconButton } from "./vm-tool-button";
 import { useState } from "react";
 import { GitBranch, Globe, Network, Plus, Trash2 } from "lucide-react";
 import { Drawer, PageActions, Pair } from "./components";
@@ -190,16 +191,15 @@ export function VirtualNetworks({
     <>
       <PageActions>
         {admin && (
-          <button
+          <IconButton
+            name="Create network"
+            icon={<Plus />}
             className="primary"
             onClick={() => {
               setNotice("");
               open(true);
             }}
-          >
-            <Plus size={16} />
-            Create network
-          </button>
+          />
         )}
       </PageActions>
       {notice && (

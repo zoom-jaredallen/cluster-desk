@@ -1,0 +1,186 @@
+/* Toolbar commands share an optical size. Native form actions keep their labels. */
+.workspace button.action-icon,
+.vm-body .vm-toolbar:not(.with-labels) button.vm-tool,
+dialog button.action-icon {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  flex: none;
+  border-radius: 9px;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.workspace button.action-icon:not(.primary),
+dialog button.action-icon:not(.primary),
+.vm-body .vm-toolbar:not(.with-labels) button.vm-tool {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+}
+.workspace button.action-icon svg,
+dialog button.action-icon svg,
+.vm-toolbar .vm-tool svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+button.action-icon.table-filters b {
+  position: absolute;
+  right: -1px;
+  top: 0;
+  border-radius: 50%;
+  background: var(--primary-bg);
+  color: white;
+  font: 600 11px/16px system-ui;
+  min-width: 16px;
+}
+.workspace button.action-icon.destructive,
+dialog button.action-icon.destructive,
+.vm-body .vm-toolbar:not(.with-labels) button.vm-tool.trash {
+  color: var(--danger-text);
+}
+.vm-body
+  .vm-toolbar:not(.with-labels)
+  button.vm-tool.start[aria-disabled="false"] {
+  color: var(--success-text);
+}
+.vm-toolbar .vm-tool:is(.start, .pause, .stop, .resume) svg {
+  fill: currentColor;
+  stroke-width: 1.3;
+  width: 18px;
+  height: 18px;
+}
+.workspace
+  button.action-icon:not(.primary):is(
+    :hover,
+    :focus-visible,
+    [aria-expanded="true"]
+  ):enabled,
+dialog button.action-icon:not(.primary):enabled:hover,
+.vm-body
+  .vm-toolbar:not(.with-labels)
+  button.vm-tool[aria-disabled="false"]:is(:hover, :focus-visible) {
+  background: var(--wash);
+  color: var(--accent);
+}
+.vm-body
+  .vm-toolbar:not(.with-labels)
+  button.vm-tool.trash[aria-disabled="false"]:hover,
+button.action-icon.destructive:not(.primary):enabled:hover {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+}
+.vm-body .vm-toolbar:not(.with-labels) button.vm-tool[aria-disabled="true"] {
+  color: var(--muted);
+  background: transparent;
+  opacity: 0.58;
+}
+button.action-icon:active:enabled,
+.vm-tool[aria-disabled="false"]:active {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.vm-tooltip {
+  border: 1px solid #ffffff38;
+  background: #10293d;
+  box-shadow:
+    0 3px 12px #0002,
+    0 8px 30px #0001;
+}
+.vm-tooltip strong:only-child {
+  margin: 0;
+}
+.vm-toolbar .vm-tools + .vm-tools {
+  border-color: var(--control-line);
+}
+.vm-body .fleet-power.vm-toolbar:not(.with-labels) {
+  padding: 5px 8px;
+}
+.vm-toolbar:not(.with-labels) .vm-tools {
+  gap: 2px;
+}
+.vm-detail > .vm-toolbar:not(.with-labels) {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+@media (pointer: coarse), (max-width: 840px) {
+  .workspace button.action-icon,
+  .vm-body .vm-toolbar:not(.with-labels) button.vm-tool,
+  dialog button.action-icon {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 720px) {
+  .vm-body .vm-toolbar:not(.with-labels) button.vm-tool.settings {
+    display: none;
+  }
+  .vm-detail .vm-toolbar:not(.with-labels) .vm-selection {
+    order: 0;
+    width: auto;
+    margin-left: auto;
+  }
+  .vm-detail .vm-toolbar:not(.with-labels) .vm-command {
+    width: auto;
+    flex: 1 1 auto;
+  }
+  .vm-body .vm-toolbar:not(.with-labels) .vm-command {
+    gap: 4px;
+  }
+  .vm-body .vm-toolbar:not(.with-labels) .vm-tools {
+    gap: 0;
+  }
+}
+
+@container guest (max-width:750px) {
+  .vm-detail .vm-toolbar:not(.with-labels) .vm-command {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .vm-detail .vm-toolbar:not(.with-labels) .vm-tools.vm-danger-group {
+    margin: 0;
+  }
+}
+@container guest (max-width:440px) {
+  .vm-body .vm-detail .vm-toolbar:not(.with-labels) {
+    padding-inline: 5px;
+  }
+  .vm-detail .vm-toolbar:not(.with-labels) .vm-tools + .vm-tools {
+    padding-left: 3px;
+  }
+  .vm-detail .vm-toolbar:not(.with-labels) button.vm-tool.settings {
+    display: none;
+  }
+  .vm-detail .vm-toolbar:not(.with-labels) .vm-command {
+    gap: 1px;
+  }
+  .vm-detail .vm-toolbar:not(.with-labels) .vm-tools {
+    gap: 0;
+  }
+}
+
+.workspace button.action-icon[aria-disabled="true"]:not(:disabled) {
+  cursor: help;
+  color: var(--muted);
+  background: var(--subtle);
+  border-color: var(--line);
+}
+@media (max-width: 760px) {
+  .workspace .pagehead:has(.page-actions > .action-icon):not(:has(.vm-tools-toggle)) .page-actions {
+    display: flex;
+    width: auto;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .workspace main:is([data-page="disks"],[data-page="workloads"]) .pagehead > div:first-child {
+    flex-basis: auto;
+  }
+}

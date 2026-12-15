@@ -97,10 +97,11 @@ import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
 import "./adaptive.css";
+import "./action-icons.css";
 import { DeskNavigation, Library, Pin, SearchButton } from "./desk-navigation";
 import { groups, type Hit } from "./navigation";
 import { pageURL } from "./resource-route";
-import { ToolButton } from "./vm-tool-button";
+import { ToolButton, IconButton } from "./vm-tool-button";
 import { Ellipsis } from "lucide-react";
 import { clearTab } from "./tab-memory";
 import { preferenceKey, setPreferenceScope } from "./preference-key";
@@ -1294,53 +1295,50 @@ function App() {
                     </div>
                     <div className="page-actions" ref={setHeaderTarget}>
                       {page === "vms" && enabled && !moduleMissing && (
-                        <button
-                          type="button"
+                        <IconButton
+                          icon={<Ellipsis />}
                           className="vm-tools-toggle"
-                          aria-label={
-                            moreTools ? "Fewer VM tools" : "More VM tools"
-                          }
+                          name={moreTools ? "Fewer VM tools" : "More VM tools"}
                           aria-expanded={moreTools}
                           onClick={() => setMoreTools(!moreTools)}
-                        >
-                          <Ellipsis size={18} />{" "}
-                          {moreTools ? "Fewer tools" : "More"}
-                        </button>
+                        />
                       )}
                       {enabled &&
                         !moduleMissing &&
                         (optional || page === "vms" || page === "disks") && (
-                          <button onClick={() => setSheet({ type: "access" })}>
-                            <ShieldCheck size={16} />
-                            API access
-                          </button>
+                          <IconButton
+                            name="API access"
+                            icon={<ShieldCheck />}
+                            onClick={() => setSheet({ type: "access" })}
+                          />
                         )}
                       {enabled && page === "workloads" && writable && admin && (
-                        <button
+                        <IconButton
+                          name="Create workload"
+                          icon={<Plus />}
                           className="primary"
                           onClick={() => setSheet({ type: "workload" })}
-                        >
-                          <Plus size={16} />
-                          Create workload
-                        </button>
+                        />
                       )}
                       {enabled && page === "vms" && !moduleMissing && (
-                        <button
+                        <IconButton
+                          name="VM pools"
+                          icon={<Layers3 />}
                           className="pool-open"
                           onClick={() => setSheet({ type: "pools" })}
-                        >
-                          <Layers3 size={16} /> VM pools
-                        </button>
+                        />
                       )}
                       {enabled &&
                         page === "vms" &&
                         featureEnabled("disks") &&
                         !moduleMissing && (
-                          <button
+                          <IconButton
+                            name="Create VM"
+                            icon={<Plus />}
                             className="primary vm-create-action"
-                            aria-label="Create VM"
+
                             disabled={!writable}
-                            title={
+                            description={
                               writable
                                 ? "Create a stopped virtual machine"
                                 : allowed
@@ -1350,25 +1348,29 @@ function App() {
                                   : "Enable server writes (-allow-writes) to create VMs"
                             }
                             onClick={() => setSheet({ type: "create" })}
-                          >
-                            <Plus size={16} /> <span>Create VM</span>
-                          </button>
+                          />
                         )}
                       {enabled && page === "disks" && writable && (
-                        <button onClick={() => setSheet({ type: "blank" })}>
-                          <Plus size={16} /> Create blank disk
-                        </button>
+                        <IconButton
+                          name="Create blank disk"
+                          icon={<Plus />}
+                          onClick={() => setSheet({ type: "blank" })}
+                        />
                       )}
                       {enabled && page === "disks" && writable && admin && (
-                        <button onClick={() => setSheet({ type: "import" })}>
-                          <Download size={16} /> Import image
-                        </button>
+                        <IconButton
+                          name="Import image"
+                          icon={<Download />}
+                          onClick={() => setSheet({ type: "import" })}
+                        />
                       )}
                       {enabled && page === "disks" && (
-                        <button
+                        <IconButton
+                          name="Upload image"
+                          icon={<Upload />}
                           className="primary"
                           disabled={!canUpload}
-                          title={
+                          description={
                             canUpload
                               ? "Upload a local image"
                               : writable
@@ -1380,9 +1382,7 @@ function App() {
                                   : "Enable server writes (-allow-writes) to upload"
                           }
                           onClick={() => setSheet({ type: "upload" })}
-                        >
-                          <Upload size={16} /> Upload image
-                        </button>
+                        />
                       )}
                     </div>{" "}
                   </div>

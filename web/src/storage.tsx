@@ -1,3 +1,5 @@
+import { Expand, Trash2 } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import {useVisitedResource} from "./visited-resource";
 import { useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
@@ -640,12 +642,20 @@ function ClaimDetail({
       {(canGrow || canDelete) && writable && (
         <PageActions>
           {canGrow && (
-            <button className="primary" onClick={() => change("grow")}>
-              Grow claim
-            </button>
+            <IconButton
+              name="Grow claim"
+              icon={<Expand />}
+              className="primary"
+              onClick={() => change("grow")}
+            />
           )}
           {canDelete && (
-            <button onClick={() => change("delete")}>Delete claim</button>
+            <IconButton
+              name="Delete claim"
+              icon={<Trash2 />}
+              onClick={() => change("delete")}
+              className="destructive"
+            />
           )}
         </PageActions>
       )}
@@ -885,13 +895,14 @@ function ClassDetail({
       </header>
       {writable && detail.managed && (
         <PageActions>
-          <button
+          <IconButton
+            name="Delete StorageClass"
+            icon={<Trash2 />}
             onClick={() =>
               edit({ kind: "class", action: "delete", uid: detail.uid, name })
             }
-          >
-            Delete StorageClass
-          </button>
+            className="destructive"
+          />
         </PageActions>
       )}
       <section className="panel network-summary">
@@ -1023,22 +1034,22 @@ function StorageWorkspace({
       )}
       {!detail && tab === "claims" && writable && namespace && (
         <PageActions>
-          <button
+          <IconButton
+            name="New claim"
+            icon={<Plus />}
             className="primary"
             onClick={() => edit({ kind: "claim", action: "create", namespace })}
-          >
-            <Plus size={16} aria-hidden /> New claim
-          </button>
+          />
         </PageActions>
       )}
       {!detail && tab === "classes" && clusterWritable && (
         <PageActions>
-          <button
+          <IconButton
+            name="New StorageClass"
+            icon={<Plus />}
             className="primary"
             onClick={() => edit({ kind: "class", action: "create" })}
-          >
-            <Plus size={16} aria-hidden /> New StorageClass
-          </button>
+          />
         </PageActions>
       )}
       {ns && claim ? (

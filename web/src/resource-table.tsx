@@ -1,3 +1,5 @@
+import { ChevronLeft, ChevronRight, FilterX } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { createPortal } from "react-dom";
 import { Drawer } from "./components";
 import { Check, ChevronDown, Inbox, ListFilter } from "lucide-react";
@@ -388,7 +390,9 @@ export function useRows<T>({
         })}
       {drawer ? <label className="field">Sort by{orderControl}</label> : orderControl}
       {active && (
-        <button
+        <IconButton
+          name="Clear filters"
+          icon={<FilterX />}
           className="clear-filters"
           onClick={() =>
             change(
@@ -397,13 +401,11 @@ export function useRows<T>({
               ),
             )
           }
-        >
-          <X size={15} aria-hidden />
-          Clear filters
-        </button>
+        />
       )}
     </>
   );
+  const activeFacets = facets.filter(f=>settings[f.key]).length;
   const tools = (
     <div
       className="toolbar grid-tools"
@@ -420,18 +422,14 @@ export function useRows<T>({
         />
       </label>
       {collapseFacets && (
-        <button
+        <IconButton
           className="table-filters"
-          type="button"
+          name={activeFacets ? "Filters (" + activeFacets + ")" : "Filters"}
+          icon={<><ListFilter/>{activeFacets > 0 && <b aria-hidden="true">{activeFacets}</b>}</>}
           aria-haspopup={drawer ? "dialog" : undefined}
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
-        >
-          <ListFilter size={17} />
-          Filters{" "}
-          {facets.some((f) => settings[f.key]) &&
-            "(" + facets.filter((f) => settings[f.key]).length + ")"}
-        </button>
+        />
       )}
       {drawer && expanded
         ? createPortal(
@@ -505,15 +503,21 @@ export function useRows<T>({
       )}
       {last > 0 && (
         <div className="pager">
-          <button disabled={!current} onClick={() => move(current - 1)}>
-            Previous
-          </button>
+          <IconButton
+            name="Previous"
+            icon={<ChevronLeft />}
+            disabled={!current}
+            onClick={() => move(current - 1)}
+          />
           <span>
             Page {current + 1} of {last + 1}
           </span>
-          <button disabled={current === last} onClick={() => move(current + 1)}>
-            Next
-          </button>
+          <IconButton
+            name="Next"
+            icon={<ChevronRight />}
+            disabled={current === last}
+            onClick={() => move(current + 1)}
+          />
         </div>
       )}
     </footer>

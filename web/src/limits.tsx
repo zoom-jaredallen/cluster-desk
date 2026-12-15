@@ -1,3 +1,4 @@
+import { IconButton } from "./vm-tool-button";
 import { useState } from "react";
 import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import type {
@@ -220,19 +221,20 @@ function PolicyDetail({
     <>
       {writable && policy.managed && !policy.terminating && (
         <PageActions>
-          <button
+          <IconButton
+            name="Remove policy"
+            icon={<Trash2 />}
             disabled={busy}
             onClick={() => edit({ action: "delete", policy })}
-          >
-            <Trash2 size={16} aria-hidden /> Remove policy
-          </button>
-          <button
+            className="destructive"
+          />
+          <IconButton
+            name="Edit policy"
+            icon={<Pencil />}
             className="primary"
             disabled={busy}
             onClick={() => edit({ action: "update", policy })}
-          >
-            <Pencil size={16} aria-hidden /> Edit policy
-          </button>
+          />
         </PageActions>
       )}
       <div className="policy-heading">
@@ -368,13 +370,13 @@ function PolicyWorkspace({
         (data?.quotaState === "available" ||
           data?.limitRangeState === "available") && (
           <PageActions>
-            <button
+            <IconButton
+              name="Create policy"
+              icon={<Plus />}
               className="primary"
               disabled={inventory.busy}
               onClick={() => setEdit({ action: "create" })}
-            >
-              <Plus size={16} aria-hidden /> Create policy
-            </button>
+            />
           </PageActions>
         )}
       {notice && (

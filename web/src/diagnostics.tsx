@@ -2,7 +2,14 @@ import { guestURL, query } from "./vm-route";
 import { PodHistory } from "./history-view";
 import { useState } from "react";
 import { useVisibleRefresh } from "./use-visible-refresh";
-import { Download, RefreshCw, TriangleAlert, ChevronRight } from "lucide-react";
+import {
+  Cpu,
+  MemoryStick,
+  Download,
+  RefreshCw,
+  TriangleAlert,
+  ChevronRight,
+} from "lucide-react";
 import type { VM, VMDiagnostics } from "./api/generated";
 import { Pair, Status, Warnings } from "./components";
 import { useData } from "./use-data";
@@ -104,7 +111,7 @@ export function Diagnostics({
   summary?: boolean;
 }) {
   const [rev, setRev] = useState(0);
-  useVisibleRefresh(15000, () => setRev(v => v + 1));
+  useVisibleRefresh(15000, () => setRev((v) => v + 1));
   const url = vm.uid
     ? "/api/v1/namespaces/" +
       encodeURIComponent(vm.namespace) +
@@ -123,28 +130,46 @@ export function Diagnostics({
         {!d && busy && <p>Reading guest status…</p>}
         {d && (
           <>
-            <p>
-              {d.findings?.[0]?.title ||
-                guidance(d) ||
-                "Reported state · " + (d.status || vm.status || "Unknown")}
-            </p>
+            {(d.findings?.[0] ||
+              guidance(d) ||
+              (d.status && d.status !== vm.status)) && (
+              <p>
+                {d.findings?.[0]?.title ||
+                  guidance(d) ||
+                  "Reported state · " + d.status}
+              </p>
+            )}
             {d.findings?.[0] && <p>{d.findings[0].nextStep}</p>}
-            <small>Observed {stamp(d.sampledAt)}</small>
+            {d.sampledAt && <small>Observed {stamp(d.sampledAt)}</small>}
             {!d.launchers.length && <p>No launcher metrics reported.</p>}
             {d.launchers.map((p) => (
               <section key={p.uid || p.name}>
                 <h3>Launcher pod · {p.phase}</h3>
                 <small>{p.name} · Includes virtualization overhead</small>
-                <Pair name="CPU">
-                  {p.cpuCores == null
-                    ? "Unavailable"
-                    : Math.round(p.cpuCores * 1000) + " mCPU"}
-                </Pair>
-                <Pair name="Memory">
-                  {p.memoryMiB == null
-                    ? "Unavailable"
-                    : Math.round(p.memoryMiB) + " MiB"}
-                </Pair>
+                <div className="launcher-metrics">
+                  <div>
+                    <span>
+                      <Cpu size={17} />
+                      CPU
+                    </span>
+                    <strong>
+                      {p.cpuCores == null
+                        ? "Unavailable"
+                        : Math.round(p.cpuCores * 1000) + " mCPU"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>
+                      <MemoryStick size={18} />
+                      Memory
+                    </span>
+                    <strong>
+                      {p.memoryMiB == null
+                        ? "Unavailable"
+                        : Math.round(p.memoryMiB).toLocaleString() + " MiB"}
+                    </strong>
+                  </div>
+                </div>
                 {p.sampledAt && (
                   <small>Metrics sampled {stamp(p.sampledAt)}</small>
                 )}

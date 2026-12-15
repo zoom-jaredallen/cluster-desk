@@ -9,7 +9,7 @@ import {
   Ellipsis,
   Trash2,
   Pause,
-  Tags,
+  Captions,
   ListChecks,
   Star,
   X,
@@ -63,7 +63,7 @@ function initialLabels() {
       localStorage.getItem(labelsKey);
     if (saved !== null) return saved === "true";
   } catch {}
-  return matchMedia("(pointer: coarse)").matches;
+  return false;
 }
 function possible(v: VM, a: Power) {
   return a === "start" || a === "stop"
@@ -88,6 +88,13 @@ export function VMToolbar(props: Props) {
   const chosen = props.selection;
   const live = chosen.map((v) => props.inventory.find((x) => sameVM(v, x)));
   const one = chosen.length === 1 ? live[0] : undefined;
+  const primaryPower: Power =
+    one?.status === "Running"
+      ? "pause"
+      : one?.status === "Paused"
+        ? "resume"
+        : "start";
+  const powerActions: Power[] = [primaryPower, "stop", "restart"];
   const singleReason =
     chosen.length !== 1
       ? "Select exactly one virtual machine."
@@ -159,13 +166,14 @@ export function VMToolbar(props: Props) {
       name: title(a),
       icon: <Icon />,
       styleName: a,
-      description:
-        impact[a] +
-        " Review " +
-        count +
-        " possible target" +
-        (count === 1 ? "" : "s") +
-        ".",
+      description: props.single
+        ? impact[a]
+        : impact[a] +
+          " Review " +
+          count +
+          " possible target" +
+          (count === 1 ? "" : "s") +
+          ".",
       blocked: !chosen.length
         ? "Select a virtual machine first."
         : !count
@@ -252,7 +260,7 @@ export function VMToolbar(props: Props) {
       >
         <div className="vm-command">
           <div className="vm-tools">
-            {(["start", "stop", "restart"] as const).map((a) => (
+            {powerActions.map((a) => (
               <ToolButton key={a} {...power(a)} />
             ))}
           </div>
@@ -262,7 +270,11 @@ export function VMToolbar(props: Props) {
             <ToolButton
               name="More"
               icon={<Ellipsis />}
-              description="All actions, including pause and resume."
+              description={
+                props.single
+                  ? "All VM actions and toolbar preferences."
+                  : "All actions, including pause and resume."
+              }
               run={() => setReview("more")}
             />
           </div>
@@ -270,74 +282,72 @@ export function VMToolbar(props: Props) {
             <ToolButton {...deletion} />
           </div>
         </div>
-        <div className="vm-selection">
-          {!props.single && (
-            <>
-              <span aria-live="polite">
-                {chosen.length ? (
-                  <>
-                    <strong>{chosen.length} selected</strong>
-                    {chosen.length === 1
-                      ? " · " + chosen[0].namespace + "/" + chosen[0].name
-                      : ""}
-                    {props.hidden
-                      ? " · " + props.hidden + " outside this page"
-                      : ""}
-                    {chosen.length === 50 ? " · Selection limit reached" : ""}
-                  </>
-                ) : (
-                  "Select VMs to act"
-                )}
-              </span>
-              {chosen.length > 0 && (
+        {!props.single && (
+          <div className="vm-selection">
+            <span aria-live="polite">
+              {chosen.length ? (
                 <>
-                  <ToolButton
-                    name="Show selected"
-                    label="Selected"
-                    icon={<ListChecks />}
-                    description="Review selected VMs and remove individual targets."
-                    run={() => show(true)}
-                  />
-                  {props.favourite && (
-                    <ToolButton
-                      name="Favourite selected VMs on this page"
-                      label="Favourite"
-                      icon={<Star />}
-                      description="Add selected VMs on this page to favourites."
-                      blocked={
-                        props.hidden === chosen.length
-                          ? "No selected VM is on this page."
-                          : ""
-                      }
-                      run={props.favourite}
-                    />
-                  )}
+                  <strong>{chosen.length} selected</strong>
+                  {chosen.length === 1
+                    ? " · " + chosen[0].namespace + "/" + chosen[0].name
+                    : ""}
+                  {props.hidden
+                    ? " · " + props.hidden + " outside this page"
+                    : ""}
+                  {chosen.length === 50 ? " · Selection limit reached" : ""}
                 </>
+              ) : (
+                "Select VMs to act"
               )}
-              {chosen.length > 0 && (
+            </span>
+            {chosen.length > 0 && (
+              <>
                 <ToolButton
-                  name="Clear selection"
-                  label="Clear"
-                  icon={<X />}
-                  description="Deselect all virtual machines."
-                  run={props.clear}
+                  name="Show selected"
+                  label="Selected"
+                  icon={<ListChecks />}
+                  description="Review selected VMs and remove individual targets."
+                  run={() => show(true)}
                 />
-              )}
-            </>
-          )}
-          <ToolButton
-            name="Show action labels"
-            label="Labels"
-            pressed={labels}
-            icon={<Tags />}
-            description={
-              labels
-                ? "Hide labels beside the icons."
-                : "Show labels beside the icons."
-            }
-            run={toggleLabels}
-          />
-        </div>
+                {props.favourite && (
+                  <ToolButton
+                    name="Favourite selected VMs on this page"
+                    label="Favourite"
+                    icon={<Star />}
+                    description="Add selected VMs on this page to favourites."
+                    blocked={
+                      props.hidden === chosen.length
+                        ? "No selected VM is on this page."
+                        : ""
+                    }
+                    run={props.favourite}
+                  />
+                )}
+              </>
+            )}
+            {chosen.length > 0 && (
+              <ToolButton
+                name="Clear selection"
+                label="Clear"
+                icon={<X />}
+                description="Deselect all virtual machines."
+                run={props.clear}
+              />
+            )}
+            <ToolButton
+              name="Show action labels"
+              label={labels ? "Hide labels" : "Show labels"}
+              pressed={labels}
+              icon={<Captions />}
+              description={
+                labels
+                  ? "Hide labels beside the icons."
+                  : "Show labels beside the icons."
+              }
+              run={toggleLabels}
+            />
+          </div>
+        )}
       </div>
       {showSelected && (
         <Drawer
@@ -399,6 +409,18 @@ export function VMToolbar(props: Props) {
       {review === "more" ? (
         <Drawer title="VM actions" onClose={dismiss}>
           <div className="vm-more">
+            {props.single && (
+              <button
+                aria-pressed={labels}
+                onClick={() => {
+                  toggleLabels();
+                  dismiss();
+                }}
+              >
+                <Captions />
+                {labels ? "Hide action labels" : "Show action labels"}
+              </button>
+            )}
             {[
               power("start"),
               power("stop"),

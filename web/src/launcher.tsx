@@ -1,3 +1,4 @@
+import { IconButton } from "./vm-tool-button";
 import { chartNames } from "./market-charts";
 import { createPortal } from "react-dom";
 import { useState, useEffect, useRef } from "react";
@@ -240,10 +241,11 @@ export default function Launcher({
   return (
     <section className="launcher" aria-label="Application launcher">
       <PageActions>
-        <button onClick={() => show({ key: "", mode: "address" })}>
-          <Plus size={16} />
-          Add shortcut
-        </button>
+        <IconButton
+          name="Add shortcut"
+          icon={<Plus />}
+          onClick={() => show({ key: "", mode: "address" })}
+        />
         <a
           className="launch-secondary"
           href={"#/marketplace" + namespaced(namespace)}

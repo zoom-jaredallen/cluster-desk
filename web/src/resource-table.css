@@ -836,10 +836,7 @@ dialog footer button svg {
     font-size: 12px;
     gap: 4px;
   }
-  .resource-grid .table-filters svg,
-  .resource-grid .table-settings svg {
-    display: none;
-  }
+
   .vm-inventory .search input {
     text-overflow: ellipsis;
   }

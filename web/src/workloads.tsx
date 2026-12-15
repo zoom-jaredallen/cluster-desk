@@ -1,3 +1,14 @@
+import {
+  CalendarClock,
+  CirclePause,
+  CirclePlay,
+  PackageOpen,
+  Pause,
+  Play,
+  Scaling,
+  Settings2,
+} from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { AdvancedContainer } from "./advanced-container";
 import { NodePlacement } from "./placement";
 import type { Placement } from "./api/generated";
@@ -25,6 +36,17 @@ const kinds = [
   "CronJob",
   "Pod",
 ];
+const workIcons: Record<string, React.ReactNode> = {
+  configure: <Settings2 />,
+  scale: <Scaling />,
+  image: <PackageOpen />,
+  pause: <Pause />,
+  resume: <Play />,
+  suspend: <CirclePause />,
+  schedule: <CalendarClock />,
+  run: <CirclePlay />,
+  delete: <Trash2 />,
+};
 const labels: Record<string, string> = {
   configure: "Configure container",
   scale: "Scale",
@@ -465,25 +487,24 @@ export function WorkloadActions({
       )}
       <div className="work-buttons">
         {r.actions.map((a) => (
-          <button
+          <IconButton
+            name={labels[a]}
+            icon={workIcons[a]}
             key={a}
-            className={a === "delete" ? "work-danger" : ""}
+            className={a === "delete" ? "destructive" : ""}
             onClick={() => select(a, r)}
-          >
-            {a === "delete" && <Trash2 size={14} />}
-            {labels[a]}
-          </button>
+          />
         ))}
       </div>
-      <button
+      <IconButton
+        name="Refresh review"
+        icon={<RefreshCw />}
         className="text"
         onClick={() => {
           setRev((n) => n + 1);
           setError("");
         }}
-      >
-        <RefreshCw size={14} /> Refresh review
-      </button>
+      />
       {action && (
         <Drawer
           title={labels[action] + " · " + item.name}

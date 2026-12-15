@@ -1,3 +1,5 @@
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   ActivityReport,
@@ -524,21 +526,22 @@ export default function DNS({
                   <div className="network-detail">
                     {canChange && row.editable && (
                       <PageActions>
-                        <button
+                        <IconButton
+                          name={removal(d)}
+                          icon={<Trash2 />}
                           onClick={() =>
                             edit({ action: "delete", destination: d.id, row })
                           }
-                        >
-                          {removal(d)}
-                        </button>
-                        <button
+                          className="destructive"
+                        />
+                        <IconButton
+                          name="Edit record"
+                          icon={<Pencil />}
                           className="primary"
                           onClick={() =>
                             edit({ action: "update", destination: d.id, row })
                           }
-                        >
-                          Edit record
-                        </button>
+                        />
                       </PageActions>
                     )}
                     <header>
@@ -596,14 +599,14 @@ export default function DNS({
                 <>
                   {canChange && (
                     <PageActions>
-                      <button
+                      <IconButton
+                        name="Create record"
+                        icon={<Plus />}
                         className="primary"
                         onClick={() =>
                           edit({ action: "create", destination: d.id })
                         }
-                      >
-                        Create record
-                      </button>
+                      />
                     </PageActions>
                   )}
                   {(!records.error || records.items.length > 0) && (
