@@ -1,4 +1,30 @@
-# Cluster Desk qualification · 14 December 2026
+# Cluster Desk qualification · 15 December 2026
+
+## 1.5 RC55 Apps and Marketplace
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499111471) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499115932) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.55)
+
+Verified commit `850ba5e94ee549b0b72358b3b904c95ab74ff6f8` on ARM64 and AMD64. The independent provenance report matched CI and all eight hosted assets matched the verified hashes. The standalone kits passed on Apple silicon with OpenSSL 3 and on the Pi 5. The Mac preview recovered from invalid sample data and stayed offline at desktop and phone widths.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:0da7cab4a389000d358b5b92a6d9e9d2c976a43d92d7e4351a3fe4e4ebe10ef1` |
+| amd64 | `sha256:0bd58058194c21d295aac5e9fa9e8b6c4a64ffcd65ee467aec0979c0f281c048` |
+| arm64 | `sha256:0a04a86687d7e0d2f31d77a8fa21c3194e7b4dbca3ff2e604f38027596fbdd94` |
+| cluster-desk-1.5.0-rc.55.tgz | `71e4c62ff672a85202c95bc1c1fbc4d0f2792f4859d6213a457eb1f423145854` |
+| cluster-desk-values.yaml | `22d277074c7485fdff779a8834dffa902ebd88b5725dca8d0926396d3c069210` |
+| deskapp-darwin-amd64.tar.gz | `4c70a9a663d0f85bd7aa67969659877696a346c6fdd036c9d8da7e9d3f9200ee` |
+| deskapp-darwin-arm64.tar.gz | `924e45f55be7ff66bf4e18f9cc0bb787b0b08e85e56e38a675995254a619b856` |
+| deskapp-linux-amd64.tar.gz | `f40d4dc08aeb74b682d6163c7790d6dfb3191531d7db87caac9dcbca4142ad74` |
+| deskapp-linux-arm64.tar.gz | `f807cf536afe416101ec04a95704ab45d17db32241e2062d264aa489d6559e5c` |
+| offline-amd64.tar.gz | `32d2f7612bc70db4342262aa902d8807c61d042311f3d9e3c7d047e3a2694d13` |
+| offline-arm64.tar.gz | `21148ee9255d5d2f3d626388cc2d3de9f8fd4c231e621d075c83096e791f8faf` |
+
+Kubelab GitOps commit `45626e97` reconciled through Flux at Helm revision 134. The Pi 5 upgraded in place to Helm revision 25. Both pods reported the verified image and zero restarts. The retained volumes, sampled Kubelab permissions, VM instances, certificate controller pods and scheduled verification configuration matched the pre-upgrade checks.
+
+Kubelab rejected unauthenticated launcher access. The operator opened Apps, Marketplace, Rollouts, Workloads, DNS, Virtual machines and Dashboard. The launcher returned an empty inventory. Opening supported web links and handling duplicate app names were exercised with browser fixtures. Pi checks covered health, readiness, setup state and unauthenticated access. No signed-in Pi browser check was performed.
+
+For rollback restore the paired RC54 pins from Kubelab `d3251072` and the previous Pi chart and values at revision 24. The shared table, scope and task tray refinements are outside this release.
 
 ## 1.5 RC54 Discover, verify and roll back signed Marketplace updates
 

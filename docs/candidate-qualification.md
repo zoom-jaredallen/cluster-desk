@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC55 Apps and Marketplace
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499111471) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499115932) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.55)
+
+Verified commit `850ba5e94ee549b0b72358b3b904c95ab74ff6f8` on ARM64 and AMD64. The independent provenance report matched CI and all eight hosted assets matched the verified hashes. The standalone kits passed on Apple silicon with OpenSSL 3 and on the Pi 5. The Mac preview recovered from invalid sample data and stayed offline at desktop and phone widths.
+
+Kubelab GitOps commit `45626e97` reconciled through Flux at Helm revision 134. The Pi 5 upgraded in place to Helm revision 25. Both pods reported the verified image and zero restarts. The retained volumes, sampled Kubelab permissions, VM instances, certificate controller pods and scheduled verification configuration matched the pre-upgrade checks.
+
+Kubelab rejected unauthenticated launcher access. The operator opened Apps, Marketplace, Rollouts, Workloads, DNS, Virtual machines and Dashboard. The launcher returned an empty inventory. Opening supported web links and handling duplicate app names were exercised with browser fixtures. Pi checks covered health, readiness, setup state and unauthenticated access. No signed-in Pi browser check was performed.
+
+For rollback restore the paired RC54 pins from Kubelab `d3251072` and the previous Pi chart and values at revision 24. The shared table, scope and task tray refinements are outside this release.
+
 ## 1.5 RC54 Discover, verify and roll back signed Marketplace updates
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49472084674) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49473156985) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.54)
