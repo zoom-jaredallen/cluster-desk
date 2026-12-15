@@ -206,6 +206,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	register := registerFor()
 	s.registerDesk(register)
+	register("GET /api/v1/desk/workspace-updates", false, s.workspaceUpdates)
 	register("GET /api/v1/desk/workspaces", false, s.listWorkspaces)
 	register("POST /api/v1/desk/workspaces", true, s.changeWorkspace)
 	mux.HandleFunc("GET /workspace-assets/{package}/{asset}", s.workspaceAsset)

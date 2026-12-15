@@ -26,6 +26,7 @@ import (
 )
 
 type Desk struct {
+	releases      releaseFeed
 	remote        *remoteStore
 	workers       sync.WaitGroup
 	db            state.Store

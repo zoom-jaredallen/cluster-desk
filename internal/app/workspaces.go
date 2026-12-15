@@ -26,8 +26,10 @@ type workspaceRecord struct {
 	Revision string
 	Status   string
 	Bundle   string
+	Previous string
 }
 type workspaceCode struct {
+	Source  string `json:"source"`
 	ID      string `json:"id"`
 	Version string `json:"version"`
 	Host    int    `json:"host"`
@@ -101,6 +103,11 @@ func describeWorkspace(id, base string, rec workspaceRecord) (client.WorkspaceEn
 			entry.Version = ""
 			return entry, workspaceCode{}
 		}
+		if rec.Status == "installed" && rec.Previous != "" {
+			if old, e := verifyWorkspace(id, rec.Previous); e == nil && newerBuild(old.Version, base, base) {
+				entry.Previous = old.Version
+			}
+		}
 		entry.Version = code.Version
 		entry.Bytes = len(code.JS) + len(code.CSS)
 		entry.Script = workspaceHash(code.JS)
@@ -137,7 +144,7 @@ func (s *Server) changeWorkspace(w http.ResponseWriter, r *http.Request, _ *http
 	if err := decodeLimit(w, r, &in, 2<<20); err != nil {
 		return err
 	}
-	if !slices.Contains(workspaceIDs, in.Id) || !slices.Contains([]string{"review", "install", "upgrade", "enable", "disable", "remove", "restore"}, in.Action) {
+	if !slices.Contains(workspaceIDs, in.Id) || !slices.Contains([]string{"review", "install", "upgrade", "enable", "disable", "remove", "restore", "rollback"}, in.Action) {
 		return kube.E(400, "Unknown workspace or action.")
 	}
 	if audit, ok := w.(*activityWriter); ok {
@@ -145,6 +152,13 @@ func (s *Server) changeWorkspace(w http.ResponseWriter, r *http.Request, _ *http
 		audit.resource = in.Id
 	}
 	base := s.bundledVersion(in.Id)
+	if in.Release != "" || in.Digest != "" || in.Source != "" {
+		var e error
+		in.Bundle, e = s.downloadUpdate(r.Context(), in, base)
+		if e != nil {
+			return e
+		}
+	}
 	var out client.WorkspaceEntry
 	change := func(tx state.Tx) error {
 		rec, err := workspaceRead(tx, in.Id)
@@ -165,6 +179,9 @@ func (s *Server) changeWorkspace(w http.ResponseWriter, r *http.Request, _ *http
 			if err != nil {
 				return err
 			}
+			if in.Release != "" && (c.Version != in.Release || c.Source != in.Source) {
+				return kube.E(409, "Signed source or version differs from the reviewed release.")
+			}
 			v, _ := version.ParseSemantic(c.Version)
 			floor, err := version.ParseSemantic(base)
 			if err != nil || !floor.LessThan(v) {
@@ -173,8 +190,15 @@ func (s *Server) changeWorkspace(w http.ResponseWriter, r *http.Request, _ *http
 			if prev, err := version.ParseSemantic(current.Version); err == nil && !prev.LessThan(v) {
 				return kube.E(400, "Select a newer version than the installed workspace.")
 			}
+			rec.Previous = rec.Bundle
 			rec.Bundle = in.Bundle
 			rec.Status = "installed"
+		case "rollback":
+			if current.State != "installed" || current.Previous == "" {
+				return conflict
+			}
+			rec.Bundle = rec.Previous
+			rec.Previous = ""
 		case "disable":
 			if current.State != "bundled" && current.State != "installed" {
 				return conflict

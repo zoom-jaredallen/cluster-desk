@@ -3,10 +3,12 @@ package app
 import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -112,4 +114,109 @@ func TestWorkspaceRestart(t *testing.T) {
 		t.Fatal("lost workspace state")
 	}
 	deskCall(t, s.Handler(), "POST", "workspaces", in, 409)
+}
+
+func TestWorkspaceRollback(t *testing.T) {
+	s := deskFixture(t)
+	s.Files = fstest.MapFS{"workspaces/cdi/manifest.json": {Data: []byte(`{"version":"1.5.0-rc.54"}`)}}
+	h := s.Handler()
+	pub, key, _ := ed25519.GenerateKey(nil)
+	enc := base64.StdEncoding.EncodeToString
+	t.Setenv("CLUSTERDESK_WORKSPACE_KEY", enc(pub))
+	read := func() client.WorkspaceEntry {
+		var list client.WorkspaceList
+		deskOK(t, json.Unmarshal(deskCall(t, h, "GET", "workspaces", nil, 200), &list))
+		for _, x := range list.Items {
+			if x.Id == "cdi" {
+				return x
+			}
+		}
+		t.Fatal("missing workspace")
+		return client.WorkspaceEntry{}
+	}
+	change := func(action, v string, status int) {
+		var bundle string
+		if v != "" {
+			raw, _ := json.Marshal(map[string]any{"id": "cdi", "version": v, "host": 2, "js": []byte(v), "source": strings.Repeat("f", 40)})
+			bundle = enc(raw) + "." + enc(ed25519.Sign(key, append([]byte("clusterdesk-workspace-v1\n"), raw...)))
+		}
+		deskCall(t, h, "POST", "workspaces", client.WorkspaceChange{Id: "cdi", Action: action, Revision: read().Revision, Bundle: bundle}, status)
+	}
+	change("upgrade", "1.5.0-rc.54.1", 200)
+	change("upgrade", "1.5.0-rc.54.2", 200)
+	change("rollback", "", 200)
+	if read().Version != "1.5.0-rc.54.1" {
+		t.Fatal("previous signed release not restored")
+	}
+	change("rollback", "", 409)
+	change("remove", "", 200)
+	change("rollback", "", 409)
+}
+
+func TestWorkspaceDiscovery(t *testing.T) {
+	s := deskFixture(t)
+	s.Files = fstest.MapFS{"workspaces/cdi/manifest.json": {Data: []byte(`{"version":"1.5.0-rc.54"}`)}}
+	h := s.Handler()
+	pub, key, _ := ed25519.GenerateKey(nil)
+	enc := base64.StdEncoding.EncodeToString
+	t.Setenv("CLUSTERDESK_WORKSPACE_KEY", enc(pub))
+	source := strings.Repeat("a", 40)
+	release := "1.5.0-rc.54.10"
+	raw, _ := json.Marshal(workspaceCode{ID: "cdi", Version: release, Source: source, Host: 2, JS: []byte("sample")})
+	data := []byte(enc(raw) + "." + enc(ed25519.Sign(key, append([]byte("clusterdesk-workspace-v1\n"), raw...))))
+	digest := deskDigest(data)
+	checks := 0
+	s.Desk.releases.fetch = func(_ context.Context, url string, _ int64) ([]byte, error) {
+		if url == "https://github.com/zoom-jaredallen/cluster-desk/releases/download/workspace-v"+release+"/cdi.desk" {
+			return data, nil
+		}
+		if !strings.HasPrefix(url, "https://api.github.com/repos/zoom-jaredallen/cluster-desk/releases?") {
+			t.Fatal(url)
+		}
+		checks++
+		var offers []any
+		for _, v := range []string{"1.5.0-rc.55.1", release, "1.5.0-rc.54.2", "../bad"} {
+			offers = append(offers, map[string]any{"tag_name": "workspace-v" + v, "target_commitish": source, "assets": []map[string]string{{"name": "cdi.desk", "digest": "sha256:" + digest}}})
+		}
+		return json.Marshal(offers)
+	}
+	s.Writes = false
+	deskCall(t, h, "GET", "workspace-updates", nil, 403)
+	s.Writes = true
+	get := func() []client.WorkspaceOffer {
+		var updates client.WorkspaceUpdates
+		deskOK(t, json.Unmarshal(deskCall(t, h, "GET", "workspace-updates", nil, 200), &updates))
+		return updates.Items
+	}
+	if len(get()) != 1 || get()[0].Release != release || checks != 1 {
+		t.Fatal("incorrect compatible release or cache")
+	}
+	var list client.WorkspaceList
+	deskOK(t, json.Unmarshal(deskCall(t, h, "GET", "workspaces", nil, 200), &list))
+	in := client.WorkspaceChange{Id: "cdi", Release: release, Source: source, Digest: digest, Action: "review"}
+	for _, x := range list.Items {
+		if x.Id == "cdi" {
+			in.Revision = x.Revision
+		}
+	}
+	post := func(code int) { deskCall(t, h, "POST", "workspaces", in, code) }
+	post(200)
+	in.Action = "upgrade"
+	original := data
+	data = []byte("changed")
+	post(409)
+	data = original
+	in.Source = strings.Repeat("b", 40)
+	post(409)
+	in.Source = source
+	post(200)
+	post(409)
+	if len(get()) != 0 {
+		t.Fatal("installed version offered again")
+	}
+	for _, redirect := range []string{"http://release-assets.githubusercontent.com/", "https://example.org/", "https://release-assets.githubusercontent.com:8888/path"} {
+		if releaseRedirect(httptest.NewRequest("GET", redirect, nil), nil) == nil {
+			t.Fatal(redirect)
+		}
+	}
 }

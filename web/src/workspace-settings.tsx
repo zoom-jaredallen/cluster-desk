@@ -29,6 +29,7 @@ export default function WorkspaceSettings({
     disable: "Disable workspace",
     remove: "Remove workspace",
     restore: "Restore bundled version",
+    rollback: "Roll back to " + entry.previous,
   };
   const send = (action: string, data = "") =>
     deskRequest<WorkspaceEntry>("workspaces", "POST", {
@@ -116,15 +117,17 @@ export default function WorkspaceSettings({
               )}
               {candidate && <small>Publisher SHA-256 · {publisher}</small>}
               <p>
-                {intent === "remove"
-                  ? "This discards the installed update and hides the workspace. You can restore the bundled version later."
-                  : intent === "disable"
-                    ? "The installed version stays available for reactivation."
-                    : intent === "restore"
-                      ? "This replaces any installed update with the version shipped with Cluster Desk."
-                      : candidate
-                        ? "This code will run with each signed-in user’s access."
-                        : ""}
+                {intent === "rollback"
+                  ? "Restore the previous signed workspace for all users. This discards the current update."
+                  : intent === "remove"
+                    ? "This discards the installed update and hides the workspace. You can restore the bundled version later."
+                    : intent === "disable"
+                      ? "The installed version stays available for reactivation."
+                      : intent === "restore"
+                        ? "This replaces any installed update with the version shipped with Cluster Desk."
+                        : candidate
+                          ? "This code will run with each signed-in user’s access."
+                          : ""}
               </p>
               <small>
                 This tab will reload. Other tabs pick up the change when
@@ -145,7 +148,13 @@ export default function WorkspaceSettings({
               </button>
               <button
                 disabled={busy}
-                className={intent === "remove" ? "danger" : "primary"}
+                className={
+                  intent === "rollback"
+                    ? "Restore the previous signed workspace for all users. This discards the current update."
+                    : intent === "remove"
+                      ? "danger"
+                      : "primary"
+                }
                 onClick={apply}
               >
                 {actions[intent]}
@@ -194,6 +203,7 @@ export default function WorkspaceSettings({
               <div className="infra-links">
                 {[
                   active ? "disable" : state === "disabled" ? "enable" : "",
+                  entry.previous ? "rollback" : "",
                   state !== "bundled" ? "restore" : "",
                   state !== "removed" ? "remove" : "",
                 ]

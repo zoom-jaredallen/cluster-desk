@@ -2,10 +2,38 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.53",
+    "version": "1.5.0-rc.54",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
+    "/api/v1/desk/workspace-updates": {
+      "get": {
+        "operationId": "workspaceUpdates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceUpdates"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/desk/workspaces": {
       "get": {
         "operationId": "listWorkspaces",
@@ -9803,6 +9831,47 @@
       }
     },
     "schemas": {
+      "WorkspaceOffer": {
+        "type": "object",
+        "required": [
+          "id",
+          "release",
+          "digest",
+          "source",
+          "notes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceUpdates": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceOffer"
+            }
+          }
+        }
+      },
       "WorkspaceEntry": {
         "type": "object",
         "required": [
@@ -9815,6 +9884,9 @@
           "bytes"
         ],
         "properties": {
+          "previous": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -9869,6 +9941,15 @@
           "bundle"
         ],
         "properties": {
+          "release": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },

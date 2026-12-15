@@ -108,3 +108,35 @@
     justify-content: flex-start;
   }
 }
+.workspace-updates {
+  max-width: 90rem;
+  margin: 1rem 0 1.5rem;
+}
+.workspace-updates header {
+  margin-bottom: 0.75rem;
+}
+.workspace-updates article {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto;
+  align-items: start;
+}
+.workspace-updates details {
+  margin-top: 0.75rem;
+}
+.workspace-updates summary {
+  cursor: pointer;
+}
+.workspace-versions,
+.workspace-updates strong {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 1050px) {
+  .workspace-updates article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-updates .infra-links {
+    justify-content: flex-start;
+  }
+}

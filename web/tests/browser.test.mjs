@@ -13230,3 +13230,46 @@ test("RC52 workspace removal requires confirmation and leaves the controller rev
  await page.getByText("Longhorn workspace unavailable").waitFor();
  assert.equal(await page.evaluate(()=>!!window.ClusterDeskLonghorn),false);
 });
+
+test("RC54 checks on demand, verifies the reviewed release and retains errors without retrying",async t=>{
+ const {page}=await fixture(t);
+ const row={id:"longhorn",state:"bundled",version:"1.5.0-rc.54",revision:"one"};
+ const offer={id:row.id,release:row.version+".7",digest:"b".repeat(64),source:"a".repeat(40),notes:"Corrected volume history."};
+ let reads=0;
+ const actions=[];
+ await page.route("**/api/v1/desk/workspace-updates",r=>{
+ reads++;return r.fulfill({json:{items:[offer]}});
+ });
+ await page.route("**/api/v1/desk/workspaces",r=>{
+ const req=r.request();
+ if(req.method()==="GET")return r.fulfill({json:{canManage:true,publisher:"f".repeat(64),items:[row]}});
+ const body=req.postDataJSON();
+ assert.equal(body.digest,offer.digest);assert.equal(body.revision,"one");assert.equal(body.bundle,"");assert.equal(body.source,offer.source);
+ actions.push(body.action);
+ if(body.action==="review")return r.fulfill({json:{...row,version:offer.release,bytes:20000}});
+ return r.fulfill({status:409,json:{message:"Release changed. Check for updates again."}});
+ });
+ await page.goto(base+"/#/marketplace");
+ const button=name=>page.getByRole("button",{name,exact:true});
+ await button("Updates").click();
+ const region=page.getByRole("region",{name:"Workspace updates"});
+ await region.waitFor();
+ assert.equal(reads,0);
+ await button("Check for updates").click();
+ await button("Review Longhorn update").click();
+ await region.getByText("Signature verified").waitFor();
+ await region.getByText(offer.notes).waitFor();
+ await region.locator("summary").click();
+ for(const width of [320,1440,5120]){
+ await page.setViewportSize({width,height:920});
+ await page.waitForTimeout(180);
+ assert(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ if(process.env.RC54_SHOTS)await page.screenshot({path:process.env.RC54_SHOTS+"/review"+width+".png"});
+ }
+ await region.getByRole("button",{name:"Cancel"}).click();
+ assert.deepEqual(actions,["review"]);
+ await button("Review Longhorn update").click();
+ await button("Apply update").click();
+ await region.getByRole("alert").waitFor();
+ assert.deepEqual(actions,["review","review","upgrade"]);
+});

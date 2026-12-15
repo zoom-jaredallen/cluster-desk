@@ -99,7 +99,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease \
             --title "Marketplace workspaces $version" \
-            --notes "Host ABI 2 · source $GITHUB_SHA. Select the matching .desk file in Marketplace → Infrastructure → Workspace. See index.json for digests." signed/*
+            --notes "$(git log -1 --format=%s) · Host ABI 2. Review in Marketplace → Updates or download a signed file for offline use." signed/*
           gh release download "$tag" --dir retrieved
           diff -r signed retrieved
           gh release edit "$tag" --draft=false --prerelease

@@ -36,6 +36,7 @@ const PackageSetup = lazy(() =>
   import("./package-installation").then((m) => ({ default: m.PackageSetup })),
 );
 
+const WorkspaceUpdates = lazy(() => import("./workspace-updates"));
 const Infrastructure = lazy(() => import("./infrastructure"));
 const Applications = lazy(() => import("./market-apps"));
 
@@ -167,6 +168,11 @@ export function Marketplace({
         <MarketplaceHistory revision={revision} namespace={namespace} />
       ) : viewers ? (
         <>
+          {viewers === "updates" && (
+            <Suspense fallback={<p role="status">Loading workspace versions…</p>}>
+              <WorkspaceUpdates revision={revision} />
+            </Suspense>
+          )}
           {(viewers === "directory" || viewers === "updates") && (
             <ControllerCatalog
               key={viewers}

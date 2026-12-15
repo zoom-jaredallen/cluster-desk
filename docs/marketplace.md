@@ -441,3 +441,30 @@ their own key and pin. To rotate, restore bundled versions, replace the
 environment secret and reviewed pin together, then update deployment values
 and verify a new package before installing it. GitHub secrets cannot be
 exported. Loss of the signing secret requires rotation without an offline copy.
+
+### Online updates and rollback (RC54)
+
+Open **Marketplace → Updates → Check for updates** as a cluster administrator.
+This checks the 20 most recent public Cluster Desk GitHub releases on demand.
+The server caches release metadata for two minutes. No scheduled poll runs
+on a small node. Only newer signed-workspace candidates in the running
+release candidate series are listed for active workspaces. Disabled or
+removed workspaces stay inactive. The release notes come from GitHub and
+are informational.
+
+Choose **Review update** to fetch one package. The server verifies the
+SHA-256 digest and pinned Ed25519 signature, host ABI, package ID, version
+and source commit. **Apply update** downloads and checks the exact reviewed
+package again and rejects stale local revisions. The browser reloads after
+success. Other tabs need a reload. The server needs outbound HTTPS to
+api.github.com, github.com and release-assets.githubusercontent.com. No
+repository credential is sent. Offline installations can continue using
+signed files through **Infrastructure → Workspace**.
+
+After replacing a signed update, choose **Infrastructure → Workspace → Roll
+back** for the previous signed build from this series. The server keeps
+one previous signed package in the local Desk database and revalidates it
+against the current key before rollback. Rollback consumes that copy.
+Choose **Restore bundled version** for the original image copy. Removing
+a workspace or restoring the bundle clears its saved update history.
+These actions affect the administration interface only.
