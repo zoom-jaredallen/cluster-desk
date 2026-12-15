@@ -19,6 +19,19 @@ import * as visited from "./visited-resource";
 import * as profile from "./desk-profile";
 import * as preferences from "./preference-key";
 
+import { deskRequest } from "./desk-profile";
+import type { WorkspaceList } from "./api/generated";
+
+function signedAsset(id: string, hash: string, ext: string): Asset {
+  if (!/^[0-9a-f]{96}$/.test(hash)) throw Error("Invalid integrity digest");
+  const bytes = hash.match(/../g)!.map((x) => parseInt(x, 16));
+  return {
+    path: "/workspace-assets/" + id + "/" + hash + "." + ext,
+    integrity: "sha384-" + btoa(String.fromCharCode(...bytes)),
+    bytes: 0,
+  };
+}
+
 type Asset = { path: string; integrity: string; bytes: number };
 type Workspace = {
   id: string;
@@ -78,7 +91,18 @@ async function load(id: string) {
   if (spec.id !== id || spec.host !== 2) throw Error("Incompatible workspace");
   if (!Object.hasOwn(window, "ClusterDeskHost"))
     Object.defineProperty(window, "ClusterDeskHost", { value: host });
-  await Promise.all([asset(spec.js, false), spec.css && asset(spec.css, true)]);
+  const list = await deskRequest<WorkspaceList>("workspaces");
+  const entry = list.items.find((x) => x.id === id);
+  if (!entry || !["installed", "bundled"].includes(entry.state))
+    throw Error("Unavailable workspace");
+  const external = entry.state === "installed";
+  const js = external ? signedAsset(id, entry.script, "js") : spec.js;
+  const css = external
+    ? entry.style
+      ? signedAsset(id, entry.style, "css")
+      : undefined
+    : spec.css;
+  await Promise.all([asset(js, false), css && asset(css, true)]);
   const exports = (
     window as unknown as Record<string, Record<string, unknown>>
   )[spec.name];
@@ -104,8 +128,8 @@ export function workspace<T extends object>(
           <section role="alert">
             <h2>{label} workspace unavailable</h2>
             <p>
-              Check the installed package and reload this page. No controller
-              changes were made.
+              Check the workspace in Marketplace → Infrastructure and reload. No
+              controller changes were made.
             </p>
             <button onClick={() => location.reload()}>Reload</button>
           </section>

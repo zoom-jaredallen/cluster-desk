@@ -85,3 +85,26 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.workspace-settings {
+  max-width: 68rem;
+}
+.workspace-settings h2 {
+  margin-top: 1.25rem;
+}
+.workspace-settings article {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.workspace-settings input {
+  max-width: 100%;
+}
+.workspace-settings [role="alert"] {
+  padding: 1rem;
+}
+@media (max-width: 760px) {
+  .workspace-settings article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-settings .infra-links {
+    justify-content: flex-start;
+  }
+}

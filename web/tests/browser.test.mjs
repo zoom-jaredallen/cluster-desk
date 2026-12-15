@@ -127,6 +127,7 @@ async function fixture(
     const request = route.request(),
       path = new URL(request.url()).pathname,
       send = (status, json) => route.fulfill({ status, json });
+    if (path === "/api/v1/desk/workspaces") return send(200,{items:["kubevirt","cdi","cert-manager","longhorn"].map(id=>({id,state:"bundled",revision:"initial"}))});
     if (path.includes("/permissions/"))
       return send(200, { allowed: true, state: "allowed", reason: "" });
     const jsonBody = request
@@ -9177,6 +9178,7 @@ async function deskBrowser(t, admin = true, remote) {
     const req = r.request(),
       url = new URL(req.url()).pathname.split("/desk/")[1],
       send = (json) => r.fulfill({ json });
+    if (url === "workspaces") return r.fallback();
     if (url === "profile") {
       if (req.method() === "PUT")
         profile = { ...req.postDataJSON(), revision: "2" };
@@ -13187,4 +13189,41 @@ test("RC51 idle dashboard leaves packages and recurring VM task reads asleep", a
   await page.clock.fastForward(32000);
   await page.waitForTimeout(200);
   assert.ok(reads >= 2);
+});
+
+test("RC52 workspace removal requires confirmation and leaves the controller review available",async t=>{
+ const {page}=await fixture(t);
+ const url=base+"/#/marketplace?view=infrastructure";
+ const item={id:"longhorn",name:"Longhorn",uid:"controller",state:"Available",owner:"Flux",namespace:"longhorn-system",workload:"driver",dependencies:[]};
+ await page.route("**/api/v1/infrastructure",r=>r.fulfill({json:{items:[item]}}));
+ let state="bundled",writes=0;
+ await page.route("**/api/v1/desk/workspaces",async r=>{
+ const req=r.request();
+ if(req.method()==="POST"){
+ assert.deepEqual(req.postDataJSON(),{id:"longhorn",revision:"old",action:"remove",bundle:""});
+ assert.equal(req.headers()["x-clusterdesk-request"],"1");
+ writes++;state="removed";
+ }
+ return r.fulfill({json:{canManage:true,items:[{id:"longhorn",revision:"old",version:"1.0.0",state}]}});
+ });
+ await page.goto(url);
+ const button=name=>page.getByRole("button",{name,exact:true});
+ await button("Manage Longhorn workspace").click();
+ await button("Remove workspace").click();
+ await button("Cancel").click();
+ assert.equal(writes,0);
+ await button("Remove workspace").click();
+ for(const width of [320,1440,5120]){
+ await page.setViewportSize({width,height:900});
+ await page.waitForTimeout(200);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ }
+ await button("Remove workspace").click();
+ await page.getByText(/Workspace · removed/).waitFor();
+ assert.equal(writes,1);
+ assert.equal(await page.getByRole("link",{name:"Open Longhorn"}).count(),0);
+ await button("Review lifecycle").waitFor();
+ await page.goto(base+"/#/longhorn");
+ await page.getByText("Longhorn workspace unavailable").waitFor();
+ assert.equal(await page.evaluate(()=>!!window.ClusterDeskLonghorn),false);
 });

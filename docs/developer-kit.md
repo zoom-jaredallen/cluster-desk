@@ -7,13 +7,13 @@ declaration, so it does not need a separate binary for each cluster architecture
 
 ## First preview
 
-Download the [release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.51).
+Download the [release](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.52).
 Choose `linux` or `darwin` and `arm64` or `amd64`. Verify the archive on a
 connected computer with GitHub CLI before transferring it offline.
 
 ```sh
 repo=zoom-jaredallen/cluster-desk
-tag=v1.5.0-rc.51
+tag=v1.5.0-rc.52
 archive=deskapp-darwin-arm64.tar.gz
 gh release download "$tag" --repo "$repo" --pattern "$archive"
 gh attestation verify "$archive" --repo "$repo" --source-ref "refs/tags/$tag" \
@@ -102,3 +102,7 @@ RC39 includes a lightweight Go module for viewer and Marketplace authoring.
 Use the signed repository guide in REGISTRY.md (docs/registry.md in source)
 and the example index and editor schemas in starters/marketplace. Registry
 entries are descriptive and confer no installation or viewer permissions.
+
+For independent host ABI 2 administration updates, follow the
+[workspace signing and recovery guide](marketplace.md#independent-workspace-releases).
+The viewer SDK and its publisher keys grant no executable workspace access.

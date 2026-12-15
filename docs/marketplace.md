@@ -285,7 +285,7 @@ This run covered a local Git remote and the default Flux object names. Repositor
 ## First-party administration packages
 
 The certificate workspace is a separate JavaScript and CSS package. Open
-**Infrastructure** and select the workspace version to download its manifest.
+**Infrastructure → Workspace** and select the bundled manifest link.
 The manifest lists the shell interface version, entry point, byte sizes and
 SHA-384 integrity values. The build pins these values in the shell. The
 browser fetches the files only when opening the administration workspace.
@@ -294,8 +294,7 @@ A missing or modified package leaves the rest of the console available.
 Run `npm run package:workspace -- cert-manager` in `web` to build it
 independently under `dist-packages/workspaces`. Compare the manifest with
 the release before serving those files. Production ships matching copies
-in the verified image for offline use. Replacing the pinned version requires
-a new shell build. The host exposes shared React, navigation and namespace
+in the verified image for offline use. A trusted signed update can override the bundled version. The host exposes shared React, navigation and namespace
 contexts only to the compiled first-party entry points. These packages run
 with the authority of the signed-in user. Never load arbitrary publisher
 JavaScript. Third-party viewers continue through the declarative SDK.
@@ -356,16 +355,58 @@ workspace, creation and pools use the KubeVirt package. The CDI package
 delivers import, upload, blank disk, attachment and disk management
 controls. Host integration retains navigation, task tracking and identity.
 
-## Workspace host compatibility
+## Independent workspace releases
 
-RC51 uses first-party workspace host version 2. Shared components, table
-preferences, request helpers and VM controls are supplied by the shell.
-Serve the exact version of each package in the release. Retain the previous
-image for rollback. A browser holding the previous shell during deployment
-may need a reload to obtain the new pins. A denied request or failed package
-check must never trigger controller installation.
+In **Marketplace → Infrastructure**, choose **Workspace** beside cert-manager,
+Longhorn, KubeVirt or CDI. A write-enabled local operator or cluster-wide
+administrator can manage these four interfaces. The controller, its data,
+Kubernetes permissions, Go APIs and Flux ownership stay unchanged. Workspace
+visibility is not an access control. Direct routes may still show the shell
+and explain that a component is unavailable.
 
-Administration packages are distributed with the image. The controller
-catalogue, signed third-party viewer registry and namespaced Helm applications
-are distinct from these trusted UI bundles. Registering a viewer does not
-grant permission to load an executable workspace.
+- **Disable** retains the package for **Enable**. **Remove** deletes any
+  installed update and hides the workspace. **Restore bundled version**
+  returns to the copy in the running image, including after a failed update.
+- To install after removal or upgrade an active workspace, choose a signed
+  file. Check its version and publisher fingerprint before confirming.
+  Reload other open tabs. Already running scripts remain active until reload.
+- An update must be newer than the bundled and active versions. Pin the
+  publisher key separately from the signed viewer registry. Without the key,
+  bundled controls still work and external installs are unavailable. Changing
+  the key blocks previously signed packages until restored or replaced.
+- Local installation state is in the Desk database. Use a persistent volume
+  to keep it across restarts. Portable backups intentionally exclude executable
+  packages and their overrides. Keep signed files separately for recovery.
+  Before rolling back to RC51 restore the bundled versions. RC51 ignores
+  overrides and returning to RC52 reads the local records again.
+
+### Publish a workspace
+
+Only trust an operator with authority to deploy the whole console. Code
+executes with the current user's browser access. Use an offline Ed25519
+private key and an independently verified public key. In a reviewed checkout
+with the web dependencies installed, run the following from the web directory.
+
+```sh
+node scripts/sign-workspace.mjs longhorn 1.5.1 /secure/workspace.pem longhorn.desk
+```
+
+The signer prints the public key and SHA-256 fingerprint. Pin the raw public
+key in Helm values using the existing environment list, preserving other
+entries. Apply the change through the deployment owner. Keep private keys
+outside Git and the application. The following placeholder must be replaced.
+
+```yaml
+env:
+  - name: CLUSTERDESK_WORKSPACE_KEY
+    value: "<base64 of the 32-byte Ed25519 public key>"
+```
+
+One pinned key covers all four host ABI 2 entry points. A package contains
+at most 1 MiB of JavaScript and CSS combined. Test every exported component
+against the target shell before signing. ABI and signature checks cannot
+prove behavioural compatibility. A shell upgrade keeps installed overrides,
+so review those versions before upgrading. The server validates the signed
+payload during review, activation and asset reads. The browser checks
+SHA-384 integrity on each loaded asset. Changes use revision checks and
+are recorded in Activity. The UI reloads after applying a change.

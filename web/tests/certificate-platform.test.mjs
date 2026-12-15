@@ -50,6 +50,7 @@ test("platform review preserves scope, recovers after denial and invalidates edi
     await p.route("**/api/v1/**", async (r) => {
       const request = r.request(),
         path = new URL(request.url()).pathname;
+      if (path.endsWith("/desk/workspaces")) return r.fulfill({json:{items:[{id:"cert-manager",state:"bundled"}]}});
       if (path.endsWith("/installation")) {
         reads++;
         return r.fulfill({
