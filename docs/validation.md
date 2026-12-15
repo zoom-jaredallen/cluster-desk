@@ -1,5 +1,33 @@
 # Cluster Desk qualification · 15 December 2026
 
+## 1.5 RC58 Contextual VM controls and icon toolbars
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516082620) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516227543) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.58)
+
+Verified `f1ca4d9ae6fcf9b77d5d950cd390a7769ad3f0ff` on ARM64 and AMD64. The Go suite, 31 frontend unit tests, 263 browser tests and the separate certificate platform test passed. Independent verification matched the CI report and all eight hosted asset hashes. Standalone developer kits passed on Apple silicon and the Pi 5.
+
+The guest toolbar now follows the observed VM state. Browser fixtures covered keyboard and touch tooltips, permission boundaries, uploads and confirmation flows. The first pass exposed a focus change that interrupted mobile uploads. The shared tooltip no longer shifts buttons on focus. Short phones still required page scrolling for some storage inventories.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:f5dc921bba81702266e6044a74e66e6e8a719c62793d1abb236f83ce32d553d8` |
+| amd64 | `sha256:236c90fe4fee15ea8f1c90eca8c7cbff4a4d328ce875fab4b8d3bb0f12c36f0f` |
+| arm64 | `sha256:7a8b25bdcf6844ae1c91741a687696e96b3f72d300b9613fc090bd4ab43ba7e6` |
+| cluster-desk-1.5.0-rc.58.tgz | `4dff0f305aeec43abcf34c4ba7fa0b8b9cde29427a9bdc385ae4d21ee9f2e2f2` |
+| cluster-desk-values.yaml | `98faae484b168121d739b92a191d8d7d823dd00f5c07aa8c123f24fb2244c543` |
+| deskapp-darwin-amd64.tar.gz | `3c8db7707175c580381c1d25397842aa285f324ae1eefad2bdf2777bfc9e5e59` |
+| deskapp-darwin-arm64.tar.gz | `f6bd43471bfb6257843ceb635caf65fdf194a169e1f4992e6cc484df1ea3e0b4` |
+| deskapp-linux-amd64.tar.gz | `5f694d755e7a9d4057645ffb19d3ec70f208fa7740514e44fbb920d0997b804b` |
+| deskapp-linux-arm64.tar.gz | `6111a51098e7be36b9b741b3542a366ec7db2a1ba700e78f01794333655a23d7` |
+| offline-amd64.tar.gz | `46bbd7ae42d54c62ef405fcc589d0b5768f6d773e2c60be7914eb7eac5afc2af` |
+| offline-arm64.tar.gz | `92036d29ee4035a30d891c7188151d45f6bf748ef63a93608388caa70ee9b971` |
+
+Kubelab reconciled GitOps commit `c622276bd5` through Flux at Helm revision 138. The Pi 5 upgraded to revision 27. Both labs ran the verified image with zero restarts. Kubelab retained its activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only operator checks covered Apps, Marketplace, Workloads, Rollouts, DNS, Disks, Volumes and claims, Volume snapshots, Certificates, Virtual machines and Dashboard. The VM overview rendered from 320 to 5120 px. Next and Previous worked on Workloads and Rollouts. Live VM mutations were excluded. Pi checks covered health, readiness, setup and anonymous access. No signed-in Pi browser session was tested.
+
+For rollback restore the paired RC57 pins from Kubelab `729ea06db2` and the Pi chart and values at revision 26. No additional grants or storage migrations are required.
+
 ## 1.5 RC57 Inventory and navigation
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504353785) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504357987) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.57)

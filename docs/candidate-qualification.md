@@ -2,6 +2,20 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC58 Contextual VM controls and icon toolbars
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516082620) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516227543) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.58)
+
+Verified `f1ca4d9ae6fcf9b77d5d950cd390a7769ad3f0ff` on ARM64 and AMD64. The Go suite, 31 frontend unit tests, 263 browser tests and the separate certificate platform test passed. Independent verification matched the CI report and all eight hosted asset hashes. Standalone developer kits passed on Apple silicon and the Pi 5.
+
+The guest toolbar now follows the observed VM state. Browser fixtures covered keyboard and touch tooltips, permission boundaries, uploads and confirmation flows. The first pass exposed a focus change that interrupted mobile uploads. The shared tooltip no longer shifts buttons on focus. Short phones still required page scrolling for some storage inventories.
+
+Kubelab reconciled GitOps commit `c622276bd5` through Flux at Helm revision 138. The Pi 5 upgraded to revision 27. Both labs ran the verified image with zero restarts. Kubelab retained its activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only operator checks covered Apps, Marketplace, Workloads, Rollouts, DNS, Disks, Volumes and claims, Volume snapshots, Certificates, Virtual machines and Dashboard. The VM overview rendered from 320 to 5120 px. Next and Previous worked on Workloads and Rollouts. Live VM mutations were excluded. Pi checks covered health, readiness, setup and anonymous access. No signed-in Pi browser session was tested.
+
+For rollback restore the paired RC57 pins from Kubelab `729ea06db2` and the Pi chart and values at revision 26. No additional grants or storage migrations are required.
+
 ## 1.5 RC57 Inventory and navigation
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504353785) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504357987) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.57)
