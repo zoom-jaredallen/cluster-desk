@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC54 Discover, verify and roll back signed Marketplace updates
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49472084674) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49473156985) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.54)
+
+Verified commit `1f0d32f3ec8e2443c71a133a12d437b8032f3420`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+Local development checks passed, including 253 browser tests. Pi Helm revision 24 passed health and authentication checks. Kubelab GitOps commit `d3251072` deployed Helm revision 132. The live infrastructure inventory and Marketplace viewer passed. The sampled workload, volume and RBAC baseline was unchanged.
+
+Verified all four signed files for [build 4](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.54.4) and [build 5](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.54.5). These builds have different release identifiers and identical feature code. An isolated K3s pod on the Pi used the deployed image and publisher key. It installed the first Longhorn file, discovered the second online, applied it, rejected tampered and stale writes, rolled back to the previous signed version and restored the bundle. The temporary namespace was removed. In the existing Kubelab console Chromium verified both rendered workspace assets, online review, application, signed rollback and bundled recovery without changing the application container or restarting it. The Longhorn controller and storage stayed with their existing owner.
+
+To roll back, restore the RC53 chart and image pins together. Controller ownership remains unchanged.
+
 ## 1.5 RC53 Automate signed Marketplace workspace releases
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49447146505) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49448271076) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.53)

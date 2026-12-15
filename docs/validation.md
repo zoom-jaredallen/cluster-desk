@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC54 Discover, verify and roll back signed Marketplace updates
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49472084674) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49473156985) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.54)
+
+Verified commit `1f0d32f3ec8e2443c71a133a12d437b8032f3420`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:4a6e95aaefaf8754d6f84228a7dc9a4db05aeb5d6cc045b58c8e0aa053d02e62` |
+| amd64 | `sha256:d9981d074013598aad91fe119c24175cf260d138259fae9d94dad999a89d6b54` |
+| arm64 | `sha256:32bd56414fd9718455f1763e9429385b73f7b089eef48c02c7687e19a7b97d33` |
+| cluster-desk-1.5.0-rc.54.tgz | `dc1685d45064c36221d94c503f413336f762d8ee35fad2defbef8914f65f006d` |
+| cluster-desk-values.yaml | `a3bf07375cd84da17a2e12fe41997eadb5bce946d8286fd31b0841e9ad8110a2` |
+| deskapp-darwin-amd64.tar.gz | `22efc0da04acf4b9622b1abb4cb33a5d5014beeb21c47616ba31ccb30fd97e09` |
+| deskapp-darwin-arm64.tar.gz | `49d137856e45c6bc7ce71f364ed694b05fa6e6e49c82080138fabee7d9d4f71c` |
+| deskapp-linux-amd64.tar.gz | `bae19b98b1dda4fdc180cde075469717ba027bf7269ebc9b0325c8d3711c09e1` |
+| deskapp-linux-arm64.tar.gz | `4c70cc87ad534d284e4a252d2b574c345964a069fcaca9da95e99d6c9e579431` |
+| offline-amd64.tar.gz | `0659318e591a4dc74aead33a93270f8819aa97f9d88ad86bb705c8c7cc6d8abd` |
+| offline-arm64.tar.gz | `747c18c1ff218f0a0082e03623ba5ad7432bb2377d56e51213168c6cb252e571` |
+
 ## 1.5 RC53 Automate signed Marketplace workspace releases
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49447146505) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49448271076) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.53)
