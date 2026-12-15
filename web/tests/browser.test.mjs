@@ -13669,6 +13669,16 @@ test("rollout paging stays above Recent tasks with a stable namespace control", 
   await page.waitForFunction(() =>
     document.querySelector(".vm-tray").getBoundingClientRect().left ===
       document.querySelector(".sidebar").getBoundingClientRect().right);
+  const filter = page.getByLabel("Search rollouts");
+  await filter.fill("service");
+  await next.click();
+  await page.getByText(/Page 2 of /).waitFor();
+  await scope.click();
+  await page.locator(".ns-option").filter({ hasText: /^lab$/ }).first().click();
+  await page.waitForURL(/namespace=lab/);
+  await notice.waitFor();
+  assert.equal(await filter.inputValue(), "service");
+  assert.equal(await page.locator("[data-rollout]").first().textContent(), "service-0");
   await page.emulateMedia({ forcedColors: "active" });
   assert.notEqual(await size.evaluate(el => getComputedStyle(el).appearance), "none");
 });

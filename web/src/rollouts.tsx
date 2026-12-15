@@ -535,7 +535,15 @@ export function Rollouts(props: Props) {
   const params = routeQuery();
   const name = params.get("workload");
   const returnTo = useRef<string | null>(null);
-  if (name === null) return <RolloutDirectoryView {...props} returnTo={returnTo} />;
+  // Initialise the new inventory from its scoped URL before results arrive.
+  if (name === null)
+    return (
+      <RolloutDirectoryView
+        key={props.namespace}
+        {...props}
+        returnTo={returnTo}
+      />
+    );
   const namespace = params.get("scope") || props.namespace;
   const kind = kinds.find((value) => value === params.get("kind"));
   if (!kind || !namespace || !name) {
