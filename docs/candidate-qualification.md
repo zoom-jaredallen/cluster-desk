@@ -2,6 +2,24 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC61 Keyboard tooltips and mobile inventories
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49520728828) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49520775430) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.61)
+
+Verified `ffb3109ae6f20f739e7b449aa1aee399d8e99994` on ARM64 and AMD64. The Go suite, 31 frontend unit tests, 264 browser tests and the separate certificate platform test passed. Independent verification matched the CI report and all eight hosted asset hashes. Standalone developer kits passed on Apple silicon and the Pi 5.
+
+The labs went directly from RC58 to RC61. Five narrow WebKit checks found 2–6 px of excess scroll width in RC59. The hidden native theme picker was extending the page beyond the icon. The theme picker now keeps its native menu within the icon target. RC60 still dismissed keyboard hints when Tab scrolled an action into view. RC61 repositions the hint while its focused control stays visible. All 15 focused tests passed on each of WebKit and Firefox. Rollout refresh now exposes its sample time through the tooltip and a live region.
+
+On a 320 × 640 phone, inline filters pushed the claims pager 167 px below the top of Recent tasks and the snapshot pager 80 px below it. Moving filters and ordering into a drawer kept both pagers visible. The certificate filter grew from 22 to 44 px wide. The new browser regression checks paging and filter retention when crossing the phone breakpoint. Fixed page sizes and wrapped rows can still scroll inside results.
+
+Kubelab reconciled GitOps commit `7426bcabee` through Flux at Helm revision 140. The Pi 5 upgraded to revision 28. Both labs ran the verified image with zero restarts. Kubelab retained its activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only operator checks covered Apps, Marketplace, Workloads, Rollouts, DNS, Disks, Volumes and claims, Volume snapshots, Certificates, Virtual machines and Dashboard. All 38 layout checks passed. The VM overview rendered from 320 to 5120 px. Next and Previous worked on Workloads and Rollouts. At 320 × 640 the claims, snapshots and certificate pagers each cleared Recent tasks by 21 px.
+
+Keyboard focus and Escape worked for 96 toolbar controls across desktop and phone layouts. Tabbing to Open Certificates in Marketplace scrolled the action into view and kept its tooltip visible. The launcher was empty, so app launches used fixtures. Live VM mutations were excluded. Pi checks covered health, readiness, setup and anonymous access. No signed-in Pi browser session was tested.
+
+For rollback restore the paired RC58 pins from Kubelab `c622276bd5` and the Pi chart and values at revision 27. No additional grants or storage migrations are required.
+
 ## 1.5 RC58 Contextual VM controls and icon toolbars
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516082620) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516227543) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.58)

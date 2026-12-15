@@ -1,5 +1,37 @@
 # Cluster Desk qualification · 15 December 2026
 
+## 1.5 RC61 Keyboard tooltips and mobile inventories
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49520728828) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49520775430) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.61)
+
+Verified `ffb3109ae6f20f739e7b449aa1aee399d8e99994` on ARM64 and AMD64. The Go suite, 31 frontend unit tests, 264 browser tests and the separate certificate platform test passed. Independent verification matched the CI report and all eight hosted asset hashes. Standalone developer kits passed on Apple silicon and the Pi 5.
+
+The labs went directly from RC58 to RC61. Five narrow WebKit checks found 2–6 px of excess scroll width in RC59. The hidden native theme picker was extending the page beyond the icon. The theme picker now keeps its native menu within the icon target. RC60 still dismissed keyboard hints when Tab scrolled an action into view. RC61 repositions the hint while its focused control stays visible. All 15 focused tests passed on each of WebKit and Firefox. Rollout refresh now exposes its sample time through the tooltip and a live region.
+
+On a 320 × 640 phone, inline filters pushed the claims pager 167 px below the top of Recent tasks and the snapshot pager 80 px below it. Moving filters and ordering into a drawer kept both pagers visible. The certificate filter grew from 22 to 44 px wide. The new browser regression checks paging and filter retention when crossing the phone breakpoint. Fixed page sizes and wrapped rows can still scroll inside results.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:60251ff48a6bf9451a7b4059c99e6356b4717c4c1101ccd2c009b7cda3b4ea2a` |
+| amd64 | `sha256:e2174fbf1de67590f90ac827aadcfc68859ee6d14855f29312672960fc854b5d` |
+| arm64 | `sha256:317df2f5267e0c24085f35fa75b1c11b48608609280f3aeb63ddd2f76298854b` |
+| cluster-desk-1.5.0-rc.61.tgz | `e5045c1ea9d95ec883afc22e602f0af80292d54dc208676d1c46edc27299097c` |
+| cluster-desk-values.yaml | `f0309af1f3c9c11e628d8c6ebfba0372d7bae0fa8cdd3f97a5f1d582c49dba96` |
+| deskapp-darwin-amd64.tar.gz | `28ca94bd87ca4b1618391efac7936cc363fd4d78cdc589c64e0e53b5891d5186` |
+| deskapp-darwin-arm64.tar.gz | `d59989e76fc817505b3bd9245befe22498d8f31cc024adc0684f03d99cd8bf42` |
+| deskapp-linux-amd64.tar.gz | `4a1c31772ec8a07858a02947507f583b90c55fd90b54a31976b1cd50bcc6c44c` |
+| deskapp-linux-arm64.tar.gz | `7c7d4c759a3e3b71838b219ec3eaae5084db1984dcfabf3c83a635700cf4a671` |
+| offline-amd64.tar.gz | `d4968114b87c4ce8b433d62f528e86dcdffb155cc56b3c9a488d835eb1aed11e` |
+| offline-arm64.tar.gz | `fd98f50806f7397c9770a6a7749c8bfd52b87399869d83f3fa39fcbd13e244a8` |
+
+Kubelab reconciled GitOps commit `7426bcabee` through Flux at Helm revision 140. The Pi 5 upgraded to revision 28. Both labs ran the verified image with zero restarts. Kubelab retained its activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only operator checks covered Apps, Marketplace, Workloads, Rollouts, DNS, Disks, Volumes and claims, Volume snapshots, Certificates, Virtual machines and Dashboard. All 38 layout checks passed. The VM overview rendered from 320 to 5120 px. Next and Previous worked on Workloads and Rollouts. At 320 × 640 the claims, snapshots and certificate pagers each cleared Recent tasks by 21 px.
+
+Keyboard focus and Escape worked for 96 toolbar controls across desktop and phone layouts. Tabbing to Open Certificates in Marketplace scrolled the action into view and kept its tooltip visible. The launcher was empty, so app launches used fixtures. Live VM mutations were excluded. Pi checks covered health, readiness, setup and anonymous access. No signed-in Pi browser session was tested.
+
+For rollback restore the paired RC58 pins from Kubelab `c622276bd5` and the Pi chart and values at revision 27. No additional grants or storage migrations are required.
+
 ## 1.5 RC58 Contextual VM controls and icon toolbars
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516082620) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49516227543) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.58)
