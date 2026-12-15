@@ -410,3 +410,34 @@ so review those versions before upgrading. The server validates the signed
 payload during review, activation and asset reads. The browser checks
 SHA-384 integrity on each loaded asset. Changes use revision checks and
 are recorded in Activity. The UI reloads after applying a change.
+
+### Automated publisher (RC53)
+
+[Publish signed workspaces](../.github/workflows/workspaces.yml) runs on
+main pushes affecting the web application or publisher and on manual dispatch
+from main. It waits for a passing main push verification of the same commit.
+The build job has no signing access. A separate environment job uses Node
+built-ins to check the four manifests and sign the exact package bytes. Only
+the publication job has release write permission. It checks every signature
+and compares the downloaded draft assets before publishing a prerelease.
+
+Use the GitHub release named **Marketplace workspaces**. Download the
+matching `.desk` file and check its SHA-256 against `index.json`. The
+signed payload binds the source commit, host ABI, package ID, version and
+code. The index can be regenerated from these files. For example, run
+`node scripts/workspace-release.mjs verify 1 "$(git rev-parse HEAD)"`
+from the web directory at the source commit with the five assets in
+`signed/`. Replace 1 with the workflow run number. Versions append the run
+number to the host release candidate. A new dispatch gets a new number.
+Published versions are immutable by convention. Never replace an existing tag.
+
+The first-party pin is [workspace-publisher.pub](../web/workspace-publisher.pub).
+Verify its fingerprint independently before enrolling a deployment. Never
+download a key from an unverified release. The signing environment
+`workspace-publisher` allows the main branch only. Store the Ed25519 PKCS#8
+PEM in its `WORKSPACE_SIGNING_KEY` Actions secret. Protect write access to
+main and review workflow and signer changes as console code. Forks need
+their own key and pin. To rotate, restore bundled versions, replace the
+environment secret and reviewed pin together, then update deployment values
+and verify a new package before installing it. GitHub secrets cannot be
+exported. Loss of the signing secret requires rotation without an offline copy.

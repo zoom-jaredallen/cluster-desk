@@ -1,0 +1,105 @@
+name: Publish signed workspaces
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/src/**"
+      - "web/scripts/workspace*.mjs"
+      - "web/package*.json"
+      - "web/workspace-publisher.pub"
+      - ".github/workflows/workspaces.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build without signing credentials
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run package:workspace
+      - name: Require successful main push checks on this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..80}; do
+            result=$(gh run list --workflow verify.yml --event push --branch main --commit "$GITHUB_SHA" --json status,conclusion --jq '.[0] | .conclusion // .status')
+            if [[ "$result" == success ]]; then exit 0; fi
+            if [[ "$result" =~ ^(failure|cancelled|timed_out|skipped)$ ]]; then exit 1; fi
+            sleep 18
+          done
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: workspace-inputs
+          path: web/dist-packages/
+          if-no-files-found: error
+          retention-days: 2
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: workspace-publisher
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: workspace-inputs
+          path: web/dist-packages
+      - name: Sign locally verified assets with Node built-ins
+        working-directory: web
+        env:
+          WORKSPACE_SIGNING_KEY: ${{ secrets.WORKSPACE_SIGNING_KEY }}
+        run: node scripts/workspace-release.mjs sign "$GITHUB_RUN_NUMBER" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-workspaces
+          path: web/signed/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed-workspaces
+          path: web/signed
+      - name: Verify signatures and downloaded release assets before publishing
+        working-directory: web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/workspace-release.mjs verify "$GITHUB_RUN_NUMBER" "$GITHUB_SHA"
+          version=$(node scripts/workspace-release.mjs version "$GITHUB_RUN_NUMBER" "$GITHUB_SHA")
+          tag="workspace-v$version"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease \
+            --title "Marketplace workspaces $version" \
+            --notes "Host ABI 2 · source $GITHUB_SHA. Select the matching .desk file in Marketplace → Infrastructure → Workspace. See index.json for digests." signed/*
+          gh release download "$tag" --dir retrieved
+          diff -r signed retrieved
+          gh release edit "$tag" --draft=false --prerelease
