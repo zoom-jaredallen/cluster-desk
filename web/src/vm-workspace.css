@@ -392,41 +392,6 @@
   }
 }
 
-.compact-toggle {
-  display: none;
-}
-@media (min-width: 961px) {
-  .compact-toggle {
-    display: inline-flex;
-  }
-  .layout.compact-nav {
-    grid-template-columns: 70px minmax(0, 1fr);
-  }
-  .compact-nav .sidebar .brand,
-  .compact-nav .sidebar nav a {
-    font-size: 0;
-    gap: 0;
-    justify-content: center;
-    padding-inline: 0;
-  }
-  .compact-nav .sidebar nav a svg {
-    width: 20px;
-    height: 20px;
-  }
-  .compact-nav .nav-group,
-  .compact-nav .sidebar-foot > span,
-  .compact-nav .sidebar-foot > svg {
-    display: none;
-  }
-  .compact-nav .sidebar-foot {
-    padding-inline: 3px;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-  .layout.compact-nav + .vm-tray {
-    left: 70px;
-  }
-}
 @media (max-width: 960px) {
   .vm-shell:has(.vm-detail) > .vm-tree {
     display: none;

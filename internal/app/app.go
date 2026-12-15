@@ -425,6 +425,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	vmRoute("GET /api/v1/namespaces/{ns}/vms/{name}/consoles/{consoleMode}/stream", true, stream(consoles, false))
 	work := registerFor("workloads")
+	operations("GET /api/v1/launcher", false, s.launcher)
 	for _, path := range []string{"/api/v1/namespaces/{ns}/management/{kind}", "/api/v1/managed-namespaces"} {
 		work("GET "+path, false, s.platform)
 		work("POST "+path, true, s.platform)

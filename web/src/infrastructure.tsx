@@ -3,7 +3,7 @@ import type { WorkspaceList } from "./api/generated";
 import { workspaces } from "./workspace-host";
 import ControllerReview from "./controller-review";
 import { useState } from "react";
-import { RefreshCw, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Status } from "./components";
 import type { Infrastructure } from "./api/generated";
 import { useData } from "./use-data";
@@ -60,10 +60,6 @@ export default function InfrastructureView({ revision }: { revision: number }) {
     <section className="infra" aria-label="Infrastructure packages">
       <header>
         <h2>Infrastructure</h2>
-        <button disabled={busy} onClick={() => bump((n) => n + 1)}>
-          <RefreshCw size={15} aria-hidden />
-          Refresh
-        </button>
       </header>
       <p className="hint">
         Deployment status in standard namespaces. Opening a workspace keeps the

@@ -16,7 +16,7 @@ import { pageURL, resourceURL } from "./resource-route";
 export type Destination = { page: Page; icon: LucideIcon };
 export const label = (p: Page) => pages[p] ?? p.slice(7);
 const sections: Record<string, Page[]> = {
-  Workspace: ["dashboard", "favourites", "recent", "activity"],
+  Workspace: ["dashboard", "apps", "favourites", "recent", "activity"],
   Compute: ["vms", "workloads", "rollouts", "nodes", "ssh-keys"],
   Storage: ["disks", "storage", "snapshots", "longhorn"],
   Networking: [

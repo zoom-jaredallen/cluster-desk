@@ -438,3 +438,78 @@
     flex-shrink: 1;
   }
 }
+
+/* Shell controls must work before any guest workspace loads. */
+.layout .topbar button.compact-toggle {
+  display: none;
+}
+@media (min-width: 761px) {
+  .layout .topbar button.compact-toggle {
+    display: inline-flex;
+  }
+  .layout.compact-nav {
+    grid-template-columns: 70px minmax(0, 1fr);
+  }
+  .compact-nav .sidebar .brand,
+  .compact-nav .sidebar nav a {
+    font-size: 0;
+    gap: 0;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .compact-nav .sidebar nav a svg {
+    width: 20px;
+    height: 20px;
+  }
+  .compact-nav .nav-group,
+  .compact-nav .sidebar-foot > span,
+  .compact-nav .sidebar-foot > svg {
+    display: none;
+  }
+  .compact-nav .sidebar-foot {
+    padding-inline: 3px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .layout.compact-nav + .vm-tray {
+    left: 70px;
+  }
+}
+.app-search-slot {
+  width: clamp(180px, 23vw, 390px);
+  min-width: 0;
+}
+.app-search-slot label {
+  position: relative;
+  display: block;
+  margin: 0;
+}
+.app-search-slot svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.app-search-slot input {
+  width: 100%;
+  min-height: 38px;
+  padding-left: 36px;
+  background: var(--subtle);
+}
+@media (max-width: 760px) {
+  .app-search-slot {
+    order: 3;
+    flex: 1 0 100%;
+    margin-bottom: 7px;
+  }
+  .layout .workspace .topbar:has(.app-search-slot) button.scope {
+    max-width: calc(100% - 112px);
+  }
+  .layout .workspace .topbar:has(.app-search-slot) .scope-all {
+    display: inline;
+  }
+  .layout .workspace .topbar:has(.app-search-slot) .scope-short {
+    display: none;
+  }
+}

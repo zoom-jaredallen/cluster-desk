@@ -1,8 +1,8 @@
 import { marketParams, marketURL } from "./market-navigation";
 import { ApplicationWorkspace } from "./application-workspace";
 import { lazy, Suspense, useState, useEffect } from "react";
-import { Globe, ShieldCheck, House, RefreshCw } from "lucide-react";
-import { NamespaceField } from "./access";
+import { AppIcon } from "./app-icon";
+import { apps } from "./market-charts";
 import { Drawer, Pair } from "./components";
 import { useData } from "./use-data";
 import { submit } from "./workload-api";
@@ -15,32 +15,6 @@ import type {
 import "./market-apps.css";
 
 const Recovery = lazy(() => import("./application-recovery"));
-const apps = [
-  {
-    id: "nginx",
-    name: "NGINX",
-    icon: Globe,
-    description: "Serve a welcome page or test a web route.",
-    ports: "HTTP 80",
-    image: "docker.io/library/nginx",
-  },
-  {
-    id: "pihole",
-    name: "Pi-hole",
-    icon: ShieldCheck,
-    description: "Filter DNS queries from cluster workloads.",
-    ports: "DNS 53 TCP/UDP · HTTP 80",
-    image: "docker.io/pihole/pihole",
-  },
-  {
-    id: "home-assistant",
-    name: "Home Assistant",
-    icon: House,
-    description: "Run home automation with manually configured devices.",
-    ports: "HTTP 8123",
-    image: "ghcr.io/home-assistant/home-assistant",
-  },
-];
 const sizes: Record<string, string> = {
   small: "100m CPU · 128 MiB",
   standard: "500m CPU · 1 GiB",
@@ -59,7 +33,8 @@ export default function Applications({
   revision: number;
 }) {
   const [recover, selectRecovery] = useState(false);
-  const [ns, setNS] = useState(namespace);
+  const ns = namespace;
+  const focus = apps.find(a=>a.id===marketParams().get("chart"));
   const [tick, refresh] = useState(0);
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState<ManagedChange>();
@@ -96,6 +71,7 @@ export default function Applications({
     });
   }
   const selected = list?.items.find((i) => i.uid === uid && i.name === release);
+  const installed = list?.items.filter(item=>!focus||focus.id===item.chart) ?? [];
   return (
     <div className="helm-apps">
       {detail ? (
@@ -129,7 +105,8 @@ export default function Applications({
         <>
           <div className="helm-target">
             <div>
-              <h2>Helm applications</h2>
+              {focus && <a href={marketURL({chart:""})}>All applications</a>}
+              <h2>{focus?.name ?? "Helm applications"}</h2>
               <p>Cluster Desk charts for ARM64 and AMD64</p>
             </div>
             <button
@@ -139,25 +116,11 @@ export default function Applications({
             >
               {recover ? "Back to applications" : "Recover application"}
             </button>
-            <NamespaceField
-              value={ns}
-              onChange={(v) => {
-                setNS(v);
-                setMessage("");
-              }}
-            />
-            <button
-              aria-label="Refresh releases"
-              title="Refresh releases"
-              onClick={() => refresh((n) => n + 1)}
-            >
-              <RefreshCw size={16} />
-            </button>
           </div>
           {message && <p role="status">{message}</p>}
           {!ns ? (
             <p>
-              Choose an application namespace to install or manage releases.
+              Choose a namespace in the top bar to install or manage applications.
             </p>
           ) : query.error ? (
             <p role="alert">{query.error}</p>
@@ -175,17 +138,18 @@ export default function Applications({
             </Suspense>
           ) : (
             <>
-              {!!list?.items.length && (
+              {!!installed.length && (
                 <>
                   <h3>Installed in {ns}</h3>
                   <div className="app-directory">
-                    {list.items.map((item) => (
+                    {installed.map((item) => (
                       <div key={item.uid} className="app-entry">
                         <div>
                           <h3>
                             <a
                               href={marketURL({
                                 namespace: ns,
+                                chart:"",
                                 release: item.name,
                                 releaseUID: item.uid,
                               })}
@@ -215,9 +179,9 @@ export default function Applications({
                 </>
               )}
               <div className="app-directory">
-                {apps.map((a) => (
+                {(focus ? [focus] : apps).map((a) => (
                   <div key={a.id} className="app-entry">
-                    <a.icon size={26} aria-hidden />
+                    <AppIcon id={a.id} />
                     <div>
                       <h3>{a.name}</h3>
                       <p>{a.description}</p>
@@ -269,7 +233,7 @@ export default function Applications({
               location.hash = marketURL({ release: "", releaseUID: "" });
             setDraft(undefined);
             setMessage(
-              name + " submitted. Refresh releases to check progress.",
+              name + " submitted. Use Refresh to check progress.",
             );
             refresh((n) => n + 1);
           }}

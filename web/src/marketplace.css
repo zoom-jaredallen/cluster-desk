@@ -6,22 +6,6 @@
   border-bottom: 1px solid var(--line);
   margin-bottom: 18px;
 }
-.app-search {
-  margin-left: auto;
-  position: relative;
-  padding-bottom: 6px;
-}
-.app-search svg {
-  position: absolute;
-  top: 13px;
-  left: 12px;
-  color: var(--muted);
-}
-.app-search input {
-  width: 100%;
-  padding-left: 36px;
-  min-height: 42px;
-}
 .sources-preview,
 .app-entry {
   display: flex;
@@ -164,12 +148,8 @@
     gap: 12px;
     padding: 16px;
   }
-  .sources-preview details,
-  .app-search {
+  .sources-preview details {
     width: 100%;
-  }
-  .app-search {
-    margin: 8px 0 4px;
   }
   .app-entry {
     display: grid;

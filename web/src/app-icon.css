@@ -1,0 +1,46 @@
+.app-emblem {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  aspect-ratio: 1;
+  border-radius: 24%;
+  color: white;
+  background: linear-gradient(150deg, #1aa4cb, #2453b4);
+  box-shadow:
+    inset 0 1px 2px #ffffff70,
+    0 4px 10px #0b31431a;
+  flex: none;
+}
+.app-emblem img,
+.app-emblem svg {
+  height: auto;
+  width: 74%;
+  display: block;
+}
+.app-emblem svg {
+  width: 55%;
+}
+.app-emblem[data-icon="cert-manager"] {
+  background: linear-gradient(145deg, #18c7b8, #027c77);
+}
+.app-emblem[data-icon="nginx"] {
+  background: linear-gradient(145deg, #26bd72, #008046);
+}
+.app-emblem[data-icon="pihole"] {
+  background: linear-gradient(145deg, #522359, #170c2b);
+}
+.app-emblem[data-icon="home-assistant"] {
+  background: linear-gradient(145deg, #14c2ed, #0080df);
+}
+.app-emblem[data-icon="kubevirt"] {
+  background: linear-gradient(145deg, #9094ff, #4d43bd);
+}
+.app-emblem[data-icon="cdi"] {
+  background: linear-gradient(145deg, #ffba5a, #ef6027);
+}
+.app-emblem[data-icon="longhorn"] {
+  background: linear-gradient(145deg, #2eaffc, #1f55cf);
+}
+.app-emblem[data-icon="flux"] {
+  background: linear-gradient(145deg, #427fef, #102768);
+}

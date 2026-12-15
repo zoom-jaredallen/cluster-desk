@@ -8,6 +8,7 @@ export type {
 } from "./api/generated";
 export type Page =
   | "dashboard"
+  | "apps"
   | "recent"
   | "favourites"
   | "settings"
@@ -41,6 +42,7 @@ export type Page =
   | `module/${string}`;
 export const pages: Partial<Record<Page, string>> = {
   dashboard: "Dashboard",
+  apps: "Apps",
   recent: "Recent",
   favourites: "Favourites",
   activity: "Activity",

@@ -1,0 +1,306 @@
+.launcher {
+  container-type: inline-size;
+}
+.launch-heading,
+.launch-primary,
+.launch-who,
+.launch-options a,
+.launch-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.launch-primary,
+.launch-primary:visited {
+  color: white;
+  background: var(--primary-bg);
+  padding: 9px 16px;
+  min-height: 40px;
+  border-radius: 9px;
+  text-decoration: none;
+  font-weight: 600;
+  justify-content: center;
+}
+.launch-primary:hover {
+  background: var(--primary-hover);
+  color: white;
+}
+.launch-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.launch-heading h2 {
+  margin: 0;
+  font-size: 21px;
+  letter-spacing: -0.025em;
+}
+.launch-heading small {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.launch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+.launch-slot {
+  position: relative;
+  min-width: 0;
+}
+.launch-slot .launch-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 14px;
+  padding: 18px 5px 13px;
+  gap: 3px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  line-height: 1.25;
+}
+.launch-item .app-emblem {
+  width: 62px;
+  margin-bottom: 9px;
+  transition: transform 0.18s ease-out;
+}
+.launch-item strong,
+.launch-item small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.launch-item strong {
+  font-size: 15px;
+  position: relative;
+  letter-spacing: -0.015em;
+  font-weight: 620;
+}
+.launch-item small {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.launch-slot .launch-menu {
+  position: absolute;
+  top: 3px;
+  right: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  min-height: 34px;
+  width: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: none;
+}
+.launch-menu svg {
+  width: 18px;
+}
+.launch-slot:focus-within .launch-item,
+.launch-slot:hover .launch-item {
+  background: var(--wash);
+}
+.launch-menu:hover {
+  background: var(--panel);
+  color: var(--accent);
+  border-radius: 50%;
+}
+.launch-list .launch-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 15px;
+  text-align: left;
+  justify-items: start;
+  padding: 12px 46px 12px 12px;
+}
+.launch-list .app-emblem {
+  grid-row: span 3;
+  margin: 0;
+  width: 48px;
+}
+.launch-list .launch-slot {
+  border-bottom: 1px solid var(--line);
+}
+.launch-list .launch-menu {
+  top: calc(50% - 17px);
+}
+.launch-options,
+.launch-options form,
+.launch-who div {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.launch-who div {
+  gap: 4px;
+}
+.launch-options input {
+  width: 100%;
+  margin-top: 6px;
+}
+.launch-options button,
+.launch-options a {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.launch-options p {
+  margin: 0;
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .launch-slot:not(:hover):not(:focus-within) .launch-menu {
+    opacity: 0;
+  }
+  .launch-item:hover .app-emblem {
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch-item .app-emblem {
+    transition: none;
+  }
+  .launch-item:hover .app-emblem {
+    transform: none;
+  }
+}
+@container (max-width:730px) {
+  .launch-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 2px;
+  }
+  .launch-slot .launch-item {
+    padding: 21px 1px 10px;
+  }
+  .launch-slot .launch-menu {
+    top: -5px;
+  }
+  .launch-slot .launch-item strong {
+    font-size: 13px;
+  }
+  .launch-slot .launch-item small {
+    font-size: 12px;
+  }
+  .launch-slot .launch-item .app-emblem {
+    width: 48px;
+    margin-bottom: 5px;
+  }
+  .launch-list .launch-item {
+    padding: 10px 44px 10px 7px;
+  }
+  .launch-list .launch-menu {
+    top: calc(50% - 17px);
+  }
+}
+main[data-page="apps"] .pagehead p {
+  display: none;
+}
+@media (max-width: 760px) {
+  .workspace main[data-page="apps"] .page-actions {
+    display: flex;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .workspace main[data-page="apps"] .page-actions :is(button, a) {
+    min-height: 42px;
+    width: auto;
+    font-size: 13px;
+    padding: 8px;
+  }
+  .workspace main[data-page="apps"] .page-actions button.icon-button {
+    width: 40px;
+  }
+}
+.launch-dock {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.launch-dock h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--muted);
+  margin: 14px 0 3px;
+}
+.launch-item strong svg {
+  position: absolute;
+  left: calc(50% + 20px);
+  top: -23px;
+  background: var(--panel);
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  opacity: 0;
+  color: var(--accent);
+}
+.launch-item:is(:hover, :focus-visible) strong svg {
+  opacity: 1;
+}
+.launch-item strong {
+  max-width: 100%;
+}
+.launch-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  margin: 30px 0 0;
+  padding: 10px 0;
+}
+.launch-home input {
+  width: 16px;
+  height: 16px;
+  min-height: auto;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.page-actions .launch-secondary,
+.page-actions .launch-secondary:visited {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  padding: 8px 15px;
+  text-decoration: none;
+  font-weight: 600;
+  min-height: 40px;
+}
+.page-actions .launch-secondary:hover {
+  background: var(--wash);
+  border-color: var(--accent);
+}
+.launch-heading .launch-view {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.launch-heading .launch-view:hover {
+  background: var(--wash);
+  color: var(--accent);
+}
+@container (max-width:730px) {
+  .launch-item strong svg {
+    left: calc(50% + 12px);
+    top: -20px;
+  }
+}

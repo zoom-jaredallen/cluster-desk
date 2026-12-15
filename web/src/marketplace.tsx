@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { AppIcon } from "./app-icon";
+import { MarketShowcase, matchingCharts } from "./market-showcase";
 import { discover, DiscoverPackages, normalize } from "./market-discovery";
 import {
   marketParams,
@@ -12,9 +15,6 @@ import { CatalogCommit } from "./catalog-commit";
 import { lazy, Suspense, useState, useEffect } from "react";
 import {
   ArrowUpRight,
-  GitFork,
-  Package,
-  ShieldCheck,
   Search,
   GitBranch,
   ArrowRight,
@@ -70,12 +70,14 @@ function MarketplaceHistory({
 }
 
 export function Marketplace({
+  searchTarget,
   namespace,
   revision,
   refreshViewers,
   openModule,
   installed,
 }: {
+  searchTarget: HTMLElement | null;
   namespace: string;
   revision: number;
   refreshViewers: () => void;
@@ -96,6 +98,7 @@ export function Marketplace({
   function showViewers(view: MarketTab | null) {
     location.hash = marketURL({
       view: view ?? "",
+      chart: "",
       release: "",
       releaseUID: "",
       package: "",
@@ -114,10 +117,6 @@ export function Marketplace({
       >
         <button aria-pressed={!viewers} onClick={() => showViewers(null)}>
           Discover
-        </button>
-        <button aria-pressed={viewers === "infrastructure"} onClick={() => showViewers("infrastructure")}>Infrastructure</button>
-        <button aria-pressed={viewers === "applications"} onClick={() => showViewers("applications")}>
-          Applications
         </button>
         <button
           aria-pressed={viewers === "directory" || viewers === "sources"}
@@ -145,8 +144,8 @@ export function Marketplace({
         >
           History
         </button>
-        {!viewers && (
-          <label className="app-search">
+        {!viewers && searchTarget && createPortal(
+          <label>
             <Search size={16} aria-hidden />
             <input
               type="search"
@@ -155,9 +154,10 @@ export function Marketplace({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-          </label>
+          </label>, searchTarget
         )}
       </div>
+      {!viewers && <MarketShowcase query={query} browse={showViewers}/>}
       {viewers === "infrastructure" ? (
         <Suspense fallback={<p role="status">Checking infrastructure…</p>}><Infrastructure revision={revision} /></Suspense>
       ) : viewers === "applications" ? (
@@ -705,7 +705,7 @@ function ControllerCatalog({
               <ArrowRight size={16} aria-hidden />
             </button>
           </div>
-          <details open={window.matchMedia("(min-width: 900px)").matches}>
+          <details>
             <summary>Preview sample repositories</summary>
             <table aria-label="Sample repositories">
               <thead>
@@ -749,17 +749,9 @@ function ControllerCatalog({
       )}
       <div className="app-directory">
         {matches.map((pkg) => {
-          const Symbol =
-            pkg.id === "cert-manager"
-              ? ShieldCheck
-              : pkg.id === "flux"
-                ? GitFork
-                : Package;
           return (
             <section className="app-entry" key={pkg.id}>
-              <div className={"app-logo " + pkg.id}>
-                <Symbol size={25} aria-hidden />
-              </div>
+              <AppIcon id={pkg.id}/>
               <div className="package-name">
                 <h3>{pkg.name}</h3>
                 {!view && <p>{pkg.description}</p>}
@@ -803,6 +795,7 @@ function ControllerCatalog({
         !registry.busy &&
         (!!entries.length || !!query) &&
         !matches.length &&
+        (view || !matchingCharts(query).length) &&
         !sources && (
           <div className="empty" role="status">
             {view ? (
@@ -817,7 +810,7 @@ function ControllerCatalog({
         )}
       {!result.error &&
         !query &&
-        !entries.length &&
+        view && !entries.length &&
         !groups.length &&
         !registry.busy && (
           <p className="empty">The catalog has no package entries.</p>

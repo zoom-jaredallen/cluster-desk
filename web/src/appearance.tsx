@@ -72,7 +72,7 @@ function useAppearance() {
   };
 }
 
-export function Appearance() {
+export function Appearance({ showPicker = true }: { showPicker?: boolean }) {
   const { theme, choose, temporary } = useAppearance();
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -95,6 +95,7 @@ export function Appearance() {
     media.addEventListener("change", paint);
     return () => media.removeEventListener("change", paint);
   }, [theme]);
+  if (!showPicker) return null;
   const { icon: Icon, label } =
     choices.find((c) => c.value === theme) ?? choices[0];
   const help =

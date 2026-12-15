@@ -1,0 +1,166 @@
+.market-showcase {
+  container-type: inline-size;
+}
+.market-features,
+.market-collections,
+.market-shelf {
+  display: grid;
+  gap: 14px;
+}
+.market-features {
+  grid-template-columns: 1.9fr 1fr;
+}
+.market-collections {
+  grid-template-rows: 1fr 1fr;
+}
+.market-showcase .market-feature {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 9px;
+  white-space: normal;
+  text-decoration: none;
+  border: 0;
+  box-shadow: none;
+  text-align: left;
+  padding: clamp(20px, 2.5cqw, 48px);
+  color: #fff;
+  background:
+    linear-gradient(90deg, #0b274958, transparent 65%),
+    #0e3655 url("./launch-art/cabin.svg") right center/cover no-repeat;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.market-showcase a.market-feature {
+  min-height: clamp(238px, 22cqw, 344px);
+}
+.market-collections .market-feature {
+  background-image:
+    linear-gradient(90deg, #171b45 4%, #14163899 64%, transparent),
+    url("./launch-art/orbit.svg");
+  padding: 20px 24px;
+}
+.market-collections .market-feature:last-child {
+  background-image:
+    linear-gradient(90deg, #06394b 4%, #07375188 62%, transparent),
+    url("./launch-art/storage.svg");
+}
+.market-feature span,
+.market-feature strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 1.35;
+}
+.market-feature strong {
+  font-size: clamp(23px, 3cqw, 46px);
+  letter-spacing: -0.04em;
+  font-weight: 700;
+  max-width: 13ch;
+  line-height: 1.05;
+}
+.market-feature strong + span {
+  margin-top: 8px;
+  font-weight: 500;
+}
+.market-collections strong {
+  font-size: 21px;
+  max-width: none;
+}
+.market-collections strong + span {
+  font-size: 14px;
+  margin: 0;
+  max-width: 22ch;
+}
+.market-feature:hover {
+  filter: brightness(1.09);
+}
+.market-showcase section {
+  margin: 27px 0;
+}
+.market-showcase h2 {
+  font-size: 22px;
+  margin: 0 0 14px;
+  letter-spacing: -0.03em;
+}
+.market-shelf {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+.market-shelf a {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 10px 2px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.market-shelf a:hover strong {
+  color: var(--accent);
+}
+.market-shelf a div span {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 4px;
+}
+.market-shelf a > svg {
+  flex: none;
+  color: var(--muted);
+  margin-left: auto;
+}
+@container (max-width:960px) {
+  .market-features {
+    grid-template-columns: 1fr;
+  }
+  .market-collections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .market-shelf {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .market-collections .market-feature {
+    padding: 17px;
+  }
+}
+@container (max-width:535px) {
+  .market-showcase a.market-feature {
+    min-height: 200px;
+    background-image:
+      linear-gradient(90deg, #072b49ed, #072b4999 56%, transparent),
+      url("./launch-art/cabin.svg");
+    background-position: 77% center;
+  }
+  .market-showcase .market-collections .market-feature {
+    background-image: none;
+    padding: 12px;
+    background-color: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .market-collections .market-feature strong {
+    font-size: 14px;
+    letter-spacing: 0;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .market-collections .market-feature span {
+    display: none;
+  }
+  .market-collections {
+    gap: 8px;
+  }
+}
+@container (max-width:315px) {
+  .market-collections {
+    grid-template-columns: 1fr;
+  }
+}

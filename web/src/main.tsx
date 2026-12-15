@@ -1,3 +1,5 @@
+import { marketTab, marketURL } from "./market-navigation";
+import type { LauncherInventory } from "./api/generated";
 import { DeskMark } from "./desk-mark";
 import { ProfileProvider } from "./desk-profile";
 import { Settings as SettingsIcon } from "lucide-react";
@@ -17,6 +19,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
 import {
+  LayoutGrid,
   Network,
   Waypoints,
   Globe,
@@ -141,6 +144,7 @@ const Namespaces = onDemand<
 const KeyLibrary = onDemand<
   Parameters<typeof import("./ssh-keys").KeyLibrary>[0]
 >(() => import("./ssh-keys").then((m) => ({ default: m.KeyLibrary })));
+const Launcher = onDemand<Parameters<typeof import("./launcher").default>[0]>(() => import("./launcher"));
 const Marketplace = onDemand<
   Parameters<typeof import("./marketplace").Marketplace>[0]
 >(() => import("./marketplace").then((m) => ({ default: m.Marketplace })));
@@ -250,6 +254,7 @@ const descriptions: Partial<Record<Page, string>> = {
   logs: "Search container output and inspect recent failures",
   monitoring: "Explore resource usage over time",
   marketplace: "Discover apps and check what your cluster needs.",
+  apps: "",
   "ssh-keys": "Public keys for first boot and existing guests",
   "virtual-networks": "Connect guests to Kubernetes and physical networks",
   "load-balancers":
@@ -292,6 +297,7 @@ function App() {
   const returnRow = useRef<{ hash: string; id: string; scroll: number } | null>(
     null,
   );
+  const [appSearch, setAppSearch] = useState<HTMLDivElement | null>(null);
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
   const openNav = useRef<HTMLButtonElement>(null),
@@ -485,7 +491,7 @@ function App() {
   const platform = Object.hasOwn(sections, page)
     ? (page as keyof typeof sections)
     : undefined;
-  const store = page === "marketplace";
+  const store = page === "marketplace" || page === "apps";
   const activityPage = page === "activity";
   const activity = useData<ActivityReport>(
     enabled && activityPage ? "/api/v1/activity" : "",
@@ -527,6 +533,7 @@ function App() {
     session.data?.writable &&
     canAdminister(session.data);
   const cluster: NavItem[] = [{ page: "dashboard", icon: LayoutDashboard }];
+  cluster.push({ page: "apps", icon: LayoutGrid });
   if (manageApps) cluster.push({ page: "namespaces", icon: FolderTree });
   cluster.push(
     { page: "nodes", icon: Server },
@@ -799,7 +806,14 @@ function App() {
     (session.busy && !session.data) ||
     (enabled &&
       ((optional && cap.busy && !cap.data) || (result.busy && !result.data)));
-  const clusterName = session.data?.clusterName || location.hostname;
+  const localSearch = page === "apps" || (page === "marketplace" && !marketTab());
+  const launcherURL =
+    enabled && page === "apps" && operationsEnabled &&
+    (session.data?.mode !== "managed" || manageApps)
+      ? "/api/v1/launcher" + namespaced(namespace)
+      : "";
+  const launcher = useData<LauncherInventory>(launcherURL, revision);
+  const clusterID = session.data?.clusterName || location.hostname;
   const actor = enabled
     ? JSON.stringify([
         session.data?.mode,
@@ -807,9 +821,25 @@ function App() {
         session.data?.username,
       ])
     : "";
-  const sessionKey = JSON.stringify([clusterName, actor]);
+  const sessionKey = JSON.stringify([clusterID, actor]);
+  // Keep the display name when navigating away from the launcher. Never use
+  // a changing node label to identify the account or its saved preferences.
+  const [nodeHint, setNodeHint] = useState({ key: "", name: "" });
+  const checkedNodes = launcherURL && launcher.url === launcherURL && !launcher.error
+    ? launcher.data
+    : undefined;
+  useEffect(() => {
+    if (checkedNodes) setNodeHint({ key: sessionKey, name: checkedNodes.nodeName ?? "" });
+  }, [checkedNodes, sessionKey]);
+  const clusterName =
+    session.data?.clusterName ||
+    (nodeHint.key === sessionKey && nodeHint.name) ||
+    (inv.data?.nodes?.length === 1 && inv.data.nodes[0].name) ||
+    (/^(localhost|[0-9.]+|\[.*\])$/.test(location.hostname)
+      ? "K3s cluster"
+      : location.hostname);
   setPreferenceScope(
-    clusterName,
+    clusterID,
     actor,
     session.data?.mode !== "local" && session.data?.authMethod !== "password",
   );
@@ -842,6 +872,10 @@ function App() {
     try {
       const key = preferenceKey("namespace");
       const saved = sessionStorage.getItem(key);
+      if (!location.hash && localStorage.getItem(preferenceKey("landing")) === "apps") {
+        location.replace(pageURL("apps", saved && /^[a-z0-9-]{1,63}$/.test(saved) ? saved : ""));
+        return;
+      }
       if (!location.hash && saved && /^[a-z0-9-]{1,63}$/.test(saved)) {
         location.replace(pageURL("dashboard", saved));
         return;
@@ -1150,11 +1184,11 @@ function App() {
             </nav>
             {enabled && (
               <>
-                <SearchButton />
-                <Pin />
+                {localSearch ? <div className="app-search-slot" ref={setAppSearch}/> : <SearchButton />}
+                {!store && <Pin />}
               </>
             )}
-            {enabled && <Appearance />}
+            {enabled && <Appearance showPicker={!store} />}
             {enabled && (
               <button
                 className="scope"
@@ -1163,7 +1197,7 @@ function App() {
                   ([
                     "nodes",
                     "settings",
-                    "marketplace",
+                    ...(page === "marketplace" && marketTab() !== "applications" ? ["marketplace"] : []),
                     "activity",
                     "namespaces",
                   ].includes(page)
@@ -1195,7 +1229,7 @@ function App() {
                   description="Read the latest state from the cluster."
                   icon={<RefreshCw size={17} />}
                   blocked={
-                    result.busy || session.busy ? "Refresh in progress." : ""
+                    result.busy || session.busy || (page === "apps" && launcher.busy) ? "Refresh in progress." : ""
                   }
                   run={() => setRev((v) => v + 1)}
                 />
@@ -1683,8 +1717,18 @@ function App() {
                       : "Enable Workloads and sign in with administrator access."}
                   </p>
                 )
+              ) : enabled && page === "apps" ? (
+                <Launcher
+                  key={sessionKey + ":" + namespace}
+                  searchTarget={appSearch}
+                  namespace={namespace}
+                  apps={launcher}
+                  url={launcherURL}
+                  retry={() => setRev((v) => v + 1)}
+                />
               ) : enabled && store ? (
                 <Marketplace
+                  searchTarget={appSearch}
                   namespace={namespace}
                   key={JSON.stringify([
                     session.data?.mode,
@@ -1952,6 +1996,9 @@ function App() {
             if (page === "namespaces") {
               setSheet(null);
               location.hash = pageURL(page, ns);
+            } else if (page === "marketplace") {
+              setSheet(null);
+              location.hash = marketURL({ namespace: ns, release: "", releaseUID: "" });
             } else if (group) {
               setSheet(null);
               location.hash = groupURL(ns, group, tab);

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="scene" aria-hidden="true" viewBox="0 0 680 320" preserveAspectRatio="xMaxYMid slice">
+<defs>
+<linearGradient id="sea" x2='1' y2='1'>
+<stop offset="0" stop-color="#012457"/>
+<stop offset="0.5" stop-color="#006aba"/>
+<stop offset="1" stop-color="#0cc9d0"/>
+</linearGradient>
+<linearGradient id="panel" x2='.5' y2='1'>
+<stop offset="0" stop-color="#cbffff"/>
+<stop offset="0.5" stop-color="#54e2ff"/>
+<stop offset="1" stop-color="#4770fa"/>
+</linearGradient>
+</defs>
+<rect width="680" height="320" fill="url(#sea)"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 102q169 -169 356 0T720 112"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 108q169 -163 356 0T720 116"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 114q169 -157 356 0T720 120"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 120q169 -151 356 0T720 124"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 126q169 -145 356 0T720 128"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 132q169 -139 356 0T720 132"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 138q169 -133 356 0T720 136"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 144q169 -127 356 0T720 140"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 150q169 -121 356 0T720 144"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 156q169 -115 356 0T720 148"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 162q169 -109 356 0T720 152"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 168q169 -103 356 0T720 156"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 174q169 -97 356 0T720 160"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 180q169 -91 356 0T720 164"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 186q169 -85 356 0T720 168"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 192q169 -79 356 0T720 172"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 198q169 -73 356 0T720 176"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 204q169 -67 356 0T720 180"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 210q169 -61 356 0T720 184"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 216q169 -55 356 0T720 188"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 222q169 -49 356 0T720 192"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 228q169 -43 356 0T720 196"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 234q169 -37 356 0T720 200"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 240q169 -31 356 0T720 204"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 246q169 -25 356 0T720 208"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 252q169 -19 356 0T720 212"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 258q169 -13 356 0T720 216"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 264q169 -7 356 0T720 220"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 270q169 -1 356 0T720 224"/>
+<path stroke="#80e5fd" fill="none" opacity=".31" d="M-40 276q169 5 356 0T720 228"/>
+<g transform="translate(475 116)">
+<g transform="translate(0 104)">
+<path fill="#003374" d="M-125 0v18L0 78l125-60V0L0-60z"/>
+<path fill="#0951ae" d="M-125 0v18L0 78V60z"/>
+<path d="M-125 0 0-60 125 0 0 60Z" stroke="#d2ffff" stroke-width="2" fill="url(#panel)"/>
+<path d="M-95 0 0-45 95 0 0 45z" fill="#1563c5" opacity=".5"/>
+<path stroke="#61ffff" stroke-width="5" d="M83 30l23-11"/>
+</g>
+<g transform="translate(0 52)">
+<path fill="#003374" d="M-125 0v18L0 78l125-60V0L0-60z"/>
+<path fill="#0951ae" d="M-125 0v18L0 78V60z"/>
+<path d="M-125 0 0-60 125 0 0 60Z" stroke="#d2ffff" stroke-width="2" fill="url(#panel)"/>
+<path d="M-95 0 0-45 95 0 0 45z" fill="#1563c5" opacity=".5"/>
+<path stroke="#61ffff" stroke-width="5" d="M83 30l23-11"/>
+</g>
+<g transform="translate(0 0)">
+<path fill="#003374" d="M-125 0v18L0 78l125-60V0L0-60z"/>
+<path fill="#0951ae" d="M-125 0v18L0 78V60z"/>
+<path d="M-125 0 0-60 125 0 0 60Z" stroke="#d2ffff" stroke-width="2" fill="url(#panel)"/>
+<path d="M-95 0 0-45 95 0 0 45z" fill="#1563c5" opacity=".5"/>
+<path stroke="#61ffff" stroke-width="5" d="M83 30l23-11"/>
+</g>
+<g transform="translate(-54 -28) scale(2 1)">
+<path fill="#fff" d="M1 12q7 6 19 5l6 2 6-2q12 1 19-5-1 7-15 9l-4 9-2 10h-8l-2-10-4-9Q2 19 1 12m23 10 2 9 2-9z" fill-rule="evenodd"/>
+</g>
+</g>
+</svg>
