@@ -6389,7 +6389,10 @@ test("Service to HTTP route preserves scope when certificate management is disab
     .first()
     .waitFor({ state: "attached" });
   assert.equal(await service.inputValue(), "web");
-  assert.ok(await form.locator('option[value="certificate"]').isDisabled());
+  // Some engines retarget isDisabled() to the enabled parent select.
+  const certificate = form.locator('option[value="certificate"]');
+  assert.ok(await certificate.evaluate((option) => option.matches(":disabled")));
+  assert.ok(await form.locator('option[value="http"]').evaluate((option) => option.matches(":enabled")));
 });
 
 test("denied certificate discovery offers no write and explains the missing access", async (t) => {
