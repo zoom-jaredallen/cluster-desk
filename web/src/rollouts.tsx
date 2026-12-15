@@ -1,8 +1,7 @@
-import { RotateCw } from "lucide-react";
+import { RefreshCw, RotateCw } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { observationLink } from "./diagnostics-navigation";
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
 import type {
   RolloutChangeResult,
   RolloutDetail,
@@ -90,14 +89,18 @@ function Refresh({ busy, sampled, onClick }: {
   sampled?: Date;
   onClick: () => void;
 }) {
+  const read = busy ? "Refreshing…" : sampled ? "Read " + sampled.toLocaleTimeString() : "";
   return (
-    <button className="rollout-refresh" disabled={busy} onClick={onClick} aria-label="Refresh">
-      <RefreshCw size={16} aria-hidden />
-      <span aria-live="polite">
-        {busy ? "Refreshing…" : "Refresh"}
-        {!busy && sampled && <small>Read {sampled.toLocaleTimeString()}</small>}
-      </span>
-    </button>
+    <>
+      <IconButton
+        name="Refresh"
+        icon={<RefreshCw />}
+        disabled={busy}
+        description={read}
+        onClick={onClick}
+      />
+      <span className="rollout-read" aria-live="polite">{read}</span>
+    </>
   );
 }
 

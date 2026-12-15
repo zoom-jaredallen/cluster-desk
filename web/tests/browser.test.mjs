@@ -13757,6 +13757,17 @@ test("phone rollouts surface off-page failures and retain clear scope and pagina
   await page.locator('[data-rollout="151"]').waitFor();
   await failed.click();
   await page.goto(base + "/#/rollouts?namespace=long-namespace-with-a-common-prefix-prod");
+  const picker = page.getByLabel("Colour theme", { exact: true });
+  await picker.selectOption("dark");
+  assert.ok(await picker.evaluate((field) =>
+    field.parentElement.scrollWidth <= field.parentElement.clientWidth
+  ));
+  const refresh = page.locator(".page-actions").getByRole("button", { name: "Refresh" });
+  assert.equal(await refresh.innerText(), "");
+  await refresh.focus();
+  await page.getByRole("tooltip").getByText(/^Read /).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("tooltip").count(), 0);
   const suffix = scope.getByText(/-prod$/, { exact: true }).last();
   await suffix.waitFor();
   assert.ok(await suffix.evaluate((el) => el.scrollWidth <= el.clientWidth));

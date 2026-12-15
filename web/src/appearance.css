@@ -18,6 +18,11 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  /* The native menu overlays an icon. Its invisible arrow can widen WebKit pages. */
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  appearance: none;
   opacity: 0;
   cursor: pointer;
 }

@@ -141,16 +141,12 @@
 .rollout-identity strong {
   color: var(--ink);
 }
-.page-actions .rollout-refresh {
-  min-height: 44px;
-  padding-block: 4px;
-  line-height: 1.25;
-}
-.rollout-refresh small {
-  display: block;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
+.rollout-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .page-actions .rollout-failures {
   color: var(--danger-text);
@@ -173,18 +169,6 @@ main:has(.rollout-directory) > .pagehead,
     width: auto;
     gap: 6px;
     justify-content: end;
-  }
-  main:has(.rollout-directory) .page-actions button {
-    padding-inline: 8px;
-  }
-}
-@media (max-width: 760px) {
-  main:has(.rollout-directory) .rollout-refresh small {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
   main:has(.rollout-directory) .pagehead h1 {
     font-size: 22px;
