@@ -922,3 +922,36 @@ dialog footer button svg {
     min-height: 44px;
   }
 }
+
+.phone-filters {
+  display: grid;
+  gap: 16px;
+}
+.phone-filters .clear-filters {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.phone-filters select,
+.phone-filters button {
+  min-height: 44px;
+  width: 100%;
+}
+@container records (max-width: 360px) {
+  .grid-foot.table-foot {
+    padding: 8px 12px;
+    gap: 6px 8px;
+  }
+  .grid-foot label > span {
+    display: none;
+  }
+}
+
+@media (max-height: 540px) {
+  @container records (min-width: 500px) {
+    .grid-foot.table-foot { gap: 8px; padding: 6px 10px; }
+    .grid-foot .pager { width: auto; }
+    .grid-foot label > span { display: none; }
+  }
+}

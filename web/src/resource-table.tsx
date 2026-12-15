@@ -62,7 +62,9 @@ function usePageFit(enabled: boolean, layoutKey: string, start: number) {
       if (!item) return;
       const top = body.getBoundingClientRect().top + window.scrollY;
       const bottom = (tray?.getBoundingClientRect().height ?? 0) + foot.offsetHeight;
-      const available = Math.max(160, Math.floor(innerHeight - top - bottom - 12));
+      // Short viewports and partial results can leave less than one tall card.
+      const minimum = innerHeight <= 680 ? 76 : 160;
+      const available = Math.max(minimum, Math.floor(innerHeight - top - bottom - 12));
       const head = body.querySelector("thead")?.getBoundingClientRect().height ?? 0;
       const height = item.getBoundingClientRect().height;
       if (!height) return;
@@ -74,6 +76,11 @@ function usePageFit(enabled: boolean, layoutKey: string, start: number) {
     const observer = new ResizeObserver(fit);
     for (const child of panel.children) {
       if (child !== body) observer.observe(child);
+    }
+    // Notices and disclosures before the table can move the first row.
+    for (const sibling of panel.parentElement?.children ?? []) {
+      if (sibling === panel) break;
+      observer.observe(sibling);
     }
     if (tray) observer.observe(tray);
     document.querySelectorAll(".pagehead, .topbar").forEach(el => observer.observe(el));
@@ -106,7 +113,8 @@ type Options<T> = {
   initialSize?: number;
   initialOrder?: string;
   alwaysOrder?: boolean;
-  collapseFacets?: boolean | "phone";
+  collapseFacets?: boolean | "phone" | "drawer";
+  fitRevision?: number;
   presentation?: ControlledPresentation;
   groups?: Facet<T>[];
   quickStatus?: boolean;
@@ -126,24 +134,30 @@ export function useRows<T>({
   initialOrder = "",
   alwaysOrder,
   collapseFacets: collapsible = false,
+  fitRevision,
   presentation: controlled,
   groups = facets,
   quickStatus = false,
 }: Options<T>) {
   const [expanded, setExpanded] = useState(false);
+  const breakpoint = collapsible === "drawer" ? "(max-width: 900px)" : "(max-width: 610px)";
   const [phone, setPhone] = useState(
-    () => collapsible === "phone" && matchMedia("(max-width: 610px)").matches,
+    () => typeof collapsible === "string" && matchMedia(breakpoint).matches,
   );
   useEffect(() => {
-    if (collapsible !== "phone") return;
-    const media = matchMedia("(max-width: 610px)");
-    const sync = () => setPhone(media.matches);
+    if (typeof collapsible !== "string") return;
+    const media = matchMedia(breakpoint);
+    const sync = () => {
+      setPhone(media.matches);
+      if (!media.matches) setExpanded(false);
+    };
     sync();
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
-  }, [collapsible]);
+  }, [breakpoint, collapsible]);
+  const drawer = collapsible === "drawer" && phone;
   const collapseFacets =
-    collapsible === "phone" ? phone && facets.length > 0 : collapsible;
+    typeof collapsible === "string" ? phone && facets.length > 0 : collapsible;
   const presentation = usePresentation(name, columns, controlled);
   const keys = ["q", "sort", "size", "groupBy", ...facets.map((f) => f.key)];
   const queryKey = (key: string) =>
@@ -220,29 +234,30 @@ export function useRows<T>({
   const col = columns.find(
     (c) => c.key === sort && (direction === "asc" || direction === "desc"),
   );
-  const matches = !active
-    ? col
-      ? rows.slice()
-      : rows
-    : rows.filter((row) => {
-        const excluded = facets.some((f) => {
-          const value = settings[f.key];
-          if (!value) return false;
-          if (quickStatus && f.key === "status" && value === "Other")
-            return ["Running", "Stopped"].includes(f.value(row));
-          return value !== f.value(row);
-        });
-        if (excluded) return false;
-        if (!words.length) return true;
-        const text = [
-          ...columns.map((c) => c.value(row)),
-          ...facets.map((f) => f.value(row)),
-          ...(extra?.(row) ?? []),
-        ]
-          .join(" ")
-          .toLowerCase();
-        return words.every((word) => text.includes(word));
-      });
+  function matchesFilters(row: T, except?: string) {
+    const excluded = facets.some((f) => {
+      if (f.key === except) return false;
+      const value = settings[f.key];
+      if (!value) return false;
+      if (quickStatus && f.key === "status" && value === "Other")
+        return ["Running", "Stopped"].includes(f.value(row));
+      return value !== f.value(row);
+    });
+    if (excluded) return false;
+    if (!words.length) return true;
+    const text = [
+      ...columns.map((c) => c.value(row)),
+      ...facets.map((f) => f.value(row)),
+      ...(extra?.(row) ?? []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return words.every((word) => text.includes(word));
+  }
+  const matches = active
+    ? rows.filter((row) => matchesFilters(row))
+    : col ? rows.slice() : rows;
+
   if (col) {
     const key = col.sort ?? col.value;
     const values = new Map<T, Value>();
@@ -268,7 +283,7 @@ export function useRows<T>({
   const shown = matches.slice(start, start + size);
   const { footer: footerRef, capacity } = usePageFit(
     matches.length > 0 && rows.length > 10,
-    JSON.stringify([presentation.dense, settings.groupBy, expanded, phone, fixed, name]),
+    JSON.stringify([presentation.dense, settings.groupBy, expanded, phone, fixed, name, fitRevision]),
     start,
   );
   const measured = useRef(false);
@@ -307,34 +322,30 @@ export function useRows<T>({
       })}
     </div>
   );
-  const tools = (
-    <div
-      className="toolbar grid-tools"
-      role="group"
-      aria-label={name + " controls"}
+  const orderControl = (
+    <select
+      className={
+        drawer || alwaysOrder
+          ? ""
+          : "compact-order" +
+            (collapseFacets && !expanded ? " collapsed-order" : "")
+      }
+      aria-label={"Order " + name}
+      value={col ? order : ""}
+      onChange={(e) => change({ sort: e.target.value })}
     >
-      <label className="search">
-        <Search size={16} aria-hidden />
-        <input
-          aria-label={searchLabel || "Search " + name}
-          placeholder={placeholder || "Search " + name + "…"}
-          value={query}
-          onChange={(e) => change({ q: e.target.value })}
-        />
-      </label>
-      {collapseFacets && (
-        <button
-          className="table-filters"
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
-        >
-          <ListFilter size={17} />
-          Filters{" "}
-          {facets.some((f) => settings[f.key]) &&
-            "(" + facets.filter((f) => settings[f.key]).length + ")"}
-        </button>
+      {!initialOrder && <option value="">Default order</option>}
+      {columns.flatMap((c) =>
+        ["asc", "desc"].map((dir) => (
+          <option key={c.key + dir} value={c.key + ":" + dir}>
+            {c.label} · {dir === "asc" ? "ascending" : "descending"}
+          </option>
+        )),
       )}
+    </select>
+  );
+  const filters = (
+    <>
       {(!collapseFacets || expanded) &&
         facets.map((f) => {
           const options = [
@@ -356,7 +367,7 @@ export function useRows<T>({
                 select={(v) => change({ [f.key]: v })}
               />
             );
-          return (
+          const select = (
             <select
               key={f.key}
               aria-label={f.label}
@@ -371,27 +382,11 @@ export function useRows<T>({
               ))}
             </select>
           );
+          return drawer ? (
+            <label key={f.key} className="field">{f.label}{select}</label>
+          ) : select;
         })}
-      <select
-        className={
-          alwaysOrder
-            ? ""
-            : "compact-order" +
-              (collapseFacets && !expanded ? " collapsed-order" : "")
-        }
-        aria-label={"Order " + name}
-        value={col ? order : ""}
-        onChange={(e) => change({ sort: e.target.value })}
-      >
-        {!initialOrder && <option value="">Default order</option>}
-        {columns.flatMap((c) =>
-          ["asc", "desc"].map((dir) => (
-            <option key={c.key + dir} value={c.key + ":" + dir}>
-              {c.label} · {dir === "asc" ? "ascending" : "descending"}
-            </option>
-          )),
-        )}
-      </select>
+      {drawer ? <label className="field">Sort by{orderControl}</label> : orderControl}
       {active && (
         <button
           className="clear-filters"
@@ -407,6 +402,53 @@ export function useRows<T>({
           Clear filters
         </button>
       )}
+    </>
+  );
+  const tools = (
+    <div
+      className="toolbar grid-tools"
+      role="group"
+      aria-label={name + " controls"}
+    >
+      <label className="search">
+        <Search size={16} aria-hidden />
+        <input
+          aria-label={searchLabel || "Search " + name}
+          placeholder={placeholder || "Search " + name + "…"}
+          value={query}
+          onChange={(e) => change({ q: e.target.value })}
+        />
+      </label>
+      {collapseFacets && (
+        <button
+          className="table-filters"
+          type="button"
+          aria-haspopup={drawer ? "dialog" : undefined}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <ListFilter size={17} />
+          Filters{" "}
+          {facets.some((f) => settings[f.key]) &&
+            "(" + facets.filter((f) => settings[f.key]).length + ")"}
+        </button>
+      )}
+      {drawer && expanded
+        ? createPortal(
+            <Drawer
+              title={"Filter " + name}
+              onClose={() => setExpanded(false)}
+              footer={
+                <button className="primary" onClick={() => setExpanded(false)}>
+                  Done
+                </button>
+              }
+            >
+              <div className="phone-filters">{filters}</div>
+            </Drawer>,
+            document.body,
+          )
+        : !drawer && filters}
     </div>
   );
   function heading(c: Column<T>) {
@@ -448,7 +490,7 @@ export function useRows<T>({
       </span>
       {(rows.length > 10 || last > 0) && (
         <label>
-          Rows per page
+          <span>Rows per page</span>
           <select
             aria-label={"Rows per page for " + name}
             value={fixed ?? "auto"}
@@ -496,6 +538,19 @@ export function useRows<T>({
     footer,
     shown,
     active,
+    facetShortcut(key: string, value: string) {
+      const facet = facets.find((f) => f.key === key);
+      const pressed = settings[key] === value;
+      return {
+        pressed,
+        count: facet
+          ? rows.reduce((count, row) =>
+              facet.value(row) === value && (!active || matchesFilters(row, key))
+                ? count + 1 : count, 0)
+          : 0,
+        toggle: () => change({ [key]: pressed ? "" : value }),
+      };
+    },
     quick,
     group,
     visible,
@@ -618,6 +673,7 @@ export function RowTable<T>({
                     <td
                       role="cell"
                       key={c.key}
+                      data-column={c.key}
                       className={i === 0 ? "grid-name" : undefined}
                     >
                       {i !== 0 && (

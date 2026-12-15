@@ -6894,11 +6894,14 @@ test("operations rolls back only the selected revision after admission and typed
     condition: "Progress deadline exceeded",
   });
   const writes = [];
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
   await page.route(
     "**/namespaces/lab/operations/rollouts/Deployment/web",
-    (r) => {
+    async (r) => {
       const body = r.request().postDataJSON();
       writes.push(body);
+      if (body.confirm) await pending;
       const result = {
         ...workload,
         operation: "rollback",
@@ -6954,10 +6957,20 @@ test("operations rolls back only the selected revision after admission and typed
       targetGeneration: 2,
     },
   ]);
-  await Promise.all([
-    page.waitForResponse((r) => r.status() === 202),
-    opButton(page, "Confirm rollback").click(),
-  ]);
+  await opButton(page, "Confirm rollback").click();
+  const dialog = page.getByRole("dialog");
+  try {
+    await page.getByText("Applying…").waitFor();
+    await page.keyboard.press("Escape");
+    assert.ok(await dialog.isVisible(), "Tracking must survive Escape after confirmation");
+    assert.ok(await dialog.getByRole("button", { name: "Cancel" }).isDisabled());
+    assert.ok(await dialog.getByRole("button", { name: "Close drawer" }).isDisabled());
+  } finally {
+    release();
+  }
+  await page.getByText(/Kubernetes accepted the rollback/).waitFor();
+  assert.equal(writes.length, 2);
+  assert.match(await page.locator(".rollout-identity").innerText(), /lab.*web/);
   assert.equal(writes[1].confirm.token, "signed");
   assert.equal(writes[1].revisionUid, "rs-id");
 });
@@ -13710,4 +13723,77 @@ test("ready external DNS separates provider status from controller diagnostics",
   await diagnostic.waitFor();
   await page.locator(".dns-records a").first().click();
   await page.waitForURL(/tab=destinations/);
+});
+
+test("phone rollouts surface off-page failures and retain clear scope and pagination", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/operations/rollouts*", (r) =>
+    r.fulfill({ json: {
+      state: "available", sources: [],
+      items: Array.from({ length: 152 }, (_, i) => ({
+        namespace: "monitoring", kind: "Deployment", name: "service-" + i,
+        uid: String(i), health: i === 151 ? "Failed" : "Ready", ready: i === 151 ? 0 : 1, desired: 1,
+      })),
+    }}),
+  );
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(base + "/#/rollouts");
+  await page.locator("[data-rollout]").first().waitFor();
+  assert.ok(await page.locator("tbody tr").count() >= 3, "Show three short workloads at 320px");
+  const scope = page.locator(".topbar button.scope");
+  assert.equal((await scope.innerText()).trim(), "All namespaces");
+  assert.ok((await page.locator("[data-rollout]").first().boundingBox()).height >= 44);
+  const failed = page.getByRole("button", { name: "1 failed" });
+  await failed.click();
+  assert.equal(await page.locator("[data-rollout]").count(), 1);
+  await page.locator('[data-rollout="151"]').waitFor();
+  assert.equal(await failed.getAttribute("aria-pressed"), "true");
+  await failed.click();
+  await page.locator(".table-filters").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Health").selectOption("Failed");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.locator('[data-rollout="151"]').waitFor();
+  await failed.click();
+  await page.goto(base + "/#/rollouts?namespace=long-namespace-with-a-common-prefix-prod");
+  const suffix = scope.getByText(/-prod$/, { exact: true }).last();
+  await suffix.waitFor();
+  assert.ok(await suffix.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test("interrupted rollout confirmation makes the uncertainty explicit and discards the token", async (t) => {
+  const { page, reply } = await storageFixture(t);
+  const workload = {
+    namespace: "lab", kind: "Deployment", name: "web", uid: "web-id",
+    generation: 3, observedGeneration: 3, strategy: "RollingUpdate",
+    health: "Ready", desired: 1, ready: 1, available: 1, updated: 1,
+  };
+  await reply("operations/rollouts/lab/Deployment/web*", {
+    workload, restart: true, revisions: [], pods: [],
+    historyState: "available", podState: "available",
+  });
+  const writes = [];
+  await page.route("**/namespaces/lab/operations/rollouts/Deployment/web", (route) => {
+    const draft = route.request().postDataJSON();
+    writes.push(draft);
+    if (draft.confirm) return route.abort("failed");
+    return route.fulfill({ json: {
+      state: "review", token: "review-" + writes.length, impact: ["Replace Pods"],
+      expires: Math.floor(Date.now() / 1000) + 300,
+    }});
+  });
+  await page.goto(base + "/#/rollouts?scope=lab&kind=Deployment&workload=web");
+  await opButton(page, "Review restart").click();
+  await opButton(page, "Run admission review").click();
+  await page.getByLabel("Type web to confirm").fill("web");
+  await opButton(page, "Confirm restart").click();
+  await page.getByText(/Outcome unknown.*check its generation/).waitFor();
+  assert.equal(await page.getByLabel("Type web to confirm").count(), 0);
+  await opButton(page, "Run admission review").click();
+  assert.equal(await page.getByLabel("Type web to confirm").inputValue(), "");
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2].confirm, undefined);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
 });

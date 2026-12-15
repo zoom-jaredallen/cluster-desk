@@ -26,6 +26,12 @@
   min-height: 36px;
   padding-inline: 8px;
   border-block-end: 2px solid transparent;
+  text-decoration: none;
+  color: var(--muted);
+}
+.rollout-tabs a:hover,
+.rollout-tabs a[aria-current="page"] {
+  color: var(--accent);
 }
 
 .rollout-tabs a[aria-current="page"] {
@@ -37,7 +43,32 @@
   min-width: 0;
 }
 
-.rollout-panel h3,
+.rollout-panel:has(#rollout-progress) {
+  padding: 16px;
+}
+.rollout-panel:has(#rollout-progress) > p:last-child {
+  margin-bottom: 0;
+}
+.panel.rollout-notice,
+.rollout-panel:not(.rollout-directory) > :is(.hint, .rollout-notice) {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.rollout-panel-heading h3 {
+  margin: 0;
+}
+.rollout-panel-heading {
+  margin-bottom: 12px;
+}
+/* These headings also label the regions. The selected tab is their visible title. */
+#rollout-history,
+#rollout-pods {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .rollout-notice,
 .rollout-identity {
   margin-block-start: 0;
@@ -50,7 +81,8 @@
 }
 
 .rollout-identity {
-  margin-block-end: 4px;
+  margin-block-end: 12px;
+  color: var(--muted);
 }
 
 .rollout-notice,
@@ -75,14 +107,158 @@
   padding-inline-start: 20px;
 }
 
-@media (max-width: 610px) {
-  main[data-page="rollouts"]:has(.rollout-panel[aria-label="Rollouts"]) .pagehead {
+@media (max-width: 760px) {
+  .rollout-navigation {
+    gap: 4px;
+  }
+  .rollout-tabs {
+    width: 100%;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+  }
+  .rollout-tabs a,
+  .rollout-navigation > a,
+  .rollout-panel button[aria-label^="Review rollback"] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .rollout-tabs a {
+    font-size: 13px;
+    padding-inline: 3px;
+  }
+  main[data-page="rollouts"] .pagehead p {
+    display: none;
+  }
+  main[data-page="rollouts"]:has(.rollout-directory) .pagehead {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     margin-bottom: 12px;
   }
-  main[data-page="rollouts"]:has(.rollout-panel[aria-label="Rollouts"]) .pagehead p {
-    display: none;
+}
+
+.rollout-identity strong {
+  color: var(--ink);
+}
+.page-actions .rollout-refresh {
+  min-height: 44px;
+  padding-block: 4px;
+  line-height: 1.25;
+}
+.rollout-refresh small {
+  display: block;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.page-actions .rollout-failures {
+  color: var(--danger-text);
+  border-color: var(--danger-line);
+  min-height: 44px;
+}
+.page-actions .rollout-failures[aria-pressed="true"] {
+  background: var(--danger-bg);
+  border-color: currentColor;
+}
+main:has(.rollout-directory) > .pagehead,
+.rollout-directory {
+  max-width: clamp(1680px, 62vw, 2400px);
+  margin-inline: auto;
+}
+@media (max-width: 760px) {
+  main:has(.rollout-directory) .page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: auto;
+    gap: 6px;
+    justify-content: end;
+  }
+  main:has(.rollout-directory) .page-actions button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 760px) {
+  main:has(.rollout-directory) .rollout-refresh small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  main:has(.rollout-directory) .pagehead h1 {
+    font-size: 22px;
+  }
+}
+/* Only use the paired layout for the default column sequence. Respect
+   custom layouts, including hidden columns and alternative ordering. */
+@container records (max-width: 610px) {
+  .rollout-directory tbody tr:has(> [data-column="name"] + [data-column="health"] + [data-column="namespace"] + [data-column="kind"] + [data-column="ready"]) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name name health"
+      "namespace kind ready";
+    gap: 3px 10px;
+    align-items: center;
+    padding: 10px 12px;
+    line-height: 1.4;
+
+    td[data-column] {
+      display: block;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      font-size: 12px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .cell-label { display: none; }
+    td[data-column="name"] { grid-area: name; }
+    td[data-column="health"] { grid-area: health; justify-self: end; color: var(--ink); }
+    td[data-column="namespace"] { grid-area: namespace; }
+    td[data-column="kind"] { grid-area: kind; }
+    td[data-column="ready"] { grid-area: ready; justify-self: end; font-variant-numeric: tabular-nums; }
+    td[data-column="ready"] .cell-content::after { content: " ready"; }
+    a[data-rollout] {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      margin-block: -10px;
+      padding-block: 7px 10px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    a[data-rollout]:is(:hover, :focus-visible) { text-decoration: underline; }
+  }
+}
+
+.rollout-directory > :is(.rollout-notice, .rollout-sources) {
+  margin: 0;
+  padding: 10px 12px 0;
+}
+.rollout-directory > .rollout-sources {
+  padding-block: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.rollout-directory > .rollout-sources summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+@media (min-width: 611px) and (max-width: 900px) {
+  .rollout-directory .resource-grid .table-controls:has(.table-filters) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .rollout-directory .table-controls .grid-tools {
+    display: contents;
+  }
+  .rollout-directory .resource-grid .table-controls .search {
+    grid-column: 1;
+  }
+  .rollout-directory .resource-grid .table-controls .table-settings {
+    grid-area: 1 / 3;
   }
 }

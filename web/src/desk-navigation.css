@@ -130,7 +130,7 @@
 }
 .layout .workspace .topbar button.scope {
   width: 200px;
-  max-width: 26%;
+  max-width: max(164px, 26%);
   flex: none;
   justify-content: space-between;
   padding-inline: 12px;
@@ -140,6 +140,14 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* Preserve the namespace ending when similar names share a prefix. */
+.layout .topbar .scope-name {
+  display: flex;
+  min-width: 0;
+}
+.layout .topbar .scope-name > span:last-child {
+  flex: none;
 }
 .layout .topbar button.scope svg {
   flex: none;
@@ -510,10 +518,27 @@
   .layout .workspace .topbar:has(.app-search-slot) button.scope {
     max-width: calc(100% - 112px);
   }
-  .layout .workspace .topbar:has(.app-search-slot) .scope-all {
-    display: inline;
+}
+@media (max-width: 420px) {
+  /* Leave the first line for navigation, scope and refresh. */
+  .layout .workspace .topbar:not(:has(.app-search-slot)) button.scope {
+    max-width: calc(100% - 138px);
   }
-  .layout .workspace .topbar:has(.app-search-slot) .scope-short {
-    display: none;
+  .layout .workspace .topbar:not(:has(.refresh, .app-search-slot)) button.scope {
+    max-width: calc(100% - 94px);
+  }
+  .layout .workspace .topbar:not(:has(.app-search-slot)) .breadcrumbs {
+    flex: 1 0 calc(100% - 100px);
+  }
+  .layout .workspace .topbar:not(:has(.app-search-slot)) :is(.shell-icon, .appearance-picker) {
+    order: 2;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 960px) {
+  .layout:not(.compact-nav) .sidebar .brand {
+    font-size: 17px;
+    padding-inline: 0;
+    gap: 6px;
   }
 }

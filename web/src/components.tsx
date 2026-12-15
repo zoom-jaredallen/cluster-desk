@@ -18,11 +18,13 @@ export function PageActions({ children }: { children: ReactNode }) {
 export function Drawer({
   title,
   onClose,
+  dismissible = true,
   children,
   footer,
 }: {
   title: string;
   onClose: () => void;
+  dismissible?: boolean;
   children: ReactNode;
   footer?: ReactNode;
 }) {
@@ -46,10 +48,11 @@ export function Drawer({
       onCancel={(e) => {
         e.stopPropagation();
         e.preventDefault();
-        onClose();
+        if (dismissible) onClose();
       }}
       onClick={(e) => {
         if (
+          dismissible &&
           e.target === ref.current &&
           e.clientX < ref.current.getBoundingClientRect().left
         )
@@ -61,6 +64,7 @@ export function Drawer({
         <button
           className="icon-button"
           aria-label="Close drawer"
+          disabled={!dismissible}
           onClick={onClose}
         >
           <X />

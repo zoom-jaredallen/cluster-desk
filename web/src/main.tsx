@@ -1208,14 +1208,14 @@ function App() {
                   setSheet({ type: "scope" });
                 }}
               >
-                <span>
-                  {context || (
-                    <>
-                      <span className="scope-all">All namespaces</span>
-                      <span className="scope-short">All</span>
-                    </>
-                  )}
-                </span>
+                {context && context.length > 8 ? (
+                  <span className="scope-name">
+                    <span>{context.slice(0, -6)}</span>
+                    <span>{context.slice(-6)}</span>
+                  </span>
+                ) : (
+                  <span>{context || "All namespaces"}</span>
+                )}
                 <ChevronDown size={14} />
               </button>
             )}{" "}

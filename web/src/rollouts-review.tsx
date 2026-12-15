@@ -44,6 +44,7 @@ export function RolloutReview({
     workload.kind +
     "/" +
     name;
+  const applying = busy && !!review;
   const canConfirm = !review || typed === workload.name;
 
   async function submit() {
@@ -77,7 +78,7 @@ export function RolloutReview({
           "X-ClusterDesk-Request": "1",
         },
         body: JSON.stringify(draft),
-        signal: controller.signal,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
       });
       if (!response.ok) {
         if (response.status === 401)
@@ -115,9 +116,11 @@ export function RolloutReview({
       if (review) setReview(undefined);
       setTyped("");
       setError(
-        cause instanceof Error && cause.name !== "TypeError"
+        cause instanceof Error && !["TypeError", "TimeoutError", "AbortError", "SyntaxError"].includes(cause.name)
           ? cause.message
-          : "The rollout request did not finish. Inspect the live workload before trying again.",
+          : review
+            ? "Outcome unknown. Refresh the workload and check its generation and Pods before retrying."
+            : "Admission review interrupted. Run a new review to continue.",
       );
     } finally {
       if (!controller.signal.aborted) setBusy(false);
@@ -128,9 +131,10 @@ export function RolloutReview({
     <Drawer
       title={title}
       onClose={close}
+      dismissible={!applying}
       footer={
         <>
-          <button onClick={close}>Cancel</button>
+          <button disabled={applying} onClick={close}>Cancel</button>
           <button
             className="primary"
             type="submit"
@@ -165,6 +169,7 @@ export function RolloutReview({
             {revision.revision} · {revision.name}
           </Pair>
         )}
+        {applying && <p role="status">Waiting for Kubernetes to confirm the request…</p>}
         {error && (
           <p role="alert" className="error">
             {error}

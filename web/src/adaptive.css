@@ -70,7 +70,6 @@ html:has(.vm-tray .tray-body) {
     display: none;
   }
 }
-.scope-short,
 .panel-width {
   display: none;
 }
@@ -191,13 +190,14 @@ html:has(.vm-tray .tray-body) {
     min-width: 0;
   }
 }
-@media (max-width: 389px) {
-  .scope-all {
-    display: none;
-  }
-  .scope-short {
-    display: inline;
-  }
+.vm-tray .tray-body > .vm-line {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.vm-tray .tray-body > .vm-line small {
+  flex: 1 1 28rem;
 }
 
 .cert-view-select,

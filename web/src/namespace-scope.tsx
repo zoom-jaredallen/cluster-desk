@@ -51,7 +51,8 @@ export function NamespaceScope({
         ]),
       )
         .filter(Boolean)
-        .sort(),
+        // Keep the full current name on the first page even in large clusters.
+        .sort((a, b) => a === current ? -1 : b === current ? 1 : a.localeCompare(b)),
     [current, observed, grants, directory.data],
   );
   const term = query.trim().toLowerCase();

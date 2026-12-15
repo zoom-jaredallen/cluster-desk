@@ -55,9 +55,9 @@ function diagnosticLink(namespace: string, pod: string, uid: string) {
 const readMessages: Record<RolloutDirectory["state"], string> = {
   available: "",
   partial:
-    "Showing a partial inventory. Refresh or narrow the namespace scope.",
-  denied: "Kubernetes denied access.",
-  missing: "This Kubernetes API is unavailable.",
+    "Partial results. Try a narrower scope.",
+  denied: "Access denied. Choose a permitted namespace or ask for read access.",
+  missing: "This API is unavailable. Check that the cluster provides this resource.",
   unavailable: "Kubernetes could not complete this read. Refresh to retry.",
 };
 
@@ -76,10 +76,25 @@ function ReadNotice({
   );
 }
 
-function Refresh({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+function readError(status?: number) {
+  if (status === 403) return readMessages.denied;
+  if (status === 404) return "Resource unavailable. Check the namespace and refresh the list.";
+  if (status === 401) return "Session expired. Sign in again.";
+  return readMessages.unavailable;
+}
+
+function Refresh({ busy, sampled, onClick }: {
+  busy: boolean;
+  sampled?: Date;
+  onClick: () => void;
+}) {
   return (
-    <button disabled={busy} onClick={onClick}>
-      <RefreshCw size={16} aria-hidden /> Refresh
+    <button className="rollout-refresh" disabled={busy} onClick={onClick} aria-label="Refresh">
+      <RefreshCw size={16} aria-hidden />
+      <span aria-live="polite">
+        {busy ? "Refreshing…" : "Refresh"}
+        {!busy && sampled && <small>Read {sampled.toLocaleTimeString()}</small>}
+      </span>
     </button>
   );
 }
@@ -101,7 +116,8 @@ function RolloutDirectoryView({ namespace, revision, returnTo }: Props & {
     initialOrder: "name:asc",
     share: true,
     sharePage: true,
-    collapseFacets: "phone",
+    collapseFacets: "drawer",
+    fitRevision: result.sampled?.getTime(),
     facets: [
       {
         key: "rolloutKind",
@@ -167,24 +183,36 @@ function RolloutDirectoryView({ namespace, revision, returnTo }: Props & {
     });
     return () => cancelAnimationFrame(frame);
   }, [report, returnTo]);
+  const failed = rows.facetShortcut("health", "Failed");
   const incomplete =
     report?.sources.filter((source) => source.state !== "available") ?? [];
+  const partial = report?.state !== "available" || incomplete.length > 0;
   return (
     <>
       <PageActions>
+        {report && (failed.count > 0 || failed.pressed) && (
+          <button
+            className="rollout-failures"
+            aria-pressed={failed.pressed}
+            onClick={failed.toggle}
+          >
+            {failed.count}{partial && failed.count > 0 ? "+" : ""} failed
+          </button>
+        )}
         <Refresh
           busy={result.busy}
+          sampled={result.sampled}
           onClick={() => setRefreshed((n) => n + 1)}
         />
       </PageActions>
       <section
-        className="panel rollout-panel"
+        className="panel rollout-panel rollout-directory"
         aria-label="Rollouts"
         aria-busy={result.busy}
       >
         {!report && (
           <p className="empty" role={result.error ? "alert" : "status"}>
-            {result.error || "Loading rollouts…"}
+            {result.error ? readError(result.status) : "Loading rollouts…"}
           </p>
         )}
         {report && (
@@ -408,7 +436,7 @@ function RolloutDetailView({
   return (
     <>
       <PageActions>
-        <Refresh busy={result.busy} onClick={refresh} />
+        <Refresh busy={result.busy} sampled={result.sampled} onClick={refresh} />
         {canRestart && (
           <button
             className="primary"
@@ -420,6 +448,9 @@ function RolloutDetailView({
           </button>
         )}
       </PageActions>
+      <p className="rollout-identity">
+        {selection.kind} · {selection.namespace} / <strong>{selection.name}</strong>
+      </p>
       <div className="rollout-navigation">
         <a href={rolloutLink()}>All rollouts</a>
         <nav className="rollout-tabs" aria-label="Rollout views">
@@ -437,13 +468,15 @@ function RolloutDetailView({
       {accepted && (
         <p className="panel rollout-notice" role="status">
           Kubernetes accepted the {accepted.operation}
-          {accepted.revision ? " to revision " + accepted.revision : ""}.
-          Refresh to check progress and Pod readiness.
+          {accepted.revision ? " to revision " + accepted.revision : ""}.{" "}
+          {result.busy ? "Reading the latest state…" : detail && tab && (
+            <a href={rolloutLink(selection)}>Check progress on Overview</a>
+          )}
         </p>
       )}
       {!detail ? (
         <p className="panel empty" role={result.error ? "alert" : "status"}>
-          {result.error || "Loading rollout details…"}
+          {result.error ? readError(result.status) : "Loading rollout details…"}
         </p>
       ) : (
         <>
@@ -473,12 +506,7 @@ function RolloutDetailView({
               aria-busy={result.busy}
             >
               <div className="rollout-panel-heading">
-                <div>
-                  <h3 id="rollout-progress">Rollout progress</h3>
-                  <p className="rollout-identity">
-                    {detail.workload.namespace} / {detail.workload.name}
-                  </p>
-                </div>
+                <h3 id="rollout-progress">Rollout progress</h3>
                 <Status value={detail.workload.health} />
               </div>
               {detail.condition && (
