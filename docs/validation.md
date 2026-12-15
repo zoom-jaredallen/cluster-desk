@@ -1,5 +1,35 @@
 # Cluster Desk qualification · 16 December 2026
 
+## 1.5 RC63 DNS, Ingress and Service details
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49657909098) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49658040938) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.63)
+
+Verified `0c793490a9e33756db5963420c2cc05f830281fd` on ARM64 and AMD64. A Go proxy stream error interrupted the first AMD64 tag build. The retry used the same tag and source. The development suite passed, including Go race tests, 31 web unit tests, 265 Chromium browser tests and the certificate platform test. All 11 focused cases passed in each of WebKit and Firefox after the TLS test checked the individual option’s native disabled state. Independent verification covered the workflow report and eight release files. Developer kit checks passed on Apple silicon and a Raspberry Pi 5.
+
+DNS pairs the requested values with a resolver check and keeps provider publication separate. Ingress rules link hosts and paths to their Services, with a separate section for configured TLS bindings. Service details put addresses and ports together. Tab navigation supports the arrow keys, Home and End. Tests cover unknown endpoint readiness and clipboard denial.
+
+On the same resources at 390 × 844 CSS pixels, the resolver action moved from 977 to 522 pixels below the viewport top, the Ingress backend link from 362 to 300 and the address copy target grew from 28 to 44 pixels high. These measurements compare RC62 with the RC63 preview.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:e1532591c5ce4b88d29d86a98f1c5527663c3fed9b4a1fe9c34bc463a2b014b3` |
+| amd64 | `sha256:ece51ae2dbbcb36c99196ca202a8e90af37160a35c5804be702012235db03cbb` |
+| arm64 | `sha256:80caf4207c4ad63f202357c4a3afa2c6bd1083bba402db6b15fc678ae32c7a69` |
+| cluster-desk-1.5.0-rc.63.tgz | `2aef1c9d4144ad603ec664f3c2342e13a2c9aaffb7e83f927b7af810ba146a71` |
+| cluster-desk-values.yaml | `8fbb7b581958541f19db2472ebeb55b87906bb46850bae2209aec848fb7cc44e` |
+| deskapp-darwin-amd64.tar.gz | `a790a811ba805972b2ba0510d954cf31067bb3a42935ec3266fc3d797f4748e0` |
+| deskapp-darwin-arm64.tar.gz | `e8c24506cfb300bc7d2ccdf7c63206d0637174c3a807487cc810e992c4e4bf16` |
+| deskapp-linux-amd64.tar.gz | `cdb2ad3211d350d0cd29aa48490caf997473f5c3d78f9f7f5d9888d1344802be` |
+| deskapp-linux-arm64.tar.gz | `7b9f86a8a96b33c0cd67a47b581ec718122bab33a356dc3e9e233b426284c1f8` |
+| offline-amd64.tar.gz | `6ca0e12dc237d2ea2571313b76bc95b68f6bbb74e57c9fe8d43f2fe1f4951651` |
+| offline-arm64.tar.gz | `59fa922b6c7d0f4a7c8fdbe08ae4a9d02983512bb76e6fdad7ae462e6bee1b03` |
+
+Flux reconciled Kubelab commit `296cc499b26f59280bf7a3eaf37e2b3a5b9bbe3b` at Helm revision 144. Revision 143 briefly paired the new image with the RC62 chart during source reconciliation. Revision 144 matched both RC63 pins. The Raspberry Pi 5 reached revision 30. Both deployments used the verified image with zero restarts. Kubelab retained the activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only checks covered DNS, Ingresses with and without TLS, a ClusterIP Service and an external LoadBalancer across 12 widths from 320 to 5,120 CSS pixels in both themes. The preview also passed at 2× density. Keyboard focus and emulated touch holds exposed the resolver and copy tooltips without activation. Changes and resolver checks used fixtures. No live DNS publication, Service withdrawal or authenticated Pi UI session was exercised.
+
+For rollback, restore the paired RC62 source and image pins from Kubelab `a1868a132d226967127ec015d95fb7a0ba9058f7` (Helm revision 142) and the Pi chart and values at revision 29. Verify volume identity and readiness after reconciliation.
+
 ## 1.5 RC62 Workloads, storage and certificate details
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49646837120) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49646957695) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.62)
