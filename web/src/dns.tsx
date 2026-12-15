@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
@@ -8,7 +8,7 @@ import type {
   DNSIntent,
   DNSRecord,
 } from "./api/generated";
-import { NameList, PageActions, Pair, Status, Warnings } from "./components";
+import { NameList, PageActions, Pair, ResourceContext, Status, Warnings } from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
 import { useRecords } from "./dns-api";
@@ -120,8 +120,8 @@ function History({ row, revision }: { row: DNSRecord; revision: number }) {
         (e.namespace ?? "") === (row.namespace ?? ""),
     ) ?? [];
   return (
-    <section className="panel dns-section network-summary">
-      <h3>Recent requests for this name</h3>
+    <section className="panel dns-section">
+      <h2>Recent requests</h2>
       {log.error ? (
         <p role="alert">
           Activity is unavailable. Check your access and refresh.
@@ -527,14 +527,6 @@ export default function DNS({
                     {canChange && row.editable && (
                       <PageActions>
                         <IconButton
-                          name={removal(d)}
-                          icon={<Trash2 />}
-                          onClick={() =>
-                            edit({ action: "delete", destination: d.id, row })
-                          }
-                          className="destructive"
-                        />
-                        <IconButton
                           name="Edit record"
                           icon={<Pencil />}
                           className="primary"
@@ -542,29 +534,47 @@ export default function DNS({
                             edit({ action: "update", destination: d.id, row })
                           }
                         />
+                        <IconButton
+                          name={removal(d)}
+                          icon={<Trash2 />}
+                          onClick={() =>
+                            edit({ action: "delete", destination: d.id, row })
+                          }
+                          className="destructive"
+                        />
                       </PageActions>
                     )}
-                    <header>
-                      <h2>{row.name}</h2>
-                      <a href={dnsLink()}>Back to records</a>
-                    </header>
+                    <ResourceContext
+                      icon={<Globe />}
+                      kind={row.type + " record"}
+                      namespace={row.namespace}
+                    >
+                      <span>Destination <strong>{title(d)}</strong></span>
+                    </ResourceContext>
                     <section className="panel dns-section">
-                      <h3>Requested record</h3>
-                      <Pair name="Destination">{title(d)}</Pair>
-                      <Pair name="Type">{row.type}</Pair>
+                      <h2>Requested record</h2>
                       <Pair name="Targets">
                         {row.values?.join(", ") || "Controller selected"}
                       </Pair>
                       <Pair name="TTL">
                         {row.ttl ? row.ttl + " s" : "Unknown"}
                       </Pair>
+                    </section>
+                    <Lookup
+                      key={recordKey(row)}
+                      destination={d}
+                      record={row}
+                      {...lookup}
+                    />
+                    <section className="panel dns-section">
+                      <h2>Ownership</h2>
                       <Pair name="Source">
                         <Source row={row} />
                       </Pair>
                       <Pair name="Owner">{row.owner || "Unknown"}</Pair>
                       <Pair name="Revision">{row.revision || "Unknown"}</Pair>
                       {row.message && <p>{row.message}</p>}
-                      {(!canChange || !row.editable) && (
+                      {!row.message && (!canChange || !row.editable) && (
                         <p>
                           Read only here. Make changes at the owning source.
                         </p>
@@ -581,12 +591,6 @@ export default function DNS({
                         </p>
                       )}
                     </section>
-                    <Lookup
-                      key={recordKey(row)}
-                      destination={d}
-                      record={row}
-                      {...lookup}
-                    />
                     <History row={row} revision={rev} />
                   </div>
                 ) : (

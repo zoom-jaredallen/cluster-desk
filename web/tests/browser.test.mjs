@@ -5985,6 +5985,21 @@ test("load balancers page traverses 500 services, filters and opens mobile backe
   await page.goto(base + "/#/load-balancers");
   await page.getByLabel("Search load balancers").fill("web-499");
   await page.getByRole("link", { name: "web-499" }).click();
+  const overview = page.getByRole("tab", { name: "Overview" });
+  await overview.waitFor();
+  assert.equal(await page.locator("main h1").innerText(), "web-499");
+  assert.equal(await page.getByRole("button", { name: "Copy 10.1.1.1" }).locator("svg").count(), 1);
+  await page.getByText("1 / 1 endpoints ready", { exact: true }).waitFor();
+  const copy = page.getByRole("button", { name: "Copy 10.1.1.1" });
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async () => { throw new Error("denied"); } },
+  }));
+  await copy.click();
+  await page.getByText(/copy it manually/).waitFor();
+  await overview.press("ArrowRight");
+  await page.getByRole("tabpanel", {name:"Ports"}).waitFor();
+  await page.keyboard.press("Home");
+  await page.getByRole("tabpanel", {name:"Overview"}).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Backends" }).click();
   await page.getByText("workers-1", { exact: true }).first().waitFor();
@@ -5998,6 +6013,17 @@ test("load balancers page traverses 500 services, filters and opens mobile backe
     await page.getByLabel("Search load balancers").inputValue(),
     "web-499",
   );
+  await page.route("**/api/v1/namespaces/lab/load-balancers/web-499", (r) =>
+    r.fulfill({ json: {
+      ...sample, name: "web-499", target: "", known: false,
+      status: "Readiness unknown", managed: false, backends: [],
+    } }),
+  );
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByRole("link", { name: "web-499" }).click();
+  await page.getByText("Readiness unknown", { exact: true }).waitFor();
+  assert.equal(await page.getByText(/Unknown ready|See selector|endpoints ready/i).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Withdraw" }).count(), 0);
 });
 
 test("pool publication previews the exact target and requires typed confirmation", async (t) => {
@@ -6234,6 +6260,9 @@ test("container-only networking reviews issuance and TLS routing with namespace 
     .getByText("2 / 2 endpoints ready", { exact: false })
     .first()
     .waitFor();
+  assert.equal(await page.locator("main h1").innerText(), "front");
+  assert.equal(await page.getByRole("link", { name: "web", exact:true }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Withdraw ingress" }).locator("svg").count(), 1);
   assert.equal(writes.length, 4);
   assert.ok(writes.every((w) => w.header === "1"));
   assert.equal(writes[1].body.confirm.token, "review-certificates");
@@ -9612,6 +9641,9 @@ test("DNS directory spans pages, preserves search and shows sampled answers on d
   await search.fill("build");
   await page.getByRole("link", { name }).press("Enter");
   await page.getByText(/operator · POST/).waitFor();
+  assert.equal(await page.locator("main h1").innerText(), name);
+  assert.equal(await page.getByText("Back to records").count(), 0);
+  assert.equal(await page.getByRole("button", {name:"Check answer"}).locator("svg").count(), 1);
   await page.getByRole("button", { name: "Check answer" }).click();
   await page.getByText("Observed", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Back to DNS" }).click();

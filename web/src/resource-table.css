@@ -976,7 +976,7 @@ dialog footer button svg {
 }
 
 @media (min-width: 1920px) {
-  .workspace main:is([data-page="storage"], [data-page="certificates"]):has(> .resource-heading),
+  .workspace main:is([data-page="storage"], [data-page="certificates"], [data-page="dns"], [data-page="ingresses"], [data-page="load-balancers"]):has(> .resource-heading),
   .workspace main[data-page="workloads"]:has(.resource-workspace) {
     max-width: 108rem;
     margin-inline: auto;

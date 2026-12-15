@@ -1,8 +1,14 @@
-import { Plus } from "lucide-react";
+import { ArrowRight, Plus, RefreshCw, Route, Unplug } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { useEffect, useState } from "react";
 import type { IngressList, IngressSummary } from "./api/generated";
-import { NameList, PageActions, Pair, Status } from "./components";
+import {
+  NameList,
+  PageActions,
+  Pair,
+  ResourceContext,
+  Status,
+} from "./components";
 import { IngressEditor } from "./ingress-editor";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
@@ -137,80 +143,67 @@ function IngressDirectory({ items }: { items: IngressSummary[] }) {
 function IngressDetail({ row }: { row: IngressSummary }) {
   return (
     <div className="network-detail">
-      <header>
-        <div>
-          <h2>{row.name}</h2>
-          <small>{row.namespace}</small>
-        </div>
-        <Status value={routeStatus(row)} />
-      </header>
-      <section className="panel ingress-details network-summary">
-        <h3>Routing rules</h3>
-        {row.rules.length === 0 ? (
-          <p>No routing rules.</p>
-        ) : (
-          <ul className="ingress-rules">
-            {row.rules.map((rule, i) => (
-              <li key={i}>
-                <div>
-                  <strong>
-                    {rule.pathType === "Default"
-                      ? "Default backend"
-                      : rule.host || "Any host"}
-                  </strong>
-                  {rule.path && (
-                    <span>
-                      {rule.path} · {rule.pathType || "Controller-defined"}
-                    </span>
-                  )}
-                </div>
-                {rule.service ? (
-                  <span>
-                    Service{" "}
-                    <a
-                      href={relatedLink(
-                        "load-balancers",
-                        row.namespace,
-                        "service",
-                        rule.service,
-                      )}
-                    >
-                      {rule.service}
-                    </a>
-                    {rule.portName || rule.port
-                      ? " · " + (rule.portName || rule.port)
-                      : ""}
-                  </span>
-                ) : (
-                  <span>{rule.resource || "Backend unspecified"}</span>
-                )}
-                {rule.diagnostic && <small>{rule.diagnostic}</small>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section className="panel ingress-details" aria-label="Ingress overview">
-        <h3>Controller</h3>
-        <Pair name="Ingress class">{row.className || "Unspecified"}</Pair>
-        <Pair name="Management source">
-          {row.withdrawing ? "Withdrawal pending" : routeOwner(row)}
-        </Pair>
-        <Pair name="Controller addresses">
-          {row.addresses.join(", ") || "Pending"}
-        </Pair>
-        <Pair name="Client reachability">Unverified</Pair>
-        <p>Verify DNS and reachability from the intended clients.</p>
-        {!row.managed && !row.withdrawing && (
-          <p>This Ingress is read-only here. Manage it at its source.</p>
-        )}
-      </section>
-      <section className="panel ingress-details">
-        <h3>TLS</h3>
-        {row.tls.length === 0 ? (
-          <p>HTTP route without TLS configuration.</p>
-        ) : (
-          <>
+      <ResourceContext
+        icon={<Route />}
+        kind="Ingress"
+        namespace={row.namespace}
+        status={routeStatus(row)}
+      >
+        <span>{row.tls.length ? "TLS configured" : "No TLS configured"}</span>
+      </ResourceContext>
+      <div className="ingress-paths">
+        <section className="panel">
+          <h2>Routing rules</h2>
+          {row.rules.length === 0 ? (
+            <p>No routing rules.</p>
+          ) : (
+            <ul className="ingress-rules">
+              {row.rules.map((rule, i) => (
+                <li key={i}>
+                  <div>
+                    <strong>
+                      {rule.pathType === "Default"
+                        ? "Default backend"
+                        : rule.host || "Any host"}
+                    </strong>
+                    {rule.path && (
+                      <span>
+                        {rule.path} · {rule.pathType || "Controller-defined"}
+                      </span>
+                    )}
+                  </div>
+                  <ArrowRight size={17} aria-hidden="true" />
+                  <div>
+                    {rule.service ? (
+                      <span>
+                        Service{" "}
+                        <a
+                          href={relatedLink(
+                            "load-balancers",
+                            row.namespace,
+                            "service",
+                            rule.service,
+                          )}
+                        >
+                          {rule.service}
+                        </a>
+                        {rule.portName || rule.port
+                          ? " · " + (rule.portName || rule.port)
+                          : ""}
+                      </span>
+                    ) : (
+                      <span>{rule.resource || "Backend unspecified"}</span>
+                    )}
+                    {rule.diagnostic && <small>{rule.diagnostic}</small>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        {row.tls.length > 0 && (
+          <section className="panel">
+            <h2>TLS</h2>
             {row.certificate && (
               <Pair name="Certificate">
                 <a
@@ -235,7 +228,21 @@ function IngressDetail({ row }: { row: IngressSummary }) {
                 </Pair>
               </div>
             ))}
-          </>
+          </section>
+        )}
+      </div>
+      <section className="panel ingress-details" aria-label="Ingress overview">
+        <h2>Controller</h2>
+        <Pair name="Ingress class">{row.className || "Unspecified"}</Pair>
+        <Pair name="Management source">
+          {row.withdrawing ? "Withdrawal pending" : routeOwner(row)}
+        </Pair>
+        <Pair name="Addresses">{row.addresses.join(", ") || "Pending"}</Pair>
+        <p>
+          Client reachability unverified. Test DNS and access from a client.
+        </p>
+        {!row.managed && !row.withdrawing && (
+          <p>This Ingress is read-only here. Manage it at its source.</p>
         )}
       </section>
     </div>
@@ -336,10 +343,13 @@ export function Ingresses({
               className="primary"
               onClick={() => startCreation(true)}
             />
-          ) : row?.managed && !isPending ? (
-            <button onClick={() => startWithdrawal(row)}>
-              Withdraw ingress
-            </button>
+          ) : row?.managed && !row.withdrawing && !isPending ? (
+            <IconButton
+              name="Withdraw ingress"
+              icon={<Unplug />}
+              className="destructive"
+              onClick={() => startWithdrawal(row)}
+            />
           ) : null}
         </PageActions>
       )}
@@ -369,7 +379,11 @@ export function Ingresses({
       {error ? (
         <div className="panel ingress-details">
           <p role="alert">{error}</p>
-          <button onClick={() => refresh((n) => n + 1)}>Refresh</button>
+          <IconButton
+            name="Refresh"
+            icon={<RefreshCw />}
+            onClick={() => refresh((n) => n + 1)}
+          />
         </div>
       ) : route.name && row ? (
         <IngressDetail row={row} />

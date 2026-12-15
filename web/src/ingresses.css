@@ -59,7 +59,7 @@
 }
 .network-detail .ingress-rules li {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.6rem 1rem;
   font-size: 0.9rem;
@@ -72,10 +72,24 @@
   display: block;
   margin-bottom: 0.25rem;
 }
+.ingress-paths {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  container-type: inline-size;
+}
+.ingress-rules svg {
+  color: var(--accent);
+}
 .network-detail .ingress-rules small {
+  display: block;
+  margin-top: 0.25rem;
   font-size: 0.82rem;
 }
-@media (max-width: 700px) {
+@container (max-width: 24rem) {
+  .network-detail .ingress-rules svg {
+    transform: rotate(90deg);
+  }
   .network-detail .ingress-rules li {
     grid-template-columns: minmax(0, 1fr);
   }

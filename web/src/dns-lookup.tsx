@@ -1,3 +1,5 @@
+import { ScanSearch, RefreshCw } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { useEffect, useRef, useState } from "react";
 import type {
   DNSAnswer,
@@ -71,9 +73,25 @@ export function Lookup({
       wait(false);
     }
   }
+  const action = busy ? "Checking…" : answer ? "Check again" : "Check answer";
   return (
     <section className="panel dns-section">
-      <h3>{record ? "Resolver check" : "Look up a name"}</h3>
+      {record ? (
+        <div className="network-check">
+          <h2>Resolver check</h2>
+          {d.canLookup && (
+            <IconButton
+              name={action}
+              icon={answer ? <RefreshCw /> : <ScanSearch />}
+              className="primary"
+              disabled={busy || !fqdn}
+              onClick={() => void check()}
+            />
+          )}
+        </div>
+      ) : (
+        <h3>Look up a name</h3>
+      )}
       {!d.canLookup ? (
         <p>
           Lookup is unavailable. Check the resolver and destination settings in
@@ -81,49 +99,47 @@ export function Lookup({
         </p>
       ) : (
         <>
-          <form
-            className="dns-query"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void check();
-            }}
-          >
-            {!record && (
-              <>
-                <label className="field">
-                  Name
-                  <input
-                    required
-                    value={name}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      fail("");
-                    }}
-                    placeholder={d.zone ? "Name in " + d.zone : "Full DNS name"}
-                  />
-                </label>
-                <label className="field">
-                  Type
-                  <select
-                    value={type}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setType(e.target.value);
-                      fail("");
-                    }}
-                  >
-                    {["A", "AAAA", "CNAME"].map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-            <button className="primary" disabled={busy || !fqdn}>
-              {busy ? "Checking…" : answer ? "Check again" : "Check answer"}
-            </button>
-          </form>
+          {!record && (
+            <form
+              className="dns-query"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void check();
+              }}
+            >
+              <label className="field">
+                Name
+                <input
+                  required
+                  value={name}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    fail("");
+                  }}
+                  placeholder={d.zone ? "Name in " + d.zone : "Full DNS name"}
+                />
+              </label>
+              <label className="field">
+                Type
+                <select
+                  value={type}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setType(e.target.value);
+                    fail("");
+                  }}
+                >
+                  {["A", "AAAA", "CNAME"].map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <button className="primary" disabled={busy || !fqdn}>
+                {action}
+              </button>
+            </form>
+          )}
           <p>
             {!record && fqdn && (
               <>
@@ -133,8 +149,7 @@ export function Lookup({
                 <br />
               </>
             )}
-            This samples one configured resolver. Other clients and replicas may
-            still have cached answers.
+            Checks one resolver. Other clients may have cached answers.
           </p>
           {error && (
             <p className="error" role="alert">

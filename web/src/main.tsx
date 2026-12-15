@@ -534,7 +534,9 @@ function App() {
       ? storageDetail
       : page === "certificates" && networkQuery.get("scope")
         ? networkQuery.get("certificate")
-        : null;
+        : page === "dns" || page === "ingresses" || page === "load-balancers"
+          ? detail
+          : null;
   const manageApps =
     known.has("workloads") &&
     session.data?.writable &&

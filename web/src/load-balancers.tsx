@@ -1,13 +1,34 @@
-import { Pencil, UploadCloud } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Network,
+  Pencil,
+  Unplug,
+  UploadCloud,
+} from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { ServiceEditor } from "./load-balancer-editor";
 import { useEffect, useState } from "react";
 import type { LBList, LBService, LBBackend, LBPort } from "./api/generated";
-import { NameList, Pair, Warnings, PageActions } from "./components";
+import {
+  NameList,
+  Pair,
+  Warnings,
+  PageActions,
+  ResourceContext,
+} from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
+import "./network-detail.css";
 import "./load-balancers.css";
-import {query,url,lbLocation,lbBack,lbLink,lbPath} from "./load-balancer-route";
+import {
+  query,
+  url,
+  lbLocation,
+  lbBack,
+  lbLink,
+  lbPath,
+} from "./load-balancer-route";
 const port = (p: LBPort) =>
   p.protocol +
   " " +
@@ -266,29 +287,41 @@ function Directory({
   );
 }
 function Address({ value }: { value: string }) {
-  const [message, set] = useState("Copy");
+  const [message, set] = useState("");
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => set(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   return (
     <span className="lb-address">
-      {value}{" "}
-      <button
-        aria-label={"Copy " + value}
+      <span>{value}</span>
+      <IconButton
+        name={"Copy " + value}
+        icon={message === "Copied" ? <Check /> : <Copy />}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(value);
             set("Copied");
           } catch {
-            set("Select address to copy");
+            set("Select the address and copy it manually.");
           }
         }}
+      />
+      <span
+        role="status"
+        className={message === "Copied" ? "lb-copied" : undefined}
       >
         {message}
-      </button>
+      </span>
     </span>
   );
 }
+
+const tabs = ["Overview", "Ports", "Backends", "Events"];
 function Detail({
   s,
-  tab,
+  tab: requestedTab,
   workloadsEnabled,
   createIngress,
 }: {
@@ -297,6 +330,7 @@ function Detail({
   workloadsEnabled: boolean;
   createIngress: string;
 }) {
+  const tab = tabs.includes(requestedTab) ? requestedTab : tabs[0];
   const backends = useRows<LBBackend>({
     name: "Backends",
     rows: s.backends,
@@ -331,25 +365,47 @@ function Detail({
       },
     ],
   });
+  const readiness =
+    s.known && s.total > 0 && s.type !== "ExternalName"
+      ? counts(s) + " endpoints ready"
+      : "";
+  const showCount =
+    readiness &&
+    ["Endpoints ready", "Partially ready", "None ready"].includes(s.status);
   return (
     <>
-      <header className="lb-head">
-        <div>
-          <small>
-            {s.namespace} / {s.type}
-          </small>
-          <h2>{s.name}</h2>
-        </div>
-        <strong>
-          {s.status} · {counts(s)} ready
-        </strong>
-      </header>
+      <ResourceContext
+        icon={<Network />}
+        kind={s.type + " Service"}
+        namespace={s.namespace}
+        status={showCount ? readiness : s.status}
+      >
+        {readiness && !showCount && <span>{readiness}</span>}
+      </ResourceContext>
       <div className="lb-tabs" role="tablist" aria-label="Service details">
-        {["Overview", "Ports", "Backends", "Events"].map((t) => (
+        {tabs.map((t, index) => (
           <button
             role="tab"
             key={t}
+            id={"service-" + t}
+            aria-controls="service-panel"
+            tabIndex={t === tab ? 0 : -1}
             aria-selected={t === tab}
+            onKeyDown={(event) => {
+              const next = {
+                ArrowRight: index + 1,
+                ArrowLeft: index - 1,
+                Home: 0,
+                End: tabs.length - 1,
+              }[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              const button = document.getElementById(
+                "service-" + tabs[(next + tabs.length) % tabs.length],
+              );
+              button?.focus();
+              button?.click();
+            }}
             onClick={() => {
               const q = query();
               q.set("tab", t);
@@ -385,7 +441,13 @@ function Detail({
           Events if withdrawal stalls.
         </p>
       )}
-      <section className="panel" role="tabpanel">
+      <section
+        className={tab === "Overview" ? "network-detail lb-info" : "panel"}
+        role="tabpanel"
+        id="service-panel"
+        aria-labelledby={"service-" + tab}
+        tabIndex={0}
+      >
         {tab === "Ports" ? (
           <RowTable view={ports} rowKey={port} empty="No ports" />
         ) : tab === "Backends" ? (
@@ -405,41 +467,63 @@ function Detail({
             <p>No events available.</p>
           )
         ) : (
-          <div className="lb-info">
-            <Pair name="Cluster address">
-              {s.clusterIP && s.clusterIP !== "None" ? (
-                <Address key={s.clusterIP} value={s.clusterIP} />
-              ) : (
-                s.clusterIP || "—"
+          <>
+            <section className="panel">
+              <h2>Service access</h2>
+              <Pair name="Cluster address">
+                {s.clusterIP && s.clusterIP !== "None" ? (
+                  <Address key={s.clusterIP} value={s.clusterIP} />
+                ) : (
+                  s.clusterIP || "—"
+                )}
+              </Pair>
+              {(s.type === "LoadBalancer" || s.addresses.length > 0) && (
+                <Pair name="External addresses">
+                  {s.addresses.length
+                    ? s.addresses.map((value) => (
+                        <Address key={value} value={value} />
+                      ))
+                    : "—"}
+                </Pair>
               )}
-            </Pair>
-            <Pair name="External addresses">
-              {s.addresses.length
-                ? s.addresses.map((value) => (
-                    <Address key={value} value={value} />
-                  ))
-                : "—"}
-            </Pair>
-            <Pair name="Owner">{s.owner}</Pair>
-            <Pair name="Target">
-              <ServiceTarget service={s} workloadsEnabled={workloadsEnabled} />
-            </Pair>
-            <Pair name="Session affinity">{s.affinity || "None"}</Pair>
-            <Pair name="External traffic policy">{s.traffic || "—"}</Pair>
-            <Pair name="Selector">
-              {Object.entries(s.selector)
-                .map(([k, v]) => k + "=" + v)
-                .join(", ") || "No selector"}
-            </Pair>
-            <p>{s.reason}</p>
-            {s.note && <p>{s.note}</p>}
-            {createIngress && (
+              <Pair name="Ports">
+                <NameList items={s.ports.map(port)} label="ports" />
+              </Pair>
+              {createIngress && (
+                <p>
+                  <a href={createIngress}>Create ingress</a>
+                </p>
+              )}
+            </section>
+            <section className="panel">
+              <h2>Routing</h2>
+              <Pair name="Owner">{s.owner}</Pair>
+              {s.target && (
+                <Pair name="Target">
+                  <ServiceTarget
+                    service={s}
+                    workloadsEnabled={workloadsEnabled}
+                  />
+                </Pair>
+              )}
+              <Pair name="Session affinity">{s.affinity || "None"}</Pair>
+              {s.traffic && (
+                <Pair name="External traffic policy">{s.traffic}</Pair>
+              )}
+              <Pair name="Selector">
+                {Object.entries(s.selector)
+                  .map(([k, v]) => k + "=" + v)
+                  .join(", ") || "No selector"}
+              </Pair>
+              {s.reason && <p>{s.reason}</p>}
+              {s.note && <p>{s.note}</p>}
               <p>
-                <a href={createIngress}>Create ingress</a>
+                Endpoint readiness does not verify application responses or
+                network access.
               </p>
-            )}
+            </section>
             {s.manifest && (
-              <details>
+              <details className="panel network-summary">
                 <summary>Portable Service manifest</summary>
                 <p>
                   Review selectors and ownership before exporting. Controller
@@ -457,11 +541,7 @@ function Detail({
                 </a>
               </details>
             )}
-            <p>
-              Endpoint readiness comes from Kubernetes. Verify application
-              responses and network policy separately.
-            </p>
-          </div>
+          </>
         )}
       </section>
     </>
@@ -549,7 +629,7 @@ export function LoadBalancers({
               className="primary"
               onClick={() => open({ remove: false })}
             />
-          ) : detail.data?.managed ? (
+          ) : detail.data?.managed && detail.data.status !== "Withdrawing" ? (
             <>
               {detail.data.editable && (
                 <IconButton
@@ -559,11 +639,12 @@ export function LoadBalancers({
                   onClick={() => open({ initial: detail.data, remove: false })}
                 />
               )}
-              <button
+              <IconButton
+                name="Withdraw"
+                icon={<Unplug />}
+                className="destructive"
                 onClick={() => open({ initial: detail.data, remove: true })}
-              >
-                Withdraw
-              </button>
+              />
             </>
           ) : null}
         </PageActions>

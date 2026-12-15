@@ -3,7 +3,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.lb-head,
 .lb-tabs,
 .lb-actions {
   display: flex;
@@ -11,9 +10,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-}
-.lb-head h2 {
-  margin: 0.3rem 0;
 }
 .lb-tabs {
   justify-content: flex-start;
@@ -33,7 +29,6 @@
   border-color: var(--accent);
   color: var(--accent);
 }
-.lb-info,
 .lb-form {
   display: grid;
   gap: 1rem;
@@ -85,8 +80,29 @@
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
-.lb-address button {
-  font-size: 0.8rem;
-  min-height: 2rem;
-  padding: 0.25rem 0.6rem;
+.lb-address > span:first-child {
+  min-width: 0;
+  user-select: all;
+  font-variant-numeric: tabular-nums;
+}
+.lb-address [role="status"]:empty {
+  display: none;
+}
+@media (max-width: 480px) {
+  .lb-tabs[role="tablist"] {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .lb-tabs [role="tab"] {
+    padding-inline: 0.25rem;
+    font-size: 0.85rem;
+  }
+}
+
+.lb-copied {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
