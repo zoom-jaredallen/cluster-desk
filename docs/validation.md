@@ -1,5 +1,35 @@
 # Cluster Desk qualification · 15 December 2026
 
+## 1.5 RC57 Inventory and navigation
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504353785) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504357987) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.57)
+
+Verified `0897bcaae8d4c7496cbd6781110e1e216780ebf9` on ARM64 and AMD64. RC56 cleared the page number in the address after a namespace change but kept showing the previous page. RC57 resets the results and preserves filters. Both labs upgraded directly from RC55.
+
+The Go suite, 31 web unit tests, 259 browser tests and the separate certificate platform browser test passed. With 152 sample rollouts at 1440 × 800, the pager moved from y=2200 to y=671. At 390 × 844 it moved from y=9738 to y=625. At 320 × 640 one card fits. Fixed row counts, grouping and wrapped rows can require scrolling inside the table.
+
+Independent release verification matched CI. All eight hosted asset hashes matched the manifest. The standalone developer kits passed on Apple silicon and the Pi 5.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:93ca1d4a09afdddbfe5f90bd398837ab608f129bc4833dc553c6a31601e35416` |
+| amd64 | `sha256:20ad8aac7434c1d4ad8ec131abdab9f4a2986dc247bcca95691019c3e033b78a` |
+| arm64 | `sha256:d87e80a690e2ccbc46bac5aaf92be92392d92e79ebeef580fa9f9a640a25ce7e` |
+| cluster-desk-1.5.0-rc.57.tgz | `dbb845d5520ac0b9854658079be35c4efae6e32332c915ca51c73b755b518266` |
+| cluster-desk-values.yaml | `565ff6b8205441e7488da7e4d1b17bbe1b5ac873d86c6c363c87e056a55ab33a` |
+| deskapp-darwin-amd64.tar.gz | `330e4146acdd4864e5655c61985edc0c39edfff840810635eae68cbcf56bc7e5` |
+| deskapp-darwin-arm64.tar.gz | `dd7f817aea8743cd814835cd39a716efcbb05693c81856a74372669fb724800e` |
+| deskapp-linux-amd64.tar.gz | `5303f594fb43ad4e832d83dded83698bce106995e8b6b6174d5629c4a1d67ffc` |
+| deskapp-linux-arm64.tar.gz | `efec6c1ad2df84fe55c440310c6b4cf4e4d2656dbbecce0d2207ae579894092c` |
+| offline-amd64.tar.gz | `0a88bbf7884c0533919031324c06407e44632c6b3da807eaf0230b753f5983f0` |
+| offline-arm64.tar.gz | `d662786a18f51a915687b8272fa30910a0a96c5328ec78c9afb46660d1855c44` |
+
+Kubelab reconciled GitOps commit `729ea06db2` through Flux at Helm revision 136. The Pi 5 upgraded in place to Helm revision 26. Both deployments used the verified image and reported zero restarts. The Kubelab activity volume, sampled access checks, VM instance identities, cert-manager pods and scheduled verification settings matched the pre-upgrade snapshot.
+
+Kubelab returned 401 for anonymous launcher access. The operator opened Apps, Marketplace, Rollouts, Workloads, DNS, Virtual machines and Dashboard. On the live Rollouts and Workloads pages, Next and Previous worked at 1440 × 800. Both pagers fit above Recent tasks without page scrolling at 320 × 640, 390 × 844, 1440 × 800 and 5120 × 2880. Pi checks covered health, readiness, setup and anonymous access. No authenticated Pi browser session was tested.
+
+To recover, restore both RC55 pins from Kubelab `45626e97` and the Pi chart and values at revision 25. There are no new grants or storage migrations.
+
 ## 1.5 RC55 Apps and Marketplace
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499111471) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499115932) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.55)

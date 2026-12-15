@@ -2,6 +2,22 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC57 Inventory and navigation
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504353785) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49504357987) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.57)
+
+Verified `0897bcaae8d4c7496cbd6781110e1e216780ebf9` on ARM64 and AMD64. RC56 cleared the page number in the address after a namespace change but kept showing the previous page. RC57 resets the results and preserves filters. Both labs upgraded directly from RC55.
+
+The Go suite, 31 web unit tests, 259 browser tests and the separate certificate platform browser test passed. With 152 sample rollouts at 1440 × 800, the pager moved from y=2200 to y=671. At 390 × 844 it moved from y=9738 to y=625. At 320 × 640 one card fits. Fixed row counts, grouping and wrapped rows can require scrolling inside the table.
+
+Independent release verification matched CI. All eight hosted asset hashes matched the manifest. The standalone developer kits passed on Apple silicon and the Pi 5.
+
+Kubelab reconciled GitOps commit `729ea06db2` through Flux at Helm revision 136. The Pi 5 upgraded in place to Helm revision 26. Both deployments used the verified image and reported zero restarts. The Kubelab activity volume, sampled access checks, VM instance identities, cert-manager pods and scheduled verification settings matched the pre-upgrade snapshot.
+
+Kubelab returned 401 for anonymous launcher access. The operator opened Apps, Marketplace, Rollouts, Workloads, DNS, Virtual machines and Dashboard. On the live Rollouts and Workloads pages, Next and Previous worked at 1440 × 800. Both pagers fit above Recent tasks without page scrolling at 320 × 640, 390 × 844, 1440 × 800 and 5120 × 2880. Pi checks covered health, readiness, setup and anonymous access. No authenticated Pi browser session was tested.
+
+To recover, restore both RC55 pins from Kubelab `45626e97` and the Pi chart and values at revision 25. There are no new grants or storage migrations.
+
 ## 1.5 RC55 Apps and Marketplace
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499111471) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49499115932) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.55)
