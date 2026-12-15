@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC53 Automate signed Marketplace workspace releases
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49447146505) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49448271076) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.53)
+
+Verified commit `7e753238a12bdaa6c983ed5f791151f1314f44f6`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+Local development checks passed, including 252 browser tests. Pi Helm revision 23 passed health and authentication checks. Kubelab GitOps commit `be8714bc` deployed Helm revision 130. The live infrastructure inventory and Marketplace viewer passed. The sampled workload, volume and RBAC baseline was unchanged.
+
+GitHub Actions published [workspace build 2](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.53.2) and [build 3](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.53.3) from the same commit. All eight downloaded packages matched the pinned Ed25519 public key, version and source. The releases differ in build identification, with the same feature code. The Pi installation received the publisher pin. A disposable K3s pod on the Pi used that image and key to upgrade Longhorn through both versions, reject tampering and stale writes and restore the bundle. Its namespace was removed. Kubelab ran the upgrade through Marketplace on the existing installation. Chromium rendered both signed scripts and the restored bundled workspace. The container identity and restart count stayed unchanged during the independent updates. No controller was adopted or upgraded.
+
+To roll back, restore the RC52 chart and image pins together. Controller ownership remains unchanged.
+
 ## 1.5 RC52 Manage signed workspace updates independently
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49439821888) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49440906319) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.52)
