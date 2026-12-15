@@ -2,7 +2,7 @@
 
 A small Kubernetes management application for mixed ARM64 and AMD64 clusters. One Go binary serves a React/TypeScript interface, relays authorized console and upload streams, and accesses Kubernetes using the configured identity. It runs in read-only mode by default.
 
-**[Preview v1.5.0-rc.51](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.51)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49421417850) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
+**[Preview v1.5.0-rc.52](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.52)** runs on Linux ARM64 and AMD64. The same image reference works on both architectures. [Native builds](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49440906319) · [Lab results and limitations](docs/validation.md) · [Offline installation](docs/offline.md)
 
 [Build a resource viewer](docs/developer-kit.md) with the offline developer kit, Go and TypeScript SDKs, and three starter templates.
 
@@ -86,7 +86,7 @@ For API clients, send `X-ClusterDesk-Request: 1` on POST, PATCH and DELETE. Use 
 
 ## In-cluster Helm deployment
 
-For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.51/cluster-desk-1.5.0-rc.51.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.51/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
+For a standalone installation, download the [Helm chart](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.52/cluster-desk-1.5.0-rc.52.tgz) **and** [pinned values](https://github.com/zoom-jaredallen/cluster-desk/releases/download/v1.5.0-rc.52/cluster-desk-values.yaml). Follow the [Helm installation guide](docs/helm.md) for verification, access and rollback.
 
 From the repository root, install the verified preview by digest. The chart starts read-only with individual Kubernetes identities. For shared browser access, configure [OIDC](docs/oidc.md) or [built-in accounts](docs/managed-ingress.md#built-in-accounts) and TLS.
 

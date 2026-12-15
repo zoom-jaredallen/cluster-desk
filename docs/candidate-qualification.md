@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC52 Manage signed workspace updates independently
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49439821888) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49440906319) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.52)
+
+Verified commit `d4bed55303eb49f919eacd9181253ba31d26ce7a`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+Local development checks passed, including 252 browser tests. Pi Helm revision 22 passed health and authentication checks. Kubelab GitOps commit `fe902f5c` deployed Helm revision 128. The live infrastructure inventory and Marketplace viewer passed. The sampled workload, volume and RBAC baseline was unchanged.
+
+A local Chromium run loaded two separately signed Longhorn builds and exercised disable, enable, remove, reinstall and bundled recovery. The isolated Pi ARM64 binary retained the update across restarts and rejected asset reads after signer revocation. The live Kubelab workspace list and cancelled change review were checked without modifying any controllers. No lab trusts the disposable signer. To accept independent updates configure a trusted publisher as described in the Marketplace guide. Restore bundled versions before downgrading to RC51. Portable backups exclude executable updates.
+
+To roll back, restore the RC51 chart and image pins together. Controller ownership remains unchanged.
+
 ## 1.5 RC51 Reduce initial downloads and idle VM task polling
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49420201516) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49421417850) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.51)

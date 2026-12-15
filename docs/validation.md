@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 14 December 2026
 
+## 1.5 RC52 Manage signed workspace updates independently
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49439821888) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49440906319) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.52)
+
+Verified commit `d4bed55303eb49f919eacd9181253ba31d26ce7a`. Both native images and developer kits passed. All eight hosted release hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:d574c0a099b3ea6bf8eb9996dc5135d904d916da15d9090b7f143617fb68ccea` |
+| amd64 | `sha256:3e72e7db1b78b39364a557ded9e525337f71c5d201e0c8af95d364d59771520a` |
+| arm64 | `sha256:2c58b81878757e87490bec4bc4ed310f8959b44348cde2880d441c0682d9b992` |
+| cluster-desk-1.5.0-rc.52.tgz | `4b32eeb72f26de425cc256c452b9a313b3910e564203c7c53abe1cdf31a5831b` |
+| cluster-desk-values.yaml | `ae7255d645be451a7ad9fd33564371ec0b3378926a932d6133bf7c65cb510045` |
+| deskapp-darwin-amd64.tar.gz | `1794e518298ebff9bd0ac9a0da608e9c7d82591032108cdd206c921d21ea7ac7` |
+| deskapp-darwin-arm64.tar.gz | `a970ee2f8e071a5dff3b8da0755bc15f7e99dc4b3316a3d9aa92b596cba2950f` |
+| deskapp-linux-amd64.tar.gz | `e21f9ab5db1e72a40aaa91625bad3b995104fd2319816696c67db0632679e3cf` |
+| deskapp-linux-arm64.tar.gz | `340e3833ede53999c9399bc17e76bdc6e51bd8f9c81d2c3542417d3b71948880` |
+| offline-amd64.tar.gz | `cd6893506eacbb2854b00cb119abad4f76a27cd382ce53d67bf86c432b5c11ec` |
+| offline-arm64.tar.gz | `fd9a6ebf50ce4c4f61a910bedc021661a3f0f26798e0bf7cf31da4624888b2a4` |
+
 ## 1.5 RC51 Reduce initial downloads and idle VM task polling
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49420201516) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49421417850) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.51)
