@@ -3,6 +3,13 @@ import {useVisitedResource} from "./visited-resource";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
   Activity,
+  FilePenLine,
+  GitPullRequest,
+  KeyRound,
+  ShieldX,
+  ScanSearch,
+  Network,
+  CopyPlus,
   ArrowRight,
   CalendarDays,
   Download,
@@ -22,7 +29,7 @@ import type {
   PKIPolicy,
   PKIReport,
 } from "./api/generated";
-import { NameList, PageActions, Pair, Status } from "./components";
+import { NameList, PageActions, Pair, ResourceContext, Status } from "./components";
 import {
   CertificateRequest,
   type CertificateDraft,
@@ -792,11 +799,24 @@ function CertificateOverview({
       <div className="certificate-split">
         <div className="certificate-stack">
           <section className="panel certificate-panel">
-            <h2>Certificate delivery</h2>
-            <Pair name="Issued">
-              <Status value={certificateStatus[c.status]} /> · Revision{" "}
-              {c.revision ?? "unknown"}
-            </Pair>
+            <div className="delivery-heading">
+              <h2>Certificate delivery</h2>
+              {writable && c.uid && (
+                <IconButton
+                  name={
+                    busy && material
+                      ? "Checking TLS Secret…"
+                      : material
+                        ? "Verify delivery again"
+                        : "Inspect public certificate"
+                  }
+                  icon={<ScanSearch />}
+                  className="primary"
+                  disabled={busy}
+                  onClick={inspect}
+                />
+              )}
+            </div>
             <Pair name="TLS Secret delivery">
               <Status value={delivery?.state || "Unverified"} />
               {delivery?.detail && <small>{delivery.detail}</small>}
@@ -861,20 +881,6 @@ function CertificateOverview({
                 )}
               </>
             )}
-            {writable && c.uid && (
-              <button
-                type="button"
-                className="primary"
-                disabled={busy}
-                onClick={inspect}
-              >
-                {busy && material
-                  ? "Checking TLS Secret…"
-                  : material
-                    ? "Verify delivery again"
-                    : "Inspect public certificate"}
-              </button>
-            )}
           </section>
           <section
             className="panel certificate-panel"
@@ -907,10 +913,6 @@ function CertificateOverview({
                 <NameList items={policy.emails} label="emails" />
               </Pair>
             ) : null}
-            <Pair name="Issuer">
-              <IssuerLink certificate={c} />
-              {c.issuer.kind && <small>{c.issuer.kind}</small>}
-            </Pair>
             <Pair name="Issuer readiness">
               <Status
                 value={
@@ -930,6 +932,38 @@ function CertificateOverview({
             <Pair name="Certificate revision">{c.revision ?? "—"}</Pair>
           </section>
           <ConsumerPanel c={c} report={report} />
+        </div>
+        <div className="certificate-stack">
+          <section className="panel certificate-panel">
+            <h2>Validity and renewal</h2>
+            <Pair name="Current leaf">
+              <Status value={leaf?.state || leafStatus(c)} />
+            </Pair>
+            <Pair name="Valid from">
+              <CertificateTime value={c.notBefore} />
+            </Pair>
+            {Number.isFinite(validity) && (
+              <Pair name="Reported lifetime">{validity} hours</Pair>
+            )}
+            {!!c.failedIssuanceAttempts && (
+              <Pair name="Failed attempts">{c.failedIssuanceAttempts}</Pair>
+            )}
+            {c.lastFailureTime && (
+              <Pair name="Last failure">
+                <CertificateTime value={c.lastFailureTime} />
+              </Pair>
+            )}
+            {c.conditions.map((condition) => (
+              <Pair key={condition.type} name={condition.type + " condition"}>
+                <Condition condition={condition} />
+              </Pair>
+            ))}
+            {!leaf && (
+              <p className="certificate-muted">
+                Validity comes from controller status.
+              </p>
+            )}
+          </section>
           <section className="panel certificate-panel">
             <h2>Requested policy</h2>
             {policy ? (
@@ -968,54 +1002,9 @@ function CertificateOverview({
               </p>
             )}
           </section>
-        </div>
-        <div className="certificate-stack">
-          <section className="panel certificate-panel">
-            <h2>Validity and renewal</h2>
-            <Pair name="Current leaf">
-              <Status value={leaf?.state || leafStatus(c)} />
-            </Pair>
-            <Pair name="Valid from">
-              <CertificateTime value={c.notBefore} />
-            </Pair>
-            <Pair name="Expires">
-              <CertificateTime value={c.notAfter} />
-            </Pair>
-            {Number.isFinite(validity) && (
-              <Pair name="Reported lifetime">{validity} hours</Pair>
-            )}
-            <Pair name="Renewal target">
-              <CertificateTime value={c.renewalTime} />
-            </Pair>
-            <Pair name="Renewal state">
-              <Status value={renewalStatus[c.renewal]} />
-            </Pair>
-            <Pair name="Issuance">
-              <Status value={certificateStatus[c.status]} />
-            </Pair>
-            {!!c.failedIssuanceAttempts && (
-              <Pair name="Failed attempts">{c.failedIssuanceAttempts}</Pair>
-            )}
-            {c.lastFailureTime && (
-              <Pair name="Last failure">
-                <CertificateTime value={c.lastFailureTime} />
-              </Pair>
-            )}
-            {c.conditions.map((condition) => (
-              <Pair key={condition.type} name={condition.type + " condition"}>
-                <Condition condition={condition} />
-              </Pair>
-            ))}
-            {!leaf && (
-              <p className="certificate-muted">
-                Dates and validity above come from the controller’s status.
-              </p>
-            )}
-          </section>
           <section className="panel certificate-panel">
             <h2>Management</h2>
             <Pair name="Managed by">{ownerLabel(c)}</Pair>
-            <Pair name="Namespace">{c.namespace}</Pair>
             {report?.source && <Pair name="Source">{report.source}</Pair>}
             {report?.revision && (
               <Pair name="Observed source revision">{report.revision}</Pair>
@@ -1074,8 +1063,8 @@ function CertificateDetail({
     certificatePath(ns) + "/" + encodeURIComponent(name),
     revision + tick,
   );
-  const replaced=useVisitedResource(result.data?.uid);
-  const c = replaced?undefined:result.data;
+  const replaced = useVisitedResource(result.data?.uid);
+  const c = replaced ? undefined : result.data;
   const writable = canWrite(ns);
   const inspectCurrentLeaf = material && writable && view === "overview";
   const trace = useData<PKIReport>(
@@ -1120,7 +1109,12 @@ function CertificateDetail({
     }, 8000);
     return () => clearInterval(timer);
   }, [observing, result.error, view]);
-  if(replaced)return <p role="alert">The certificate identity changed. Select it again from Certificates.</p>;
+  if (replaced)
+    return (
+      <p role="alert">
+        The certificate identity changed. Select it again from Certificates.
+      </p>
+    );
   if (!c)
     return (
       <section className="panel empty" role={result.error ? "alert" : "status"}>
@@ -1171,19 +1165,23 @@ function CertificateDetail({
     <div className="certificate-detail">
       <PageActions>
         {ingressURL && (
-          <a className="certificate-button" href={ingressURL}>
-            Create ingress
+          <a className="certificate-shortcut" href={ingressURL}>
+            <Network size={16} aria-hidden /> Create ingress
           </a>
         )}
         {canChange && !observing && (
-          <button type="button" onClick={() => setAction("renew")}>
-            <RefreshCw size={15} aria-hidden /> Renew now
-          </button>
+          <IconButton
+            name="Renew now"
+            icon={<RefreshCw />}
+            onClick={() => setAction("renew")}
+          />
         )}
         {canEditPolicy && (
-          <button type="button" onClick={() => setAction("edit")}>
-            {direct ? "Edit policy" : "Review source change"}
-          </button>
+          <IconButton
+            name={direct ? "Edit policy" : "Review source change"}
+            icon={direct ? <FilePenLine /> : <GitPullRequest />}
+            onClick={() => setAction("edit")}
+          />
         )}
         {writable && (
           <IconButton
@@ -1193,23 +1191,26 @@ function CertificateDetail({
           />
         )}
       </PageActions>
-      <header className="certificate-detail-head">
-        <div>
-          <h2>{c.name}</h2>
-          <p>
-            {c.namespace}
-            {c.dnsNames[0] && " · " + c.dnsNames[0]}
-          </p>
-        </div>
-        <Status value={certificateStatus[c.status]} />
-      </header>
+      <ResourceContext
+        icon={<FileCheck size={16} aria-hidden />}
+        kind="Certificate"
+        namespace={c.namespace}
+      >
+        <span>
+          Issuance <Status value={certificateStatus[c.status]} />
+        </span>
+        {c.dnsNames[0] && (
+          <span className="certificate-host">{c.dnsNames[0]}</span>
+        )}
+      </ResourceContext>
       <div className="cert-facts">
         <div>
           Expires<strong>{deadline(c.notAfter)}</strong>
           <CertificateTime value={c.notAfter} />
         </div>
         <div>
-          Renewal target<strong>{renewalStatus[c.renewal]}</strong>
+          <span>Renewal target</span>
+          <strong>{renewalStatus[c.renewal]}</strong>
           <CertificateTime value={c.renewalTime} />
         </div>
         <div>
@@ -1217,6 +1218,7 @@ function CertificateDetail({
           <strong>
             <IssuerLink certificate={c} />
           </strong>
+          {c.issuer.kind && c.issuer.kind + " · "}
           {ownerLabel(c)}
         </div>
         <div>
@@ -1315,32 +1317,30 @@ function CertificateDetail({
               <h2>Lifecycle actions</h2>
               <div className="certificate-action-row">
                 {!observing && (
-                  <button
-                    type="button"
+                  <IconButton
+                    name="Rotate key"
+                    icon={<KeyRound />}
                     onClick={() => {
                       setMaterial(true);
                       setAction("rotate");
                     }}
-                  >
-                    Rotate key
-                  </button>
+                  />
                 )}
                 {c.policy && (
                   <a
-                    className="certificate-button"
+                    className="certificate-shortcut"
                     href={certificateURL(duplicateQuery)}
                   >
-                    Duplicate certificate
+                    <CopyPlus size={16} aria-hidden /> Duplicate certificate
                   </a>
                 )}
                 {direct && (
-                  <button
-                    type="button"
-                    className="danger"
+                  <IconButton
+                    name="Retire certificate"
+                    icon={<ShieldX />}
+                    className="destructive"
                     onClick={() => setAction("delete")}
-                  >
-                    Retire certificate
-                  </button>
+                  />
                 )}
               </div>
             </section>

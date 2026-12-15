@@ -1,4 +1,4 @@
-import { Expand, Trash2 } from "lucide-react";
+import { Expand, Trash2, HardDrive, Database, Layers, ShieldCheck } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import {useVisitedResource} from "./visited-resource";
 import { useState, type ReactNode } from "react";
@@ -20,7 +20,7 @@ import type {
   StorageVolumeDetail,
   StorageVolumeList,
 } from "./api/generated";
-import { PageActions, Pair, Status } from "./components";
+import { PageActions, Pair, ResourceContext, Status } from "./components";
 import { displayCapacity, namespaced, quantityGiB } from "./model";
 import { RowTable, useRows } from "./resource-table";
 import {
@@ -456,6 +456,31 @@ function CapacityDirectory({
 }
 
 function Consumers({ data }: { data: StorageConsumerList }) {
+  if (data.state === "available" && data.items.length <= 1) {
+    const [item] = data.items;
+    return (
+      <section className="panel">
+        <h2>Consumers and references</h2>
+        {item ? (
+          <>
+            <Pair name={item.kind}>{item.name}</Pair>
+            {item.phase && (
+              <Pair name="Status">
+                <Status value={item.phase} />
+              </Pair>
+            )}
+            {item.node && <Pair name="Node">{item.node}</Pair>}
+          </>
+        ) : (
+          <p>No consumers or active references found.</p>
+        )}
+      </section>
+    );
+  }
+  return <ConsumersTable data={data} />;
+}
+
+function ConsumersTable({ data }: { data: StorageConsumerList }) {
   const view = useRows<StorageConsumer>({
     name: "Claim consumers",
     rows: data.items,
@@ -474,7 +499,7 @@ function Consumers({ data }: { data: StorageConsumerList }) {
   });
   return (
     <section className="panel network-summary storage-grid">
-      <h3>Consumers and references</h3>
+      <h2>Consumers and references</h2>
       <ReadNotice state={data.state} name="Consumers" />
       {(data.state === "available" || data.state === "partial") && (
         <RowTable
@@ -491,7 +516,35 @@ function Consumers({ data }: { data: StorageConsumerList }) {
   );
 }
 
+function attachmentStatus(v: StorageAttachment) {
+  return v.deleting ? "Removing" : v.attached ? "Attached" : "Pending";
+}
+
 function Attachments({ data }: { data: StorageAttachmentList }) {
+  if (data.state === "available" && data.items.length <= 1) {
+    const [item] = data.items;
+    return (
+      <section className="panel">
+        <h2>Attachments</h2>
+        {item ? (
+          <>
+            <Pair name="Attachment">{item.name}</Pair>
+            <Pair name="Status">
+              <Status value={attachmentStatus(item)} />
+            </Pair>
+            {item.node && <Pair name="Node">{item.node}</Pair>}
+            {item.attacher && <Pair name="Driver">{item.attacher}</Pair>}
+          </>
+        ) : (
+          <p>No VolumeAttachment objects for this PV.</p>
+        )}
+      </section>
+    );
+  }
+  return <AttachmentsTable data={data} />;
+}
+
+function AttachmentsTable({ data }: { data: StorageAttachmentList }) {
   const view = useRows<StorageAttachment>({
     name: "Volume attachments",
     rows: data.items,
@@ -507,21 +560,14 @@ function Attachments({ data }: { data: StorageAttachmentList }) {
       {
         key: "status",
         label: "Status",
-        value: (v) =>
-          v.deleting ? "Removing" : v.attached ? "Attached" : "Pending",
-        render: (v) => (
-          <Status
-            value={
-              v.deleting ? "Removing" : v.attached ? "Attached" : "Pending"
-            }
-          />
-        ),
+        value: attachmentStatus,
+        render: (v) => <Status value={attachmentStatus(v)} />,
       },
     ],
   });
   return (
     <section className="panel network-summary storage-grid">
-      <h3>Attachments</h3>
+      <h2>Attachments</h2>
       <ReadNotice state={data.state} name="VolumeAttachments" />
       {(data.state === "available" || data.state === "partial") && (
         <RowTable
@@ -596,8 +642,12 @@ function ClaimDetail({
     revision,
   );
   const detail = result.data;
-  const replaced=useVisitedResource(detail?.claim.uid);
-  if(replaced)return detailPlaceholder("This claim has been replaced. Select it again from Volumes and claims.","claim");
+  const replaced = useVisitedResource(detail?.claim.uid);
+  if (replaced)
+    return detailPlaceholder(
+      "This claim has been replaced. Select it again from Volumes and claims.",
+      "claim",
+    );
   if (!detail) return detailPlaceholder(result.error, "claim");
   const { claim, volume, storageClass } = detail;
   const canGrow =
@@ -636,13 +686,12 @@ function ClaimDetail({
     !claim.accessModes.includes("ReadOnlyMany");
   return (
     <div className="network-detail storage-detail" aria-busy={result.busy}>
-      <header>
-        <div>
-          <h2>{claim.name}</h2>
-          <small>{claim.namespace} · PersistentVolumeClaim</small>
-        </div>
-        <Status value={claim.phase} />
-      </header>
+      <ResourceContext
+        icon={<Database size={16} aria-hidden />}
+        kind="PersistentVolumeClaim"
+        namespace={claim.namespace}
+        status={claim.phase}
+      />
       {(canGrow || canDelete) && writable && (
         <PageActions>
           {canGrow && (
@@ -664,7 +713,7 @@ function ClaimDetail({
         </PageActions>
       )}
       <section className="panel">
-        <h3>Claim</h3>
+        <h2>Capacity and access</h2>
         <Pair name="Requested capacity">
           {displayCapacity(claim.requested)}
         </Pair>
@@ -678,14 +727,16 @@ function ClaimDetail({
         </Pair>
         {writable && claim.managed && !canDelete && (
           <p>
-            Removal requires a complete dependency check with zero active
-            references and attachments.
+            To remove this claim, resolve all references and attachments and
+            complete the dependency checks.
           </p>
         )}
       </section>
       <section className="panel">
-        <h3>Binding and class</h3>
-        <Pair name="Binding">{bindingMessages[detail.bindingState]}</Pair>
+        <h2>Binding and class</h2>
+        {bindingMessages[detail.bindingState] !== claim.phase && (
+          <Pair name="Binding">{bindingMessages[detail.bindingState]}</Pair>
+        )}
         <Pair name="Persistent volume">
           {volume ? (
             <a href={volumeLink(volume.name)}>{volume.name}</a>
@@ -708,7 +759,7 @@ function ClaimDetail({
           )}
         {detail.conditions.length > 0 && (
           <>
-            <h4>Current conditions</h4>
+            <h3>Current conditions</h3>
             <ul>
               {detail.conditions.map(
                 (code) =>
@@ -722,7 +773,7 @@ function ClaimDetail({
         <ReadNotice state={detail.eventsState} name="Claim events" />
         {detail.observations.length > 0 && (
           <>
-            <h4>Recorded claim events</h4>
+            <h3>Recorded claim events</h3>
             <ul>
               {detail.observations.map(
                 (code) =>
@@ -731,51 +782,50 @@ function ClaimDetail({
             </ul>
           </>
         )}
-      </section>
-      {(volume?.driver || detail.longhornVolume) && (
-        <section className="panel network-summary">
-          <h3>Recovery and provider</h3>
-          {volume?.driver === "rancher.io/local-path" ? (
-            <p>
-              Local-path uses node-local storage. CSI snapshots are unavailable
-              for this claim.
-            </p>
-          ) : (
-            volume?.driver && (
-              <div className="storage-links">
-                <a
-                  href={relatedLink("snapshots", {
-                    scope: claim.namespace,
-                    claim: claim.name,
-                  })}
-                >
-                  Snapshots
-                </a>
-                {writable && (
+        {(volume?.driver || detail.longhornVolume) && (
+          <div className="storage-recovery">
+            {volume?.driver === "rancher.io/local-path" ? (
+              <p>
+                This claim uses node-local storage. CSI snapshots are
+                unavailable.
+              </p>
+            ) : (
+              volume?.driver && (
+                <div className="storage-links">
                   <a
                     href={relatedLink("snapshots", {
                       scope: claim.namespace,
-                      create: "1",
                       claim: claim.name,
                     })}
                   >
-                    Create snapshot
+                    Snapshots
                   </a>
-                )}
-                {detail.longhornVolume && (
-                  <a
-                    href={relatedLink("longhorn", {
-                      volume: detail.longhornVolume,
-                    })}
-                  >
-                    Longhorn volume
-                  </a>
-                )}
-              </div>
-            )
-          )}
-        </section>
-      )}
+                  {writable && (
+                    <a
+                      href={relatedLink("snapshots", {
+                        scope: claim.namespace,
+                        create: "1",
+                        claim: claim.name,
+                      })}
+                    >
+                      Create snapshot
+                    </a>
+                  )}
+                  {detail.longhornVolume && (
+                    <a
+                      href={relatedLink("longhorn", {
+                        volume: detail.longhornVolume,
+                      })}
+                    >
+                      Longhorn volume
+                    </a>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        )}
+      </section>
       {multipleNodes && (
         <p role="status" className="storage-notice network-summary">
           ReadWriteOnce consumers are scheduled on different nodes. Check
@@ -808,27 +858,24 @@ function VolumeDetail({
   const { volume, claim } = detail;
   return (
     <div className="network-detail storage-detail" aria-busy={result.busy}>
-      <header>
-        <div>
-          <h2>{volume.name}</h2>
-          <small>PersistentVolume</small>
-        </div>
-        <Status value={volume.phase} />
-      </header>
+      <ResourceContext
+        icon={<HardDrive size={16} aria-hidden />}
+        kind="PersistentVolume"
+        status={volume.phase}
+      />
       {writable && detail.canRetain && (
         <PageActions>
-          <button
-            className="primary"
+          <IconButton
+            name="Set reclaim policy to Retain"
+            icon={<ShieldCheck />}
             onClick={() =>
               edit({ kind: "volume", action: "retain", uid: volume.uid, name })
             }
-          >
-            Set reclaim policy to Retain
-          </button>
+          />
         </PageActions>
       )}
       <section className="panel">
-        <h3>Volume</h3>
+        <h2>Volume</h2>
         <Pair name="Capacity">{displayCapacity(volume.capacity)}</Pair>
         <Pair name="Access modes">
           {volume.accessModes.join(", ") || "Unknown"}
@@ -837,8 +884,10 @@ function VolumeDetail({
         <Pair name="Reclaim policy">{volume.reclaimPolicy}</Pair>
       </section>
       <section className="panel">
-        <h3>Binding and provider</h3>
-        <Pair name="Binding">{bindingMessages[detail.bindingState]}</Pair>
+        <h2>Binding and provider</h2>
+        {bindingMessages[detail.bindingState] !== volume.phase && (
+          <Pair name="Binding">{bindingMessages[detail.bindingState]}</Pair>
+        )}
         <Pair name="Claim">
           {claim ? (
             <a href={claimLink(claim)}>
@@ -890,13 +939,11 @@ function ClassDetail({
   if (!detail) return detailPlaceholder(result.error, "StorageClass");
   return (
     <div className="network-detail storage-detail" aria-busy={result.busy}>
-      <header>
-        <div>
-          <h2>{detail.name}</h2>
-          <small>StorageClass</small>
-        </div>
-        {detail.isDefault && <Status value="Default" />}
-      </header>
+      <ResourceContext
+        icon={<Layers size={16} aria-hidden />}
+        kind="StorageClass"
+        status={detail.isDefault ? "Default" : undefined}
+      />
       {writable && detail.managed && (
         <PageActions>
           <IconButton
@@ -910,7 +957,7 @@ function ClassDetail({
         </PageActions>
       )}
       <section className="panel network-summary">
-        <h3>Provisioning</h3>
+        <h2>Provisioning</h2>
         <Pair name="Provisioner">{detail.provisioner || "Unknown"}</Pair>
         <Pair name="Binding mode">{detail.bindingMode}</Pair>
         <Pair name="Reclaim policy">{detail.reclaimPolicy}</Pair>

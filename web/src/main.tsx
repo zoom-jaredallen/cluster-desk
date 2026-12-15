@@ -321,7 +321,7 @@ function App() {
     page === "storage" || page === "snapshots" || page === "longhorn";
   const storageDetail =
     page === "storage"
-      ? networkQuery.get("claim") ||
+      ? (networkQuery.get("scope") && networkQuery.get("claim")) ||
         networkQuery.get("volume") ||
         networkQuery.get("class")
       : page === "snapshots"
@@ -529,6 +529,12 @@ function App() {
   const [moreTools, setMoreTools] = useState(false);
   useEffect(() => setMoreTools(false), [page, namespace]);
   const pageName = pages[page] ?? moduleID;
+  const resourceName =
+    page === "storage"
+      ? storageDetail
+      : page === "certificates" && networkQuery.get("scope")
+        ? networkQuery.get("certificate")
+        : null;
   const manageApps =
     known.has("workloads") &&
     session.data?.writable &&
@@ -1279,19 +1285,19 @@ function App() {
                 page !== "namespaces" &&
                 !(page === "vms" && detail) &&
                 !(group && enabled && showGuestAdministration) && (
-                  <div className="pagehead">
+                  <div className={resourceName ? "pagehead resource-heading" : "pagehead"}>
                     <div>
                       <h1 ref={top} tabIndex={-1}>
-                        {pageName}
+                        {resourceName || pageName}
                       </h1>
-                      <p>
+                      {!resourceName && <p>
                         {page === "recent"
                           ? "Resources opened in this tab"
                           : page === "favourites"
                             ? "Saved pages, views and resources"
                             : (descriptions[page] ??
                               "Cluster module inventory")}
-                      </p>
+                      </p>}
                     </div>
                     <div className="page-actions" ref={setHeaderTarget}>
                       {page === "vms" && enabled && !moduleMissing && (

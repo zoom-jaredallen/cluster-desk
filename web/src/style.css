@@ -1189,3 +1189,28 @@ fieldset {
     max-width: 45%;
   }
 }
+
+.pod-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+.pod-control h3,
+.work-form .pod-control h3 {
+  margin: 0 auto 0 0;
+  font-size: 1rem;
+}
+.pod-control > span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.pod-control select,
+.work-form .pod-control select {
+  width: min(11rem, 100%);
+  min-width: 0;
+}
+.pod-logs {
+  margin-top: 1rem;
+}

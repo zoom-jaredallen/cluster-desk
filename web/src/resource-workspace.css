@@ -9,16 +9,8 @@
   min-width: 0;
   max-width: 100%;
 }
-.resource-subtitle {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+.resource-workspace .resource-subtitle {
   margin-top: 8px;
-  color: var(--muted);
-}
-.resource-subtitle .status {
-  margin-inline-start: 5px;
 }
 .resource-columns {
   display: grid;
@@ -141,4 +133,38 @@
     min-height: 44px;
     min-width: 44px;
   }
+}
+
+.resource-section .resource-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-top: 0.5rem;
+}
+.resource-section .resource-links .ns-jump {
+  margin: 0;
+  min-height: 44px;
+  text-underline-offset: 0.2em;
+}
+.resource-section .work-form > .hint {
+  margin: 0;
+  line-height: 1.5;
+}
+.resource-section .work-buttons {
+  align-items: center;
+}
+.resource-section .work-buttons h2 {
+  margin-inline-end: auto;
+}
+.resource-section .pod-logs,
+.resource-section .work-form > .pod-control {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+
+.resource-section .work-form {
+  margin-block: 0;
+}
+.resource-section .pod-logs pre {
+  max-height: min(45dvh, 28rem);
 }

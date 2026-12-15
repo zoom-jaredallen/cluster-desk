@@ -1,3 +1,5 @@
+import { History, ScrollText, Square } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
 import { useEffect, useRef, useState } from "react";
 
 export function PodLogs({
@@ -72,11 +74,11 @@ export function PodLogs({
   }
   return (
     <section className="pod-logs">
-      <h3>Container logs</h3>
-      {names.length > 1 && (
-        <label>
-          Container{" "}
+      <div className="pod-control">
+        <h3>Container logs</h3>
+        {names.length > 1 ? (
           <select
+            aria-label="Container"
             disabled={active}
             value={container}
             onChange={(e) => {
@@ -89,14 +91,22 @@ export function PodLogs({
               <option key={n}>{n}</option>
             ))}
           </select>
-        </label>
-      )}
-      <button className="secondary" onClick={active ? stop : () => void read()}>
-        {active ? "Stop following" : "View logs"}
-      </button>
-      {!active && (
-        <button onClick={() => void read(true)}>Previous logs</button>
-      )}
+        ) : (
+          <span>{container}</span>
+        )}
+        <IconButton
+          name={active ? "Stop following" : "View logs"}
+          icon={active ? <Square /> : <ScrollText />}
+          onClick={active ? stop : () => void read()}
+        />
+        {!active && (
+          <IconButton
+            name="Previous logs"
+            icon={<History />}
+            onClick={() => void read(true)}
+          />
+        )}
+      </div>
       {status && (
         <p role="status" className="hint">
           {status}

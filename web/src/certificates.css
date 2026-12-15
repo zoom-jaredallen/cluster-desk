@@ -42,20 +42,6 @@
   font-weight: 650;
 }
 
-.certificate-detail-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: start;
-  flex-wrap: wrap;
-  gap: 0.55rem 1rem;
-}
-
-.certificate-detail-head h2,
-.certificate-detail-head p {
-  margin: 0;
-}
-
-.certificate-detail-head p,
 .certificate-muted {
   color: var(--muted);
 }
@@ -597,4 +583,28 @@
     width: 100%;
     max-width: none;
   }
+}
+
+.delivery-heading,
+.certificate-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.delivery-heading {
+  justify-content: space-between;
+}
+.delivery-heading h2 {
+  margin: 0;
+}
+.certificate-shortcut {
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+.certificate-host {
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }

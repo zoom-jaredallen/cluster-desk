@@ -15,6 +15,36 @@ export function PageActions({ children }: { children: ReactNode }) {
   const target = useContext(HeaderTarget);
   return target ? createPortal(children, target) : null;
 }
+export function ResourceContext({
+  icon,
+  kind,
+  namespace,
+  status,
+  children,
+}: {
+  icon: ReactNode;
+  kind: string;
+  namespace?: string;
+  status?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="resource-subtitle">
+      <span className="workspace-kind">
+        {icon}
+        {kind}
+      </span>
+      {namespace && (
+        <span className="workspace-namespace">
+          Namespace <strong>{namespace}</strong>
+        </span>
+      )}
+      {status && <Status value={status} />}
+      {children}
+    </div>
+  );
+}
+
 export function Drawer({
   title,
   onClose,

@@ -1701,6 +1701,13 @@ test("pod logs require an explicit request and respect container-specific denial
   await page.goto(base + "/#/workloads?namespace=lab");
   await page.getByRole("button", { name: "worker" }).click();
   assert.equal(streams, 0);
+  const follow = page.getByRole("button", { name: "View logs", exact: true });
+  await follow.waitFor();
+  assert.equal(await follow.locator("svg").count(), 1);
+  await follow.focus();
+  await page.getByRole("tooltip").filter({ hasText: "View logs" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(streams, 0);
   await page.getByRole("button", { name: "View logs" }).click();
   await page.getByText("<b>literal pod output</b>", { exact: true }).waitFor();
   await page
@@ -6533,6 +6540,56 @@ test("storage remains accessible without optional Longhorn and snapshot APIs", a
   assert.deepEqual(unrelated, []);
 });
 
+test("storage distinguishes one known attachment from incomplete consumer evidence", async (t) => {
+  const { page, reply } = await storageFixture(t);
+  await reply("namespaces/lab/storage/claims/records", {
+    claim: {
+      name: "records",
+      namespace: "lab",
+      uid: "records-id",
+      phase: "Bound",
+      requested: "2Gi",
+      capacity: "2Gi",
+      accessModes: ["ReadWriteOnce"],
+      volumeMode: "Filesystem",
+      managed: true,
+    },
+    bindingState: "bound",
+    classState: "missing",
+    eventsState: "available",
+    observations: [],
+    conditions: [],
+    consumers: { state: "partial", items: [] },
+    attachments: {
+      state: "available",
+      items: [
+        {
+          name: "attach-1",
+          node: "worker-1",
+          attacher: "driver-a",
+          attached: true,
+          deleting: true,
+        },
+      ],
+    },
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(base + "/#/storage?namespace=lab&scope=lab&claim=records");
+  await page.getByText(/Consumers · Showing a partial inventory/).waitFor();
+  await page.getByText("No consumers in the results read so far.").waitFor();
+  for (const value of ["attach-1", "worker-1", "driver-a", "Removing"])
+    await page.getByText(value, { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Delete claim" }).count(),
+    0,
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+});
+
 test("storage follows a claim through reviewed capture and restore at phone width", async (t) => {
   const { page, reply } = await storageFixture(t);
   const driver = "driver.longhorn.io",
@@ -6615,6 +6672,10 @@ test("storage follows a claim through reviewed capture and restore at phone widt
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "/#/storage?namespace=lab&scope=lab&claim=data");
+  await page.getByRole("link", { name: "Create snapshot", exact: true }).waitFor();
+  assert.equal(await page.locator("main h1").innerText(), "data");
+  assert.equal(await page.locator(".storage-detail .resource-grid").count(), 0);
+  await page.getByText("No consumers or active references found.").waitFor();
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page
     .getByRole("link", { name: "Create snapshot", exact: true })
@@ -8436,6 +8497,10 @@ test("certificate investigation follows a blocked challenge, requests separate l
   await page.getByLabel("Search these lines").fill("no-match");
   await page.getByText(/0 matching lines/).waitFor();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect public certificate" }).waitFor();
+  assert.equal(await page.locator("main h1").innerText(), c.name);
+  assert.equal(await page.getByText("Renewal target", { exact: true }).count(), 1);
+  assert.equal(await page.locator(".certificate-detail .cert-facts").getByText("Retrying").count(), 1);
   await page
     .getByRole("button", { name: "Inspect public certificate" })
     .click();

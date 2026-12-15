@@ -14,7 +14,7 @@ import { NodePlacement } from "./placement";
 import type { Placement } from "./api/generated";
 import { submit, WorkloadValidationError } from "./workload-api";
 import { useState } from "react";
-import { Box, RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { Drawer, Pair } from "./components";
 import { NamespaceField } from "./access";
 import { useData } from "./use-data";
@@ -458,17 +458,37 @@ export function WorkloadActions({
   }
   return (
     <section className="work-form">
-      <h3>
-        <Box size={17} /> Pod configuration
-      </h3>
-      <Pair name="Architecture">
-        {r.architecture || "No architecture selector"}
-      </Pair>
-      {r.containers.map((c) => (
-        <Pair key={c.name} name={c.name}>
-          {c.image}
+      <div className="work-buttons" role="group" aria-label="Workload actions">
+        <h2>Configuration</h2>
+        {r.actions.map((a) => (
+          <IconButton
+            name={labels[a]}
+            icon={workIcons[a]}
+            key={a}
+            className={a === "delete" ? "destructive" : ""}
+            onClick={() => select(a, r)}
+          />
+        ))}
+        <IconButton
+          name="Refresh review"
+          icon={<RefreshCw />}
+          onClick={() => {
+            setRev((n) => n + 1);
+            setError("");
+          }}
+        />
+      </div>
+      {r.reason && <p className="hint">{r.reason}</p>}
+      <div>
+        <Pair name="Architecture">
+          {r.architecture || "No architecture selector"}
         </Pair>
-      ))}
+        {r.containers.map((c) => (
+          <Pair key={c.name} name={c.name}>
+            {c.image}
+          </Pair>
+        ))}
+      </div>
       {item.kind === "Pod" &&
         item.status === "Running" &&
         (local ? (
@@ -479,32 +499,11 @@ export function WorkloadActions({
         ) : (
           <PodTerminal item={item} containers={r.containers} />
         ))}
-      {r.reason && <p className="hint">{r.reason}</p>}
       {!action && error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <div className="work-buttons">
-        {r.actions.map((a) => (
-          <IconButton
-            name={labels[a]}
-            icon={workIcons[a]}
-            key={a}
-            className={a === "delete" ? "destructive" : ""}
-            onClick={() => select(a, r)}
-          />
-        ))}
-      </div>
-      <IconButton
-        name="Refresh review"
-        icon={<RefreshCw />}
-        className="text"
-        onClick={() => {
-          setRev((n) => n + 1);
-          setError("");
-        }}
-      />
       {action && (
         <Drawer
           title={labels[action] + " · " + item.name}

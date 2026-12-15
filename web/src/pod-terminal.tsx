@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { SquareTerminal } from "lucide-react";
+import { IconButton } from "./vm-tool-button";
+import { SquareTerminal, Unplug } from "lucide-react";
 import type {
   ModuleItem,
   PodTerminalTicket,
@@ -130,35 +131,36 @@ export function PodTerminal({
   }, [active, container, item.uid, item.namespace, item.name]);
   return (
     <>
-      <h3>
-        <SquareTerminal size={17} />
-        Interactive terminal
-      </h3>
-      <label>
-        Terminal container
-        <select
-          disabled={active}
-          value={container}
-          onChange={(e) => select(e.target.value)}
-        >
-          {containers.map((c) => (
-            <option key={c.name}>{c.name}</option>
-          ))}
-        </select>
-      </label>
+      <div className="pod-control">
+        <h3>Interactive terminal</h3>
+        {containers.length > 1 ? (
+          <select
+            aria-label="Terminal container"
+            disabled={active}
+            value={container}
+            onChange={(e) => select(e.target.value)}
+          >
+            {containers.map((c) => (
+              <option key={c.name}>{c.name}</option>
+            ))}
+          </select>
+        ) : (
+          <span>{container}</span>
+        )}
+        <IconButton
+          name={active ? "Disconnect terminal" : "Open terminal"}
+          icon={active ? <Unplug /> : <SquareTerminal />}
+          disabled={!container}
+          onClick={() => {
+            setMessage("");
+            setActive((v) => !v);
+          }}
+        />
+      </div>
       <small>
-        Opens /bin/sh with the container’s permissions. Closing the drawer
-        disconnects. Idle sessions end after two minutes.
+        Runs /bin/sh with the container’s permissions. Leaving this view or
+        staying idle for two minutes disconnects the session.
       </small>
-      <button
-        disabled={!container}
-        onClick={() => {
-          setMessage("");
-          setActive((v) => !v);
-        }}
-      >
-        {active ? "Disconnect terminal" : "Open terminal"}
-      </button>
       {message && <p role="status">{message}</p>}
       {active && <div className="pod-terminal" ref={host} />}
     </>

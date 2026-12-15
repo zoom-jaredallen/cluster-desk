@@ -119,3 +119,21 @@
     min-height: 44px;
   }
 }
+
+.storage-detail > .resource-subtitle {
+  grid-column: 1 / -1;
+}
+.storage-detail .storage-recovery {
+  margin-top: 0.75rem;
+}
+.storage-detail .storage-recovery p {
+  max-width: 65ch;
+}
+
+.storage-detail .panel h2 {
+  font-size: 1rem;
+  margin: 0 0 0.45rem;
+}
+.storage-detail .panel h3 {
+  margin-top: 1rem;
+}

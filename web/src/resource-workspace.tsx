@@ -1,6 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
 import {
   ArrowRight,
+  Activity,
+  ScrollText,
+  Workflow,
+  ListRestart,
   Network,
   Plus,
   Link2,
@@ -14,7 +18,7 @@ import type { KnownDisk } from "./actions";
 import { namespaced, fmt, displayCapacity } from "./model";
 import { guestURL } from "./vm-route";
 import { resourceURL, operationsLink } from "./resource-route";
-import { Badge, Pair, Status } from "./components";
+import { Badge, Pair, ResourceContext, Status } from "./components";
 import { BlankDiskInfo, canAttachDisk } from "./disk-actions";
 import { ManageDisk } from "./guest-packages";
 import { BindUpload } from "./placement";
@@ -143,23 +147,20 @@ export function ResourceWorkspace({
           <h1 id="resource-title" tabIndex={-1} ref={title}>
             {d.name}
           </h1>
-          <div className="resource-subtitle">
-            <span className="workspace-kind">
-              <Icon size={16} aria-hidden="true" />
-              {kind}
-            </span>
-            {"namespace" in d && d.namespace && (
-              <span className="workspace-namespace">Namespace <strong>{d.namespace}</strong></span>
-            )}
-            {e.type === "disks" ? (
-              <>
-                <Status value={e.item.phase} />
-                <FluxMark owner={e.item.fluxOwner} />
-              </>
-            ) : e.type === "module" ? (
-              <Status value={e.item.status} />
-            ) : null}
-          </div>
+          <ResourceContext
+            icon={<Icon size={16} aria-hidden="true" />}
+            kind={kind}
+            namespace={"namespace" in d ? d.namespace : undefined}
+            status={
+              e.type === "disks"
+                ? e.item.phase
+                : e.type === "module"
+                  ? e.item.status
+                  : undefined
+            }
+          >
+            {e.type === "disks" && <FluxMark owner={e.item.fluxOwner} />}
+          </ResourceContext>
         </div>
         <div className="page-actions">
           {e.type === "disks" &&
@@ -383,11 +384,15 @@ export function ResourceWorkspace({
             <section className="resource-section panel">
               <h2>{e.item.kind} details</h2>
               {e.item.fields && Object.keys(e.item.fields).length ? (
-                Object.entries(e.item.fields).map(([label, value]) => (
-                  <Pair key={label} name={label}>
-                    {value || "—"}
-                  </Pair>
-                ))
+                Object.entries(e.item.fields).map(([label, value]) =>
+                  page === "workloads" &&
+                  label === "Phase" &&
+                  value === e.item.status ? null : (
+                    <Pair key={label} name={label}>
+                      {value || "—"}
+                    </Pair>
+                  ),
+                )
               ) : (
                 <p className="hint">{e.item.detail}</p>
               )}
@@ -403,7 +408,7 @@ export function ResourceWorkspace({
                         ...(e.item.uid ? { uid: e.item.uid } : {}),
                       })}
                     >
-                      Rollout and recovery
+                      <ListRestart size={16} /> Rollout and recovery
                     </a>
                   )}
                   {e.item.kind === "Pod" &&
@@ -417,6 +422,11 @@ export function ResourceWorkspace({
                           ...(e.item.uid ? { uid: e.item.uid } : {}),
                         })}
                       >
+                        {destination === "logs" ? (
+                          <ScrollText size={16} />
+                        ) : (
+                          <Activity size={16} />
+                        )}
                         {destination === "logs"
                           ? "Search pod logs"
                           : "Pod resource history"}
@@ -432,7 +442,7 @@ export function ResourceWorkspace({
                         ...(e.item.uid ? { uid: e.item.uid } : {}),
                       })}
                     >
-                      Scheduling diagnostics
+                      <Workflow size={16} /> Scheduling diagnostics
                     </a>
                   )}
                   {routingEnabled &&
@@ -456,29 +466,27 @@ export function ResourceWorkspace({
                     )}
                 </nav>
               )}
+              {page === "workloads" &&
+                e.item.kind === "Pod" &&
+                ((admin && writable) || !allowed) && (
+                  <PodLogs
+                    key={e.item.namespace + "/" + e.item.name}
+                    namespace={e.item.namespace}
+                    name={e.item.name}
+                    containers={e.item.fields?.Containers ?? ""}
+                  />
+                )}
             </section>
-            {page === "workloads" &&
-              ((admin && writable) || (e.item.kind === "Pod" && !allowed)) && (
-                <section className="resource-section panel">
-                  <h2>Workload tools</h2>
-                  {admin && writable && (
-                    <WorkloadActions
-                      local={local}
-                      key={e.item.uid}
-                      item={e.item}
-                      done={workloadDone}
-                    />
-                  )}
-                  {e.item.kind === "Pod" && (
-                    <PodLogs
-                      key={e.item.namespace + "/" + e.item.name}
-                      namespace={e.item.namespace}
-                      name={e.item.name}
-                      containers={e.item.fields?.Containers ?? ""}
-                    />
-                  )}
-                </section>
-              )}
+            {page === "workloads" && admin && writable && (
+              <section className="resource-section panel">
+                <WorkloadActions
+                  local={local}
+                  key={e.item.uid}
+                  item={e.item}
+                  done={workloadDone}
+                />
+              </section>
+            )}
           </>
         )}
       </div>

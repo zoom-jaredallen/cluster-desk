@@ -750,6 +750,28 @@ dialog footer button svg {
 .workspace .page-actions .vm-tools-toggle {
   display: none;
 }
+.resource-subtitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.resource-subtitle .status {
+  margin-inline-start: 5px;
+}
+.workspace .pagehead.resource-heading {
+  margin-bottom: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.workspace .resource-heading .page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  width: auto;
+  justify-content: start;
+}
 .resource-subtitle .workspace-kind {
   display: inline-flex;
   gap: 6px;
@@ -950,5 +972,20 @@ dialog footer button svg {
     .grid-foot.table-foot { gap: 8px; padding: 6px 10px; }
     .grid-foot .pager { width: auto; }
     .grid-foot label > span { display: none; }
+  }
+}
+
+@media (min-width: 1920px) {
+  .workspace main:is([data-page="storage"], [data-page="certificates"]):has(> .resource-heading),
+  .workspace main[data-page="workloads"]:has(.resource-workspace) {
+    max-width: 108rem;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 610px) {
+  .resource-subtitle .workspace-namespace {
+    padding-inline-start: 0;
+    border: 0;
   }
 }
