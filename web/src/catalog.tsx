@@ -1,3 +1,4 @@
+import { hostReading, HostUsage } from "./host-usage";
 import { ViewerTable } from "./viewer-table";
 import { guestURL } from "./vm-route";
 import { useContext, useState } from "react";
@@ -9,7 +10,7 @@ import type { ControlledPresentation } from "./table-presentation";
 import { Monitor, Star, SquareTerminal, Settings2 } from "lucide-react";
 import { VMAddresses, addressText } from "./vm-addresses";
 import { Badge, Status } from "./components";
-import { arch, fmt, quantityGiB, displayCapacity } from "./model";
+import { arch, quantityGiB, displayCapacity } from "./model";
 import type { Snapshot, VM, Disk, Host, ModuleItem, Page } from "./model";
 import { FluxMark } from "./git-vm";
 import { VMToolbar } from "./vm-toolbar";
@@ -190,23 +191,27 @@ function InventoryTable({
         value: (e) => node(e) || "Unassigned",
       });
     } else {
-      columns.push(
-        {
-          key: "cpu",
-          label: "CPU capacity",
-          value: (e) => (e.type === "nodes" ? e.item.cpuCores : null),
-          render: (e) => e.type === "nodes" && fmt(e.item.cpuCores),
-        },
-        {
-          key: "memory",
-          label: "Memory capacity",
-          value: (e) => (e.type === "nodes" ? e.item.memoryGiB : null),
-          render: (e) =>
-            e.type === "nodes" && e.item.memoryGiB != null
-              ? fmt(e.item.memoryGiB) + " GiB"
-              : "Unavailable",
-        },
-      );
+      const basis = s.nodes.length && s.nodes.every((n) => n.capacityBasis === "allocatable")
+        ? "allocatable" : "capacity";
+      for (const cpu of [true, false]) {
+        const key = cpu ? "cpu" : "memory";
+        const label = cpu ? "CPU" : "Memory";
+        columns.push(
+          {
+            key,
+            label: label + " " + basis,
+            value: (e) => e.type === "nodes" ? (cpu ? e.item.cpuCores : e.item.memoryGiB) : null,
+            render: (e) => e.type === "nodes" && hostReading(e.item, cpu).total,
+          },
+          {
+            key: key + "Used",
+            label: label + " used",
+            value: (e) => e.type === "nodes" ? hostReading(e.item, cpu).used : null,
+            sort: (e) => e.type === "nodes" ? hostReading(e.item, cpu).ratio : null,
+            render: (e) => e.type === "nodes" && <HostUsage host={e.item} cpu={cpu} />,
+          },
+        );
+      }
     }
   } else if (page === "disks") {
     const storage = (e: Selection) =>
@@ -349,7 +354,7 @@ function InventoryTable({
     share: true,
     searchLabel: "Search resources",
     placeholder:
-      page === "vms" ? "Search VMs, nodes or namespaces…" : "Search resources…",
+      page === "vms" ? "Search VMs, nodes or namespaces…" : page === "nodes" ? "Search host nodes…" : "Search resources…",
     extra: (e) => [
       scope(e),
       ...(e.type === "module"

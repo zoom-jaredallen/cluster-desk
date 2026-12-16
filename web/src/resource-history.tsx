@@ -1,6 +1,7 @@
 import { observeChart } from "./chart-appearance";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { IconButton } from "./vm-tool-button";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import type {
   ResourceHistory as HistoryReport,
   ResourceHistorySeries,
@@ -114,20 +115,70 @@ function chartGrid(report: HistoryReport, trace: ResourceHistorySeries) {
   });
 }
 
+type Grid = ReturnType<typeof chartGrid>;
+
+function Timeline({ report }: { report: HistoryReport }) {
+  const plots = useMemo(() => report.series.map((trace) => ({
+    trace,
+    points: chartGrid(report, trace),
+  })), [report]);
+  const [selected, select] = useState<number>();
+  const last = (plots[0]?.points.length ?? 0) - 1;
+  const index = Math.min(selected ?? last, last);
+  const active = last > 0 && plots.some(({trace}) => trace.samples.length);
+  const time = active ? sampleTime.format(plots[0].points[index].at) : "";
+  const readings = plots.map(({trace, points}) => {
+    const value = points[index]?.value;
+    return [chartTitle(report, trace.metric), value === undefined ? "No sample" : format(value, trace.unit)];
+  });
+  return (
+    <>
+      <div className="history-plot-grid">
+        {plots.map(({ trace, points }) => (
+          <Chart key={trace.metric} report={report} trace={trace} points={points} index={index} select={select} />
+        ))}
+      </div>
+      {active && (
+        <div className="history-time">
+          <label htmlFor="sample-time">Sample time</label>
+          <span>{time}</span>
+          <input
+            type="range"
+            id="sample-time"
+            min={0}
+            max={last}
+            value={index}
+            aria-valuetext={[time, ...readings.map((pair) => pair.join(" "))].join(", ")}
+            onChange={(event) => select(event.currentTarget.valueAsNumber)}
+          />
+          <dl>
+            {readings.map(([title, reading]) => (
+              <div key={title}><dt>{title}</dt><dd>{reading}</dd></div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Chart({
-  report,
-  trace,
+  report, trace, points, index, select,
 }: {
   report: HistoryReport;
   trace: ResourceHistorySeries;
+  points: Grid;
+  index: number;
+  select: (index: number) => void;
 }) {
   const chart = useRef<HTMLCanvasElement>(null);
-  const [samplesOpen, setSamplesOpen] = useState(false);
+
   const id = useId();
   const title = chartTitle(report, trace.metric);
   const latest = trace.samples.at(-1);
-  const points = chartGrid(report, trace);
+
   const gaps = points.length - trace.samples.length;
+  const peak = useMemo(() => Math.max(...trace.samples.map((sample) => sample.value)), [trace]);
   useEffect(() => {
     const canvas = chart.current;
     if (!canvas || !latest || points.length < 2) return;
@@ -142,10 +193,11 @@ function Chart({
       const styles = getComputedStyle(canvas);
       context.font = "12px " + styles.fontFamily;
       context.textBaseline = "middle";
-      const peak = Math.max(...trace.samples.map((point) => point.value));
+
       const maximum = peak || 1;
       const ticks = [0, maximum / 2, maximum];
       const left = Math.max(...ticks.map((n) => context.measureText(format(n, trace.unit)).width)) + 8;
+      canvas.parentElement?.style.setProperty("--plot-start", left + "px");
       const right = width - 6;
       const top = 12;
       const bottom = height - 21;
@@ -165,7 +217,7 @@ function Chart({
       context.textAlign = "left";
       context.fillText(axisTime.format(points[0].at), left, bottom + 13);
       const lastLabel = axisTime.format(points.at(-1)?.at);
-      if (right - left >= 210) {
+      if (right - left >= context.measureText(lastLabel).width + context.measureText(axisTime.format(points[0].at)).width + 8) {
         context.textAlign = "right";
         context.fillText(lastLabel, right, bottom + 13);
       }
@@ -192,37 +244,36 @@ function Chart({
         context.fill();
       });
     });
-  }, [latest, points, trace]);
+  }, [latest, points, trace, peak]);
   return (
     <figure className="history-chart" aria-labelledby={id}>
       <figcaption id={id}>{title}</figcaption>
       {latest ? (
         <>
           <p className="history-latest">
-            <strong>{format(latest.value, trace.unit)}</strong>{" "}
+            Latest <strong>{format(latest.value, trace.unit)}</strong>{" "}
             <time dateTime={latest.timestamp} title={sampleTime.format(new Date(latest.timestamp))}>
               {sampleAge(latest.timestamp, report.generatedAt)}
             </time>
           </p>
-          <canvas ref={chart} aria-hidden="true" />
-          <details className="history-sample-table" onToggle={(event) => setSamplesOpen(event.currentTarget.open)}>
-            <summary>View {title.toLowerCase()} samples</summary>
-            {samplesOpen && <div className="table-wrap">
-              <table aria-label={title + " samples"}>
-                <thead>
-                  <tr><th scope="col">Time</th><th scope="col">Reading</th></tr>
-                </thead>
-                <tbody>
-                  {points.map(({ at, value }) => (
-                    <tr key={at}>
-                      <td><time dateTime={new Date(at).toISOString()}>{sampleTime.format(at)}</time></td>
-                      <td>{value === undefined ? "No sample" : format(value, trace.unit)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>}
-          </details>
+          <div className="history-plot">
+            <canvas ref={chart} aria-hidden="true" />
+            {points.length > 1 && (
+              <div
+                className="history-overlay"
+                aria-hidden="true"
+                onClick={(event) => {
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const fraction = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+                  select(Math.round(fraction * (points.length - 1)));
+                }}
+              >
+                <i style={{ left: 100 * index / (points.length - 1) + "%" }} />
+              </div>
+            )}
+          </div>
+          <div className="history-peak">Peak {format(peak, trace.unit)}</div>
+          <Samples title={title} trace={trace} points={points} />
           {gaps > 0 && <p className="history-caption">{gaps} of {points.length} intervals have no sample.</p>}
           {trace.state === "partial" && <p className="history-caption">Prometheus reported an incomplete result.</p>}
         </>
@@ -234,6 +285,34 @@ function Chart({
     </figure>
   );
 }
+
+const Samples = memo(function Samples({title, trace, points}: {
+  title: string;
+  trace: ResourceHistorySeries;
+  points: Grid;
+}) {
+  const [samplesOpen, setSamplesOpen] = useState(false);
+  return (
+    <details className="history-sample-table" onToggle={(event) => setSamplesOpen(event.currentTarget.open)}>
+      <summary>View {title.toLowerCase()} samples</summary>
+      {samplesOpen && <div className="table-wrap">
+        <table aria-label={title + " samples"}>
+          <thead>
+            <tr><th scope="col">Time</th><th scope="col">Reading</th></tr>
+          </thead>
+          <tbody>
+            {points.map(({ at, value }) => (
+              <tr key={at}>
+                <td><time dateTime={new Date(at).toISOString()}>{sampleTime.format(at)}</time></td>
+                <td>{value === undefined ? "No sample" : format(value, trace.unit)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>}
+    </details>
+  );
+});
 
 function Capacity({ report, subject }: { report: HistoryReport; subject: string }) {
   const { current, capacity } = report;
@@ -278,14 +357,12 @@ function Capacity({ report, subject }: { report: HistoryReport; subject: string 
       </div>
       {allocatable && (
         <p className="history-note">
-          Allocatable is the capacity Kubernetes makes available to pods. Host
-          usage includes system processes.
+          Host usage includes system processes. Allocatable resources are available to pods.
         </p>
       )}
       {pod && (
         <p className="history-note">
-          Compare sustained CPU usage with the request and memory peaks with
-          the limit. Check pod diagnostics for restarts and scheduling events.
+          Compare CPU with the request and peak memory with the limit.
         </p>
       )}
       {report.scope === "namespace" && (
@@ -325,7 +402,7 @@ export function ResourceHistory({
   const uid = route.get("uid") ?? "";
   const scope = pod ? (route.get("scope") ?? "") : node ? "" : namespace;
   const subject = pod || node || namespace || "Cluster";
-  const hasIdentity = !!(node || pod || scope);
+
   const params = new URLSearchParams({ window: range });
   if (scope) params.set("namespace", scope);
   if (node) params.set("node", node);
@@ -345,30 +422,21 @@ export function ResourceHistory({
     namespace,
     pod && scope && uid ? { scope, pod, uid } : node ? { node, uid } : {},
   );
-  const overview = scopedPage("monitoring", namespace);
+
   return (
     <div className="resource-history" aria-busy={result.busy}>
       <PageActions>
-        <button
-          type="button"
-          aria-disabled={result.busy || missingIdentity}
-          onClick={() => {
-            if (!result.busy && !missingIdentity) setRefresh((n) => n + 1);
-          }}
-        >
-          <RefreshCw size={15} aria-hidden="true" /> {result.busy ? "Reading…" : "Refresh history"}
-        </button>
+        <IconButton
+          name="Refresh history"
+          icon={<RefreshCw />}
+          description={missingIdentity ? "Reopen the pod from its inventory." : result.busy ? "Reading…" : ""}
+          disabled={result.busy || missingIdentity}
+          onClick={() => setRefresh((n) => n + 1)}
+        />
       </PageActions>
-      {(pod || node) && (
-        <nav className="history-breadcrumbs" aria-label="History location">
-          <a href={overview}>Overview</a>
-          {scope && <span>{scope}</span>}
-          <span aria-current="page">{subject}</span>
-        </nav>
-      )}
       <section className="panel history-series" aria-label={subject + " history"}>
         <div className="panel-head history-heading">
-          <h2>{pod ? "Pod" : node ? "Node" : scope ? "Namespace" : "Cluster"}{hasIdentity && " · " + subject}</h2>
+          <h2>{pod ? "Pod history" : node ? "Node history" : scope ? "Namespace history" : "Cluster history"}{scope && <span> · {scope}</span>}</h2>
           <label>
             Time range{" "}
             <select value={range} onChange={(event) => setRange(event.currentTarget.value as HistoryReport["window"])}>
@@ -383,16 +451,13 @@ export function ResourceHistory({
         {report && (
           <>
             {historyState[report.state] && <p className="history-note" role="status">{historyState[report.state]}</p>}
+            {report.series.length > 0 && (
+              <Timeline key={[report.scope, report.uid, subject, report.window, report.start].join("/")} report={report} />
+            )}
             {report.series.some((series) => series.samples.length > 0) && (
               <p className="history-note">
-                Prometheus evaluates samples every {resolution}.{" "}
-                {historyScope[report.scope]}
+                Prometheus · {resolution} per interval. {historyScope[report.scope]}
               </p>
-            )}
-            {report.series.length > 0 && (
-              <div className="history-plot-grid">
-                {report.series.map((trace) => <Chart key={trace.metric} report={report} trace={trace} />)}
-              </div>
             )}
           </>
         )}

@@ -1,4 +1,4 @@
-import { RefreshCw, RotateCw } from "lucide-react";
+import { ListRestart, RefreshCw, RotateCw, Undo2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { observationLink } from "./diagnostics-navigation";
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +10,7 @@ import type {
   RolloutRevision,
   RolloutWorkload,
 } from "./api/generated";
-import { PageActions, Pair, Status } from "./components";
+import { PageActions, Pair, ResourceContext, Status } from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { RolloutReview } from "./rollouts-review";
 import { useData } from "./use-data";
@@ -173,6 +173,14 @@ function RolloutDirectoryView({ namespace, revision, returnTo }: Props & {
         label: "Ready / desired",
         sort: (workload) => workload.ready,
         value: (workload) => workload.ready + " / " + workload.desired,
+        render: (workload) => (
+          <>
+            {workload.ready} / {workload.desired}
+            {workload.desired > 0 && (
+              <progress aria-hidden="true" value={workload.ready} max={workload.desired} />
+            )}
+          </>
+        ),
       },
     ],
   });
@@ -307,12 +315,11 @@ function RevisionHistory({
                 item.rollback ? "Review rollback" : null,
               render: (item: RolloutRevision) =>
                 item.rollback && (
-                  <button
+                  <IconButton
+                    icon={<Undo2 />}
                     onClick={() => review(item)}
-                    aria-label={"Review rollback to revision " + item.revision}
-                  >
-                    Review rollback
-                  </button>
+                    name={"Review rollback to revision " + item.revision}
+                  />
                 ),
             },
           ]
@@ -437,6 +444,7 @@ function RolloutDetailView({
   const detail = result.data;
   const refresh = () => setRefreshed((n) => n + 1);
   const canRestart = writable && detail?.restart;
+  const firstProblem = detail?.pods[0];
 
   return (
     <>
@@ -453,11 +461,13 @@ function RolloutDetailView({
           />
         )}
       </PageActions>
-      <p className="rollout-identity">
-        {selection.kind} · {selection.namespace} / <strong>{selection.name}</strong>
-      </p>
+      <ResourceContext
+        icon={<ListRestart size={16} />}
+        kind={selection.kind}
+        namespace={selection.namespace}
+        status={detail?.workload.health}
+      />
       <div className="rollout-navigation">
-        <a href={rolloutLink()}>All rollouts</a>
         <nav className="rollout-tabs" aria-label="Rollout views">
           {sections.map((section) => (
             <a
@@ -510,10 +520,7 @@ function RolloutDetailView({
               aria-labelledby="rollout-progress"
               aria-busy={result.busy}
             >
-              <div className="rollout-panel-heading">
-                <h3 id="rollout-progress">Rollout progress</h3>
-                <Status value={detail.workload.health} />
-              </div>
+              <h2 id="rollout-progress">Replica progress</h2>
               {detail.condition && (
                 <p className="rollout-notice" role="status">
                   {detail.condition}
@@ -526,21 +533,37 @@ function RolloutDetailView({
                 </p>
               )}
               <div className="rollout-progress">
-                <Pair name="Desired">{detail.workload.desired}</Pair>
-                <Pair name="Updated">{detail.workload.updated}</Pair>
-                <Pair name="Ready">{detail.workload.ready}</Pair>
-                <Pair name="Available">{detail.workload.available}</Pair>
+                {(["Ready", "Updated", "Available"] as const).map((label) => {
+                  const { ready, updated, available, desired } = detail.workload;
+                  const count = { Ready: ready, Updated: updated, Available: available }[label];
+                  return (
+                    <div key={label}>
+                      <span>{label}</span>
+                      <strong>{count} <span>of {desired} desired</span></strong>
+                      {desired > 0 && <progress aria-hidden="true" value={count} max={desired} />}
+                    </div>
+                  );
+                })}
               </div>
+              <ReadNotice label="Owned Pod inventory" state={detail.podState} />
+              {firstProblem && (
+                <div className="rollout-problem">
+                  <strong>{firstProblem.signal || firstProblem.phase}</strong>
+                  <a href={diagnosticLink(selection.namespace, firstProblem.name, firstProblem.uid)}>
+                    {firstProblem.name}
+                  </a>
+                  {detail.pods.length > 1 && (
+                    <a href={rolloutLink(selection, "pods")}>
+                      View {detail.pods.length} reported problem Pods
+                    </a>
+                  )}
+                </div>
+              )}
               <Pair name="Update strategy">{detail.workload.strategy}</Pair>
               <Pair name="Generation">
                 {detail.workload.observedGeneration} observed /{" "}
                 {detail.workload.generation} desired
               </Pair>
-              <p>
-                <a href={rolloutLink(selection, "pods")}>
-                  Inspect problem Pods
-                </a>
-              </p>
             </section>
           )}
           {review && writable && (

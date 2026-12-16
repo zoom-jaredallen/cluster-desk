@@ -8,8 +8,7 @@
   row-gap: 10px;
 }
 
-.history-heading h2,
-.history-breadcrumbs span {
+.history-heading h2 {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -21,22 +20,11 @@
   gap: 8px;
 }
 
-.history-breadcrumbs,
 .history-related {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-}
-
-.history-breadcrumbs span {
-  color: var(--muted);
-}
-
-.history-breadcrumbs span::before {
-  content: "/";
-  margin-right: 12px;
-  color: var(--muted);
 }
 
 .history-note {
@@ -148,5 +136,97 @@
   .history-capacity-grid {
     padding-left: 13px;
     padding-right: 13px;
+  }
+}
+.history-plot {
+  position: relative;
+}
+.history-overlay {
+  position: absolute;
+  inset: 12px 6px 21px var(--plot-start, 0);
+  cursor: crosshair;
+}
+.history-overlay i {
+  position: absolute;
+  height: 100%;
+  border-left: 1px dashed var(--muted);
+}
+.history-peak {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.history-time {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr;
+  gap: 0 16px;
+  padding: 12px 19px;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--line);
+}
+.history-time label,
+.history-time dd {
+  font-weight: 600;
+  margin: 0;
+}
+.history-time > span {
+  color: var(--muted);
+}
+.history-time input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.history-time dl {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 0;
+}
+.history-time dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.history-time dt,
+.history-heading h2 span {
+  color: var(--muted);
+}
+.history-series,
+.history-capacity,
+.resource-history {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .history-time {
+    grid-template-columns: 1fr;
+    padding: 12px 13px;
+  }
+  .history-time dl div {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .history-related a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  main[data-page="monitoring"] .pagehead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  main[data-page="monitoring"] .pagehead p { display: none; }
+  main[data-page="monitoring"] .pagehead > div:first-child {
+    flex-basis: 0;
+    overflow-wrap: anywhere;
   }
 }

@@ -5151,7 +5151,7 @@ test("security groups review shared assignments and distinguish Multus from prim
   await button("Add rule").click();
   const service = page.getByLabel("Service and protocol");
   assert.equal(
-    await service.locator('option[value="ICMP"]').isDisabled(),
+    await service.locator('option[value="ICMP"]').evaluate((option) => option.disabled),
     true,
   );
   await service.selectOption("UDP53");
@@ -7013,6 +7013,10 @@ test("operations rolls back only the selected revision after admission and typed
     },
   );
   await page.goto(base + "/#/rollouts?scope=lab&kind=Deployment&workload=web");
+  await page.getByText("Progress deadline exceeded").waitFor();
+  assert.equal(await page.locator("main h1").innerText(), "web");
+  await page.getByText("Unschedulable", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "All rollouts", exact: true }).count(), 0);
   await page.getByRole("link", { name: "Problem Pods", exact: true }).click();
   const placement = await page
     .getByRole("link", { name: "web-0", exact: true })
@@ -7063,7 +7067,8 @@ test("operations rolls back only the selected revision after admission and typed
   }
   await page.getByText(/Kubernetes accepted the rollback/).waitFor();
   assert.equal(writes.length, 2);
-  assert.match(await page.locator(".rollout-identity").innerText(), /lab.*web/);
+  assert.equal(await page.locator("main h1").innerText(), "web");
+  assert.match(await page.locator("main .resource-subtitle").innerText(), /lab/);
   assert.equal(writes[1].confirm.token, "signed");
   assert.equal(writes[1].revisionUid, "rs-id");
 });
@@ -7647,6 +7652,13 @@ test("resource history preserves pod identity and exposes gaps at phone width", 
     .waitFor();
   await page.getByText("128 MiB", { exact: true }).waitFor();
   await page.getByText("119 of 121 intervals have no sample.").waitFor();
+  assert.equal(await page.locator("main h1").innerText(), pod);
+  const cursor = page.getByRole("slider", { name: "Sample time" });
+  await cursor.press("ArrowLeft");
+  assert.match(await cursor.getAttribute("aria-valuetext"), /CPU usage.*No sample/);
+  await cursor.press("ArrowLeft");
+  assert.match(await cursor.getAttribute("aria-valuetext"), /CPU usage.*0 cores/);
+  assert.equal(calls.length, 1);
   const expander = page.getByText("View cpu usage samples", { exact: true });
   await expander.focus();
   await expander.press("Enter");
@@ -11562,6 +11574,26 @@ test("resource workspace keeps the filtered disk route and refuses a replacement
   assert.equal(calls.filter((c) => c.method !== "GET").length, 0);
 });
 
+test("Host nodes compare usage without treating missing readings as zero", async (t) => {
+  const { page, nodes } = await fixture(t);
+  nodes.push({
+    ...nodes[0], name: "worker", cpuUsedCores: 0, memoryUsedGiB: 5,
+    capacityBasis: "allocatable",
+  });
+  await page.goto(base + "/#/nodes");
+  const host = page.getByRole("row").filter({ hasText: "worker" });
+  await host.waitFor();
+  assert.match(await host.innerText(), /125%/);
+  assert.match(await host.innerText(), /\b0%/);
+  const missing = page.getByRole("row").filter({ hasText: "pi5" });
+  assert.doesNotMatch(await missing.innerText(), /0%/);
+  assert.match(await missing.innerText(), /Unavailable/);
+  await page.getByRole("button", { name: "worker", exact: true }).click();
+  await page.getByRole("heading", { name: "worker" }).waitFor();
+  assert.match(await page.locator("main").innerText(), /allocatable/i);
+  assert.match(await page.locator("main").innerText(), /125%/);
+});
+
 test("resource workspace links hosts and guests while retaining namespace scope", async (t) => {
   const { page } = await fixture(t, { touch: true });
   await page.goto(base + "/#/nodes?namespace=lab");
@@ -13782,7 +13814,7 @@ test("rollout paging stays above Recent tasks with a stable namespace control", 
     r.fulfill({ status: 403, json: { message: "No access" } }));
   const workload = page.locator('[data-rollout="53"]');
   await workload.click();
-  await page.getByRole("link", { name: "All rollouts" }).click();
+  await page.getByRole("link", { name: "Back to Rollouts" }).click();
   await page.getByText("Page 2 of 4").waitFor();
   await page.waitForFunction(() => document.activeElement?.dataset.rollout === "53");
   await size.selectOption("auto");

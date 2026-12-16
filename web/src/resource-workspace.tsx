@@ -1,6 +1,8 @@
+import { HostUsage } from "./host-usage";
 import { useLayoutEffect, useRef } from "react";
 import {
   ArrowRight,
+  Wrench,
   Activity,
   ScrollText,
   Workflow,
@@ -15,7 +17,7 @@ import {
 import type { Selection } from "./catalog";
 import type { Snapshot, Disk, Page, VM } from "./model";
 import type { KnownDisk } from "./actions";
-import { namespaced, fmt, displayCapacity } from "./model";
+import { namespaced, displayCapacity } from "./model";
 import { guestURL } from "./vm-route";
 import { resourceURL, operationsLink } from "./resource-route";
 import { Badge, Pair, ResourceContext, Status } from "./components";
@@ -159,6 +161,7 @@ export function ResourceWorkspace({
                   : undefined
             }
           >
+            {e.type === "nodes" && <Badge value={e.item.arch} />}
             {e.type === "disks" && <FluxMark owner={e.item.fluxOwner} />}
           </ResourceContext>
         </div>
@@ -326,34 +329,34 @@ export function ResourceWorkspace({
         ) : e.type === "nodes" ? (
           <>
             <section className="resource-section panel">
-              <h2>Host resources</h2>
-              <Pair name="Architecture">
-                <Badge value={e.item.arch} />
-              </Pair>
-              <Pair name="CPU capacity">{fmt(e.item.cpuCores)}</Pair>
-              <Pair name="Memory capacity (GiB)">{fmt(e.item.memoryGiB)}</Pair>
-              <Pair name="CPU usage (cores)">{fmt(e.item.cpuUsedCores)}</Pair>
-              <Pair name="Memory usage (GiB)">{fmt(e.item.memoryUsedGiB)}</Pair>
+              <h2>Resource usage</h2>
+              <HostUsage host={e.item} cpu detail />
+              <HostUsage host={e.item} cpu={false} detail />
+              <p className="hint">
+                {e.item.capacityBasis === "allocatable"
+                  ? "Usage includes system processes. The totals are allocatable to pods."
+                  : "Totals show reported node capacity."}
+              </p>
               {operationsEnabled && (
-                <a
-                  className="ns-jump"
-                  href={operationsLink("diagnostics", namespace, {
-                    node: e.item.name,
-                    view: "nodes",
-                  })}
-                >
-                  Scheduling and maintenance
-                </a>
-              )}
-              {operationsEnabled && (
-                <a
-                  className="ns-jump"
-                  href={operationsLink("monitoring", namespace, {
-                    node: e.item.name,
-                  })}
-                >
-                  Node resource history
-                </a>
+                <nav className="host-links" aria-label="Host tools">
+                  <a
+                    className="ns-jump"
+                    href={operationsLink("diagnostics", namespace, {
+                      node: e.item.name,
+                      view: "nodes",
+                    })}
+                  >
+                    <Wrench size={16} aria-hidden="true" /> Scheduling and maintenance
+                  </a>
+                  <a
+                    className="ns-jump"
+                    href={operationsLink("monitoring", namespace, {
+                      node: e.item.name,
+                    })}
+                  >
+                    <Activity size={16} aria-hidden="true" /> Node resource history
+                  </a>
+                </nav>
               )}
             </section>
             {guestsEnabled && (

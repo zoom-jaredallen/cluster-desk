@@ -536,7 +536,11 @@ function App() {
         ? networkQuery.get("certificate")
         : page === "dns" || page === "ingresses" || page === "load-balancers"
           ? detail
-          : null;
+          : page === "rollouts"
+            ? networkQuery.get("workload")
+            : page === "monitoring"
+              ? networkQuery.get("pod") || networkQuery.get("node")
+              : null;
   const manageApps =
     known.has("workloads") &&
     session.data?.writable &&
