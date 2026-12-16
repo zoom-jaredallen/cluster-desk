@@ -14039,3 +14039,37 @@ test("short phones keep claim paging visible and move filters into a drawer", as
   await drawer.waitFor({ state: "hidden" });
   assert.equal(await page.getByLabel("Status", { exact: true }).inputValue(), "Pending");
 });
+
+test("Marketplace distinguishes unavailable source, stalled Pod and private release", async (t) => {
+  const { page } = await fixture(t);
+  const path = base + "/#/marketplace?namespace=lab&view=applications";
+  const requests = [];
+  let ready = false;
+  await page.route("**/management/marketapps", (r) => {
+    requests.push(r.request().method());
+    return r.fulfill({
+      json: {
+        sources: ["Flux"], canCreate: ready,
+        items: ready ? [
+          { name: "desk-pihole", chart: "pihole", version: "1.1.0",
+            uid: "dns", status: "Waiting for pod", actions: [],
+            data: { service: "ClusterIP", claim: "settings", secret: "dns" } },
+          { name: "desk-nginx", chart: "nginx", version: "1.1.0",
+            uid: "web", status: "Ready", actions: [],
+            data: { service: "ClusterIP" } },
+        ] : [],
+      },
+    });
+  });
+  await page.goto(path);
+  await page.getByText(/approved chart repository is unavailable/).waitFor();
+  const configure = page.getByRole("button", { name: "Configure Pi-hole" });
+  assert.equal(await configure.isDisabled(), true);
+  ready = true;
+  await page.reload();
+  await page.getByText(/Waiting for pod/).waitFor();
+  await page.getByText("desk-nginx.lab.svc · ClusterIP").waitFor();
+  assert.equal(await configure.isEnabled(), true);
+  assert.equal(await page.getByRole("link", { name: "Open application" }).count(), 0);
+  assert.ok(requests.length >= 2 && requests.every((m) => m === "GET"));
+});
