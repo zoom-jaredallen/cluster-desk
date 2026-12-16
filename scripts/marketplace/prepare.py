@@ -1,0 +1,59 @@
+"""Build an unsigned K3s qualification request for independent offline review."""
+import argparse
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+
+from render import canonical, digest
+
+
+def unique(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("duplicate qualification input")
+    return result
+
+
+def prepare(grant, evidence, render, archive, root, revision, installer):
+    if grant["reconciler"] != "k3s" or grant.get("flux") or grant["installerRole"] != "cluster-admin":
+        raise ValueError("unsupported controller")
+    if (evidence["namespace"] != grant["namespace"] or not grant["namespaceUID"] or
+            evidence["renderDigest"] != grant["renderDigest"] or digest(render) != grant["renderDigest"] or
+            digest(archive) != evidence["archive"] or not 0 < len(archive) <= 512 * 1024):
+        raise ValueError("target, render or chart changed")
+    if datetime.fromisoformat(grant["validUntil"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
+        raise ValueError("approval expired")
+    if not re.fullmatch(r"docker\.io/rancher/klipper-helm@sha256:[0-9a-f]{64}", installer) or revision < 1:
+        raise ValueError("controller image or catalog revision missing")
+    for value in (grant["package"]["digest"], grant["intentDigest"], root, evidence["values"],
+                  evidence["snapshot"]["capabilities"], evidence["renderer"]):
+        if not re.fullmatch("sha256:[0-9a-f]{64}", value):
+            raise ValueError("missing immutable input")
+    stem = digest(canonical([grant["cluster"], grant["namespace"], grant["package"], grant["profile"]]))[7:]
+    request = {k: evidence[k] for k in ("renderer", "snapshot", "archive", "values", "release")}
+    request.update(format="clusterdesk/k3s-private-install-v1", grant=grant,
+                   rootDigest=root, rootRevision=revision, installer=installer)
+    return stem, request
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("grant", "evidence", "render", "chart", "output"):
+        p.add_argument("--" + name, type=Path, required=True)
+    p.add_argument("--installer", required=True)
+    p.add_argument("--root", required=True)
+    p.add_argument("--revision", required=True, type=int)
+    args = p.parse_args()
+    approval = json.loads(args.grant.read_bytes(), object_pairs_hook=unique)
+    evidence = json.loads(args.evidence.read_bytes(), object_pairs_hook=unique)
+    rendered, chart = args.render.read_bytes(), args.chart.read_bytes()
+    stem, qualification = prepare(approval, evidence, rendered, chart, args.root, args.revision, args.installer)
+    args.output.mkdir(mode=0o700)
+    for suffix, content in (("json", canonical(approval)), ("yaml", rendered),
+                            ("tgz", chart), ("qualification.json", canonical(qualification))):
+        path = args.output / (stem + "." + suffix)
+        with path.open("xb") as target:
+            path.chmod(0o600)
+            target.write(content)
+    print("Unsigned request prepared for review", stem)

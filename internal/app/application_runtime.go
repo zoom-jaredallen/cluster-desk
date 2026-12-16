@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"maps"
 	"strings"
@@ -151,6 +152,21 @@ func runtimeFingerprints(raw []byte) (map[string]string, error) {
 	}
 }
 
+// K3s stages the inline chart in an owned ConfigMap. Never read Helm's
+// storage Secret. No chart, claim contents or installer values enter Activity.
+func matchesControllerArchive(cm *core.ConfigMap, rec applicationRecord) bool {
+	name := rec.Operation.Name
+	if cm.Namespace != rec.Scope.Namespace || cm.Name != "chart-content-"+name || cm.UID == "" || cm.DeletionTimestamp != nil || len(cm.OwnerReferences) != 1 || len(cm.Data) != 1 || len(cm.BinaryData) != 0 {
+		return false
+	}
+	owner := cm.OwnerReferences[0]
+	if owner.Kind != "HelmChart" || owner.APIVersion != "helm.cattle.io/v1" || owner.Name != name || owner.UID == "" || string(owner.UID) != rec.Operation.UID {
+		return false
+	}
+	raw, err := base64.StdEncoding.Strict().DecodeString(cm.Data[name+".tgz.base64"])
+	return err == nil && len(raw) > 0 && "sha256:"+deskDigest(raw) == rec.ArchiveDigest
+}
+
 func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicationRecord) (applicationRecord, error) {
 	ns := rec.Scope.Namespace
 	api, err := k.CoreV1()
@@ -168,10 +184,38 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	ready := true
 	var service *core.Service
 	var stateful *apps.StatefulSet
+	var deployment *apps.Deployment
 	drift := func(id string) (applicationRecord, error) {
 		rec.Operation.State = "investigate"
 		rec.Operation.NextCheck = "Verify ownership and reviewed settings for " + id + "."
 		return rec, nil
+	}
+	if rec.ArchiveDigest != "" {
+		for name, uid := range rec.ClaimUIDs {
+			claim, e := api.PersistentVolumeClaims(ns).Get(ctx, name, meta.GetOptions{})
+			if e != nil && applicationDiscoveryFailure(e).State != a.Missing {
+				return rec, kube.SDKError(e)
+			}
+			if e != nil || uid == "" || uid != string(claim.UID) || claim.DeletionTimestamp != nil || claim.Status.Phase != core.ClaimBound {
+				return drift("PersistentVolumeClaim/" + name)
+			}
+		}
+		name := "chart-content-" + rec.Operation.Name
+		id := "ConfigMap/" + name
+		cm, e := api.ConfigMaps(ns).Get(ctx, name, meta.GetOptions{})
+		if e != nil {
+			if applicationDiscoveryFailure(e).State != a.Missing {
+				return rec, kube.SDKError(e)
+			}
+			if rec.UIDs[id] != "" {
+				return drift(id)
+			}
+			return rec, nil
+		}
+		if !matchesControllerArchive(cm, rec) || rec.UIDs[id] != "" && rec.UIDs[id] != string(cm.UID) {
+			return drift(id)
+		}
+		rec.UIDs[id] = string(cm.UID)
 	}
 	for _, id := range rec.Objects {
 		kind, name, _ := strings.Cut(id, "/")
@@ -192,6 +236,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			err = e
 			if e == nil {
 				obj = d
+				deployment = d
 				fingerprint = workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)
 				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.AvailableReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1
 			}
@@ -257,6 +302,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		return rec, kube.E(503, "Endpoint inventory incomplete")
 	}
 	hasReady := false
+	verifiedPod := ""
 	for i := range list.Items {
 		set := &list.Items[i]
 		if !meta.IsControlledBy(set, service) || set.DeletionTimestamp != nil {
@@ -266,6 +312,30 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			if ep.Conditions.Ready != nil && *ep.Conditions.Ready && len(ep.Addresses) > 0 {
 				if expected != nil && !matchesStatefulPod(ep.TargetRef, expected) {
 					return drift("Service/" + service.Name)
+				}
+				if deployment != nil {
+					ref := ep.TargetRef
+					if ref == nil || ref.Kind != "Pod" || ref.Namespace != ns || ref.UID == "" || !kube.Name(ref.Name) || verifiedPod != "" && verifiedPod != string(ref.UID) {
+						return drift("Service/" + service.Name)
+					}
+					if verifiedPod == "" {
+						pod, e := api.Pods(ns).Get(ctx, ref.Name, meta.GetOptions{})
+						if e != nil {
+							return rec, kube.SDKError(e)
+						}
+						rs := meta.GetControllerOf(pod)
+						if pod.UID != ref.UID || pod.DeletionTimestamp != nil || rs == nil || rs.Kind != "ReplicaSet" || rs.APIVersion != "apps/v1" || !kube.Name(rs.Name) {
+							return drift("Service/" + service.Name)
+						}
+						replica, e := workloads.ReplicaSets(ns).Get(ctx, rs.Name, meta.GetOptions{})
+						if e != nil {
+							return rec, kube.SDKError(e)
+						}
+						if rs.UID == "" || rs.UID != replica.UID || replica.DeletionTimestamp != nil || !meta.IsControlledBy(replica, deployment) {
+							return drift("Service/" + service.Name)
+						}
+						verifiedPod = string(ref.UID)
+					}
 				}
 				hasReady = true
 			}

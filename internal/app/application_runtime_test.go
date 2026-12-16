@@ -111,3 +111,24 @@ func TestPrivateHTTPHandoff(t *testing.T) {
 		t.Fatal("LAN method accepted")
 	}
 }
+
+func TestControllerArchive(t *testing.T) {
+	rec := applicationRecord{Operation: client.ApplicationOperation{Name: "sample", UID: "release"}, Scope: applicationScope{Namespace: "private"}, ArchiveDigest: "sha256:" + deskDigest([]byte("chart"))}
+	cm := &core.ConfigMap{ObjectMeta: meta.ObjectMeta{Name: "chart-content-sample", Namespace: "private", UID: "map", OwnerReferences: []meta.OwnerReference{{Kind: "HelmChart", APIVersion: "helm.cattle.io/v1", Name: "sample", UID: "release"}}}, Data: map[string]string{"sample.tgz.base64": "Y2hhcnQ="}}
+	if !matchesControllerArchive(cm, rec) {
+		t.Fatal("missing matching archive")
+	}
+	for _, change := range []func(*core.ConfigMap){
+		func(c *core.ConfigMap) { c.OwnerReferences[0].UID = "another" },
+		func(c *core.ConfigMap) { c.Data["sample.tgz.base64"] = "aGVsbG8=" },
+		func(c *core.ConfigMap) { c.Data["another"] = "1" },
+		func(c *core.ConfigMap) { c.BinaryData = map[string][]byte{"another": {1}} },
+		func(c *core.ConfigMap) { c.Namespace = "another" },
+	} {
+		c := cm.DeepCopy()
+		change(c)
+		if matchesControllerArchive(c, rec) {
+			t.Error("accepted foreign archive or extra controller input")
+		}
+	}
+}

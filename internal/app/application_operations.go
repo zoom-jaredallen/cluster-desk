@@ -16,6 +16,8 @@ import (
 type applicationScope struct{ Cluster, Namespace, NamespaceUID, Actor, Mode string }
 type applicationRecord struct {
 	HTTPPort                          int
+	ArchiveDigest                     string
+	ClaimUIDs                         map[string]string
 	observedService                   string
 	Flux                              *fluxProfile
 	Fingerprints, UIDs                map[string]string

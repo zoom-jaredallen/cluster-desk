@@ -167,32 +167,16 @@ func (s *Server) approvedRender(ns string, in client.ApplicationIntent, signer s
 		return grant, nil, false
 	}
 	defer root.Close()
-	read := func(name string, max int64) []byte {
-		f, e := root.Open(name)
-		if e != nil {
-			return nil
-		}
-		defer f.Close()
-		info, e := f.Stat()
-		if e != nil || !info.Mode().IsRegular() || info.Size() > max {
-			return nil
-		}
-		b, e := io.ReadAll(io.LimitReader(f, max+1))
-		if e != nil || int64(len(b)) > max {
-			return nil
-		}
-		return b
-	}
 	// Use only the host-generated, canonical digest in file paths.
-	stem := a.Digest([]any{s.ClusterName, ns, in.Package, in.Profile})[7:]
-	if a.Decode(read(stem+".json", 64<<10), &grant) != nil {
+	stem := applicationStem(s.ClusterName, ns, in)
+	if a.Decode(readApprovalFile(root, stem+".json", 64<<10), &grant) != nil {
 		return grant, nil, false
 	}
 	until, err := time.Parse(time.RFC3339, grant.ValidUntil)
 	if grant.Reconciler == "k3s" && grant.Flux != nil || err != nil || !until.After(time.Now()) || grant.Revision == "" || grant.Signer != signer || grant.Pin != in.Package || grant.Profile != in.Profile || grant.Cluster != s.ClusterName || grant.Namespace != ns || grant.NamespaceUID == "" || !slices.Contains([]string{"k3s", "flux"}, grant.Reconciler) {
 		return grant, nil, false
 	}
-	return grant, read(stem+".yaml", 4<<20), true
+	return grant, readApprovalFile(root, stem+".yaml", 4<<20), true
 }
 
 func plannerIntent(in client.ApplicationIntent, grant applicationApproval, p a.Profile) a.Intent {

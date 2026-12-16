@@ -32,25 +32,26 @@ import (
 )
 
 type Server struct {
-	ApplicationPolicyDir string
-	Installer            *Installer
-	Gateways             Gateways
-	identityFile         string // optional override for local probe tests
-	SignerNamespace      string
-	ClusterName          string
-	Cluster              *kube.Connection
-	Mode                 string
-	ViewerUser           string
-	Managed              *Managed
-	Activity             *Activity
-	Desk                 *Desk
-	Writes               bool
-	PublicURL            string
-	Sessions             *auth.Sessions
-	Accounts             *accounts.Service
-	Proxy                *storage.Proxy
-	Modules              *modules.Registry
-	Files                fs.FS
+	ApplicationPolicyDir        string
+	ApplicationQualificationKey string
+	Installer                   *Installer
+	Gateways                    Gateways
+	identityFile                string // optional override for local probe tests
+	SignerNamespace             string
+	ClusterName                 string
+	Cluster                     *kube.Connection
+	Mode                        string
+	ViewerUser                  string
+	Managed                     *Managed
+	Activity                    *Activity
+	Desk                        *Desk
+	Writes                      bool
+	PublicURL                   string
+	Sessions                    *auth.Sessions
+	Accounts                    *accounts.Service
+	Proxy                       *storage.Proxy
+	Modules                     *modules.Registry
+	Files                       fs.FS
 }
 
 func output(w http.ResponseWriter, status int, v any) {

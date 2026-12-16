@@ -130,7 +130,7 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 				return nil
 			}
 		}
-		if e.qualify == nil {
+		if e.qualify == nil && s.ApplicationQualificationKey == "" {
 			return kube.E(503, "No controller has passed application installation qualification")
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -151,7 +151,17 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 				return storeError(err)
 			}
 		}
-		input, err := e.qualify(ctx, k, prepared, in.Intent)
+		var input controllerInput
+		var proof string
+		if e.qualify != nil {
+			input, err = e.qualify(ctx, k, prepared, in.Intent)
+		} else {
+			snapshot, discoveryErr := installationCapabilities(ctx, k)
+			if discoveryErr != nil {
+				return discoveryErr
+			}
+			input, proof, err = s.qualifiedInput(prepared, in.Intent, snapshot)
+		}
 		if err != nil {
 			return err
 		}
@@ -176,7 +186,19 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		if err != nil || len(rec.Fingerprints) != len(rec.Objects) {
 			return kube.E(409, "Reviewed inventory changed")
 		}
-		binding := a.Digest([]any{scope, in.Intent, in.PlanDigest, rec.Recover, rec.SpecDigest, rec.Objects})
+		if e.qualify == nil {
+			rec.ArchiveDigest = prepared.archiveDigest
+			rec.ClaimUIDs = map[string]string{}
+			for _, answer := range in.Intent.Answers {
+				if answer.Name != "" {
+					rec.ClaimUIDs[answer.Name] = answer.UID
+				}
+			}
+			if err := admitApplication(ctx, k, rec, spec, prepared.render); err != nil {
+				return err
+			}
+		}
+		binding := a.Digest([]any{scope, in.Intent, in.PlanDigest, rec.Recover, rec.SpecDigest, rec.Objects, proof})
 		now := time.Now()
 		expiry, err := time.Parse(time.RFC3339, prepared.grant.ValidUntil)
 		if err != nil || !expiry.After(now) || ctx.Err() != nil {

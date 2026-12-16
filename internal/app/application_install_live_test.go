@@ -28,7 +28,8 @@ func (f observedFixture) UpdatePlan(_ context.Context, op client.ApplicationOper
 	return client.ApplicationUpdatePlan{Operation: op, Blockers: []string{"Isolated fixture"}}, nil
 }
 
-// Test-only controller adapter for the project Pi. The harness owns the
+// Exercise the server qualification and admission path with test-only trust.
+// The dedicated project Pi harness owns the
 // namespace, its two empty PVCs, the private proxy and UID-guarded teardown.
 func TestIsolatedApplicationInstall(t *testing.T) {
 	ns := os.Getenv("DESK_PLAN_TEST_NAMESPACE")
@@ -42,17 +43,19 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
 	healthPath := "http:test-jellyfin:service/proxy/health"
 	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
-	if profile != "" && profile != "jellyfin" {
+	if profile != "" {
 		var pin string
 		switch profile {
+		case "jellyfin":
+			pin = "98636bc8c23440983685f523918b8e13160d4e8c08c3470cf2980cca99ca4c73"
 		case "stirling-pdf":
-			pin = "7709191664e1b29822a90769b51a98aa56a339e22283eb05b69dce82ab53b8eb"
+			pin = "ffb44c2ada3089930454d2aef8c49dac8b9c0850d3e29b355ae6a081602cb73a"
 			expected = "6d406530045fb183c1201a54085c990fc536d4d4e77195203996f752321a30f3"
 			delete(f.in.Answers, "media")
 			delete(f.grant.ClaimUIDs, "media")
 			healthPath = "http:test-stirling-pdf-chart:http/proxy/api/v1/info/status"
 		case "plex":
-			pin = "cfb2dd3d837816534552e5b78826cdfcf04087668a3693f17bc8bd5e3fab9ee5"
+			pin = "f8da000d06f848c0d11b836012f86bfaf8cb93802a9b934ac565fc61c8c48f75"
 			expected = "f99efe99f6df9a1885a725d964a4c1ddd825ce569f005484dc9c76b815881436"
 			healthPath = "http:test-plex-media-server:pms/proxy/identity"
 		default:
@@ -67,7 +70,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		f.in.Package.Version = f.pkg.Template.Metadata.Version
 		f.in.Package.Digest = "sha256:" + pin
 		f.grant.Pin = f.in.Package
-		f.in.Profile = "private"
+		f.in.Profile = f.pkg.Template.Spec.Deployment.Profiles[0].ID
 		f.grant.Profile = f.in.Profile
 	}
 	if err != nil || "sha256:"+deskDigest(archive) != f.pkg.Lock.ArchiveDigest {
@@ -121,13 +124,19 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	}
 	defer desk.Close()
 	s := &Server{ClusterName: "fixture", Cluster: &kube.Connection{Base: base}, Mode: "local", Writes: true, ApplicationPolicyDir: dir, Desk: desk, Activity: activity}
-	engine := installationEngine{server: s, resolver: f, qualify: func(context.Context, *kube.Clients, preparedApplication, client.ApplicationIntent) (controllerInput, error) {
-		return controllerInput{archive, "docker.io/rancher/klipper-helm@sha256:e2289066485f0bd74730401d3fbd91f6918c5e5bd100943aa743b6f39dfc3019"}, nil
-	}}
+	engine := installationEngine{server: s, resolver: f}
 	prepared, err := s.prepareApplication(t.Context(), k, f, ns, f.in)
 	if err != nil || prepared.assessment.PlanDigest == "" {
 		t.Fatal("planner rejected controlled fixture", prepared.assessment.Blockers)
 	}
+	snapshot, err := installationCapabilities(t.Context(), k)
+	if err != nil || snapshot.Kubernetes != "v1.37.3+k3s1" || snapshot.Capabilities != os.Getenv("DESK_INSTALL_TEST_CAPABILITIES") {
+		t.Fatal("cluster differs from the isolated render", err)
+	}
+	if "sha256:"+deskDigest(prepared.values) != os.Getenv("DESK_INSTALL_TEST_VALUES") {
+		t.Fatal("values differ from the isolated render")
+	}
+	stageQualification(t, s, prepared, f.in, archive, snapshot)
 	invoke := func(body any, confirm bool, dst any) {
 		t.Helper()
 		b, _ := json.Marshal(body)
