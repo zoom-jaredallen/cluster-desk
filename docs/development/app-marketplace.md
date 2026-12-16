@@ -441,7 +441,7 @@ The lead updates the table after each phase. An owner selection applies only to 
 | 0 · Baseline and decisions | Lead · `docs/development`, contract fixtures | Baseline passed · proceed to 1 | [Results and review](app-marketplace/phase-00.md) |
 | 1 · Schema and reference cases | Architect and QA · `sdk/marketplace`, contract fixtures and `api` | Accepted offline · proceed to 2 | [Results and review](app-marketplace/phase-01.md) |
 | 2 · Template developer kit | SDK owner · `sdk/marketplace`, `cmd/deskapp`, `examples/marketplace` | Accepted offline · proceed to 3 | [Results and review](app-marketplace/phase-02.md) |
-| 3 · Official Git repository | Catalog lead · `cluster-desk-apps`, CI and governance | Pending | Independently verified candidate |
+| 3 · Official Git repository | Catalog lead · `cluster-desk-apps`, CI and governance | Candidate verified · proceed to 4 | [Results and review](app-marketplace/phase-03.md) |
 | 4 · Catalog ingestion and search | Platform owner · `internal/catalog`, `internal/app`, `api` | Pending | Signed discovery at 1,000 apps |
 | 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Pending | Deterministic recommendations, no cluster writes |
 | 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | Pending | Two reconciler paths and recovery |
