@@ -25,3 +25,13 @@ The first test failed on missing `Parse` and scenario types. The [eleven pairs](
 Go 1.26.4, `go test -race ./sdk/marketplace/... ./cmd/deskapp` passed including v1 regression, malformed template, conflict, identity replacement and reordered inventory tests. Validated all eleven templates against Draft 2020-12 with Python jsonschema in a disposable environment. No new Go dependencies. Regenerate with `UPDATE_APPLICATION_SCHEMA=1 go test -run TestSchema ./sdk/marketplace/application`.
 
 Remaining work includes artifact binding, real rendering, versioned scoped evidence and controller parity. No native TLS, hardware, multi-Service, elevated role, generated credential or live install adapter is authorized here. Removing the isolated SDK subpackage and schema restores the baseline.
+
+## Standards
+
+Two findings on `9128f89...9847270`. Mixed-case OCI now requires a manifest digest. The alpha accepts only earlier, unconditional, required prerequisites. Split storage and dependency checks out of the binding validator.
+
+## Spec
+
+Three findings on the same revision, one overlapping the prerequisite issue. Added Home Assistant's manual profile, a separately policy-gated Beszel Agent, a failed prior Renovate execution independent of pending job success, and independent image and exposure comparisons. Tests reject missing helper images and added ports. Also rejected alternate TLS downgrades for the same audience and duplicate transport/port pairs.
+
+Fixed and retested at `e394b71`. All eleven pairs and separate profile tests passed. Repeated the race suite and editor check. `go vet ./sdk/marketplace/...` passed. Accept the alpha for offline Phase 2 use. This is an engineering review with simulated role perspectives. No operator, signer or live rollout approval is implied.

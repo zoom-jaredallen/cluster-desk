@@ -439,7 +439,7 @@ The lead updates the table after each phase. An owner selection applies only to 
 | Phase | Accountable owner and primary paths | Status | Exit record |
 | --- | --- | --- | --- |
 | 0 · Baseline and decisions | Lead · `docs/development`, contract fixtures | Baseline passed · proceed to 1 | [Results and review](app-marketplace/phase-00.md) |
-| 1 · Schema and reference cases | Architect and QA · `sdk/marketplace`, contract fixtures and `api` | Pending | Eleven positive and negative cases, reviewed schema |
+| 1 · Schema and reference cases | Architect and QA · `sdk/marketplace`, contract fixtures and `api` | Accepted offline · proceed to 2 | [Results and review](app-marketplace/phase-01.md) |
 | 2 · Template developer kit | SDK owner · `sdk/marketplace`, `cmd/deskapp`, `examples/marketplace` | Pending | Valid and rejected packages |
 | 3 · Official Git repository | Catalog lead · `cluster-desk-apps`, CI and governance | Pending | Independently verified candidate |
 | 4 · Catalog ingestion and search | Platform owner · `internal/catalog`, `internal/app`, `api` | Pending | Signed discovery at 1,000 apps |
