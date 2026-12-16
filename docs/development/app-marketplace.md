@@ -446,7 +446,7 @@ The lead updates the table after each phase. An owner selection applies only to 
 | 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Private K3s planning verified · restricted Phase 6 | [Results and review](app-marketplace/phase-05.md) |
 | 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | Isolated K3s verified · live qualification remains open | [Work record](app-marketplace/phase-06.md) |
 | 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Design A implemented · pilot qualification open | [Review and pilot gates](app-marketplace/phase-07.md) |
-| 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Pending | Upgrade, recovery and removal rehearsals |
+| 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Offline alternatives reviewed · selection pending | [Lifecycle designs and checks](app-marketplace/phase-08.md) |
 | 9 · UI and reusable templates | SDK and UI owners · preview, repository and preset tools | Pending | Cross-namespace reuse without leakage |
 | 10 · Catalog expansion | Catalog maintainers · per-app packages and tests | Pending | 20 eligible apps plus reserve evidence |
 | 11 · Release and operations | QA, independent reviewer and release coordinator · both repositories | Pending | Published catalog, recovery drill and handover |

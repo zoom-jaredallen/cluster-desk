@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Compare lifecycle designs · Cluster Desk</title>
+  <link rel="stylesheet" href="../phase-07/review.css" /><link
+    rel="stylesheet"
+    href="lifecycle.css"
+  />
+  <main class="stack compare">
+    <h1>Recover Jellyfin after an update</h1>
+    <p>
+      Three offline designs for the same home lab. Each uses simulated releases,
+      storage and checks. Nothing connects to your cluster.
+    </p>
+    <section class="panel pad stack">
+      <h2>Try the same task in each design</h2>
+      <p>
+        Inspect the proposed update. Apply it and find out why it failed.
+        Restore a separate copy, recover from a checksum mismatch and open the
+        copy. Then remove only the failed installation. Check which settings,
+        media and services remain.
+      </p>
+      <p>
+        Try Back or Escape before a change. Cancel exits the review. Reset
+        clears the simulation. Use Tab, Enter and the arrow keys on native
+        controls. Switch themes from the toolbar.
+      </p>
+    </section>
+    <section class="panel pad stack">
+      <h2>Choose a starting point</h2>
+      <a class="choice" href="A/index.html"
+        ><strong>A · Guided maintenance</strong
+        ><span
+          >Follow the next safe step from the installed app. Familiar after
+          guided setup.</span
+        ></a
+      >
+      <a class="choice" href="B/index.html"
+        ><strong>B · Compare revisions</strong
+        ><span
+          >Inspect storage and activity beside changes to settings,
+          service and ownership.</span
+        ></a
+      >
+      <a class="choice" href="C/index.html"
+        ><strong>C · Recovery journal</strong
+        ><span
+          >Work from time-stamped events and choose a recovery point in
+          context.</span
+        ></a
+      >
+    </section>
+  </main>
+</html>
