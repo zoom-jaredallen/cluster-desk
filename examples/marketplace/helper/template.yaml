@@ -1,0 +1,105 @@
+{
+  "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+  "kind": "ApplicationTemplate",
+  "metadata": {
+    "id": "helper",
+    "version": "1.0.0",
+    "title": "Synthetic helper",
+    "description": "Synthetic contract case",
+    "categories": [
+      "Fixture"
+    ],
+    "documentation": "https://example.org/helper"
+  },
+  "spec": {
+    "distribution": {
+      "repository": "https://example.org/charts",
+      "name": "helper",
+      "version": "1.0.0",
+      "archiveDigest": "sha256:14bdfb180661cd3126ae65631fb9ed0d64e3b08e17dc2d48259217780622e7df"
+    },
+    "compatibility": {
+      "os": "linux",
+      "architectures": [
+        "arm64",
+        "amd64"
+      ],
+      "reconcilers": [
+        "k3s",
+        "flux"
+      ]
+    },
+    "deployment": {
+      "namespace": {
+        "suggestedName": "helper",
+        "preferredIsolation": "dedicated",
+        "choices": [
+          "existing",
+          "create"
+        ]
+      },
+      "profiles": [
+        {
+          "id": "example",
+          "resources": {
+            "workload": "Synthetic example",
+            "minimum": null,
+            "recommended": null
+          },
+          "storage": [],
+          "configuration": {
+            "inputs": [],
+            "distinctInputs": [],
+            "fixedValues": {}
+          },
+          "credentials": [],
+          "dependencies": [],
+          "networking": {
+            "endpoints": []
+          },
+          "tls": [],
+          "permissions": {
+            "hostReads": [
+              "persistentvolumeclaims",
+              "services",
+              "deployments.apps"
+            ],
+            "installerResources": [
+              "deployments.apps",
+              "serviceaccounts"
+            ],
+            "runtimeApiAccess": false,
+            "elevatedAccess": []
+          },
+          "health": {
+            "workloads": [
+              {
+                "kind": "Deployment",
+                "count": 2
+              }
+            ],
+            "checks": [
+              {
+                "type": "ready"
+              }
+            ]
+          },
+          "lifecycle": {
+            "retainExistingClaims": [],
+            "backupInputs": []
+          },
+          "experience": {
+            "destinations": [],
+            "onboarding": []
+          },
+          "qualification": {
+            "scenarios": [
+              "install"
+            ],
+            "exclusions": []
+          }
+        }
+      ]
+    }
+  }
+}

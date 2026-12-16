@@ -1,0 +1,154 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	app "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	"compress/gzip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestApplicationKit(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "starter")
+	if err := run([]string{"application", "init", dir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"application", "init", dir}); err == nil {
+		t.Fatal("overwrote starter")
+	}
+	for _, verb := range []string{"check", "plan"} {
+		if err := run([]string{"application", verb, dir}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lock := filepath.Join(dir, "chart.lock.json")
+	data, err := os.ReadFile(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lock, bytes.ReplaceAll(data, []byte("arm64"), []byte("other")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"application", "check", dir}); err == nil {
+		t.Fatal("missing architecture accepted")
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../outside", lock); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"application", "check", dir}); err == nil {
+		t.Fatal("symlink accepted")
+	}
+}
+
+func TestApplicationReproducible(t *testing.T) {
+	archive := os.Getenv("DESK_JELLYFIN_CHART")
+	if archive == "" {
+		t.Skip("provide the pinned local Jellyfin archive")
+	}
+	b, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var previous []byte
+	for range 2 {
+		dir := filepath.Join(t.TempDir(), "application")
+		if err := run([]string{"application", "init", dir}); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "chart.tgz")
+		if err := os.WriteFile(path, append(bytes.Clone(b), 0), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := run([]string{"application", "render", dir}); err == nil || !strings.Contains(err.Error(), "digest") {
+			t.Fatalf("altered chart: %v", err)
+		}
+		if err := os.WriteFile(path, b, 0600); err != nil {
+			t.Fatal(err)
+		}
+		out := dir + ".json"
+		if err := run([]string{"application", "pack", dir, out}); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if previous != nil && !bytes.Equal(previous, data) {
+			t.Fatal("nondeterministic package")
+		}
+		previous = data
+	}
+}
+
+func TestApplicationRejectTraversal(t *testing.T) {
+	for _, path := range []string{"helper/../../escape", "helper/templates/../app.yaml", "helper/charts/child.yaml", "/helper/app.yaml"} {
+		var b bytes.Buffer
+		gz := gzip.NewWriter(&b)
+		tw := tar.NewWriter(gz)
+		for _, name := range []string{"helper/Chart.yaml", path} {
+			data := []byte("name: helper\nversion: 1.0.0\n")
+			if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: int64(len(data))}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write(data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gz.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkChart(b.Bytes(), app.Distribution{Name: "helper", Version: "1.0.0"}); err == nil {
+			t.Fatal(path)
+		}
+	}
+}
+
+func TestApplicationRejectUnsafeEffects(t *testing.T) {
+	dir := "../../examples/marketplace/helper/"
+	var s app.Scenario
+	var tpl app.Template
+	for file, dest := range map[string]any{"template.yaml": &tpl, "scenario.json": &s} {
+		data, err := os.ReadFile(dir + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = app.Decode(data, dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := os.ReadFile(dir + "chart/templates/apps.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := app.Inspect(data, tpl, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Objects) != 3 || len(r.Effects.Images) != 3 || len(r.Installer) != 2 {
+		t.Fatal(r)
+	}
+	for _, pair := range [][2]string{
+		{"serviceAccountName: fixture", "serviceAccountName: fixture\n      hostNetwork: true"},
+		{"name: init", "name: init\n          securityContext: {privileged: true}"},
+		{"name: init", "name: init\n          securityContext: {capabilities: {add: [SYS_ADMIN]}}"},
+		{"automountServiceAccountToken: false", "automountServiceAccountToken: true"},
+		{"kind: Deployment", "kind: DaemonSet"},
+		{"fixture/app@", "fixture/other@"},
+		{"name: init", "name: init\n          volumeDevices: [{name: device, devicePath: /dev/x}]"},
+		{"name: fixture", "name: fixture\n  annotations: {helm.sh/hook: pre-install}"},
+	} {
+		raw := bytes.Replace(data, []byte(pair[0]), []byte(pair[1]), 1)
+		if _, err = app.Inspect(raw, tpl, s); err == nil {
+			t.Errorf("accepted %s", pair[1])
+		}
+	}
+}

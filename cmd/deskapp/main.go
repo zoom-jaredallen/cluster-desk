@@ -1,4 +1,4 @@
-// deskapp scaffolds signed resource viewers. It never loads cluster credentials.
+// deskapp authors application candidates and signed resource viewers. It never loads cluster credentials.
 package main
 
 import (
@@ -31,6 +31,8 @@ deskapp permissions [DIRECTORY]
 deskapp benchmark [-iterations 100] [DIRECTORY]
 deskapp package -key SIGNING.pem -out VIEWER.zip [DIRECTORY]
 deskapp verify -public-key TRUSTED.pem VIEWER.zip
+deskapp application init|check|plan|render DIRECTORY
+deskapp application pack DIRECTORY OUTPUT.json
 deskapp registry sign INDEX PRIVATE.pem
 deskapp registry verify INDEX SIGNATURE POLICY
 deskapp registry git DIRECTORY COMMIT SIGNATURE POLICY
@@ -87,6 +89,8 @@ func run(args []string) error {
 			return printPermissions(args[1])
 		}
 		return printPermissions(".")
+	case "application":
+		return applicationCommand(args[1:])
 	case "registry":
 		return registry(args[1:])
 	case "dev":

@@ -1,0 +1,28 @@
+{
+  "archiveDigest": "sha256:14bdfb180661cd3126ae65631fb9ed0d64e3b08e17dc2d48259217780622e7df",
+  "images": [
+    {
+      "ref": "registry.invalid/fixture/app@sha256:a172cedcae47474b615c54d510a5d84a8dea3032e958587430b413538be3f333",
+      "platforms": {
+        "arm64": "sha256:087750aedf8736b65e2ccca022424c103e5f0a8ca5d8f947dff7244efc770e25",
+        "amd64": "sha256:ddb1abcfae8977ef43c5afd6597e81de94e8d5b1ed009aa3bbac89dafaa2d2d1"
+      }
+    },
+    {
+      "ref": "registry.invalid/fixture/init@sha256:bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66",
+      "platforms": {
+        "arm64": "sha256:b026693217c6f5c5c0e2723a9af94226f4986ef8de4b7f6b88811017a6c38c85",
+        "amd64": "sha256:b43df1a52c2346ea3cd5e642f6f99ab3b59b4069933e7001dd40f5160983e784"
+      }
+    },
+    {
+      "ref": "registry.invalid/fixture/worker@sha256:87eba76e7f3164534045ba922e7770fb58bbd14ad732bbf5ba6f11cc56989e6e",
+      "platforms": {
+        "arm64": "sha256:58ac80d101263d31fde8b40e17cf9b6a08400265620ce71d96d524159ca855a0",
+        "amd64": "sha256:c71c6cebe835d874178162e85bc1ab59b3d96cfef099cfcefa5f3a22cbaf45ef"
+      }
+    }
+  ],
+  "helm": "v3.19.0",
+  "kubernetes": "1.34.0"
+}

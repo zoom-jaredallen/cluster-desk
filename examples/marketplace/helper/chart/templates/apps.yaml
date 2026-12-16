@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fixture
+automountServiceAccountToken: false
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {task: app}
+  template:
+    metadata:
+      labels: {task: app}
+    spec:
+      serviceAccountName: fixture
+      initContainers:
+        - name: init
+          image: registry.invalid/fixture/init@sha256:bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66
+      containers:
+        - name: app
+          image: registry.invalid/fixture/app@sha256:a172cedcae47474b615c54d510a5d84a8dea3032e958587430b413538be3f333
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {task: worker}
+  template:
+    metadata:
+      labels: {task: worker}
+    spec:
+      serviceAccountName: fixture
+      containers:
+        - name: worker
+          image: registry.invalid/fixture/worker@sha256:87eba76e7f3164534045ba922e7770fb58bbd14ad732bbf5ba6f11cc56989e6e

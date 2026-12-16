@@ -1,0 +1,67 @@
+{
+  "intent": {
+    "namespace": "media",
+    "cluster": "fixture",
+    "profile": "example",
+    "release": "test",
+    "audiences": {},
+    "answers": {}
+  },
+  "policy": {
+    "revision": "fixture",
+    "packageDigest": "sha256:47df14799b8feae8ea64d71a2beed6d2d098e067450b777f826941e5cb8922c7",
+    "namespace": "media",
+    "allow": true,
+    "requiredImages": [
+      "registry.invalid/fixture/app@sha256:a172cedcae47474b615c54d510a5d84a8dea3032e958587430b413538be3f333",
+      "registry.invalid/fixture/init@sha256:bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66",
+      "registry.invalid/fixture/worker@sha256:87eba76e7f3164534045ba922e7770fb58bbd14ad732bbf5ba6f11cc56989e6e"
+    ]
+  },
+  "snapshot": {
+    "namespaceUID": "fixture",
+    "reconciler": "k3s",
+    "facts": {
+      "scope": {
+        "state": "satisfied"
+      },
+      "placement": {
+        "state": "satisfied"
+      },
+      "quota": {
+        "state": "satisfied"
+      },
+      "compatibility": {
+        "state": "satisfied"
+      },
+      "images": {
+        "state": "satisfied"
+      },
+      "authorization": {
+        "state": "satisfied"
+      }
+    },
+    "rendered": {
+      "resources": [
+        "deployments.apps",
+        "serviceaccounts"
+      ],
+      "elevated": [],
+      "runtimeAPI": false,
+      "workloads": [
+        {
+          "kind": "Deployment",
+          "count": 2
+        }
+      ],
+      "mounts": [],
+      "images": [
+        "registry.invalid/fixture/app@sha256:a172cedcae47474b615c54d510a5d84a8dea3032e958587430b413538be3f333",
+        "registry.invalid/fixture/init@sha256:bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66",
+        "registry.invalid/fixture/worker@sha256:87eba76e7f3164534045ba922e7770fb58bbd14ad732bbf5ba6f11cc56989e6e"
+      ],
+      "digest": "sha256:7c47590deeb2156d5315a8a2233d275073e47e6e727c742d0ad4cb180c74636e",
+      "ports": []
+    }
+  }
+}

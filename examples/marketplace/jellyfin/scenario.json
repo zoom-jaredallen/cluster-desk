@@ -1,0 +1,115 @@
+{
+  "intent": {
+    "namespace": "media",
+    "cluster": "fixture",
+    "profile": "direct-play",
+    "release": "test",
+    "audiences": {
+      "web": "cluster"
+    },
+    "answers": {
+      "config": "settings",
+      "media": "library"
+    }
+  },
+  "policy": {
+    "revision": "fixture",
+    "packageDigest": "sha256:ea2a76db8ba7c1a2607d86d003b8f4664ccf39bf78db49b1fd967675674bd2bb",
+    "namespace": "media",
+    "allow": true,
+    "requiredImages": [
+      "docker.io/jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771"
+    ]
+  },
+  "snapshot": {
+    "namespaceUID": "fixture",
+    "reconciler": "k3s",
+    "facts": {
+      "scope": {
+        "state": "satisfied"
+      },
+      "placement": {
+        "state": "satisfied"
+      },
+      "quota": {
+        "state": "satisfied"
+      },
+      "compatibility": {
+        "state": "satisfied"
+      },
+      "images": {
+        "state": "satisfied"
+      },
+      "authorization": {
+        "state": "satisfied"
+      },
+      "binding/config/settings": {
+        "state": "satisfied",
+        "identity": "uid-settings"
+      },
+      "binding/media/library": {
+        "state": "satisfied",
+        "identity": "uid-library"
+      },
+      "network/web/internal/scope": {
+        "state": "satisfied"
+      },
+      "network/web/internal/authorization": {
+        "state": "satisfied"
+      },
+      "network/web/internal/binding": {
+        "state": "satisfied"
+      },
+      "network/web/internal/ports-free": {
+        "state": "satisfied"
+      },
+      "network/web/internal/TCP/8096": {
+        "state": "satisfied"
+      }
+    },
+    "rendered": {
+      "resources": [
+        "deployments.apps",
+        "services",
+        "serviceaccounts"
+      ],
+      "elevated": [],
+      "runtimeAPI": false,
+      "workloads": [
+        {
+          "kind": "Deployment",
+          "count": 1
+        }
+      ],
+      "mounts": [
+        {
+          "input": "config",
+          "purpose": "settings",
+          "mount": "/config",
+          "readOnly": false
+        },
+        {
+          "input": "media",
+          "purpose": "library",
+          "mount": "/media",
+          "readOnly": true
+        }
+      ],
+      "images": [
+        "docker.io/jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771"
+      ],
+      "digest": "sha256:5c4513ca094dcefd43740fc7fb8d1685e2e55b596514f242d518ae90e077c0cf",
+      "ports": [
+        {
+          "endpoint": "web",
+          "transport": "TCP",
+          "port": 8096,
+          "audience": "cluster",
+          "serviceType": "ClusterIP",
+          "route": "none",
+          "tls": "offInternal"
+        }
+      ]
+    }
+  }
+}
