@@ -3,6 +3,9 @@ package app
 import (
 	"bytes"
 	"testing"
+
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestApplicationRuntimeFingerprint(t *testing.T) {
@@ -34,9 +37,26 @@ func TestPrivateStatefulApplication(t *testing.T) {
 	if err != nil || h["StatefulSet/test"] == "" {
 		t.Fatal("missing StatefulSet inventory")
 	}
+	shifted := bytes.ReplaceAll(raw, []byte("serviceName: test"), []byte("serviceName: test\n  ordinals: {start: 1}"))
+	changed, err := runtimeFingerprints(shifted)
+	if err != nil || changed["StatefulSet/test"] == h["StatefulSet/test"] {
+		t.Error("missed shifted Pod ordinal")
+	}
 	for _, bad := range []string{"other", "test\n  volumeClaimTemplates: [{metadata: {name: config}}]"} {
 		if _, _, _, ok := privateWorkload(bytes.ReplaceAll(raw, []byte("serviceName: test"), []byte("serviceName: "+bad))); ok {
 			t.Fatal("invalid governing service or unexpected provisioning")
 		}
+	}
+}
+
+func TestStatefulEndpointOwner(t *testing.T) {
+	pod := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "server-0", Namespace: "media", UID: "installed"}}
+	ref := &core.ObjectReference{Kind: "Pod", Name: pod.Name, Namespace: pod.Namespace, UID: pod.UID}
+	if !matchesStatefulPod(ref, pod) {
+		t.Fatal("expected owner")
+	}
+	ref.UID = "foreign"
+	if matchesStatefulPod(ref, pod) || matchesStatefulPod(nil, pod) {
+		t.Fatal("accepted unrelated Pod")
 	}
 }

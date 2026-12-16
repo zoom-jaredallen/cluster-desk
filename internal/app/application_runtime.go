@@ -86,7 +86,11 @@ func workloadFingerprint(template core.PodTemplateSpec, selector *meta.LabelSele
 }
 
 func statefulFingerprint(d *apps.StatefulSet) string {
-	return a.Digest([]any{d.Spec.ServiceName, d.Spec.VolumeClaimTemplates, workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)})
+	start := int32(0)
+	if d.Spec.Ordinals != nil {
+		start = d.Spec.Ordinals.Start
+	}
+	return a.Digest([]any{start, d.Spec.ServiceName, d.Spec.VolumeClaimTemplates, workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)})
 }
 
 func serviceFingerprint(s *core.Service) string {
@@ -157,6 +161,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	}
 	ready := true
 	var service *core.Service
+	var stateful *apps.StatefulSet
 	drift := func(id string) (applicationRecord, error) {
 		rec.Operation.State = "investigate"
 		rec.Operation.NextCheck = "Verify ownership and reviewed settings for " + id + "."
@@ -173,6 +178,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			if e == nil {
 				obj = d
 				fingerprint = statefulFingerprint(d)
+				stateful = d
 				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.ReadyReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1 && d.Status.CurrentRevision != "" && d.Status.CurrentRevision == d.Status.UpdateRevision
 			}
 		case "Deployment":
@@ -219,6 +225,20 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	if !ready || service == nil {
 		return rec, nil
 	}
+	var expected *core.Pod
+	if stateful != nil {
+		pod, err := api.Pods(ns).Get(ctx, stateful.Name+"-0", meta.GetOptions{})
+		if err != nil {
+			if applicationDiscoveryFailure(err).State == a.Missing {
+				return rec, nil
+			}
+			return rec, kube.SDKError(err)
+		}
+		if pod.UID == "" || pod.DeletionTimestamp != nil || !meta.IsControlledBy(pod, stateful) || pod.Labels["controller-revision-hash"] != stateful.Status.CurrentRevision {
+			return drift("Pod/" + pod.Name)
+		}
+		expected = pod
+	}
 	endpoints, err := k.DiscoveryV1()
 	if err != nil {
 		return rec, err
@@ -227,6 +247,10 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	if err != nil {
 		return rec, kube.SDKError(err)
 	}
+	if list.Continue != "" {
+		return rec, kube.E(503, "Endpoint inventory incomplete")
+	}
+	hasReady := false
 	for i := range list.Items {
 		set := &list.Items[i]
 		if !meta.IsControlledBy(set, service) || set.DeletionTimestamp != nil {
@@ -234,11 +258,20 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		}
 		for _, ep := range set.Endpoints {
 			if ep.Conditions.Ready != nil && *ep.Conditions.Ready && len(ep.Addresses) > 0 {
-				rec.Operation.State = "endpointsReady"
-				rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
-				return rec, nil
+				if expected != nil && !matchesStatefulPod(ep.TargetRef, expected) {
+					return drift("Service/" + service.Name)
+				}
+				hasReady = true
 			}
 		}
 	}
+	if hasReady {
+		rec.Operation.State = "endpointsReady"
+		rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
+	}
 	return rec, nil
+}
+
+func matchesStatefulPod(ref *core.ObjectReference, expected *core.Pod) bool {
+	return ref != nil && ref.Kind == "Pod" && ref.Name == expected.Name && ref.Namespace == expected.Namespace && ref.UID == expected.UID
 }

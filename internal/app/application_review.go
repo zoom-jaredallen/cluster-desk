@@ -111,6 +111,18 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 				return err
 			}
 			if ok && prior.Operation.State == "pendingGit" && e.qualify != nil {
+				observed, err := observeApplication(r.Context(), k, prior)
+				if err != nil {
+					output(w, 202, prior.Operation)
+					return nil
+				}
+				if observed.Operation.State != "pendingGit" {
+					if err := saveApplicationObservation(s.Activity.db, prior, observed); err != nil {
+						return storeError(err)
+					}
+					output(w, 202, observed.Operation)
+					return nil
+				}
 				pending = &prior
 			} else if ok {
 				output(w, 202, prior.Operation)

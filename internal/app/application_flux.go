@@ -92,13 +92,13 @@ func (p fluxProfile) permissions(ctx context.Context, k *kube.Clients, ns string
 	if err != nil {
 		return a.Evidence{State: a.Unknown}
 	}
-	resources := []string{"secrets"}
+	rules = append([]a.Rule{{Resource: "secrets", Scope: ns, Verbs: []string{"get", "list", "watch", "create", "update", "patch", "delete"}}}, rules...)
 	for _, r := range rules {
-		resources = append(resources, r.Resource)
-	}
-	for _, res := range resources {
-		resource, group, _ := strings.Cut(res, ".")
-		for _, verb := range []string{"get", "list", "watch", "create", "update", "patch", "delete"} {
+		if r.Scope != ns || len(r.Verbs) == 0 {
+			return a.Evidence{State: a.Incompatible}
+		}
+		resource, group, _ := strings.Cut(r.Resource, ".")
+		for _, verb := range r.Verbs {
 			request := &auth.SubjectAccessReview{Spec: auth.SubjectAccessReviewSpec{
 				User: "system:serviceaccount:" + ns + ":" + p.Account, Groups: []string{"system:serviceaccounts", "system:serviceaccounts:" + ns, "system:authenticated"},
 				ResourceAttributes: &auth.ResourceAttributes{Namespace: ns, Verb: verb, Resource: resource, Group: group}}}
@@ -114,7 +114,7 @@ func (p fluxProfile) permissions(ctx context.Context, k *kube.Clients, ns string
 			}
 		}
 	}
-	return a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{p.AccountUID, resources})}
+	return a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{p.AccountUID, rules})}
 }
 
 func (p fluxProfile) release(ns, name string, values []byte) (map[string]any, error) {
@@ -137,7 +137,18 @@ func inspectFluxRelease(rec applicationRecord, obj *u.Unstructured) applicationR
 	if digest != "" && digest != rec.Flux.Manifest {
 		rec.Operation.State = "investigate"
 		rec.Operation.NextCheck = "Flux attempted a different chart digest. Inspect source history."
-	} else if !fluxReady(obj) || digest == "" {
+		return rec
+	}
+	conditions, _, _ := u.NestedSlice(obj.Object, "status", "conditions")
+	for _, raw := range conditions {
+		c, _ := raw.(map[string]any)
+		if (c["type"] == "Failed" || c["type"] == "Stalled") && c["status"] == "True" && c["observedGeneration"] == obj.GetGeneration() {
+			rec.Operation.State = "failed"
+			rec.Operation.NextCheck = "Check the failed Flux reconciliation and retained claims before recovery."
+			return rec
+		}
+	}
+	if !fluxReady(obj) || digest == "" {
 		rec.Operation.State = "reconciling"
 		rec.Operation.NextCheck = "Wait for the current HelmRelease generation and chart digest."
 	}

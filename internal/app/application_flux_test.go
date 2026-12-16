@@ -52,6 +52,12 @@ func TestApplicationImmutableFlux(t *testing.T) {
 	if inspectFluxRelease(rec, release).Operation.State != "reconciling" {
 		t.Fatal("premature ready")
 	}
+	for _, kind := range []string{"Failed", "Stalled"} {
+		release.Object["status"] = map[string]any{"conditions": []any{map[string]any{"type": kind, "status": "True", "observedGeneration": int64(2)}}}
+		if inspectFluxRelease(rec, release).Operation.State != "failed" {
+			t.Error("did not preserve failure", kind)
+		}
+	}
 	release.Object["status"] = map[string]any{"observedGeneration": int64(2), "lastAttemptedRevisionDigest": "different", "conditions": []any{map[string]any{"type": "Ready", "status": "True", "observedGeneration": int64(2)}}}
 	if inspectFluxRelease(rec, release).Operation.State != "investigate" {
 		t.Fatal("unexpected controller bytes")
@@ -163,6 +169,10 @@ func TestApplicationFluxHandoff(t *testing.T) {
 				}
 				release.SetUID("release-uid")
 				owner.Store(&release)
+				var replay client.ApplicationOperation
+				if err := invoke(in, true, &replay); err != nil || replay.Id != op.Id || replay.UID != "release-uid" || writes.Load() != 0 {
+					t.Fatal("replay after Git applied the release", err)
+				}
 			} else if writes.Load() != 1 || op.State != "reconciling" || op.Proposal != "" {
 				t.Fatal("direct confirmation")
 			}
