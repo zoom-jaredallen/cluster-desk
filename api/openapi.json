@@ -6,6 +6,235 @@
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
+    "/api/v1/namespaces/{ns}/management/app-installs/review": {
+      "post": {
+        "operationId": "reviewApplicationInstallation",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped private application result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationReviewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/management/app-installs/confirm": {
+      "post": {
+        "operationId": "confirmApplicationInstallation",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted for observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOperation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationConfirmation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/management/app-installs/operations/{id}": {
+      "get": {
+        "operationId": "getApplicationOperation",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped private application result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOperation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/management/app-installs": {
+      "get": {
+        "operationId": "listApplicationInstallations",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped private application result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOperations"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/management/app-installs/{name}": {
+      "get": {
+        "operationId": "getApplicationInstallation",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped private application result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOperation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/namespaces/{ns}/management/app-installs/plan": {
       "post": {
         "operationId": "planApplicationInstallation",
@@ -10061,6 +10290,162 @@
       }
     },
     "schemas": {
+      "ApplicationReviewRequest": {
+        "type": "object",
+        "properties": {
+          "intent": {
+            "$ref": "#/components/schemas/ApplicationIntent"
+          },
+          "planDigest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "planDigest"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationReview": {
+        "type": "object",
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/ApplicationAssessment"
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retainClaims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "chartDigest": {
+            "type": "string"
+          },
+          "valuesDigest": {
+            "type": "string"
+          },
+          "renderDigest": {
+            "type": "string"
+          },
+          "installerImage": {
+            "type": "string"
+          },
+          "reviewToken": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "assessment",
+          "objects",
+          "retainClaims",
+          "chartDigest",
+          "valuesDigest",
+          "renderDigest",
+          "installerImage",
+          "reviewToken",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationConfirmation": {
+        "type": "object",
+        "properties": {
+          "intent": {
+            "$ref": "#/components/schemas/ApplicationIntent"
+          },
+          "planDigest": {
+            "type": "string"
+          },
+          "reviewToken": {
+            "type": "string"
+          },
+          "confirmationName": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "planDigest",
+          "reviewToken",
+          "confirmationName",
+          "idempotencyKey"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationOperation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "package": {
+            "$ref": "#/components/schemas/ApplicationPin"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "planDigest": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "acceptedAt": {
+            "type": "string"
+          },
+          "nextCheck": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "namespace",
+          "package",
+          "profile",
+          "planDigest",
+          "state",
+          "acceptedAt",
+          "nextCheck"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationOperations": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationOperation"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "ApplicationPin": {
         "type": "object",
         "properties": {

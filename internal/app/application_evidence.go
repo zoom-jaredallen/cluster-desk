@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
@@ -38,7 +39,7 @@ func applicationDiscoveryFailure(err error) a.Evidence {
 	return a.Evidence{State: a.Unknown}
 }
 
-func assessApplication(ctx context.Context, k *kube.Clients, in client.ApplicationIntent, pkg catalog.VerifiedApplication, p a.Profile, grant applicationApproval, raw []byte) client.ApplicationAssessment {
+func assessApplication(ctx context.Context, k *kube.Clients, in client.ApplicationIntent, pkg catalog.VerifiedApplication, p a.Profile, grant applicationApproval, raw []byte, prepared *preparedApplication) client.ApplicationAssessment {
 	intent := plannerIntent(in, grant, p)
 	facts := map[string]a.Evidence{}
 	policy := a.Policy{Allow: true, Namespace: grant.Namespace, Revision: a.Digest(grant), PackageDigest: a.Digest(pkg.Template)}
@@ -235,6 +236,15 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		sc.Snapshot.Rendered = report.Effects
 		plan = a.Evaluate(pkg.Template, sc)
 		if plan.Status == a.Eligible {
+			values, e := a.Values(pkg.Template, sc)
+			if e != nil {
+				return emptyAssessment("blocked", "values", "Verify approved settings.")
+			}
+			prepared.values, e = json.Marshal(values)
+			if e != nil {
+				return emptyAssessment("blocked", "values", "Verify approved settings.")
+			}
+			prepared.report = report
 			plan.Digest = a.Digest([]any{in.Package, grant, plan.Digest})
 		}
 	}

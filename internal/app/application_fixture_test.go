@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/catalog"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 type privateFixture struct {
@@ -108,15 +108,19 @@ func (f privateFixture) approve(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 }
-func TestApplicationPrivatePlan(t *testing.T) {
-	f := applicationFixture(t)
-	dir := t.TempDir()
-	var calls atomic.Int32
-	var replaced, denied, quota, occupied, conflict atomic.Bool
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+type plannerFlags struct{ replaced, denied, quota, occupied, conflict atomic.Bool }
+
+func plannerUpstream(t *testing.T, flags *plannerFlags, calls *atomic.Int32, controller http.HandlerFunc) *httptest.Server {
+	replaced, denied, quota, occupied, conflict := &flags.replaced, &flags.denied, &flags.quota, &flags.occupied, &flags.conflict
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		path := r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
+		if controller != nil && strings.Contains(path, "/helm.cattle.io/v1/namespaces/") {
+			controller(w, r)
+			return
+		}
 		if strings.Contains(path, "secrets") || r.Method != "GET" && path != "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews" {
 			t.Errorf("unexpected request %s", path)
 		}
@@ -166,6 +170,14 @@ func TestApplicationPrivatePlan(t *testing.T) {
 			w.WriteHeader(404)
 		}
 	}))
+}
+func TestApplicationPrivatePlan(t *testing.T) {
+	f := applicationFixture(t)
+	dir := t.TempDir()
+	var calls atomic.Int32
+	var flags plannerFlags
+	replaced, denied, quota, occupied, conflict := &flags.replaced, &flags.denied, &flags.quota, &flags.occupied, &flags.conflict
+	upstream := plannerUpstream(t, &flags, &calls, nil)
 	defer upstream.Close()
 	s := &Server{ClusterName: "fixture", Cluster: &kube.Connection{Base: upstream.URL}, ApplicationPolicyDir: dir, Mode: "local", Writes: true}
 	invoke := func(want string) client.ApplicationAssessment {

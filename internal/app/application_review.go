@@ -1,0 +1,201 @@
+package app
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"slices"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/state"
+	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	strict "sigs.k8s.io/json"
+)
+
+const installationBase = "/api/v1/namespaces/{ns}/management/app-installs"
+
+// Only an independently qualified controller adapter may supply executable
+// bytes. A catalog signature or a planning policy cannot activate one.
+type installationEngine struct {
+	server   *Server
+	resolver applicationResolver
+	tickets  applicationTickets
+	qualify  func(context.Context, *kube.Clients, preparedApplication, client.ApplicationIntent) (controllerInput, error)
+}
+
+func (e *installationEngine) register(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
+	route("POST "+installationBase+"/review", false, e.change(false))
+	route("POST "+installationBase+"/confirm", true, e.change(true))
+	for _, suffix := range []string{"", "/{name}", "/operations/{id}"} {
+		route("GET "+installationBase+suffix, false, e.read)
+	}
+}
+
+func (e *installationEngine) scope(r *http.Request, k *kube.Clients) (applicationScope, error) {
+	s := e.server
+	var scope applicationScope
+	ns := r.PathValue("ns")
+	if (s.Mode != "local" && s.Mode != "managed") || !s.permitWrite(r, planRoute) || reservedNamespace(ns) || !kube.Label(ns) {
+		return scope, kube.E(403, "Choose an authorized application namespace")
+	}
+	if s.ClusterName == "" || s.Activity == nil || s.Activity.db == nil || s.Activity.path == "" {
+		return scope, kube.E(503, "A persistent installation journal and cluster identity are required")
+	}
+	core, err := k.CoreV1()
+	if err != nil {
+		return scope, kube.E(503, "Namespace verification unavailable")
+	}
+	obj, err := core.Namespaces().Get(r.Context(), ns, meta.GetOptions{})
+	if err != nil {
+		return scope, kube.SDKError(err)
+	}
+	if obj.UID == "" || obj.DeletionTimestamp != nil || obj.Status.Phase != "Active" {
+		return scope, kube.E(409, "Choose an active namespace")
+	}
+	return applicationScope{Cluster: s.ClusterName, Namespace: ns, NamespaceUID: string(obj.UID), Mode: s.Mode, Actor: s.principal(r).actor}, nil
+}
+
+func applicationSubmission(w http.ResponseWriter, r *http.Request, confirm bool) (client.ApplicationConfirmation, error) {
+	var in client.ApplicationConfirmation
+	invalid := kube.E(422, "Invalid application review settings")
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		return in, invalid
+	}
+	var review client.ApplicationReviewRequest
+	var dst any = &review
+	if confirm {
+		dst = &in
+	}
+	problems, err := strict.UnmarshalStrict(b, dst)
+	if err != nil || len(problems) > 0 {
+		return in, invalid
+	}
+	if !confirm {
+		in.Intent = review.Intent
+		in.PlanDigest = review.PlanDigest
+	}
+	if _, err := validateApplicationIntent(in.Intent); err != nil || len(in.PlanDigest) != 71 {
+		return in, invalid
+	}
+	if confirm && (in.ConfirmationName != in.Intent.Name || len(in.ReviewToken) != 64 || !batchID.MatchString(in.IdempotencyKey)) {
+		return in, invalid
+	}
+	return in, nil
+}
+
+func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *http.Request, *http.Client) error {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		w.Header().Set("Cache-Control", "private, no-store")
+		in, err := applicationSubmission(w, r, confirm)
+		if err != nil {
+			return err
+		}
+		s := e.server
+		k := kube.NewClients(s.Cluster.Base, c)
+		scope, err := e.scope(r, k)
+		if err != nil {
+			return err
+		}
+		rec := newApplicationRecord(scope, in)
+		if confirm {
+			prior, ok, err := e.retry(rec)
+			if err != nil {
+				return err
+			}
+			if ok {
+				output(w, 202, prior.Operation)
+				return nil
+			}
+		}
+		if e.qualify == nil {
+			return kube.E(503, "No controller has passed application installation qualification")
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		prepared, err := s.prepareApplication(ctx, k, e.resolver, scope.Namespace, in.Intent)
+		if err != nil {
+			return err
+		}
+		plan := prepared.assessment
+		if plan.State == "unverified" {
+			return kube.E(503, "Retry verification before proceeding")
+		}
+		if plan.State != "eligible" || plan.PlanDigest != in.PlanDigest || prepared.grant.NamespaceUID != scope.NamespaceUID {
+			return kube.E(409, "The approved plan changed. Plan again.")
+		}
+		input, err := e.qualify(ctx, k, prepared, in.Intent)
+		if err != nil {
+			return err
+		}
+		spec, err := input.spec(ctx, k, prepared, in.Intent.Name)
+		if err != nil {
+			return err
+		}
+		rec.SpecDigest = a.Digest(spec)
+		rec.Objects = prepared.report.Objects
+		binding := a.Digest([]any{scope, in.Intent, in.PlanDigest, rec.SpecDigest, rec.Objects})
+		now := time.Now()
+		expiry, err := time.Parse(time.RFC3339, prepared.grant.ValidUntil)
+		if err != nil || !expiry.After(now) || ctx.Err() != nil {
+			return kube.E(409, "Review expired. Plan again.")
+		}
+		if !confirm {
+			token, err := e.tickets.issue(binding, now)
+			if err != nil {
+				return err
+			}
+			until := now.Add(applicationLifetime)
+			if until.After(expiry) {
+				until = expiry
+			}
+			claims := []string{}
+			for _, answer := range in.Intent.Answers {
+				if answer.Name != "" {
+					claims = append(claims, answer.Name)
+				}
+			}
+			slices.Sort(claims)
+			output(w, 200, client.ApplicationReview{Assessment: plan, Objects: rec.Objects, RetainClaims: claims, ChartDigest: prepared.archiveDigest, ValuesDigest: "sha256:" + deskDigest(prepared.values), RenderDigest: prepared.grant.RenderDigest, InstallerImage: input.image, ReviewToken: token, ExpiresAt: until.UTC().Format(time.RFC3339)})
+			return nil
+		}
+		if !e.tickets.consume(in.ReviewToken, binding, now) {
+			if prior, ok, err := e.retry(rec); err == nil && ok {
+				output(w, 202, prior.Operation)
+				return nil
+			}
+			return kube.E(409, "Review changed or expired. Review again.")
+		}
+		accepted, won, err := acceptApplication(s.Activity.db, rec)
+		if err != nil {
+			return storeError(err)
+		}
+		if won {
+			// The transaction is committed before the first remote write. A closing
+			// browser must not cancel a submission that already owns the release name.
+			dispatch, stop := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
+			defer stop()
+			observed := submitApplication(dispatch, k, accepted, spec)
+			if saveApplicationObservation(s.Activity.db, accepted, observed) == nil {
+				accepted = observed
+			}
+		}
+		output(w, 202, accepted.Operation)
+		return nil
+	}
+}
+
+func (e *installationEngine) retry(rec applicationRecord) (prior applicationRecord, ok bool, err error) {
+	err = e.server.Activity.db.View(func(tx state.Tx) error {
+		var problem error
+		prior, ok, problem = applicationRetry(tx, rec)
+		return problem
+	})
+	if err != nil {
+		err = storeError(err)
+	}
+	return
+}

@@ -49,7 +49,14 @@ func parseApplicationIntent(w http.ResponseWriter, r *http.Request) (client.Appl
 		return in, invalid
 	}
 	problems, err := strict.UnmarshalStrict(data, &in)
-	if err != nil || len(problems) > 0 || in.Action != "install" || !kube.Label(in.Name) || len(in.Name) > 53 || !kube.Label(in.Profile) || in.Access == nil || in.Answers == nil || len(in.Answers) > 64 || len(in.Access) > 32 {
+	if err != nil || len(problems) > 0 {
+		return in, invalid
+	}
+	return validateApplicationIntent(in)
+}
+func validateApplicationIntent(in client.ApplicationIntent) (client.ApplicationIntent, error) {
+	invalid := kube.E(400, "Invalid application intent")
+	if in.Action != "install" || !kube.Label(in.Name) || len(in.Name) > 53 || !kube.Label(in.Profile) || in.Access == nil || in.Answers == nil || len(in.Answers) > 64 || len(in.Access) > 32 {
 		return in, invalid
 	}
 	seen := map[string]bool{}
@@ -83,41 +90,66 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
+		if ctx.Err() != nil {
+			w.Header().Set("Cache-Control", "private, no-store")
+			output(w, 200, emptyAssessment("unverified", "timeout", "Retry package verification."))
+			return nil
+		}
 		if s.Mode == "cluster" {
 			if err := kube.VerifyCaller(ctx, c, s.Cluster.Base); err != nil {
 				return err
 			}
 		}
-		key := catalog.ApplicationIdentity{Publisher: in.Package.Publisher, Repository: in.Package.Repository, ID: in.Package.Id, Version: in.Package.Version, Digest: in.Package.Digest}
-		pkg, signer, err := resolver.Resolve(ctx, key)
-		if errors.Is(err, catalog.ErrQuery) {
-			return kube.E(400, "Invalid package identity")
-		}
+		prepared, err := s.prepareApplication(ctx, kube.NewClients(s.Cluster.Base, c), resolver, ns, in)
 		w.Header().Set("Cache-Control", "private, no-store")
-		if ctx.Err() != nil {
-			output(w, 200, emptyAssessment("unverified", "timeout", "Retry package verification."))
-			return nil
-		}
 		if err != nil {
-			return kube.E(404, "Verified application package unavailable")
+			return err
 		}
-		prof, ok := pkg.Template.Profile(in.Profile)
-		if !ok {
-			return kube.E(400, "Unknown application profile")
-		}
-		approval, render, ok := s.approvedRender(ns, in, signer)
-		if !ok {
-			output(w, 200, emptyAssessment("blocked", "policy", "Ask the administrator to qualify this package and private profile for the namespace."))
-			return nil
-		}
-		result := assessApplication(ctx, kube.NewClients(s.Cluster.Base, c), in, pkg, prof, approval, render)
-		if ctx.Err() != nil {
-			result = emptyAssessment("unverified", "timeout", "Retry discovery when the cluster is available.")
-		}
-		output(w, 200, result)
+		output(w, 200, prepared.assessment)
 		return nil
 	}
 }
+
+type preparedApplication struct {
+	assessment    client.ApplicationAssessment
+	grant         applicationApproval
+	report        a.Report
+	values        []byte
+	archiveDigest string
+}
+
+func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolver applicationResolver, ns string, in client.ApplicationIntent) (preparedApplication, error) {
+	var result preparedApplication
+	key := catalog.ApplicationIdentity{Publisher: in.Package.Publisher, Repository: in.Package.Repository, ID: in.Package.Id, Version: in.Package.Version, Digest: in.Package.Digest}
+	pkg, signer, err := resolver.Resolve(ctx, key)
+	if ctx.Err() != nil {
+		result.assessment = emptyAssessment("unverified", "timeout", "Retry package verification.")
+		return result, nil
+	}
+	if errors.Is(err, catalog.ErrQuery) {
+		return result, kube.E(400, "Invalid package identity")
+	}
+	if err != nil {
+		return result, kube.E(404, "Verified application package unavailable")
+	}
+	prof, ok := pkg.Template.Profile(in.Profile)
+	if !ok {
+		return result, kube.E(400, "Unknown application profile")
+	}
+	approval, render, ok := s.approvedRender(ns, in, signer)
+	if !ok {
+		result.assessment = emptyAssessment("blocked", "policy", "Ask the administrator to qualify this package and private profile for the namespace.")
+		return result, nil
+	}
+	result.grant = approval
+	result.archiveDigest = pkg.Lock.ArchiveDigest
+	result.assessment = assessApplication(ctx, k, in, pkg, prof, approval, render, &result)
+	if ctx.Err() != nil {
+		result.assessment = emptyAssessment("unverified", "timeout", "Retry discovery when the cluster is available.")
+	}
+	return result, nil
+}
+
 func (s *Server) approvedRender(ns string, in client.ApplicationIntent, signer string) (applicationApproval, []byte, bool) {
 	var grant applicationApproval
 	if s.ApplicationPolicyDir == "" || s.ClusterName == "" || signer == "" {

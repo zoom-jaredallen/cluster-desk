@@ -1,0 +1,156 @@
+package app
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+)
+
+type controllerInput struct {
+	archive []byte
+	image   string
+}
+
+var applicationChart = schema.GroupVersionResource{Group: "helm.cattle.io", Version: "v1", Resource: "helmcharts"}
+var pinnedInstaller = regexp.MustCompile(`^docker\.io/rancher/klipper-helm@sha256:[0-9a-f]{64}$`)
+
+const operationMarker = "marketplace.clusterdesk.local/operation"
+
+func (in controllerInput) spec(ctx context.Context, k *kube.Clients, p preparedApplication, name string) (map[string]any, error) {
+	if p.grant.Reconciler != "k3s" || !pinnedInstaller.MatchString(in.image) || len(in.archive) == 0 || len(in.archive) > 512<<10 || "sha256:"+deskDigest(in.archive) != p.archiveDigest || len(p.values) == 0 || len(p.values) > 64<<10 {
+		return nil, kube.E(409, "Controller inputs differ from the verified package")
+	}
+	d, err := k.Dynamic()
+	if err != nil {
+		return nil, kube.E(503, "Controller verification unavailable")
+	}
+	// K3s automatically merges a HelmChartConfig with the same name, even
+	// when the HelmChart contains inline values and an exact chart archive.
+	cfg := applicationChart
+	cfg.Resource = "helmchartconfigs"
+	_, err = d.Resource(cfg).Namespace(p.grant.Namespace).Get(ctx, name, meta.GetOptions{})
+	if err == nil {
+		return nil, kube.E(409, "A HelmChartConfig could override the reviewed values")
+	}
+	if applicationDiscoveryFailure(err).State != a.Missing {
+		return nil, kube.E(503, "Cannot exclude controller value overrides")
+	}
+	return map[string]any{"chartContent": base64.StdEncoding.EncodeToString(in.archive), "valuesContent": string(p.values), "jobImage": in.image, "targetNamespace": p.grant.Namespace, "failurePolicy": "abort"}, nil
+}
+
+func submitApplication(ctx context.Context, k *kube.Clients, rec applicationRecord, spec map[string]any) applicationRecord {
+	d, err := k.Dynamic()
+	if err != nil || a.Digest(spec) != rec.SpecDigest {
+		return rec
+	}
+	obj := &u.Unstructured{Object: map[string]any{"apiVersion": "helm.cattle.io/v1", "kind": "HelmChart", "spec": spec}}
+	obj.SetNamespace(rec.Scope.Namespace)
+	obj.SetName(rec.Operation.Name)
+	obj.SetAnnotations(map[string]string{operationMarker: rec.Operation.Id})
+	result, err := d.Resource(applicationChart).Namespace(rec.Scope.Namespace).Create(ctx, obj, meta.CreateOptions{FieldValidation: "Strict"})
+	if err != nil {
+		if applicationDiscoveryFailure(err).State == a.Denied {
+			rec.Operation.State = "denied"
+			rec.Operation.NextCheck = "Check admission and installer access. Verify absence before recovery."
+		}
+		return rec
+	}
+	return inspectApplicationOwner(rec, result)
+}
+
+func inspectApplicationOwner(rec applicationRecord, obj *u.Unstructured) applicationRecord {
+	uid := string(obj.GetUID())
+	if uid == "" || obj.GetName() != rec.Operation.Name || obj.GetNamespace() != rec.Scope.Namespace || obj.GetAnnotations()[operationMarker] != rec.Operation.Id || rec.Operation.UID != "" && uid != rec.Operation.UID || obj.GetDeletionTimestamp() != nil || a.Digest(obj.Object["spec"]) != rec.SpecDigest {
+		rec.Operation.State = "investigate"
+		rec.Operation.NextCheck = "Controller identity or settings changed. Inspect the release before further changes."
+		return rec
+	}
+	rec.Operation.UID = uid
+	rec.Operation.State = "reconciling"
+	rec.Operation.NextCheck = "Check installer completion, owned workloads and private service health."
+	conditions, _, _ := u.NestedSlice(obj.Object, "status", "conditions")
+	for _, raw := range conditions {
+		c, _ := raw.(map[string]any)
+		if c["type"] == "Failed" && c["status"] == "True" {
+			rec.Operation.State = "failed"
+			rec.Operation.NextCheck = "Inspect the installer Job and retained claims before recovery."
+		}
+	}
+	return rec
+}
+
+func observeApplication(ctx context.Context, k *kube.Clients, rec applicationRecord) (applicationRecord, error) {
+	d, err := k.Dynamic()
+	if err != nil {
+		return rec, kube.E(503, "Controller unavailable")
+	}
+	obj, err := d.Resource(applicationChart).Namespace(rec.Scope.Namespace).Get(ctx, rec.Operation.Name, meta.GetOptions{})
+	if err != nil {
+		if applicationDiscoveryFailure(err).State != a.Missing {
+			return rec, kube.SDKError(err)
+		}
+		if rec.Operation.State != "denied" {
+			rec.Operation.State = "unknown"
+			rec.Operation.NextCheck = "No matching controller object found. Verify Activity and the cluster before retrying."
+		}
+		return rec, nil
+	}
+	return inspectApplicationOwner(rec, obj), nil
+}
+
+func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+	w.Header().Set("Cache-Control", "private, no-store")
+	k := kube.NewClients(e.server.Cluster.Base, c)
+	scope, err := e.scope(r, k)
+	if err != nil {
+		return err
+	}
+	name, id := r.PathValue("name"), r.PathValue("id")
+	uid := r.URL.Query().Get("uid")
+	if id != "" && (!batchID.MatchString(id) || len(id) != 32) || name != "" && strings.TrimSpace(uid) == "" {
+		return kube.E(400, "Specify the installation identity")
+	}
+	db := e.server.Activity.db
+	rows, err := readApplications(db, scope, name, id)
+	if err != nil {
+		return storeError(err)
+	}
+	if id == "" && name == "" {
+		out := client.ApplicationOperations{Items: []client.ApplicationOperation{}}
+		for _, row := range rows {
+			out.Items = append(out.Items, row.Operation)
+		}
+		output(w, 200, out)
+		return nil
+	}
+	if len(rows) != 1 {
+		return kube.E(404, "Installation record unavailable")
+	}
+	rec := rows[0]
+	if name != "" && rec.Operation.UID != uid {
+		return kube.E(409, "Release identity changed")
+	}
+	next, err := observeApplication(r.Context(), k, rec)
+	if err != nil {
+		return err
+	}
+	if next.Operation != rec.Operation {
+		if err := saveApplicationObservation(db, rec, next); err != nil {
+			return storeError(err)
+		}
+	}
+	if name != "" && (next.Operation.State == "investigate" || next.Operation.State == "unknown") {
+		return kube.E(409, "Release identity unavailable")
+	}
+	output(w, 200, next.Operation)
+	return nil
+}
