@@ -25,3 +25,11 @@ Cross-compiled the two test packages with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64
 | Chrome 159 on Mac over loopback SSH forwarding | 85 ms first navigation, 100 page fetches at 13.6 ms p95 and 100 searches at 8 ms p95 including JSON parsing. Temporary GET-only test listener. |
 
 The browser sample uses the API directly. Phase 0 measured the old rendered screen with intercepted data, so these timings do not establish a UI speedup. The memory figures are test-process observations. Retest the release binary and final UI during qualification.
+
+## Standards
+
+Two findings on `4ecabe2...05573a7`. Removed restricted repository names from viewer warnings. Exercised bearer-mode rejection for both a failed identity query and an anonymous upstream identity on populated list and detail routes. Each returns 401.
+
+## Spec
+
+Three findings. Preserved distinct legacy version and architecture offers, reused unchanged search indexes and moved version history to lazy detail with typed bounds, defaults and visibility conditions. Confirmed failing mixed-source regressions before repair. Corrected head `ea7acc6` passed `go test -race ./internal/app ./internal/catalog ./internal/modules -run 'Discovery|ApplicationSearchScale|ScopedTrust'` and `make contracts`. Performance figures above were collected before removing version history from pages. Accept isolated read-only discovery for Phase 5. Trusted release installation remains disabled.
