@@ -82,6 +82,11 @@ func workloadFingerprint(template core.PodTemplateSpec, selector *meta.LabelSele
 	if count != nil {
 		replicas = *count
 	}
+	// ObjectMeta omits an empty annotations map during API serialization.
+	// Keep each non-empty annotation in the reviewed workload identity.
+	if len(template.Annotations) == 0 {
+		template.Annotations = nil
+	}
 	return a.Digest([]any{selector, template.Labels, template.Annotations, replicas, pod})
 }
 

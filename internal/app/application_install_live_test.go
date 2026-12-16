@@ -33,22 +33,34 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	f := applicationFixture(t)
 	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
 	healthPath := "http:test-jellyfin:service/proxy/health"
-	stirling := os.Getenv("DESK_INSTALL_TEST_PROFILE") == "stirling-pdf"
-	if stirling {
+	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
+	if profile != "" && profile != "jellyfin" {
+		var pin string
+		switch profile {
+		case "stirling-pdf":
+			pin = "7709191664e1b29822a90769b51a98aa56a339e22283eb05b69dce82ab53b8eb"
+			expected = "6d406530045fb183c1201a54085c990fc536d4d4e77195203996f752321a30f3"
+			delete(f.in.Answers, "media")
+			delete(f.grant.ClaimUIDs, "media")
+			healthPath = "http:test-stirling-pdf-chart:http/proxy/api/v1/info/status"
+		case "plex":
+			pin = "cfb2dd3d837816534552e5b78826cdfcf04087668a3693f17bc8bd5e3fab9ee5"
+			expected = "f99efe99f6df9a1885a725d964a4c1ddd825ce569f005484dc9c76b815881436"
+			healthPath = "http:test-plex-media-server:pms/proxy/identity"
+		default:
+			t.Fatal("unknown test application")
+		}
 		raw, e := os.ReadFile(filepath.Join(filepath.Dir(socket), "package.json"))
 		f.pkg = catalog.VerifiedApplication{}
-		if e != nil || deskDigest(raw) != "7709191664e1b29822a90769b51a98aa56a339e22283eb05b69dce82ab53b8eb" || a.Decode(raw, &f.pkg) != nil {
+		if e != nil || deskDigest(raw) != pin || a.Decode(raw, &f.pkg) != nil {
 			t.Fatal("unexpected candidate input")
 		}
-		expected = "6d406530045fb183c1201a54085c990fc536d4d4e77195203996f752321a30f3"
-		f.in.Package.Id = "stirling-pdf"
-		f.in.Package.Digest = "sha256:" + deskDigest(raw)
+		f.in.Package.Id = profile
+		f.in.Package.Version = f.pkg.Template.Metadata.Version
+		f.in.Package.Digest = "sha256:" + pin
 		f.grant.Pin = f.in.Package
 		f.in.Profile = "private"
 		f.grant.Profile = f.in.Profile
-		delete(f.in.Answers, "media")
-		delete(f.grant.ClaimUIDs, "media")
-		healthPath = "http:test-stirling-pdf-chart:http/proxy/api/v1/info/status"
 	}
 	if err != nil || "sha256:"+deskDigest(archive) != f.pkg.Lock.ArchiveDigest {
 		t.Fatal("archive changed")
@@ -57,7 +69,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if err != nil || deskDigest(f.render) != expected {
 		t.Fatal("private qualification render changed")
 	}
-	if stirling {
+	if profile == "plex" || profile == "stirling-pdf" {
 		// Only the three namespace fields of this exact deterministic
 		// render vary across temporary targets.
 		if bytes.Count(f.render, []byte("  namespace: media\n")) != 3 {
@@ -147,10 +159,18 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		if current.State == "endpointsReady" {
 			t.Log("ready workload and owned service endpoints")
 			health, err := c.Get(base + "/api/v1/namespaces/" + ns + "/services/" + healthPath)
+			if err == nil {
+				health.Body.Close()
+			}
+			// The Plex chart has no readiness probe. Its endpoint may be
+			// routable before the HTTP listener starts.
+			if profile == "plex" && (err != nil || health.StatusCode == 502 || health.StatusCode == 503) {
+				time.Sleep(2 * time.Second)
+				continue
+			}
 			if err != nil {
 				t.Fatal("health proxy unavailable")
 			}
-			health.Body.Close()
 			t.Log("Kubernetes Service proxy health status", health.StatusCode)
 			if health.StatusCode != 200 {
 				t.Fatal("health check failed")

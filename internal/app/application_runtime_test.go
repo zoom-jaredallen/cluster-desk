@@ -60,3 +60,18 @@ func TestStatefulEndpointOwner(t *testing.T) {
 		t.Fatal("accepted unrelated Pod")
 	}
 }
+
+func TestApplicationRuntimeEmptyTemplateAnnotations(t *testing.T) {
+	// Helm can render an explicit empty annotation map. API responses omit
+	// it when there are no annotations, including on StatefulSet templates.
+	template := core.PodTemplateSpec{}
+	initial := workloadFingerprint(template, nil, nil)
+	template.Annotations = map[string]string{}
+	if workloadFingerprint(template, nil, nil) != initial {
+		t.Fatal("an omitted empty annotation map reported as drift")
+	}
+	template.Annotations["example.com/change"] = "injected"
+	if workloadFingerprint(template, nil, nil) == initial {
+		t.Fatal("a non-empty annotation was ignored")
+	}
+}
