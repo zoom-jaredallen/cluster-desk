@@ -300,3 +300,26 @@ func TestImplicitContainerProtocol(t *testing.T) {
 		t.Fatal("omitted Kubernetes container protocol must resolve only as TCP")
 	}
 }
+
+func TestTokenlessPodOverride(t *testing.T) {
+	var inv = inventory{accounts: map[string]bool{}, objects: map[string]bool{}}
+	sa := []byte("apiVersion: v1\nkind: ServiceAccount\nmetadata: {name: dedicated}")
+	if _, err := inv.add(sa, Intent{}); err != nil {
+		t.Fatal(err)
+	}
+	pod := core.PodSpec{ServiceAccountName: "dedicated", Containers: []core.Container{{Name: "demo", Image: "example@sha256:" + strings.Repeat("a", 64)}}}
+	inspect := func() error { return inv.inspectPod(pod, Profile{}, Intent{}, map[string]bool{}, map[string]bool{}) }
+	if inspect() == nil {
+		t.Fatal("omitted automount at both levels")
+	}
+	disabled := false
+	pod.AutomountServiceAccountToken = &disabled
+	if err := inspect(); err != nil {
+		t.Fatal(err)
+	}
+	enabled := true
+	pod.AutomountServiceAccountToken = &enabled
+	if inspect() == nil {
+		t.Fatal("enabled pod token")
+	}
+}

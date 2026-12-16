@@ -132,10 +132,10 @@ func (inv *inventory) add(doc []byte, i Intent) (string, error) {
 	switch head.APIVersion + "/" + head.Kind {
 	case "v1/ServiceAccount":
 		var sa core.ServiceAccount
-		if yaml.UnmarshalStrict(doc, &sa) != nil || sa.AutomountServiceAccountToken == nil || *sa.AutomountServiceAccountToken || len(sa.Secrets)+len(sa.ImagePullSecrets) > 0 {
+		if yaml.UnmarshalStrict(doc, &sa) != nil || m.Name == "default" || sa.AutomountServiceAccountToken != nil && *sa.AutomountServiceAccountToken || len(sa.Secrets)+len(sa.ImagePullSecrets) > 0 {
 			return "", errors.New("unverified service account")
 		}
-		inv.accounts[m.Name] = true
+		inv.accounts[m.Name] = sa.AutomountServiceAccountToken != nil
 		return "serviceaccounts", nil
 	case "v1/Service":
 		var svc core.Service
@@ -166,7 +166,13 @@ func (inv *inventory) add(doc []byte, i Intent) (string, error) {
 
 func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, mounts map[string]bool) error {
 	unsafe := errors.New("unapproved workload access")
-	if len(pod.ResourceClaims) > 0 || pod.Resources != nil || !inv.accounts[pod.ServiceAccountName] || pod.AutomountServiceAccountToken != nil && *pod.AutomountServiceAccountToken || pod.HostNetwork || pod.HostPID || pod.HostIPC || pod.NodeName != "" || pod.RuntimeClassName != nil || len(pod.ImagePullSecrets)+len(pod.EphemeralContainers) > 0 || len(pod.Containers) == 0 {
+	// A Pod-level false takes precedence over an unset service account
+	// default. Require a rendered dedicated account for every workload.
+	disabled, found := inv.accounts[pod.ServiceAccountName]
+	if !found || pod.AutomountServiceAccountToken == nil && !disabled || pod.AutomountServiceAccountToken != nil && *pod.AutomountServiceAccountToken {
+		return unsafe
+	}
+	if len(pod.ResourceClaims) > 0 || pod.Resources != nil || pod.HostNetwork || pod.HostPID || pod.HostIPC || pod.NodeName != "" || pod.RuntimeClassName != nil || len(pod.ImagePullSecrets)+len(pod.EphemeralContainers) > 0 || len(pod.Containers) == 0 {
 		return unsafe
 	}
 	if sc := pod.SecurityContext; sc != nil && len(sc.Sysctls) > 0 {
