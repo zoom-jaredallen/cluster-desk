@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"clusterdesk.local/clusterdesk/api/client"
 	"testing"
 
 	core "k8s.io/api/core/v1"
@@ -73,5 +74,40 @@ func TestApplicationRuntimeEmptyTemplateAnnotations(t *testing.T) {
 	template.Annotations["example.com/change"] = "injected"
 	if workloadFingerprint(template, nil, nil) == initial {
 		t.Fatal("a non-empty annotation was ignored")
+	}
+}
+
+func TestPrivateHTTPHandoff(t *testing.T) {
+	f := applicationFixture(t)
+	p, ok := f.pkg.Template.Profile(f.in.Profile)
+	if !ok {
+		t.Fatal("profile")
+	}
+	method := client.ApplicationMethod{Endpoint: "web", Audience: "cluster", ServiceType: "ClusterIP", Route: "none", Tls: p.TLS[0].ID}
+	port := reviewedHTTPPort(p, []client.ApplicationMethod{method})
+	if port != 8096 {
+		t.Fatal("missing private HTTP port", port)
+	}
+	service := &core.Service{ObjectMeta: meta.ObjectMeta{Name: "test", Namespace: "media", UID: "service"}, Spec: core.ServiceSpec{Type: "ClusterIP", Ports: []core.ServicePort{{Port: 8096, Protocol: "TCP"}}}}
+	rec := applicationRecord{Scope: applicationScope{Namespace: "media"}, Operation: client.ApplicationOperation{State: "endpointsReady", UID: "controller"}, UIDs: map[string]string{"Service/test": "service"}, HTTPPort: port}
+	if privateServiceName(rec, service) != "test" {
+		t.Fatal("missing verified Service")
+	}
+	for _, change := range []func(*core.Service){
+		func(s *core.Service) { s.UID = "other" }, func(s *core.Service) { s.Namespace = "other" }, func(s *core.Service) { s.Spec.Ports[0].Protocol = "UDP" }, func(s *core.Service) { s.Spec.Ports[0].Port++ }, func(s *core.Service) { s.Spec.Type = "LoadBalancer" },
+	} {
+		altered := service.DeepCopy()
+		change(altered)
+		if privateServiceName(rec, altered) != "" {
+			t.Fatal("wrong Service, port or exposure accepted")
+		}
+	}
+	rec.Operation.State = "investigate"
+	if privateServiceName(rec, service) != "" {
+		t.Fatal("stale observation")
+	}
+	method.Audience = "lan"
+	if reviewedHTTPPort(p, []client.ApplicationMethod{method}) != 0 {
+		t.Fatal("LAN method accepted")
 	}
 }

@@ -10,8 +10,8 @@ import type {
   Identity,
 } from "./api/generated";
 import { useData } from "./use-data";
-import { marketURL } from "./market-navigation";
-import { installPath, owner } from "./market-intent";
+import { marketParams, marketURL } from "./market-navigation";
+import { installPath, owner, operationStatus, samePin } from "./market-intent";
 import { OperationView } from "./market-operation";
 import { GuidedSetup } from "./market-setup";
 import "./market-guided.css";
@@ -25,11 +25,78 @@ type Props = {
   journal?: boolean;
 };
 const source = "/api/v1/marketplace/applications";
-function Journal({ namespace, revision }: Props) {
-  const [selected, select] = useState<ApplicationOperation>();
+function detailURL(pin: ApplicationOperation["package"]) {
+  return (
+    source +
+    "/" +
+    [pin.publisher, pin.repository, pin.id, "versions", pin.version]
+      .map(encodeURIComponent)
+      .join("/") +
+    "?digest=" +
+    encodeURIComponent(pin.digest)
+  );
+}
+function Recovery({
+  op,
+  close,
+  identity,
+  revision,
+}: {
+  op: ApplicationOperation;
+  close: () => void;
+  identity?: Identity;
+  revision: number;
+}) {
+  const result = useData<ApplicationDetail>(
+    detailURL(op.package),
+    revision,
+    undefined,
+    10000,
+  );
+  const d = result.data;
+  if (result.busy) return <p role="status">Verifying the original package…</p>;
+  if (
+    result.error ||
+    !d ||
+    !samePin(d.summary, op.package) ||
+    !d.guidance?.profiles.some((p) => p.profile === op.profile)
+  ) {
+    return (
+      <div>
+        <p role="alert">
+          The original package or profile is unavailable. Recovery is disabled.
+        </p>
+        <button onClick={close}>Return to history</button>
+      </div>
+    );
+  }
+  return (
+    <GuidedSetup
+      detail={d}
+      identity={identity}
+      revision={revision}
+      namespace={op.namespace}
+      unavailable={false}
+      close={close}
+      recovery={op}
+      remember={ignoreOperation}
+    />
+  );
+}
+function ignoreOperation() {}
+function Journal({ namespace, revision, identity }: Props) {
+  const [id, select] = useState(marketParams().get("operation") || "");
+  const [recovering, recover] = useState(false);
+  const [tick, reload] = useState(0);
+  function close() {
+    select("");
+    recover(false);
+    reload((t) => t + 1);
+    history.replaceState(history.state, "", marketURL({ operation: "" }));
+  }
   const result = useData<ApplicationOperations>(
     namespace ? installPath(namespace) : "",
-    revision,
+    revision + tick,
   );
   if (!namespace)
     return (
@@ -37,8 +104,37 @@ function Journal({ namespace, revision }: Props) {
         Select a namespace to see application installations.
       </p>
     );
+  const selected = result.data?.items.find(
+    (o) => o.id === id && o.namespace === namespace,
+  );
+  if (selected && recovering)
+    return (
+      <Recovery
+        op={selected}
+        close={close}
+        identity={identity}
+        revision={revision}
+      />
+    );
   if (selected)
-    return <OperationView initial={selected} close={() => select(undefined)} />;
+    return (
+      <OperationView
+        key={selected.id}
+        initial={selected}
+        close={close}
+        journal
+        recover={() => recover(true)}
+      />
+    );
+  if (id && result.data && !result.busy)
+    return (
+      <div>
+        <p role="alert">
+          This operation is unavailable in the current namespace.
+        </p>
+        <button onClick={close}>Return to history</button>
+      </div>
+    );
   return (
     <section aria-label="Application installations">
       <h2>Application installations in {namespace}</h2>
@@ -48,10 +144,14 @@ function Journal({ namespace, revision }: Props) {
         <p role="status">Checking installations…</p>
       ) : result.data.items.length ? (
         result.data.items.map((op) => (
-          <button className="guide-row" key={op.id} onClick={() => select(op)}>
+          <button
+            className="guide-row"
+            key={op.id}
+            onClick={() => select(op.id)}
+          >
             <strong>{op.name}</strong>
             <span>
-              {owner(op.delivery)} · {op.state}
+              {owner(op.delivery)} · {operationStatus(op.state)}
             </span>
             <ChevronRight aria-hidden />
           </button>
@@ -102,25 +202,8 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
     undefined,
     10000,
   );
-  const selectedPath = selected
-    ? [
-        selected.publisher,
-        selected.repository,
-        selected.id,
-        "versions",
-        selected.version,
-      ]
-        .map(encodeURIComponent)
-        .join("/")
-    : "";
   const detail = useData<ApplicationDetail>(
-    selected
-      ? source +
-          "/" +
-          selectedPath +
-          "?digest=" +
-          encodeURIComponent(selected.digest)
-      : "",
+    selected ? detailURL(selected) : "",
     revision + retry,
     undefined,
     10000,
@@ -129,7 +212,13 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
   const stale = term !== query || catalog.busy || !!catalog.error;
   const items = data?.items ?? [];
   const categories = Array.from(
-    new Set([...items.flatMap((i) => i.categories), category].filter(Boolean)),
+    new Set(
+      [
+        ...(data?.categories ?? []),
+        ...items.flatMap((i) => i.categories),
+        category,
+      ].filter(Boolean),
+    ),
   ).sort();
   function reset() {
     setQuery("");
@@ -293,13 +382,14 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
         </p>
       ) : (
         <div ref={list} className="guide-list">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <button
               type="button"
               className="guide-row"
               data-id={key(item)}
               key={key(item)}
               aria-label={"View " + item.title}
+              aria-describedby={"offer-" + index}
               onClick={() => {
                 position.current = { key: key(item), y: window.scrollY };
                 choose(item);
@@ -308,16 +398,18 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
               <AppIcon id={item.id} />
               <span>
                 <strong>{item.title}</strong>
-                <small>
+                <small id={"offer-" + index}>
                   {item.publisher} · {item.repository} ·{" "}
-                  {item.categories.join(", ")}
+                  {item.categories.join(", ")} ·{" "}
+                  {item.architectures.join(" · ").toUpperCase()}
                 </small>
+                {last && samePin(last.package, item) && (
+                  <small>
+                    {last.namespace} · {operationStatus(last.state)}
+                  </small>
+                )}
               </span>
-              <span className="guide-meta">
-                {last?.package.digest === item.digest
-                  ? last.namespace + " · " + last.state
-                  : item.architectures.join(" · ").toUpperCase()}
-              </span>
+              <span className="guide-meta">Version {item.version}</span>
               <ChevronRight aria-hidden />
             </button>
           ))}

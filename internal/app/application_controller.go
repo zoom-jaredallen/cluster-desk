@@ -218,6 +218,11 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 	if name != "" && (next.Operation.State == "investigate" || next.Operation.State == "unknown") {
 		return kube.E(409, "Release identity unavailable")
 	}
+	// Never persist a connection hint or expose one from a historical list.
+	if next.observedService != "" && next.Operation.State == "endpointsReady" {
+		next.Operation.PrivateService = next.observedService
+		next.Operation.PrivatePort = &next.HTTPPort
+	}
 	output(w, 200, next.Operation)
 	return nil
 }

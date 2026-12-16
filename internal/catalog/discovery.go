@@ -61,6 +61,7 @@ type indexed struct {
 type directoryState struct {
 	sources            map[string]*source
 	rows               []indexed
+	categories         []string
 	revision, verified string
 	warnings           []string
 	files              fs.FS
@@ -284,6 +285,7 @@ func (d *Discovery) Refresh(ctx context.Context, files fs.FS, trust *marketplace
 func (d *Discovery) current() *directoryState { d.mu.RLock(); defer d.mu.RUnlock(); return d.state }
 
 func (d *Discovery) replace(state *directoryState) {
+	categories := map[string]bool{}
 	seen := map[string]bool{}
 	add := func(r client.ApplicationSummary) {
 		key := r.Publisher + "/" + r.Repository + "/" + r.Id + "/" + r.Version + "/" + r.Digest + "/" + strings.Join(r.Architectures, ",")
@@ -291,7 +293,10 @@ func (d *Discovery) replace(state *directoryState) {
 			return
 		}
 		seen[key] = true
-		state.rows = append(state.rows, indexed{r, strings.ToLower(r.Title + " " + r.Id + " " + strings.Join(r.Categories, " "))})
+		for _, c := range r.Categories {
+			categories[c] = true
+		}
+		state.rows = append(state.rows, indexed{r, strings.ToLower(r.Title + " " + r.Id + " " + r.Publisher + " " + strings.Join(r.Categories, " "))})
 	}
 	var revision strings.Builder
 	for _, key := range slices.Sorted(maps.Keys(state.sources)) {
@@ -315,6 +320,8 @@ func (d *Discovery) replace(state *directoryState) {
 	if len(state.sources) == 0 {
 		state.warnings = append(state.warnings, "Signed application catalog unavailable.")
 	}
+	state.categories = slices.Sorted(maps.Keys(categories))
+	state.categories = state.categories[:min(64, len(state.categories))]
 	state.revision = hash([]byte(revision.String()))
 	slices.SortStableFunc(state.rows, func(a, b indexed) int {
 		if a.search != b.search {

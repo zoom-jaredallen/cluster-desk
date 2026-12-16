@@ -170,6 +170,7 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		}
 		rec.SpecDigest = a.Digest(spec)
 		rec.Objects = prepared.report.Objects
+		rec.HTTPPort = prepared.httpPort
 		rec.Fingerprints, err = runtimeFingerprints(prepared.render)
 		if err != nil || len(rec.Fingerprints) != len(rec.Objects) {
 			return kube.E(409, "Reviewed inventory changed")

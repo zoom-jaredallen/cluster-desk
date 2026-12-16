@@ -227,7 +227,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	}
 	authenticated := s.authenticated(s.Sessions.Token(r))
 	v := map[string]any{"mode": s.Mode, "authenticated": authenticated, "writable": s.writable(r), "loginURL": login, "uploadConfigured": s.Proxy != nil, "dnsAdmin": s.dnsAdmin(r), "dnsReader": s.dnsReader(r), "storageClusterAdmin": s.storageClusterAdmin(r), "fluxReconcile": s.fluxReconcile(r), "nodeMaintenance": s.nodeMaintenance(r), "dedicatedArm64": storage.DedicatedARM()}
-	if authenticated && s.Modules != nil && s.Modules.ApplicationDiscovery().Mounted() {
+	if authenticated && s.Modules.ApplicationCatalogMounted() {
 		v["applicationCatalog"] = true
 	}
 	if s.ClusterName != "" && authenticated {

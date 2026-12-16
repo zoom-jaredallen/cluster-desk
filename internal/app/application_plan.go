@@ -112,6 +112,7 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 }
 
 type preparedApplication struct {
+	httpPort      int
 	source        catalog.ApplicationSource
 	render        []byte
 	assessment    client.ApplicationAssessment
@@ -149,6 +150,7 @@ func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolv
 	result.grant = approval
 	result.archiveDigest = pkg.Lock.ArchiveDigest
 	result.assessment = assessApplication(ctx, k, in, pkg, prof, approval, render, &result)
+	result.httpPort = reviewedHTTPPort(prof, result.assessment.Selected)
 	if ctx.Err() != nil {
 		result.assessment = emptyAssessment("unverified", "timeout", "Retry discovery when the cluster is available.")
 	}

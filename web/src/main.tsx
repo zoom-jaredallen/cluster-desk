@@ -1731,6 +1731,8 @@ function App() {
                 )
               ) : enabled && page === "apps" ? (
                 <Launcher
+                  guided={session.data?.applicationCatalog}
+                  revision={revision}
                   key={sessionKey + ":" + namespace}
                   searchTarget={appSearch}
                   namespace={namespace}

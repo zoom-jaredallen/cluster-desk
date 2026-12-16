@@ -369,3 +369,20 @@ func TestApplicationGuidanceKeepsProfilesSeparate(t *testing.T) {
 		t.Fatal("lost conditional dependency")
 	}
 }
+
+func TestDiscoveryPublisherAndCategoryIndex(t *testing.T) {
+	src := authority("lab-publisher", 27)
+	files := fstest.MapFS{}
+	src.write(files, 1, func(rows []Listing) { rows[26].Categories = []string{"Documents"} })
+	d := NewDiscovery(nil)
+	if err := d.Refresh(t.Context(), files, grants(src)); err != nil {
+		t.Fatal(err)
+	}
+	page, err := d.Search(t.Context(), ApplicationQuery{Text: "LAB-PUBLISHER", Limit: 1})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatal("publisher search failed")
+	}
+	if !slices.Equal(page.Categories, []string{"Documents", "Media"}) {
+		t.Fatal("missing categories beyond page one")
+	}
+}

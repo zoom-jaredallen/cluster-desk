@@ -86,25 +86,46 @@ export function Requirements({
 
 export function Findings({
   assessment: a,
+  profile,
+  reviewed = false,
 }: {
   assessment: ApplicationAssessment;
+  profile: ApplicationProfileGuide;
+  reviewed?: boolean;
 }) {
   return (
     <div className="guide-section" role="status">
-      {a.state === "eligible" ? (
+      {reviewed ? null : a.state === "eligible" ? (
         <strong>Ready for review</strong>
       ) : (
         <strong>Plan · {a.state}</strong>
       )}
-      {a.selected.map((m) => (
-        <p key={m.endpoint}>
-          {m.endpoint} · {audiences[m.audience]} · {m.serviceType} ·{" "}
-          {m.route === "none" ? "no route" : m.route} · {m.tls}
-        </p>
-      ))}
-      {[...a.blockers, ...a.warnings].map((r, i) => (
+      {a.selected.map((m) => {
+        const ep = profile.endpoints.find((e) => e.endpoint === m.endpoint);
+        const choice = ep?.options.find(
+          (o) => o.option === m.option && o.tls === m.tls,
+        );
+        return (
+          <p key={m.endpoint}>
+            <strong>
+              {audiences[m.audience]} · {m.serviceType} ·
+            </strong>{" "}
+            {ep?.protocol.toUpperCase() ?? m.endpoint}{" "}
+            {ep?.ports.map((p) => p.transport + " " + p.servicePort).join(", ")}{" "}
+            · {m.route === "none" ? "no route" : m.route} ·{" "}
+            {choice?.termination === "none"
+              ? "no TLS"
+              : choice?.termination
+                ? "TLS at " + choice.termination
+                : "check TLS policy"}
+          </p>
+        );
+      })}
+      {Array.from(
+        new Set([...a.blockers, ...a.warnings].map((r) => r.remedy)),
+      ).map((remedy, i) => (
         <p className="guide-note" key={i}>
-          {r.remedy}
+          {remedy}
         </p>
       ))}
       {a.pending.map((x) => (
@@ -190,18 +211,36 @@ export function GuidanceFields({
                   Choose an audience
                 </option>
                 {Object.entries(audiences).map(([id, label]) => (
-                  <option key={id} value={id}>
+                  <option
+                    key={id}
+                    value={id}
+                    disabled={!ep.options.some((o) => o.audience === id)}
+                  >
                     {label}
+                    {!ep.options.some((o) => o.audience === id)
+                      ? " (unavailable)"
+                      : ""}
                   </option>
                 ))}
               </select>
             </label>
+            {Object.keys(audiences).some(
+              (id) => !ep.options.some((o) => o.audience === id),
+            ) && (
+              <small>
+                Supported access ·{" "}
+                {Array.from(
+                  new Set(ep.options.map((o) => audiences[o.audience])),
+                ).join(", ")}
+                .
+              </small>
+            )}
             {choice ? (
               <>
                 <p>
                   <strong>
                     {choice.preferred ? "Suggested" : "Available"} ·{" "}
-                    {choice.serviceType}
+                    {choice.serviceType}.
                   </strong>{" "}
                   {value === "cluster" && choice.route === "none"
                     ? "Only reachable inside the cluster. Use an approved private connection from your device."
@@ -255,9 +294,13 @@ export function GuidanceFields({
         return (
           <div className="guide-section" key={f.id}>
             <label>
-              {f.label}
+              <span>
+                {f.label}
+                {f.required && <span aria-hidden="true"> · Required</span>}
+              </span>
               {volume ? (
                 <select
+                  required={f.required}
                   value={selection?.uid || ""}
                   onChange={(e) => update(f.id, e.target.value)}
                 >
@@ -281,6 +324,7 @@ export function GuidanceFields({
                 </span>
               ) : f.type === "enum" || f.type === "boolean" ? (
                 <select
+                  required={f.required}
                   value={value}
                   onChange={(e) => update(f.id, e.target.value)}
                 >
@@ -291,6 +335,7 @@ export function GuidanceFields({
                 </select>
               ) : (
                 <input
+                  required={f.required}
                   type={f.type === "integer" ? "number" : "text"}
                   value={value}
                   min={f.minimum}

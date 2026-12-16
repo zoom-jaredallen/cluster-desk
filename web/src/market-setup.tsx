@@ -18,6 +18,7 @@ import {
   initialNamespace,
   installPath,
   owner,
+  samePin,
   request,
   ResponseError,
   visibleFields,
@@ -35,10 +36,16 @@ type Setup = {
   namespace: string;
   revision: number;
   unavailable: boolean;
+  recovery?: ApplicationOperation;
   close: () => void;
   remember: (op: ApplicationOperation) => void;
 };
-type Session = Setup & { profile: ApplicationProfileGuide; back: () => void };
+type Draft = { ns: string; intent: ApplicationIntent; recover?: string };
+type Session = Setup & {
+  profile: ApplicationProfileGuide;
+  saved?: Draft;
+  back: (draft: Draft) => void;
+};
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Request unavailable.";
 function useStage(stage: string) {
@@ -65,8 +72,13 @@ function Steps({ current }: { current: number }) {
 export function GuidedSetup(props: Setup) {
   const { detail, close } = props;
   const { summary, guidance } = detail;
-  const [profile, pick] = useState(guidance?.profiles[0]);
-  const [config, configure] = useState(false);
+  const [profile, pick] = useState(
+    props.recovery
+      ? guidance?.profiles.find((p) => p.profile === props.recovery?.profile)
+      : guidance?.profiles[0],
+  );
+  const [config, configure] = useState(!!props.recovery);
+  const [saved, save] = useState<Draft>();
   const heading = useStage(String(config));
   useEffect(() => {
     if (config) return;
@@ -78,7 +90,19 @@ export function GuidedSetup(props: Setup) {
   }, [config, close]);
   if (config && profile)
     return (
-      <SetupForm {...props} profile={profile} back={() => configure(false)} />
+      <SetupForm
+        {...props}
+        profile={profile}
+        saved={saved}
+        back={(d) => {
+          if (props.recovery) {
+            close();
+            return;
+          }
+          save(d);
+          configure(false);
+        }}
+      />
     );
   return (
     <section className="guide-grid" aria-label="Application details">
@@ -103,11 +127,12 @@ export function GuidedSetup(props: Setup) {
             Deployment profile
             <select
               value={profile?.profile}
-              onChange={(e) =>
+              onChange={(e) => {
+                save(undefined);
                 pick(
                   guidance.profiles.find((p) => p.profile === e.target.value),
-                )
-              }
+                );
+              }}
             >
               {guidance.profiles.map((p) => (
                 <option key={p.profile}>{p.profile}</option>
@@ -143,12 +168,14 @@ export function GuidedSetup(props: Setup) {
         <h3>Installation target</h3>
         <p>
           {props.identity?.clusterName || "Current cluster"} /{" "}
-          {initialNamespace(detail)}
+          {saved?.ns ?? initialNamespace(detail)}
         </p>
         <p>
-          {guidance?.chartDefault
-            ? "Chart namespace default"
-            : "Application namespace"}{" "}
+          {saved?.ns && saved.ns !== initialNamespace(detail)
+            ? "Selected namespace"
+            : guidance?.chartDefault
+              ? "Chart namespace default"
+              : "Application namespace"}{" "}
           · {guidance?.preferredIsolation}
         </p>
         <p>Supported controllers · {detail.reconcilers.join(", ")}</p>
@@ -173,16 +200,27 @@ function SetupForm({
   unavailable,
   namespace,
   back,
+  saved,
+  recovery,
   close,
   remember,
 }: Session) {
   const { summary } = detail;
-  const [ns, setNs] = useState(() => initialNamespace(detail));
-  const [draft, setDraft] = useState(() => initialIntent(detail, profile));
+  const [ns, setNs] = useState(
+    () => saved?.ns ?? recovery?.namespace ?? initialNamespace(detail),
+  );
+  const [draft, setDraft] = useState(
+    () => saved?.intent ?? initialIntent(detail, profile),
+  );
   const [tick, refresh] = useState(0);
   const [review, setReview] = useState<ApplicationReview>();
   const [op, setOp] = useState<ApplicationOperation>();
-  const [recover, recoverFrom] = useState<string>();
+  const [recover, recoverFrom] = useState<string | undefined>(
+    saved?.recover ?? recovery?.id,
+  );
+  function returnToDetails() {
+    back({ ns, intent: draft, recover });
+  }
   const [unknown, setUnknown] = useState<ApplicationConfirmation>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -314,12 +352,12 @@ function SetupForm({
         !(e.target instanceof HTMLSelectElement)
       ) {
         if (review) setReview(undefined);
-        else back();
+        else returnToDetails();
       }
     }
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [review, busy, op, unknown, back]);
+  }, [review, busy, op, unknown, back, ns, draft, recover]);
   function edit(next: ApplicationIntent) {
     setReview(undefined);
     setPlan(undefined);
@@ -379,7 +417,10 @@ function SetupForm({
       planDigest: assessment!.planDigest!,
       reviewToken: current!.reviewToken,
       confirmationName: intent.name,
-      idempotencyKey: crypto.randomUUID().replaceAll("-", ""),
+      idempotencyKey: Array.from(
+        crypto.getRandomValues(new Uint8Array(16)),
+        (x) => x.toString(16).padStart(2, "0"),
+      ).join(""),
       recoverOperation: recover,
     };
     lock.current = true;
@@ -393,7 +434,7 @@ function SetupForm({
       if (
         accepted.namespace !== ns ||
         accepted.name !== intent.name ||
-        accepted.package.digest !== intent.package.digest ||
+        !samePin(accepted.package, intent.package) ||
         accepted.planDigest !== body.planDigest ||
         !accepted.id
       )
@@ -443,6 +484,14 @@ function SetupForm({
         <button disabled={busy} onClick={() => confirm(unknown)}>
           Check same request
         </button>
+        <a
+          href={
+            "#/marketplace?" +
+            new URLSearchParams({ view: "history", namespace: ns, guided: "1" })
+          }
+        >
+          Inspect History
+        </a>
         <button onClick={close}>Return to results</button>
       </section>
     );
@@ -464,26 +513,48 @@ function SetupForm({
         {current ? (
           <>
             <h3>
-              {identity?.clusterName || "Current cluster"} / {ns} /{" "}
-              {intent.name}
+              {summary.title} · {profile.profile}
             </h3>
             <p>
-              {summary.title} · {profile.profile} · {owner(current.delivery)}
+              {summary.publisher} / {summary.repository} · Package{" "}
+              {summary.version} · Chart {detail.guidance?.chartVersion}
             </p>
+            <dl>
+              <div>
+                <dt>Cluster</dt>
+                <dd>{identity?.clusterName || "Current cluster"}</dd>
+              </div>
+              <div>
+                <dt>Namespace</dt>
+                <dd>{ns}</dd>
+              </div>
+              <div>
+                <dt>Release</dt>
+                <dd>{intent.name}</dd>
+              </div>
+              <div>
+                <dt>Managed by</dt>
+                <dd>{owner(current.delivery)}</dd>
+              </div>
+              {fields
+                .filter((f) => intent.answers[f.id]?.value !== undefined)
+                .map((f) => (
+                  <div key={f.id}>
+                    <dt>{f.label}</dt>
+                    <dd>{intent.answers[f.id].value}</dd>
+                  </div>
+                ))}
+            </dl>
             <h3>Access and storage</h3>
-            <Findings assessment={current.assessment} />
-            {profile.endpoints.map((e) => (
-              <p key={e.endpoint}>
-                {e.endpoint} ·{" "}
-                {e.ports
-                  .map((p) => p.transport + " " + p.servicePort)
-                  .join(", ")}
-              </p>
-            ))}
+            <Findings
+              assessment={current.assessment}
+              profile={profile}
+              reviewed
+            />
             {intent.access.every((a) => a.audience === "cluster") && (
               <p>
-                Cluster only. No LAN route. Use a verified private connection to
-                open setup.
+                No LAN route. For private HTTP services, use a temporary local
+                port-forward after verification.
               </p>
             )}
             <dl>
@@ -527,6 +598,7 @@ function SetupForm({
             <label>
               Namespace
               <input
+                readOnly={!!recover}
                 value={ns}
                 list="guide-namespaces"
                 autoCapitalize="none"
@@ -561,6 +633,12 @@ function SetupForm({
                     : "Installation is unavailable for your account in this namespace."}
               </p>
             )}
+            {recover && (
+              <p>
+                Recovering the previous request in {ns}. Check the settings and
+                select current volumes before reviewing again.
+              </p>
+            )}
             <GuidanceFields
               profile={profile}
               detail={detail}
@@ -579,12 +657,20 @@ function SetupForm({
                 </p>
               ) : !claims.length ? (
                 <p role="alert" className="guide-note">
-                  No bound filesystem volumes. Prepare storage in {ns} before
-                  continuing.
+                  No bound filesystem volumes in {ns}.{" "}
+                  <a
+                    href={"#/storage?" + new URLSearchParams({ namespace: ns })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View storage claims
+                  </a>{" "}
+                  in another tab, then return and recheck settings.
                 </p>
               ) : (
-                !validClaims && (
-                  <p className="guide-note" role="status">
+                !validClaims &&
+                volumes.length > 1 && (
+                  <p role="status">
                     Select a separate existing volume for each required mount.
                   </p>
                 )
@@ -600,7 +686,7 @@ function SetupForm({
               </p>
             )}
             {assessment ? (
-              <Findings assessment={assessment} />
+              <Findings assessment={assessment} profile={profile} />
             ) : (
               complete && (
                 <p role="status">
@@ -643,7 +729,7 @@ function SetupForm({
           )}
           <button
             disabled={busy}
-            onClick={() => (current ? setReview(undefined) : back())}
+            onClick={() => (current ? setReview(undefined) : returnToDetails())}
           >
             Back
           </button>
@@ -663,11 +749,11 @@ function SetupForm({
         <section className="guide-panel">
           <h3>Installation target</h3>
           <p>
-            {identity?.clusterName || "Current cluster"} /{" "}
-            {ns || "Select a namespace"}
+            {identity?.clusterName || "Current cluster"} · Namespace{" "}
+            {ns || "not selected"}
           </p>
           <p>
-            {draft.name} · {profile.profile}
+            Release {draft.name} · {profile.profile}
           </p>
           {draft.access.map((a) => (
             <p key={a.endpoint}>

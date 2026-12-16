@@ -10399,6 +10399,14 @@
       "ApplicationOperation": {
         "type": "object",
         "properties": {
+          "privateService": {
+            "type": "string",
+            "description": "Observed cluster-only HTTP Service. Available only on a fresh ready observation."
+          },
+          "privatePort": {
+            "type": "integer",
+            "description": "Observed TCP port matching the reviewed HTTP endpoint."
+          },
           "delivery": {
             "type": "string"
           },
@@ -10765,6 +10773,13 @@
       "ApplicationPage": {
         "type": "object",
         "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sorted categories across the verified directory, bounded to the first 64."
+          },
           "revision": {
             "type": "string"
           },

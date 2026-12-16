@@ -31,18 +31,20 @@ type ApplicationConfirmation struct {
 }
 
 type ApplicationOperation struct {
-	Delivery   string         `json:"delivery,omitempty"`
-	Proposal   string         `json:"proposal,omitempty"`
-	Id         string         `json:"id"`
-	Name       string         `json:"name"`
-	Namespace  string         `json:"namespace"`
-	Package    ApplicationPin `json:"package"`
-	Profile    string         `json:"profile"`
-	PlanDigest string         `json:"planDigest"`
-	State      string         `json:"state"`
-	UID        string         `json:"uid,omitempty"`
-	AcceptedAt string         `json:"acceptedAt"`
-	NextCheck  string         `json:"nextCheck"`
+	PrivateService string         `json:"privateService,omitempty"`
+	PrivatePort    *int           `json:"privatePort,omitempty"`
+	Delivery       string         `json:"delivery,omitempty"`
+	Proposal       string         `json:"proposal,omitempty"`
+	Id             string         `json:"id"`
+	Name           string         `json:"name"`
+	Namespace      string         `json:"namespace"`
+	Package        ApplicationPin `json:"package"`
+	Profile        string         `json:"profile"`
+	PlanDigest     string         `json:"planDigest"`
+	State          string         `json:"state"`
+	UID            string         `json:"uid,omitempty"`
+	AcceptedAt     string         `json:"acceptedAt"`
+	NextCheck      string         `json:"nextCheck"`
 }
 
 type ApplicationOperations struct {
@@ -126,6 +128,7 @@ type ApplicationSummary struct {
 }
 
 type ApplicationPage struct {
+	Categories []string             `json:"categories,omitempty"`
 	Revision   string               `json:"revision"`
 	Items      []ApplicationSummary `json:"items"`
 	Warnings   []string             `json:"warnings"`

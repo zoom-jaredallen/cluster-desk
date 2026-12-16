@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ApplicationOperation, LauncherInventory } from "./api/generated";
 import { useData } from "./use-data";
-import { installPath, owner } from "./market-intent";
+import { installPath, owner, operationStatus, samePin } from "./market-intent";
 import { marketURL } from "./market-navigation";
+import { validNamespace } from "./model";
 import { launchAddress } from "./launch-model";
 import { ExternalLink, RefreshCw } from "lucide-react";
 
@@ -12,6 +13,7 @@ type Props = {
   title?: string;
   remember?: (op: ApplicationOperation) => void;
   recover?: () => void;
+  journal?: boolean;
 };
 export function OperationView({
   initial,
@@ -19,6 +21,7 @@ export function OperationView({
   remember,
   title,
   recover,
+  journal,
 }: Props) {
   const [tick, refresh] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -36,7 +39,8 @@ export function OperationView({
     latest.id === initial.id &&
     latest.name === initial.name &&
     latest.namespace === initial.namespace &&
-    latest.package.digest === initial.package.digest &&
+    samePin(latest.package, initial.package) &&
+    latest.profile === initial.profile &&
     latest.planDigest === initial.planDigest &&
     (!initial.uid || initial.uid === latest.uid);
   const op = verified ? latest : initial;
@@ -79,7 +83,7 @@ export function OperationView({
         {title || op.name}
       </h2>
       <p>
-        {op.namespace} / {op.name} · {owner(op.delivery)}
+        Namespace {op.namespace} · Release {op.name} · {owner(op.delivery)}
       </p>
       <div role="status" aria-live="polite">
         {result.busy ? (
@@ -91,17 +95,7 @@ export function OperationView({
           </p>
         ) : (
           <>
-            <h3>
-              {ready
-                ? "Service endpoints ready"
-                : op.state === "failed"
-                  ? "Installation failed"
-                  : op.state === "pendingGit"
-                    ? "Waiting for Git reconciliation"
-                    : op.state === "reconciling"
-                      ? "Waiting for the controller"
-                      : "Check installation · " + op.state}
-            </h3>
+            <h3>{operationStatus(op.state)}</h3>
             <p>{op.nextCheck}</p>
           </>
         )}
@@ -112,17 +106,52 @@ export function OperationView({
           <pre>{initial.proposal}</pre>
         </details>
       )}
-      {ready && !url && (
-        <p>
-          {launcher.busy
-            ? "Verifying access…"
-            : "No verified browser address. Check private access in Apps before opening the application."}
-        </p>
-      )}
+      {ready &&
+        !url &&
+        (launcher.busy ? (
+          <p role="status">Verifying access…</p>
+        ) : op.privateService &&
+          validNamespace(op.privateService) &&
+          op.namespace &&
+          validNamespace(op.namespace) &&
+          op.privatePort &&
+          Number.isInteger(op.privatePort) &&
+          op.privatePort > 0 &&
+          op.privatePort <= 65535 ? (
+          <section className="guide-section">
+            <h3>Connect from this device</h3>
+            <p>
+              This private service has no verified browser address. Check that
+              kubectl targets this cluster and that you have permission to
+              forward ports. Run this on your device.
+            </p>
+            <pre>
+              <code>
+                kubectl --namespace {op.namespace} port-forward --address
+                127.0.0.1 service/{op.privateService} :{op.privatePort}
+              </code>
+            </pre>
+            <p>
+              Wait for “Forwarding from” and open{" "}
+              <code>http://127.0.0.1:PORT/</code> using the local port shown.
+              Stop forwarding with Ctrl+C.
+            </p>
+          </section>
+        ) : (
+          <p>
+            No verified browser address or private HTTP port. Check the service
+            and its access policy, then recheck installation.
+          </p>
+        ))}
       <p>Operation {op.id}. Rechecking will not create another installation.</p>
       <div className="guide-actions">
         {url && (
-          <a href={url} target="_blank" rel="noopener noreferrer">
+          <a
+            className="guide-primary"
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Open {title || op.name} <ExternalLink aria-hidden size={16} />
           </a>
         )}
@@ -137,10 +166,23 @@ export function OperationView({
           <RefreshCw size={16} aria-hidden />
           Recheck installation
         </button>
-        <button onClick={close}>Return to results</button>
-        <a href={marketURL({ view: "history", namespace: op.namespace })}>
-          History
-        </a>
+        <button onClick={close}>
+          {journal ? "Return to history" : "Return to results"}
+        </button>
+      </div>
+      <div className="guide-links">
+        {!journal && (
+          <a
+            href={marketURL({
+              view: "history",
+              namespace: op.namespace,
+              operation: "",
+              guided: "1",
+            })}
+          >
+            History
+          </a>
+        )}
         <a href={"#/apps?" + new URLSearchParams({ namespace: op.namespace })}>
           Apps
         </a>

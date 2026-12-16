@@ -109,6 +109,10 @@ func (root applicationFiles) Open(name string) (fs.File, error) {
 	}
 	return os.OpenInRoot(string(root), name)
 }
+func (r *Registry) ApplicationCatalogMounted() bool {
+	return r != nil && r.applications != nil && r.applications.Mounted()
+}
+
 func (r *Registry) ApplicationDiscovery() *catalog.Discovery {
 	if r == nil {
 		return catalog.NewDiscovery(nil)

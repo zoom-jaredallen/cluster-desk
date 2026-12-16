@@ -157,6 +157,9 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 			t.Fatal(current.NextCheck)
 		}
 		if current.State == "endpointsReady" {
+			if current.PrivateService != strings.Split(healthPath, ":")[1] || current.PrivatePort == nil || *current.PrivatePort < 1 {
+				t.Fatal("missing private access handoff")
+			}
 			t.Log("ready workload and owned service endpoints")
 			health, err := c.Get(base + "/api/v1/namespaces/" + ns + "/services/" + healthPath)
 			if err == nil {

@@ -17,9 +17,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { PageActions, Drawer } from "./components";
-import type { LauncherInventory } from "./api/generated";
+import type { ApplicationOperations, LauncherInventory } from "./api/generated";
 import { namespaced } from "./model";
-import type { useData } from "./use-data";
+import { installPath, operationURL } from "./market-intent";
+import { useData } from "./use-data";
 import { preferenceKey, isSharedLogin } from "./preference-key";
 import { useTab } from "./tab-memory";
 import {
@@ -67,11 +68,15 @@ function initialPins(): string[] | null {
 export default function Launcher({
   namespace,
   apps,
+  guided,
+  revision,
   url,
   searchTarget,
   retry,
 }: {
   namespace: string;
+  guided?: boolean;
+  revision: number;
   apps: ReturnType<typeof useData<LauncherInventory>>;
   url: string;
   searchTarget: HTMLElement | null;
@@ -101,6 +106,19 @@ export default function Launcher({
           launchAddress(a.url),
       )
     : [];
+  const installations = useData<ApplicationOperations>(
+    guided && url && namespace ? installPath(namespace) : "",
+    revision,
+    undefined,
+    10000,
+  );
+  const privateApps =
+    installations.data?.items.filter(
+      (op) =>
+        op.namespace === namespace &&
+        op.uid &&
+        matchesApp([op.name, op.package.id, op.namespace], query),
+    ) ?? [];
   const tiles: Tile[] = [];
 
   for (const a of inventory?.items ?? []) {
@@ -299,6 +317,24 @@ export default function Launcher({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      {installations.error && (
+        <p role="alert">
+          Application records could not be checked.{" "}
+          <button onClick={retry}>Retry</button>
+        </p>
+      )}
+      {!!privateApps.length && (
+        <section aria-label="Marketplace installations">
+          <h2>Marketplace installations</h2>
+          {privateApps.map((op) => (
+            <p key={op.id}>
+              <a href={operationURL(op)}>
+                Check access for {op.name} · {op.namespace}
+              </a>
+            </p>
+          ))}
+        </section>
+      )}
       {tiles.length > 0 && (
         <div className="launch-heading">
           <h2>
@@ -381,6 +417,7 @@ export default function Launcher({
         {!error &&
           !busy &&
           !results.length &&
+          !privateApps.length &&
           (query || !tiles.length) &&
           (query ? (
             <p>

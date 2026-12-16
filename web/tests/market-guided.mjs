@@ -53,8 +53,11 @@ export function guidedTests(test, fixture, base) {
                   v.nodes[0].failureSummary,
                 ]),
               );
-              if (problems.length)
-                console.log(stage, width, dark, JSON.stringify(problems));
+              assert.deepEqual(
+                problems,
+                [],
+                stage + " " + width + " " + dark + JSON.stringify(problems),
+              );
             }
             await page.screenshot({
               path:
@@ -73,6 +76,16 @@ export function guidedTests(test, fixture, base) {
         await page.setViewportSize({ width: 1440, height: 900 });
       }
       const ns = chartDefault || id;
+      const library = ["jellyfin", "plex"].includes(id);
+      const denied = id === "my-app";
+      const lost = id === "stirling-pdf";
+      if (lost)
+        await page.addInitScript(() =>
+          Object.defineProperty(crypto, "randomUUID", { value: undefined }),
+        );
+      let previous,
+        recovered = false,
+        empty = denied;
       const pin = {
         id,
         version: "1.0.0",
@@ -115,7 +128,7 @@ export function guidedTests(test, fixture, base) {
         profile: "private",
         state: "failed",
         nextCheck: "The image pull timed out.",
-        uid: "controller",
+        uid: denied ? "" : "controller",
         delivery: "k3s",
         planDigest: assessment.planDigest,
       };
@@ -123,6 +136,9 @@ export function guidedTests(test, fixture, base) {
         plans = 0,
         reads = 0,
         stale = true;
+      await page.route("**/api/v1/activity", (r) =>
+        r.fulfill({ json: { items: [] } }),
+      );
       await page.route("**/api/v1/session", (r) =>
         r.fulfill({
           json: {
@@ -148,6 +164,28 @@ export function guidedTests(test, fixture, base) {
                 fields: [
                   {
                     profile: "private",
+                    id: "quality",
+                    label: "Playback quality",
+                    type: "enum",
+                    help: "",
+                    choices: ["Original", "Low"],
+                    required: true,
+                    defaultJson: '"Original"',
+                  },
+                  ...(library
+                    ? [
+                        {
+                          profile: "private",
+                          id: "media",
+                          type: "existingFilesystemClaim",
+                          required: true,
+                          label: "Media volume",
+                          help: "Existing library.",
+                        },
+                      ]
+                    : []),
+                  {
+                    profile: "private",
                     id: "config",
                     type: "existingFilesystemClaim",
                     required: true,
@@ -170,6 +208,16 @@ export function guidedTests(test, fixture, base) {
                       workload: "Direct play",
                       dependencies: [],
                       storage: [
+                        ...(library
+                          ? [
+                              {
+                                input: "media",
+                                purpose: "library",
+                                mount: "/media",
+                                readOnly: true,
+                              },
+                            ]
+                          : []),
                         {
                           input: "config",
                           purpose: "settings",
@@ -192,6 +240,7 @@ export function guidedTests(test, fixture, base) {
                           options: [
                             {
                               ...method,
+                              termination: "none",
                               preferred: true,
                               requirements: [],
                               certificateSources: [],
@@ -208,23 +257,42 @@ export function guidedTests(test, fixture, base) {
                   ],
                 },
               }
-            : { items: [summary], warnings: [], revision: "one" },
+            : {
+                items: [summary],
+                categories: ["Home", "Files"],
+                warnings: [],
+                revision: "one",
+              },
         }),
       );
       await page.route("**/api/v1/storage/claims?*", (r) =>
         r.fulfill({
           json: {
             state: "available",
-            items: [
-              {
-                namespace: ns,
-                name: "settings",
-                phase: "Bound",
-                uid: stale ? "old" : "new",
-                capacity: "5Gi",
-                volumeMode: "Filesystem",
-              },
-            ],
+            items: empty
+              ? []
+              : [
+                  ...(library
+                    ? [
+                        {
+                          namespace: ns,
+                          name: "library",
+                          phase: "Bound",
+                          uid: "library",
+                          capacity: "500Gi",
+                          volumeMode: "Filesystem",
+                        },
+                      ]
+                    : []),
+                  {
+                    namespace: ns,
+                    name: "settings",
+                    phase: "Bound",
+                    uid: stale ? "old" : "new",
+                    capacity: "5Gi",
+                    volumeMode: "Filesystem",
+                  },
+                ],
           },
         }),
       );
@@ -235,7 +303,7 @@ export function guidedTests(test, fixture, base) {
               {
                 namespace: ns,
                 name: id,
-                uid: "controller",
+                uid: id === "plex" ? "replaced" : "controller",
                 chart: id,
                 status: "Ready",
                 address: "https://example.test/",
@@ -254,7 +322,15 @@ export function guidedTests(test, fixture, base) {
           return r.fulfill({
             json: {
               ...op,
-              state: reads > 1 ? "endpointsReady" : "failed",
+              state:
+                denied && !recovered
+                  ? "denied"
+                  : reads > 1
+                    ? "endpointsReady"
+                    : "failed",
+              ...(reads > 1
+                ? { privateService: "owned-web", privatePort: 8096 }
+                : {}),
               nextCheck: reads > 1 ? "Check access." : op.nextCheck,
             },
           });
@@ -280,7 +356,8 @@ export function guidedTests(test, fixture, base) {
               assessment,
               delivery: "k3s",
               objects: ["Service/media"],
-              retainClaims: ["settings"],
+              retainClaims: library ? ["settings", "library"] : ["settings"],
+              recoverOperation: b.recoverOperation,
               reviewToken: "a".repeat(64),
               expiresAt: new Date(Date.now() + 60000).toISOString(),
               chartDigest: pin.digest,
@@ -295,6 +372,16 @@ export function guidedTests(test, fixture, base) {
         assert.deepEqual(b.intent.package, pin);
         assert.equal(b.intent.name, id);
         assert.equal(b.idempotencyKey.length, 32);
+        if (library) assert.equal(b.intent.answers.media.uid, "library");
+        if (lost && !previous) {
+          previous = b;
+          return r.abort("failed");
+        }
+        if (lost) assert.deepEqual(b, previous);
+        if (denied && confirms) {
+          assert.equal(b.recoverOperation, op.id);
+          recovered = true;
+        }
         confirms++;
         return r.fulfill({
           status: 202,
@@ -305,6 +392,13 @@ export function guidedTests(test, fixture, base) {
       const button = (name) => page.getByRole("button", { name, exact: true });
       await page.getByRole("searchbox", { name: "Search apps" }).fill(title);
       await button("View " + title).waitFor();
+      assert.equal(
+        await page
+          .locator(".guide-filters option")
+          .getByText("Files", { exact: true })
+          .count(),
+        1,
+      );
       await capture("discover");
       await button("View " + title).click();
       assert.equal(plans, 0);
@@ -320,9 +414,24 @@ export function guidedTests(test, fixture, base) {
         name: "Settings volume",
         exact: true,
       });
+      if (empty) {
+        await page.getByRole("link", { name: "View storage claims" }).waitFor();
+        assert.equal(plans, 0);
+        empty = false;
+        await button("Recheck settings").click();
+      }
       await volume.locator("option").nth(1).waitFor({ state: "attached" });
       await capture("setup");
+      if (library)
+        await region
+          .getByRole("combobox", { name: "Media volume" })
+          .selectOption("library");
+      assert.ok(await region.locator('option[value="lan"]').isDisabled());
       await volume.selectOption({ label: "settings · 5Gi" });
+      await button("Back").click();
+      await button("Configure " + title).click();
+      await volume.locator("option").nth(1).waitFor({ state: "attached" });
+      assert.equal(await volume.inputValue(), "old");
       await button("Review installation").click();
       await page
         .getByText(/Settings volume replaced/)
@@ -333,8 +442,34 @@ export function guidedTests(test, fixture, base) {
       await button("Review installation").click();
       await button("Install " + title).waitFor();
       assert.equal(await region.locator("input").count(), 0);
+      await region
+        .getByText(/lab \/ pilot/)
+        .first()
+        .waitFor();
+      await region.getByText("Original", { exact: true }).waitFor();
       await capture("review");
       await button("Install " + title).click();
+      if (lost) await button("Check same request").click();
+      if (denied) {
+        await button("Review recovery").waitFor();
+        await page.goto(
+          base() + "/#/marketplace?namespace=" + ns + "&view=history",
+        );
+        await page.getByRole("button", { name: /my-app.*K3s/ }).click();
+        await button("Review recovery").click();
+        assert.equal(
+          await region.getByLabel("Namespace", { exact: true }).inputValue(),
+          ns,
+        );
+        await volume.selectOption({ label: "settings · 5Gi" });
+        await button("Review installation").click();
+        await button("Install " + title).click();
+        await page
+          .getByText("Service endpoints ready", { exact: true })
+          .waitFor();
+        assert.equal(confirms, 2);
+        return;
+      }
       await page
         .getByText("The image pull timed out.", { exact: true })
         .waitFor();
@@ -344,6 +479,21 @@ export function guidedTests(test, fixture, base) {
       );
       await capture("failed");
       await button("Recheck installation").click();
+      if (id === "plex") {
+        await page.getByText(/kubectl .*service\/owned-web :8096/).waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Open Plex" }).count(),
+          0,
+        );
+        await page
+          .getByRole("link", { name: "Apps", exact: true })
+          .last()
+          .click();
+        await page.getByRole("link", { name: /Check access for plex/ }).click();
+        await page.getByText(/kubectl .*service\/owned-web :8096/).waitFor();
+        assert.equal(confirms, 1);
+        return;
+      }
       await page
         .getByRole("link", { name: "Open " + title, exact: true })
         .waitFor();

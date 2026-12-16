@@ -4,6 +4,7 @@ import type {
   ApplicationField,
   ApplicationIntent,
   ApplicationPin,
+  ApplicationOperation,
   ApplicationProfileGuide,
   ApplicationSummary,
   Identity,
@@ -116,6 +117,40 @@ export const audiences: Record<string, string> = {
   vpn: "VPN",
   public: "Internet",
 };
+export function operationStatus(state: string) {
+  const names: Record<string, string> = {
+    endpointsReady: "Service endpoints ready",
+    failed: "Installation failed",
+    pendingGit: "Waiting for Git reconciliation",
+    reconciling: "Waiting for the controller",
+    denied: "Installation denied",
+    reserved: "Request reserved",
+    investigate: "Review required",
+    unknown: "Outcome unknown",
+    superseded: "Replaced by a recovery request",
+  };
+  return names[state] ?? "Check installation";
+}
+export function samePin(a: ApplicationPin, b: ApplicationPin) {
+  return (
+    a.id === b.id &&
+    a.publisher === b.publisher &&
+    a.repository === b.repository &&
+    a.digest === b.digest &&
+    a.version === b.version
+  );
+}
+export function operationURL(op: ApplicationOperation) {
+  return (
+    "#/marketplace?" +
+    new URLSearchParams({
+      namespace: op.namespace,
+      view: "history",
+      guided: "1",
+      operation: op.id,
+    })
+  );
+}
 export function owner(delivery?: string) {
   return delivery === "k3s"
     ? "K3s Helm controller"
@@ -140,7 +175,9 @@ export async function request<T>(
     credentials: "same-origin",
     cache: "no-store",
     body: JSON.stringify(body),
-    signal,
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
+      : AbortSignal.timeout(30000),
   });
   const result = await response.json().catch(() => null);
   if (response.status === 401)

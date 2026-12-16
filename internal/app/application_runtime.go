@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	apps "k8s.io/api/apps/v1"
@@ -272,6 +273,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	}
 	if hasReady {
 		rec.Operation.State = "endpointsReady"
+		rec.observedService = privateServiceName(rec, service)
 		rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
 	}
 	return rec, nil
@@ -279,4 +281,33 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 
 func matchesStatefulPod(ref *core.ObjectReference, expected *core.Pod) bool {
 	return ref != nil && ref.Kind == "Pod" && ref.Name == expected.Name && ref.Namespace == expected.Namespace && ref.UID == expected.UID
+}
+
+// A local port-forward hint is available only for the single private HTTP
+// endpoint agreed at review. Never derive a browser URL from publisher data.
+func reviewedHTTPPort(p a.Profile, selected []client.ApplicationMethod) int {
+	if len(selected) != 1 || len(p.Networking.Endpoints) != 1 {
+		return 0
+	}
+	e, m := p.Networking.Endpoints[0], selected[0]
+	if e.ID != m.Endpoint || e.ApplicationProtocol != "http" || m.Audience != "cluster" || m.Route != "none" || m.ServiceType != "ClusterIP" || len(e.Ports) != 1 || e.Ports[0].Transport != "TCP" {
+		return 0
+	}
+	for _, tls := range p.TLS {
+		if tls.ID == m.Tls && tls.Termination == "none" {
+			return e.Ports[0].ServicePort
+		}
+	}
+	return 0
+}
+
+func privateServiceName(rec applicationRecord, s *core.Service) string {
+	if rec.Operation.State != "endpointsReady" || rec.Operation.UID == "" || rec.HTTPPort < 1 || rec.HTTPPort > 65535 || s == nil || !kube.Label(s.Name) || s.Namespace != rec.Scope.Namespace || s.UID == "" || rec.UIDs["Service/"+s.Name] != string(s.UID) || s.Spec.Type != core.ServiceTypeClusterIP || len(s.Spec.ExternalIPs) > 0 || len(s.Spec.Ports) != 1 {
+		return ""
+	}
+	port := s.Spec.Ports[0]
+	if port.Protocol != core.ProtocolTCP || int(port.Port) != rec.HTTPPort {
+		return ""
+	}
+	return s.Name
 }

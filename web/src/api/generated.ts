@@ -30,6 +30,8 @@ export type ApplicationConfirmation = {
 };
 
 export type ApplicationOperation = {
+  privateService?: string;
+  privatePort?: number;
   delivery?: string;
   proposal?: string;
   id: string;
@@ -125,6 +127,7 @@ export type ApplicationSummary = {
 };
 
 export type ApplicationPage = {
+  categories?: Array<string>;
   revision: string;
   items: Array<ApplicationSummary>;
   warnings: Array<string>;

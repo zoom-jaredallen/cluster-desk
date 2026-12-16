@@ -44,11 +44,12 @@ func (d *Discovery) Search(ctx context.Context, q ApplicationQuery) (client.Appl
 			return page, ErrCursor
 		}
 	}
-	page = client.ApplicationPage{Revision: state.revision, VerifiedAt: state.verified, Items: []client.ApplicationSummary{}, Warnings: state.warnings}
+	page = client.ApplicationPage{Categories: slices.Clone(state.categories), Revision: state.revision, VerifiedAt: state.verified, Items: []client.ApplicationSummary{}, Warnings: state.warnings}
 	if !q.IncludeLegacy && len(page.Warnings) > 0 {
 		page.Warnings = []string{"One or more application catalogs unavailable."}
 	}
-	size := 0
+	facets, _ := json.Marshal(page.Categories)
+	size := len(facets)
 	for j := start; j < len(state.rows); j++ {
 		if err := ctx.Err(); err != nil {
 			return page, err
