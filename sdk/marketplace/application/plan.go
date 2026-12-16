@@ -5,6 +5,7 @@ import (
 	kversion "k8s.io/apimachinery/pkg/util/version"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Status string
@@ -85,6 +86,14 @@ func Evaluate(t Template, sc Scenario) Plan {
 		p.need(s, k)
 	}
 	p.effects(prof, s.Rendered, a)
+	p.Elevated = sorted(s.Rendered.Elevated)
+	if s.LastExecution != nil {
+		if _, err := time.Parse(time.RFC3339, s.LastExecution.Observed); err != nil || !one(s.LastExecution.Outcome, "failed", "succeeded", "running") {
+			p.issue("execution", Incompatible)
+		} else {
+			p.LastExecution = s.LastExecution
+		}
+	}
 	values := p.bind(prof, i, s)
 	p.dependencies(prof, i, s, values)
 	p.network(prof, i, s)
@@ -97,6 +106,8 @@ func Evaluate(t Template, sc Scenario) Plan {
 		r.Resources = sorted(r.Resources)
 		r.Elevated = sorted(r.Elevated)
 		r.Images = sorted(r.Images)
+		r.Ports = sortedPorts(r.Ports)
+		a.RequiredImages = sorted(a.RequiredImages)
 		s.Rendered = r
 		a.Elevated = sorted(a.Elevated)
 		p.Digest = Digest([]any{"alpha-plan-1", i, s, a, p.Selected, values})
@@ -116,6 +127,9 @@ func (p *Plan) effects(prof Profile, r Effects, a Policy) {
 	}
 	if !slices.Equal(r.Workloads, prof.Health.Workloads) || !slices.Equal(r.Mounts, prof.Storage) {
 		p.issue("workload", Incompatible)
+	}
+	if !unique(a.RequiredImages) || !slices.Equal(sorted(r.Images), sorted(a.RequiredImages)) {
+		p.issue("image-lock", Incompatible)
 	}
 	if len(r.Images) == 0 || !sha.MatchString(r.Digest) {
 		p.issue("render", Unknown)
@@ -233,6 +247,7 @@ func (p *Plan) dependencies(prof Profile, i Intent, s Snapshot, values map[strin
 }
 func (p *Plan) network(prof Profile, i Intent, s Snapshot) {
 	counts := 0
+	var expected []Exposure
 	for _, e := range prof.Networking.Endpoints {
 		audience, chosen := i.Audiences[e.ID]
 		option, explicit := i.Options[e.ID]
@@ -296,6 +311,9 @@ func (p *Plan) network(prof Profile, i Intent, s Snapshot) {
 			}
 			if test.Status == Eligible && p.Selected[e.ID] == "" {
 				p.Selected[e.ID] = o.ID
+				for _, port := range e.Ports {
+					expected = append(expected, Exposure{e.ID, port.Transport, port.ServicePort, o.Audience, o.ServiceType, o.Route, o.TLS})
+				}
 				continue
 			}
 			p.Alternatives = append(p.Alternatives, Alternative{e.ID, o.ID, test.Status, test.Reasons})
@@ -307,10 +325,19 @@ func (p *Plan) network(prof Profile, i Intent, s Snapshot) {
 			}
 		}
 	}
+	if len(p.Selected) == len(prof.Networking.Endpoints) && !slices.Equal(sortedPorts(s.Rendered.Ports), sortedPorts(expected)) {
+		p.issue("unexpected exposure", Incompatible)
+	}
 	if counts != len(i.Audiences)+len(i.Options) {
 		p.issue("unknown endpoint", Incompatible)
 	}
 	if len(prof.Networking.Endpoints) > 1 {
 		p.need(s, "combined-exposure")
 	}
+}
+
+func sortedPorts(ports []Exposure) []Exposure {
+	out := slices.Clone(ports)
+	slices.SortFunc(out, func(a, b Exposure) int { return strings.Compare(string(canonical(a)), string(canonical(b))) })
+	return out
 }

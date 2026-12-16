@@ -246,13 +246,27 @@ type Intent struct {
 	Features  map[string]bool   `json:"features,omitempty"`
 }
 
+type Exposure struct {
+	Endpoint    string `json:"endpoint"`
+	Transport   string `json:"transport"`
+	Port        int    `json:"port"`
+	Audience    string `json:"audience"`
+	ServiceType string `json:"serviceType"`
+	Route       string `json:"route"`
+	TLS         string `json:"tls"`
+}
+type Execution struct {
+	Observed string `json:"observed"`
+	Outcome  string `json:"outcome"`
+}
 type Policy struct {
-	Revision      string   `json:"revision"`
-	PackageDigest string   `json:"packageDigest"`
-	Namespace     string   `json:"namespace"`
-	Allow         bool     `json:"allow"`
-	Elevated      []string `json:"elevated,omitempty"`
-	RuntimeAPI    bool     `json:"runtimeAPI,omitempty"`
+	RequiredImages []string `json:"requiredImages"`
+	Revision       string   `json:"revision"`
+	PackageDigest  string   `json:"packageDigest"`
+	Namespace      string   `json:"namespace"`
+	Allow          bool     `json:"allow"`
+	Elevated       []string `json:"elevated,omitempty"`
+	RuntimeAPI     bool     `json:"runtimeAPI,omitempty"`
 }
 
 type Evidence struct {
@@ -264,13 +278,15 @@ type Evidence struct {
 }
 
 type Snapshot struct {
-	NamespaceUID string              `json:"namespaceUID"`
-	Reconciler   string              `json:"reconciler"`
-	Facts        map[string]Evidence `json:"facts"`
-	Rendered     Effects             `json:"rendered"`
+	LastExecution *Execution          `json:"lastExecution,omitempty"`
+	NamespaceUID  string              `json:"namespaceUID"`
+	Reconciler    string              `json:"reconciler"`
+	Facts         map[string]Evidence `json:"facts"`
+	Rendered      Effects             `json:"rendered"`
 }
 
 type Effects struct {
+	Ports      []Exposure `json:"ports"`
 	Resources  []string   `json:"resources"`
 	Elevated   []string   `json:"elevated"`
 	RuntimeAPI bool       `json:"runtimeAPI"`
@@ -300,12 +316,14 @@ type Alternative struct {
 }
 
 type Plan struct {
-	Simulation   bool              `json:"simulation"`
-	Status       Status            `json:"status"`
-	Digest       string            `json:"digest,omitempty"`
-	Selected     map[string]string `json:"selected"`
-	Reasons      []Reason          `json:"reasons"`
-	Warnings     []Reason          `json:"warnings"`
-	Alternatives []Alternative     `json:"alternatives"`
-	Pending      []string          `json:"pending"`
+	LastExecution *Execution        `json:"lastExecution,omitempty"`
+	Elevated      []string          `json:"elevated,omitempty"`
+	Simulation    bool              `json:"simulation"`
+	Status        Status            `json:"status"`
+	Digest        string            `json:"digest,omitempty"`
+	Selected      map[string]string `json:"selected"`
+	Reasons       []Reason          `json:"reasons"`
+	Warnings      []Reason          `json:"warnings"`
+	Alternatives  []Alternative     `json:"alternatives"`
+	Pending       []string          `json:"pending"`
 }

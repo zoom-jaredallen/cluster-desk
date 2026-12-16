@@ -21,7 +21,7 @@ func TestTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pair := range [][2]string{
-		{"v1alpha1", "v2"}, {"kind:", "extra: true\nkind:"}, {"kind:", "kind: ApplicationTemplate\nkind:"},
+		{"v1alpha1", "v2"}, {"https://jellyfin.github.io", "OCI://jellyfin.github.io"}, {"kind:", "extra: true\nkind:"}, {"kind:", "kind: ApplicationTemplate\nkind:"},
 		{"kind: ApplicationTemplate", "Kind: ApplicationTemplate"}, {"Media]", "&ref Media, *ref]"},
 		{"[arm64, amd64]", "[amd64]"}, {"credentials: []", "credentials: null"},
 		{"[persistence, config, existingClaim]", "[image]"}, {"[persistence, config, existingClaim]", "[persistence, media, readOnly]"},
@@ -42,12 +42,13 @@ func TestTemplate(t *testing.T) {
 }
 
 type exampleCase struct {
-	Name     string   `json:"name"`
-	Template Template `json:"template"`
-	Pass     Scenario `json:"pass"`
-	Fail     Scenario `json:"fail"`
-	Want     Status   `json:"want"`
-	Reason   string   `json:"reason"`
+	Expected map[string]string `json:"expected"`
+	Name     string            `json:"name"`
+	Template Template          `json:"template"`
+	Pass     Scenario          `json:"pass"`
+	Fail     Scenario          `json:"fail"`
+	Want     Status            `json:"want"`
+	Reason   string            `json:"reason"`
 }
 
 func casesForTest(t *testing.T) []exampleCase {
@@ -75,12 +76,12 @@ func TestReferenceCases(t *testing.T) {
 				t.Fatalf("positive %+v", good)
 			}
 			for _, e := range c.Template.Spec.Deployment.Profiles[0].Networking.Endpoints {
-				audience := c.Pass.Intent.Audiences[e.ID]
-				if good.Selected[e.ID] != e.Preferred[audience] {
+
+				if good.Selected[e.ID] != c.Expected[e.ID] {
 					t.Fatalf("unexpected method %v", good.Selected)
 				}
 			}
-			if c.Name == "renovate" && (len(good.Selected) != 0 || good.Pending[0] != "jobSuccess") {
+			if c.Name == "renovate" && (good.LastExecution == nil || good.LastExecution.Outcome != "failed" || len(good.Selected) != 0 || good.Pending[0] != "jobSuccess") {
 				t.Fatalf("job success still requires observation")
 			}
 			bad := Evaluate(c.Template, c.Fail)
@@ -151,6 +152,95 @@ func TestDependencyRules(t *testing.T) {
 	}
 	s.Snapshot.Facts["dependency/cache"] = Evidence{State: Missing}
 	if got := Evaluate(c.Template, s); got.Status != Eligible {
+		t.Fatal(got)
+	}
+}
+
+func TestUnsafeEndpointAlternatives(t *testing.T) {
+	c := casesForTest(t)[0]
+	web := &c.Template.Spec.Deployment.Profiles[0].Networking.Endpoints[0]
+	option := web.Options[1]
+	option.ID = "cleartext"
+	option.TLS = "offInternal"
+	web.Options = append(web.Options, option)
+	if c.Template.Validate() == nil {
+		t.Fatal("same-audience downgrade allowed")
+	}
+	web.Options = web.Options[:2]
+	web.Ports = append(web.Ports, web.Ports[0])
+	web.Ports[1].ServicePortName = "duplicate"
+	web.Options = web.Options[:1]
+	delete(web.Preferred, "lan")
+	if c.Template.Validate() == nil {
+		t.Fatal("duplicate port accepted")
+	}
+}
+
+func TestConditionalInputAndOptionalDependency(t *testing.T) {
+	c := casesForTest(t)[0]
+	p := &c.Template.Spec.Deployment.Profiles[0]
+	p.Configuration.Inputs = []Input{
+		{ID: "extra", Type: "boolean", Label: "Extra", Help: "Enable feature", Required: true, ValuesPath: []string{"enabled"}},
+		{ID: "label", Type: "text", Label: "Label", Help: "Feature name", Required: true, ValuesPath: []string{"label"}, When: &Condition{Field: "extra", Equals: true}},
+	}
+	p.Dependencies = []Dependency{{ID: "broker", Kind: "service", Class: "optional", Capability: "mqtt", Providers: []string{"externalService"}}}
+	c.Pass.Policy.PackageDigest = Digest(c.Template)
+	c.Pass.Intent.Answers = map[string]any{"extra": false, "label": "untrusted"}
+	if got := Evaluate(c.Template, c.Pass); got.Status != Blocked {
+		t.Fatal(got)
+	}
+	delete(c.Pass.Intent.Answers, "label")
+	if got := Evaluate(c.Template, c.Pass); got.Status != Eligible || len(got.Warnings) != 1 {
+		t.Fatal(got)
+	}
+	c.Pass.Intent.Features = map[string]bool{"broker": true}
+	if got := Evaluate(c.Template, c.Pass); got.Status != Unverified {
+		t.Fatal(got)
+	}
+}
+
+func TestUndeclaredEffectsAndPrerequisite(t *testing.T) {
+	cases := casesForTest(t)
+	c := cases[6]
+	c.Pass.Snapshot.Rendered.Images = []string{"immich"}
+	if got := Evaluate(c.Template, c.Pass); got.Status != Blocked || got.Digest != "" {
+		t.Fatal("helper loss allowed")
+	}
+	c = cases[6]
+	c.Template.Spec.Deployment.Profiles[0].Dependencies[0].Class = "optional"
+	c.Pass.Policy.PackageDigest = Digest(c.Template)
+	delete(c.Pass.Snapshot.Facts, "dependency/postgres")
+	if got := Evaluate(c.Template, c.Pass); got.Status != Blocked || got.Digest != "" {
+		t.Fatal("optional prerequisite allowed")
+	}
+	c = cases[7]
+	c.Pass.Snapshot.Rendered.Ports = append(c.Pass.Snapshot.Rendered.Ports, Exposure{Endpoint: "admin", Transport: "TCP", Port: 80, Audience: "lan"})
+	if got := Evaluate(c.Template, c.Pass); got.Status != Blocked || got.Digest != "" {
+		t.Fatal("extra exposure allowed")
+	}
+}
+
+func TestSeparateProfiles(t *testing.T) {
+	cases := casesForTest(t)
+	ha := cases[5]
+	ha.Fail.Intent.Profile = "manual"
+	if got := Evaluate(ha.Template, ha.Fail); got.Status != Eligible {
+		t.Fatal(got)
+	}
+	c := cases[9]
+	agent, _ := c.Template.Profile("agent")
+	s := c.Pass
+	s.Intent.Profile = agent.ID
+	s.Snapshot.Rendered.Workloads = agent.Health.Workloads
+	s.Snapshot.Rendered.Resources = agent.Permissions.InstallerResources
+	s.Snapshot.Rendered.Elevated = agent.Permissions.ElevatedAccess
+	s.Snapshot.Rendered.Images = []string{"agent"}
+	s.Policy.RequiredImages = []string{"agent"}
+	if got := Evaluate(c.Template, s); got.Status != Blocked {
+		t.Fatal(got)
+	}
+	s.Policy.Elevated = []string{"hostPath"}
+	if got := Evaluate(c.Template, s); got.Status != Eligible || len(got.Elevated) != 1 || got.Elevated[0] != "hostPath" {
 		t.Fatal(got)
 	}
 }

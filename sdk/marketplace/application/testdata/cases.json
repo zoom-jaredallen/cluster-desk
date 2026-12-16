@@ -1,6 +1,9 @@
 [
   {
     "name": "nginx",
+    "expected": {
+      "web": "home"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -178,7 +181,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:983acf62850e6e08dc49b12b41b1eb51099a4c9b4c5a0ed5b8ae8ec5548c7fbc",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "nginx"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -242,7 +248,18 @@
           "images": [
             "nginx"
           ],
-          "digest": "sha256:7c47590deeb2156d5315a8a2233d275073e47e6e727c742d0ad4cb180c74636e"
+          "digest": "sha256:7c47590deeb2156d5315a8a2233d275073e47e6e727c742d0ad4cb180c74636e",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            }
+          ]
         }
       }
     },
@@ -261,7 +278,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:983acf62850e6e08dc49b12b41b1eb51099a4c9b4c5a0ed5b8ae8ec5548c7fbc",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "nginx"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -325,7 +345,18 @@
           "images": [
             "nginx"
           ],
-          "digest": "sha256:7c47590deeb2156d5315a8a2233d275073e47e6e727c742d0ad4cb180c74636e"
+          "digest": "sha256:7c47590deeb2156d5315a8a2233d275073e47e6e727c742d0ad4cb180c74636e",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            }
+          ]
         }
       }
     },
@@ -334,6 +365,9 @@
   },
   {
     "name": "jellyfin",
+    "expected": {
+      "web": "internal"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -591,7 +625,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:ea2a76db8ba7c1a2607d86d003b8f4664ccf39bf78db49b1fd967675674bd2bb",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "jellyfin"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -670,7 +707,18 @@
           "images": [
             "jellyfin"
           ],
-          "digest": "sha256:5c4513ca094dcefd43740fc7fb8d1685e2e55b596514f242d518ae90e077c0cf"
+          "digest": "sha256:5c4513ca094dcefd43740fc7fb8d1685e2e55b596514f242d518ae90e077c0cf",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 8096,
+              "audience": "cluster",
+              "serviceType": "ClusterIP",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -692,7 +740,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:ea2a76db8ba7c1a2607d86d003b8f4664ccf39bf78db49b1fd967675674bd2bb",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "jellyfin"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -775,7 +826,18 @@
           "images": [
             "jellyfin"
           ],
-          "digest": "sha256:5c4513ca094dcefd43740fc7fb8d1685e2e55b596514f242d518ae90e077c0cf"
+          "digest": "sha256:5c4513ca094dcefd43740fc7fb8d1685e2e55b596514f242d518ae90e077c0cf",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 8096,
+              "audience": "cluster",
+              "serviceType": "ClusterIP",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -784,6 +846,9 @@
   },
   {
     "name": "plex",
+    "expected": {
+      "media": "home"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -981,7 +1046,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:236231644506331cdcdb88c7af6e4df3ace3a6e001f162da6c6d39dca1cbf815",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "plex"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -1056,7 +1124,18 @@
           "images": [
             "plex"
           ],
-          "digest": "sha256:3701546e20630edecedcc5a9413d01045f7ea0638aeef9669dfae72f0558f46b"
+          "digest": "sha256:3701546e20630edecedcc5a9413d01045f7ea0638aeef9669dfae72f0558f46b",
+          "ports": [
+            {
+              "endpoint": "media",
+              "transport": "TCP",
+              "port": 32400,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -1077,7 +1156,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:236231644506331cdcdb88c7af6e4df3ace3a6e001f162da6c6d39dca1cbf815",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "plex"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -1152,7 +1234,18 @@
           "images": [
             "plex"
           ],
-          "digest": "sha256:3701546e20630edecedcc5a9413d01045f7ea0638aeef9669dfae72f0558f46b"
+          "digest": "sha256:3701546e20630edecedcc5a9413d01045f7ea0638aeef9669dfae72f0558f46b",
+          "ports": [
+            {
+              "endpoint": "media",
+              "transport": "TCP",
+              "port": 32400,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -1161,6 +1254,10 @@
   },
   {
     "name": "pihole",
+    "expected": {
+      "web": "home",
+      "dns": "home"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -1378,7 +1475,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:30c8c71a4e2a298f08bf87b67f5065bc7e5fd00edec60b36331dd21e2aad59fb",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "pihole"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -1466,7 +1566,36 @@
           "images": [
             "pihole"
           ],
-          "digest": "sha256:93addef4c1ca9d6370c3b50c66a69fd7c4b4432970326dd19b979b0b49999a94"
+          "digest": "sha256:93addef4c1ca9d6370c3b50c66a69fd7c4b4432970326dd19b979b0b49999a94",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            },
+            {
+              "endpoint": "dns",
+              "transport": "TCP",
+              "port": 53,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            },
+            {
+              "endpoint": "dns",
+              "transport": "UDP",
+              "port": 53,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -1486,7 +1615,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:30c8c71a4e2a298f08bf87b67f5065bc7e5fd00edec60b36331dd21e2aad59fb",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "pihole"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -1574,7 +1706,36 @@
           "images": [
             "pihole"
           ],
-          "digest": "sha256:93addef4c1ca9d6370c3b50c66a69fd7c4b4432970326dd19b979b0b49999a94"
+          "digest": "sha256:93addef4c1ca9d6370c3b50c66a69fd7c4b4432970326dd19b979b0b49999a94",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            },
+            {
+              "endpoint": "dns",
+              "transport": "TCP",
+              "port": 53,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            },
+            {
+              "endpoint": "dns",
+              "transport": "UDP",
+              "port": 53,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -1583,6 +1744,9 @@
   },
   {
     "name": "samba",
+    "expected": {
+      "files": "home"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -1750,7 +1914,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:57067d12074b42ec63dbedd4cfbc66adcc236f0f368998d4bf91a37d18698056",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "samba"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -1811,7 +1978,18 @@
           "images": [
             "samba"
           ],
-          "digest": "sha256:5cd7f80f65004ebb76ef5d47e1d0cce49d462ead297308977f7e9490f3d9c527"
+          "digest": "sha256:5cd7f80f65004ebb76ef5d47e1d0cce49d462ead297308977f7e9490f3d9c527",
+          "ports": [
+            {
+              "endpoint": "files",
+              "transport": "TCP",
+              "port": 445,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -1830,7 +2008,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:57067d12074b42ec63dbedd4cfbc66adcc236f0f368998d4bf91a37d18698056",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "samba"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -1891,7 +2072,18 @@
           "images": [
             "samba"
           ],
-          "digest": "sha256:5cd7f80f65004ebb76ef5d47e1d0cce49d462ead297308977f7e9490f3d9c527"
+          "digest": "sha256:5cd7f80f65004ebb76ef5d47e1d0cce49d462ead297308977f7e9490f3d9c527",
+          "ports": [
+            {
+              "endpoint": "files",
+              "transport": "TCP",
+              "port": 445,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -1900,6 +2092,9 @@
   },
   {
     "name": "home-assistant",
+    "expected": {
+      "web": "home"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -2071,6 +2266,129 @@
                 ],
                 "exclusions": []
               }
+            },
+            {
+              "id": "manual",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge",
+                        "requirements": [
+                          "trusted-proxies"
+                        ]
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": [],
+                "troubleshooting": "Configure integrations manually."
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": [
+                  "multicast"
+                ]
+              }
             }
           ]
         }
@@ -2089,9 +2407,12 @@
       },
       "policy": {
         "revision": "fixture",
-        "packageDigest": "sha256:9f73b546ffac4b49a3155f4136b2f0d22d16a99fcd25c605083a553f351f3a03",
+        "packageDigest": "sha256:9d1699c6327e90c63da54776172b7068f8acb178f3b69125e355f226ddaf249c",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "home-assistant"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -2163,7 +2484,18 @@
           "images": [
             "home-assistant"
           ],
-          "digest": "sha256:436295085b800e87a7de17a787db4e4e33561b0ab0225aac7f2372102f990ea0"
+          "digest": "sha256:436295085b800e87a7de17a787db4e4e33561b0ab0225aac7f2372102f990ea0",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            }
+          ]
         }
       }
     },
@@ -2180,9 +2512,12 @@
       },
       "policy": {
         "revision": "fixture",
-        "packageDigest": "sha256:9f73b546ffac4b49a3155f4136b2f0d22d16a99fcd25c605083a553f351f3a03",
+        "packageDigest": "sha256:9d1699c6327e90c63da54776172b7068f8acb178f3b69125e355f226ddaf249c",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "home-assistant"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -2254,7 +2589,18 @@
           "images": [
             "home-assistant"
           ],
-          "digest": "sha256:436295085b800e87a7de17a787db4e4e33561b0ab0225aac7f2372102f990ea0"
+          "digest": "sha256:436295085b800e87a7de17a787db4e4e33561b0ab0225aac7f2372102f990ea0",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            }
+          ]
         }
       }
     },
@@ -2263,6 +2609,9 @@
   },
   {
     "name": "immich",
+    "expected": {
+      "web": "home"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -2498,7 +2847,11 @@
         "revision": "fixture",
         "packageDigest": "sha256:4a1aa56ba289cc3ce65c39426692f83ed07c973b7e1f63520f5a69b2647ad088",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "immich",
+          "helper"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -2589,7 +2942,18 @@
             "immich",
             "helper"
           ],
-          "digest": "sha256:f65aff33d50b47338f29677c3ed579e87d2552c758d9346ce8a47f32814e8d38"
+          "digest": "sha256:f65aff33d50b47338f29677c3ed579e87d2552c758d9346ce8a47f32814e8d38",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            }
+          ]
         }
       }
     },
@@ -2610,7 +2974,11 @@
         "revision": "fixture",
         "packageDigest": "sha256:4a1aa56ba289cc3ce65c39426692f83ed07c973b7e1f63520f5a69b2647ad088",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "immich",
+          "helper"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -2701,7 +3069,18 @@
             "immich",
             "helper"
           ],
-          "digest": "sha256:f65aff33d50b47338f29677c3ed579e87d2552c758d9346ce8a47f32814e8d38"
+          "digest": "sha256:f65aff33d50b47338f29677c3ed579e87d2552c758d9346ce8a47f32814e8d38",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            }
+          ]
         }
       }
     },
@@ -2710,6 +3089,10 @@
   },
   {
     "name": "gitea",
+    "expected": {
+      "web": "home",
+      "ssh": "home"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -2959,7 +3342,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:92581ae13d005d416f90e7f34df6e845b42bf50374c05721b840df7175754e84",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "gitea"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -3052,7 +3438,27 @@
           "images": [
             "gitea"
           ],
-          "digest": "sha256:1036da926ab2795a75b0bfe34a815d3bfad500bf537454627ec6df38090d35ce"
+          "digest": "sha256:1036da926ab2795a75b0bfe34a815d3bfad500bf537454627ec6df38090d35ce",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            },
+            {
+              "endpoint": "ssh",
+              "transport": "TCP",
+              "port": 22,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -3075,7 +3481,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:92581ae13d005d416f90e7f34df6e845b42bf50374c05721b840df7175754e84",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "gitea"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -3168,7 +3577,27 @@
           "images": [
             "gitea"
           ],
-          "digest": "sha256:1036da926ab2795a75b0bfe34a815d3bfad500bf537454627ec6df38090d35ce"
+          "digest": "sha256:1036da926ab2795a75b0bfe34a815d3bfad500bf537454627ec6df38090d35ce",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "lan",
+              "serviceType": "ClusterIP",
+              "route": "ingress",
+              "tls": "edge"
+            },
+            {
+              "endpoint": "ssh",
+              "transport": "TCP",
+              "port": 22,
+              "audience": "lan",
+              "serviceType": "LoadBalancer",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -3177,6 +3606,9 @@
   },
   {
     "name": "zigbee2mqtt",
+    "expected": {
+      "web": "internal"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -3373,7 +3805,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:d25af00fa60fce62059db1d6c6b5194c5a892e2b9b2990d3ffff92fd609c05a1",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "zigbee2mqtt"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -3441,7 +3876,18 @@
           "images": [
             "zigbee2mqtt"
           ],
-          "digest": "sha256:b47c824e3917497debf8918e2e63c7ada4ed9ee5a8f013d47f3e32faa6a53cdf"
+          "digest": "sha256:b47c824e3917497debf8918e2e63c7ada4ed9ee5a8f013d47f3e32faa6a53cdf",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "cluster",
+              "serviceType": "ClusterIP",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -3460,7 +3906,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:d25af00fa60fce62059db1d6c6b5194c5a892e2b9b2990d3ffff92fd609c05a1",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "zigbee2mqtt"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -3528,7 +3977,18 @@
           "images": [
             "zigbee2mqtt"
           ],
-          "digest": "sha256:b47c824e3917497debf8918e2e63c7ada4ed9ee5a8f013d47f3e32faa6a53cdf"
+          "digest": "sha256:b47c824e3917497debf8918e2e63c7ada4ed9ee5a8f013d47f3e32faa6a53cdf",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "cluster",
+              "serviceType": "ClusterIP",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -3537,6 +3997,9 @@
   },
   {
     "name": "beszel",
+    "expected": {
+      "web": "internal"
+    },
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -3837,7 +4300,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:047de49009cc2fd2f34a0a6cba9b234794860fe2a2f073f586da4128c118679d",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "beszel"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -3895,7 +4361,18 @@
           "images": [
             "beszel"
           ],
-          "digest": "sha256:0e34b1042c57023a2f7588023b55950bf4ec7aa267f00f8cc2a2f758da78dfa8"
+          "digest": "sha256:0e34b1042c57023a2f7588023b55950bf4ec7aa267f00f8cc2a2f758da78dfa8",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "cluster",
+              "serviceType": "ClusterIP",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -3914,7 +4391,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:047de49009cc2fd2f34a0a6cba9b234794860fe2a2f073f586da4128c118679d",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "beszel"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -3974,7 +4454,18 @@
           "images": [
             "beszel"
           ],
-          "digest": "sha256:0e34b1042c57023a2f7588023b55950bf4ec7aa267f00f8cc2a2f758da78dfa8"
+          "digest": "sha256:0e34b1042c57023a2f7588023b55950bf4ec7aa267f00f8cc2a2f758da78dfa8",
+          "ports": [
+            {
+              "endpoint": "web",
+              "transport": "TCP",
+              "port": 80,
+              "audience": "cluster",
+              "serviceType": "ClusterIP",
+              "route": "none",
+              "tls": "offInternal"
+            }
+          ]
         }
       }
     },
@@ -3983,6 +4474,7 @@
   },
   {
     "name": "renovate",
+    "expected": {},
     "template": {
       "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
       "kind": "ApplicationTemplate",
@@ -4135,7 +4627,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:605a419d190a274179e628303bf337d2ec36a5adb3310d029516b61765dc06ee",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "renovate"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -4182,7 +4677,12 @@
           "images": [
             "renovate"
           ],
-          "digest": "sha256:6a4da90ee01ba43bf79b88ccd61f14479a0732c2f320bef6ebae67d1c9866cf9"
+          "digest": "sha256:6a4da90ee01ba43bf79b88ccd61f14479a0732c2f320bef6ebae67d1c9866cf9",
+          "ports": []
+        },
+        "lastExecution": {
+          "observed": "2026-12-15T03:05:00Z",
+          "outcome": "failed"
         }
       }
     },
@@ -4201,7 +4701,10 @@
         "revision": "fixture",
         "packageDigest": "sha256:605a419d190a274179e628303bf337d2ec36a5adb3310d029516b61765dc06ee",
         "namespace": "media",
-        "allow": true
+        "allow": true,
+        "requiredImages": [
+          "renovate"
+        ]
       },
       "snapshot": {
         "namespaceUID": "fixture",
@@ -4248,7 +4751,12 @@
           "images": [
             "renovate"
           ],
-          "digest": "sha256:6a4da90ee01ba43bf79b88ccd61f14479a0732c2f320bef6ebae67d1c9866cf9"
+          "digest": "sha256:6a4da90ee01ba43bf79b88ccd61f14479a0732c2f320bef6ebae67d1c9866cf9",
+          "ports": []
+        },
+        "lastExecution": {
+          "observed": "2026-12-15T03:05:00Z",
+          "outcome": "failed"
         }
       }
     },

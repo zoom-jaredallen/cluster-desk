@@ -38,18 +38,29 @@ func (p Profile) endpoints() error {
 			return fmt.Errorf("too many endpoint combinations")
 		}
 		names := map[string]bool{}
+		ports := map[string]bool{}
 		for _, r := range e.Ports {
 			if len(validation.IsValidPortName(r.ServicePortName)) != 0 || names[r.ServicePortName] || !one(r.Transport, "TCP", "UDP") || r.ServicePort < 1 || r.ServicePort > 65535 || r.TargetPort < 0 || r.TargetPort > 65535 || e.FixedClientPort != 0 && e.FixedClientPort != r.ServicePort {
 				return fmt.Errorf("endpoints[%d]: invalid port", i)
 			}
 			names[r.ServicePortName] = true
+			pair := fmt.Sprintf("%s/%d", r.Transport, r.ServicePort)
+			if ports[pair] {
+				return fmt.Errorf("duplicate transport and port")
+			}
+			ports[pair] = true
 		}
 		choices := map[string]string{}
+		encryption := map[string]bool{}
 		for _, o := range e.Options {
 			t, ok := policies[o.TLS]
 			if !ok || !id(o.ID) || choices[o.ID] != "" || !one(o.Audience, "cluster", "vpn", "lan", "public") || !one(o.ServiceType, "ClusterIP", "NodePort", "LoadBalancer") || !one(o.Route, "none", "ingress") {
 				return fmt.Errorf("endpoints[%d]: invalid option", i)
 			}
+			if secure, seen := encryption[o.Audience]; seen && secure != (t.Termination != "none") {
+				return fmt.Errorf("ambiguous TLS downgrade")
+			}
+			encryption[o.Audience] = t.Termination != "none"
 			if o.Route == "ingress" {
 				if !one(e.ApplicationProtocol, "http", "https") || o.ServiceType != "ClusterIP" || e.FixedClientPort != 0 || len(e.Ports) != 1 || e.Ports[0].Transport != "TCP" || o.Audience == "cluster" {
 					return fmt.Errorf("incompatible ingress option")

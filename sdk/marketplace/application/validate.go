@@ -56,7 +56,7 @@ func (t Template) Validate() error {
 	if !id(m.ID) || !version.MatchString(m.Version) || m.Title == "" || m.Description == "" || len(m.Categories) == 0 || !unique(m.Categories) || !validURL(m.Documentation, false) || m.Icon != "" && m.Icon != "icon.svg" {
 		return fmt.Errorf("invalid metadata")
 	}
-	if !validURL(d.Repository, true) || !id(d.Name) || !version.MatchString(d.Version) || !sha.MatchString(d.ArchiveDigest) || strings.HasPrefix(d.Repository, "oci:") && !sha.MatchString(d.ManifestDigest) || d.ManifestDigest != "" && !sha.MatchString(d.ManifestDigest) {
+	if !validURL(d.Repository, true) || !id(d.Name) || !version.MatchString(d.Version) || !sha.MatchString(d.ArchiveDigest) || strings.HasPrefix(strings.ToLower(d.Repository), "oci:") && !sha.MatchString(d.ManifestDigest) || d.ManifestDigest != "" && !sha.MatchString(d.ManifestDigest) {
 		return fmt.Errorf("invalid distribution pin")
 	}
 	if c.OS != "linux" || len(c.Architectures) != 2 || !allowed(c.Architectures, "arm64", "amd64") || !allowed(c.Reconcilers, "k3s", "flux") {
@@ -234,6 +234,12 @@ func (p Profile) bindings() error {
 			}
 		}
 	}
+	if err := p.storage(fields); err != nil {
+		return err
+	}
+	return p.dependencies(fields)
+}
+func (p Profile) storage(fields map[string]Input) error {
 	mounts := map[string]bool{}
 	for _, m := range p.Storage {
 		if fields[m.Input].Type != "existingFilesystemClaim" || mounts[m.Input] || mounts[m.Mount] || !local(m.Mount) || m.Mount == "/" || m.Purpose == "" || !one(m.AccessMode, "", "ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod") {
@@ -251,7 +257,7 @@ func (p Profile) bindings() error {
 			return fmt.Errorf("must retain existing claims")
 		}
 	}
-	for _, f := range cfg.Inputs {
+	for _, f := range p.Configuration.Inputs {
 		if f.Type == "existingFilesystemClaim" && !mounts[f.ID] {
 			return fmt.Errorf("unbound claim")
 		}
@@ -266,17 +272,22 @@ func (p Profile) bindings() error {
 			}
 		}
 	}
+	return nil
+}
+func (p Profile) dependencies(fields map[string]Input) error {
 	seen := map[string]bool{}
 	for i, d := range p.Dependencies {
-		if !id(d.ID) || seen[d.ID] || !id(d.Capability) || !one(d.Kind, "application", "service", "api", "controller", "storage", "hardware", "network", "account", "configuration") || !one(d.Class, "required", "conditional", "recommended", "optional", "conflicting") || !allowed(d.Providers, "installedApplication", "externalService", "cluster", "device") || (d.Class == "conditional") != (d.When != nil) || !conditionOK(d.When, fields) || d.MinimumVersion != "" && !version.MatchString(d.MinimumVersion) {
+		if !id(d.ID) || hasKey(seen, d.ID) || !id(d.Capability) || !one(d.Kind, "application", "service", "api", "controller", "storage", "hardware", "network", "account", "configuration") || !one(d.Class, "required", "conditional", "recommended", "optional", "conflicting") || !allowed(d.Providers, "installedApplication", "externalService", "cluster", "device") || (d.Class == "conditional") != (d.When != nil) || !conditionOK(d.When, fields) || d.MinimumVersion != "" && !version.MatchString(d.MinimumVersion) {
 			return fmt.Errorf("dependencies[%d]: invalid capability", i)
 		}
 		for _, r := range d.Requires {
 			if !seen[r] {
-				return fmt.Errorf("dependencies[%d]: cyclic or unresolved prerequisite", i)
+				return fmt.Errorf("dependencies[%d]: prerequisite must be earlier and required", i)
 			}
 		}
-		seen[d.ID] = true
+		seen[d.ID] = d.Class == "required"
 	}
 	return nil
 }
+
+func hasKey(seen map[string]bool, key string) bool { _, ok := seen[key]; return ok }
