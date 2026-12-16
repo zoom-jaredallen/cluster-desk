@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/catalog"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -30,12 +31,39 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	}
 	archive, err := os.ReadFile(filepath.Join(filepath.Dir(socket), "chart.tgz"))
 	f := applicationFixture(t)
+	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
+	healthPath := "http:test-jellyfin:service/proxy/health"
+	stirling := os.Getenv("DESK_INSTALL_TEST_PROFILE") == "stirling-pdf"
+	if stirling {
+		raw, e := os.ReadFile(filepath.Join(filepath.Dir(socket), "package.json"))
+		f.pkg = catalog.VerifiedApplication{}
+		if e != nil || deskDigest(raw) != "7709191664e1b29822a90769b51a98aa56a339e22283eb05b69dce82ab53b8eb" || a.Decode(raw, &f.pkg) != nil {
+			t.Fatal("unexpected candidate input")
+		}
+		expected = "6d406530045fb183c1201a54085c990fc536d4d4e77195203996f752321a30f3"
+		f.in.Package.Id = "stirling-pdf"
+		f.in.Package.Digest = "sha256:" + deskDigest(raw)
+		f.grant.Pin = f.in.Package
+		f.in.Profile = "private"
+		f.grant.Profile = f.in.Profile
+		delete(f.in.Answers, "media")
+		delete(f.grant.ClaimUIDs, "media")
+		healthPath = "http:test-stirling-pdf-chart:http/proxy/api/v1/info/status"
+	}
 	if err != nil || "sha256:"+deskDigest(archive) != f.pkg.Lock.ArchiveDigest {
 		t.Fatal("archive changed")
 	}
 	f.render, err = os.ReadFile(filepath.Join(filepath.Dir(socket), "render.yaml"))
-	if err != nil || deskDigest(f.render) != "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4" {
+	if err != nil || deskDigest(f.render) != expected {
 		t.Fatal("private qualification render changed")
+	}
+	if stirling {
+		// Only the three namespace fields of this exact deterministic
+		// render vary across temporary targets.
+		if bytes.Count(f.render, []byte("  namespace: media\n")) != 3 {
+			t.Fatal("unexpected template namespaces")
+		}
+		f.render = bytes.ReplaceAll(f.render, []byte("  namespace: media\n"), []byte("  namespace: "+ns+"\n"))
 	}
 	f.grant.RenderDigest = "sha256:" + deskDigest(f.render)
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -101,7 +129,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	}
 	t.Log("one accepted owner after duplicate confirmation", review.ChartDigest, review.ValuesDigest)
 
-	for range 45 {
+	for range 260 {
 		req := httptest.NewRequest("GET", "/operations/"+op.Id, nil)
 		req.SetPathValue("ns", ns)
 		req.SetPathValue("id", op.Id)
@@ -118,7 +146,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		}
 		if current.State == "endpointsReady" {
 			t.Log("ready workload and owned service endpoints")
-			health, err := c.Get(base + "/api/v1/namespaces/" + ns + "/services/http:test-jellyfin:service/proxy/health")
+			health, err := c.Get(base + "/api/v1/namespaces/" + ns + "/services/" + healthPath)
 			if err != nil {
 				t.Fatal("health proxy unavailable")
 			}
