@@ -16,4 +16,4 @@ Three findings at `cf605b8...1ef4cbb`. A promoted Go buffer method bypassed the 
 
 Three findings on the same revision, including the device issue above. The adapter now also rejects an unmounted PVC and excess accounts. The independent reviewer reproduced the same digest twice outside the checkout. All five commands ran with no host files needed at runtime.
 
-Corrected head . Reproduced the negative cases before repair, reran the SDK, viewer and CLI race suites and Go vet. The rebuilt kit produced the same candidate hash. Accept for private offline candidate work in Phase 3. This binary is local and unreleased.
+Corrected head `ba97a47`. Reproduced the negative cases before repair, reran the SDK, viewer and CLI race suites and Go vet. The rebuilt kit produced the same candidate hash. Accept for private offline candidate work in Phase 3. This binary is local and unreleased.
