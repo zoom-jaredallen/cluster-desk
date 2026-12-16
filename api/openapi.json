@@ -100,6 +100,59 @@
         }
       }
     },
+    "/api/v1/namespaces/{ns}/management/app-installs/operations/{id}/update-plan": {
+      "get": {
+        "operationId": "getApplicationUpdatePlan",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read-only signed package comparison for an observed installation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationUpdatePlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/namespaces/{ns}/management/app-installs/operations/{id}": {
       "get": {
         "operationId": "getApplicationOperation",
@@ -10396,6 +10449,40 @@
         ],
         "additionalProperties": false
       },
+      "ApplicationUpdatePlan": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "$ref": "#/components/schemas/ApplicationOperation"
+          },
+          "current": {
+            "$ref": "#/components/schemas/ApplicationDetail"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ApplicationDetail"
+          },
+          "sourceRevision": {
+            "type": "integer"
+          },
+          "sourceDigest": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "operation",
+          "current",
+          "sourceRevision",
+          "sourceDigest",
+          "blockers"
+        ],
+        "additionalProperties": false
+      },
       "ApplicationOperation": {
         "type": "object",
         "properties": {
@@ -10889,6 +10976,15 @@
             "items": {
               "$ref": "#/components/schemas/ApplicationProfileGuide"
             }
+          },
+          "chartDigest": {
+            "type": "string"
+          },
+          "imageDigests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -10958,6 +11054,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "retainExistingClaims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "backupInputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "migration": {
+            "type": "string"
+          },
+          "recovery": {
+            "type": "string"
           }
         },
         "required": [

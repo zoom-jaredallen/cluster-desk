@@ -299,7 +299,40 @@ func TestDiscoveryDetail(t *testing.T) {
 	if _, authority, err := d.Resolve(t.Context(), q); err != nil || authority.RootRevision != 1 || authority.RootDigest == "" || authority.Signer == "" {
 		t.Fatal("missing independently verified source identity", err)
 	}
+	op := client.ApplicationOperation{Profile: tpl.Spec.Deployment.Profiles[0].ID, Delivery: "k3s", Package: client.ApplicationPin{Publisher: q.Publisher, Repository: q.Repository, Id: q.ID, Version: q.Version, Digest: q.Digest}}
+	if plan, err := d.UpdatePlan(t.Context(), op); err != nil || plan.Candidate != nil || plan.SourceRevision != 1 {
+		t.Fatal("expected current version only", err)
+	}
+	var newer VerifiedApplication
+	if err := json.Unmarshal(sample, &newer); err != nil {
+		t.Fatal(err)
+	}
+	newer.Template.Metadata.Version = "1.1.0"
+	next := bytesOf(newer)
+	newDigest := hash(next)
+	files[blob(newDigest)] = &fstest.MapFile{Data: next}
+	src.write(files, 2, func(rows []Listing) {
+		rows[0] = Listing{"jellyfin", "Jellyfin", []string{"Media"}, []client.ApplicationVersion{{Version: "1.1.0", Digest: newDigest}, {Version: q.Version, Digest: digest}}}
+	})
+	if err := d.Refresh(t.Context(), files, grants(src)); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := d.UpdatePlan(t.Context(), op)
+	if err != nil || plan.Current.Summary.Digest != digest || plan.Candidate == nil || plan.Candidate.Summary.Digest != newDigest || len(plan.Blockers) == 0 || plan.SourceRevision != 2 {
+		t.Fatal("expected blocked comparison", err)
+	}
+	delete(files, blob(newDigest))
+	if _, err := d.UpdatePlan(t.Context(), op); err == nil {
+		t.Fatal("accepted missing newer package")
+	}
+	files[blob(newDigest)] = &fstest.MapFile{Data: next}
+	if _, err := d.Detail(t.Context(), q); err != nil {
+		t.Fatal(err)
+	}
 	delete(files, blob(digest))
+	if _, err := d.UpdatePlan(t.Context(), op); err == nil {
+		t.Fatal("trusted cached detail without original package")
+	}
 	if _, err = d.Detail(t.Context(), q); err != nil {
 		t.Fatal("uncached detail")
 	}
@@ -384,5 +417,17 @@ func TestDiscoveryPublisherAndCategoryIndex(t *testing.T) {
 	}
 	if !slices.Equal(page.Categories, []string{"Documents", "Media"}) {
 		t.Fatal("missing categories beyond page one")
+	}
+}
+
+func TestMaintenanceProjection(t *testing.T) {
+	var tpl app.Template
+	tpl.Spec.Deployment.Profiles = []app.Profile{{ID: "pilot", Lifecycle: app.Lifecycle{RetainExistingClaims: []string{"media"}, BackupInputs: []string{"settings"}, Migration: "schema change", Recovery: "isolated restore"}}, {ID: "unrelated"}}
+	g := applicationGuidance(tpl)
+	raw := string(bytesOf(g.Profiles[0]))
+	for _, field := range []string{`"retainExistingClaims":["media"]`, `"backupInputs":["settings"]`, `"migration":"schema change"`, `"recovery":"isolated restore"`} {
+		if !strings.Contains(raw, field) || strings.Contains(string(bytesOf(g.Profiles[1])), field) {
+			t.Errorf("missing or leaked lifecycle evidence %s", field)
+		}
 	}
 }

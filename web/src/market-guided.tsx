@@ -119,6 +119,7 @@ function Journal({ namespace, revision, identity }: Props) {
   if (selected)
     return (
       <OperationView
+        cluster={identity?.clusterName}
         key={selected.id}
         initial={selected}
         close={close}

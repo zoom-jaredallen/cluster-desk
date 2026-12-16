@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Maintenance } from "./market-maintenance";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApplicationOperation, LauncherInventory } from "./api/generated";
 import { useData } from "./use-data";
 import { installPath, owner, operationStatus, samePin } from "./market-intent";
@@ -11,6 +12,7 @@ type Props = {
   initial: ApplicationOperation;
   close: () => void;
   title?: string;
+  cluster?: string;
   remember?: (op: ApplicationOperation) => void;
   recover?: () => void;
   journal?: boolean;
@@ -20,9 +22,16 @@ export function OperationView({
   close,
   remember,
   title,
+  cluster,
   recover,
   journal,
 }: Props) {
+  const [planning, plan] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const leave = useCallback(() => {
+    plan(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }, []);
   const [tick, refresh] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const result = useData<ApplicationOperation>(
@@ -77,6 +86,8 @@ export function OperationView({
   }, [op, settled, remember]);
   const recovery =
     settled && ["reserved", "denied"].includes(op.state) && !op.uid;
+  if (planning && ready)
+    return <Maintenance op={op} cluster={cluster} close={leave} />;
   return (
     <article className="guide-panel guide-readback">
       <h2 ref={heading} tabIndex={-1}>
@@ -154,6 +165,11 @@ export function OperationView({
           >
             Open {title || op.name} <ExternalLink aria-hidden size={16} />
           </a>
+        )}
+        {ready && (
+          <button ref={trigger} onClick={() => plan(true)}>
+            Plan update
+          </button>
         )}
         {recovery && recover && (
           <button onClick={recover}>Review recovery</button>

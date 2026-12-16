@@ -29,6 +29,15 @@ export type ApplicationConfirmation = {
   idempotencyKey: string;
 };
 
+export type ApplicationUpdatePlan = {
+  operation: ApplicationOperation;
+  current: ApplicationDetail;
+  candidate?: ApplicationDetail;
+  sourceRevision: number;
+  sourceDigest: string;
+  blockers: Array<string>;
+};
+
 export type ApplicationOperation = {
   privateService?: string;
   privatePort?: number;
@@ -157,6 +166,8 @@ export type ApplicationGuidance = {
   suggestedName: string;
   preferredIsolation: string;
   profiles: Array<ApplicationProfileGuide>;
+  chartDigest?: string;
+  imageDigests?: Array<string>;
 };
 
 export type ApplicationProfileGuide = {
@@ -172,6 +183,10 @@ export type ApplicationProfileGuide = {
   installerResources: Array<string>;
   elevatedAccess: Array<string>;
   exclusions: Array<string>;
+  retainExistingClaims?: Array<string>;
+  backupInputs?: Array<string>;
+  migration?: string;
+  recovery?: string;
 };
 
 export type ApplicationSizing = {

@@ -30,6 +30,15 @@ type ApplicationConfirmation struct {
 	IdempotencyKey   string            `json:"idempotencyKey"`
 }
 
+type ApplicationUpdatePlan struct {
+	Operation      ApplicationOperation `json:"operation"`
+	Current        ApplicationDetail    `json:"current"`
+	Candidate      *ApplicationDetail   `json:"candidate,omitempty"`
+	SourceRevision int                  `json:"sourceRevision"`
+	SourceDigest   string               `json:"sourceDigest"`
+	Blockers       []string             `json:"blockers"`
+}
+
 type ApplicationOperation struct {
 	PrivateService string         `json:"privateService,omitempty"`
 	PrivatePort    *int           `json:"privatePort,omitempty"`
@@ -158,21 +167,27 @@ type ApplicationGuidance struct {
 	SuggestedName      string                    `json:"suggestedName"`
 	PreferredIsolation string                    `json:"preferredIsolation"`
 	Profiles           []ApplicationProfileGuide `json:"profiles"`
+	ChartDigest        string                    `json:"chartDigest,omitempty"`
+	ImageDigests       []string                  `json:"imageDigests,omitempty"`
 }
 
 type ApplicationProfileGuide struct {
-	Profile            string                     `json:"profile"`
-	Workload           string                     `json:"workload"`
-	Minimum            *ApplicationSizing         `json:"minimum,omitempty"`
-	Recommended        *ApplicationSizing         `json:"recommended,omitempty"`
-	Storage            []ApplicationMount         `json:"storage"`
-	Endpoints          []ApplicationEndpointGuide `json:"endpoints"`
-	Dependencies       []ApplicationPrerequisite  `json:"dependencies"`
-	RuntimeApiAccess   bool                       `json:"runtimeApiAccess"`
-	HostReads          []string                   `json:"hostReads"`
-	InstallerResources []string                   `json:"installerResources"`
-	ElevatedAccess     []string                   `json:"elevatedAccess"`
-	Exclusions         []string                   `json:"exclusions"`
+	Profile              string                     `json:"profile"`
+	Workload             string                     `json:"workload"`
+	Minimum              *ApplicationSizing         `json:"minimum,omitempty"`
+	Recommended          *ApplicationSizing         `json:"recommended,omitempty"`
+	Storage              []ApplicationMount         `json:"storage"`
+	Endpoints            []ApplicationEndpointGuide `json:"endpoints"`
+	Dependencies         []ApplicationPrerequisite  `json:"dependencies"`
+	RuntimeApiAccess     bool                       `json:"runtimeApiAccess"`
+	HostReads            []string                   `json:"hostReads"`
+	InstallerResources   []string                   `json:"installerResources"`
+	ElevatedAccess       []string                   `json:"elevatedAccess"`
+	Exclusions           []string                   `json:"exclusions"`
+	RetainExistingClaims []string                   `json:"retainExistingClaims,omitempty"`
+	BackupInputs         []string                   `json:"backupInputs,omitempty"`
+	Migration            string                     `json:"migration,omitempty"`
+	Recovery             string                     `json:"recovery,omitempty"`
 }
 
 type ApplicationSizing struct {

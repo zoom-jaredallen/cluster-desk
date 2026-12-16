@@ -350,109 +350,127 @@ export function guidedTests(test, fixture, base) {
           },
         }),
       );
-      await page.route("**/api/v1/marketplace/applications**", (r) =>
-        r.fulfill({
-          json: r.request().url().includes("/versions/")
-            ? {
-                summary,
-                description: "Private application.",
-                profiles: ["private"],
-                fields: [
-                  {
-                    profile: "private",
-                    id: "quality",
-                    label: "Playback quality",
-                    type: "enum",
-                    help: "",
-                    choices: ["Original", "Low"],
-                    required: true,
-                    defaultJson: '"Original"',
-                  },
-                  ...(library
-                    ? [
-                        {
-                          profile: "private",
-                          id: "media",
-                          type: "existingFilesystemClaim",
-                          required: true,
-                          label: "Media volume",
-                          help: "Existing library.",
-                        },
-                      ]
-                    : []),
-                  {
-                    profile: "private",
-                    id: "config",
-                    type: "existingFilesystemClaim",
-                    required: true,
-                    label: "Settings volume",
-                    help: "Choose an existing volume.",
-                  },
-                ],
-                evidence: [],
-                versions: [],
-                lifecycle: ["private: retain config"],
-                reconcilers: ["k3s"],
-                guidance: {
-                  suggestedName: "ignore-me",
-                  chartDefault,
-                  chartVersion: "3.7.0",
-                  preferredIsolation: "dedicated",
-                  profiles: [
+      const current = {
+        summary,
+        description: "Private application.",
+        profiles: ["private"],
+        fields: [
+          {
+            profile: "private",
+            id: "quality",
+            label: "Playback quality",
+            type: "enum",
+            help: "",
+            choices: ["Original", "Low"],
+            required: true,
+            defaultJson: '"Original"',
+          },
+          ...(library
+            ? [
+                {
+                  profile: "private",
+                  id: "media",
+                  type: "existingFilesystemClaim",
+                  required: true,
+                  label: "Media volume",
+                  help: "Existing library.",
+                },
+              ]
+            : []),
+          {
+            profile: "private",
+            id: "config",
+            type: "existingFilesystemClaim",
+            required: true,
+            label: "Settings volume",
+            help: "Choose an existing volume.",
+          },
+        ],
+        evidence: [],
+        versions: [
+          { version: "1.1.0", digest: "sha256:" + "c".repeat(64) },
+          pin,
+        ],
+        lifecycle: ["private: retain config"],
+        reconcilers: ["k3s"],
+        guidance: {
+          suggestedName: "ignore-me",
+          chartDefault,
+          chartVersion: "3.7.0",
+          preferredIsolation: "dedicated",
+          profiles: [
+            {
+              profile: "private",
+              workload: "Direct play",
+              retainExistingClaims: ["media", "config"],
+              backupInputs: ["config"],
+              migration: "Settings format 1",
+              recovery: "Restore settings to a new volume.",
+              dependencies: [],
+              storage: [
+                ...(library
+                  ? [
+                      {
+                        input: "media",
+                        purpose: "library",
+                        mount: "/media",
+                        readOnly: true,
+                      },
+                    ]
+                  : []),
+                {
+                  input: "config",
+                  purpose: "settings",
+                  mount: "/config",
+                  readOnly: false,
+                },
+              ],
+              endpoints: [
+                {
+                  endpoint: "web",
+                  protocol: "http",
+                  defaultAudience: "cluster",
+                  ports: [
                     {
-                      profile: "private",
-                      workload: "Direct play",
-                      dependencies: [],
-                      storage: [
-                        ...(library
-                          ? [
-                              {
-                                input: "media",
-                                purpose: "library",
-                                mount: "/media",
-                                readOnly: true,
-                              },
-                            ]
-                          : []),
-                        {
-                          input: "config",
-                          purpose: "settings",
-                          mount: "/config",
-                          readOnly: false,
-                        },
-                      ],
-                      endpoints: [
-                        {
-                          endpoint: "web",
-                          protocol: "http",
-                          defaultAudience: "cluster",
-                          ports: [
-                            {
-                              servicePort: 8096,
-                              transport: "TCP",
-                              name: "web",
-                            },
-                          ],
-                          options: [
-                            {
-                              ...method,
-                              termination: "none",
-                              preferred: true,
-                              requirements: [],
-                              certificateSources: [],
-                            },
-                          ],
-                        },
-                      ],
-                      installerResources: ["services"],
-                      hostReads: [],
-                      elevatedAccess: [],
-                      runtimeApiAccess: false,
-                      exclusions: [],
+                      servicePort: 8096,
+                      transport: "TCP",
+                      name: "web",
+                    },
+                  ],
+                  options: [
+                    {
+                      ...method,
+                      termination: "none",
+                      preferred: true,
+                      requirements: [],
+                      certificateSources: [],
                     },
                   ],
                 },
-              }
+              ],
+              installerResources: ["services"],
+              hostReads: [],
+              elevatedAccess: [],
+              runtimeApiAccess: false,
+              exclusions: [],
+            },
+          ],
+        },
+      };
+      const candidate = structuredClone(current);
+      Object.assign(candidate.summary, current.versions[0]);
+      candidate.guidance.chartVersion = "3.8.0";
+      const changes = candidate.guidance.profiles[0];
+      changes.migration = "Settings format 2 requires migration.";
+      changes.storage[0].readOnly = false;
+      changes.endpoints[0].options[0].audience = "lan";
+      changes.endpoints[0].options[0].serviceType = "LoadBalancer";
+      changes.runtimeApiAccess = true;
+      let updateReads = 0;
+      await page.route("**/api/v1/marketplace/applications**", (r) =>
+        r.fulfill({
+          json: r.request().url().includes("/versions/")
+            ? current
             : {
                 items: [summary],
                 categories: ["Home", "Files"],
@@ -514,6 +532,42 @@ export function guidedTests(test, fixture, base) {
         if (r.request().method() === "GET") {
           if (path.endsWith("app-installs"))
             return r.fulfill({ json: { items: confirms ? [op] : [] } });
+          if (path.endsWith("/update-plan")) {
+            assert.equal(
+              path,
+              "/api/v1/namespaces/" +
+                ns +
+                "/management/app-installs/operations/" +
+                op.id +
+                "/update-plan",
+            );
+            assert.equal(
+              new URL(r.request().url()).searchParams.get("uid"),
+              op.uid,
+            );
+            updateReads++;
+            if (updateReads === 4)
+              return r.fulfill({
+                status: 409,
+                json: { message: "Release identity changed" },
+              });
+            return r.fulfill({
+              json: {
+                operation: {
+                  ...op,
+                  state: "endpointsReady",
+                  privateService: "owned-web",
+                  privatePort: 8096,
+                },
+                current:
+                  updateReads === 3 ? { ...current, versions: [pin] } : current,
+                candidate: updateReads === 1 ? candidate : undefined,
+                sourceRevision: 42,
+                sourceDigest: "sha256:" + "e".repeat(64),
+                blockers: ["Verify the backup before updating."],
+              },
+            });
+          }
           reads++;
           return r.fulfill({
             json: {
@@ -694,6 +748,41 @@ export function guidedTests(test, fixture, base) {
         .getByRole("link", { name: "Open " + title, exact: true })
         .waitFor();
       await capture("ready");
+      if (id === "jellyfin") {
+        await button("Plan update").click();
+        await page
+          .getByText("Settings format 2 requires migration.", { exact: true })
+          .waitFor();
+        const panel = page.getByRole("region", { name: "Update review" });
+        const text = await panel.innerText();
+        for (const term of [
+          "Home lab",
+          "3.7.0",
+          "3.8.0",
+          "/media",
+          "read-only",
+          "writable",
+          "LoadBalancer",
+          "8096",
+          "Runtime API",
+          "Verify the backup",
+        ])
+          assert.ok(text.includes(term), term);
+        assert.ok(await button("Apply update").isDisabled());
+        await capture("update");
+        await button("Check again").click();
+        await panel.getByRole("alert").waitFor();
+        assert.equal(await panel.getByText(/Settings format 2/).count(), 0);
+        await button("Check again").click();
+        await page.getByText(/No newer package/).waitFor();
+        assert.equal(await button("Apply update").count(), 0);
+        await button("Check again").click();
+        await panel.getByRole("alert").waitFor();
+        assert.equal(await panel.getByText(/Settings format 2/).count(), 0);
+        await page.keyboard.press("Escape");
+        await button("Plan update").waitFor();
+        assert.equal(updateReads, 4);
+      }
       assert.equal(confirms, 1);
       await button("Return to results").click();
       await button("View " + title).waitFor();

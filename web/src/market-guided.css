@@ -307,3 +307,24 @@
   color: var(--muted);
   font-weight: 400;
 }
+.guide .guide-maintenance {
+  max-width: 960px;
+  margin-inline: auto;
+}
+.guide .guide-diff > div {
+  grid-template-columns: minmax(120px, 22%) repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.guide-diff small {
+  margin-bottom: 4px;
+}
+@media (max-width: 700px) {
+  .guide .guide-diff > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .guide-diff dt {
+    color: var(--ink);
+    font-weight: 650;
+  }
+}

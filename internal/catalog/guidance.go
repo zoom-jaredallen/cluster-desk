@@ -14,24 +14,29 @@ func applicationGuidance(t app.Template) *client.ApplicationGuidance {
 	out := &client.ApplicationGuidance{
 		ChartDefault:       d.Namespace.ChartDefault,
 		ChartVersion:       t.Spec.Distribution.Version,
+		ChartDigest:        t.Spec.Distribution.ArchiveDigest,
 		SuggestedName:      d.Namespace.SuggestedName,
 		PreferredIsolation: d.Namespace.PreferredIsolation,
 		Profiles:           []client.ApplicationProfileGuide{},
 	}
 	for _, p := range d.Profiles {
 		g := client.ApplicationProfileGuide{
-			Profile:            p.ID,
-			Workload:           p.Resources.Workload,
-			Minimum:            applicationSizing(p.Resources.Minimum),
-			Recommended:        applicationSizing(p.Resources.Recommended),
-			Storage:            []client.ApplicationMount{},
-			Endpoints:          []client.ApplicationEndpointGuide{},
-			Dependencies:       []client.ApplicationPrerequisite{},
-			HostReads:          append([]string{}, p.Permissions.HostReads...),
-			InstallerResources: append([]string{}, p.Permissions.InstallerResources...),
-			RuntimeApiAccess:   p.Permissions.RuntimeAPIAccess,
-			ElevatedAccess:     append([]string{}, p.Permissions.ElevatedAccess...),
-			Exclusions:         append([]string{}, p.Qualification.Exclusions...),
+			Profile:              p.ID,
+			RetainExistingClaims: append([]string{}, p.Lifecycle.RetainExistingClaims...),
+			BackupInputs:         append([]string{}, p.Lifecycle.BackupInputs...),
+			Recovery:             p.Lifecycle.Recovery,
+			Migration:            p.Lifecycle.Migration,
+			Workload:             p.Resources.Workload,
+			Minimum:              applicationSizing(p.Resources.Minimum),
+			Recommended:          applicationSizing(p.Resources.Recommended),
+			Storage:              []client.ApplicationMount{},
+			Endpoints:            []client.ApplicationEndpointGuide{},
+			Dependencies:         []client.ApplicationPrerequisite{},
+			HostReads:            append([]string{}, p.Permissions.HostReads...),
+			InstallerResources:   append([]string{}, p.Permissions.InstallerResources...),
+			RuntimeApiAccess:     p.Permissions.RuntimeAPIAccess,
+			ElevatedAccess:       append([]string{}, p.Permissions.ElevatedAccess...),
+			Exclusions:           append([]string{}, p.Qualification.Exclusions...),
 		}
 		for _, m := range p.Storage {
 			g.Storage = append(g.Storage, client.ApplicationMount{

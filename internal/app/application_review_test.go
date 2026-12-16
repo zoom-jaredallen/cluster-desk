@@ -183,8 +183,23 @@ func TestApplicationConfirmation(t *testing.T) {
 			}
 			engine.server.Writes = false
 			observe("reconciling")
+			checkBlocked := func(uid string) {
+				t.Helper()
+				req := httptest.NewRequest("GET", "/operations/"+op.Id+"/update-plan?uid="+uid, nil)
+				req.SetPathValue("ns", "media")
+				req.SetPathValue("id", op.Id)
+				before := writes.Load()
+				w := httptest.NewRecorder()
+				if err := engine.updatePlan(w, req, upstream.Client()); err == nil || writes.Load() != before || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "private, no-store" {
+					t.Fatal("unverified update escaped the read boundary")
+				}
+			}
+			checkBlocked("")
+			checkBlocked("wrong-owner")
+			checkBlocked("owned")
 			override.Store(true)
 			observe("investigate")
+			checkBlocked("owned")
 			override.Store(false)
 			mu.Lock()
 			owner.SetUID("replaced")

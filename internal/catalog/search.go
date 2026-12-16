@@ -118,30 +118,7 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 	if err != nil {
 		return detail, err
 	}
-	t := pkg.Template
-	detail = client.ApplicationDetail{Guidance: applicationGuidance(t), Versions: state.sources[k.Repository].history[k.ID], Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
-	for _, p := range t.Spec.Deployment.Profiles {
-		detail.Profiles = append(detail.Profiles, p.ID)
-		for _, f := range p.Configuration.Inputs {
-			field := client.ApplicationField{Profile: p.ID, Id: f.ID, Type: f.Type, Label: f.Label, Help: f.Help, Required: f.Required, Choices: f.Choices, Minimum: f.Minimum, Maximum: f.Maximum, RequiredKeys: f.RequiredKeys}
-			if f.When != nil {
-				field.ConditionField = f.When.Field
-				v, _ := json.Marshal(f.When.Equals)
-				field.ConditionEqualsJson = string(v)
-			}
-			if f.Default != nil {
-				v, _ := json.Marshal(f.Default)
-				field.DefaultJson = string(v)
-			}
-			detail.Fields = append(detail.Fields, field)
-		}
-		for _, ref := range p.Credentials {
-			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: ref.ID, Label: ref.Purpose, Help: "Select an authorized Secret reference.", Type: "existingSecret", Required: true, RequiredKeys: ref.RequiredKeys})
-		}
-		for _, id := range p.Lifecycle.RetainExistingClaims {
-			detail.Lifecycle = append(detail.Lifecycle, p.ID+": retain "+id)
-		}
-	}
+	detail = projectApplication(pkg, row, state.sources[k.Repository].history[k.ID])
 	if err := ctx.Err(); err != nil {
 		return client.ApplicationDetail{}, err
 	}
@@ -216,4 +193,37 @@ func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (Verifie
 	}
 	source := state.sources[k.Repository]
 	return pkg, ApplicationSource{Signer: source.signer, RootDigest: source.hash, RootRevision: source.root.Revision}, nil
+}
+
+func projectApplication(pkg VerifiedApplication, row client.ApplicationSummary, versions []client.ApplicationVersion) client.ApplicationDetail {
+	t := pkg.Template
+	detail := client.ApplicationDetail{Guidance: applicationGuidance(t), Versions: versions, Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
+	for _, p := range t.Spec.Deployment.Profiles {
+		detail.Profiles = append(detail.Profiles, p.ID)
+		for _, f := range p.Configuration.Inputs {
+			field := client.ApplicationField{Profile: p.ID, Id: f.ID, Type: f.Type, Label: f.Label, Help: f.Help, Required: f.Required, Choices: f.Choices, Minimum: f.Minimum, Maximum: f.Maximum, RequiredKeys: f.RequiredKeys}
+			if f.When != nil {
+				field.ConditionField = f.When.Field
+				v, _ := json.Marshal(f.When.Equals)
+				field.ConditionEqualsJson = string(v)
+			}
+			if f.Default != nil {
+				v, _ := json.Marshal(f.Default)
+				field.DefaultJson = string(v)
+			}
+			detail.Fields = append(detail.Fields, field)
+		}
+		for _, ref := range p.Credentials {
+			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: ref.ID, Label: ref.Purpose, Help: "Select an authorized Secret reference.", Type: "existingSecret", Required: true, RequiredKeys: ref.RequiredKeys})
+		}
+		for _, id := range p.Lifecycle.RetainExistingClaims {
+			detail.Lifecycle = append(detail.Lifecycle, p.ID+": retain "+id)
+		}
+	}
+
+	for _, image := range pkg.Lock.Images {
+		_, digest, _ := strings.Cut(image.Ref, "@")
+		detail.Guidance.ImageDigests = append(detail.Guidance.ImageDigests, digest)
+	}
+	return detail
 }

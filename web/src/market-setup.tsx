@@ -465,6 +465,7 @@ function SetupForm({
   if (op)
     return (
       <OperationView
+        cluster={identity?.clusterName}
         initial={op}
         title={summary.title}
         remember={remember}
