@@ -108,7 +108,7 @@ export function Marketplace({
     redraw((n) => n + 1);
   }
   function showViewers(view: MarketTab | null) {
-    const applications = view === "applications" && identity?.applicationCatalog;
+    const applications = view === "applications" && identity?.applicationCatalog && guided;
     location.hash = marketURL({
       view: applications ? "" : view ?? "",
       guided: applications ? "1" : "",

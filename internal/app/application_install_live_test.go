@@ -20,6 +20,14 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// The signed package comparison is tested in internal/catalog. This fixture
+// isolates the handoff from a real observed release to the comparison reader.
+type observedFixture struct{ privateFixture }
+
+func (f observedFixture) UpdatePlan(_ context.Context, op client.ApplicationOperation) (client.ApplicationUpdatePlan, error) {
+	return client.ApplicationUpdatePlan{Operation: op, Blockers: []string{"Isolated fixture"}}, nil
+}
+
 // Test-only controller adapter for the project Pi. The harness owns the
 // namespace, its two empty PVCs, the private proxy and UID-guarded teardown.
 func TestIsolatedApplicationInstall(t *testing.T) {
@@ -161,6 +169,16 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 				t.Fatal("missing private access handoff")
 			}
 			t.Log("ready workload and owned service endpoints")
+			reader := installationEngine{server: s, resolver: observedFixture{f}}
+			check := httptest.NewRequest("GET", "/operations/"+op.Id+"/update-plan?uid="+op.UID, nil)
+			check.SetPathValue("ns", ns)
+			check.SetPathValue("id", op.Id)
+			response := httptest.NewRecorder()
+			var comparison client.ApplicationUpdatePlan
+			if err := reader.updatePlan(response, check, c); err != nil || json.Unmarshal(response.Body.Bytes(), &comparison) != nil || comparison.Operation.UID != op.UID || comparison.Operation.PrivateService != current.PrivateService || comparison.Operation.Package != op.Package || comparison.Operation.PrivatePort == nil || *comparison.Operation.PrivatePort != *current.PrivatePort {
+				t.Fatal("update comparison lost the installation", err)
+			}
+			t.Log("fresh update observation matched owner, package and service")
 			health, err := c.Get(base + "/api/v1/namespaces/" + ns + "/services/" + healthPath)
 			if err == nil {
 				health.Body.Close()

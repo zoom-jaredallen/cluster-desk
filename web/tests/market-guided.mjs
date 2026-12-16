@@ -1,7 +1,8 @@
 // Real application shell, isolated catalog and controller responses.
 import assert from "node:assert/strict";
-// Chrome sometimes rounds a few antialiased icon edges differently on wide
-// surfaces. Compare decoded pixels only when the two PNGs differ.
+// Layout, artwork, text and styles must match exactly. Chrome can round
+// gradient and antialiasing samples differently under load. Limit both
+// per-channel and mean error when comparing those decoded samples.
 async function sameHome(page, first, second) {
   if (first.equals(second)) return true;
   return page.evaluate(
@@ -20,7 +21,7 @@ async function sameHome(page, first, second) {
         }),
       );
       if (a.width !== b.width || a.height !== b.height) return false;
-      let changed = 0;
+      let total = 0;
       for (let i = 0; i < a.data.length; i += 4) {
         let delta = 0;
         for (let channel = 0; channel < 4; channel++)
@@ -28,9 +29,10 @@ async function sameHome(page, first, second) {
             delta,
             Math.abs(a.data[i + channel] - b.data[i + channel]),
           );
-        if (delta > 8 || (delta && ++changed > 8)) return false;
+        if (delta > 14) return false;
+        total += delta;
       }
-      return true;
+      return total <= 0.1 * a.width * a.height;
     },
     [first, second].map(
       (buffer) => "data:image/png;base64," + buffer.toString("base64"),
@@ -164,6 +166,28 @@ export function guidedTests(test, fixture, base) {
               requestAnimationFrame(() => requestAnimationFrame(resolve)),
             );
           }, dark);
+          const layout = await home.evaluate((root) => {
+            const origin = root.getBoundingClientRect();
+            return [
+              root.innerText,
+              ...Array.from(root.querySelectorAll("*"), (el) => {
+                const rect = el.getBoundingClientRect();
+                const style = getComputedStyle(el);
+                return [
+                  el.tagName,
+                  rect.x - origin.x,
+                  rect.y - origin.y,
+                  rect.width,
+                  rect.height,
+                  style.font,
+                  style.color,
+                  style.background,
+                  style.border,
+                  style.borderRadius,
+                ];
+              }),
+            ];
+          });
           const pixels = await home.screenshot({
             animations: "disabled",
             caret: "hide",
@@ -175,16 +199,31 @@ export function guidedTests(test, fixture, base) {
                 ".png"
               : undefined,
           });
-          if (enabled)
+          if (enabled) {
+            const original = baseline.get(key);
             assert.ok(
-              await sameHome(page, baseline.get(key), pixels),
+              JSON.stringify(layout) === original.layout,
+              key + " layout changed on mount",
+            );
+            assert.ok(
+              await sameHome(page, original.pixels, pixels),
               key + " changed on mount",
             );
-          else baseline.set(key, pixels);
+          } else baseline.set(key, { layout: JSON.stringify(layout), pixels });
         }
       }
     }
     assert.equal(requests, 0);
+    await button("Applications").click();
+    await home.getByRole("region", { name: "Application catalog" }).waitFor();
+    await home.getByRole("link", { name: "Browse built-in packages" }).click();
+    await page.route("**/management/marketapps", (r) =>
+      r.fulfill({ json: { items: [], canCreate: true } }),
+    );
+    await button("Applications").click();
+    await home.locator(".helm-apps").waitFor();
+    await button("Discover").click();
+    await home.getByText("Lights on at sunset.").waitFor();
     await button("Applications").click();
     await home.getByRole("region", { name: "Application catalog" }).waitFor();
     await button("Discover").click();

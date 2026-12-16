@@ -288,6 +288,7 @@ Reuse the current Go server, generated clients, Kubernetes transport, Activity a
 | `POST …/app-installs/plan` | Accept partial intent, audiences and typed answers. Return state, digest, selected option per endpoint, alternatives, evidence, blockers, warnings and pending checks. No token, writes or reservations. |
 | `POST …/app-installs/review` | Require complete intent, prior identity for changes and the selected plan digest. Recompute eligibility and reject drift. Return requirements, rendered diff, permissions, retention, exposure, risks, expiry and opaque review token only when eligible. No writes. |
 | `POST …/app-installs/confirm` | On explicit Install, submit the same intent and plan digest, automatically bound release name, token and idempotency key. Return an operation reference or a Git proposal. Status 202 means accepted. |
+| `GET …/app-installs/operations/{id}/update-plan?uid=…` | Recheck the actor, namespace, controller identity and observed endpoints. Compare the exact installed package with the newest version under the same signed root. Return source proof, declared data and access changes and blockers. Never issue a write token. |
 | `GET …/app-installs/operations/{id}` | Return authorized progress, last observed state, redacted failures, next check and recovery actions. Persist a record even after removal. |
 
 Example planning request for `POST /api/v1/namespaces/media/management/app-installs/plan` uses illustrative identity placeholders. The namespace was explicitly chosen. This operator wants a cluster-only deployment.
@@ -446,7 +447,7 @@ The lead updates the table after each phase. An owner selection applies only to 
 | 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Private K3s planning verified · restricted Phase 6 | [Results and review](app-marketplace/phase-05.md) |
 | 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | Isolated K3s verified · live qualification remains open | [Work record](app-marketplace/phase-06.md) |
 | 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Design A implemented · pilot qualification open | [Review and pilot gates](app-marketplace/phase-07.md) |
-| 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Offline alternatives reviewed · selection pending | [Lifecycle designs and checks](app-marketplace/phase-08.md) |
+| 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Design A selected · read-only update comparison · live gates open | [Lifecycle designs and checks](app-marketplace/phase-08.md) |
 | 9 · UI and reusable templates | SDK and UI owners · preview, repository and preset tools | Pending | Cross-namespace reuse without leakage |
 | 10 · Catalog expansion | Catalog maintainers · per-app packages and tests | Pending | 20 eligible apps plus reserve evidence |
 | 11 · Release and operations | QA, independent reviewer and release coordinator · both repositories | Pending | Published catalog, recovery drill and handover |
@@ -507,6 +508,7 @@ One integrator owns API source, generated clients, shared navigation, release co
 
 ### Phase 7 · Design and deliver the first complete UI journey
 
+- Preserve the illustrated Discover home, existing app shortcuts, viewer packages, controller catalog and theme tokens. With the same inventory, mounting the signed directory alone must leave the rendered home unchanged. Open guided browsing through Applications or search. Verify both themes at phone, desktop and wide sizes and test the return path after any Marketplace routing change.
 - Create three Impeccable click-throughs for **find → install → recover from failure → open** using the common brief. Run both critique processes, obtain the owner's choice and attach the approved artifacts before UI implementation.
 - Replace hardcoded discovery for new applications with summaries and generated forms. Show target, owner, the planner’s recommendation and reasons, unmet requirements, persistent data, exposure and cost. Replan after relevant edits. Link failures to evidence, preserve valid answers through correction and invalidate stale reviews. Provide an explicit return to the filtered inventory.
 - Use the existing light and dark theme tokens. Set the release to the canonical application ID. Preselect the chart’s documented namespace if supplied by `spec.deployment.namespace.chartDefault` and validated. Otherwise use the lowercase application ID, preserving hyphens. Keep `suggestedName` for compatibility. It cannot establish an upstream default. Show the target and controller on review. Changing the namespace drops bound references and invalidates the review. Never silently create a namespace or select a different one after a denial.

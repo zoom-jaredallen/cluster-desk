@@ -12,6 +12,12 @@ The guided catalog is a feature-branch preview. **Discover** keeps its illustrat
 
 **Service endpoints ready** means the controller and workload checks have passed. A browser address requires separate verification. In the target namespace select **Apps** and **Check access**. For an eligible private HTTP Service, follow the loopback-only port-forward instructions on the same device after checking your kubectl context. Open the local port printed by kubectl. Stop the connection with Ctrl+C. No LAN route is created.
 
+### Review a possible app update
+
+In the installation namespace, open the operation in **Installed** or **History**. Once its endpoints are ready, choose **Plan update**. Check the cluster, namespace, release and controller. Compare the mounted paths, read-only settings, backup inputs, migration notes, access choices and permissions. The private service is observed separately. A route offered in a new package might never be enabled.
+
+**Check again** rereads the installation and signed package versions. If the controller identity changes or either package is unavailable, verify the installation and catalog before continuing. **Back to installation** or Escape closes the review. This preview cannot apply updates, restore data or remove a guided release. Confirm a tested backup and an isolated restore before considering a migration.
+
 See [signed repositories](registry.md) for the RC39 package specification, offline Git and OCI adapters, publisher grants and key rotation.
 
 Use **Discover** for the controller catalog, **Installed** for loaded viewers,
