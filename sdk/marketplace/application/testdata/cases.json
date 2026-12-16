@@ -1,0 +1,4258 @@
+[
+  {
+    "name": "nginx",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "nginx",
+        "version": "1.0.0",
+        "title": "nginx",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/nginx"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "nginx",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:723886a6d334f0ca2dc7f8258e249a39edce5668fde7531bc56798587e626804"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "nginx",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:983acf62850e6e08dc49b12b41b1eb51099a4c9b4c5a0ed5b8ae8ec5548c7fbc",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "nginx"
+          ],
+          "digest": "sha256:7c47590deeb2156d5315a8a2233d275073e47e6e727c742d0ad4cb180c74636e"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:983acf62850e6e08dc49b12b41b1eb51099a4c9b4c5a0ed5b8ae8ec5548c7fbc",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/scope": {
+            "state": "unknown"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "nginx"
+          ],
+          "digest": "sha256:7c47590deeb2156d5315a8a2233d275073e47e6e727c742d0ad4cb180c74636e"
+        }
+      }
+    },
+    "want": "unverified",
+    "reason": "network/web/home/scope"
+  },
+  {
+    "name": "jellyfin",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "jellyfin",
+        "version": "1.0.0",
+        "title": "Jellyfin",
+        "description": "Stream an existing media library to home devices.",
+        "categories": [
+          "Media"
+        ],
+        "documentation": "https://github.com/jellyfin/jellyfin-helm"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://jellyfin.github.io/jellyfin-helm",
+          "name": "jellyfin",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:d649534398b4e04f08ab6a38f7344f09ac7d6d9767dc000820c7e61d9f7a8b8b"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "jellyfin",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "direct-play",
+              "resources": {
+                "workload": "Single direct stream without transcoding",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [
+                {
+                  "input": "config",
+                  "purpose": "settings",
+                  "mount": "/config",
+                  "readOnly": false
+                },
+                {
+                  "input": "media",
+                  "purpose": "library",
+                  "mount": "/media",
+                  "readOnly": true
+                }
+              ],
+              "configuration": {
+                "inputs": [
+                  {
+                    "id": "config",
+                    "label": "Jellyfin settings",
+                    "help": "Choose a dedicated writable volume.",
+                    "type": "existingFilesystemClaim",
+                    "required": true,
+                    "valuesPath": [
+                      "persistence",
+                      "config",
+                      "existingClaim"
+                    ]
+                  },
+                  {
+                    "id": "media",
+                    "label": "Media library",
+                    "help": "Choose the volume containing your movies and music.",
+                    "type": "existingFilesystemClaim",
+                    "required": true,
+                    "valuesPath": [
+                      "persistence",
+                      "media",
+                      "existingClaim"
+                    ]
+                  }
+                ],
+                "distinctInputs": [
+                  [
+                    "config",
+                    "media"
+                  ]
+                ],
+                "fixedValues": {
+                  "image": {
+                    "tag": "12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771"
+                  },
+                  "persistence": {
+                    "media": {
+                      "readOnly": true
+                    }
+                  },
+                  "resources": {
+                    "requests": {
+                      "cpu": "500m",
+                      "memory": "512Mi"
+                    }
+                  },
+                  "serviceAccount": {
+                    "automount": false
+                  },
+                  "service": {
+                    "type": "ClusterIP"
+                  }
+                }
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 8096,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/health"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [
+                  "config",
+                  "media"
+                ],
+                "backupInputs": [
+                  "config"
+                ]
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": [
+                  "Create an administrator privately",
+                  "Add /media as a library",
+                  "Test playback"
+                ]
+              },
+              "qualification": {
+                "scenarios": [
+                  "direct-play",
+                  "restart",
+                  "restore-settings"
+                ],
+                "exclusions": [
+                  "hardware-transcoding"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "direct-play",
+        "release": "test",
+        "audiences": {
+          "web": "cluster"
+        },
+        "answers": {
+          "config": "settings",
+          "media": "library"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:ea2a76db8ba7c1a2607d86d003b8f4664ccf39bf78db49b1fd967675674bd2bb",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/config/settings": {
+            "state": "satisfied",
+            "identity": "uid-settings"
+          },
+          "binding/media/library": {
+            "state": "satisfied",
+            "identity": "uid-library"
+          },
+          "network/web/internal/scope": {
+            "state": "satisfied"
+          },
+          "network/web/internal/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/binding": {
+            "state": "satisfied"
+          },
+          "network/web/internal/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/internal/TCP/8096": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [
+            {
+              "input": "config",
+              "purpose": "settings",
+              "mount": "/config",
+              "readOnly": false
+            },
+            {
+              "input": "media",
+              "purpose": "library",
+              "mount": "/media",
+              "readOnly": true
+            }
+          ],
+          "images": [
+            "jellyfin"
+          ],
+          "digest": "sha256:5c4513ca094dcefd43740fc7fb8d1685e2e55b596514f242d518ae90e077c0cf"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "direct-play",
+        "release": "test",
+        "audiences": {
+          "web": "cluster"
+        },
+        "answers": {
+          "config": "settings",
+          "media": "settings"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:ea2a76db8ba7c1a2607d86d003b8f4664ccf39bf78db49b1fd967675674bd2bb",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/config/settings": {
+            "state": "satisfied",
+            "identity": "uid-settings"
+          },
+          "binding/media/library": {
+            "state": "satisfied",
+            "identity": "uid-library"
+          },
+          "network/web/internal/scope": {
+            "state": "satisfied"
+          },
+          "network/web/internal/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/binding": {
+            "state": "satisfied"
+          },
+          "network/web/internal/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/internal/TCP/8096": {
+            "state": "satisfied"
+          },
+          "binding/media/settings": {
+            "state": "satisfied",
+            "identity": "uid-settings"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [
+            {
+              "input": "config",
+              "purpose": "settings",
+              "mount": "/config",
+              "readOnly": false
+            },
+            {
+              "input": "media",
+              "purpose": "library",
+              "mount": "/media",
+              "readOnly": true
+            }
+          ],
+          "images": [
+            "jellyfin"
+          ],
+          "digest": "sha256:5c4513ca094dcefd43740fc7fb8d1685e2e55b596514f242d518ae90e077c0cf"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "distinctInputs"
+  },
+  {
+    "name": "plex",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "plex",
+        "version": "1.0.0",
+        "title": "plex",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/plex"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "plex",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:d5a2dde5f422d5de991ab5ba5b34515bdf56999e4966ad908ac343ab6df832a3"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "plex",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [
+                {
+                  "input": "config",
+                  "purpose": "config",
+                  "mount": "/config",
+                  "readOnly": false
+                }
+              ],
+              "configuration": {
+                "inputs": [
+                  {
+                    "id": "config",
+                    "label": "config",
+                    "help": "Select config",
+                    "type": "existingFilesystemClaim",
+                    "required": true,
+                    "valuesPath": [
+                      "config",
+                      "name"
+                    ]
+                  }
+                ],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "media",
+                    "service": "media",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "media-tcp",
+                        "servicePort": 32400,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "stableAddress": true,
+                    "fixedClientPort": 32400,
+                    "serviceTypePath": [
+                      "media",
+                      "type"
+                    ],
+                    "options": [
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "LoadBalancer",
+                        "route": "none",
+                        "tls": "offInternal",
+                        "requirements": [
+                          "advertised-address"
+                        ]
+                      }
+                    ],
+                    "preferred": {
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "statefulsets.apps",
+                  "serviceaccounts",
+                  "services"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "StatefulSet",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "media",
+                    "type": "tcp"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [
+                  "config"
+                ],
+                "backupInputs": [
+                  "config"
+                ]
+              },
+              "experience": {
+                "destinations": [],
+                "onboarding": [
+                  "Test private playback"
+                ]
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "media": "lan"
+        },
+        "answers": {
+          "config": "bound-config"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:236231644506331cdcdb88c7af6e4df3ace3a6e001f162da6c6d39dca1cbf815",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/config/bound-config": {
+            "state": "satisfied",
+            "identity": "uid-bound-config"
+          },
+          "network/media/home/scope": {
+            "state": "satisfied"
+          },
+          "network/media/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/media/home/binding": {
+            "state": "satisfied"
+          },
+          "network/media/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/media/home/stable": {
+            "state": "satisfied"
+          },
+          "network/media/home/advertised-address": {
+            "state": "satisfied"
+          },
+          "network/media/home/TCP/32400": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "statefulsets.apps",
+            "serviceaccounts",
+            "services"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "StatefulSet",
+              "count": 1
+            }
+          ],
+          "mounts": [
+            {
+              "input": "config",
+              "purpose": "config",
+              "mount": "/config",
+              "readOnly": false
+            }
+          ],
+          "images": [
+            "plex"
+          ],
+          "digest": "sha256:3701546e20630edecedcc5a9413d01045f7ea0638aeef9669dfae72f0558f46b"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "media": "lan"
+        },
+        "answers": {
+          "config": "bound-config"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:236231644506331cdcdb88c7af6e4df3ace3a6e001f162da6c6d39dca1cbf815",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/config/bound-config": {
+            "state": "satisfied",
+            "identity": "uid-bound-config"
+          },
+          "network/media/home/scope": {
+            "state": "satisfied"
+          },
+          "network/media/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/media/home/binding": {
+            "state": "satisfied"
+          },
+          "network/media/home/ports-free": {
+            "state": "incompatible"
+          },
+          "network/media/home/stable": {
+            "state": "satisfied"
+          },
+          "network/media/home/advertised-address": {
+            "state": "satisfied"
+          },
+          "network/media/home/TCP/32400": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "statefulsets.apps",
+            "serviceaccounts",
+            "services"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "StatefulSet",
+              "count": 1
+            }
+          ],
+          "mounts": [
+            {
+              "input": "config",
+              "purpose": "config",
+              "mount": "/config",
+              "readOnly": false
+            }
+          ],
+          "images": [
+            "plex"
+          ],
+          "digest": "sha256:3701546e20630edecedcc5a9413d01045f7ea0638aeef9669dfae72f0558f46b"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "network/media/home/ports-free"
+  },
+  {
+    "name": "pihole",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "pihole",
+        "version": "1.0.0",
+        "title": "pihole",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/pihole"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "pihole",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:10921911ff0d52203f1563181a7b60ce8041401ae88a1f0386593c7e40c86084"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "pihole",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  },
+                  {
+                    "id": "dns",
+                    "service": "dns",
+                    "applicationProtocol": "dns",
+                    "ports": [
+                      {
+                        "servicePortName": "dns-tcp",
+                        "servicePort": 53,
+                        "transport": "TCP"
+                      },
+                      {
+                        "servicePortName": "dns-udp",
+                        "servicePort": 53,
+                        "transport": "UDP"
+                      }
+                    ],
+                    "stableAddress": true,
+                    "fixedClientPort": 53,
+                    "serviceTypePath": [
+                      "dns",
+                      "type"
+                    ],
+                    "options": [
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "LoadBalancer",
+                        "route": "none",
+                        "tls": "offInternal"
+                      }
+                    ],
+                    "preferred": {
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  },
+                  {
+                    "endpoint": "dns",
+                    "type": "dns"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/admin",
+                    "audienceRole": "administrator"
+                  }
+                ],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan",
+          "dns": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:30c8c71a4e2a298f08bf87b67f5065bc7e5fd00edec60b36331dd21e2aad59fb",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "combined-exposure": {
+            "state": "satisfied"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          },
+          "network/dns/home/scope": {
+            "state": "satisfied"
+          },
+          "network/dns/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/dns/home/binding": {
+            "state": "satisfied"
+          },
+          "network/dns/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/dns/home/stable": {
+            "state": "satisfied"
+          },
+          "network/dns/home/TCP/53": {
+            "state": "satisfied"
+          },
+          "network/dns/home/UDP/53": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "pihole"
+          ],
+          "digest": "sha256:93addef4c1ca9d6370c3b50c66a69fd7c4b4432970326dd19b979b0b49999a94"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan",
+          "dns": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:30c8c71a4e2a298f08bf87b67f5065bc7e5fd00edec60b36331dd21e2aad59fb",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "combined-exposure": {
+            "state": "satisfied"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          },
+          "network/dns/home/scope": {
+            "state": "satisfied"
+          },
+          "network/dns/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/dns/home/binding": {
+            "state": "satisfied"
+          },
+          "network/dns/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/dns/home/stable": {
+            "state": "satisfied"
+          },
+          "network/dns/home/TCP/53": {
+            "state": "satisfied"
+          },
+          "network/dns/home/UDP/53": {
+            "state": "missing"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "pihole"
+          ],
+          "digest": "sha256:93addef4c1ca9d6370c3b50c66a69fd7c4b4432970326dd19b979b0b49999a94"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "network/dns/home/UDP/53"
+  },
+  {
+    "name": "samba",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "samba",
+        "version": "1.0.0",
+        "title": "samba",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/samba"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "samba",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:5f98b8fcc0a5467ef0f530ce9d4e41bc2f18bc16792bf6089488c77420f2c342"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "samba",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "files",
+                    "service": "files",
+                    "applicationProtocol": "smb",
+                    "ports": [
+                      {
+                        "servicePortName": "files-tcp",
+                        "servicePort": 445,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "stableAddress": true,
+                    "fixedClientPort": 445,
+                    "serviceTypePath": [
+                      "files",
+                      "type"
+                    ],
+                    "options": [
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "LoadBalancer",
+                        "route": "none",
+                        "tls": "offInternal"
+                      }
+                    ],
+                    "preferred": {
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "serviceaccounts",
+                  "services"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "files",
+                    "type": "tcp"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "files": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:57067d12074b42ec63dbedd4cfbc66adcc236f0f368998d4bf91a37d18698056",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "network/files/home/scope": {
+            "state": "satisfied"
+          },
+          "network/files/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/files/home/binding": {
+            "state": "satisfied"
+          },
+          "network/files/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/files/home/stable": {
+            "state": "satisfied"
+          },
+          "network/files/home/TCP/445": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "serviceaccounts",
+            "services"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "samba"
+          ],
+          "digest": "sha256:5cd7f80f65004ebb76ef5d47e1d0cce49d462ead297308977f7e9490f3d9c527"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "files": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:57067d12074b42ec63dbedd4cfbc66adcc236f0f368998d4bf91a37d18698056",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "network/files/home/scope": {
+            "state": "satisfied"
+          },
+          "network/files/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/files/home/binding": {
+            "state": "satisfied"
+          },
+          "network/files/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/files/home/stable": {
+            "state": "satisfied"
+          },
+          "network/files/home/TCP/445": {
+            "state": "incompatible"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "serviceaccounts",
+            "services"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "samba"
+          ],
+          "digest": "sha256:5cd7f80f65004ebb76ef5d47e1d0cce49d462ead297308977f7e9490f3d9c527"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "network/files/home/TCP/445"
+  },
+  {
+    "name": "home-assistant",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "home-assistant",
+        "version": "1.0.0",
+        "title": "home-assistant",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/home-assistant"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "home-assistant",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:b910e0dd8b7fb8ee449f0c15a9b5eca904ce025dac4b338a31de48d89c1a4b1c"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "home-assistant",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [
+                {
+                  "id": "multicast",
+                  "kind": "network",
+                  "capability": "multicast",
+                  "providers": [
+                    "cluster"
+                  ],
+                  "class": "required"
+                }
+              ],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge",
+                        "requirements": [
+                          "trusted-proxies"
+                        ]
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": [],
+                "troubleshooting": "Choose manual integrations in a separate profile."
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:9f73b546ffac4b49a3155f4136b2f0d22d16a99fcd25c605083a553f351f3a03",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "dependency/multicast": {
+            "state": "satisfied",
+            "provider": "cluster",
+            "version": "16.1.0"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/trusted-proxies": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "home-assistant"
+          ],
+          "digest": "sha256:436295085b800e87a7de17a787db4e4e33561b0ab0225aac7f2372102f990ea0"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:9f73b546ffac4b49a3155f4136b2f0d22d16a99fcd25c605083a553f351f3a03",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "dependency/multicast": {
+            "state": "missing",
+            "provider": "cluster",
+            "version": "16.1.0"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/trusted-proxies": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "home-assistant"
+          ],
+          "digest": "sha256:436295085b800e87a7de17a787db4e4e33561b0ab0225aac7f2372102f990ea0"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "dependency/multicast"
+  },
+  {
+    "name": "immich",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "immich",
+        "version": "1.0.0",
+        "title": "immich",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/immich"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "immich",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:68717a638c18b384e61678e0c090db7a84cc9e69d01c3a9ccc8b116156b46bbc"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "immich",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [
+                {
+                  "input": "library",
+                  "purpose": "library",
+                  "mount": "/library",
+                  "readOnly": false
+                }
+              ],
+              "configuration": {
+                "inputs": [
+                  {
+                    "id": "library",
+                    "label": "library",
+                    "help": "Select library",
+                    "type": "existingFilesystemClaim",
+                    "required": true,
+                    "valuesPath": [
+                      "library",
+                      "name"
+                    ]
+                  }
+                ],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [
+                {
+                  "id": "postgres",
+                  "kind": "service",
+                  "capability": "postgres",
+                  "providers": [
+                    "externalService"
+                  ],
+                  "class": "required",
+                  "minimumVersion": "16.0.0"
+                },
+                {
+                  "id": "vector-extension",
+                  "kind": "configuration",
+                  "capability": "vector-extension",
+                  "providers": [
+                    "cluster"
+                  ],
+                  "class": "required",
+                  "requires": [
+                    "postgres"
+                  ]
+                },
+                {
+                  "id": "cache",
+                  "kind": "service",
+                  "capability": "cache",
+                  "providers": [
+                    "externalService"
+                  ],
+                  "class": "required"
+                }
+              ],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 2
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [
+                  "library"
+                ],
+                "backupInputs": [
+                  "library"
+                ],
+                "recovery": "Restore database and library together."
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan"
+        },
+        "answers": {
+          "library": "bound-library"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:4a1aa56ba289cc3ce65c39426692f83ed07c973b7e1f63520f5a69b2647ad088",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/library/bound-library": {
+            "state": "satisfied",
+            "identity": "uid-bound-library"
+          },
+          "dependency/postgres": {
+            "state": "satisfied",
+            "provider": "externalService",
+            "version": "16.1.0"
+          },
+          "dependency/vector-extension": {
+            "state": "satisfied",
+            "provider": "cluster",
+            "version": "16.1.0"
+          },
+          "dependency/cache": {
+            "state": "satisfied",
+            "provider": "externalService",
+            "version": "16.1.0"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 2
+            }
+          ],
+          "mounts": [
+            {
+              "input": "library",
+              "purpose": "library",
+              "mount": "/library",
+              "readOnly": false
+            }
+          ],
+          "images": [
+            "immich",
+            "helper"
+          ],
+          "digest": "sha256:f65aff33d50b47338f29677c3ed579e87d2552c758d9346ce8a47f32814e8d38"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan"
+        },
+        "answers": {
+          "library": "bound-library"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:4a1aa56ba289cc3ce65c39426692f83ed07c973b7e1f63520f5a69b2647ad088",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/library/bound-library": {
+            "state": "satisfied",
+            "identity": "uid-bound-library"
+          },
+          "dependency/postgres": {
+            "state": "satisfied",
+            "provider": "externalService",
+            "version": "16.1.0"
+          },
+          "dependency/vector-extension": {
+            "state": "missing",
+            "provider": "cluster",
+            "version": "16.1.0"
+          },
+          "dependency/cache": {
+            "state": "satisfied",
+            "provider": "externalService",
+            "version": "16.1.0"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 2
+            }
+          ],
+          "mounts": [
+            {
+              "input": "library",
+              "purpose": "library",
+              "mount": "/library",
+              "readOnly": false
+            }
+          ],
+          "images": [
+            "immich",
+            "helper"
+          ],
+          "digest": "sha256:f65aff33d50b47338f29677c3ed579e87d2552c758d9346ce8a47f32814e8d38"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "dependency/vector-extension"
+  },
+  {
+    "name": "gitea",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "gitea",
+        "version": "1.0.0",
+        "title": "gitea",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/gitea"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "gitea",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:07d81a89fbb3111a886b8b79aaaf08722587638e3d65d0235451b834498f4b58"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "gitea",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [
+                  {
+                    "id": "settings",
+                    "label": "settings",
+                    "help": "Select settings",
+                    "type": "configMapRef",
+                    "required": true,
+                    "valuesPath": [
+                      "settings",
+                      "name"
+                    ],
+                    "requiredKeys": [
+                      "app.ini"
+                    ],
+                    "scope": "namespace",
+                    "reload": "restart"
+                  }
+                ],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [
+                {
+                  "id": "key",
+                  "purpose": "Scoped access",
+                  "sources": [
+                    "existingSecret"
+                  ],
+                  "requiredKeys": [
+                    "token"
+                  ],
+                  "secretNamePath": [
+                    "auth",
+                    "secretName"
+                  ],
+                  "retainOnUninstall": true,
+                  "rotation": "restart"
+                }
+              ],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  },
+                  {
+                    "id": "ssh",
+                    "service": "ssh",
+                    "applicationProtocol": "ssh",
+                    "ports": [
+                      {
+                        "servicePortName": "ssh-tcp",
+                        "servicePort": 22,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "stableAddress": true,
+                    "fixedClientPort": 22,
+                    "serviceTypePath": [
+                      "ssh",
+                      "type"
+                    ],
+                    "options": [
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "LoadBalancer",
+                        "route": "none",
+                        "tls": "offInternal"
+                      }
+                    ],
+                    "preferred": {
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  },
+                  {
+                    "endpoint": "ssh",
+                    "type": "tcp"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan",
+          "ssh": "lan"
+        },
+        "answers": {
+          "key": "auth",
+          "settings": "bound-settings"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:92581ae13d005d416f90e7f34df6e845b42bf50374c05721b840df7175754e84",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "combined-exposure": {
+            "state": "satisfied"
+          },
+          "binding/key/auth": {
+            "state": "satisfied",
+            "identity": "uid-auth"
+          },
+          "binding/settings/bound-settings": {
+            "state": "satisfied",
+            "identity": "uid-bound-settings"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/scope": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/binding": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/stable": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/TCP/22": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "gitea"
+          ],
+          "digest": "sha256:1036da926ab2795a75b0bfe34a815d3bfad500bf537454627ec6df38090d35ce"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "lan",
+          "ssh": "lan"
+        },
+        "answers": {
+          "key": "auth",
+          "settings": "bound-settings"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:92581ae13d005d416f90e7f34df6e845b42bf50374c05721b840df7175754e84",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "combined-exposure": {
+            "state": "satisfied"
+          },
+          "binding/key/auth": {
+            "state": "incompatible",
+            "identity": "uid-auth"
+          },
+          "binding/settings/bound-settings": {
+            "state": "satisfied",
+            "identity": "uid-bound-settings"
+          },
+          "network/web/home/scope": {
+            "state": "satisfied"
+          },
+          "network/web/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/home/binding": {
+            "state": "satisfied"
+          },
+          "network/web/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/home/ingress": {
+            "state": "satisfied"
+          },
+          "network/web/home/certificate": {
+            "state": "satisfied"
+          },
+          "network/web/home/TCP/80": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/scope": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/authorization": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/binding": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/ports-free": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/stable": {
+            "state": "satisfied"
+          },
+          "network/ssh/home/TCP/22": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "gitea"
+          ],
+          "digest": "sha256:1036da926ab2795a75b0bfe34a815d3bfad500bf537454627ec6df38090d35ce"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "binding/key/auth"
+  },
+  {
+    "name": "zigbee2mqtt",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "zigbee2mqtt",
+        "version": "1.0.0",
+        "title": "zigbee2mqtt",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/zigbee2mqtt"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "zigbee2mqtt",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:5cda7240e724a7af553c6ae7d0db47708dc7e96d9ec840c40dc796da13f34606"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "zigbee2mqtt",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [
+                {
+                  "id": "mqtt-broker",
+                  "kind": "service",
+                  "capability": "mqtt-broker",
+                  "providers": [
+                    "externalService"
+                  ],
+                  "class": "required"
+                },
+                {
+                  "id": "coordinator",
+                  "kind": "hardware",
+                  "capability": "coordinator",
+                  "providers": [
+                    "device"
+                  ],
+                  "class": "required"
+                }
+              ],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "cluster"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:d25af00fa60fce62059db1d6c6b5194c5a892e2b9b2990d3ffff92fd609c05a1",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "dependency/mqtt-broker": {
+            "state": "satisfied",
+            "provider": "externalService",
+            "version": "16.1.0"
+          },
+          "dependency/coordinator": {
+            "state": "satisfied",
+            "provider": "device",
+            "version": "16.1.0"
+          },
+          "network/web/internal/scope": {
+            "state": "satisfied"
+          },
+          "network/web/internal/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/binding": {
+            "state": "satisfied"
+          },
+          "network/web/internal/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/internal/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "zigbee2mqtt"
+          ],
+          "digest": "sha256:b47c824e3917497debf8918e2e63c7ada4ed9ee5a8f013d47f3e32faa6a53cdf"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {
+          "web": "cluster"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:d25af00fa60fce62059db1d6c6b5194c5a892e2b9b2990d3ffff92fd609c05a1",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "dependency/mqtt-broker": {
+            "state": "satisfied",
+            "provider": "externalService",
+            "version": "16.1.0"
+          },
+          "dependency/coordinator": {
+            "state": "missing",
+            "provider": "device",
+            "version": "16.1.0"
+          },
+          "network/web/internal/scope": {
+            "state": "satisfied"
+          },
+          "network/web/internal/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/binding": {
+            "state": "satisfied"
+          },
+          "network/web/internal/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/internal/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "zigbee2mqtt"
+          ],
+          "digest": "sha256:b47c824e3917497debf8918e2e63c7ada4ed9ee5a8f013d47f3e32faa6a53cdf"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "dependency/coordinator"
+  },
+  {
+    "name": "beszel",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "beszel",
+        "version": "1.0.0",
+        "title": "beszel",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/beszel"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "beszel",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:7c36eb80a11215d77cada3410c4a085eb760df82d3c3ca301dcdfe21f2a3ea91"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "beszel",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "hub",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "deployments.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "Deployment",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": [
+                  "agent"
+                ]
+              }
+            },
+            {
+              "id": "agent",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [],
+              "dependencies": [],
+              "networking": {
+                "endpoints": [
+                  {
+                    "id": "web",
+                    "applicationProtocol": "http",
+                    "ports": [
+                      {
+                        "servicePortName": "service",
+                        "servicePort": 80,
+                        "transport": "TCP"
+                      }
+                    ],
+                    "defaultAudience": "cluster",
+                    "options": [
+                      {
+                        "id": "internal",
+                        "audience": "cluster",
+                        "serviceType": "ClusterIP",
+                        "route": "none",
+                        "tls": "offInternal"
+                      },
+                      {
+                        "id": "home",
+                        "audience": "lan",
+                        "serviceType": "ClusterIP",
+                        "route": "ingress",
+                        "tls": "edge"
+                      }
+                    ],
+                    "preferred": {
+                      "cluster": "internal",
+                      "lan": "home"
+                    }
+                  }
+                ]
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "daemonsets.apps",
+                  "services",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": [
+                  "hostPath"
+                ]
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "DaemonSet",
+                    "count": 1
+                  }
+                ],
+                "checks": [
+                  {
+                    "endpoint": "web",
+                    "type": "http",
+                    "path": "/"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [
+                  {
+                    "id": "open",
+                    "endpoint": "web",
+                    "path": "/",
+                    "audienceRole": "user"
+                  }
+                ],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": [
+                  "hub"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "hub",
+        "release": "test",
+        "audiences": {
+          "web": "cluster"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:047de49009cc2fd2f34a0a6cba9b234794860fe2a2f073f586da4128c118679d",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/scope": {
+            "state": "satisfied"
+          },
+          "network/web/internal/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/binding": {
+            "state": "satisfied"
+          },
+          "network/web/internal/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/internal/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "beszel"
+          ],
+          "digest": "sha256:0e34b1042c57023a2f7588023b55950bf4ec7aa267f00f8cc2a2f758da78dfa8"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "hub",
+        "release": "test",
+        "audiences": {
+          "web": "cluster"
+        },
+        "answers": {}
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:047de49009cc2fd2f34a0a6cba9b234794860fe2a2f073f586da4128c118679d",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/scope": {
+            "state": "satisfied"
+          },
+          "network/web/internal/authorization": {
+            "state": "satisfied"
+          },
+          "network/web/internal/binding": {
+            "state": "satisfied"
+          },
+          "network/web/internal/ports-free": {
+            "state": "satisfied"
+          },
+          "network/web/internal/TCP/80": {
+            "state": "satisfied"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "deployments.apps",
+            "services",
+            "serviceaccounts"
+          ],
+          "elevated": [
+            "hostPath"
+          ],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "Deployment",
+              "count": 1
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "beszel"
+          ],
+          "digest": "sha256:0e34b1042c57023a2f7588023b55950bf4ec7aa267f00f8cc2a2f758da78dfa8"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "elevated"
+  },
+  {
+    "name": "renovate",
+    "template": {
+      "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+      "kind": "ApplicationTemplate",
+      "metadata": {
+        "id": "renovate",
+        "version": "1.0.0",
+        "title": "renovate",
+        "description": "Synthetic contract case",
+        "categories": [
+          "Fixture"
+        ],
+        "documentation": "https://example.org/renovate"
+      },
+      "spec": {
+        "distribution": {
+          "repository": "https://example.org/charts",
+          "name": "renovate",
+          "version": "3.7.0",
+          "archiveDigest": "sha256:c796336022fb1aef6b92254e5c3639ed04ea52fc8ad5195168b6f7925c8d3772"
+        },
+        "compatibility": {
+          "os": "linux",
+          "architectures": [
+            "arm64",
+            "amd64"
+          ],
+          "reconcilers": [
+            "k3s",
+            "flux"
+          ]
+        },
+        "deployment": {
+          "namespace": {
+            "suggestedName": "renovate",
+            "preferredIsolation": "dedicated",
+            "choices": [
+              "existing",
+              "create"
+            ]
+          },
+          "profiles": [
+            {
+              "id": "example",
+              "resources": {
+                "workload": "Synthetic example",
+                "minimum": null,
+                "recommended": null
+              },
+              "storage": [],
+              "configuration": {
+                "inputs": [],
+                "distinctInputs": [],
+                "fixedValues": {}
+              },
+              "credentials": [
+                {
+                  "id": "key",
+                  "purpose": "Scoped access",
+                  "sources": [
+                    "existingSecret"
+                  ],
+                  "requiredKeys": [
+                    "token"
+                  ],
+                  "secretNamePath": [
+                    "auth",
+                    "secretName"
+                  ],
+                  "retainOnUninstall": true,
+                  "rotation": "restart"
+                }
+              ],
+              "dependencies": [],
+              "networking": {
+                "endpoints": []
+              },
+              "tls": [
+                {
+                  "id": "offInternal",
+                  "termination": "none"
+                },
+                {
+                  "id": "edge",
+                  "termination": "ingress",
+                  "certificateSources": [
+                    "existingSecret",
+                    "certManager"
+                  ],
+                  "renewal": "controllerReload"
+                }
+              ],
+              "permissions": {
+                "hostReads": [
+                  "persistentvolumeclaims",
+                  "services",
+                  "deployments.apps"
+                ],
+                "installerResources": [
+                  "cronjobs.batch",
+                  "serviceaccounts"
+                ],
+                "runtimeApiAccess": false,
+                "elevatedAccess": []
+              },
+              "health": {
+                "workloads": [
+                  {
+                    "kind": "CronJob",
+                    "count": 1,
+                    "schedule": "0 3 * * *"
+                  }
+                ],
+                "checks": [
+                  {
+                    "type": "jobSuccess"
+                  }
+                ]
+              },
+              "lifecycle": {
+                "retainExistingClaims": [],
+                "backupInputs": []
+              },
+              "experience": {
+                "destinations": [],
+                "onboarding": []
+              },
+              "qualification": {
+                "scenarios": [
+                  "install"
+                ],
+                "exclusions": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pass": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {},
+        "answers": {
+          "key": "auth"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:605a419d190a274179e628303bf337d2ec36a5adb3310d029516b61765dc06ee",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/key/auth": {
+            "state": "satisfied",
+            "identity": "uid-auth"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "cronjobs.batch",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "CronJob",
+              "count": 1,
+              "schedule": "0 3 * * *"
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "renovate"
+          ],
+          "digest": "sha256:6a4da90ee01ba43bf79b88ccd61f14479a0732c2f320bef6ebae67d1c9866cf9"
+        }
+      }
+    },
+    "fail": {
+      "intent": {
+        "namespace": "media",
+        "cluster": "fixture",
+        "profile": "example",
+        "release": "test",
+        "audiences": {},
+        "answers": {
+          "key": "auth"
+        }
+      },
+      "policy": {
+        "revision": "fixture",
+        "packageDigest": "sha256:605a419d190a274179e628303bf337d2ec36a5adb3310d029516b61765dc06ee",
+        "namespace": "media",
+        "allow": true
+      },
+      "snapshot": {
+        "namespaceUID": "fixture",
+        "reconciler": "k3s",
+        "facts": {
+          "scope": {
+            "state": "satisfied"
+          },
+          "placement": {
+            "state": "satisfied"
+          },
+          "quota": {
+            "state": "satisfied"
+          },
+          "compatibility": {
+            "state": "satisfied"
+          },
+          "images": {
+            "state": "satisfied"
+          },
+          "authorization": {
+            "state": "satisfied"
+          },
+          "binding/key/auth": {
+            "state": "missing",
+            "identity": "uid-auth"
+          }
+        },
+        "rendered": {
+          "resources": [
+            "cronjobs.batch",
+            "serviceaccounts"
+          ],
+          "elevated": [],
+          "runtimeAPI": false,
+          "workloads": [
+            {
+              "kind": "CronJob",
+              "count": 1,
+              "schedule": "0 3 * * *"
+            }
+          ],
+          "mounts": [],
+          "images": [
+            "renovate"
+          ],
+          "digest": "sha256:6a4da90ee01ba43bf79b88ccd61f14479a0732c2f320bef6ebae67d1c9866cf9"
+        }
+      }
+    },
+    "want": "blocked",
+    "reason": "binding/key/auth"
+  }
+]

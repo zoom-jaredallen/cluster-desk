@@ -1,0 +1,156 @@
+package application
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func example(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("testdata/jellyfin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestTemplate(t *testing.T) {
+	raw := string(example(t))
+	if _, err := Parse([]byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+	for _, pair := range [][2]string{
+		{"v1alpha1", "v2"}, {"kind:", "extra: true\nkind:"}, {"kind:", "kind: ApplicationTemplate\nkind:"},
+		{"kind: ApplicationTemplate", "Kind: ApplicationTemplate"}, {"Media]", "&ref Media, *ref]"},
+		{"[arm64, amd64]", "[amd64]"}, {"credentials: []", "credentials: null"},
+		{"[persistence, config, existingClaim]", "[image]"}, {"[persistence, config, existingClaim]", "[persistence, media, readOnly]"},
+		{"path: /,", "path: //evil,"}, {"path: /,", "path: /%2e%2e/,"}, {"500m", "{{ tpl }}"},
+		{"required: true", "required: \"true\""}, {"servicePort: 8096", "servicePort: 99999"},
+		{"minimum: null", "minimum: {scope: pod, cpu: -1, memory: 1Gi, storage: 1Gi}"},
+		{"tls: edge", "tls: missing"}, {"id: media", "id: config"}, {"runtimeApiAccess: false", "runtimeApiAccess: null"},
+		{"kind: ApplicationTemplate", "kind: ApplicationTemplate\n---"},
+	} {
+		in := strings.Replace(raw, pair[0], pair[1], 1)
+		if in == raw {
+			t.Fatalf("bad test %s", pair[0])
+		}
+		if _, err := Parse([]byte(in)); err == nil {
+			t.Errorf("accepted %s", pair[1])
+		}
+	}
+}
+
+type exampleCase struct {
+	Name     string   `json:"name"`
+	Template Template `json:"template"`
+	Pass     Scenario `json:"pass"`
+	Fail     Scenario `json:"fail"`
+	Want     Status   `json:"want"`
+	Reason   string   `json:"reason"`
+}
+
+func casesForTest(t *testing.T) []exampleCase {
+	var cases []exampleCase
+	b, err := os.ReadFile("testdata/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = Decode(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) != 11 {
+		t.Fatal(len(cases))
+	}
+	return cases
+}
+func TestReferenceCases(t *testing.T) {
+	for _, c := range casesForTest(t) {
+		t.Run(c.Name, func(t *testing.T) {
+			if err := c.Template.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			good := Evaluate(c.Template, c.Pass)
+			if good.Status != Eligible || good.Digest == "" || !good.Simulation {
+				t.Fatalf("positive %+v", good)
+			}
+			for _, e := range c.Template.Spec.Deployment.Profiles[0].Networking.Endpoints {
+				audience := c.Pass.Intent.Audiences[e.ID]
+				if good.Selected[e.ID] != e.Preferred[audience] {
+					t.Fatalf("unexpected method %v", good.Selected)
+				}
+			}
+			if c.Name == "renovate" && (len(good.Selected) != 0 || good.Pending[0] != "jobSuccess") {
+				t.Fatalf("job success still requires observation")
+			}
+			bad := Evaluate(c.Template, c.Fail)
+			if bad.Status != c.Want || !strings.Contains(string(canonical(bad.Reasons)), c.Reason) || bad.Digest != "" {
+				t.Fatalf("negative %+v", bad)
+			}
+		})
+	}
+}
+
+func TestMaterialFacts(t *testing.T) {
+	c := casesForTest(t)[1]
+	s := c.Pass
+	original := Evaluate(c.Template, s)
+	r := s.Snapshot.Rendered.Resources
+	r[0], r[1] = r[1], r[0]
+	if Evaluate(c.Template, s).Digest != original.Digest {
+		t.Fatal("order changed digest")
+	}
+	facts := s.Snapshot.Facts
+	k := "binding/config/settings"
+	facts[k] = Evidence{State: Satisfied, Identity: "replacement"}
+	if got := Evaluate(c.Template, s); got.Digest == "" || got.Digest == original.Digest {
+		t.Fatal("replacement must change digest")
+	}
+	facts[k] = Evidence{State: Satisfied, Stale: true}
+	if got := Evaluate(c.Template, s); got.Status != Unverified {
+		t.Fatal(got)
+	}
+	facts["placement"] = Evidence{State: Incompatible}
+	if got := Evaluate(c.Template, s); got.Status != Blocked {
+		t.Fatal(got)
+	}
+	delete(s.Intent.Answers, "config")
+	facts["placement"] = Evidence{State: Satisfied}
+	if got := Evaluate(c.Template, s); got.Status != NeedsInput {
+		t.Fatal(got)
+	}
+	s.Intent.Answers["unknown"] = "do-not-echo"
+	if got := Evaluate(c.Template, s); got.Status != Blocked || strings.Contains(string(canonical(got)), "do-not-echo") {
+		t.Fatal("untrusted answer")
+	}
+}
+
+func TestDependencyRules(t *testing.T) {
+	c := casesForTest(t)[6]
+	s := c.Pass
+	deps := c.Template.Spec.Deployment.Profiles[0].Dependencies
+	k := "dependency/postgres"
+	s.Snapshot.Facts[k] = Evidence{State: Satisfied, Provider: "externalService", Version: "15.0.0"}
+	if got := Evaluate(c.Template, s); got.Status != Blocked {
+		t.Fatal(got)
+	}
+	deps[0].Requires = []string{deps[1].ID}
+	if c.Template.Validate() == nil {
+		t.Fatal("cycle accepted")
+	}
+	deps[0].Requires = nil
+	deps[2].Class = "conflicting"
+	s.Policy.PackageDigest = Digest(c.Template)
+	s.Snapshot.Facts[k] = Evidence{State: Satisfied, Provider: "externalService", Version: "16.0.0"}
+	if got := Evaluate(c.Template, s); got.Status != Blocked {
+		t.Fatal(got)
+	}
+	s.Snapshot.Facts["dependency/cache"] = Evidence{State: Denied}
+	if got := Evaluate(c.Template, s); got.Status != Unverified {
+		t.Fatal(got)
+	}
+	s.Snapshot.Facts["dependency/cache"] = Evidence{State: Missing}
+	if got := Evaluate(c.Template, s); got.Status != Eligible {
+		t.Fatal(got)
+	}
+}

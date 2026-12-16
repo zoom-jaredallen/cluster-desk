@@ -1,0 +1,92 @@
+apiVersion: marketplace.clusterdesk.local/v1alpha1
+kind: ApplicationTemplate
+metadata:
+  id: jellyfin
+  version: "1.0.0"
+  title: Jellyfin
+  description: Stream an existing media library to home devices.
+  categories: [Media]
+  documentation: https://github.com/jellyfin/jellyfin-helm
+spec:
+  distribution:
+    repository: https://jellyfin.github.io/jellyfin-helm
+    name: jellyfin
+    version: "3.7.0"
+    archiveDigest: sha256:d649534398b4e04f08ab6a38f7344f09ac7d6d9767dc000820c7e61d9f7a8b8b
+  compatibility:
+    os: linux
+    architectures: [arm64, amd64]
+    reconcilers: [k3s, flux]
+  deployment:
+    namespace:
+      suggestedName: jellyfin
+      preferredIsolation: dedicated
+      choices: [existing, create]
+    profiles:
+      - id: direct-play
+        resources:
+          workload: Single direct stream without transcoding
+          minimum: null
+          recommended: null
+        storage:
+          - {input: config, purpose: settings, mount: /config, readOnly: false}
+          - {input: media, purpose: library, mount: /media, readOnly: true}
+        configuration:
+          inputs:
+            - id: config
+              label: Jellyfin settings
+              help: Choose a dedicated writable volume.
+              type: existingFilesystemClaim
+              required: true
+              valuesPath: [persistence, config, existingClaim]
+            - id: media
+              label: Media library
+              help: Choose the volume containing your movies and music.
+              type: existingFilesystemClaim
+              required: true
+              valuesPath: [persistence, media, existingClaim]
+          distinctInputs: [[config, media]]
+          fixedValues:
+            image:
+              tag: "12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771"
+            persistence:
+              media: {readOnly: true}
+            resources:
+              requests: {cpu: 500m, memory: 512Mi}
+            serviceAccount: {automount: false}
+            service: {type: ClusterIP}
+        credentials: []
+        dependencies: []
+        networking:
+          endpoints:
+            - id: web
+              applicationProtocol: http
+              ports: [{servicePortName: service, servicePort: 8096, transport: TCP}]
+              defaultAudience: cluster
+              options:
+                - {id: internal, audience: cluster, serviceType: ClusterIP, route: none, tls: offInternal}
+                - {id: home, audience: lan, serviceType: ClusterIP, route: ingress, tls: edge}
+              preferred: {cluster: internal, lan: home}
+        tls:
+          - {id: offInternal, termination: none}
+          - id: edge
+            termination: ingress
+            certificateSources: [existingSecret, certManager]
+            renewal: controllerReload
+        permissions:
+          hostReads: [persistentvolumeclaims, services, deployments.apps]
+          installerResources: [deployments.apps, services, serviceaccounts]
+          runtimeApiAccess: false
+          elevatedAccess: []
+        health:
+          workloads: [{kind: Deployment, count: 1}]
+          checks: [{endpoint: web, type: http, path: /health}]
+        lifecycle:
+          retainExistingClaims: [config, media]
+          backupInputs: [config]
+        experience:
+          destinations: [{id: open, endpoint: web, path: /, audienceRole: user}]
+          onboarding: [Create an administrator privately, Add /media as a library, Test playback]
+        qualification:
+          scenarios: [direct-play, restart, restore-settings]
+          exclusions: [hardware-transcoding]

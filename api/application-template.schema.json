@@ -1,0 +1,942 @@
+{
+  "$defs": {
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "Compatibility": {
+      "additionalProperties": false,
+      "properties": {
+        "architectures": {
+          "items": {
+            "enum": [
+              "amd64",
+              "arm64"
+            ]
+          },
+          "minItems": 2,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "minimumHost": {
+          "type": "string"
+        },
+        "minimumKubernetes": {
+          "type": "string"
+        },
+        "os": {
+          "const": "linux"
+        },
+        "reconcilers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "os",
+        "architectures",
+        "reconcilers"
+      ],
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "equals": {},
+        "field": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "equals"
+      ],
+      "type": "object"
+    },
+    "Configuration": {
+      "additionalProperties": false,
+      "properties": {
+        "distinctInputs": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "fixedValues": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/Input"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "inputs",
+        "distinctInputs",
+        "fixedValues"
+      ],
+      "type": "object"
+    },
+    "Credential": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "recovery": {
+          "type": "string"
+        },
+        "requiredKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "retainOnUninstall": {
+          "type": "boolean"
+        },
+        "rotation": {
+          "type": "string"
+        },
+        "secretNamePath": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "purpose",
+        "sources",
+        "requiredKeys",
+        "secretNamePath",
+        "retainOnUninstall",
+        "rotation"
+      ],
+      "type": "object"
+    },
+    "Dependency": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "minimumVersion": {
+          "type": "string"
+        },
+        "providers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "requires": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Condition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "capability",
+        "class",
+        "providers"
+      ],
+      "type": "object"
+    },
+    "Deployment": {
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "$ref": "#/$defs/Namespace"
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/Profile"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "namespace",
+        "profiles"
+      ],
+      "type": "object"
+    },
+    "Destination": {
+      "additionalProperties": false,
+      "properties": {
+        "audienceRole": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "endpoint",
+        "path",
+        "audienceRole"
+      ],
+      "type": "object"
+    },
+    "Distribution": {
+      "additionalProperties": false,
+      "properties": {
+        "archiveDigest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "manifestDigest": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "name",
+        "version",
+        "archiveDigest"
+      ],
+      "type": "object"
+    },
+    "Endpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "applicationProtocol": {
+          "type": "string"
+        },
+        "defaultAudience": {
+          "type": "string"
+        },
+        "fixedClientPort": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/Option"
+          },
+          "type": "array"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/Port"
+          },
+          "type": "array"
+        },
+        "preferred": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "service": {
+          "type": "string"
+        },
+        "serviceTypePath": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "stableAddress": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "applicationProtocol",
+        "ports",
+        "options",
+        "preferred"
+      ],
+      "type": "object"
+    },
+    "Experience": {
+      "additionalProperties": false,
+      "properties": {
+        "destinations": {
+          "items": {
+            "$ref": "#/$defs/Destination"
+          },
+          "type": "array"
+        },
+        "onboarding": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "troubleshooting": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "destinations",
+        "onboarding"
+      ],
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "type": "array"
+        },
+        "workloads": {
+          "items": {
+            "$ref": "#/$defs/Workload"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "workloads",
+        "checks"
+      ],
+      "type": "object"
+    },
+    "Input": {
+      "additionalProperties": false,
+      "properties": {
+        "choices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "default": {},
+        "help": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "maximum": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reload": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "requiredKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "valuesPath": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Condition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "help",
+        "type",
+        "required",
+        "valuesPath"
+      ],
+      "type": "object"
+    },
+    "Lifecycle": {
+      "additionalProperties": false,
+      "properties": {
+        "backupInputs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "migration": {
+          "type": "string"
+        },
+        "recovery": {
+          "type": "string"
+        },
+        "retainExistingClaims": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "retainExistingClaims",
+        "backupInputs"
+      ],
+      "type": "object"
+    },
+    "Metadata": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "type": "string"
+        },
+        "documentation": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "title",
+        "description",
+        "categories",
+        "documentation"
+      ],
+      "type": "object"
+    },
+    "Mount": {
+      "additionalProperties": false,
+      "properties": {
+        "accessMode": {
+          "type": "string"
+        },
+        "input": {
+          "type": "string"
+        },
+        "minimumCapacity": {
+          "type": "string"
+        },
+        "mount": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "input",
+        "purpose",
+        "mount",
+        "readOnly"
+      ],
+      "type": "object"
+    },
+    "Namespace": {
+      "additionalProperties": false,
+      "properties": {
+        "choices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "preferredIsolation": {
+          "type": "string"
+        },
+        "suggestedName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "suggestedName",
+        "preferredIsolation",
+        "choices"
+      ],
+      "type": "object"
+    },
+    "Networking": {
+      "additionalProperties": false,
+      "properties": {
+        "endpoints": {
+          "items": {
+            "$ref": "#/$defs/Endpoint"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "endpoints"
+      ],
+      "type": "object"
+    },
+    "Option": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "requirements": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "route": {
+          "type": "string"
+        },
+        "serviceType": {
+          "type": "string"
+        },
+        "tls": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "audience",
+        "serviceType",
+        "route",
+        "tls"
+      ],
+      "type": "object"
+    },
+    "Permissions": {
+      "additionalProperties": false,
+      "properties": {
+        "elevatedAccess": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hostReads": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "installerResources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "runtimeApiAccess": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hostReads",
+        "installerResources",
+        "runtimeApiAccess",
+        "elevatedAccess"
+      ],
+      "type": "object"
+    },
+    "Port": {
+      "additionalProperties": false,
+      "properties": {
+        "servicePort": {
+          "type": "integer"
+        },
+        "servicePortName": {
+          "type": "string"
+        },
+        "targetPort": {
+          "type": "integer"
+        },
+        "transport": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "servicePortName",
+        "servicePort",
+        "transport"
+      ],
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "configuration": {
+          "$ref": "#/$defs/Configuration"
+        },
+        "credentials": {
+          "items": {
+            "$ref": "#/$defs/Credential"
+          },
+          "type": "array"
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "type": "array"
+        },
+        "experience": {
+          "$ref": "#/$defs/Experience"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "id": {
+          "type": "string"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/Lifecycle"
+        },
+        "networking": {
+          "$ref": "#/$defs/Networking"
+        },
+        "permissions": {
+          "$ref": "#/$defs/Permissions"
+        },
+        "qualification": {
+          "$ref": "#/$defs/Qualification"
+        },
+        "resources": {
+          "$ref": "#/$defs/Resources"
+        },
+        "storage": {
+          "items": {
+            "$ref": "#/$defs/Mount"
+          },
+          "type": "array"
+        },
+        "tls": {
+          "items": {
+            "$ref": "#/$defs/TLS"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "resources",
+        "storage",
+        "configuration",
+        "credentials",
+        "dependencies",
+        "networking",
+        "tls",
+        "permissions",
+        "health",
+        "lifecycle",
+        "experience",
+        "qualification"
+      ],
+      "type": "object"
+    },
+    "Qualification": {
+      "additionalProperties": false,
+      "properties": {
+        "exclusions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scenarios": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "scenarios",
+        "exclusions"
+      ],
+      "type": "object"
+    },
+    "Resources": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "type": "string"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Size"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recommended": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Size"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workload": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workload",
+        "minimum",
+        "recommended"
+      ],
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {
+          "type": "string"
+        },
+        "memory": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "cpu",
+        "memory",
+        "storage"
+      ],
+      "type": "object"
+    },
+    "Spec": {
+      "additionalProperties": false,
+      "properties": {
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "deployment": {
+          "$ref": "#/$defs/Deployment"
+        },
+        "distribution": {
+          "$ref": "#/$defs/Distribution"
+        }
+      },
+      "required": [
+        "distribution",
+        "compatibility",
+        "deployment"
+      ],
+      "type": "object"
+    },
+    "TLS": {
+      "additionalProperties": false,
+      "properties": {
+        "certificateKey": {
+          "type": "string"
+        },
+        "certificateSources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "mounts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "privateKey": {
+          "type": "string"
+        },
+        "renewal": {
+          "type": "string"
+        },
+        "secretType": {
+          "type": "string"
+        },
+        "termination": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "termination"
+      ],
+      "type": "object"
+    },
+    "Template": {
+      "additionalProperties": false,
+      "properties": {
+        "apiVersion": {
+          "const": "marketplace.clusterdesk.local/v1alpha1"
+        },
+        "kind": {
+          "const": "ApplicationTemplate"
+        },
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
+        },
+        "spec": {
+          "$ref": "#/$defs/Spec"
+        }
+      },
+      "required": [
+        "apiVersion",
+        "kind",
+        "metadata",
+        "spec"
+      ],
+      "type": "object"
+    },
+    "Workload": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ],
+      "type": "object"
+    }
+  },
+  "$ref": "#/$defs/Template",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
