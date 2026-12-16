@@ -283,6 +283,19 @@ func TestDiscoveryDetail(t *testing.T) {
 	if err != nil || len(detail.Fields) != 2 || detail.Summary.Installable || strings.Contains(string(bytesOf(detail)), "untrusted raw text") {
 		t.Fatal(err, detail)
 	}
+	// Detail must be enough to explain the declared choices before planning.
+	// It never conveys executable chart values, runtime trust or a launch URL.
+	wire := string(bytesOf(detail))
+	for _, want := range []string{`"suggestedName":"jellyfin"`, `"chartVersion":"3.7.0"`, `"servicePort":8096`, `"defaultAudience":"cluster"`, `"preferred":true`, `"certManager"`, `"mount":"/media"`, `"readOnly":true`, `"runtimeApiAccess":false`, `"hardware-transcoding"`} {
+		if !strings.Contains(wire, want) {
+			t.Errorf("missing profile guidance %s", want)
+		}
+	}
+	for _, unwanted := range []string{"fixedValues", "valuesPath", "privateKey", "launchURL", "serviceTypePath", "untrusted raw text"} {
+		if strings.Contains(wire, unwanted) {
+			t.Errorf("unexpected detail property %s", unwanted)
+		}
+	}
 	if _, authority, err := d.Resolve(t.Context(), q); err != nil || authority.RootRevision != 1 || authority.RootDigest == "" || authority.Signer == "" {
 		t.Fatal("missing independently verified source identity", err)
 	}
@@ -323,5 +336,36 @@ func TestDiscoveryMixedGrants(t *testing.T) {
 	_ = d.Refresh(t.Context(), files, trust)
 	if &d.current().rows[0] != &prev.rows[0] {
 		t.Fatal("rebuilt unchanged revision")
+	}
+}
+
+func TestApplicationGuidanceKeepsProfilesSeparate(t *testing.T) {
+	var tpl app.Template
+	tpl.Spec.Deployment.Profiles = []app.Profile{
+		{ID: "basic"},
+		{
+			ID: "extended",
+			Resources: app.Resources{
+				Minimum:     &app.Size{Scope: "pod", CPU: "250m", Memory: "128Mi"},
+				Recommended: &app.Size{Scope: "pod", CPU: "1", Memory: "1Gi"},
+			},
+			Dependencies: []app.Dependency{{
+				ID: "db", Capability: "database", Providers: []string{"postgres"},
+				When: &app.Condition{Field: "external", Equals: true},
+			}},
+			Permissions: app.Permissions{RuntimeAPIAccess: true, ElevatedAccess: []string{"hostNetwork"}},
+		},
+	}
+	g := applicationGuidance(tpl)
+	first, second := g.Profiles[0], g.Profiles[1]
+	if first.Minimum != nil || first.Recommended != nil || first.Dependencies == nil || first.RuntimeApiAccess || len(first.ElevatedAccess) != 0 {
+		t.Fatal("unknown sizing or privilege claims crossed profiles")
+	}
+	if second.Minimum == nil || second.Minimum.CPU != "250m" || second.Recommended == nil || second.Recommended.Memory != "1Gi" || !second.RuntimeApiAccess || len(second.Dependencies) != 1 {
+		t.Fatal("incorrect profile guidance")
+	}
+	dep := second.Dependencies[0]
+	if dep.ConditionField != "external" || dep.ConditionEqualsJson != "true" || dep.Providers[0] != "postgres" {
+		t.Fatal("lost conditional dependency")
 	}
 }

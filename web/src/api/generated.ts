@@ -148,6 +148,81 @@ export type ApplicationField = {
   requiredKeys?: Array<string>;
 };
 
+export type ApplicationGuidance = {
+  chartVersion: string;
+  suggestedName: string;
+  preferredIsolation: string;
+  profiles: Array<ApplicationProfileGuide>;
+};
+
+export type ApplicationProfileGuide = {
+  profile: string;
+  workload: string;
+  minimum?: ApplicationSizing;
+  recommended?: ApplicationSizing;
+  storage: Array<ApplicationMount>;
+  endpoints: Array<ApplicationEndpointGuide>;
+  dependencies: Array<ApplicationPrerequisite>;
+  runtimeApiAccess: boolean;
+  hostReads: Array<string>;
+  installerResources: Array<string>;
+  elevatedAccess: Array<string>;
+  exclusions: Array<string>;
+};
+
+export type ApplicationSizing = {
+  scope: string;
+  cpu: string;
+  memory: string;
+  storage: string;
+};
+
+export type ApplicationMount = {
+  input: string;
+  purpose: string;
+  mount: string;
+  readOnly: boolean;
+  accessMode?: string;
+  minimumCapacity?: string;
+};
+
+export type ApplicationEndpointGuide = {
+  endpoint: string;
+  protocol: string;
+  defaultAudience?: string;
+  ports: Array<ApplicationPort>;
+  options: Array<ApplicationAccessChoice>;
+};
+
+export type ApplicationPort = {
+  name: string;
+  servicePort: number;
+  transport: string;
+};
+
+export type ApplicationAccessChoice = {
+  option: string;
+  audience: string;
+  serviceType: string;
+  route: string;
+  tls: string;
+  termination?: string;
+  preferred: boolean;
+  certificateSources: Array<string>;
+  requirements: Array<string>;
+};
+
+export type ApplicationPrerequisite = {
+  id: string;
+  kind: string;
+  capability: string;
+  class: string;
+  providers: Array<string>;
+  minimumVersion?: string;
+  conditionField?: string;
+  conditionEqualsJson?: string;
+};
+
 export type ApplicationDetail = {
   summary: ApplicationSummary;
   description: string;
@@ -158,6 +233,7 @@ export type ApplicationDetail = {
   evidence: Array<string>;
   lifecycle: Array<string>;
   versions: Array<ApplicationVersion>;
+  guidance?: ApplicationGuidance;
 };
 
 export type ApplicationVersion = {

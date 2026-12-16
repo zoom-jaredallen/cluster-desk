@@ -149,6 +149,81 @@ type ApplicationField struct {
 	RequiredKeys        []string `json:"requiredKeys,omitempty"`
 }
 
+type ApplicationGuidance struct {
+	ChartVersion       string                    `json:"chartVersion"`
+	SuggestedName      string                    `json:"suggestedName"`
+	PreferredIsolation string                    `json:"preferredIsolation"`
+	Profiles           []ApplicationProfileGuide `json:"profiles"`
+}
+
+type ApplicationProfileGuide struct {
+	Profile            string                     `json:"profile"`
+	Workload           string                     `json:"workload"`
+	Minimum            *ApplicationSizing         `json:"minimum,omitempty"`
+	Recommended        *ApplicationSizing         `json:"recommended,omitempty"`
+	Storage            []ApplicationMount         `json:"storage"`
+	Endpoints          []ApplicationEndpointGuide `json:"endpoints"`
+	Dependencies       []ApplicationPrerequisite  `json:"dependencies"`
+	RuntimeApiAccess   bool                       `json:"runtimeApiAccess"`
+	HostReads          []string                   `json:"hostReads"`
+	InstallerResources []string                   `json:"installerResources"`
+	ElevatedAccess     []string                   `json:"elevatedAccess"`
+	Exclusions         []string                   `json:"exclusions"`
+}
+
+type ApplicationSizing struct {
+	Scope   string `json:"scope"`
+	CPU     string `json:"cpu"`
+	Memory  string `json:"memory"`
+	Storage string `json:"storage"`
+}
+
+type ApplicationMount struct {
+	Input           string `json:"input"`
+	Purpose         string `json:"purpose"`
+	Mount           string `json:"mount"`
+	ReadOnly        bool   `json:"readOnly"`
+	AccessMode      string `json:"accessMode,omitempty"`
+	MinimumCapacity string `json:"minimumCapacity,omitempty"`
+}
+
+type ApplicationEndpointGuide struct {
+	Endpoint        string                    `json:"endpoint"`
+	Protocol        string                    `json:"protocol"`
+	DefaultAudience string                    `json:"defaultAudience,omitempty"`
+	Ports           []ApplicationPort         `json:"ports"`
+	Options         []ApplicationAccessChoice `json:"options"`
+}
+
+type ApplicationPort struct {
+	Name        string `json:"name"`
+	ServicePort int    `json:"servicePort"`
+	Transport   string `json:"transport"`
+}
+
+type ApplicationAccessChoice struct {
+	Option             string   `json:"option"`
+	Audience           string   `json:"audience"`
+	ServiceType        string   `json:"serviceType"`
+	Route              string   `json:"route"`
+	Tls                string   `json:"tls"`
+	Termination        string   `json:"termination,omitempty"`
+	Preferred          bool     `json:"preferred"`
+	CertificateSources []string `json:"certificateSources"`
+	Requirements       []string `json:"requirements"`
+}
+
+type ApplicationPrerequisite struct {
+	Id                  string   `json:"id"`
+	Kind                string   `json:"kind"`
+	Capability          string   `json:"capability"`
+	Class               string   `json:"class"`
+	Providers           []string `json:"providers"`
+	MinimumVersion      string   `json:"minimumVersion,omitempty"`
+	ConditionField      string   `json:"conditionField,omitempty"`
+	ConditionEqualsJson string   `json:"conditionEqualsJson,omitempty"`
+}
+
 type ApplicationDetail struct {
 	Summary       ApplicationSummary   `json:"summary"`
 	Description   string               `json:"description"`
@@ -159,6 +234,7 @@ type ApplicationDetail struct {
 	Evidence      []string             `json:"evidence"`
 	Lifecycle     []string             `json:"lifecycle"`
 	Versions      []ApplicationVersion `json:"versions"`
+	Guidance      *ApplicationGuidance `json:"guidance,omitempty"`
 }
 
 type ApplicationVersion struct {

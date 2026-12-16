@@ -118,7 +118,7 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 		return detail, err
 	}
 	t := pkg.Template
-	detail = client.ApplicationDetail{Versions: state.sources[k.Repository].history[k.ID], Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
+	detail = client.ApplicationDetail{Guidance: applicationGuidance(t), Versions: state.sources[k.Repository].history[k.ID], Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
 	for _, p := range t.Spec.Deployment.Profiles {
 		detail.Profiles = append(detail.Profiles, p.ID)
 		for _, f := range p.Configuration.Inputs {

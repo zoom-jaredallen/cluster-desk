@@ -10853,6 +10853,304 @@
         ],
         "additionalProperties": false
       },
+      "ApplicationGuidance": {
+        "type": "object",
+        "properties": {
+          "chartVersion": {
+            "type": "string"
+          },
+          "suggestedName": {
+            "type": "string"
+          },
+          "preferredIsolation": {
+            "type": "string"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationProfileGuide"
+            }
+          }
+        },
+        "required": [
+          "chartVersion",
+          "suggestedName",
+          "preferredIsolation",
+          "profiles"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationProfileGuide": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "workload": {
+            "type": "string"
+          },
+          "minimum": {
+            "$ref": "#/components/schemas/ApplicationSizing"
+          },
+          "recommended": {
+            "$ref": "#/components/schemas/ApplicationSizing"
+          },
+          "storage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationMount"
+            }
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationEndpointGuide"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationPrerequisite"
+            }
+          },
+          "runtimeApiAccess": {
+            "type": "boolean"
+          },
+          "hostReads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "installerResources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "elevatedAccess": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "profile",
+          "workload",
+          "storage",
+          "endpoints",
+          "dependencies",
+          "runtimeApiAccess",
+          "hostReads",
+          "installerResources",
+          "elevatedAccess",
+          "exclusions"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationSizing": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "cpu": {
+            "type": "string"
+          },
+          "memory": {
+            "type": "string"
+          },
+          "storage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "cpu",
+          "memory",
+          "storage"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationMount": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "mount": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "accessMode": {
+            "type": "string"
+          },
+          "minimumCapacity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "purpose",
+          "mount",
+          "readOnly"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationEndpointGuide": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "defaultAudience": {
+            "type": "string"
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationPort"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationAccessChoice"
+            }
+          }
+        },
+        "required": [
+          "endpoint",
+          "protocol",
+          "ports",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationPort": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "servicePort": {
+            "type": "integer"
+          },
+          "transport": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "servicePort",
+          "transport"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationAccessChoice": {
+        "type": "object",
+        "properties": {
+          "option": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "tls": {
+            "type": "string"
+          },
+          "termination": {
+            "type": "string"
+          },
+          "preferred": {
+            "type": "boolean"
+          },
+          "certificateSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "option",
+          "audience",
+          "serviceType",
+          "route",
+          "tls",
+          "preferred",
+          "certificateSources",
+          "requirements"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationPrerequisite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minimumVersion": {
+            "type": "string"
+          },
+          "conditionField": {
+            "type": "string"
+          },
+          "conditionEqualsJson": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "capability",
+          "class",
+          "providers"
+        ],
+        "additionalProperties": false
+      },
       "ApplicationDetail": {
         "type": "object",
         "properties": {
@@ -10900,6 +11198,10 @@
             "items": {
               "$ref": "#/components/schemas/ApplicationVersion"
             }
+          },
+          "guidance": {
+            "$ref": "#/components/schemas/ApplicationGuidance",
+            "description": "Publisher declarations for display. A live plan must independently verify all options. No dispatch or launch authority."
           }
         },
         "required": [
