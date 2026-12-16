@@ -5,8 +5,11 @@ import (
 	"clusterdesk.local/clusterdesk/internal/catalog"
 	"clusterdesk.local/clusterdesk/internal/projection"
 	"clusterdesk.local/clusterdesk/sdk/marketplace"
+
 	"crypto/ed25519"
 	"errors"
+	"io/fs"
+	"os"
 	"slices"
 )
 
@@ -34,6 +37,12 @@ func NewWithPublishers(dir, keyFile, policyFile, repos string) (*Registry, error
 	r := &Registry{modules: builtins(), key: key, trust: store, policyDigest: digest(b)}
 	if repos != "" {
 		r.packages, err = catalog.Mounted(repos, store)
+		if _, e := os.Stat(repos + "/applications"); e == nil {
+			r.applications = catalog.NewMountedDiscovery(r.packages, applicationFiles(repos), store)
+			if errors.Is(err, catalog.ErrNoSnapshots) {
+				err = nil
+			}
+		}
 		if err != nil {
 			r.registryError = "Snapshot unavailable. Check repository files, revision and publisher grants."
 		}
@@ -89,4 +98,23 @@ func (r *Registry) publishers(inv *client.ExtensionInventory) {
 	for _, a := range r.trust.Authorities() {
 		inv.Publishers = append(inv.Publishers, client.MarketPublisher{Publisher: a.Publisher, Repository: a.Repository, Fingerprint: a.Fingerprint, Kinds: a.Kinds, Viewers: append([]string{}, a.Viewers...), MinimumRevision: a.MinimumRevision, Revoked: a.Revoked})
 	}
+}
+
+// OpenInRoot prevents mounted candidate symlinks escaping the configured directory.
+type applicationFiles string
+
+func (root applicationFiles) Open(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, fs.ErrInvalid
+	}
+	return os.OpenInRoot(string(root), name)
+}
+func (r *Registry) ApplicationDiscovery() *catalog.Discovery {
+	if r == nil {
+		return catalog.NewDiscovery(nil)
+	}
+	if r.applications != nil {
+		return r.applications
+	}
+	return catalog.NewDiscovery(r.packages)
 }

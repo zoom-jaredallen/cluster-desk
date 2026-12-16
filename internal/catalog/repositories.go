@@ -63,6 +63,8 @@ func buildPackages() ([]client.MarketPackage, error) {
 	return out, nil
 }
 
+var ErrNoSnapshots = errors.New("no signed repository snapshots")
+
 type Directory struct {
 	FS    fs.FS
 	Trust *marketplace.Store
@@ -103,7 +105,7 @@ func (d Directory) Packages() ([]client.MarketPackage, error) {
 		}
 	}
 	if count == 0 {
-		return nil, errors.New("no signed repository snapshots")
+		return nil, ErrNoSnapshots
 	}
 	return rows, nil
 }

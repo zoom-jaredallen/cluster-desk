@@ -4,6 +4,7 @@ package modules
 
 import (
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/catalog"
 	"clusterdesk.local/clusterdesk/internal/projection"
 	"clusterdesk.local/clusterdesk/sdk/marketplace"
 	"crypto/ed25519"
@@ -21,6 +22,7 @@ type module struct {
 	viewer    *viewerPackage
 }
 type Registry struct {
+	applications                *catalog.Discovery
 	trust                       *marketplace.Store
 	policyDigest, registryError string
 	packages                    []client.MarketPackage

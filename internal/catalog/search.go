@@ -1,0 +1,157 @@
+package catalog
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	app "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+)
+
+type ApplicationQuery struct {
+	Text, Category, Publisher, Architecture, Cursor string
+	Limit                                           int
+	IncludeLegacy                                   bool
+}
+
+func (d *Discovery) Search(ctx context.Context, q ApplicationQuery) (client.ApplicationPage, error) {
+	var page client.ApplicationPage
+	if q.Limit == 0 {
+		q.Limit = 25
+	}
+	if q.Limit < 1 || q.Limit > 100 || len(q.Text) > 128 || len(q.Category) > 48 || len(q.Publisher) > 63 || len(q.Cursor) > 256 || q.Architecture != "" && q.Architecture != "amd64" && q.Architecture != "arm64" {
+		return page, ErrQuery
+	}
+	state := d.current()
+	q.Text = strings.ToLower(strings.TrimSpace(q.Text))
+	cursor := q.Cursor
+	q.Cursor = ""
+	raw, _ := json.Marshal(q)
+	prefix := hash(append(raw, state.revision...)) + "/"
+	start := 0
+	if cursor != "" {
+		b, err := base64.RawURLEncoding.DecodeString(cursor)
+		if err != nil || !strings.HasPrefix(string(b), prefix) {
+			return page, ErrCursor
+		}
+		start, err = strconv.Atoi(string(b[len(prefix):]))
+		if err != nil || start < 1 || start >= len(state.rows) {
+			return page, ErrCursor
+		}
+	}
+	page = client.ApplicationPage{Revision: state.revision, VerifiedAt: state.verified, Items: []client.ApplicationSummary{}, Warnings: state.warnings}
+	size := 0
+	for j := start; j < len(state.rows); j++ {
+		if err := ctx.Err(); err != nil {
+			return page, err
+		}
+		v := state.rows[j]
+		row := v.row
+		if !q.IncludeLegacy && row.Reason != inventoryReason || !strings.Contains(v.search, q.Text) || q.Category != "" && !slices.Contains(row.Categories, q.Category) || q.Publisher != "" && q.Publisher != row.Publisher || q.Architecture != "" && !slices.Contains(row.Architectures, q.Architecture) {
+			continue
+		}
+		wire, _ := json.Marshal(row)
+		if len(page.Items) == q.Limit || size+len(wire) > 120<<10 {
+			page.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(prefix + strconv.Itoa(j)))
+			break
+		}
+		size += len(wire)
+		page.Items = append(page.Items, row)
+	}
+	return page, nil
+}
+
+type ApplicationIdentity struct {
+	Publisher, Repository, ID, Version, Digest string
+}
+
+func (k ApplicationIdentity) resolve(state *directoryState) (client.ApplicationSummary, error) {
+	if !appID.MatchString(k.Publisher) || !appID.MatchString(k.Repository) || !appID.MatchString(k.ID) || !semver.MatchString(k.Version) || !sumID.MatchString(k.Digest) {
+		return client.ApplicationSummary{}, ErrQuery
+	}
+	src := state.sources[k.Repository]
+	if src != nil && src.root.Publisher == k.Publisher {
+		idx, ok := slices.BinarySearchFunc(src.rows, k.ID, func(row client.ApplicationSummary, id string) int { return strings.Compare(row.Id, id) })
+		if ok {
+			row := src.rows[idx]
+			for _, v := range row.Versions {
+				if v.Version == k.Version && v.Digest == k.Digest {
+					row.Version = k.Version
+					row.Digest = k.Digest
+					return row, nil
+				}
+			}
+		}
+	}
+	return client.ApplicationSummary{}, ErrDetail
+}
+
+// Load the selected artifact only. Project form metadata and never return
+// Helm values, credential contents, raw documentation or simulation answers.
+func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.ApplicationDetail, error) {
+	var detail client.ApplicationDetail
+	state := d.current()
+	row, err := k.resolve(state)
+	if err != nil {
+		return detail, err
+	}
+	key := fmt.Sprintf("%s/%s/%s", k.Publisher, k.Repository, k.Digest)
+	d.mu.RLock()
+	cached, ok := d.cache[key]
+	d.mu.RUnlock()
+	if ok && cached.Summary.Id == k.ID && cached.Summary.Version == k.Version {
+		return cached, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return detail, err
+	}
+	raw, err := readLimited(state.files, blob(k.Digest), app.MaxDocument)
+	if err != nil || hash(raw) != k.Digest {
+		return detail, ErrDetail
+	}
+	var pkg struct {
+		Template      app.Template `json:"template"`
+		Lock          app.Lock     `json:"lock"`
+		Documentation string       `json:"documentation"`
+		Report        app.Report   `json:"report"`
+		Plan          app.Plan     `json:"simulation"`
+	}
+	if app.Decode(raw, &pkg) != nil || pkg.Template.Validate() != nil || pkg.Lock.Validate(pkg.Template) != nil {
+		return detail, ErrDetail
+	}
+	t := pkg.Template
+	if t.Metadata.ID != k.ID || t.Metadata.Version != k.Version || row.Version == row.Versions[0].Version && (t.Metadata.Title != row.Title || !slices.Equal(t.Metadata.Categories, row.Categories)) {
+		return detail, ErrDetail
+	}
+	detail = client.ApplicationDetail{Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
+	for _, p := range t.Spec.Deployment.Profiles {
+		detail.Profiles = append(detail.Profiles, p.ID)
+		for _, f := range p.Configuration.Inputs {
+			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: f.ID, Type: f.Type, Label: f.Label, Help: f.Help, Required: f.Required, Choices: f.Choices})
+		}
+		for _, ref := range p.Credentials {
+			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: ref.ID, Label: ref.Purpose, Help: "Select an authorized Secret reference.", Type: "existingSecret", Required: true})
+		}
+		for _, id := range p.Lifecycle.RetainExistingClaims {
+			detail.Lifecycle = append(detail.Lifecycle, p.ID+": retain "+id)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return client.ApplicationDetail{}, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.state != state {
+		return client.ApplicationDetail{}, ErrCursor
+	}
+	if len(d.cache) >= 8 {
+		clear(d.cache)
+	}
+	d.cache[key] = detail
+	return detail, nil
+}

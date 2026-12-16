@@ -1,0 +1,296 @@
+package catalog
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"runtime"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/sdk/marketplace"
+	app "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+)
+
+type testSource struct {
+	repo string
+	key  ed25519.PrivateKey
+	size int
+}
+
+func authority(repo string, size int) testSource {
+	_, k, e := ed25519.GenerateKey(rand.Reader)
+	if e != nil {
+		panic(e)
+	}
+	return testSource{repo, k, size}
+}
+func bytesOf(x any) []byte {
+	b, e := json.Marshal(x)
+	if e != nil {
+		panic(e)
+	}
+	return b
+}
+func grants(sources ...testSource) *marketplace.Store {
+	p := marketplace.Policy{APIVersion: marketplace.Version, Revoked: []string{}}
+	for _, src := range sources {
+		pub := src.key.Public().(ed25519.PublicKey)
+		p.Grants = append(p.Grants, marketplace.Grant{Publisher: src.repo, Repository: src.repo, PublicKey: base64.StdEncoding.EncodeToString(pub), Kinds: []string{"application"}, MinimumRevision: 1})
+	}
+	s, e := marketplace.NewStore(bytesOf(p))
+	if e != nil {
+		panic(e)
+	}
+	return s
+}
+func (src testSource) write(files fstest.MapFS, rev int, change func([]Listing)) ApplicationRoot {
+	root := ApplicationRoot{ApplicationRootVersion, src.repo, src.repo, rev, "1.0.0", nil}
+	rows := make([]Listing, src.size)
+	for i := range rows {
+		id := fmt.Sprintf("app-%05d", i)
+		l := Listing{ID: id, Title: strings.Repeat("Long title ", 9) + id, Categories: []string{"Media"}}
+		for n := 3; n > 0; n-- {
+			v := fmt.Sprintf("%d.0.0", n)
+			l.Versions = append(l.Versions, client.ApplicationVersion{Version: v, Digest: hash([]byte(id + v))})
+		}
+		rows[i] = l
+	}
+	if change != nil {
+		change(rows)
+	}
+	for group := range slices.Chunk(rows, 128) {
+		b := bytesOf(group)
+		sum := hash(b)
+		files[blob(sum)] = &fstest.MapFile{Data: b}
+		root.Shards = append(root.Shards, Shard{sum, len(b), len(group)})
+	}
+	body := bytesOf(root)
+	name := "applications/" + src.repo + "/root.json"
+	files[name] = &fstest.MapFile{Data: body}
+	files[name+".sig"] = &fstest.MapFile{Data: []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(src.key, body)))}
+	return root
+}
+
+func TestDiscoveryAtomicity(t *testing.T) {
+	a, b := authority("official", 129), authority("private", 1)
+	trust := grants(a, b)
+	files := fstest.MapFS{}
+	a.write(files, 1, nil)
+	b.write(files, 1, nil)
+	d := NewDiscovery(nil)
+	ctx := t.Context()
+	if err := d.Refresh(ctx, files, trust); err != nil {
+		t.Fatal(err)
+	}
+	page, err := d.Search(ctx, ApplicationQuery{Text: "app-00000"})
+	if err != nil || len(page.Items) != 2 || page.Items[0].Publisher == page.Items[1].Publisher {
+		t.Fatal("identity shadowing")
+	}
+	orig, _ := d.Search(ctx, ApplicationQuery{})
+	if orig.NextCursor == "" || len(orig.Items) != 25 {
+		t.Fatal("pagination")
+	}
+	if _, err = d.Search(ctx, ApplicationQuery{Cursor: orig.NextCursor, Text: "other"}); !errors.Is(err, ErrCursor) {
+		t.Fatal("query changed")
+	}
+	for _, mode := range []string{"missing", "corrupt", "duplicate", "signature", "equivocation"} {
+		root := a.write(files, 2, func(rows []Listing) {
+			if mode == "duplicate" {
+				rows[128].ID = rows[127].ID
+			}
+		})
+		shard := blob(root.Shards[1].Digest)
+		switch mode {
+		case "missing":
+			delete(files, shard)
+		case "corrupt":
+			files[shard].Data[0] ^= 1
+		case "signature":
+			files["applications/official/root.json.sig"].Data[0] ^= 1
+		case "equivocation":
+			a.write(files, 1, func(rows []Listing) { rows[0].Title = "changed" })
+		}
+		if d.Refresh(ctx, files, trust) == nil {
+			t.Fatal(mode)
+		}
+		got, _ := d.Search(ctx, ApplicationQuery{})
+		if got.Revision != orig.Revision || len(got.Warnings) == 0 || len(got.Items) != 25 {
+			t.Fatal(mode)
+		}
+	}
+	a.write(files, 2, func(rows []Listing) { rows[0].Title = "updated" })
+	if d.Refresh(ctx, files, trust) != nil {
+		t.Fatal("refresh")
+	}
+	if _, err = d.Search(ctx, ApplicationQuery{Cursor: orig.NextCursor}); !errors.Is(err, ErrCursor) {
+		t.Fatal("revision changed")
+	}
+	a.write(files, 1, nil)
+	if d.Refresh(ctx, files, trust) == nil {
+		t.Fatal("rollback accepted")
+	}
+	if err = d.Refresh(ctx, files, grants(b)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := d.Search(ctx, ApplicationQuery{}); len(got.Items) != 1 || got.Items[0].Publisher != "private" {
+		t.Fatal("withdrawn signer retained")
+	}
+}
+func TestDiscoveryConcurrent(t *testing.T) {
+	src := authority("fixture", 20)
+	trust := grants(src)
+	d := NewDiscovery(nil)
+	files := fstest.MapFS{}
+	src.write(files, 1, nil)
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			for range 10 {
+				if err := d.Refresh(t.Context(), files, trust); err != nil {
+					t.Error(err)
+				}
+				if got, e := d.Search(t.Context(), ApplicationQuery{}); e != nil || len(got.Items) != 20 {
+					t.Error("partial result")
+				}
+			}
+		})
+	}
+	wg.Wait()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := d.Search(ctx, ApplicationQuery{}); !errors.Is(err, context.Canceled) {
+		t.Fatal("cancellation lost")
+	}
+}
+func usageSample() string {
+	b, _ := os.ReadFile("/proc/self/status")
+	var lines []string
+	for _, s := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(s, "VmRSS:") || strings.HasPrefix(s, "VmHWM:") {
+			lines = append(lines, s)
+		}
+	}
+	return strings.Join(lines, " ")
+}
+func TestDiscoveryScale(t *testing.T) {
+	for _, n := range []int{20, 100, 256, 257, 500, 512, 513, 1000} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			files := fstest.MapFS{}
+			a, b := authority("official", n/2), authority("private", n-n/2)
+			a.write(files, 1, nil)
+			b.write(files, 1, nil)
+			d := NewDiscovery(nil)
+			trust := grants(a, b)
+			debug.FreeOSMemory()
+			baseline := usageSample()
+			start := time.Now()
+			if err := d.Refresh(t.Context(), files, trust); err != nil {
+				t.Fatal(err)
+			}
+			cold := time.Since(start)
+			var elapsed []time.Duration
+			count, maxBytes := 0, 0
+			q := ApplicationQuery{}
+			for {
+				page, err := d.Search(t.Context(), q)
+				if err != nil {
+					t.Fatal(err)
+				}
+				maxBytes = max(maxBytes, len(bytesOf(page)))
+				count += len(page.Items)
+				if page.NextCursor == "" {
+					break
+				}
+				q.Cursor = page.NextCursor
+			}
+			if count != n || maxBytes > 128<<10 {
+				t.Fatal(count, maxBytes)
+			}
+			for i := range 100 {
+				q := ApplicationQuery{Architecture: "arm64", Category: "Media"}
+				if i%2 == 1 {
+					q.Text = fmt.Sprintf("%05d", i%(n/2))
+				}
+				start = time.Now()
+				page, e := d.Search(t.Context(), q)
+				if e != nil || len(page.Items) == 0 || len(bytesOf(page)) > 128<<10 {
+					t.Fatal("empty query or oversize")
+				}
+				elapsed = append(elapsed, time.Since(start))
+			}
+			slices.Sort(elapsed)
+			a.write(files, 2, func(rows []Listing) { rows[0].Title = "single update" })
+			start = time.Now()
+			if err := d.Refresh(t.Context(), files, trust); err != nil {
+				t.Fatal(err)
+			}
+			update := time.Since(start)
+			debug.FreeOSMemory()
+			t.Logf("entries=%d cold=%v query+json p95=%v update=%v maxBytes=%d before=%s after=%s", n, cold, elapsed[94], update, maxBytes, baseline, usageSample())
+			runtime.KeepAlive(d)
+		})
+	}
+}
+
+func TestDiscoveryDetail(t *testing.T) {
+	src := authority("pilot", 1)
+	files := fstest.MapFS{}
+	d := NewDiscovery(nil)
+	root := "../../examples/marketplace/jellyfin/"
+	var tpl app.Template
+	var lock app.Lock
+	for file, dest := range map[string]any{"template.yaml": &tpl, "chart.lock.json": &lock} {
+		b, e := os.ReadFile(root + file)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = app.Decode(b, dest); e != nil {
+			t.Fatal(e)
+		}
+	}
+	sample := bytesOf(map[string]any{"template": tpl, "lock": lock, "documentation": "untrusted raw text",
+		"report":     app.Report{Effects: app.Effects{Resources: []string{}, Elevated: []string{}, Workloads: []app.Workload{}, Ports: []app.Exposure{}}, Objects: []string{}, Installer: []app.Rule{}},
+		"simulation": app.Plan{Selected: map[string]string{}, Reasons: []app.Reason{}, Warnings: []app.Reason{}, Pending: []string{}, Alternatives: []app.Alternative{}, Simulation: true, Status: app.Eligible}})
+	digest := hash(sample)
+	src.write(files, 1, func(rows []Listing) {
+		rows[0] = Listing{"jellyfin", "Jellyfin", []string{"Media"}, []client.ApplicationVersion{{Version: "1.0.0", Digest: digest}}}
+	})
+	if err := d.Refresh(t.Context(), files, grants(src)); err != nil {
+		t.Fatal(err)
+	}
+	q := ApplicationIdentity{"pilot", "pilot", "jellyfin", "1.0.0", digest}
+	if _, err := d.Detail(t.Context(), q); !errors.Is(err, ErrDetail) {
+		t.Fatal("missing detail")
+	}
+	files[blob(digest)] = &fstest.MapFile{Data: append(sample, 0)}
+	if _, err := d.Detail(t.Context(), q); !errors.Is(err, ErrDetail) {
+		t.Fatal("altered detail")
+	}
+	files[blob(digest)] = &fstest.MapFile{Data: sample}
+	detail, err := d.Detail(t.Context(), q)
+	if err != nil || len(detail.Fields) != 2 || detail.Summary.Installable || strings.Contains(string(bytesOf(detail)), "untrusted raw text") {
+		t.Fatal(err, detail)
+	}
+	delete(files, blob(digest))
+	if _, err = d.Detail(t.Context(), q); err != nil {
+		t.Fatal("uncached detail")
+	}
+	if err = d.Refresh(t.Context(), files, grants()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = d.Detail(t.Context(), q); !errors.Is(err, ErrDetail) {
+		t.Fatal("removed signer still cached")
+	}
+}
