@@ -23,6 +23,9 @@ func TestTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pair := range [][2]string{
+		{"documentation: https://github.com/jellyfin/jellyfin-helm", "documentation: https://jellyfin.org/\n  website: https://example.org/redirect?url=https://other.org"},
+		{"documentation: https://github.com/jellyfin/jellyfin-helm", "documentation: https://jellyfin.org/\n  website: https://user@example.org/"},
+		{"archiveDigest:", "upstreamStable: 9.9.9-rc.1\n    archiveDigest:"},
 		{"v1alpha1", "v2"}, {"https://jellyfin.github.io", "OCI://jellyfin.github.io"}, {"kind:", "extra: true\nkind:"}, {"kind:", "kind: ApplicationTemplate\nkind:"},
 		{"kind: ApplicationTemplate", "Kind: ApplicationTemplate"}, {"Media]", "&ref Media, *ref]"},
 		{"[arm64, amd64]", "[amd64]"}, {"credentials: []", "credentials: null"},

@@ -10789,6 +10789,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "manifestPreview": {
+            "type": "string",
+            "description": "Read-only YAML projection of the approved render. Excludes labels, annotations, credentials and container arguments."
           }
         },
         "required": [
@@ -10943,6 +10947,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "helmPath": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Approved chart binding. Submit only the typed answer, never the raw YAML."
+          },
+          "chartDefaultJson": {
+            "type": "string",
+            "description": "Upstream scalar default from the locked chart, encoded as JSON."
           }
         },
         "required": [
@@ -11335,6 +11350,24 @@
           "guidance": {
             "$ref": "#/components/schemas/ApplicationGuidance",
             "description": "Publisher declarations for display. A live plan must independently verify all options. No dispatch or launch authority."
+          },
+          "website": {
+            "type": "string",
+            "description": "Publisher-supplied HTTPS project homepage."
+          },
+          "appVersion": {
+            "type": "string",
+            "description": "Chart.yaml application version, independent of chart and package versions."
+          },
+          "upstreamStable": {
+            "type": "string",
+            "description": "Stable chart version observed by the publisher. Informational only. Never a source of installation authority."
+          },
+          "chartChoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationChartChoice"
+            }
           }
         },
         "required": [
@@ -11363,6 +11396,38 @@
         "required": [
           "version",
           "digest"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationChartChoice": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Exact package version."
+          },
+          "digest": {
+            "type": "string",
+            "description": "Exact package digest."
+          },
+          "chartVersion": {
+            "type": "string",
+            "description": "Verified stable chart version."
+          },
+          "chartDigest": {
+            "type": "string",
+            "description": "Chart archive SHA-256."
+          },
+          "appVersion": {
+            "type": "string",
+            "description": "Optional upstream application version."
+          }
+        },
+        "required": [
+          "version",
+          "digest",
+          "chartVersion",
+          "chartDigest"
         ],
         "additionalProperties": false
       },
@@ -12544,6 +12609,10 @@
           },
           "valuesHash": {
             "type": "string"
+          },
+          "publicValues": {
+            "type": "string",
+            "description": "Read-only YAML for the reviewed, public cert-manager bundle only."
           },
           "checks": {
             "type": "array",

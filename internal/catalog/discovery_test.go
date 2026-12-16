@@ -286,7 +286,7 @@ func TestDiscoveryDetail(t *testing.T) {
 	// Detail must be enough to explain the declared choices before planning.
 	// It never conveys executable chart values, runtime trust or a launch URL.
 	wire := string(bytesOf(detail))
-	for _, want := range []string{`"suggestedName":"jellyfin"`, `"chartVersion":"3.7.0"`, `"servicePort":8096`, `"defaultAudience":"cluster"`, `"preferred":true`, `"certManager"`, `"mount":"/media"`, `"readOnly":true`, `"runtimeApiAccess":false`, `"hardware-transcoding"`} {
+	for _, want := range []string{`"helmPath":["persistence","config","existingClaim"]`, `"suggestedName":"jellyfin"`, `"chartVersion":"3.7.0"`, `"servicePort":8096`, `"defaultAudience":"cluster"`, `"preferred":true`, `"certManager"`, `"mount":"/media"`, `"readOnly":true`, `"runtimeApiAccess":false`, `"hardware-transcoding"`} {
 		if !strings.Contains(wire, want) {
 			t.Errorf("missing profile guidance %s", want)
 		}
@@ -428,6 +428,31 @@ func TestMaintenanceProjection(t *testing.T) {
 	for _, field := range []string{`"retainExistingClaims":["media"]`, `"backupInputs":["settings"]`, `"migration":"schema change"`, `"recovery":"isolated restore"`} {
 		if !strings.Contains(raw, field) || strings.Contains(string(bytesOf(g.Profiles[1])), field) {
 			t.Errorf("missing or leaked lifecycle evidence %s", field)
+		}
+	}
+}
+
+func TestUpdateChartContinuity(t *testing.T) {
+	d := app.Distribution{Repository: "https://charts.example.org", Name: "player", Version: "3.10.0", ArchiveDigest: "first"}
+	if chartContinuity(d, d) != "" {
+		t.Fatal("same chart blocked")
+	}
+	newer := d
+	newer.Version = "3.11.0"
+	newer.ArchiveDigest = "next"
+	if chartContinuity(d, newer) != "" {
+		t.Fatal("newer chart blocked")
+	}
+	for _, mutate := range []func(*app.Distribution){
+		func(x *app.Distribution) { x.Repository = "https://other.example.org" },
+		func(x *app.Distribution) { x.Name = "other" },
+		func(x *app.Distribution) { x.Version = "3.9.0" },
+		func(x *app.Distribution) { x.ArchiveDigest = "other" },
+	} {
+		x := d
+		mutate(&x)
+		if chartContinuity(d, x) == "" {
+			t.Error("missed unsafe release transition")
 		}
 	}
 }

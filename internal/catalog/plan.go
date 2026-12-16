@@ -10,9 +10,11 @@ import (
 	"strings"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"sigs.k8s.io/yaml"
 )
 
 type Plan struct {
+	PublicValues         string   `json:"publicValues,omitempty"`
 	InstalledVersion     string   `json:"installedVersion,omitempty"`
 	PinnedVersion        string   `json:"pinnedVersion,omitempty"`
 	MarkerRevision       string   `json:"-"`
@@ -196,6 +198,13 @@ func Preview(ctx context.Context, c *http.Client, base, id string) (Plan, error)
 	}
 	p.Digest = entry.ChartDigest
 	p.ValuesHash = entry.ValuesHash
+	// This exact signed input contains only CRD switches and public image pins.
+	// Never expose arbitrary values from a mounted index or a running release.
+	if entry.ValuesHash == "sha256:7ceb2d06c7aea1910122165fd4977bf738dd753391b1a2dcfca42f7296138bd2" && hash(idx.values) == entry.ValuesHash {
+		if text, e := yaml.JSONToYAML(idx.values); e == nil {
+			p.PublicValues = string(text)
+		}
+	}
 	p.Recovery = []string{"Inspect the chart source and HelmRelease conditions before retrying. Keep the same release name and namespace.", "For a failed rollout, inspect the webhook Deployment and startup check Job. Restore the previous reviewed values through the existing owner.", "Inventory Certificates, Issuers, ClusterIssuers, CertificateRequests, Orders and Challenges before removal. Retain CRDs and issued Secrets. Disabling the viewer leaves issuance running."}
 	if entry.State == "detected" {
 		p.retention(r)

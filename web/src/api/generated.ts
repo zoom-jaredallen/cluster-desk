@@ -120,6 +120,7 @@ export type ApplicationAssessment = {
   pending: Array<string>;
   permissions: Array<string>;
   evidence: Array<string>;
+  manifestPreview?: string;
 };
 
 export type ApplicationSummary = {
@@ -158,6 +159,8 @@ export type ApplicationField = {
   conditionField?: string;
   conditionEqualsJson?: string;
   requiredKeys?: Array<string>;
+  helmPath?: Array<string>;
+  chartDefaultJson?: string;
 };
 
 export type ApplicationGuidance = {
@@ -253,11 +256,23 @@ export type ApplicationDetail = {
   lifecycle: Array<string>;
   versions: Array<ApplicationVersion>;
   guidance?: ApplicationGuidance;
+  website?: string;
+  appVersion?: string;
+  upstreamStable?: string;
+  chartChoices?: Array<ApplicationChartChoice>;
 };
 
 export type ApplicationVersion = {
   version: string;
   digest: string;
+};
+
+export type ApplicationChartChoice = {
+  version: string;
+  digest: string;
+  chartVersion: string;
+  chartDigest: string;
+  appVersion?: string;
 };
 
 export type LauncherApp = {
@@ -583,6 +598,7 @@ export type PackagePlan = {
   revision?: string;
   digest: string;
   valuesHash?: string;
+  publicValues?: string;
   checks: Array<PackageCheck>;
   recovery: Array<string>;
   effects: Array<string>;

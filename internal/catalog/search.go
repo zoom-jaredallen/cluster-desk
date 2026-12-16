@@ -95,8 +95,8 @@ func (k ApplicationIdentity) resolve(state *directoryState) (client.ApplicationS
 	return client.ApplicationSummary{}, ErrDetail
 }
 
-// Load the selected artifact only. Project form metadata and never return
-// Helm values, credential contents, raw documentation or simulation answers.
+// Load a bounded history for one detail, without returning raw documents,
+// credential contents, fixed settings or simulation answers.
 func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.ApplicationDetail, error) {
 	var detail client.ApplicationDetail
 	state := d.current()
@@ -119,6 +119,37 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 		return detail, err
 	}
 	detail = projectApplication(pkg, row, state.sources[k.Repository].history[k.ID])
+	// Resolve history only on detail, bounded to the signed listing limit.
+	// Never present unrelated package revisions as upstream chart versions.
+	current := pkg.Template.Spec.Distribution
+	for _, pin := range detail.Versions {
+		if ctx.Err() != nil {
+			return client.ApplicationDetail{}, ctx.Err()
+		}
+		other := pkg
+		if pin.Digest != k.Digest {
+			prev := k
+			prev.Version, prev.Digest = pin.Version, pin.Digest
+			prior, err := prev.resolve(state)
+			if err != nil {
+				continue
+			}
+			other, err = readApplication(state, prev, prior)
+			if err != nil {
+				continue
+			}
+		}
+		dist := other.Template.Spec.Distribution
+		if dist.Repository != current.Repository || dist.Name != current.Name || other.Plan.Status != app.Eligible ||
+			(other.Template.Spec.Compatibility.MinimumHost != "" && !compatible(other.Template.Spec.Compatibility.MinimumHost)) {
+			continue
+		}
+		choice := client.ApplicationChartChoice{Version: pin.Version, Digest: pin.Digest, ChartVersion: dist.Version, ChartDigest: dist.ArchiveDigest}
+		if other.Reference != nil {
+			choice.AppVersion = other.Reference.PublicVersion()
+		}
+		detail.ChartChoices = append(detail.ChartChoices, choice)
+	}
 	if err := ctx.Err(); err != nil {
 		return client.ApplicationDetail{}, err
 	}
@@ -136,11 +167,12 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 
 // VerifiedApplication holds an offline inventory artifact, not an installation grant.
 type VerifiedApplication struct {
-	Template      app.Template `json:"template"`
-	Lock          app.Lock     `json:"lock"`
-	Documentation string       `json:"documentation"`
-	Report        app.Report   `json:"report"`
-	Plan          app.Plan     `json:"simulation"`
+	Reference     *app.ChartReference `json:"chartReference,omitempty"`
+	Template      app.Template        `json:"template"`
+	Lock          app.Lock            `json:"lock"`
+	Documentation string              `json:"documentation"`
+	Report        app.Report          `json:"report"`
+	Plan          app.Plan            `json:"simulation"`
 }
 
 func readApplication(state *directoryState, k ApplicationIdentity, row client.ApplicationSummary) (VerifiedApplication, error) {
@@ -197,11 +229,17 @@ func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (Verifie
 
 func projectApplication(pkg VerifiedApplication, row client.ApplicationSummary, versions []client.ApplicationVersion) client.ApplicationDetail {
 	t := pkg.Template
-	detail := client.ApplicationDetail{Guidance: applicationGuidance(t), Versions: versions, Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
+	detail := client.ApplicationDetail{UpstreamStable: t.Spec.Distribution.UpstreamStable, Website: t.Metadata.Website, Guidance: applicationGuidance(t), Versions: versions, Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
+	if pkg.Reference != nil {
+		detail.AppVersion = pkg.Reference.PublicVersion()
+	}
 	for _, p := range t.Spec.Deployment.Profiles {
 		detail.Profiles = append(detail.Profiles, p.ID)
 		for _, f := range p.Configuration.Inputs {
-			field := client.ApplicationField{Profile: p.ID, Id: f.ID, Type: f.Type, Label: f.Label, Help: f.Help, Required: f.Required, Choices: f.Choices, Minimum: f.Minimum, Maximum: f.Maximum, RequiredKeys: f.RequiredKeys}
+			field := client.ApplicationField{HelmPath: f.EditablePath(), Profile: p.ID, Id: f.ID, Type: f.Type, Label: f.Label, Help: f.Help, Required: f.Required, Choices: f.Choices, Minimum: f.Minimum, Maximum: f.Maximum, RequiredKeys: f.RequiredKeys}
+			if pkg.Reference != nil && len(field.HelmPath) > 0 {
+				field.ChartDefaultJson = pkg.Reference.PublicDefault(p.ID, f)
+			}
 			if f.When != nil {
 				field.ConditionField = f.When.Field
 				v, _ := json.Marshal(f.When.Equals)

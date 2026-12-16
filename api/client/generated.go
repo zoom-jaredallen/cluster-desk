@@ -112,15 +112,16 @@ type ApplicationAlternative struct {
 }
 
 type ApplicationAssessment struct {
-	State        string                   `json:"state"`
-	PlanDigest   string                   `json:"planDigest,omitempty"`
-	Selected     []ApplicationMethod      `json:"selected"`
-	Blockers     []ApplicationReason      `json:"blockers"`
-	Warnings     []ApplicationReason      `json:"warnings"`
-	Alternatives []ApplicationAlternative `json:"alternatives"`
-	Pending      []string                 `json:"pending"`
-	Permissions  []string                 `json:"permissions"`
-	Evidence     []string                 `json:"evidence"`
+	State           string                   `json:"state"`
+	PlanDigest      string                   `json:"planDigest,omitempty"`
+	Selected        []ApplicationMethod      `json:"selected"`
+	Blockers        []ApplicationReason      `json:"blockers"`
+	Warnings        []ApplicationReason      `json:"warnings"`
+	Alternatives    []ApplicationAlternative `json:"alternatives"`
+	Pending         []string                 `json:"pending"`
+	Permissions     []string                 `json:"permissions"`
+	Evidence        []string                 `json:"evidence"`
+	ManifestPreview string                   `json:"manifestPreview,omitempty"`
 }
 
 type ApplicationSummary struct {
@@ -159,6 +160,8 @@ type ApplicationField struct {
 	ConditionField      string   `json:"conditionField,omitempty"`
 	ConditionEqualsJson string   `json:"conditionEqualsJson,omitempty"`
 	RequiredKeys        []string `json:"requiredKeys,omitempty"`
+	HelmPath            []string `json:"helmPath,omitempty"`
+	ChartDefaultJson    string   `json:"chartDefaultJson,omitempty"`
 }
 
 type ApplicationGuidance struct {
@@ -244,21 +247,33 @@ type ApplicationPrerequisite struct {
 }
 
 type ApplicationDetail struct {
-	Summary       ApplicationSummary   `json:"summary"`
-	Description   string               `json:"description"`
-	Documentation string               `json:"documentation"`
-	Profiles      []string             `json:"profiles"`
-	Fields        []ApplicationField   `json:"fields"`
-	Reconcilers   []string             `json:"reconcilers"`
-	Evidence      []string             `json:"evidence"`
-	Lifecycle     []string             `json:"lifecycle"`
-	Versions      []ApplicationVersion `json:"versions"`
-	Guidance      *ApplicationGuidance `json:"guidance,omitempty"`
+	Summary        ApplicationSummary       `json:"summary"`
+	Description    string                   `json:"description"`
+	Documentation  string                   `json:"documentation"`
+	Profiles       []string                 `json:"profiles"`
+	Fields         []ApplicationField       `json:"fields"`
+	Reconcilers    []string                 `json:"reconcilers"`
+	Evidence       []string                 `json:"evidence"`
+	Lifecycle      []string                 `json:"lifecycle"`
+	Versions       []ApplicationVersion     `json:"versions"`
+	Guidance       *ApplicationGuidance     `json:"guidance,omitempty"`
+	Website        string                   `json:"website,omitempty"`
+	AppVersion     string                   `json:"appVersion,omitempty"`
+	UpstreamStable string                   `json:"upstreamStable,omitempty"`
+	ChartChoices   []ApplicationChartChoice `json:"chartChoices,omitempty"`
 }
 
 type ApplicationVersion struct {
 	Version string `json:"version"`
 	Digest  string `json:"digest"`
+}
+
+type ApplicationChartChoice struct {
+	Version      string `json:"version"`
+	Digest       string `json:"digest"`
+	ChartVersion string `json:"chartVersion"`
+	ChartDigest  string `json:"chartDigest"`
+	AppVersion   string `json:"appVersion,omitempty"`
 }
 
 type LauncherApp struct {
@@ -584,6 +599,7 @@ type PackagePlan struct {
 	Revision             string               `json:"revision,omitempty"`
 	Digest               string               `json:"digest"`
 	ValuesHash           string               `json:"valuesHash,omitempty"`
+	PublicValues         string               `json:"publicValues,omitempty"`
 	Checks               []PackageCheck       `json:"checks"`
 	Recovery             []string             `json:"recovery"`
 	Effects              []string             `json:"effects"`

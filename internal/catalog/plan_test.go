@@ -84,6 +84,9 @@ func TestGitOpsPlanIsStableAndPinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(first.PublicValues, "keep: true") || !strings.Contains(first.PublicValues, "enabled: true") || first.PublicValues != again.PublicValues {
+		t.Fatal("missing public values")
+	}
 	if first.State != "review" || again.Manifest != first.Manifest || first.StandaloneAvailable || !strings.Contains(first.Manifest, first.Digest) {
 		t.Fatal(first)
 	}

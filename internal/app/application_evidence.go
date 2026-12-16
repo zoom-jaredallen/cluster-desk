@@ -63,7 +63,16 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		return emptyAssessment("unverified", "adapter", "This profile needs additional runtime or attachment checks.")
 	}
 	for _, f := range p.Configuration.Inputs {
-		if f.Type != "existingFilesystemClaim" {
+		switch f.Type {
+		case "existingFilesystemClaim":
+			// Claims are resolved by UID below.
+		case "boolean", "integer", "enum", "quantity":
+			// Only typed, declared scalars with a separately approved exact
+			// intent and render. Never reinterpret a binding as an override.
+			if len(f.EditablePath()) == 0 || in.Answers[f.ID].Name != "" || in.Answers[f.ID].UID != "" {
+				return emptyAssessment("blocked", "values", "Use the declared scalar setting.")
+			}
+		default:
 			return emptyAssessment("unverified", "adapter", "This setting needs an approved binding adapter.")
 		}
 	}
@@ -258,6 +267,9 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	}
 	out := assessment(plan, p, report)
 	if plan.Status == a.Eligible {
+		out.ManifestPreview = applicationPreview(raw)
+	}
+	if plan.Status == a.Eligible {
 		if rec := p.Resources.Recommended; rec != nil && !fitsApplicationSize(pod, writable, rec) {
 			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "sizing", State: "advisory", Remedy: "Requests or writable storage fall below the recommended size."})
 		}
@@ -407,4 +419,56 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 func fitsApplicationSize(pod core.Pod, storage resource.Quantity, size *a.Size) bool {
 	r := requests.PodRequests(&pod, requests.PodResourcesOptions{})
 	return r.Cpu().Cmp(resource.MustParse(size.CPU)) >= 0 && r.Memory().Cmp(resource.MustParse(size.Memory)) >= 0 && storage.Cmp(resource.MustParse(size.Storage)) >= 0
+}
+
+// applicationPreview projects an already inspected, approved render. Construct
+// fresh objects rather than attempting to redact arbitrary Kubernetes fields.
+func applicationPreview(raw []byte) string {
+	reader := kyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
+	var result strings.Builder
+	for {
+		doc, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return ""
+		}
+		if len(bytes.TrimSpace(doc)) == 0 {
+			continue
+		}
+		var safe struct {
+			APIVersion string `json:"apiVersion"`
+			Kind       string `json:"kind"`
+			Metadata   struct {
+				Name      string `json:"name"`
+				Namespace string `json:"namespace,omitempty"`
+			} `json:"metadata"`
+			Spec *struct {
+				Replicas *int32 `json:"replicas,omitempty"`
+				Type     string `json:"type,omitempty"`
+				Ports    []struct {
+					Port     int32  `json:"port"`
+					Protocol string `json:"protocol,omitempty"`
+				} `json:"ports,omitempty"`
+			} `json:"spec,omitempty"`
+		}
+		if yaml.Unmarshal(doc, &safe) != nil || !kube.Name(safe.Metadata.Name) {
+			return ""
+		}
+		switch safe.APIVersion + "/" + safe.Kind {
+		case "apps/v1/Deployment", "apps/v1/StatefulSet", "v1/Service", "v1/ServiceAccount":
+		default:
+			return ""
+		}
+		b, err := yaml.Marshal(safe)
+		if err != nil || result.Len()+len(b)+4 > 64<<10 {
+			return ""
+		}
+		if result.Len() > 0 {
+			result.WriteString("---\n")
+		}
+		result.Write(b)
+	}
+	return result.String()
 }

@@ -17,6 +17,7 @@ type Metadata struct {
 	Description   string   `json:"description"`
 	Categories    []string `json:"categories"`
 	Documentation string   `json:"documentation"`
+	Website       string   `json:"website,omitempty"`
 	Icon          string   `json:"icon,omitempty"`
 }
 
@@ -32,6 +33,7 @@ type Distribution struct {
 	Version        string `json:"version"`
 	ArchiveDigest  string `json:"archiveDigest"`
 	ManifestDigest string `json:"manifestDigest,omitempty"`
+	UpstreamStable string `json:"upstreamStable,omitempty"`
 }
 
 type Compatibility struct {

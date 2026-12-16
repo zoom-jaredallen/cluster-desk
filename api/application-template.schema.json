@@ -256,6 +256,9 @@
         "repository": {
           "type": "string"
         },
+        "upstreamStable": {
+          "type": "string"
+        },
         "version": {
           "type": "string"
         }
@@ -507,6 +510,9 @@
           "type": "string"
         },
         "version": {
+          "type": "string"
+        },
+        "website": {
           "type": "string"
         }
       },

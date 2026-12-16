@@ -54,10 +54,16 @@ func (t Template) Validate() error {
 	if t.APIVersion != Version || t.Kind != "ApplicationTemplate" {
 		return fmt.Errorf("unsupported apiVersion or kind")
 	}
+	if m.Website != "" {
+		home, err := url.Parse(m.Website)
+		if err != nil || !validURL(m.Website, false) || len(m.Website) > 512 || strings.ContainsAny(m.Website, "\\?#") || home.Port() != "" || home.RawPath != "" || strings.Contains(home.Path, "//") || strings.Contains(home.Path, ":") {
+			return fmt.Errorf("invalid project website")
+		}
+	}
 	if !id(m.ID) || !version.MatchString(m.Version) || m.Title == "" || m.Description == "" || len(m.Categories) == 0 || !unique(m.Categories) || !validURL(m.Documentation, false) || m.Icon != "" && m.Icon != "icon.svg" {
 		return fmt.Errorf("invalid metadata")
 	}
-	if !validURL(d.Repository, true) || !id(d.Name) || !version.MatchString(d.Version) || !sha.MatchString(d.ArchiveDigest) || strings.HasPrefix(strings.ToLower(d.Repository), "oci:") && !sha.MatchString(d.ManifestDigest) || d.ManifestDigest != "" && !sha.MatchString(d.ManifestDigest) {
+	if !validURL(d.Repository, true) || !id(d.Name) || !version.MatchString(d.Version) || (d.UpstreamStable != "" && !version.MatchString(strings.TrimPrefix(d.UpstreamStable, "v"))) || !sha.MatchString(d.ArchiveDigest) || strings.HasPrefix(strings.ToLower(d.Repository), "oci:") && !sha.MatchString(d.ManifestDigest) || d.ManifestDigest != "" && !sha.MatchString(d.ManifestDigest) {
 		return fmt.Errorf("invalid distribution pin")
 	}
 	if c.OS != "linux" || len(c.Architectures) != 2 || !allowed(c.Architectures, "arm64", "amd64") || !allowed(c.Reconcilers, "k3s", "flux") {

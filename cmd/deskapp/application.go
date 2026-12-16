@@ -24,11 +24,12 @@ import (
 )
 
 type candidate struct {
-	Template      app.Template `json:"template"`
-	Lock          app.Lock     `json:"lock"`
-	Documentation string       `json:"documentation"`
-	Report        app.Report   `json:"report"`
-	Plan          app.Plan     `json:"simulation"`
+	Reference     *app.ChartReference `json:"chartReference,omitempty"`
+	Template      app.Template        `json:"template"`
+	Lock          app.Lock            `json:"lock"`
+	Documentation string              `json:"documentation"`
+	Report        app.Report          `json:"report"`
+	Plan          app.Plan            `json:"simulation"`
 }
 
 func applicationCommand(args []string) error {
@@ -133,7 +134,14 @@ func kitRead(root *os.Root, name string, max int64) ([]byte, error) {
 	return b, nil
 }
 
-func checkChart(b []byte, d app.Distribution) error {
+func checkChart(b []byte, d app.Distribution) error { return inspectChart(b, d, nil) }
+
+type chartInfo struct {
+	version string
+	values  map[string]any
+}
+
+func inspectChart(b []byte, d app.Distribution, info *chartInfo) error {
 	invalid := errors.New("chart.tgz: unsafe archive, unsupported dependency or mismatched Chart.yaml")
 	gz, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
@@ -152,13 +160,22 @@ func checkChart(b []byte, d app.Distribution) error {
 			return invalid
 		}
 		seen[h.Name] = true
+		if info != nil && h.Name == d.Name+"/values.yaml" && h.Size <= 1<<20 {
+			if yaml.NewDecoder(tr).Decode(&info.values) != nil {
+				return invalid
+			}
+		}
 		if h.Name == meta {
 			var chart struct {
 				Name, Version string
+				AppVersion    string `yaml:"appVersion"`
 				Dependencies  []any
 			}
 			if yaml.NewDecoder(tr).Decode(&chart) != nil || chart.Name != d.Name || chart.Version != d.Version || len(chart.Dependencies) > 0 {
 				return invalid
+			}
+			if info != nil {
+				info.version = chart.AppVersion
 			}
 		}
 	}
@@ -258,9 +275,12 @@ func (c *candidate) render(root *os.Root, s app.Scenario) error {
 	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != c.Lock.ArchiveDigest {
 		return errors.New("chart.tgz: archive digest mismatch")
 	}
-	if err = checkChart(data, c.Template.Spec.Distribution); err != nil {
+	var info chartInfo
+	if err = inspectChart(data, c.Template.Spec.Distribution, &info); err != nil {
 		return err
 	}
+	ref := app.PublicReference(c.Template, info.version, info.values)
+	c.Reference = &ref
 	values, err := app.Values(c.Template, s)
 	if err != nil {
 		return err

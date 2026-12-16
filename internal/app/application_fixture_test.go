@@ -271,3 +271,38 @@ func TestApplicationCancellation(t *testing.T) {
 		t.Fatal(err, w.Body.String())
 	}
 }
+
+func TestApplicationBoundScalar(t *testing.T) {
+	f := applicationFixture(t)
+	p := &f.pkg.Template.Spec.Deployment.Profiles[0]
+	p.Configuration.Inputs = append(p.Configuration.Inputs, a.Input{ID: "quality", Type: "enum", Required: true, Label: "Playback", Help: "Preferred quality", Choices: []string{"original", "low"}, ValuesPath: []string{"playback", "quality"}})
+	if err := f.pkg.Template.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	f.in.Answers["quality"] = client.ApplicationAnswer{Value: "original"}
+	f.in.Package.Digest = a.Digest(f.pkg)
+	f.grant.Pin = f.in.Package
+	f.grant.IntentDigest = a.Digest(plannerIntent(f.in, f.grant, *p))
+	dir := t.TempDir()
+	f.approve(t, dir)
+	up := plannerUpstream(t, &plannerFlags{}, &atomic.Int32{}, nil)
+	defer up.Close()
+	s := &Server{ClusterName: "fixture", Cluster: &kube.Connection{Base: up.URL}, ApplicationPolicyDir: dir, Mode: "local", Writes: true}
+	plan := func() preparedApplication {
+		result, err := s.prepareApplication(context.Background(), kube.NewClients(up.URL, up.Client()), f, "media", f.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if got := plan(); got.assessment.State != "eligible" || !bytes.Contains(got.values, []byte(`"quality":"original"`)) || got.assessment.ManifestPreview == "" {
+		t.Fatalf("approved scalar missing: %+v", got.assessment)
+	}
+	for _, bad := range []client.ApplicationAnswer{{Value: "low"}, {Value: "other"}, {Name: "original", UID: "uid"}} {
+		f.in.Answers["quality"] = bad
+		got := plan()
+		if got.assessment.State == "eligible" || got.assessment.ManifestPreview != "" || len(got.values) > 0 {
+			t.Fatal("different inputs reused render")
+		}
+	}
+}
