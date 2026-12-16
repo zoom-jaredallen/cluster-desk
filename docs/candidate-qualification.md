@@ -2,6 +2,22 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC64 Host nodes, Rollouts and Resource history
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49705918089) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49705951271) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.64)
+
+Verified `28cad46cfdd8ec5765644a55f7ffa165c11bb223` on ARM64 and AMD64. The development suite passed, including Go race tests, 31 web unit tests, 266 Chromium browser tests and the certificate platform test. All 11 focused cases passed in each of WebKit and Firefox after the security group test checked the ICMP option’s native disabled state. Independent verification covered the workflow report and eight release files. Developer kit checks passed on Apple silicon and a Raspberry Pi 5.
+
+Hosts show measured usage alongside totals. Tests distinguish zero from missing readings and preserve ratios above 100% when system usage exceeds allocatable resources. Rollouts show readiness against the desired replica count and link reported problem pods to diagnostics. Resource history compares multiple readings at one selected time while preserving gaps.
+
+At 390 × 844 CSS pixels, the first node plot moved from 553 to 362 pixels below the viewport top. The first cluster plot moved from 480 to 363 pixels. These measurements compare RC63 with the RC64 preview.
+
+Flux reconciled Kubelab commit `8f5b114017d1275b63771430cdf7248ecacd0e86` at Helm revision 146. Revision 145 briefly paired the RC63 chart with the RC64 image while Flux fetched the new chart. Use revision 144 for a matched RC63 pair. The Raspberry Pi 5 reached revision 31. Both deployments used the verified image with zero restarts. Kubelab retained the activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only checks covered host and rollout inventories and details plus node and cluster history at 12 widths from 320 to 5,120 CSS pixels in both themes. The preview also passed at 2× density. Keyboard focus and an emulated touch hold showed the history refresh tooltip. Keyboard navigation moved between samples. The six JavaScript and CSS files for the app shell, Rollouts and Resource history matched across both labs. Rollback, failure and sparse history scenarios used fixtures. Checks on the Pi covered the deployment, storage, health, authentication boundary and static assets. The signed-in browser checks used Kubelab.
+
+For rollback, restore the paired RC63 source and image pins from Kubelab `296cc499b26f59280bf7a3eaf37e2b3a5b9bbe3b` (Helm revision 144) and the Pi chart and values at revision 30. Verify volume identity and readiness after reconciliation.
+
 ## 1.5 RC63 DNS, Ingress and Service details
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49657909098) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49658040938) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.63)

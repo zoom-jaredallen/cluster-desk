@@ -1,5 +1,35 @@
 # Cluster Desk qualification · 16 December 2026
 
+## 1.5 RC64 Host nodes, Rollouts and Resource history
+
+[Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49705918089) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49705951271) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.64)
+
+Verified `28cad46cfdd8ec5765644a55f7ffa165c11bb223` on ARM64 and AMD64. The development suite passed, including Go race tests, 31 web unit tests, 266 Chromium browser tests and the certificate platform test. All 11 focused cases passed in each of WebKit and Firefox after the security group test checked the ICMP option’s native disabled state. Independent verification covered the workflow report and eight release files. Developer kit checks passed on Apple silicon and a Raspberry Pi 5.
+
+Hosts show measured usage alongside totals. Tests distinguish zero from missing readings and preserve ratios above 100% when system usage exceeds allocatable resources. Rollouts show readiness against the desired replica count and link reported problem pods to diagnostics. Resource history compares multiple readings at one selected time while preserving gaps.
+
+At 390 × 844 CSS pixels, the first node plot moved from 553 to 362 pixels below the viewport top. The first cluster plot moved from 480 to 363 pixels. These measurements compare RC63 with the RC64 preview.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:43235e1250abf967d7dd28d8344906daf77c7f1d59129aad8c9aa5a3c11dbdc3` |
+| amd64 | `sha256:bed4582f7f2f0101eb8bc09113a597a091d291a9def88d325c929d609df89f98` |
+| arm64 | `sha256:a5175e57775364472b11bdd7b1ce6712391f3899e1ed07d7dab88f67af408ba7` |
+| cluster-desk-1.5.0-rc.64.tgz | `49aeedaeba00d6427bec6e66f0706ebd73fcca337710a9ce2e486ca7ec708297` |
+| cluster-desk-values.yaml | `3869e3b01ac14d7d5f2c82424420b5d5a04a6c6cf27e821f94113846b2beef1c` |
+| deskapp-darwin-amd64.tar.gz | `76a4f6f5f25be854481a6f4a9ddb0c0e7957dcc7d1933671011d97234878d6cf` |
+| deskapp-darwin-arm64.tar.gz | `1b5c6323d1491bcdd6d36a874b5e7e89e89339acb26e90bf2c7fcf3c755c248b` |
+| deskapp-linux-amd64.tar.gz | `1fd443e93daa658666b0e7c2abb1d80cc86c97518e118f3159744b9c49c07374` |
+| deskapp-linux-arm64.tar.gz | `7b12535944f295c2c46df36e23c92a99e4fa0670268b2aad62b6a0a93d1a6410` |
+| offline-amd64.tar.gz | `afc0f850154ce6f8f8764868942e8ad4da7f75ad64982e1d809397d9d4706190` |
+| offline-arm64.tar.gz | `568b8aff1940441ea0b3bc02beca56ead8d0053968dc6a9c71c53548442b98ac` |
+
+Flux reconciled Kubelab commit `8f5b114017d1275b63771430cdf7248ecacd0e86` at Helm revision 146. Revision 145 briefly paired the RC63 chart with the RC64 image while Flux fetched the new chart. Use revision 144 for a matched RC63 pair. The Raspberry Pi 5 reached revision 31. Both deployments used the verified image with zero restarts. Kubelab retained the activity volume, VM instance identities, cert-manager pods, sampled access decisions and verification schedule.
+
+Read-only checks covered host and rollout inventories and details plus node and cluster history at 12 widths from 320 to 5,120 CSS pixels in both themes. The preview also passed at 2× density. Keyboard focus and an emulated touch hold showed the history refresh tooltip. Keyboard navigation moved between samples. The six JavaScript and CSS files for the app shell, Rollouts and Resource history matched across both labs. Rollback, failure and sparse history scenarios used fixtures. Checks on the Pi covered the deployment, storage, health, authentication boundary and static assets. The signed-in browser checks used Kubelab.
+
+For rollback, restore the paired RC63 source and image pins from Kubelab `296cc499b26f59280bf7a3eaf37e2b3a5b9bbe3b` (Helm revision 144) and the Pi chart and values at revision 30. Verify volume identity and readiness after reconciliation.
+
 ## 1.5 RC63 DNS, Ingress and Service details
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49657909098) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49658040938) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.63)
