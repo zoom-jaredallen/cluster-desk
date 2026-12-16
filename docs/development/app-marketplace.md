@@ -360,7 +360,7 @@ Use typed client-go where available and existing dynamic clients for K3s and Flu
 
 **Planner interaction across all three designs.** Start with “Who needs access?” for each relevant service. Show a plain-language recommendation, the supporting facts, alternatives, blocked reasons and changes to reachability and data. Reveal Service type, port, route, certificate source and effective Helm settings on demand. Let the reviewer change an audience and see recalculation without losing unrelated answers. Test both a preflight blocker and a failed reconciliation after confirmation. Offer **Open** only for a verified destination. For a private endpoint, demonstrate the approved private connection path.
 
-**Baseline critique.** The existing Discover capture makes home automation understandable in one glance. Its strongest invitation leads to a profile that requires manual device setup. The [showcase target](../../web/src/market-showcase.tsx) selects Home Assistant without checking local suitability. Show the limitation and next action before committing to setup. Test whether an operator can predict LAN discovery, household DNS availability and what survives removal without opening a log. This is a design hypothesis for the walkthrough. No new prototype has been assessed.
+**Baseline critique.** The existing Discover capture makes home automation understandable in one glance. Its strongest invitation leads to a profile that requires manual device setup. The [showcase target](../../web/src/market-showcase.tsx) selects Home Assistant without checking local suitability. Show the limitation and next action before committing to setup. Test whether an operator can predict LAN discovery, household DNS availability and what survives removal without opening a log. This is a design hypothesis for the walkthrough. The [first review](app-marketplace/phase-07.md) records three simulated alternatives.
 
 Cover empty, loading, no results, unavailable source, missing API, denied access, offline, long names, stale review, partial progress, conflicts and successful recovery. Verify both themes, keyboard focus, touch, 200% zoom, screen-reader labels, accessible status changes and the full width and density matrix in [DESIGN.md](../../DESIGN.md). Keep primary actions and warnings visible at 320 and 390 px.
 
@@ -398,10 +398,10 @@ These are proposed packages in delivery order. The chart versions are **screenin
 
 | Wave | Application and source | Chart snapshot | First useful task and qualification constraint |
 | --- | --- | --- | --- |
-| Pilot | 1. [Homarr](https://github.com/homarr-labs/charts) | 8.46.0 | Save a dashboard and reopen it after restart. Recover its database and encryption key together. |
+| Pilot | 1. [Stirling PDF](https://github.com/Stirling-Tools/Stirling-PDF-chart) | 4.1.0 | Merge two synthetic PDFs, open the result and verify temporary file handling. |
 | Pilot | 2. [Jellyfin](https://github.com/jellyfin/jellyfin-helm) | 3.7.0 | Play a sample from read-only media and preserve preferences. Start with CPU direct play. |
 | Pilot | 3. [Plex](https://github.com/plexinc/pms-docker/tree/master/charts/plex-media-server) | 1.9.0 | Claim the server privately, play a sample and verify the StatefulSet remounts its configuration. |
-| A | 4. [Stirling PDF](https://github.com/Stirling-Tools/Stirling-PDF-chart) | 4.1.0 | Merge two synthetic PDFs, open the result and verify temporary file handling. |
+| A | 4. [Headlamp](https://github.com/kubernetes-sigs/headlamp/tree/f85ea57e52f09ad7ebd2677b19b0928c4e71c1ca/charts/headlamp) | 0.46.0 | Inspect a namespaced workload with an existing read-only identity. Verify cross-namespace denial and exclude cluster role bindings. |
 | A | 5. [Seerr](https://docs.seerr.dev/getting-started/kubernetes/) | 3.11.1 | Connect a media server and approve a test request. Verify OCI package retrieval. |
 | A | 6. [Gitea](https://docs.gitea.com/installation/install-on-kubernetes/) | 12.7.0 | Push and clone over HTTPS. Test a single-instance SQLite profile with HA dependencies disabled. |
 | A | 7. [Open WebUI](https://docs.openwebui.com/deployment/kubernetes/) | 19.0.0 | Use an existing model endpoint and reopen a chat. Disable unqualified bundled services. |
@@ -419,7 +419,7 @@ These are proposed packages in delivery order. The chart versions are **screenin
 | C | 19. [Netdata](https://github.com/netdata/helmchart) | 3.7.185 | Observe a test node, review host access and pin the floating helper image. |
 | C | 20. [SeaweedFS](https://seaweedfs.github.io/seaweedfs/helm/index.yaml) | 4.58.0 | Recover a stored file by checksum and review topology and permissions. |
 
-Authelia, Netdata and SeaweedFS replace the three infrastructure entries in the original shortlist. Evaluate [Headlamp](https://github.com/kubernetes-sigs/headlamp/tree/main/charts/headlamp) and [Vault](https://developer.hashicorp.com/vault/docs/platform/k8s/helm) as reserves and recruit additional candidates if needed. Require a supported application profile with bounded privileges. Move any candidate requiring unsupported cluster-wide changes into infrastructure or defer it and replace its slot.
+Authelia, Netdata and SeaweedFS replace the three infrastructure entries in the original shortlist. On 16 December the owner approved substituting an eligible application for [Homarr](https://github.com/homarr-labs/charts). Keep Homarr 8.46.0 pending outside the count until its service account, database and encryption-key requirements pass [review](app-marketplace/phase-06.md). Stirling PDF moved to the pilot. Headlamp moved from reserve to screening. Its 9 December chart update and Linux ARM64 and AMD64 entries in the v0.46.0 image index justify screening only. Evaluate [Vault](https://developer.hashicorp.com/vault/docs/platform/k8s/helm) as a reserve and recruit additional candidates if needed. Require a supported application profile with bounded privileges. Move any candidate requiring unsupported cluster-wide changes into infrastructure or defer it and replace its slot.
 
 Keep [Tailscale Operator](https://tailscale.com/docs/kubernetes-operator/install-operator), [Velero](https://github.com/vmware-tanzu/helm-charts/tree/main/charts/velero) and [CloudNativePG](https://github.com/cloudnative-pg/charts/tree/main/charts/cloudnative-pg) in a **separate infrastructure backlog**. Operators, CRDs, extensions, duplicate profiles, test fixtures and the legacy trio count as zero toward the 20. Revisit [Home Assistant](https://www.home-assistant.io/installation/), [Pi-hole](https://github.com/MoJo2600/pihole-kubernetes) and [NGINX](https://helm.nginx.com/) only when a qualifying upstream chart for the intended application is verified.
 
@@ -444,8 +444,8 @@ The lead updates the table after each phase. An owner selection applies only to 
 | 3 · Official Git repository | Catalog lead · `cluster-desk-apps`, CI and governance | Candidate verified · proceed to 4 | [Results and review](app-marketplace/phase-03.md) |
 | 4 · Catalog ingestion and search | Platform owner · `internal/catalog`, `internal/app`, `api` | Verified in isolation · proceed to 5 | [Results and review](app-marketplace/phase-04.md) |
 | 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Private K3s planning verified · restricted Phase 6 | [Results and review](app-marketplace/phase-05.md) |
-| 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | In progress · controller qualification required | [Work record](app-marketplace/phase-06.md) |
-| 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Pending | Approved A/B/C review and three usable apps |
+| 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | Isolated K3s verified · live qualification remains open | [Work record](app-marketplace/phase-06.md) |
+| 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Mockups ready · owner selection pending | [Review and pilot gates](app-marketplace/phase-07.md) |
 | 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Pending | Upgrade, recovery and removal rehearsals |
 | 9 · UI and reusable templates | SDK and UI owners · preview, repository and preset tools | Pending | Cross-namespace reuse without leakage |
 | 10 · Catalog expansion | Catalog maintainers · per-app packages and tests | Pending | 20 eligible apps plus reserve evidence |
@@ -479,7 +479,7 @@ One integrator owns API source, generated clients, shared navigation, release co
 ### Phase 3 · Create the official marketplace Git repository
 
 - Create the dedicated repository under the approved owner and apply the governance rules above. Pin the developer kit and CI dependencies. Add contribution and retirement guides, branch protections, review owners, license inventory, issue forms, automated link checks and release tooling.
-- Seed Homarr, Jellyfin and Plex as candidates. Build a signed test release from synthetic or independently reviewed artifacts. Test HTTPS archive, OCI and disconnected import paths. Sign using a test identity outside untrusted CI. Leave stable empty until qualification.
+- The initial candidates were Homarr, Jellyfin and Plex. Keep Homarr pending and add Stirling PDF under the Phase 6 substitution. Build a signed test release from synthetic or independently reviewed artifacts. Test HTTPS archive, OCI and disconnected import paths. Sign using a test identity outside untrusted CI. Leave stable empty until qualification.
 
 **Exit review.** A second maintainer checks out only the catalog, reproduces package hashes, verifies the index, detects a corrupted archive and demonstrates signer rotation and rollback to prior content at a higher revision. Record the repository URL, commit and policy. If bootstrap fails, disable publication and retain verified sources.
 
@@ -500,7 +500,7 @@ One integrator owns API source, generated clients, shared navigation, release co
 
 ### Phase 6 · Implement review, confirmation and observation
 
-- Connect review and confirmation to server-recomputed plans. Add the remaining namespaced operations, permission diff, durable operation records, idempotency and scoped reads. Implement a private Homarr installation through the approved standalone path first, then Flux and Git handoff. Verify the bytes each controller consumes. Add Jellyfin's two claims and Plex's StatefulSet.
+- Connect review and confirmation to server-recomputed plans. Add the remaining namespaced operations, permission diff, durable operation records, idempotency and scoped reads. Implement a private Stirling PDF installation through the approved standalone path first, then Flux and Git handoff. Verify the bytes each controller consumes. Add Jellyfin's two claims and Plex's StatefulSet.
 - Test one accepted change, delayed readiness, admission denial, replaced claim UID, forged answer, lost confirmation response, concurrent approval and server restart. Compare the actual objects with the reviewed inventory and mark discrepancies for investigation. A Git handoff remains pending until observed.
 
 **Exit review.** Bypass the browser in tests. Verify a forged plan digest, stale evidence, failed prerequisite or denied action performs zero writes. Complete the review and dispatch rows of the planner matrix. Demonstrate one release after duplicate confirmation and a recoverable partial operation. Disable new submissions while preserving observation and safe cleanup if the engine regresses.
@@ -509,7 +509,7 @@ One integrator owns API source, generated clients, shared navigation, release co
 
 - Create three Impeccable click-throughs for **find → install → recover from failure → open** using the common brief. Run both critique processes, obtain the owner's choice and attach the approved artifacts before UI implementation.
 - Replace hardcoded discovery for new applications with summaries and generated forms. Show target, owner, the planner’s recommendation and reasons, unmet requirements, persistent data, exposure and cost. Replan after relevant edits. Link failures to evidence, preserve valid answers through correction and invalidate stale reviews. Provide an explicit return to the filtered inventory.
-- Qualify Homarr, Jellyfin and Plex via the browser. Check duplicate names across namespaces, mobile drawers, no privileges, no storage provider, in-cluster-only access and a lost controller connection.
+- Qualify Stirling PDF, Jellyfin and Plex via the browser. Check duplicate names across namespaces, mobile drawers, no privileges, no storage provider, in-cluster-only access and a lost controller connection.
 
 **Exit review.** An independent operator predicts who can connect and what survives removal, changes a blocked plan, completes each task without writing YAML and recovers from a deliberately failed install without creating a second release. Verify legacy management and launcher deep links. Retain the prior navigation behind the rollout switch until the pilot passes.
 

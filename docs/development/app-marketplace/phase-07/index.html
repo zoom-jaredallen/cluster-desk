@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Marketplace design review · Cluster Desk</title>
+    <link rel="stylesheet" href="review.css" />
+  </head>
+  <body class="standalone">
+    <main class="stack">
+      <h1>Install Jellyfin at home</h1>
+      <p>
+        Compare three ways to find, install and open a private media server in
+        Cluster Desk. These are independent simulations. No changes reach a
+        cluster.
+      </p>
+      <section class="panel" aria-label="Designs">
+        <a class="row" href="A/index.html"
+          ><span class="symbol">A</span
+          ><span class="grow"
+            ><strong>Guided search</strong
+            ><small
+              >Find an app, then work through details, setup and review in
+              order.</small
+            ></span
+          ><span class="end">Try A</span></a
+        >
+        <a class="row" href="B/index.html"
+          ><span class="symbol">B</span
+          ><span class="grow"
+            ><strong>Library and inspector</strong
+            ><small
+              >Filter the catalog and keep it visible while configuring the
+              selected app.</small
+            ></span
+          ><span class="end">Try B</span></a
+        >
+        <a class="row" href="C/index.html"
+          ><span class="symbol">C</span
+          ><span class="grow"
+            ><strong>Start with the task</strong
+            ><small
+              >Choose “Stream my media” and check access and storage before
+              choosing an app.</small
+            ></span
+          ><span class="end">Try C</span></a
+        >
+      </section>
+      <section class="panel pad stack">
+        <h2>Try the same task in each design</h2>
+        <ol class="stack" style="padding-left: 22px; gap: 9px">
+          <li>
+            Keep the failed install scenario. Find Jellyfin among 500 entries.
+            In C, start with the streaming task.
+          </li>
+          <li>
+            Choose cluster-only access in the <strong>media</strong> namespace.
+            Resolve the missing volume using <strong>media-settings</strong>.
+          </li>
+          <li>
+            Before confirming, identify who can reach the app, which permissions
+            the installer needs and what happens to your library on removal.
+          </li>
+          <li>
+            Type <strong>jellyfin</strong> and install it. Recover from the
+            download failure, verify the request count in History and open
+            Jellyfin from Apps.
+          </li>
+          <li>
+            Return to your results. Try the other scenarios, theme switch and
+            Reset.
+          </li>
+        </ol>
+        <p>
+          Use Tab and Shift+Tab to move, Enter or Space to choose, / to focus
+          search and Escape to go back during setup.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
