@@ -99,6 +99,18 @@ func installerEvidence(ctx context.Context, k *kube.Clients, g applicationApprov
 			continue // checked against the exact rendered Service in network discovery
 		case "ServiceAccount":
 			resource = schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}
+		case "StatefulSet":
+			resource = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}
+			if len(n) > 61 {
+				return blocked
+			}
+			_, err = dyn.Resource(schema.GroupVersionResource{Version: "v1", Resource: "pods"}).Namespace(g.Namespace).Get(ctx, n+"-0", meta.GetOptions{})
+			if err == nil {
+				return blocked
+			}
+			if applicationDiscoveryFailure(err).State != a.Missing {
+				return unknown
+			}
 		case "Deployment":
 			resource = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
 		default:

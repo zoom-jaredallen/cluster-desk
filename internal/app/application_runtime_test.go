@@ -22,3 +22,21 @@ func TestApplicationRuntimeFingerprint(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateStatefulApplication(t *testing.T) {
+	f := applicationFixture(t)
+	raw := bytes.ReplaceAll(f.render, []byte("kind: Deployment"), []byte("kind: StatefulSet"))
+	raw = bytes.ReplaceAll(raw, []byte("  replicas: 1"), []byte("  replicas: 1\n  serviceName: test"))
+	if _, n, svc, ok := privateWorkload(raw); !ok || n != 1 || svc != "test" {
+		t.Fatal("existing claims with a matching Service")
+	}
+	h, err := runtimeFingerprints(raw)
+	if err != nil || h["StatefulSet/test"] == "" {
+		t.Fatal("missing StatefulSet inventory")
+	}
+	for _, bad := range []string{"other", "test\n  volumeClaimTemplates: [{metadata: {name: config}}]"} {
+		if _, _, _, ok := privateWorkload(bytes.ReplaceAll(raw, []byte("serviceName: test"), []byte("serviceName: "+bad))); ok {
+			t.Fatal("invalid governing service or unexpected provisioning")
+		}
+	}
+}

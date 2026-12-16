@@ -59,7 +59,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			return emptyAssessment(string(state), r.Check, r.Remedy)
 		}
 	}
-	if len(p.Credentials) > 0 || len(p.Dependencies) > 0 || len(p.Health.Workloads) != 1 || p.Health.Workloads[0].Kind != "Deployment" || p.Health.Workloads[0].Count != 1 || len(p.Networking.Endpoints) != 1 {
+	if len(p.Credentials) > 0 || len(p.Dependencies) > 0 || len(p.Health.Workloads) != 1 || !slices.Contains([]string{"Deployment", "StatefulSet"}, p.Health.Workloads[0].Kind) || p.Health.Workloads[0].Count != 1 || len(p.Networking.Endpoints) != 1 {
 		return emptyAssessment("unverified", "adapter", "This profile needs additional runtime or attachment checks.")
 	}
 	for _, f := range p.Configuration.Inputs {
@@ -329,6 +329,8 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 	var result core.Pod
 	count := 0
 	svc := ""
+	governing := ""
+	found := false
 	reader := kyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
 	for {
 		doc, e := reader.Read()
@@ -340,11 +342,24 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 			return core.Pod{}, 0, "", false
 		}
 		switch head.Kind {
-		case "Deployment":
-			var d apps.Deployment
-			if count != 0 || yaml.UnmarshalStrict(doc, &d) != nil {
+		case "StatefulSet":
+			var d apps.StatefulSet
+			if found || yaml.UnmarshalStrict(doc, &d) != nil || len(d.Spec.VolumeClaimTemplates) != 0 || d.Spec.ServiceName == "" || d.Spec.Ordinals != nil && d.Spec.Ordinals.Start != 0 {
 				return core.Pod{}, 0, "", false
 			}
+			governing = d.Spec.ServiceName
+			found = true
+			result.Spec = d.Spec.Template.Spec
+			count = 1
+			if d.Spec.Replicas != nil {
+				count = int(*d.Spec.Replicas)
+			}
+		case "Deployment":
+			var d apps.Deployment
+			if found || yaml.UnmarshalStrict(doc, &d) != nil {
+				return core.Pod{}, 0, "", false
+			}
+			found = true
 			result.Spec = d.Spec.Template.Spec
 			count = 1
 			if d.Spec.Replicas != nil {
@@ -363,7 +378,7 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 	if spec.Affinity != nil && (spec.Affinity.PodAffinity != nil || spec.Affinity.PodAntiAffinity != nil) {
 		supported = false
 	}
-	return result, count, svc, supported && strings.TrimSpace(svc) != "" && len(spec.TopologySpreadConstraints) == 0
+	return result, count, svc, found && (governing == "" || governing == svc) && supported && strings.TrimSpace(svc) != "" && len(spec.TopologySpreadConstraints) == 0
 }
 
 // The private adapter has exactly one replica of one workload. A guaranteed

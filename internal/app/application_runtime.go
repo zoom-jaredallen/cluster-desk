@@ -19,8 +19,8 @@ import (
 
 // Persist only hashes of the reviewed private workload properties. This is
 // a drift signal, never evidence that an application is reachable or usable.
-func workloadFingerprint(d *apps.Deployment) string {
-	pod := d.Spec.Template.Spec.DeepCopy()
+func workloadFingerprint(template core.PodTemplateSpec, selector *meta.LabelSelector, count *int32) string {
+	pod := template.Spec.DeepCopy()
 	// API defaults the deprecated alias and the following Pod and probe fields.
 	pod.DeprecatedServiceAccount = ""
 	if pod.RestartPolicy == "" {
@@ -79,10 +79,14 @@ func workloadFingerprint(d *apps.Deployment) string {
 		}
 	}
 	replicas := int32(1)
-	if d.Spec.Replicas != nil {
-		replicas = *d.Spec.Replicas
+	if count != nil {
+		replicas = *count
 	}
-	return a.Digest([]any{d.Spec.Selector, d.Spec.Template.Labels, d.Spec.Template.Annotations, replicas, pod})
+	return a.Digest([]any{selector, template.Labels, template.Annotations, replicas, pod})
+}
+
+func statefulFingerprint(d *apps.StatefulSet) string {
+	return a.Digest([]any{d.Spec.ServiceName, d.Spec.VolumeClaimTemplates, workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)})
 }
 
 func serviceFingerprint(s *core.Service) string {
@@ -113,12 +117,18 @@ func runtimeFingerprints(raw []byte) (map[string]string, error) {
 				return nil, invalid
 			}
 			out[h.Kind+"/"+s.Name] = serviceFingerprint(&s)
+		case "StatefulSet":
+			var d apps.StatefulSet
+			if yaml.Unmarshal(doc, &d) != nil {
+				return nil, invalid
+			}
+			out[h.Kind+"/"+d.Name] = statefulFingerprint(&d)
 		case "Deployment":
 			var d apps.Deployment
 			if yaml.Unmarshal(doc, &d) != nil {
 				return nil, invalid
 			}
-			out[h.Kind+"/"+d.Name] = workloadFingerprint(&d)
+			out[h.Kind+"/"+d.Name] = workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)
 		case "ServiceAccount":
 			var sa core.ServiceAccount
 			if yaml.Unmarshal(doc, &sa) != nil {
@@ -157,12 +167,20 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		var obj meta.Object
 		var fingerprint string
 		switch kind {
+		case "StatefulSet":
+			d, e := workloads.StatefulSets(ns).Get(ctx, name, meta.GetOptions{})
+			err = e
+			if e == nil {
+				obj = d
+				fingerprint = statefulFingerprint(d)
+				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.ReadyReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1 && d.Status.CurrentRevision != "" && d.Status.CurrentRevision == d.Status.UpdateRevision
+			}
 		case "Deployment":
 			d, e := workloads.Deployments(ns).Get(ctx, name, meta.GetOptions{})
 			err = e
 			if e == nil {
 				obj = d
-				fingerprint = workloadFingerprint(d)
+				fingerprint = workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)
 				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.AvailableReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1
 			}
 		case "Service":
