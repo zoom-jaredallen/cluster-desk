@@ -358,3 +358,6 @@ dialog.drawer:has(.market-sheet) {
     border-top: 1px solid var(--line);
   }
 }
+
+.market-sheet .controller-project { display:flex; align-items:center; gap:14px; margin-bottom:16px; }
+.market-sheet .controller-project img { border-radius:50%; }

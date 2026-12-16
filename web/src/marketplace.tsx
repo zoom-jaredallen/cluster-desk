@@ -1,6 +1,7 @@
 import { Download, X, Info, History, Activity as Health } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { createPortal } from "react-dom";
+import defaultControllerMark from "./launch-art/cert.svg";
 import { AppIcon } from "./app-icon";
 import { MarketShowcase, matchingCharts } from "./market-showcase";
 import { discover, DiscoverPackages, normalize } from "./market-discovery";
@@ -33,6 +34,9 @@ import type {
 } from "./api/generated";
 import "./marketplace.css";
 
+// An optional, locally cleared asset belongs to this built-in controller only.
+const certManagerMark = import.meta.glob<string>("./launch-art/cert-manager.png", {eager:true,query:"?url",import:"default"})["./launch-art/cert-manager.png"] ?? defaultControllerMark;
+const CodePane = lazy(() => import("./market-helm").then(m=>({default:m.CodePane})));
 const ExtensionDirectory = lazy(() => import("./extensions"));
 const PackageSetup = lazy(() =>
   import("./package-installation").then((m) => ({ default: m.PackageSetup })),
@@ -407,6 +411,16 @@ export function Lifecycle({
             ["review", "standalone-review"].includes(plan.state) && (
               <>
                 <h4>Cluster changes · {plan.version}</h4>
+                {plan.publicValues && !plan.change && !plan.installation?.action && (
+                  <div className="guide">
+                    <details>
+                      <summary>Signed Helm values</summary>
+                      <Suspense fallback={<p role="status">Loading values…</p>}>
+                        <CodePane text={plan.publicValues} label="values.yaml" />
+                      </Suspense>
+                    </details>
+                  </div>
+                )}
                 <ul>
                   {plan.effects.map((effect) => (
                     <li key={effect}>{effect}</li>
@@ -564,7 +578,11 @@ export function Lifecycle({
                 <summary>
                   {plan.change ? "Review GitOps patches" : "Review manifest"}
                 </summary>
-                <pre style={{ overflowX: "auto" }}>{plan.manifest}</pre>
+                <div className="guide">
+                  <Suspense fallback={<p role="status">Loading preview…</p>}>
+                    <CodePane text={plan.manifest} label={plan.change?"GitOps patches":"GitOps manifest"} />
+                  </Suspense>
+                </div>
               </details>
               <IconButton
                 name={
@@ -877,7 +895,27 @@ function ControllerCatalog({
         >
           <div className="market-sheet">
             <div>
-              <p>{chosen.description}</p>
+              {chosen.id === "cert-manager" ? (
+                <div className="controller-project">
+                  <img src={certManagerMark} alt="" width="52" height="52" />
+                  <div>
+                    <p>
+                      cert-manager issues and renews TLS certificates for
+                      Kubernetes and OpenShift. It stores certificates and
+                      private keys in Kubernetes Secrets.
+                    </p>
+                    <a
+                      href="https://cert-manager.io/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      cert-manager.io
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <p>{chosen.description}</p>
+              )}
               <Lifecycle
                 key={chosen.id}
                 inspect

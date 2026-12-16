@@ -65,3 +65,50 @@ Check 320, 390, 430, 768, 1024, 1366, 1440, 1920, 2560, 3440, 3840 and
 touch, keyboard traversal, browser zoom, long names, empty and large lists.
 Check the first actionable row, horizontal overflow, focus above Recent
 tasks and access to drawer footers. Keep warnings visible.
+
+## Guided setup and advanced editors
+
+Start with the decision the operator must make. Show the target, the recommended
+settings, material consequences and one clear next action. Keep optional detail
+within reach. Remove repeated summaries, unchanged comparisons, instructional
+captions on familiar controls and labels that describe the implementation.
+Keep warnings about ownership, privileges, external access and data loss visible
+before confirmation. Make Review and the final write separate actions.
+
+- Align section titles, control labels, baselines and actions to a shared grid.
+  Use the existing type scale, theme tokens, focus ring and stroke icons.
+  Pair each heading with its content. Reserve link styling for navigation.
+- Use a named button with a consistent chevron and announced expanded state
+  for optional sections. Style native disclosures to match. Avoid default
+  triangle markers and link-like headings. Use tabs for peer views of one
+  document and support arrow keys, Home, End and visible keyboard focus.
+- Put human messages in the interface font near the affected field. Reserve
+  monospace for machine identifiers, commands and code. Identify the line,
+  explain the correction and keep the draft in place. Hide stale output and
+  explain any unavailable preview beside its control. Never display an error
+  paragraph inside an empty code block.
+- For YAML or JSON, provide indentation, syntax colors with adequate contrast
+  in both themes, line numbers, find, copy, expand, formatting and a deliberate
+  reset. Preserve comments and unrelated settings. Mark read-only views in
+  their toolbar. Align paired editors by header, first line and viewport.
+  Stack or switch panes on narrow screens. Identify edits by key and text
+  as well as color. Separate editor actions from simulation and test tools.
+- On phones make the primary action reachable without obscuring fields,
+  warnings or focus. Verify long lines, keyboard-only recovery, zoom and
+  both themes. Inspect actual screenshots for spacing and hierarchy.
+  Passing automated accessibility checks alone cannot verify visual quality.
+
+### Marketplace
+
+Preserve the illustrated Discover home, navigation, theme and return state.
+Begin setup on the application detail surface. Show an approved local project
+icon or fallback, name, up to two sentences and the direct official website.
+Default the release name and namespace without a typing challenge. Distinguish
+chart and app versions. For new installs select the newest verified compatible
+stable chart. Identify newer upstream releases and explain ineligibility.
+
+Use Design A’s guided settings first. Keep **Helm values**, **Chart defaults**
+and **Manifest preview** in an optional workspace. Only the user’s values are
+editable. Keep a single validated draft shared with the form. Show meaningful
+changes and locked settings in review. Invalid input blocks review and keeps
+the correction visible. Preserve the existing release pin during maintenance.

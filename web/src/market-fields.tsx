@@ -224,17 +224,6 @@ export function GuidanceFields({
                 ))}
               </select>
             </label>
-            {Object.keys(audiences).some(
-              (id) => !ep.options.some((o) => o.audience === id),
-            ) && (
-              <small>
-                Supported access ·{" "}
-                {Array.from(
-                  new Set(ep.options.map((o) => audiences[o.audience])),
-                ).join(", ")}
-                .
-              </small>
-            )}
             {choice ? (
               <>
                 <p>
@@ -243,7 +232,7 @@ export function GuidanceFields({
                     {choice.serviceType}.
                   </strong>{" "}
                   {value === "cluster" && choice.route === "none"
-                    ? "Only reachable inside the cluster. Use an approved private connection from your device."
+                    ? "Available inside the cluster only."
                     : "The planner must verify the requested route and certificate."}
                 </p>
                 <details>

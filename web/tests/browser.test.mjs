@@ -864,6 +864,7 @@ test("Marketplace confirms cert-manager once, follows progress and opens Certifi
         digest: "sha256:fixture",
         standaloneAvailable: false,
         installation: review,
+        publicValues: "crds:\n  enabled: true\n  keep: true\n",
       },
     }),
   );
@@ -904,10 +905,13 @@ test("Marketplace confirms cert-manager once, follows progress and opens Certifi
     exact: true,
   });
   await apply.waitFor({ timeout: 3500 });
+  await dialog.getByText("Signed Helm values").click({timeout:2000});
+  assert.match(await dialog.locator(".helm-surface pre").textContent(),/keep: true/);
+  assert.equal(await dialog.locator(".helm-surface textarea").count(),0);
   assert.equal(await apply.isDisabled(), true);
   await dialog.getByRole("checkbox", { name: /cluster-wide/ }).check();
-  assert.equal(await apply.isDisabled(), true);
-  await dialog.getByLabel("Type cert-manager to confirm").fill("cert-manager");
+  assert.equal(await apply.isDisabled(), false);
+  assert.equal(await dialog.getByLabel("Type cert-manager to confirm").count(), 0);
   assert.equal(writes, 0);
   if (process.env.DESK_VIEWERS_SCREENSHOT_DIR)
     await page.screenshot({
@@ -991,7 +995,7 @@ test("Marketplace never replays a lost install and reconnects only to the review
   const dialog = page.getByRole("dialog");
   await page.getByRole("button", { name: "Refresh lifecycle report" }).waitFor();
   await dialog.getByRole("checkbox", { name: /cluster-wide/ }).check();
-  await dialog.getByLabel("Type cert-manager to confirm").fill("cert-manager");
+  assert.equal(await dialog.getByLabel("Type cert-manager to confirm").count(), 0);
   await dialog.getByRole("button", { name: "Install cert-manager" }).click();
   await dialog.getByText(/response was lost/).waitFor();
   await dialog.getByRole("button", { name: "Refresh plan" }).click();

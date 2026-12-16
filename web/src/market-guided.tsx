@@ -13,6 +13,7 @@ import { useData } from "./use-data";
 import { marketParams, marketURL } from "./market-navigation";
 import { installPath, owner, operationStatus, samePin } from "./market-intent";
 import { OperationView } from "./market-operation";
+import { chartOptions } from "./market-values";
 import { GuidedSetup } from "./market-setup";
 import "./market-guided.css";
 
@@ -174,6 +175,7 @@ export default function GuidedCatalog(props: Props) {
 
 function Discover({ query, setQuery, revision, identity, namespace }: Props) {
   const [selected, choose] = useState<ApplicationSummary>();
+  const [pin, selectChart] = useState<ApplicationDetail["versions"][number]>();
   const [architecture, filter] = useState("");
   const [category, categorize] = useState("");
   const [pages, page] = useState<string[]>([""]);
@@ -209,6 +211,22 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
     undefined,
     10000,
   );
+  const options = detail.data
+    ? chartOptions(detail.data.chartChoices ?? [], detail.data.versions)
+    : [];
+  const match = pin
+    ? options.find((c) => c.digest === pin.digest && c.version === pin.version)
+    : options[0];
+  const requested =
+    selected && match && match.digest !== selected.digest
+      ? { ...selected, digest: match.digest, version: match.version }
+      : selected;
+  const alternate = useData<ApplicationDetail>(
+    requested && requested !== selected ? detailURL(requested) : "",
+    revision + retry,
+    undefined,
+    10000,
+  );
   const data = catalog.data;
   const stale = term !== query || catalog.busy || !!catalog.error;
   const items = data?.items ?? [];
@@ -228,6 +246,7 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
     page([""]);
   }
   function back() {
+    selectChart(undefined);
     choose(undefined);
   }
   useEffect(() => {
@@ -270,10 +289,17 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
   }, [selected]);
   const key = (item: ApplicationSummary) =>
     [item.publisher, item.repository, item.digest].join("/");
-  if (selected) {
-    const d = detail.data;
+  if (selected && requested) {
+    const d = requested === selected ? detail.data : alternate.data;
     const error =
       detail.error ||
+      alternate.error ||
+      (pin && !match && detail.data
+        ? "The chart choice changed. Reopen this application."
+        : "") ||
+      (detail.data && !samePin(detail.data.summary, selected)
+        ? "The source package changed."
+        : "") ||
       catalog.error ||
       (!stale && !items.some((i) => key(i) === key(selected))
         ? "The selected app is no longer in these results. Return and select an app again."
@@ -281,9 +307,10 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
     if (
       error ||
       (d &&
-        (key(d.summary) !== key(selected) ||
-          d.summary.id !== selected.id ||
-          d.summary.version !== selected.version))
+        (!samePin(d.summary, requested) ||
+          (match &&
+            (d.guidance?.chartVersion !== match.chartVersion ||
+              d.guidance.chartDigest !== match.chartDigest))))
     )
       return (
         <div className="guide-panel">
@@ -302,12 +329,15 @@ function Discover({ query, setQuery, revision, identity, namespace }: Props) {
       );
     return (
       <GuidedSetup
-        key={key(selected)}
+        key={key(requested)}
+        selectChart={selectChart}
         detail={d}
         identity={identity}
         namespace={namespace}
         revision={revision}
-        unavailable={stale || detail.busy || !!data?.warnings.length}
+        unavailable={
+          stale || detail.busy || alternate.busy || !!data?.warnings.length
+        }
         close={back}
         remember={remember}
       />

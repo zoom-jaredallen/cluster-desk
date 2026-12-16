@@ -34,6 +34,7 @@ export function PackageSetup({
   }, [job.state, job.message]);
   const action = initial.action;
   const removing = action === "remove";
+  const initialInstall = !action;
   const confirm = removing ? "remove cert-manager" : "cert-manager";
   const verb = {
     install: "Install",
@@ -113,13 +114,19 @@ export function PackageSetup({
   }, [job.id, job.state, problem, action]);
 
   async function install() {
-    if (!job.review || sending || expired || !approved || name !== confirm)
+    if (
+      !job.review ||
+      sending ||
+      expired ||
+      !approved ||
+      (!initialInstall && name !== confirm)
+    )
       return;
     setSending(true);
     const request: PackageInstallRequest = {
       action,
       review: job.review,
-      confirmName: name,
+      confirmName: initialInstall ? confirm : name,
       approveClusterScope: approved,
     };
     try {
@@ -253,21 +260,28 @@ export function PackageSetup({
                 ? "I approve the cluster-wide change to the controller and its webhooks."
                 : "I approve the cluster-wide roles, resource definitions and webhooks listed above."}
           </label>
-          <label>
-            Type {confirm} to confirm
-            <input
-              autoComplete="off"
-              spellCheck={false}
-              value={name}
-              disabled={sending}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
+          {!initialInstall && (
+            <label>
+              Type {confirm} to confirm
+              <input
+                autoComplete="off"
+                spellCheck={false}
+                value={name}
+                disabled={sending}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+          )}
           <button
             type="button"
             className={removing ? "danger" : "primary"}
             onClick={install}
-            disabled={sending || !approved || name !== confirm || !job.review}
+            disabled={
+              sending ||
+              !approved ||
+              (!initialInstall && name !== confirm) ||
+              !job.review
+            }
           >
             {verb} cert-manager
           </button>

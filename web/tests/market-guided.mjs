@@ -188,7 +188,7 @@ export function guidedTests(test, fixture, base) {
               }),
             ];
           });
-          const pixels = await home.screenshot({
+          const captureHome = () => home.screenshot({
             animations: "disabled",
             caret: "hide",
             path: process.env.GUIDE_CAPTURE
@@ -199,16 +199,21 @@ export function guidedTests(test, fixture, base) {
                 ".png"
               : undefined,
           });
+          const pixels = await captureHome();
           if (enabled) {
             const original = baseline.get(key);
             assert.ok(
               JSON.stringify(layout) === original.layout,
               key + " layout changed on mount",
             );
-            assert.ok(
-              await sameHome(page, original.pixels, pixels),
-              key + " changed on mount",
-            );
+            // Large SVG gradients can still be rasterizing at the first
+            // capture. Recheck after paint without relaxing the pixel bounds.
+            let matches = await sameHome(page, original.pixels, pixels);
+            if (!matches) {
+              await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+              matches = await sameHome(page,original.pixels,await captureHome());
+            }
+            assert.ok(matches, key + " changed on mount");
           } else baseline.set(key, { layout: JSON.stringify(layout), pixels });
         }
       }
@@ -345,6 +350,8 @@ export function guidedTests(test, fixture, base) {
         serviceType: "ClusterIP",
       };
       const assessment = {
+        manifestPreview:
+          "apiVersion: v1\nkind: Service\nmetadata:\n  name: media\n",
         state: "eligible",
         planDigest: "sha256:" + "b".repeat(64),
         selected: [method],
@@ -392,11 +399,15 @@ export function guidedTests(test, fixture, base) {
       const current = {
         summary,
         description: "Private application.",
+        website: "https://jellyfin.org/",
+        appVersion: "10.11.0",
         profiles: ["private"],
         fields: [
           {
             profile: "private",
             id: "quality",
+            helmPath: ["playback", "quality"],
+            chartDefaultJson: '"Low"',
             label: "Playback quality",
             type: "enum",
             help: "",
@@ -496,7 +507,21 @@ export function guidedTests(test, fixture, base) {
           ],
         },
       };
+      if (id === "my-app") {
+        current.guidance.chartDigest = pin.digest;
+        current.upstreamStable = "3.9.0";
+        current.chartChoices = [pin, current.versions[0]].map((p, i) => ({
+          ...p,
+          chartVersion: i ? "3.8.0" : "3.7.0",
+          chartDigest: p.digest,
+          appVersion: i ? "10.12.0" : "10.11.0",
+        }));
+      }
       const candidate = structuredClone(current);
+      if (id === "my-app") {
+        candidate.guidance.chartDigest = current.versions[0].digest;
+        candidate.appVersion = "10.12.0";
+      }
       Object.assign(candidate.summary, current.versions[0]);
       candidate.guidance.chartVersion = "3.8.0";
       const changes = candidate.guidance.profiles[0];
@@ -509,7 +534,9 @@ export function guidedTests(test, fixture, base) {
       await page.route("**/api/v1/marketplace/applications**", (r) =>
         r.fulfill({
           json: r.request().url().includes("/versions/")
-            ? current
+            ? id === "my-app" && r.request().url().includes("/versions/1.1.0?")
+              ? candidate
+              : current
             : {
                 items: [summary],
                 categories: ["Home", "Files"],
@@ -693,6 +720,20 @@ export function guidedTests(test, fixture, base) {
       assert.equal(plans, 0);
       await button("Configure " + title).waitFor();
       await capture("details");
+      if (id === "my-app") {
+        const chart = page.getByRole("combobox", { name: "Chart version" });
+        assert.equal(await chart.inputValue(), current.versions[0].digest);
+        await page
+          .getByText("Upstream 3.9.0 · Awaiting verification")
+          .waitFor();
+        assert.equal(await chart.locator("option").count(), 2);
+        await chart.selectOption(pin.digest);
+        await page
+          .getByText("10.11.0", { exact: true })
+          .waitFor({ timeout: 3000 });
+        assert.equal(await chart.inputValue(), pin.digest);
+        assert.equal(plans, 0);
+      }
       await button("Configure " + title).click();
       const region = page.getByRole("region", { name: "Application setup" });
       assert.equal(
@@ -711,6 +752,46 @@ export function guidedTests(test, fixture, base) {
       }
       await volume.locator("option").nth(1).waitFor({ state: "attached" });
       await capture("setup");
+      if (id === "jellyfin") {
+        await button("Edit Helm values").click({ timeout: 2000 });
+        const editor = page.getByLabel("Helm values (YAML)", { exact: true });
+        assert.match(await editor.inputValue(), /Original/);
+        assert.equal(
+          await editor.evaluate((el) => getComputedStyle(el).backgroundColor),
+          "rgba(0, 0, 0, 0)",
+        );
+        await capture("values");
+        await button("Expand editor").click();
+        const dialog = page.getByRole("dialog", { name: "Helm editor" });
+        await dialog.waitFor({ timeout: 2000 });
+        await button("Back to settings").focus();
+        await page.keyboard.press("Tab");
+        assert(
+          await dialog.evaluate((el) => el.contains(document.activeElement)),
+        );
+        await page.keyboard.press("Escape");
+        assert.equal(await dialog.count(), 0);
+        await editor.fill("playback:\n  quality: Invalid");
+        assert.equal(await button("Review installation").count(), 0);
+        await region
+          .getByText(/Line 2/)
+          .first()
+          .waitFor();
+        await page.keyboard.press("Escape");
+        assert(await editor.isVisible());
+        await capture("invalid");
+        await editor.fill("playback:\n  quality: Low # personal");
+        await button("Apply values").click();
+        assert.equal(
+          await region
+            .getByRole("combobox", { name: "Playback quality", exact: true })
+            .inputValue(),
+          "Low",
+        );
+        await region
+          .getByRole("combobox", { name: "Playback quality", exact: true })
+          .selectOption("Original");
+      }
       if (library)
         await region
           .getByRole("combobox", { name: "Media volume" })
@@ -736,6 +817,13 @@ export function guidedTests(test, fixture, base) {
         .first()
         .waitFor();
       await region.getByText("Original", { exact: true }).waitFor();
+      if (id === "jellyfin") {
+        await region.getByText("Manifest preview", { exact: true }).click();
+        assert.match(
+          await region.locator("pre").textContent(),
+          /kind: Service/,
+        );
+      }
       await capture("review");
       await button("Install " + title).click();
       if (lost) await button("Check same request").click();

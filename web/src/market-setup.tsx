@@ -28,9 +28,93 @@ import { useData } from "./use-data";
 import { OperationView } from "./market-operation";
 import { validNamespace } from "./model";
 import { AppIcon } from "./app-icon";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CodeXml, ExternalLink, Server } from "lucide-react";
+import {
+  chartOptions,
+  editable,
+  encodeValues,
+  newerStable,
+} from "./market-values";
+import { HelmEditor, Manifest } from "./market-helm";
+
+function Website({ url }: { url?: string }) {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (
+      u.protocol !== "https:" ||
+      u.username ||
+      u.password ||
+      u.hash ||
+      u.search
+    )
+      return null;
+    return (
+      <a target="_blank" rel="noopener noreferrer" href={u.href}>
+        {u.host}
+        <ExternalLink size={14} aria-hidden />
+      </a>
+    );
+  } catch {
+    return null;
+  }
+}
+function ChartVersion({
+  detail,
+  select,
+}: {
+  detail: ApplicationDetail;
+  select?: (d: ApplicationDetail["versions"][number]) => void;
+}) {
+  const choices = chartOptions(detail.chartChoices ?? [], detail.versions);
+  const version = detail.guidance?.chartVersion;
+  return (
+    <div className="helm-version">
+      {select &&
+      choices.length > 1 &&
+      choices.some((c) => c.digest === detail.summary.digest) ? (
+        <label>
+          Chart version
+          <select
+            value={detail.summary.digest}
+            onChange={(e) => {
+              const next = choices.find(
+                (c) => c.digest === e.currentTarget.value,
+              );
+              if (next) select(next);
+            }}
+          >
+            {choices.map((c, i) => (
+              <option key={c.digest} value={c.digest}>
+                {c.chartVersion}
+                {i === 0 ? " · Newest signed" : ""}
+                {c.appVersion ? " · App " + c.appVersion : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <div>
+          Chart version<strong>{version ?? "Unavailable"}</strong>
+        </div>
+      )}
+      <div>
+        App version<strong>{detail.appVersion || "Not supplied"}</strong>
+      </div>
+      {newerStable(
+        detail.upstreamStable,
+        choices[0]?.chartVersion ?? version,
+      ) && (
+        <small style={{ gridColumn: "1 / -1" }}>
+          Upstream {detail.upstreamStable} · Awaiting verification
+        </small>
+      )}
+    </div>
+  );
+}
 
 type Setup = {
+  selectChart?: (d: ApplicationDetail["versions"][number]) => void;
   detail: ApplicationDetail;
   identity?: Identity;
   namespace: string;
@@ -40,7 +124,12 @@ type Setup = {
   close: () => void;
   remember: (op: ApplicationOperation) => void;
 };
-type Draft = { ns: string; intent: ApplicationIntent; recover?: string };
+type Draft = {
+  yaml?: string;
+  ns: string;
+  intent: ApplicationIntent;
+  recover?: string;
+};
 type Session = Setup & {
   profile: ApplicationProfileGuide;
   saved?: Draft;
@@ -83,11 +172,15 @@ export function GuidedSetup(props: Setup) {
   useEffect(() => {
     if (config) return;
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (
+        e.key === "Escape" &&
+        (!saved || window.confirm("Discard this installation draft?"))
+      )
+        close();
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [config, close]);
+  }, [config, close, saved]);
   if (config && profile)
     return (
       <SetupForm
@@ -114,20 +207,43 @@ export function GuidedSetup(props: Setup) {
               {summary.title}
             </h2>
             <p>
-              {summary.publisher} / {summary.repository} · Chart{" "}
-              {guidance?.chartVersion} ·{" "}
+              {summary.publisher} / {summary.repository} ·{" "}
               {summary.architectures.join(" · ").toUpperCase()}
             </p>
+            <Website url={detail.website} />
           </div>
         </div>
         <Steps current={0} />
         <p>{detail.description}</p>
+        <ChartVersion
+          detail={detail}
+          select={
+            props.selectChart
+              ? (d) => {
+                  if (
+                    !saved ||
+                    window.confirm(
+                      "Switch charts and discard the current settings and volume bindings?",
+                    )
+                  )
+                    props.selectChart?.(d);
+                }
+              : undefined
+          }
+        />
         {guidance && guidance.profiles.length > 1 && (
           <label>
             Deployment profile
             <select
               value={profile?.profile}
               onChange={(e) => {
+                if (
+                  saved &&
+                  !window.confirm(
+                    "Switch profiles and discard the current settings and volume bindings?",
+                  )
+                )
+                  return;
                 save(undefined);
                 pick(
                   guidance.profiles.find((p) => p.profile === e.target.value),
@@ -158,7 +274,12 @@ export function GuidedSetup(props: Setup) {
           >
             Configure {summary.title}
           </button>
-          <button onClick={close}>
+          <button
+            onClick={() => {
+              if (!saved || window.confirm("Discard this installation draft?"))
+                close();
+            }}
+          >
             <ArrowLeft size={16} />
             Return to results
           </button>
@@ -212,6 +333,14 @@ function SetupForm({
   const [draft, setDraft] = useState(
     () => saved?.intent ?? initialIntent(detail, profile),
   );
+  const [editing, setEditing] = useState(false);
+  const [authored, setAuthored] = useState(saved?.yaml);
+  const [lastTab, setLastTab] = useState(0);
+  const editButton = useRef<HTMLButtonElement>(null);
+  function closeEditor() {
+    setEditing(false);
+    requestAnimationFrame(() => editButton.current?.focus());
+  }
   const [tick, refresh] = useState(0);
   const [review, setReview] = useState<ApplicationReview>();
   const [op, setOp] = useState<ApplicationOperation>();
@@ -219,7 +348,7 @@ function SetupForm({
     saved?.recover ?? recovery?.id,
   );
   function returnToDetails() {
-    back({ ns, intent: draft, recover });
+    back({ ns, intent: draft, recover, yaml: authored });
   }
   const [unknown, setUnknown] = useState<ApplicationConfirmation>();
   const [busy, setBusy] = useState(false);
@@ -346,6 +475,7 @@ function SetupForm({
     function escape(e: KeyboardEvent) {
       if (
         e.key === "Escape" &&
+        !editing &&
         !busy &&
         !op &&
         !unknown &&
@@ -357,8 +487,17 @@ function SetupForm({
     }
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [review, busy, op, unknown, back, ns, draft, recover]);
+  }, [review, busy, op, unknown, back, ns, draft, recover, editing, authored]);
   function edit(next: ApplicationIntent) {
+    setAuthored(
+      authored &&
+        encodeValues(
+          fields,
+          cleanIntent(detail.fields, next).answers,
+          false,
+          authored,
+        ),
+    );
     setReview(undefined);
     setPlan(undefined);
     setError("");
@@ -373,6 +512,7 @@ function SetupForm({
         Object.entries(draft.answers).filter(([, a]) => !a.uid),
       ),
     });
+    setAuthored(undefined);
   }
   function stale(e: unknown) {
     setError(message(e));
@@ -502,9 +642,15 @@ function SetupForm({
       aria-label="Application setup"
     >
       <article className="guide-panel">
-        <h2 tabIndex={-1} ref={stage}>
-          {current ? "Review changes" : "Configure " + summary.title}
-        </h2>
+        <div className="guide-identity">
+          <AppIcon id={summary.id} />
+          <div>
+            <h2 tabIndex={-1} ref={stage}>
+              {current ? "Review changes" : "Configure " + summary.title}
+            </h2>
+            <Website url={detail.website} />
+          </div>
+        </div>
         <Steps current={current ? 2 : 1} />
         {error && (
           <p role="alert" className="guide-note">
@@ -517,8 +663,9 @@ function SetupForm({
               {summary.title} · {profile.profile}
             </h3>
             <p>
-              {summary.publisher} / {summary.repository} · Package{" "}
-              {summary.version} · Chart {detail.guidance?.chartVersion}
+              {summary.publisher} / {summary.repository} · Chart{" "}
+              {detail.guidance?.chartVersion}{" "}
+              {detail.appVersion && " · App " + detail.appVersion}
             </p>
             <dl>
               <div>
@@ -581,8 +728,15 @@ function SetupForm({
                   : "The app needs no API token."}
               </p>
             )}
+            {current.assessment.manifestPreview && (
+              <details>
+                <summary>Manifest preview</summary>
+                <Manifest text={current.assessment.manifestPreview} />
+              </details>
+            )}
             <details>
               <summary>Reviewed resources and source</summary>
+              <p>Package {summary.version}</p>
               <p>{current.objects.join(", ")}</p>
               <p>Chart {current.chartDigest}</p>
               <p>Settings {current.valuesDigest}</p>
@@ -595,149 +749,206 @@ function SetupForm({
             </small>
           </>
         ) : (
-          <fieldset className="guide-section" disabled={busy}>
-            <label>
-              Namespace
-              <input
-                readOnly={!!recover}
-                value={ns}
-                list="guide-namespaces"
-                autoCapitalize="none"
-                onChange={(e) => changeNamespace(e.target.value.trim())}
-              />
-            </label>
-            <datalist id="guide-namespaces">
-              {[
-                ...new Set([
-                  initialNamespace(detail),
-                  namespace,
-                  ...(identity?.writeNamespaces ?? []),
-                ]),
-              ]
-                .filter(Boolean)
-                .map((n) => (
-                  <option key={n} value={n} />
-                ))}
-            </datalist>
-            <p>
-              {detail.guidance?.chartDefault
-                ? "Chart default"
-                : "Application default"}{" "}
-              · {initialNamespace(detail)}. Choose an existing namespace.
-            </p>
-            {!canWrite && (
-              <p role="alert" className="guide-note">
-                {unavailable
-                  ? "Refresh the application source before continuing."
-                  : !ns || !validNamespace(ns)
-                    ? "Enter a valid namespace."
-                    : "Installation is unavailable for your account in this namespace."}
-              </p>
-            )}
-            {recover && (
-              <p>
-                Recovering the previous request in {ns}. Check the settings and
-                select current volumes before reviewing again.
-              </p>
-            )}
-            <GuidanceFields
-              profile={profile}
-              detail={detail}
-              intent={draft}
-              edit={edit}
-              claims={claims}
-            />
-            {canWrite &&
-              !!volumes.length &&
-              (storage.busy ? (
-                <p role="status">Checking volumes…</p>
-              ) : storage.error || storage.data?.state !== "available" ? (
-                <p role="alert">
-                  {storage.error ||
-                    "Cannot verify all claims in this namespace."}
-                </p>
-              ) : !claims.length ? (
-                <p role="alert" className="guide-note">
-                  No bound filesystem volumes in {ns}.{" "}
-                  <a
-                    href={"#/storage?" + new URLSearchParams({ namespace: ns })}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    View storage claims
-                  </a>{" "}
-                  in another tab, then return and recheck settings.
-                </p>
-              ) : (
-                !validClaims &&
-                volumes.length > 1 && (
-                  <p role="status">
-                    Select a separate existing volume for each required mount.
-                  </p>
-                )
-              ))}
-            {unsupported && (
-              <p role="alert">
-                This profile has unsupported settings. Installation is disabled.
-              </p>
-            )}
-            {draft.name.length > 53 && (
-              <p role="alert">
-                This application ID exceeds the Helm release name limit.
-              </p>
-            )}
-            {assessment ? (
-              <Findings assessment={assessment} profile={profile} />
-            ) : (
-              complete && (
-                <p role="status">
-                  {(plan?.key === key && plan.error) ||
-                    "Checking compatibility…"}
-                </p>
-              )
-            )}
-            {canWrite && (
-              <button
-                onClick={() => {
-                  setPlan(undefined);
-                  refresh((t) => t + 1);
+          <fieldset className="guide-section helm-settings" disabled={busy}>
+            <small className="helm-mobile-target">
+              {identity?.clusterName || "Current cluster"} · Namespace{" "}
+              {ns || "unset"} · Release {draft.name}
+            </small>
+            <ChartVersion detail={detail} />
+            {editing ? (
+              <HelmEditor
+                fields={fields}
+                allFields={detail.fields}
+                draft={draft}
+                claims={claims}
+                original={authored ?? encodeValues(fields, draft.answers)}
+                initialTab={
+                  lastTab === 2 && !assessment?.manifestPreview ? 0 : lastTab
+                }
+                preview={assessment?.manifestPreview}
+                apply={(intent, text, tab) => {
+                  edit(intent);
+                  setAuthored(text);
+                  setLastTab(tab);
+                  closeEditor();
                 }}
-              >
-                Recheck settings
-              </button>
+                close={closeEditor}
+              />
+            ) : (
+              <>
+                <label>
+                  Namespace
+                  <input
+                    readOnly={!!recover}
+                    value={ns}
+                    list="guide-namespaces"
+                    autoCapitalize="none"
+                    onChange={(e) => changeNamespace(e.target.value.trim())}
+                  />
+                </label>
+                <datalist id="guide-namespaces">
+                  {[
+                    ...new Set([
+                      initialNamespace(detail),
+                      namespace,
+                      ...(identity?.writeNamespaces ?? []),
+                    ]),
+                  ]
+                    .filter(Boolean)
+                    .map((n) => (
+                      <option key={n} value={n} />
+                    ))}
+                </datalist>
+                {ns !== initialNamespace(detail) && (
+                  <small>Default namespace · {initialNamespace(detail)}</small>
+                )}
+                {!canWrite && (
+                  <p role="alert" className="guide-note">
+                    {unavailable
+                      ? "Refresh the application source before continuing."
+                      : !ns || !validNamespace(ns)
+                        ? "Enter a valid namespace."
+                        : "Installation is unavailable for your account in this namespace."}
+                  </p>
+                )}
+                {recover && (
+                  <p>
+                    Recovering the previous request in {ns}. Check the settings
+                    and select current volumes before reviewing again.
+                  </p>
+                )}
+                <GuidanceFields
+                  profile={profile}
+                  detail={detail}
+                  intent={draft}
+                  edit={edit}
+                  claims={claims}
+                />
+                {canWrite &&
+                  !!volumes.length &&
+                  (storage.busy ? (
+                    <p role="status">Checking volumes…</p>
+                  ) : storage.error || storage.data?.state !== "available" ? (
+                    <p role="alert">
+                      {storage.error ||
+                        "Cannot verify all claims in this namespace."}
+                    </p>
+                  ) : !claims.length ? (
+                    <p role="alert" className="guide-note">
+                      No bound filesystem volumes in {ns}.{" "}
+                      <a
+                        href={
+                          "#/storage?" + new URLSearchParams({ namespace: ns })
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        View storage claims
+                      </a>{" "}
+                      in another tab, then return and recheck settings.
+                    </p>
+                  ) : (
+                    !validClaims &&
+                    volumes.length > 1 && (
+                      <p role="status">
+                        Select a separate existing volume for each required
+                        mount.
+                      </p>
+                    )
+                  ))}
+                {unsupported && (
+                  <p role="alert">
+                    This profile has unsupported settings. Installation is
+                    disabled.
+                  </p>
+                )}
+                {draft.name.length > 53 && (
+                  <p role="alert">
+                    This application ID exceeds the Helm release name limit.
+                  </p>
+                )}
+                <div className="helm-secondary">
+                  {!!editable(fields).length && (
+                    <button
+                      ref={editButton}
+                      disabled={
+                        !canWrite ||
+                        (editable(fields).every(
+                          (f) => f.type === "existingFilesystemClaim",
+                        ) &&
+                          !validClaims)
+                      }
+                      onClick={() => setEditing(true)}
+                    >
+                      <CodeXml size={16} aria-hidden />
+                      Edit Helm values
+                    </button>
+                  )}
+
+                  {canWrite && (
+                    <button
+                      onClick={() => {
+                        setPlan(undefined);
+                        refresh((t) => t + 1);
+                      }}
+                    >
+                      Recheck settings
+                    </button>
+                  )}
+                </div>
+                {assessment ? (
+                  <Findings assessment={assessment} profile={profile} />
+                ) : (
+                  complete && (
+                    <p role="status">
+                      {(plan?.key === key && plan.error) ||
+                        "Checking compatibility…"}
+                    </p>
+                  )
+                )}
+              </>
             )}
           </fieldset>
         )}
-        <div className="guide-actions">
-          {current ? (
+        {!editing && (
+          <div className="guide-actions">
+            {current ? (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => confirm()}
+              >
+                {current.delivery === "git"
+                  ? "Prepare Git proposal"
+                  : "Install " + summary.title}
+              </button>
+            ) : (
+              <button
+                className="primary"
+                disabled={busy || !eligible}
+                onClick={preview}
+              >
+                Review installation
+              </button>
+            )}
             <button
-              className="primary"
               disabled={busy}
-              onClick={() => confirm()}
+              onClick={() =>
+                current ? setReview(undefined) : returnToDetails()
+              }
             >
-              {current.delivery === "git"
-                ? "Prepare Git proposal"
-                : "Install " + summary.title}
+              Back
             </button>
-          ) : (
             <button
-              className="primary"
-              disabled={busy || !eligible}
-              onClick={preview}
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("Discard this installation draft?")) close();
+              }}
             >
-              Review installation
+              Cancel
             </button>
-          )}
-          <button
-            disabled={busy}
-            onClick={() => (current ? setReview(undefined) : returnToDetails())}
-          >
-            Back
-          </button>
-          <button disabled={busy} onClick={close}>
-            Cancel
-          </button>
-        </div>
+          </div>
+        )}{" "}
         {busy && (
           <p role="status">
             {current
@@ -748,21 +959,38 @@ function SetupForm({
       </article>
       {!current && (
         <section className="guide-panel">
-          <h3>Installation target</h3>
-          <p>
-            {identity?.clusterName || "Current cluster"} · Namespace{" "}
-            {ns || "not selected"}
-          </p>
-          <p>
-            Release {draft.name} · {profile.profile}
-          </p>
+          <h2 className="helm-target">
+            <Server size={19} aria-hidden />
+            Deployment target
+          </h2>
+          <dl className="helm-target-list">
+            <div>
+              <dt>Cluster</dt>
+              <dd>{identity?.clusterName || "Current cluster"}</dd>
+            </div>
+            <div>
+              <dt>Namespace</dt>
+              <dd>{ns || "Not selected"}</dd>
+            </div>
+            <div>
+              <dt>Release</dt>
+              <dd>{draft.name}</dd>
+            </div>
+            <div>
+              <dt>Profile</dt>
+              <dd>{profile.profile}</dd>
+            </div>
+          </dl>
           {draft.access.map((a) => (
             <p key={a.endpoint}>
               {a.endpoint} · {audiences[a.audience] || "Choose access"}
               {!supported ? " unavailable" : ""}
             </p>
           ))}
-          <Requirements profile={profile} />
+          <details>
+            <summary>Requirements and permissions</summary>
+            <Requirements profile={profile} />
+          </details>
         </section>
       )}
     </section>
