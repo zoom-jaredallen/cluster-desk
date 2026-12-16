@@ -283,6 +283,9 @@ func TestDiscoveryDetail(t *testing.T) {
 	if err != nil || len(detail.Fields) != 2 || detail.Summary.Installable || strings.Contains(string(bytesOf(detail)), "untrusted raw text") {
 		t.Fatal(err, detail)
 	}
+	if _, authority, err := d.Resolve(t.Context(), q); err != nil || authority.RootRevision != 1 || authority.RootDigest == "" || authority.Signer == "" {
+		t.Fatal("missing independently verified source identity", err)
+	}
 	delete(files, blob(digest))
 	if _, err = d.Detail(t.Context(), q); err != nil {
 		t.Fatal("uncached detail")

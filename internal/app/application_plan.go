@@ -38,7 +38,7 @@ type applicationApproval struct {
 }
 
 type applicationResolver interface {
-	Resolve(context.Context, catalog.ApplicationIdentity) (catalog.VerifiedApplication, string, error)
+	Resolve(context.Context, catalog.ApplicationIdentity) (catalog.VerifiedApplication, catalog.ApplicationSource, error)
 }
 
 func parseApplicationIntent(w http.ResponseWriter, r *http.Request) (client.ApplicationIntent, error) {
@@ -111,6 +111,7 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 }
 
 type preparedApplication struct {
+	source        catalog.ApplicationSource
 	render        []byte
 	assessment    client.ApplicationAssessment
 	grant         applicationApproval
@@ -122,7 +123,7 @@ type preparedApplication struct {
 func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolver applicationResolver, ns string, in client.ApplicationIntent) (preparedApplication, error) {
 	var result preparedApplication
 	key := catalog.ApplicationIdentity{Publisher: in.Package.Publisher, Repository: in.Package.Repository, ID: in.Package.Id, Version: in.Package.Version, Digest: in.Package.Digest}
-	pkg, signer, err := resolver.Resolve(ctx, key)
+	pkg, source, err := resolver.Resolve(ctx, key)
 	if ctx.Err() != nil {
 		result.assessment = emptyAssessment("unverified", "timeout", "Retry package verification.")
 		return result, nil
@@ -137,11 +138,12 @@ func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolv
 	if !ok {
 		return result, kube.E(400, "Unknown application profile")
 	}
-	approval, render, ok := s.approvedRender(ns, in, signer)
+	approval, render, ok := s.approvedRender(ns, in, source.Signer)
 	if !ok {
 		result.assessment = emptyAssessment("blocked", "policy", "Ask the administrator to qualify this package and private profile for the namespace.")
 		return result, nil
 	}
+	result.source = source
 	result.render = render
 	result.grant = approval
 	result.archiveDigest = pkg.Lock.ArchiveDigest

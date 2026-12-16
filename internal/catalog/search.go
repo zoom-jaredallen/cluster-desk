@@ -158,8 +158,6 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 
 // VerifiedApplication holds an offline inventory artifact, not an installation grant.
 type VerifiedApplication struct {
-	RootDigest    string       `json:"-"`
-	RootRevision  int          `json:"-"`
 	Template      app.Template `json:"template"`
 	Lock          app.Lock     `json:"lock"`
 	Documentation string       `json:"documentation"`
@@ -184,32 +182,37 @@ func readApplication(state *directoryState, k ApplicationIdentity, row client.Ap
 	return pkg, nil
 }
 
+// ApplicationSource comes from the verified directory, outside the signed
+// package schema. A publisher cannot insert its own source identity.
+type ApplicationSource struct {
+	Signer, RootDigest string
+	RootRevision       int
+}
+
 // Resolve rechecks the selected artifact and its source for scoped planning.
-func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (VerifiedApplication, string, error) {
+func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (VerifiedApplication, ApplicationSource, error) {
 	// Never use a cached listing as installation authority. Reverify the
 	// mounted roots even during the discovery polling interval.
 	if d.mount != nil {
 		if err := d.Refresh(ctx, d.mount, d.policy); err != nil {
-			return VerifiedApplication{}, "", err
+			return VerifiedApplication{}, ApplicationSource{}, err
 		}
 	}
 	state := d.current()
 	row, err := k.resolve(state)
 	if err != nil {
-		return VerifiedApplication{}, "", err
+		return VerifiedApplication{}, ApplicationSource{}, err
 	}
 	pkg, err := readApplication(state, k, row)
 	if err != nil {
-		return VerifiedApplication{}, "", err
+		return VerifiedApplication{}, ApplicationSource{}, err
 	}
 	if ctx.Err() != nil {
-		return VerifiedApplication{}, "", ctx.Err()
+		return VerifiedApplication{}, ApplicationSource{}, ctx.Err()
 	}
 	if d.current().revision != state.revision {
-		return VerifiedApplication{}, "", ErrCursor
+		return VerifiedApplication{}, ApplicationSource{}, ErrCursor
 	}
 	source := state.sources[k.Repository]
-	pkg.RootDigest = source.hash
-	pkg.RootRevision = source.root.Revision
-	return pkg, source.signer, nil
+	return pkg, ApplicationSource{Signer: source.signer, RootDigest: source.hash, RootRevision: source.root.Revision}, nil
 }

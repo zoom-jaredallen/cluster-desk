@@ -25,23 +25,23 @@ import (
 )
 
 type privateFixture struct {
+	root   string
 	pkg    catalog.VerifiedApplication
 	in     client.ApplicationIntent
 	grant  applicationApproval
 	render []byte
 }
 
-func (f privateFixture) Resolve(_ context.Context, key catalog.ApplicationIdentity) (catalog.VerifiedApplication, string, error) {
+func (f privateFixture) Resolve(_ context.Context, key catalog.ApplicationIdentity) (catalog.VerifiedApplication, catalog.ApplicationSource, error) {
 	if key.Digest != f.in.Package.Digest {
-		return catalog.VerifiedApplication{}, "", catalog.ErrDetail
+		return catalog.VerifiedApplication{}, catalog.ApplicationSource{}, catalog.ErrDetail
 	}
-	return f.pkg, f.grant.Signer, nil
+	return f.pkg, catalog.ApplicationSource{Signer: f.grant.Signer, RootRevision: 1, RootDigest: f.root}, nil
 }
 func applicationFixture(t *testing.T) privateFixture {
 	t.Helper()
 	var f privateFixture
-	f.pkg.RootDigest = "root"
-	f.pkg.RootRevision = 1
+	f.root = "root"
 	var s a.Scenario
 	for name, dest := range map[string]any{"scenario.json": &s, "chart.lock.json": &f.pkg.Lock, "template.yaml": &f.pkg.Template} {
 		b, e := starter.Starter.ReadFile("jellyfin/" + name)

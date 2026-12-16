@@ -123,10 +123,10 @@ func TestApplicationConfirmation(t *testing.T) {
 			flags.replaced.Store(true)
 			invoke(in, true, 409, nil)
 			flags.replaced.Store(false)
-			f.pkg.RootDigest = "replaced"
+			f.root = "replaced"
 			engine.resolver = f
 			invoke(in, true, 409, nil)
-			f.pkg.RootDigest = "root"
+			f.root = "root"
 			f.grant.Signer = "revoked"
 			engine.resolver = f
 			invoke(in, true, 409, nil)
