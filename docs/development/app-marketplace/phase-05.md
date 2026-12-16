@@ -13,3 +13,17 @@ This adapter verifies a single non-elevated Deployment and private ClusterIP wit
 ## Checks
 
 The first route test returned 404. The first placement test failed without the new adapter. Additional tests caught default audience normalization and wrapped Kubernetes 404 responses. Ran `make contracts` and `go test -race ./internal/app ./internal/catalog ./internal/kube ./cmd/clusterdesk -run 'Application|Discovery|Market'`. Rejected namespace, hidden values, cross-namespace claim, unknown package, changed UID, quota competition and unsupported access. No Secret contents or writes. Read-only access reviews use a nonpersistent SelfSubjectAccessReview. Placement uses Kubernetes requests including init containers, free per-node capacity, taints, hard node affinity and volume topology. Four 4 GiB nodes cannot satisfy one 8 GiB Pod.
+
+## Standards
+
+Review of `d222e14...d0e15ee` found missing feature gating, insufficient claim identity binding, claim contention and incomplete installer checks. Corrected the workload switch. The independent grant must include `claimUIDs` by input ID and `installerRole` set to `cluster-admin` for the stock K3s Job. Reject a replaced claim even if the caller submits its new UID. Reject active consumers including read-only mounts. The administrator must attest to the controller mode. The host checks the server version, role, binding and service account names, then warns about the installer’s cluster-wide rights. These checks cannot prove the job that a future controller will run.
+
+## Spec
+
+Review flagged identity and installer gaps, collisions and limits-only resource accounting. Checked version floors and prospective Deployment, Service, ServiceAccount and binding names. Include limits-only requests for placement and quotas. Enforce documented minimum requests and writable storage separately from advisory recommendations. Added mixed-architecture, conflicting Deployment, disabled feature, cancellation and simulated Flux regressions. `a88aa8e` passed the targeted race tests, `go vet ./internal/app ./internal/kube`, `make contracts` and `make framework`.
+
+## Pi measurement and decision
+
+On the reserved single ARM64 Pi with K3s v1.37.3+k3s1, ran [TestApplicationPlanLive](../../../internal/app/application_live_test.go) via a private socket, using the cached synthetic Jellyfin package and two real, isolated 1 GiB claims. Harness setup created the test namespace, claims and scheduling Pod. The initial binder had no local image, so the corrected harness waited for both claims to bind and removed the binder before planning. The test transport allowed GET and nonpersistent access reviews only. The expanded identity checks took 133.94 ms cold and 104.62 ms warm p95 across 100 plans, 19 calls per plan, 1,890 bytes cold response. All digests matched. Timing preceded the final sizing checks for profiles with declared minimums. The host Pod was unchanged and the temporary namespace removed.
+
+Accept the private planning path for isolated Phase 6 work. No authorization to dispatch follows from a plan. The remaining reference cases are offline only. No real mixed cluster, Flux source, external provider or credential qualification. Withhold review of those paths. Unset the policy directory to withdraw all proposals without changing installed resources.

@@ -443,7 +443,7 @@ The lead updates the table after each phase. An owner selection applies only to 
 | 2 · Template developer kit | SDK owner · `sdk/marketplace`, `cmd/deskapp`, `examples/marketplace` | Accepted offline · proceed to 3 | [Results and review](app-marketplace/phase-02.md) |
 | 3 · Official Git repository | Catalog lead · `cluster-desk-apps`, CI and governance | Candidate verified · proceed to 4 | [Results and review](app-marketplace/phase-03.md) |
 | 4 · Catalog ingestion and search | Platform owner · `internal/catalog`, `internal/app`, `api` | Verified in isolation · proceed to 5 | [Results and review](app-marketplace/phase-04.md) |
-| 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Pending | Deterministic recommendations, no cluster writes |
+| 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Private K3s planning verified · restricted Phase 6 | [Results and review](app-marketplace/phase-05.md) |
 | 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | Pending | Two reconciler paths and recovery |
 | 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Pending | Approved A/B/C review and three usable apps |
 | 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Pending | Upgrade, recovery and removal rehearsals |
