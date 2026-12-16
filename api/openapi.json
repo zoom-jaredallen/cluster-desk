@@ -10047,12 +10047,6 @@
               "type": "string"
             }
           },
-          "versions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ApplicationVersion"
-            }
-          },
           "installable": {
             "type": "boolean"
           },
@@ -10069,7 +10063,6 @@
           "digest",
           "architectures",
           "categories",
-          "versions",
           "installable",
           "reason"
         ],
@@ -10133,6 +10126,27 @@
             "items": {
               "type": "string"
             }
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "maximum": {
+            "type": "integer"
+          },
+          "defaultJson": {
+            "type": "string"
+          },
+          "conditionField": {
+            "type": "string"
+          },
+          "conditionEqualsJson": {
+            "type": "string"
+          },
+          "requiredKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -10186,6 +10200,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationVersion"
+            }
           }
         },
         "required": [
@@ -10196,7 +10216,8 @@
           "fields",
           "reconcilers",
           "evidence",
-          "lifecycle"
+          "lifecycle",
+          "versions"
         ],
         "additionalProperties": false
       },

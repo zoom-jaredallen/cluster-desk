@@ -150,4 +150,29 @@ func TestApplicationSearchScale(t *testing.T) {
 	if hits.Load() != 0 {
 		t.Fatal("unexpected cluster access")
 	}
+	for _, anonymous := range []bool{true, false} {
+		identity := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/apis/authentication.k8s.io/v1/selfsubjectreviews" {
+				t.Error("unexpected request")
+			}
+			if !anonymous {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"apiVersion":"authentication.k8s.io/v1","kind":"SelfSubjectReview","status":{"userInfo":{"username":"system:anonymous"}}}`)
+		}))
+		secured := Server{Mode: "cluster", Modules: registry, Cluster: &kube.Connection{Base: identity.URL, Transport: http.DefaultTransport}}
+		h := secured.Handler()
+		for _, suffix := range []string{"", "/official/official/app-0000/versions/3.0.0?digest=" + sum([]byte("app-00003.0.0"))} {
+			req := httptest.NewRequest("GET", path+suffix, nil)
+			req.Header.Set("Authorization", "Bearer fixture")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != 401 {
+				t.Errorf("identity gate: %d", w.Code)
+			}
+		}
+		identity.Close()
+	}
 }

@@ -48,6 +48,7 @@ type Listing struct {
 	Versions   []client.ApplicationVersion `json:"versions"`
 }
 type source struct {
+	history      map[string][]client.ApplicationVersion
 	root         ApplicationRoot
 	signer, hash string
 	verified     time.Time
@@ -182,7 +183,7 @@ func (d *Discovery) stage(ctx context.Context, files fs.FS, repo string, authori
 	if !compatible(r.MinHost) {
 		return nil, ErrSource
 	}
-	staged := &source{root: r, hash: h, signer: signer, verified: time.Now().UTC()}
+	staged := &source{history: map[string][]client.ApplicationVersion{}, root: r, hash: h, signer: signer, verified: time.Now().UTC()}
 	last := ""
 	for _, ref := range r.Shards {
 		if ctx.Err() != nil {
@@ -204,9 +205,10 @@ func (d *Discovery) stage(ctx context.Context, files fs.FS, repo string, authori
 				return nil, ErrSource
 			}
 			last = l.ID
+			staged.history[l.ID] = l.Versions
 			staged.rows = append(staged.rows, client.ApplicationSummary{
 				Publisher: r.Publisher, Repository: repo, Id: l.ID, Title: l.Title, Categories: l.Categories,
-				Version: l.Versions[0].Version, Digest: l.Versions[0].Digest, Versions: l.Versions,
+				Version: l.Versions[0].Version, Digest: l.Versions[0].Digest,
 				Architectures: []string{"amd64", "arm64"}, Reason: inventoryReason,
 			})
 		}
@@ -266,6 +268,9 @@ func (d *Discovery) Refresh(ctx context.Context, files fs.FS, trust *marketplace
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	if maps.Equal(before.sources, next.sources) && slices.Equal(before.warnings, next.warnings) {
+		return failure
+	}
 	if total > 8192 {
 		return ErrSource
 	}
@@ -281,7 +286,7 @@ func (d *Discovery) current() *directoryState { d.mu.RLock(); defer d.mu.RUnlock
 func (d *Discovery) replace(state *directoryState) {
 	seen := map[string]bool{}
 	add := func(r client.ApplicationSummary) {
-		key := r.Publisher + "/" + r.Repository + "/" + r.Id
+		key := r.Publisher + "/" + r.Repository + "/" + r.Id + "/" + r.Version + "/" + r.Digest + "/" + strings.Join(r.Architectures, ",")
 		if seen[key] {
 			return
 		}
@@ -305,13 +310,13 @@ func (d *Discovery) replace(state *directoryState) {
 			continue
 		}
 		fmt.Fprintln(&revision, v.Repository, v.Revision, v.Digest)
-		add(client.ApplicationSummary{Publisher: v.Publisher, Repository: v.Repository, Id: v.Id, Title: v.Title, Version: v.Version, Digest: v.Digest, Architectures: v.Architectures, Categories: []string{}, Versions: []client.ApplicationVersion{{Version: v.Version, Digest: v.Digest}}, Reason: "Legacy inventory only. No verified template."})
+		add(client.ApplicationSummary{Publisher: v.Publisher, Repository: v.Repository, Id: v.Id, Title: v.Title, Version: v.Version, Digest: v.Digest, Architectures: v.Architectures, Categories: []string{}, Reason: "Legacy inventory only. No verified template."})
 	}
 	if len(state.sources) == 0 {
 		state.warnings = append(state.warnings, "Signed application catalog unavailable.")
 	}
 	state.revision = hash([]byte(revision.String()))
-	slices.SortFunc(state.rows, func(a, b indexed) int {
+	slices.SortStableFunc(state.rows, func(a, b indexed) int {
 		if a.search != b.search {
 			return strings.Compare(a.search, b.search)
 		}

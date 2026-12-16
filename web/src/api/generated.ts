@@ -9,7 +9,6 @@ export type ApplicationSummary = {
   digest: string;
   architectures: Array<string>;
   categories: Array<string>;
-  versions: Array<ApplicationVersion>;
   installable: boolean;
   reason: string;
 };
@@ -30,6 +29,12 @@ export type ApplicationField = {
   type: string;
   required: boolean;
   choices?: Array<string>;
+  minimum?: number;
+  maximum?: number;
+  defaultJson?: string;
+  conditionField?: string;
+  conditionEqualsJson?: string;
+  requiredKeys?: Array<string>;
 };
 
 export type ApplicationDetail = {
@@ -41,6 +46,7 @@ export type ApplicationDetail = {
   reconcilers: Array<string>;
   evidence: Array<string>;
   lifecycle: Array<string>;
+  versions: Array<ApplicationVersion>;
 };
 
 export type ApplicationVersion = {

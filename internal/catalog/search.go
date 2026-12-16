@@ -45,6 +45,9 @@ func (d *Discovery) Search(ctx context.Context, q ApplicationQuery) (client.Appl
 		}
 	}
 	page = client.ApplicationPage{Revision: state.revision, VerifiedAt: state.verified, Items: []client.ApplicationSummary{}, Warnings: state.warnings}
+	if !q.IncludeLegacy && len(page.Warnings) > 0 {
+		page.Warnings = []string{"One or more application catalogs unavailable."}
+	}
 	size := 0
 	for j := start; j < len(state.rows); j++ {
 		if err := ctx.Err(); err != nil {
@@ -79,7 +82,7 @@ func (k ApplicationIdentity) resolve(state *directoryState) (client.ApplicationS
 		idx, ok := slices.BinarySearchFunc(src.rows, k.ID, func(row client.ApplicationSummary, id string) int { return strings.Compare(row.Id, id) })
 		if ok {
 			row := src.rows[idx]
-			for _, v := range row.Versions {
+			for _, v := range src.history[k.ID] {
 				if v.Version == k.Version && v.Digest == k.Digest {
 					row.Version = k.Version
 					row.Digest = k.Digest
@@ -125,17 +128,27 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 		return detail, ErrDetail
 	}
 	t := pkg.Template
-	if t.Metadata.ID != k.ID || t.Metadata.Version != k.Version || row.Version == row.Versions[0].Version && (t.Metadata.Title != row.Title || !slices.Equal(t.Metadata.Categories, row.Categories)) {
+	if t.Metadata.ID != k.ID || t.Metadata.Version != k.Version || row.Version == state.sources[k.Repository].history[k.ID][0].Version && (t.Metadata.Title != row.Title || !slices.Equal(t.Metadata.Categories, row.Categories)) {
 		return detail, ErrDetail
 	}
-	detail = client.ApplicationDetail{Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
+	detail = client.ApplicationDetail{Versions: state.sources[k.Repository].history[k.ID], Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
 	for _, p := range t.Spec.Deployment.Profiles {
 		detail.Profiles = append(detail.Profiles, p.ID)
 		for _, f := range p.Configuration.Inputs {
-			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: f.ID, Type: f.Type, Label: f.Label, Help: f.Help, Required: f.Required, Choices: f.Choices})
+			field := client.ApplicationField{Profile: p.ID, Id: f.ID, Type: f.Type, Label: f.Label, Help: f.Help, Required: f.Required, Choices: f.Choices, Minimum: f.Minimum, Maximum: f.Maximum, RequiredKeys: f.RequiredKeys}
+			if f.When != nil {
+				field.ConditionField = f.When.Field
+				v, _ := json.Marshal(f.When.Equals)
+				field.ConditionEqualsJson = string(v)
+			}
+			if f.Default != nil {
+				v, _ := json.Marshal(f.Default)
+				field.DefaultJson = string(v)
+			}
+			detail.Fields = append(detail.Fields, field)
 		}
 		for _, ref := range p.Credentials {
-			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: ref.ID, Label: ref.Purpose, Help: "Select an authorized Secret reference.", Type: "existingSecret", Required: true})
+			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: ref.ID, Label: ref.Purpose, Help: "Select an authorized Secret reference.", Type: "existingSecret", Required: true, RequiredKeys: ref.RequiredKeys})
 		}
 		for _, id := range p.Lifecycle.RetainExistingClaims {
 			detail.Lifecycle = append(detail.Lifecycle, p.ID+": retain "+id)
@@ -146,7 +159,7 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.state != state {
+	if d.state.revision != state.revision {
 		return client.ApplicationDetail{}, ErrCursor
 	}
 	if len(d.cache) >= 8 {

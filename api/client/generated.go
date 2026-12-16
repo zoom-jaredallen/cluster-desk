@@ -2,17 +2,16 @@
 package client
 
 type ApplicationSummary struct {
-	Publisher     string               `json:"publisher"`
-	Repository    string               `json:"repository"`
-	Id            string               `json:"id"`
-	Title         string               `json:"title"`
-	Version       string               `json:"version"`
-	Digest        string               `json:"digest"`
-	Architectures []string             `json:"architectures"`
-	Categories    []string             `json:"categories"`
-	Versions      []ApplicationVersion `json:"versions"`
-	Installable   bool                 `json:"installable"`
-	Reason        string               `json:"reason"`
+	Publisher     string   `json:"publisher"`
+	Repository    string   `json:"repository"`
+	Id            string   `json:"id"`
+	Title         string   `json:"title"`
+	Version       string   `json:"version"`
+	Digest        string   `json:"digest"`
+	Architectures []string `json:"architectures"`
+	Categories    []string `json:"categories"`
+	Installable   bool     `json:"installable"`
+	Reason        string   `json:"reason"`
 }
 
 type ApplicationPage struct {
@@ -24,24 +23,31 @@ type ApplicationPage struct {
 }
 
 type ApplicationField struct {
-	Profile  string   `json:"profile"`
-	Id       string   `json:"id"`
-	Label    string   `json:"label"`
-	Help     string   `json:"help"`
-	Type     string   `json:"type"`
-	Required bool     `json:"required"`
-	Choices  []string `json:"choices,omitempty"`
+	Profile             string   `json:"profile"`
+	Id                  string   `json:"id"`
+	Label               string   `json:"label"`
+	Help                string   `json:"help"`
+	Type                string   `json:"type"`
+	Required            bool     `json:"required"`
+	Choices             []string `json:"choices,omitempty"`
+	Minimum             *int     `json:"minimum,omitempty"`
+	Maximum             *int     `json:"maximum,omitempty"`
+	DefaultJson         string   `json:"defaultJson,omitempty"`
+	ConditionField      string   `json:"conditionField,omitempty"`
+	ConditionEqualsJson string   `json:"conditionEqualsJson,omitempty"`
+	RequiredKeys        []string `json:"requiredKeys,omitempty"`
 }
 
 type ApplicationDetail struct {
-	Summary       ApplicationSummary `json:"summary"`
-	Description   string             `json:"description"`
-	Documentation string             `json:"documentation"`
-	Profiles      []string           `json:"profiles"`
-	Fields        []ApplicationField `json:"fields"`
-	Reconcilers   []string           `json:"reconcilers"`
-	Evidence      []string           `json:"evidence"`
-	Lifecycle     []string           `json:"lifecycle"`
+	Summary       ApplicationSummary   `json:"summary"`
+	Description   string               `json:"description"`
+	Documentation string               `json:"documentation"`
+	Profiles      []string             `json:"profiles"`
+	Fields        []ApplicationField   `json:"fields"`
+	Reconcilers   []string             `json:"reconcilers"`
+	Evidence      []string             `json:"evidence"`
+	Lifecycle     []string             `json:"lifecycle"`
+	Versions      []ApplicationVersion `json:"versions"`
 }
 
 type ApplicationVersion struct {

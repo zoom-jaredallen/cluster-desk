@@ -294,3 +294,31 @@ func TestDiscoveryDetail(t *testing.T) {
 		t.Fatal("removed signer still cached")
 	}
 }
+
+func TestDiscoveryMixedGrants(t *testing.T) {
+	src, hidden := authority("visible", 1), authority("restricted", 1)
+	files := fstest.MapFS{}
+	src.write(files, 1, nil)
+	legacy := []client.MarketPackage{}
+	for i, arch := range []string{"arm64", "amd64", "amd64"} {
+		legacy = append(legacy, client.MarketPackage{Kind: "application", Id: "legacy", Title: "Legacy", Publisher: "restricted", Repository: "restricted", Version: fmt.Sprintf("1.0.%d", i/2), Architectures: []string{arch}, Digest: hash([]byte{byte(i)})})
+	}
+	d := NewDiscovery(legacy)
+	trust := grants(src, hidden)
+	if d.Refresh(t.Context(), files, trust) == nil {
+		t.Fatal("missing repository")
+	}
+	prev := d.current()
+	viewer, _ := d.Search(t.Context(), ApplicationQuery{})
+	if len(viewer.Items) != 1 || strings.Contains(string(bytesOf(viewer)), "restricted") || strings.Contains(string(bytesOf(viewer)), "versions") {
+		t.Error("history or private inventory exposed")
+	}
+	admin, _ := d.Search(t.Context(), ApplicationQuery{IncludeLegacy: true})
+	if len(admin.Items) != 4 {
+		t.Error("distinct legacy offers lost")
+	}
+	_ = d.Refresh(t.Context(), files, trust)
+	if &d.current().rows[0] != &prev.rows[0] {
+		t.Fatal("rebuilt unchanged revision")
+	}
+}
