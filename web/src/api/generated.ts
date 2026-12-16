@@ -150,6 +150,7 @@ export type ApplicationField = {
 
 export type ApplicationGuidance = {
   chartVersion: string;
+  chartDefault?: string;
   suggestedName: string;
   preferredIsolation: string;
   profiles: Array<ApplicationProfileGuide>;
@@ -434,6 +435,7 @@ export type Identity = {
   fluxReconcile?: boolean;
   preferences?: boolean;
   backgroundPower?: boolean;
+  applicationCatalog?: boolean;
   applicationAdmin?: boolean;
   persistentState?: boolean;
   profileID?: string;

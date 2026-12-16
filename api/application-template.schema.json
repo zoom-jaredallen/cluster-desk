@@ -553,6 +553,9 @@
     "Namespace": {
       "additionalProperties": false,
       "properties": {
+        "chartDefault": {
+          "type": "string"
+        },
         "choices": {
           "items": {
             "type": "string"

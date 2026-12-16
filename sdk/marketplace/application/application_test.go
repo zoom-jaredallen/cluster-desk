@@ -323,3 +323,13 @@ func TestTokenlessPodOverride(t *testing.T) {
 		t.Fatal("enabled pod token")
 	}
 }
+
+func TestChartNamespaceDefault(t *testing.T) {
+	raw := string(example(t))
+	for _, name := range []string{"media-home", "Bad Name", "kube-system", "../other", "default"} {
+		_, err := Parse([]byte(strings.Replace(raw, "suggestedName: jellyfin", "suggestedName: jellyfin\n      chartDefault: "+name, 1)))
+		if (err == nil) != (name == "media-home") {
+			t.Errorf("chart default %q: %v", name, err)
+		}
+	}
+}

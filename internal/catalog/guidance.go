@@ -12,6 +12,7 @@ import (
 func applicationGuidance(t app.Template) *client.ApplicationGuidance {
 	d := t.Spec.Deployment
 	out := &client.ApplicationGuidance{
+		ChartDefault:       d.Namespace.ChartDefault,
 		ChartVersion:       t.Spec.Distribution.Version,
 		SuggestedName:      d.Namespace.SuggestedName,
 		PreferredIsolation: d.Namespace.PreferredIsolation,

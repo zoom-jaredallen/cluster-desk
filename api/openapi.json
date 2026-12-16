@@ -10859,6 +10859,10 @@
           "chartVersion": {
             "type": "string"
           },
+          "chartDefault": {
+            "type": "string",
+            "description": "Documented upstream namespace default, only when supplied by the chart."
+          },
           "suggestedName": {
             "type": "string"
           },
@@ -11938,6 +11942,10 @@
           },
           "backgroundPower": {
             "type": "boolean"
+          },
+          "applicationCatalog": {
+            "type": "boolean",
+            "description": "The host has an application catalog mount. No installation rights are implied."
           },
           "applicationAdmin": {
             "type": "boolean"

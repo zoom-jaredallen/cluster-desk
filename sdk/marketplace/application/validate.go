@@ -68,6 +68,9 @@ func (t Template) Validate() error {
 			return fmt.Errorf("invalid minimum version")
 		}
 	}
+	if n.ChartDefault != "" && (!id(n.ChartDefault) || n.ChartDefault == "default" || strings.HasPrefix(n.ChartDefault, "kube-")) {
+		return fmt.Errorf("invalid chart namespace default")
+	}
 	if !id(n.SuggestedName) || n.SuggestedName == "default" || !one(n.PreferredIsolation, "dedicated", "shared") || !allowed(n.Choices, "existing", "create") {
 		return fmt.Errorf("invalid namespace guidance")
 	}

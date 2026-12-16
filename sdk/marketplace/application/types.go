@@ -48,6 +48,7 @@ type Deployment struct {
 }
 
 type Namespace struct {
+	ChartDefault       string   `json:"chartDefault,omitempty"`
 	SuggestedName      string   `json:"suggestedName"`
 	PreferredIsolation string   `json:"preferredIsolation"`
 	Choices            []string `json:"choices"`

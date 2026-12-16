@@ -151,6 +151,7 @@ type ApplicationField struct {
 
 type ApplicationGuidance struct {
 	ChartVersion       string                    `json:"chartVersion"`
+	ChartDefault       string                    `json:"chartDefault,omitempty"`
 	SuggestedName      string                    `json:"suggestedName"`
 	PreferredIsolation string                    `json:"preferredIsolation"`
 	Profiles           []ApplicationProfileGuide `json:"profiles"`
@@ -435,6 +436,7 @@ type Identity struct {
 	FluxReconcile       *bool    `json:"fluxReconcile,omitempty"`
 	Preferences         *bool    `json:"preferences,omitempty"`
 	BackgroundPower     *bool    `json:"backgroundPower,omitempty"`
+	ApplicationCatalog  *bool    `json:"applicationCatalog,omitempty"`
 	ApplicationAdmin    *bool    `json:"applicationAdmin,omitempty"`
 	PersistentState     *bool    `json:"persistentState,omitempty"`
 	ProfileID           string   `json:"profileID,omitempty"`

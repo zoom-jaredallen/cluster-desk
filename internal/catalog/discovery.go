@@ -330,6 +330,7 @@ func (d *Discovery) replace(state *directoryState) {
 	d.state = state
 }
 
+func (d *Discovery) Mounted() bool { return d.mount != nil }
 func (d *Discovery) HasOffers() bool {
 	state := d.current()
 	return d.mount != nil || len(state.rows) > 0 || len(state.warnings) > 1
