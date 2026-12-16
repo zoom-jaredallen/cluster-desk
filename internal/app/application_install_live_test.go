@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -11,26 +13,63 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/catalog"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/sdk/marketplace"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// The signed package comparison is tested in internal/catalog. This fixture
-// isolates the handoff from a real observed release to the comparison reader.
-type observedFixture struct{ privateFixture }
-
-func (f observedFixture) UpdatePlan(_ context.Context, op client.ApplicationOperation) (client.ApplicationUpdatePlan, error) {
-	return client.ApplicationUpdatePlan{Operation: op, Blockers: []string{"Isolated fixture"}}, nil
+// Mount a signed root using a disposable publisher independent of the
+// operator's qualification key. Resolve and reverify it on every request.
+func signedPilot(t *testing.T, f *privateFixture, raw []byte) (*catalog.Discovery, fstest.MapFS) {
+	t.Helper()
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encode := func(v any) []byte {
+		b, e := json.Marshal(v)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return b
+	}
+	pin := f.in.Package
+	grant := marketplace.Grant{Publisher: pin.Publisher, Repository: pin.Repository, PublicKey: base64.StdEncoding.EncodeToString(pub), Kinds: []string{"application"}, MinimumRevision: 1}
+	trust, err := marketplace.NewStore(encode(marketplace.Policy{APIVersion: marketplace.Version, Revoked: []string{}, Grants: []marketplace.Grant{grant}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata := f.pkg.Template.Metadata
+	listing := catalog.Listing{ID: pin.Id, Title: metadata.Title, Categories: metadata.Categories, Versions: []client.ApplicationVersion{{Version: pin.Version, Digest: pin.Digest}}}
+	data := encode([]catalog.Listing{listing})
+	shard := catalog.Shard{Digest: "sha256:" + deskDigest(data), Count: 1, Size: len(data)}
+	root := encode(catalog.ApplicationRoot{APIVersion: catalog.ApplicationRootVersion, Publisher: pin.Publisher, Repository: pin.Repository, Revision: 1, MinHost: "1.0.0", Shards: []catalog.Shard{shard}})
+	path := "applications/" + pin.Repository + "/root.json"
+	files := fstest.MapFS{
+		path:                               {Data: root},
+		path + ".sig":                      {Data: []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(key, root)))},
+		"blobs/sha256/" + shard.Digest[7:]: {Data: data},
+		"blobs/sha256/" + pin.Digest[7:]:   {Data: raw},
+	}
+	d := catalog.NewMountedDiscovery(nil, files, trust)
+	_, source, err := d.Resolve(t.Context(), catalog.ApplicationIdentity{Publisher: pin.Publisher, Repository: pin.Repository, ID: pin.Id, Version: pin.Version, Digest: pin.Digest})
+	if err != nil {
+		t.Fatal("signed pilot resolution", err)
+	}
+	f.grant.Signer = source.Signer
+	f.grant.Pin = pin
+	return d, files
 }
 
 // Exercise the server qualification and admission path with test-only trust.
-// The dedicated project Pi harness owns the
-// namespace, its two empty PVCs, the private proxy and UID-guarded teardown.
+// The Pi harness owns the namespace, two empty PVCs, the private proxy
+// and UID-guarded teardown.
 func TestIsolatedApplicationInstall(t *testing.T) {
 	ns := os.Getenv("DESK_PLAN_TEST_NAMESPACE")
 	socket := os.Getenv("DESK_PLAN_TEST_SOCKET")
@@ -43,6 +82,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
 	healthPath := "http:test-jellyfin:service/proxy/health"
 	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
+	var resolver *catalog.Discovery
 	if profile != "" {
 		var pin string
 		switch profile {
@@ -72,6 +112,9 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		f.grant.Pin = f.in.Package
 		f.in.Profile = f.pkg.Template.Spec.Deployment.Profiles[0].ID
 		f.grant.Profile = f.in.Profile
+		resolver, _ = signedPilot(t, &f, raw)
+	} else {
+		t.Fatal("choose a pinned pilot package")
 	}
 	if err != nil || "sha256:"+deskDigest(archive) != f.pkg.Lock.ArchiveDigest {
 		t.Fatal("archive changed")
@@ -124,8 +167,8 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	}
 	defer desk.Close()
 	s := &Server{ClusterName: "fixture", Cluster: &kube.Connection{Base: base}, Mode: "local", Writes: true, ApplicationPolicyDir: dir, Desk: desk, Activity: activity}
-	engine := installationEngine{server: s, resolver: f}
-	prepared, err := s.prepareApplication(t.Context(), k, f, ns, f.in)
+	engine := installationEngine{server: s, resolver: resolver}
+	prepared, err := s.prepareApplication(t.Context(), k, resolver, ns, f.in)
 	if err != nil || prepared.assessment.PlanDigest == "" {
 		t.Fatal("planner rejected controlled fixture", prepared.assessment.Blockers)
 	}
@@ -136,7 +179,11 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if "sha256:"+deskDigest(prepared.values) != os.Getenv("DESK_INSTALL_TEST_VALUES") {
 		t.Fatal("values differ from the isolated render")
 	}
-	stageQualification(t, s, prepared, f.in, archive, snapshot)
+	renderer := os.Getenv("DESK_INSTALL_TEST_RENDERER")
+	if !qualificationDigest.MatchString(renderer) {
+		t.Fatal("missing isolated renderer identity")
+	}
+	stageQualification(t, s, prepared, f.in, archive, snapshot, renderer)
 	invoke := func(body any, confirm bool, dst any) {
 		t.Helper()
 		b, _ := json.Marshal(body)
@@ -178,13 +225,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 				t.Fatal("missing private access handoff")
 			}
 			t.Log("ready workload and owned service endpoints")
-			reader := installationEngine{server: s, resolver: observedFixture{f}}
+			reader := installationEngine{server: s, resolver: resolver}
 			check := httptest.NewRequest("GET", "/operations/"+op.Id+"/update-plan?uid="+op.UID, nil)
 			check.SetPathValue("ns", ns)
 			check.SetPathValue("id", op.Id)
 			response := httptest.NewRecorder()
 			var comparison client.ApplicationUpdatePlan
-			if err := reader.updatePlan(response, check, c); err != nil || json.Unmarshal(response.Body.Bytes(), &comparison) != nil || comparison.Operation.UID != op.UID || comparison.Operation.PrivateService != current.PrivateService || comparison.Operation.Package != op.Package || comparison.Operation.PrivatePort == nil || *comparison.Operation.PrivatePort != *current.PrivatePort {
+			if err := reader.updatePlan(response, check, c); err != nil || json.Unmarshal(response.Body.Bytes(), &comparison) != nil || comparison.SourceRevision != 1 || comparison.Current.Summary.Digest != f.in.Package.Digest || comparison.Operation.UID != op.UID || comparison.Operation.PrivateService != current.PrivateService || comparison.Operation.Package != op.Package || comparison.Operation.PrivatePort == nil || *comparison.Operation.PrivatePort != *current.PrivatePort {
 				t.Fatal("update comparison lost the installation", err)
 			}
 			t.Log("fresh update observation matched owner, package and service")
@@ -210,4 +257,23 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		time.Sleep(2 * time.Second)
 	}
 	t.Fatal("readiness deadline")
+}
+
+func TestSignedPilotRevalidatesPublisher(t *testing.T) {
+	f := applicationFixture(t)
+	raw, err := json.Marshal(f.pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.in.Package.Digest = "sha256:" + deskDigest(raw)
+	discovery, files := signedPilot(t, &f, raw)
+	op := client.ApplicationOperation{Package: f.in.Package, Profile: f.in.Profile}
+	plan, err := discovery.UpdatePlan(t.Context(), op)
+	if err != nil || plan.SourceRevision != 1 || plan.SourceDigest == "" || plan.Current.Summary.Digest != op.Package.Digest {
+		t.Fatal("signed comparison failed", err)
+	}
+	delete(files, "applications/"+f.in.Package.Repository+"/root.json.sig")
+	if _, err := discovery.UpdatePlan(t.Context(), op); err == nil {
+		t.Fatal("stale trust after removing signature")
+	}
 }

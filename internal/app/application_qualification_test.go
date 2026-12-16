@@ -24,14 +24,14 @@ import (
 
 const fixtureInstaller = "docker.io/rancher/klipper-helm@sha256:e2289066485f0bd74730401d3fbd91f6918c5e5bd100943aa743b6f39dfc3019"
 
-func stageQualification(t *testing.T, s *Server, p preparedApplication, in client.ApplicationIntent, archive []byte, snapshot installationSnapshot) string {
+func stageQualification(t *testing.T, s *Server, p preparedApplication, in client.ApplicationIntent, archive []byte, snapshot installationSnapshot, renderer string) string {
 	t.Helper()
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.ApplicationQualificationKey = hex.EncodeToString(pub)
-	q := installationQualification{Format: qualificationFormat, Grant: p.grant, RootDigest: p.source.RootDigest, RootRevision: p.source.RootRevision, Release: in.Name, Archive: p.archiveDigest, Values: "sha256:" + deskDigest(p.values), Installer: fixtureInstaller, Snapshot: snapshot, Renderer: "sha256:" + strings.Repeat("f", 64)}
+	q := installationQualification{Format: qualificationFormat, Grant: p.grant, RootDigest: p.source.RootDigest, RootRevision: p.source.RootRevision, Release: in.Name, Archive: p.archiveDigest, Values: "sha256:" + deskDigest(p.values), Installer: fixtureInstaller, Snapshot: snapshot, Renderer: renderer}
 	b, err := json.Marshal(q)
 	if err != nil {
 		t.Fatal(err)
@@ -60,13 +60,13 @@ func TestInstallationQualification(t *testing.T) {
 		}
 	}
 	check(false)
-	stem := stageQualification(t, s, p, f.in, archive, snapshot)
+	stem := stageQualification(t, s, p, f.in, archive, snapshot, "sha256:"+strings.Repeat("f", 64))
 	check(true)
 	for _, field := range []string{"version", "capabilities", "source", "policy", "values", "render", "release", "signer", "archive", "signature", "missing", "flux"} {
 		t.Run(field, func(t *testing.T) {
 			prior, req, snap, key := p, f.in, snapshot, s.ApplicationQualificationKey
 			defer func() { p, f.in, snapshot, s.ApplicationQualificationKey = prior, req, snap, key }()
-			stageQualification(t, s, p, f.in, archive, snapshot)
+			stageQualification(t, s, p, f.in, archive, snapshot, "sha256:"+strings.Repeat("f", 64))
 			var err error
 			switch field {
 			case "version":
@@ -93,7 +93,7 @@ func TestInstallationQualification(t *testing.T) {
 				err = os.Remove(stem + ".qualification.json")
 			case "flux":
 				p.grant.Reconciler = "flux"
-				stageQualification(t, s, p, f.in, archive, snapshot)
+				stageQualification(t, s, p, f.in, archive, snapshot, "sha256:"+strings.Repeat("f", 64))
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -230,7 +230,7 @@ func TestQualifiedInstallationRechecksBeforeWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stem := stageQualification(t, s, p, f.in, archive, snapshot)
+	stem := stageQualification(t, s, p, f.in, archive, snapshot, "sha256:"+strings.Repeat("f", 64))
 	e := installationEngine{server: s, resolver: f}
 	call := func(body any, confirm bool, want int, dst any) {
 		t.Helper()
