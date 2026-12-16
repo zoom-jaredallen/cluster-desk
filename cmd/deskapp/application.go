@@ -37,23 +37,7 @@ func applicationCommand(args []string) error {
 	}
 	dir := args[1]
 	if args[0] == "init" {
-		if err := os.Mkdir(dir, 0700); err != nil {
-			return err
-		}
-		files, err := starter.Starter.ReadDir("jellyfin")
-		if err != nil {
-			return err
-		}
-		for _, f := range files {
-			b, err := starter.Starter.ReadFile("jellyfin/" + f.Name())
-			if err != nil {
-				return err
-			}
-			if err := createFile(filepath.Join(dir, f.Name()), b); err != nil {
-				return err
-			}
-		}
-		return nil
+		return initApplication(dir)
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -99,32 +83,8 @@ func applicationCommand(args []string) error {
 	default:
 		return errors.New(usage)
 	}
-	data, err := kitRead(root, "chart.tgz", 8<<20)
-	if err != nil {
+	if err := c.render(root, s); err != nil {
 		return err
-	}
-	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != c.Lock.ArchiveDigest {
-		return errors.New("chart.tgz: archive digest mismatch")
-	}
-	if err = checkChart(data, c.Template.Spec.Distribution); err != nil {
-		return err
-	}
-	values, err := app.Values(c.Template, s)
-	if err != nil {
-		return err
-	}
-	manifests, err := offlineHelm(data, c.Lock, s.Intent, values)
-	if err != nil {
-		return err
-	}
-	c.Report, err = app.Inspect(manifests, c.Template, s)
-	if err != nil {
-		return fmt.Errorf("render: %w", err)
-	}
-	s.Snapshot.Rendered = c.Report.Effects
-	c.Plan = app.Evaluate(c.Template, s)
-	if c.Plan.Status != app.Eligible {
-		return fmt.Errorf("render: %s", c.Plan.Status)
 	}
 	if args[0] == "render" {
 		return json.NewEncoder(os.Stdout).Encode(c.Report)
@@ -208,13 +168,13 @@ func checkChart(b []byte, d app.Distribution) error {
 	return nil
 }
 
-type cappedOutput struct{ bytes.Buffer }
+type cappedOutput struct{ data bytes.Buffer }
 
 func (b *cappedOutput) Write(p []byte) (int, error) {
-	if b.Len()+len(p) > 4<<20 {
+	if b.data.Len()+len(p) > 4<<20 {
 		return 0, errors.New("render too large")
 	}
-	return b.Buffer.Write(p)
+	return b.data.Write(p)
 }
 
 // Only the local author CLI invokes Helm. No dependency update, plugins,
@@ -250,7 +210,7 @@ func offlineHelm(b []byte, l app.Lock, i app.Intent, values map[string]any) ([]b
 		if cmd.Run() != nil {
 			return nil, errors.New("offline Helm failed or exceeded limits")
 		}
-		return out.Bytes(), nil
+		return out.data.Bytes(), nil
 	}
 	ver, err := run("version", "--template", "{{.Version}}")
 	if err != nil || strings.TrimSpace(string(ver)) != l.Helm {
@@ -268,4 +228,55 @@ func offlineHelm(b []byte, l app.Lock, i app.Intent, values map[string]any) ([]b
 		return nil, errors.New("render is not reproducible")
 	}
 	return first, nil
+}
+
+func initApplication(dir string) error {
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return err
+	}
+	files, err := starter.Starter.ReadDir("jellyfin")
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		b, err := starter.Starter.ReadFile("jellyfin/" + f.Name())
+		if err != nil {
+			return err
+		}
+		if err := createFile(filepath.Join(dir, f.Name()), b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *candidate) render(root *os.Root, s app.Scenario) error {
+	data, err := kitRead(root, "chart.tgz", 8<<20)
+	if err != nil {
+		return err
+	}
+	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != c.Lock.ArchiveDigest {
+		return errors.New("chart.tgz: archive digest mismatch")
+	}
+	if err = checkChart(data, c.Template.Spec.Distribution); err != nil {
+		return err
+	}
+	values, err := app.Values(c.Template, s)
+	if err != nil {
+		return err
+	}
+	manifests, err := offlineHelm(data, c.Lock, s.Intent, values)
+	if err != nil {
+		return err
+	}
+	c.Report, err = app.Inspect(manifests, c.Template, s)
+	if err != nil {
+		return fmt.Errorf("render: %w", err)
+	}
+	s.Snapshot.Rendered = c.Report.Effects
+	c.Plan = app.Evaluate(c.Template, s)
+	if c.Plan.Status != app.Eligible {
+		return fmt.Errorf("render: %s", c.Plan.Status)
+	}
+	return nil
 }

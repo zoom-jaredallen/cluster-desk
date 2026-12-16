@@ -1,6 +1,8 @@
 package application
 
 import (
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"os"
 	"strings"
 	"testing"
@@ -242,5 +244,20 @@ func TestSeparateProfiles(t *testing.T) {
 	s.Policy.Elevated = []string{"hostPath"}
 	if got := Evaluate(c.Template, s); got.Status != Eligible || len(got.Elevated) != 1 || got.Elevated[0] != "hostPath" {
 		t.Fatal(got)
+	}
+}
+
+func TestPrivateAdapterRejectsNativeTLS(t *testing.T) {
+	c := casesForTest(t)[1]
+	p := &c.Template.Spec.Deployment.Profiles[0]
+	p.TLS[0] = TLS{ID: "offInternal", Termination: "application", CertificateSources: []string{"existingSecret"}, Renewal: "restart", SecretType: "kubernetes.io/tls", CertificateKey: "tls.crt", PrivateKey: "tls.key", Mounts: []string{"/tls"}}
+	c.Pass.Policy.PackageDigest = Digest(c.Template)
+	if err := c.Template.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	inv := inventory{pods: []core.PodTemplateSpec{{ObjectMeta: meta.ObjectMeta{Labels: map[string]string{"app": "a"}}, Spec: core.PodSpec{Containers: []core.Container{{Ports: []core.ContainerPort{{ContainerPort: 8096, Protocol: "TCP"}}}}}}}}
+	svc := core.Service{Spec: core.ServiceSpec{Type: "ClusterIP", Selector: map[string]string{"app": "a"}, Ports: []core.ServicePort{{Name: "service", Port: 8096}}}}
+	if _, err := inv.inspectService(svc, *p); err == nil || !strings.Contains(err.Error(), "native TLS") {
+		t.Fatal(err)
 	}
 }

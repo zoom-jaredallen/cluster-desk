@@ -67,6 +67,9 @@ func Inspect(raw []byte, t Template, s Scenario) (Report, error) {
 		}
 		resources[kind] = true
 	}
+	if len(inv.accounts) != 1 {
+		return r, errors.New("require one dedicated account")
+	}
 	r.Objects = slices.Sorted(maps.Keys(inv.objects))
 	r.Effects.Resources = slices.Sorted(maps.Keys(resources))
 	for _, kind := range r.Effects.Resources {
@@ -163,23 +166,40 @@ func (inv *inventory) add(doc []byte, i Intent) (string, error) {
 
 func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, mounts map[string]bool) error {
 	unsafe := errors.New("unapproved workload access")
-	if !inv.accounts[pod.ServiceAccountName] || pod.AutomountServiceAccountToken != nil && *pod.AutomountServiceAccountToken || pod.HostNetwork || pod.HostPID || pod.HostIPC || pod.NodeName != "" || pod.RuntimeClassName != nil || len(pod.ImagePullSecrets)+len(pod.EphemeralContainers) > 0 || len(pod.Containers) == 0 {
+	if len(pod.ResourceClaims) > 0 || pod.Resources != nil || !inv.accounts[pod.ServiceAccountName] || pod.AutomountServiceAccountToken != nil && *pod.AutomountServiceAccountToken || pod.HostNetwork || pod.HostPID || pod.HostIPC || pod.NodeName != "" || pod.RuntimeClassName != nil || len(pod.ImagePullSecrets)+len(pod.EphemeralContainers) > 0 || len(pod.Containers) == 0 {
 		return unsafe
 	}
 	if sc := pod.SecurityContext; sc != nil && len(sc.Sysctls) > 0 {
 		return unsafe
 	}
 	vols := map[string]core.Volume{}
+	unmounted := map[string]bool{}
 	for _, v := range pod.Volumes {
 		if v.Name == "" || vols[v.Name].Name != "" || v.PersistentVolumeClaim == nil && v.EmptyDir == nil {
 			return unsafe
 		}
-		if v.HostPath != nil || v.Secret != nil || v.Projected != nil || v.CSI != nil {
+		if v.PersistentVolumeClaim != nil {
+			unmounted[v.Name] = true
+		}
+		source := v.VolumeSource
+		source.PersistentVolumeClaim = nil
+		source.EmptyDir = nil
+		if source != (core.VolumeSource{}) || v.EmptyDir != nil && v.PersistentVolumeClaim != nil {
 			return unsafe
 		}
 		vols[v.Name] = v
 	}
 	for _, c := range slices.Concat(pod.InitContainers, pod.Containers) {
+		if len(c.Resources.Claims) > 0 {
+			return unsafe
+		}
+		for _, list := range []core.ResourceList{c.Resources.Limits, c.Resources.Requests} {
+			for key := range list {
+				if key != core.ResourceCPU && key != core.ResourceMemory && key != core.ResourceEphemeralStorage {
+					return unsafe
+				}
+			}
+		}
 		images[c.Image] = true
 		if !strings.Contains(c.Image, "@sha256:") || len(c.EnvFrom)+len(c.VolumeDevices) > 0 {
 			return unsafe
@@ -205,6 +225,7 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 			if v.EmptyDir != nil {
 				continue
 			}
+			delete(unmounted, v.Name)
 			claim := v.PersistentVolumeClaim
 			idx := slices.IndexFunc(p.Storage, func(b Mount) bool {
 				return b.Mount == m.MountPath && i.Answers[b.Input] == claim.ClaimName && b.ReadOnly == (m.ReadOnly || claim.ReadOnly)
@@ -214,6 +235,9 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 			}
 			mounts[p.Storage[idx].Input] = true
 		}
+	}
+	if len(unmounted) != 0 {
+		return errors.New("unmounted volume claim")
 	}
 	return nil
 }
@@ -250,6 +274,9 @@ func (inv inventory) inspectService(svc core.Service, p Profile) ([]Exposure, er
 				}
 				for _, o := range e.Options {
 					if o.Audience == "cluster" && o.ServiceType == "ClusterIP" && o.Route == "none" {
+						if !slices.ContainsFunc(p.TLS, func(t TLS) bool { return t.ID == o.TLS && t.Termination == "none" }) {
+							return nil, errors.New("native TLS requires a verified binding adapter")
+						}
 						matched++
 						out = append(out, Exposure{e.ID, proto, int(port.Port), o.Audience, o.ServiceType, o.Route, o.TLS})
 					}

@@ -6,6 +6,7 @@ import (
 	app "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	"compress/gzip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -137,6 +138,10 @@ func TestApplicationRejectUnsafeEffects(t *testing.T) {
 		t.Fatal(r)
 	}
 	for _, pair := range [][2]string{
+		{"serviceAccountName: fixture", "serviceAccountName: fixture\n      volumes: [{name: hidden, persistentVolumeClaim: {claimName: unrelated}}]"},
+		{"automountServiceAccountToken: false", "automountServiceAccountToken: false\n---\napiVersion: v1\nkind: ServiceAccount\nmetadata: {name: extra}\nautomountServiceAccountToken: false"},
+		{"name: init", "name: init\n          resources: {limits: {example.org/device: 1}}"},
+		{"serviceAccountName: fixture", "serviceAccountName: fixture\n      resourceClaims: [{name: hw, resourceClaimName: hw}]"},
 		{"serviceAccountName: fixture", "serviceAccountName: fixture\n      hostNetwork: true"},
 		{"name: init", "name: init\n          securityContext: {privileged: true}"},
 		{"name: init", "name: init\n          securityContext: {capabilities: {add: [SYS_ADMIN]}}"},
@@ -150,5 +155,19 @@ func TestApplicationRejectUnsafeEffects(t *testing.T) {
 		if _, err = app.Inspect(raw, tpl, s); err == nil {
 			t.Errorf("accepted %s", pair[1])
 		}
+	}
+}
+
+func TestRenderOutputLimit(t *testing.T) {
+	if os.Getenv("TEST_RENDER_CHILD") == "1" {
+		_, _ = os.Stdout.Write(make([]byte, 5<<20))
+		os.Exit(0)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRenderOutputLimit$")
+	cmd.Env = []string{"TEST_RENDER_CHILD=1"}
+	var out cappedOutput
+	cmd.Stdout = &out
+	if err := cmd.Run(); err == nil {
+		t.Fatal("output limit bypassed")
 	}
 }
