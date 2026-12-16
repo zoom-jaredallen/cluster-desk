@@ -17,3 +17,5 @@ A second reviewer flagged missing transport proof and the unpublished kit. Downl
 ## Personal project decision
 
 On 16 December the owner waived backup and non-author approval requirements and authorized publishing [the host feature branch](https://github.com/zoom-jaredallen/cluster-desk/tree/codex/app-marketplace) for review without a release. Removed the mandatory review rule, preserving required automated checks and protection against deletion and force pushes. This supersedes the initial protection settings above.
+
+[Catalog revision c93c4fb](https://github.com/zoom-jaredallen/cluster-desk-apps/commit/c93c4fb6aab6ee2060930a38cd085c2d3ff5019f) supersedes the initial bootstrap. The [read-only workflow](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/49770895779) checked out the pinned public kit source, verified schema and binary checksums and rendered the private Jellyfin example. Disable Go VCS stamping for deterministic cross-checkout binaries and validate the source commit separately. The required candidates check remains enabled. No stable or host release.
