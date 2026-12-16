@@ -64,6 +64,7 @@ func TestApplicationPlanLive(t *testing.T) {
 			t.Fatal("verify test claim")
 		}
 		v.UID = string(claim.UID)
+		f.grant.ClaimUIDs[k] = v.UID
 		f.in.Answers[k] = v
 	}
 	f.grant.IntentDigest = a.Digest(plannerIntent(f.in, f.grant, f.pkg.Template.Spec.Deployment.Profiles[0]))

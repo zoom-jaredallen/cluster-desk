@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
 )
 
 func TestApplicationPlanBoundary(t *testing.T) {
@@ -37,5 +38,23 @@ func TestApplicationPlanBoundary(t *testing.T) {
 	}
 	if calls.Load() != 0 {
 		t.Fatal("unexpected query before validation")
+	}
+}
+
+func TestApplicationPlanDisabled(t *testing.T) {
+	reg, e := modules.New("")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = reg.Disable("workloads"); e != nil {
+		t.Fatal(e)
+	}
+	s := Server{Mode: "local", Writes: true, Modules: reg, Cluster: &kube.Connection{Transport: http.DefaultTransport}}
+	req := httptest.NewRequest("POST", "http://localhost/api/v1/namespaces/media/management/app-installs/plan", nil)
+	req.Header.Set("X-ClusterDesk-Request", "1")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, req)
+	if w.Code != 404 || !strings.Contains(w.Body.String(), "Feature disabled") {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }

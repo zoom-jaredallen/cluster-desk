@@ -288,7 +288,7 @@ func (s *Server) Handler() http.Handler {
 	register("GET /api/v1/infrastructure/{package}/review", false, s.infrastructureReview)
 	register("GET /api/v1/infrastructure", false, s.infrastructure)
 	applications := s.Modules.ApplicationDiscovery()
-	register(planRoute, false, s.applicationPlan(applications))
+	registerFor("workloads")(planRoute, false, s.applicationPlan(applications))
 	register("GET /api/v1/marketplace/applications", false, s.discoverApplications(applications, false))
 	register("GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}", false, s.discoverApplications(applications, true))
 	register("GET /api/v1/catalog/{package}/plan", false, s.catalogPlan)

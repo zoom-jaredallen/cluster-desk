@@ -23,6 +23,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
+	requests "k8s.io/component-helpers/resource"
 	"sigs.k8s.io/yaml"
 )
 
@@ -96,10 +97,15 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	facts["images"] = a.Evidence{State: a.Satisfied, Identity: in.Package.Digest}
 	facts["compatibility"], facts["authorization"] = controllerEvidence(ctx, k, grant, in.Name)
 	var volumes []core.PersistentVolume
+	var writable resource.Quantity
+	writableClaims := 0
 	for _, m := range p.Storage {
 		answer := in.Answers[m.Input]
 		if answer.Name == "" || answer.UID == "" {
 			return emptyAssessment("needsInput", "storage", "Choose an existing claim and its current identity.")
+		}
+		if grant.ClaimUIDs[m.Input] != answer.UID {
+			return emptyAssessment("blocked", "claim-identity", "Reapprove the selected volume before proceeding.")
 		}
 		key := "binding/" + m.Input + "/" + answer.Name
 		claim, e := api.PersistentVolumeClaims(grant.Namespace).Get(ctx, answer.Name, meta.GetOptions{})
@@ -122,6 +128,10 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		}
 		facts[key] = a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{claim.UID, claim.ResourceVersion, volume.UID, volume.ResourceVersion})}
 		volumes = append(volumes, *volume)
+		if !m.ReadOnly {
+			writableClaims++
+			writable.Add(claim.Status.Capacity[core.ResourceStorage])
+		}
 	}
 	list := meta.ListOptions{Limit: 500}
 	limits, e := api.LimitRanges(grant.Namespace).List(ctx, list)
@@ -161,7 +171,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 				for _, v := range pod.Spec.Volumes {
 					if v.PersistentVolumeClaim != nil {
 						for _, m := range p.Storage {
-							if in.Answers[m.Input].Name == v.PersistentVolumeClaim.ClaimName && !m.ReadOnly {
+							if in.Answers[m.Input].Name == v.PersistentVolumeClaim.ClaimName {
 								state = a.Incompatible
 							}
 						}
@@ -201,10 +211,27 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	plan := a.Evaluate(pkg.Template, sc)
 	var report a.Report
 	if plan.Status == a.Eligible {
+		if min := p.Resources.Minimum; min != nil {
+			if writableClaims > 1 && min.Storage != "0" {
+				return emptyAssessment("unverified", "sizing", "Review the minimum capacity of each writable volume.")
+			}
+			if !fitsApplicationSize(pod, writable, min) {
+				return emptyAssessment("blocked", "sizing", "Select requests and writable capacity that cover the documented minimum.")
+			}
+		}
 		report, err = a.Inspect(raw, pkg.Template, sc)
 		if err != nil {
 			return emptyAssessment("blocked", "render", "Rendered objects do not match the private profile.")
 		}
+		proof := installerEvidence(ctx, k, grant, in.Name, report, pkg.Template.Spec.Compatibility)
+		if proof.State != a.Satisfied {
+			state := "unverified"
+			if proof.State == a.Incompatible || proof.State == a.Missing {
+				state = "blocked"
+			}
+			return emptyAssessment(state, "installer", "Check controller role, server versions and resource name conflicts.")
+		}
+		facts["installer"] = proof
 		sc.Snapshot.Rendered = report.Effects
 		plan = a.Evaluate(pkg.Template, sc)
 		if plan.Status == a.Eligible {
@@ -212,6 +239,13 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		}
 	}
 	out := assessment(plan, p, report)
+	if plan.Status == a.Eligible {
+		if rec := p.Resources.Recommended; rec != nil && !fitsApplicationSize(pod, writable, rec) {
+			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "sizing", State: "advisory", Remedy: "Requests or writable storage fall below the recommended size."})
+		}
+		out.Permissions = append(out.Permissions, "K3s Helm installer Job uses cluster-admin through a controller-managed service account.")
+		out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "installer", State: "privileged", Remedy: "Use a trusted namespace. The installer has cluster-wide access."})
+	}
 	out.Evidence = []string{"Caller-scoped Kubernetes discovery at " + time.Now().UTC().Format(time.RFC3339), "Private ClusterIP. External access has not been verified.", "Placement is an estimate. Recheck before any change."}
 	return out
 }
@@ -320,4 +354,11 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 		supported = false
 	}
 	return result, count, svc, supported && strings.TrimSpace(svc) != "" && len(spec.TopologySpreadConstraints) == 0
+}
+
+// The private adapter has exactly one replica of one workload. A guaranteed
+// request must cover a hard minimum even when the node has spare capacity.
+func fitsApplicationSize(pod core.Pod, storage resource.Quantity, size *a.Size) bool {
+	r := requests.PodRequests(&pod, requests.PodResourcesOptions{})
+	return r.Cpu().Cmp(resource.MustParse(size.CPU)) >= 0 && r.Memory().Cmp(resource.MustParse(size.Memory)) >= 0 && storage.Cmp(resource.MustParse(size.Storage)) >= 0
 }

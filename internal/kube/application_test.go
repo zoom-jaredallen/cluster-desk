@@ -15,6 +15,7 @@ func TestApplicationPlacement(t *testing.T) {
 	for _, name := range []string{"a", "b", "c", "d"} {
 		nodes = append(nodes, core.Node{ObjectMeta: meta.ObjectMeta{Name: name, Labels: map[string]string{"host": name}}, Status: core.NodeStatus{NodeInfo: core.NodeSystemInfo{OperatingSystem: "linux", Architecture: "arm64"}, Conditions: []core.NodeCondition{{Type: core.NodeReady, Status: core.ConditionTrue}}, Allocatable: core.ResourceList{core.ResourceMemory: resource.MustParse("4Gi"), core.ResourcePods: resource.MustParse("8")}}})
 	}
+	nodes[1].Status.NodeInfo.Architecture = "amd64"
 	if CanPlaceApplication(nodes, nil, nil, needs("8Gi"), 1) {
 		t.Fatal("combined capacity incorrectly used")
 	}
@@ -52,5 +53,13 @@ func TestApplicationQuota(t *testing.T) {
 	quotas[0].Status.Used = nil
 	if fits, known := ApplicationQuota(quotas, pod, 1); fits || known {
 		t.Fatal("unknown quota usage")
+	}
+}
+
+func TestDemandDefaultsRequestsFromLimits(t *testing.T) {
+	pod := core.Pod{Spec: core.PodSpec{Containers: []core.Container{{Resources: core.ResourceRequirements{Limits: core.ResourceList{core.ResourceMemory: resource.MustParse("8Gi")}}}}}}
+	got := demand(&pod)
+	if got.Memory().Cmp(resource.MustParse("8Gi")) != 0 || pod.Spec.Containers[0].Resources.Requests != nil {
+		t.Fatal("limits-only workload undercounted or input mutated")
 	}
 }

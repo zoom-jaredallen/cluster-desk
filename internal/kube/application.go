@@ -12,7 +12,21 @@ import (
 )
 
 func demand(pod *core.Pod) core.ResourceList {
-	list := requests.PodRequests(pod, requests.PodResourcesOptions{})
+	effective := pod.DeepCopy()
+	for _, containers := range [][]core.Container{effective.Spec.Containers, effective.Spec.InitContainers} {
+		for i := range containers {
+			r := &containers[i].Resources
+			for key, limit := range r.Limits {
+				if r.Requests == nil {
+					r.Requests = core.ResourceList{}
+				}
+				if _, set := r.Requests[key]; !set {
+					r.Requests[key] = limit.DeepCopy()
+				}
+			}
+		}
+	}
+	list := requests.PodRequests(effective, requests.PodResourcesOptions{})
 	list[core.ResourcePods] = resource.MustParse("1")
 	return list
 }
