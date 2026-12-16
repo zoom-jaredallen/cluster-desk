@@ -113,24 +113,11 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 	if err := ctx.Err(); err != nil {
 		return detail, err
 	}
-	raw, err := readLimited(state.files, blob(k.Digest), app.MaxDocument)
-	if err != nil || hash(raw) != k.Digest {
-		return detail, ErrDetail
-	}
-	var pkg struct {
-		Template      app.Template `json:"template"`
-		Lock          app.Lock     `json:"lock"`
-		Documentation string       `json:"documentation"`
-		Report        app.Report   `json:"report"`
-		Plan          app.Plan     `json:"simulation"`
-	}
-	if app.Decode(raw, &pkg) != nil || pkg.Template.Validate() != nil || pkg.Lock.Validate(pkg.Template) != nil {
-		return detail, ErrDetail
+	pkg, err := readApplication(state, k, row)
+	if err != nil {
+		return detail, err
 	}
 	t := pkg.Template
-	if t.Metadata.ID != k.ID || t.Metadata.Version != k.Version || row.Version == state.sources[k.Repository].history[k.ID][0].Version && (t.Metadata.Title != row.Title || !slices.Equal(t.Metadata.Categories, row.Categories)) {
-		return detail, ErrDetail
-	}
 	detail = client.ApplicationDetail{Versions: state.sources[k.Repository].history[k.ID], Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
 	for _, p := range t.Spec.Deployment.Profiles {
 		detail.Profiles = append(detail.Profiles, p.ID)
@@ -167,4 +154,51 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 	}
 	d.cache[key] = detail
 	return detail, nil
+}
+
+// VerifiedApplication holds an offline inventory artifact, not an installation grant.
+type VerifiedApplication struct {
+	Template      app.Template `json:"template"`
+	Lock          app.Lock     `json:"lock"`
+	Documentation string       `json:"documentation"`
+	Report        app.Report   `json:"report"`
+	Plan          app.Plan     `json:"simulation"`
+}
+
+func readApplication(state *directoryState, k ApplicationIdentity, row client.ApplicationSummary) (VerifiedApplication, error) {
+	raw, err := readLimited(state.files, blob(k.Digest), app.MaxDocument)
+	if err != nil || hash(raw) != k.Digest {
+		return VerifiedApplication{}, ErrDetail
+	}
+	var pkg VerifiedApplication
+	if app.Decode(raw, &pkg) != nil || pkg.Template.Validate() != nil || pkg.Lock.Validate(pkg.Template) != nil {
+		return VerifiedApplication{}, ErrDetail
+	}
+	t := pkg.Template
+	if t.Metadata.ID != k.ID || t.Metadata.Version != k.Version || row.Version == state.sources[k.Repository].history[k.ID][0].Version && (t.Metadata.Title != row.Title || !slices.Equal(t.Metadata.Categories, row.Categories)) {
+		return VerifiedApplication{}, ErrDetail
+	}
+
+	return pkg, nil
+}
+
+// Resolve rechecks the selected artifact and its source for scoped planning.
+func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (VerifiedApplication, string, error) {
+	d.CheckUpdates(ctx)
+	state := d.current()
+	row, err := k.resolve(state)
+	if err != nil {
+		return VerifiedApplication{}, "", err
+	}
+	pkg, err := readApplication(state, k, row)
+	if err != nil {
+		return VerifiedApplication{}, "", err
+	}
+	if ctx.Err() != nil {
+		return VerifiedApplication{}, "", ctx.Err()
+	}
+	if d.current().revision != state.revision {
+		return VerifiedApplication{}, "", ErrCursor
+	}
+	return pkg, state.sources[k.Repository].signer, nil
 }

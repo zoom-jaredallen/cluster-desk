@@ -1,0 +1,323 @@
+package app
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/catalog"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	apps "k8s.io/api/apps/v1"
+	auth "k8s.io/api/authorization/v1"
+	core "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	kyaml "k8s.io/apimachinery/pkg/util/yaml"
+	"sigs.k8s.io/yaml"
+)
+
+func applicationDiscoveryFailure(err error) a.Evidence {
+	status, _ := kube.SDKError(err).(*kube.Error)
+	if apierrors.IsNotFound(err) || status != nil && status.Code == 404 {
+		return a.Evidence{State: a.Missing}
+	}
+	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) || status != nil && (status.Code == 403 || status.Code == 401) {
+		return a.Evidence{State: a.Denied}
+	}
+	return a.Evidence{State: a.Unknown}
+}
+
+func assessApplication(ctx context.Context, k *kube.Clients, in client.ApplicationIntent, pkg catalog.VerifiedApplication, p a.Profile, grant applicationApproval, raw []byte) client.ApplicationAssessment {
+	intent := plannerIntent(in, grant, p)
+	facts := map[string]a.Evidence{}
+	policy := a.Policy{Allow: true, Namespace: grant.Namespace, Revision: a.Digest(grant), PackageDigest: a.Digest(pkg.Template)}
+	for _, img := range pkg.Lock.Images {
+		policy.RequiredImages = append(policy.RequiredImages, img.Ref)
+	}
+	sc := a.Scenario{Intent: intent, Policy: policy, Snapshot: a.Snapshot{NamespaceUID: grant.NamespaceUID, Reconciler: grant.Reconciler, Facts: facts, Rendered: pkg.Report.Effects}}
+	// Preflight only the form using the declared effects. Discard the digest
+	// and all simulated decisions. A live result requires independent inspection.
+	draft := a.Evaluate(pkg.Template, sc)
+	for _, r := range draft.Reasons {
+		if r.State == "input" || r.State == a.Incompatible {
+			state := a.NeedsInput
+			if draft.Status == a.Blocked {
+				state = a.Blocked
+			}
+			return emptyAssessment(string(state), r.Check, r.Remedy)
+		}
+	}
+	if len(p.Credentials) > 0 || len(p.Dependencies) > 0 || len(p.Health.Workloads) != 1 || p.Health.Workloads[0].Kind != "Deployment" || p.Health.Workloads[0].Count != 1 || len(p.Networking.Endpoints) != 1 {
+		return emptyAssessment("unverified", "adapter", "This profile needs additional runtime or attachment checks.")
+	}
+	for _, f := range p.Configuration.Inputs {
+		if f.Type != "existingFilesystemClaim" {
+			return emptyAssessment("unverified", "adapter", "This setting needs an approved binding adapter.")
+		}
+	}
+	for _, e := range p.Networking.Endpoints {
+		audience := intent.Audiences[e.ID]
+		if audience == "" {
+			audience = e.DefaultAudience
+		}
+		if audience != "cluster" {
+			return emptyAssessment("unverified", "network", "Verify the audience and certificate with an approved route provider.")
+		}
+	}
+	if a.Digest(intent) != grant.IntentDigest || len(raw) == 0 || fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) != grant.RenderDigest {
+		return emptyAssessment("unverified", "render", "A reviewed render is required for these exact settings.")
+	}
+	pod, replicas, service, ok := privateWorkload(raw)
+	if !ok || replicas != 1 {
+		return emptyAssessment("unverified", "workload", "Verify placement rules and replica count for this workload.")
+	}
+	api, err := k.CoreV1()
+	if err != nil {
+		return emptyAssessment("unverified", "discovery", "Retry the Kubernetes connection.")
+	}
+	ns, err := api.Namespaces().Get(ctx, grant.Namespace, meta.GetOptions{})
+	if err != nil {
+		return emptyAssessment("unverified", "namespace", "Verify access to this namespace.")
+	}
+	if string(ns.UID) != grant.NamespaceUID || ns.Status.Phase != core.NamespaceActive || ns.DeletionTimestamp != nil {
+		return emptyAssessment("blocked", "namespace", "Select an active approved namespace again.")
+	}
+	facts["scope"] = a.Evidence{State: a.Satisfied, Identity: grant.NamespaceUID}
+	facts["images"] = a.Evidence{State: a.Satisfied, Identity: in.Package.Digest}
+	facts["compatibility"], facts["authorization"] = controllerEvidence(ctx, k, grant, in.Name)
+	var volumes []core.PersistentVolume
+	for _, m := range p.Storage {
+		answer := in.Answers[m.Input]
+		if answer.Name == "" || answer.UID == "" {
+			return emptyAssessment("needsInput", "storage", "Choose an existing claim and its current identity.")
+		}
+		key := "binding/" + m.Input + "/" + answer.Name
+		claim, e := api.PersistentVolumeClaims(grant.Namespace).Get(ctx, answer.Name, meta.GetOptions{})
+		if e != nil {
+			facts[key] = applicationDiscoveryFailure(e)
+			continue
+		}
+		if string(claim.UID) != answer.UID || !acceptableClaim(claim, m) {
+			facts[key] = a.Evidence{State: a.Incompatible}
+			continue
+		}
+		volume, e := api.PersistentVolumes().Get(ctx, claim.Spec.VolumeName, meta.GetOptions{})
+		if e != nil {
+			facts[key] = applicationDiscoveryFailure(e)
+			continue
+		}
+		if !validVolume(volume, claim) {
+			facts[key] = a.Evidence{State: a.Incompatible}
+			continue
+		}
+		facts[key] = a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{claim.UID, claim.ResourceVersion, volume.UID, volume.ResourceVersion})}
+		volumes = append(volumes, *volume)
+	}
+	list := meta.ListOptions{Limit: 500}
+	limits, e := api.LimitRanges(grant.Namespace).List(ctx, list)
+	if e == nil && len(limits.Items) == 0 && limits.Continue == "" {
+		quotas, e := api.ResourceQuotas(grant.Namespace).List(ctx, list)
+		if e == nil && quotas.Continue == "" {
+			if fits, known := kube.ApplicationQuota(quotas.Items, pod, replicas); known {
+				state := a.Satisfied
+				if !fits {
+					state = a.Incompatible
+				}
+				ids := []string{}
+				for _, q := range quotas.Items {
+					ids = append(ids, string(q.UID)+"/"+q.ResourceVersion)
+				}
+				slices.Sort(ids)
+				facts["quota"] = a.Evidence{State: state, Identity: a.Digest(ids)}
+			}
+		} else {
+			facts["quota"] = applicationDiscoveryFailure(e)
+		}
+	} else {
+		facts["quota"] = applicationDiscoveryFailure(e)
+	}
+	nodes, e := api.Nodes().List(ctx, list)
+	if e == nil && nodes.Continue == "" {
+		pods, e := api.Pods("").List(ctx, list)
+		if e == nil && pods.Continue == "" {
+			state := a.Satisfied
+			if !kube.CanPlaceApplication(nodes.Items, pods.Items, volumes, pod, replicas) {
+				state = a.Incompatible
+			}
+			for _, pod := range pods.Items {
+				if pod.Namespace != grant.Namespace || pod.Status.Phase == core.PodSucceeded || pod.Status.Phase == core.PodFailed {
+					continue
+				}
+				for _, v := range pod.Spec.Volumes {
+					if v.PersistentVolumeClaim != nil {
+						for _, m := range p.Storage {
+							if in.Answers[m.Input].Name == v.PersistentVolumeClaim.ClaimName && !m.ReadOnly {
+								state = a.Incompatible
+							}
+						}
+					}
+				}
+			}
+			facts["placement"] = a.Evidence{State: state}
+		} else {
+			facts["placement"] = applicationDiscoveryFailure(e)
+		}
+	} else {
+		facts["placement"] = applicationDiscoveryFailure(e)
+	}
+	_, err = api.Services(grant.Namespace).Get(ctx, service, meta.GetOptions{})
+	availability := a.Evidence{State: a.Incompatible}
+	if applicationDiscoveryFailure(err).State == a.Missing {
+		availability.State = a.Satisfied
+	} else if err != nil {
+		availability = applicationDiscoveryFailure(err)
+	}
+	for _, e := range p.Networking.Endpoints {
+		for _, o := range e.Options {
+			if o.Audience != "cluster" || o.Route != "none" || o.ServiceType != "ClusterIP" {
+				continue
+			}
+			prefix := "network/" + e.ID + "/" + o.ID + "/"
+			facts[prefix+"authorization"] = facts["authorization"]
+			facts[prefix+"ports-free"] = availability
+			for _, k := range []string{"scope", "binding"} {
+				facts[prefix+k] = a.Evidence{State: a.Satisfied}
+			}
+			for _, port := range e.Ports {
+				facts[prefix+fmt.Sprintf("%s/%d", port.Transport, port.ServicePort)] = a.Evidence{State: a.Satisfied}
+			}
+		}
+	}
+	plan := a.Evaluate(pkg.Template, sc)
+	var report a.Report
+	if plan.Status == a.Eligible {
+		report, err = a.Inspect(raw, pkg.Template, sc)
+		if err != nil {
+			return emptyAssessment("blocked", "render", "Rendered objects do not match the private profile.")
+		}
+		sc.Snapshot.Rendered = report.Effects
+		plan = a.Evaluate(pkg.Template, sc)
+		if plan.Status == a.Eligible {
+			plan.Digest = a.Digest([]any{in.Package, grant, plan.Digest})
+		}
+	}
+	out := assessment(plan, p, report)
+	out.Evidence = []string{"Caller-scoped Kubernetes discovery at " + time.Now().UTC().Format(time.RFC3339), "Private ClusterIP. External access has not been verified.", "Placement is an estimate. Recheck before any change."}
+	return out
+}
+
+func acceptableClaim(c *core.PersistentVolumeClaim, m a.Mount) bool {
+	if c.UID == "" || c.DeletionTimestamp != nil || c.Status.Phase != core.ClaimBound || c.Spec.VolumeName == "" || c.Spec.VolumeMode != nil && *c.Spec.VolumeMode != core.PersistentVolumeFilesystem {
+		return false
+	}
+	if m.MinimumCapacity != "" {
+		q := c.Status.Capacity[core.ResourceStorage]
+		if q.Cmp(resource.MustParse(m.MinimumCapacity)) < 0 {
+			return false
+		}
+	}
+	for _, mode := range c.Status.AccessModes {
+		if m.AccessMode != "" && m.AccessMode != string(mode) {
+			continue
+		}
+		if mode == core.ReadWriteMany || mode == core.ReadWriteOnce || mode == core.ReadWriteOncePod || m.ReadOnly && mode == core.ReadOnlyMany {
+			return true
+		}
+	}
+	return false
+}
+func validVolume(v *core.PersistentVolume, c *core.PersistentVolumeClaim) bool {
+	ref := v.Spec.ClaimRef
+	return v.UID != "" && v.Status.Phase == core.VolumeBound && v.DeletionTimestamp == nil && ref != nil && ref.Namespace == c.Namespace && ref.Name == c.Name && ref.UID == c.UID
+}
+func controllerEvidence(ctx context.Context, k *kube.Clients, g applicationApproval, name string) (a.Evidence, a.Evidence) {
+	gv := schema.GroupVersion{Group: "helm.cattle.io", Version: "v1"}
+	kind := "helmcharts"
+	if g.Reconciler == "flux" {
+		gv = schema.GroupVersion{Group: "helm.toolkit.fluxcd.io", Version: "v2"}
+		kind = "helmreleases"
+	}
+	result := a.Evidence{State: a.Unknown}
+	resources, e := k.Discover(ctx, gv)
+	if e != nil {
+		return applicationDiscoveryFailure(e), result
+	}
+	if !slices.ContainsFunc(resources.APIResources, func(r meta.APIResource) bool {
+		return r.Namespaced && r.Name == kind && slices.Contains(r.Verbs, "create")
+	}) {
+		return a.Evidence{State: a.Missing}, result
+	}
+	dyn, e := k.Dynamic()
+	if e != nil {
+		return result, result
+	}
+	_, e = dyn.Resource(gv.WithResource(kind)).Namespace(g.Namespace).Get(ctx, name, meta.GetOptions{})
+	if e == nil {
+		return a.Evidence{State: a.Incompatible}, result
+	}
+	if applicationDiscoveryFailure(e).State != a.Missing {
+		return applicationDiscoveryFailure(e), result
+	}
+	if g.Reconciler == "flux" {
+		return result, result
+	} // Immutable source and installer identity must be proven first.
+	verified := a.Evidence{State: a.Satisfied, Identity: gv.String()}
+	allowed, e := k.Review(ctx, auth.ResourceAttributes{Namespace: g.Namespace, Verb: "create", Group: gv.Group, Version: gv.Version, Resource: kind})
+	if e != nil {
+		return verified, applicationDiscoveryFailure(e)
+	}
+	if !allowed {
+		return verified, a.Evidence{State: a.Incompatible}
+	}
+	return verified, a.Evidence{State: a.Satisfied}
+}
+func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
+	var result core.Pod
+	count := 0
+	svc := ""
+	reader := kyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
+	for {
+		doc, e := reader.Read()
+		if e == io.EOF {
+			break
+		}
+		var head meta.TypeMeta
+		if e != nil || yaml.Unmarshal(doc, &head) != nil {
+			return core.Pod{}, 0, "", false
+		}
+		switch head.Kind {
+		case "Deployment":
+			var d apps.Deployment
+			if count != 0 || yaml.UnmarshalStrict(doc, &d) != nil {
+				return core.Pod{}, 0, "", false
+			}
+			result.Spec = d.Spec.Template.Spec
+			count = 1
+			if d.Spec.Replicas != nil {
+				count = int(*d.Spec.Replicas)
+			}
+		case "Service":
+			var s core.Service
+			if svc != "" || yaml.UnmarshalStrict(doc, &s) != nil || !kube.Name(s.Name) {
+				return core.Pod{}, 0, "", false
+			}
+			svc = s.Name
+		}
+	}
+	spec := result.Spec
+	supported := spec.SchedulerName == "" || spec.SchedulerName == "default-scheduler"
+	if spec.Affinity != nil && (spec.Affinity.PodAffinity != nil || spec.Affinity.PodAntiAffinity != nil) {
+		supported = false
+	}
+	return result, count, svc, supported && strings.TrimSpace(svc) != "" && len(spec.TopologySpreadConstraints) == 0
+}

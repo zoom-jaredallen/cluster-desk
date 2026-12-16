@@ -152,7 +152,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	s := &app.Server{ClusterName: clusterName, Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Accounts: users, Proxy: proxy, Modules: reg, Files: assets}
+	s := &app.Server{ApplicationPolicyDir: os.Getenv("CLUSTERDESK_APPLICATION_POLICY_DIR"), ClusterName: clusterName, Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Accounts: users, Proxy: proxy, Modules: reg, Files: assets}
 	workers, stopWorkers := context.WithCancel(ctx)
 	if socket := os.Getenv("CLUSTERDESK_INSTALLER_SOCKET"); socket != "" {
 		if !filepath.IsAbs(socket) || !*writes || (*mode != "local" && *mode != "managed") {

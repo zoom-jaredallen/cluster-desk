@@ -1,0 +1,122 @@
+package kube
+
+import (
+	"k8s.io/klog/v2"
+	"slices"
+
+	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	requests "k8s.io/component-helpers/resource"
+	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
+	"k8s.io/component-helpers/storage/volume"
+)
+
+func demand(pod *core.Pod) core.ResourceList {
+	list := requests.PodRequests(pod, requests.PodResourcesOptions{})
+	list[core.ResourcePods] = resource.MustParse("1")
+	return list
+}
+func consume(free, need core.ResourceList) bool {
+	fits := true
+	for k, v := range need {
+		left := free[k]
+		left.Sub(v)
+		free[k] = left
+		if left.Sign() < 0 {
+			fits = false
+		}
+	}
+	return fits
+}
+
+// CanPlaceApplication estimates homogeneous replicas after scheduled requests.
+// Eligibility is not a reservation. Do not sum free memory across nodes.
+func CanPlaceApplication(nodes []core.Node, pods []core.Pod, volumes []core.PersistentVolume, pod core.Pod, replicas int) bool {
+	if replicas < 1 || replicas > 128 {
+		return false
+	}
+	placement := nodeaffinity.GetRequiredNodeAffinity(&pod)
+	need := demand(&pod)
+	remaining := map[string]core.ResourceList{}
+	for i := range nodes {
+		node := &nodes[i]
+		info := node.Status.NodeInfo
+		if node.Spec.Unschedulable || node.DeletionTimestamp != nil || info.OperatingSystem != "linux" || info.Architecture != "amd64" && info.Architecture != "arm64" {
+			continue
+		}
+		if !slices.ContainsFunc(node.Status.Conditions, func(c core.NodeCondition) bool { return c.Type == core.NodeReady && c.Status == core.ConditionTrue }) {
+			continue
+		}
+		if match, e := placement.Match(node); e != nil || !match {
+			continue
+		}
+		if slices.ContainsFunc(node.Spec.Taints, func(t core.Taint) bool {
+			return t.Effect != core.TaintEffectPreferNoSchedule && !slices.ContainsFunc(pod.Spec.Tolerations, func(v core.Toleration) bool { return v.ToleratesTaint(klog.Background(), &t, false) })
+		}) {
+			continue
+		}
+		if slices.ContainsFunc(volumes, func(v core.PersistentVolume) bool { return volume.CheckNodeAffinity(&v, node.Labels) != nil }) {
+			continue
+		}
+		if node.Status.Allocatable != nil {
+			remaining[node.Name] = node.Status.Allocatable.DeepCopy()
+		}
+	}
+	for i := range pods {
+		p := &pods[i]
+		if free := remaining[p.Spec.NodeName]; free != nil && p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
+			consume(free, demand(p))
+		}
+	}
+	for _, free := range remaining {
+		for consume(free, need) {
+			replicas--
+			if replicas == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ApplicationQuota accounts for scoped resources only when their treatment
+// is known. Unknown quota dimensions require a separate adapter.
+func ApplicationQuota(quotas []core.ResourceQuota, pod core.Pod, replicas int) (fits, verified bool) {
+	req, limits := demand(&pod), requests.PodLimits(&pod, requests.PodResourcesOptions{})
+	for _, quota := range quotas {
+		if len(quota.Spec.Scopes) > 0 || quota.Spec.ScopeSelector != nil || len(quota.Status.Hard) != len(quota.Spec.Hard) {
+			return false, false
+		}
+		for k, max := range quota.Spec.Hard {
+			used, ok := quota.Status.Used[k]
+			hard, ready := quota.Status.Hard[k]
+			if !ok || !ready || max.Cmp(hard) != 0 {
+				return false, false
+			}
+			var q resource.Quantity
+			switch k {
+			case core.ResourceRequestsCPU, core.ResourceCPU:
+				q = req[core.ResourceCPU]
+			case core.ResourceRequestsMemory, core.ResourceMemory:
+				q = req[core.ResourceMemory]
+			case core.ResourceLimitsCPU:
+				q = limits[core.ResourceCPU]
+			case core.ResourceLimitsMemory:
+				q = limits[core.ResourceMemory]
+			case core.ResourcePods:
+				q = req[core.ResourcePods]
+			default:
+				return false, false
+			}
+			if q.Sign() <= 0 {
+				return false, true
+			}
+			q.Mul(int64(replicas))
+			used.Add(q)
+			if used.Cmp(max) > 0 {
+				return false, true
+			}
+		}
+	}
+	return true, true
+}

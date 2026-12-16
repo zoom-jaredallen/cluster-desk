@@ -1,0 +1,220 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"slices"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/catalog"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	strict "sigs.k8s.io/json"
+)
+
+const planRoute = "POST /api/v1/namespaces/{ns}/management/app-installs/plan"
+
+// An operator may stage a separately reviewed private render. It is never
+// obtained from the publisher mount, the template or the requesting browser.
+type applicationApproval struct {
+	Pin          client.ApplicationPin `json:"package"`
+	Signer       string                `json:"signer"`
+	Revision     string                `json:"revision"`
+	Profile      string                `json:"profile"`
+	Cluster      string                `json:"cluster"`
+	Namespace    string                `json:"namespace"`
+	NamespaceUID string                `json:"namespaceUID"`
+	Reconciler   string                `json:"reconciler"`
+	IntentDigest string                `json:"intentDigest"`
+	RenderDigest string                `json:"renderDigest"`
+	ValidUntil   string                `json:"validUntil"`
+}
+
+type applicationResolver interface {
+	Resolve(context.Context, catalog.ApplicationIdentity) (catalog.VerifiedApplication, string, error)
+}
+
+func parseApplicationIntent(w http.ResponseWriter, r *http.Request) (client.ApplicationIntent, error) {
+	var in client.ApplicationIntent
+	invalid := kube.E(400, "Invalid application intent")
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		return in, invalid
+	}
+	problems, err := strict.UnmarshalStrict(data, &in)
+	if err != nil || len(problems) > 0 || in.Action != "install" || !kube.Label(in.Name) || len(in.Name) > 53 || !kube.Label(in.Profile) || in.Access == nil || in.Answers == nil || len(in.Answers) > 64 || len(in.Access) > 32 {
+		return in, invalid
+	}
+	seen := map[string]bool{}
+	for _, endpoint := range in.Access {
+		if !kube.Label(endpoint.Endpoint) || seen[endpoint.Endpoint] || !slices.Contains([]string{"cluster", "lan", "vpn", "public"}, endpoint.Audience) || endpoint.Option != "" && !kube.Label(endpoint.Option) {
+			return in, invalid
+		}
+		seen[endpoint.Endpoint] = true
+	}
+	for id, v := range in.Answers {
+		if !kube.Label(id) || v.Name != "" && (!kube.Name(v.Name) || v.UID == "" || v.Value != "") || v.Name == "" && (v.UID != "" || v.Value == "") || len(v.UID) > 128 || len(v.Value) > 256 {
+			return in, invalid
+		}
+	}
+	return in, nil
+}
+
+func emptyAssessment(status, check, remedy string) client.ApplicationAssessment {
+	return client.ApplicationAssessment{State: status, Selected: []client.ApplicationMethod{}, Blockers: []client.ApplicationReason{{Check: check, State: status, Remedy: remedy}}, Warnings: []client.ApplicationReason{}, Alternatives: []client.ApplicationAlternative{}, Pending: []string{}, Permissions: []string{}, Evidence: []string{}}
+}
+
+func (s *Server) applicationPlan(resolver applicationResolver) func(http.ResponseWriter, *http.Request, *http.Client) error {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		ns := r.PathValue("ns")
+		if !s.permitWrite(r, planRoute) || reservedNamespace(ns) {
+			return kube.E(403, "Choose an authorized application namespace")
+		}
+		in, err := parseApplicationIntent(w, r)
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if s.Mode == "cluster" {
+			if err := kube.VerifyCaller(ctx, c, s.Cluster.Base); err != nil {
+				return err
+			}
+		}
+		key := catalog.ApplicationIdentity{Publisher: in.Package.Publisher, Repository: in.Package.Repository, ID: in.Package.Id, Version: in.Package.Version, Digest: in.Package.Digest}
+		pkg, signer, err := resolver.Resolve(ctx, key)
+		if errors.Is(err, catalog.ErrQuery) {
+			return kube.E(400, "Invalid package identity")
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		if ctx.Err() != nil {
+			output(w, 200, emptyAssessment("unverified", "timeout", "Retry package verification."))
+			return nil
+		}
+		if err != nil {
+			return kube.E(404, "Verified application package unavailable")
+		}
+		prof, ok := pkg.Template.Profile(in.Profile)
+		if !ok {
+			return kube.E(400, "Unknown application profile")
+		}
+		approval, render, ok := s.approvedRender(ns, in, signer)
+		if !ok {
+			output(w, 200, emptyAssessment("blocked", "policy", "Ask the administrator to qualify this package and private profile for the namespace."))
+			return nil
+		}
+		result := assessApplication(ctx, kube.NewClients(s.Cluster.Base, c), in, pkg, prof, approval, render)
+		if ctx.Err() != nil {
+			result = emptyAssessment("unverified", "timeout", "Retry discovery when the cluster is available.")
+		}
+		output(w, 200, result)
+		return nil
+	}
+}
+func (s *Server) approvedRender(ns string, in client.ApplicationIntent, signer string) (applicationApproval, []byte, bool) {
+	var grant applicationApproval
+	if s.ApplicationPolicyDir == "" || s.ClusterName == "" || signer == "" {
+		return grant, nil, false
+	}
+	root, err := os.OpenRoot(s.ApplicationPolicyDir)
+	if err != nil {
+		return grant, nil, false
+	}
+	defer root.Close()
+	read := func(name string, max int64) []byte {
+		f, e := root.Open(name)
+		if e != nil {
+			return nil
+		}
+		defer f.Close()
+		info, e := f.Stat()
+		if e != nil || !info.Mode().IsRegular() || info.Size() > max {
+			return nil
+		}
+		b, e := io.ReadAll(io.LimitReader(f, max+1))
+		if e != nil || int64(len(b)) > max {
+			return nil
+		}
+		return b
+	}
+	// Use only the host-generated, canonical digest in file paths.
+	stem := a.Digest([]any{s.ClusterName, ns, in.Package, in.Profile})[7:]
+	if a.Decode(read(stem+".json", 64<<10), &grant) != nil {
+		return grant, nil, false
+	}
+	until, err := time.Parse(time.RFC3339, grant.ValidUntil)
+	if err != nil || !until.After(time.Now()) || grant.Revision == "" || grant.Signer != signer || grant.Pin != in.Package || grant.Profile != in.Profile || grant.Cluster != s.ClusterName || grant.Namespace != ns || grant.NamespaceUID == "" || !slices.Contains([]string{"k3s", "flux"}, grant.Reconciler) {
+		return grant, nil, false
+	}
+	return grant, read(stem+".yaml", 4<<20), true
+}
+
+func plannerIntent(in client.ApplicationIntent, grant applicationApproval, p a.Profile) a.Intent {
+	i := a.Intent{Cluster: grant.Cluster, Namespace: grant.Namespace, Release: in.Name, Profile: in.Profile, Answers: map[string]any{}, Options: map[string]string{}, Audiences: map[string]string{}}
+	for _, e := range p.Networking.Endpoints {
+		if e.DefaultAudience == "cluster" {
+			i.Audiences[e.ID] = "cluster"
+		}
+	}
+	for _, e := range in.Access {
+		i.Audiences[e.Endpoint] = e.Audience
+		if e.Option != "" {
+			i.Options[e.Endpoint] = e.Option
+		}
+	}
+	for k, v := range in.Answers {
+		if v.Name != "" {
+			i.Answers[k] = v.Name
+			continue
+		}
+		i.Answers[k] = v.Value
+		for _, f := range p.Configuration.Inputs {
+			if f.ID == k {
+				if f.Type == "boolean" {
+					var b bool
+					if v.Value != "null" && json.Unmarshal([]byte(v.Value), &b) == nil {
+						i.Answers[k] = b
+					}
+				}
+				if f.Type == "integer" {
+					var n int64
+					if v.Value != "null" && json.Unmarshal([]byte(v.Value), &n) == nil {
+						i.Answers[k] = n
+					}
+				}
+			}
+		}
+	}
+	return i
+}
+func reasons(in []a.Reason) []client.ApplicationReason {
+	out := []client.ApplicationReason{}
+	for _, r := range in {
+		out = append(out, client.ApplicationReason{Check: r.Check, State: string(r.State), Remedy: r.Remedy})
+	}
+	return out
+}
+func assessment(plan a.Plan, p a.Profile, report a.Report) client.ApplicationAssessment {
+	out := client.ApplicationAssessment{State: string(plan.Status), PlanDigest: plan.Digest, Selected: []client.ApplicationMethod{}, Blockers: reasons(plan.Reasons), Warnings: reasons(plan.Warnings), Pending: plan.Pending, Alternatives: []client.ApplicationAlternative{}, Permissions: []string{}, Evidence: []string{}}
+	for _, e := range p.Networking.Endpoints {
+		for _, o := range e.Options {
+			if plan.Selected[e.ID] == o.ID {
+				out.Selected = append(out.Selected, client.ApplicationMethod{Endpoint: e.ID, Option: o.ID, ServiceType: o.ServiceType, Audience: o.Audience, Route: o.Route, Tls: o.TLS})
+			}
+		}
+	}
+	for _, alt := range plan.Alternatives {
+		out.Alternatives = append(out.Alternatives, client.ApplicationAlternative{Endpoint: alt.Endpoint, Option: alt.Option, State: string(alt.Status), Reasons: reasons(alt.Reasons)})
+	}
+	for _, rule := range report.Installer {
+		for _, verb := range rule.Verbs {
+			out.Permissions = append(out.Permissions, "installer/"+rule.Scope+"/"+verb+"/"+rule.Resource)
+		}
+	}
+	return out
+}

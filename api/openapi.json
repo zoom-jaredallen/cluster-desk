@@ -6,6 +6,53 @@
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
+    "/api/v1/namespaces/{ns}/management/app-installs/plan": {
+      "post": {
+        "operationId": "planApplicationInstallation",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationIntent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only assessment without a review token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationAssessment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplace/applications": {
       "get": {
         "operationId": "listMarketplaceApplications",
@@ -10014,6 +10061,250 @@
       }
     },
     "schemas": {
+      "ApplicationPin": {
+        "type": "object",
+        "properties": {
+          "publisher": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "publisher",
+          "repository",
+          "id",
+          "version",
+          "digest"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationAnswer": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "ApplicationAccess": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "option": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "audience"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationIntent": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "package": {
+            "$ref": "#/components/schemas/ApplicationPin"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationAccess"
+            }
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ApplicationAnswer"
+            }
+          }
+        },
+        "required": [
+          "action",
+          "name",
+          "package",
+          "profile",
+          "access",
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationMethod": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "option": {
+            "type": "string"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "tls": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "option",
+          "serviceType",
+          "audience",
+          "route",
+          "tls"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationReason": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "remedy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "state",
+          "remedy"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationAlternative": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "option": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationReason"
+            }
+          }
+        },
+        "required": [
+          "endpoint",
+          "option",
+          "state",
+          "reasons"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationAssessment": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "planDigest": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationMethod"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationReason"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationReason"
+            }
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationAlternative"
+            }
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "selected",
+          "blockers",
+          "warnings",
+          "alternatives",
+          "pending",
+          "permissions",
+          "evidence"
+        ],
+        "additionalProperties": false
+      },
       "ApplicationSummary": {
         "type": "object",
         "properties": {

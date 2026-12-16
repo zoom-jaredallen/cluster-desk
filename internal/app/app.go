@@ -32,24 +32,25 @@ import (
 )
 
 type Server struct {
-	Installer       *Installer
-	Gateways        Gateways
-	identityFile    string // optional override for local probe tests
-	SignerNamespace string
-	ClusterName     string
-	Cluster         *kube.Connection
-	Mode            string
-	ViewerUser      string
-	Managed         *Managed
-	Activity        *Activity
-	Desk            *Desk
-	Writes          bool
-	PublicURL       string
-	Sessions        *auth.Sessions
-	Accounts        *accounts.Service
-	Proxy           *storage.Proxy
-	Modules         *modules.Registry
-	Files           fs.FS
+	ApplicationPolicyDir string
+	Installer            *Installer
+	Gateways             Gateways
+	identityFile         string // optional override for local probe tests
+	SignerNamespace      string
+	ClusterName          string
+	Cluster              *kube.Connection
+	Mode                 string
+	ViewerUser           string
+	Managed              *Managed
+	Activity             *Activity
+	Desk                 *Desk
+	Writes               bool
+	PublicURL            string
+	Sessions             *auth.Sessions
+	Accounts             *accounts.Service
+	Proxy                *storage.Proxy
+	Modules              *modules.Registry
+	Files                fs.FS
 }
 
 func output(w http.ResponseWriter, status int, v any) {
@@ -287,6 +288,7 @@ func (s *Server) Handler() http.Handler {
 	register("GET /api/v1/infrastructure/{package}/review", false, s.infrastructureReview)
 	register("GET /api/v1/infrastructure", false, s.infrastructure)
 	applications := s.Modules.ApplicationDiscovery()
+	register(planRoute, false, s.applicationPlan(applications))
 	register("GET /api/v1/marketplace/applications", false, s.discoverApplications(applications, false))
 	register("GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}", false, s.discoverApplications(applications, true))
 	register("GET /api/v1/catalog/{package}/plan", false, s.catalogPlan)
