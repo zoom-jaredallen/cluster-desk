@@ -20,3 +20,116 @@ Base `a28df5d`, design `303cf5b`, browser fixture `3c62d6d`. No catalog yet. No 
 4. Bind durable operations to the existing persisted Activity store with atomic duplicate prevention before dispatch. If durable recording is unavailable, withhold new installs. Recovery reconciles an owned UID and operation ID before retry. Withhold any path that cannot enforce the digest or audit requirement.
 5. Candidate signing uses disposable test keys with no installation authority. The release coordinator separately controls promotion keys and revocation. Reference upstream artifacts by URL and digest. Exclude redistributed chart binaries and logos until licenses permit them. Exclude operators and legacy fixtures from the twenty.
 6. Revert the new fixture to restore the prior test suite. No runtime migration. Review status and the next phase are recorded in the ledger.
+
+## Controller decision
+
+For both reconcilers, bind chart SHA-256, reconciler and Helm build, sorted API capabilities and Kubernetes version, release name, target and storage namespaces, install or upgrade mode, revision, canonical values, CRD handling and hook policy. Forbid extra values sources, lookup, random output and post-render mutations. Compare a repeated render as canonical objects ordered by group, kind, namespace and name including hooks. Reject duplicates, unknown defaults, differences or an unavailable capability snapshot before requesting review. Recompute on dispatch. Compare observed owned objects after admission, allowing only reviewed server-managed fields. A difference halts further changes. Controller builds without demonstrated parity remain unavailable.
+
+## Standards
+
+One required finding at `303cf5b...1fe1b78`. Added commands and dispositions below.
+
+## Spec
+
+Three findings on the same range. Added the controller comparison, separated controller responses and verified private launch suppression inside the release workspace. The original fixture missed the detail query string. The updated browser run passed all three tests. Updated the ledger. Proceed to Phase 1 on synthetic data only. Product acceptance of UI and live controller parity are outside this baseline.
+
+## Reproduction appendix
+
+Go 1.26.4, Node 26.3.0, Chrome 159.0.8154.59, K3s v1.37.3+k3s1. Passed simulated Flux denial, simulated K3s stall and private workspace. Passed live K3s stall, repair, HTTP, onboarding, both DNS probes and claim retention. Skipped live Flux, LAN and authenticated performance. No signed catalog, policy or package digest applies.
+
+Only after the lab identity checks above, stage the exact three archives from the recorded revision in an empty private scratch directory on the Pi. In that directory run this Bash transcript. It substitutes local base64 reads for the original inline archives. Verify missing password before repair, all endpoints ready, both claims Bound before deletion and no change in host identity. Run `sudo -n k3s kubectl top pod -n cluster-desk` before and after.
+
+```bash
+set -eu -o pipefail
+k(){ sudo -n k3s kubectl "$@"; }
+test "$(k config current-context)" = default
+test "$(k get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')" = arm64
+test "$(k get nodes -o name|wc -l)" = 1
+test "$(k -n cluster-desk get deploy -o jsonpath='{.items[0].status.readyReplicas}')" = 1
+baseline=$(k -n cluster-desk get pods -o jsonpath='{.items[0].metadata.uid}')
+ns=cd-mkt-check-$(openssl rand -hex 5)
+owner=$(k create ns "$ns" -o jsonpath='{.metadata.uid}')
+n(){ k -n "$ns" "$@"; }
+cleanup(){
+ if test -n "$owner" && test "$(k get ns "$ns" -o jsonpath='{.metadata.uid}')" = "$owner";then
+  n delete helmchart desk-nginx desk-home-assistant desk-pihole --ignore-not-found --timeout=150s >/dev/null || return 1
+  n get pvc -o custom-columns='STATUS:.status.phase'
+  k delete ns "$ns" --timeout=180s >/dev/null && echo "namespace cleaned"
+  test "$baseline" = "$(k -n cluster-desk get pods -o jsonpath='{.items[0].metadata.uid}')" && echo "host pod retained"
+ fi
+}
+trap cleanup EXIT
+for app in pihole home-assistant; do
+ echo '{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"'$app'"},"spec":{"storageClassName":"local-path","accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"1Gi"}}}}' |n create -f -
+done
+n create secret generic dns --from-literal=unrelated=fixture
+n create -f - <<HC
+{"apiVersion": "helm.cattle.io/v1", "kind": "HelmChart", "metadata": {"name": "desk-nginx"}, "spec": {"chartContent": "$(base64 -w0 nginx-1.1.0.tgz)", "failurePolicy": "abort", "valuesContent": "{\"service\": \"ClusterIP\", \"size\": \"standard\", \"claim\": \"nginx\", \"secret\": \"dns\", \"revision\": \"test\"}"}}
+HC
+n create -f - <<HC
+{"apiVersion": "helm.cattle.io/v1", "kind": "HelmChart", "metadata": {"name": "desk-pihole"}, "spec": {"chartContent": "$(base64 -w0 pihole-1.1.0.tgz)", "failurePolicy": "abort", "valuesContent": "{\"service\": \"ClusterIP\", \"size\": \"standard\", \"claim\": \"pihole\", \"secret\": \"dns\", \"revision\": \"test\"}"}}
+HC
+n create -f - <<HC
+{"apiVersion": "helm.cattle.io/v1", "kind": "HelmChart", "metadata": {"name": "desk-home-assistant"}, "spec": {"chartContent": "$(base64 -w0 home-assistant-1.1.0.tgz)", "failurePolicy": "abort", "valuesContent": "{\"service\": \"ClusterIP\", \"size\": \"standard\", \"claim\": \"home-assistant\", \"secret\": \"dns\", \"revision\": \"test\"}"}}
+HC
+for j in {1..60}; do
+ reason=$(n get pods -l desk-app=desk-pihole -o jsonpath='{.items[*].status.containerStatuses[*].state.waiting.reason}')
+ if test "$reason" = CreateContainerConfigError;then echo "stalled release observed $reason"; break; fi
+ sleep 2
+done
+n get events -o json|python3 -c 'import json,sys;print("missing password:",any("password" in x["message"] for x in json.load(sys.stdin)["items"]))'
+openssl rand -hex 16 | tr -d '\n' | n create secret generic dns --from-file=password=/dev/stdin --dry-run=client -o json | n apply -f - >/dev/null
+for name in nginx pihole home-assistant; do
+ n rollout status "deployment/desk-$name" --timeout=180s
+done
+n get svc -o custom-columns='TYPE:.spec.type,PORTS:.spec.ports[*].port'
+n get endpointslices -o custom-columns='READY:.endpoints[*].conditions.ready'
+n exec -i deployment/desk-home-assistant -- python3 - <<'PY'
+import urllib.request as r,json,struct,socket
+res=r.urlopen('http://desk-nginx/')
+print("NGINX",res.status,b'Welcome to nginx' in res.read())
+base='http://desk-home-assistant:8123'
+print("Home Assistant",r.urlopen(base+'/onboarding.html').status)
+print("onboarding steps",[(a['step'],a['done']) for a in json.load(r.urlopen(base+'/api/onboarding'))])
+for kind in [socket.SOCK_STREAM,socket.SOCK_DGRAM]:
+ with socket.socket(socket.AF_INET,kind) as s:
+  s.settimeout(8)
+  s.connect(('desk-pihole',53))
+  q=bytes.fromhex("123401000001000000000000")+b'\x07example\x03com\x00\x00\x01\x00\x01'
+  s.sendall((struct.pack('>H',len(q)) if kind==socket.SOCK_STREAM else b'')+q)
+  if kind==socket.SOCK_STREAM:s.recv(2,socket.MSG_WAITALL)
+  resp=s.recv(4096)
+  print("DNS",kind.name,resp[3]&15,int.from_bytes(resp[6:8],'big'))
+  assert resp[:2]==q[:2] and resp[3]&15==0 and int.from_bytes(resp[6:8],'big')>0
+PY
+```
+
+For the one-off benchmark use the imports, hooks and fixture through line 318 of the recorded browser suite in a temporary sibling file. Use a fresh browser context, an isolated test trust exception for the verified lab host only and no real session. Append this test and run `DESK_MARKET_BASE="$verified_origin" node --test tests/marketbench.mjs` from web. Remove the temporary file afterwards.
+
+```js
+test("Marketplace baseline search and first action", {skip: !process.env.DESK_MARKET_BASE}, async (t) => {
+  const {page} = await fixture(t);
+  const api = [];
+  page.on("request", r=>{if(r.url().includes("/api/"))api.push(new URL(r.url()).pathname)});
+  for(const path of ["catalog", "extensions", "namespaces/lab/management/marketapps"]) {
+    await page.route("**/api/v1/"+path,r=>r.fulfill({json:{entries:[],items:[],packages:[],canCreate:true,sources:["K3s"]}}));
+  }
+  const start = performance.now();
+  await page.goto(process.env.DESK_MARKET_BASE + "/#/marketplace?namespace=lab");
+  const find = page.getByRole("searchbox", {name:"Search apps"});
+  page.setDefaultTimeout(15000);
+  await find.waitFor();
+  const search = performance.now();
+  await find.fill("Pi-hole");
+  await page.getByRole("link",{name:"Browse NGINX"}).waitFor({state:"hidden"});
+  const filtered = performance.now();
+  await page.getByRole("link",{name:"Browse Pi-hole"}).click();
+  const cfg = page.getByRole("button",{name:"Configure Pi-hole"});
+  await cfg.waitFor();
+  assert.ok(await cfg.isEnabled());
+  const action = performance.now();
+  const count=api.length;
+  await new Promise(resolve=>setTimeout(resolve, 6000));
+  console.log({searchMs:Math.round(filtered-search),firstActionMs:Math.round(action-start),calls:count,idleCalls:api.length-count,appReads:api.filter(s=>s.endsWith("/marketapps")).length});
+});
+```

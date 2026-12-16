@@ -14045,17 +14045,18 @@ test("Marketplace distinguishes unavailable source, stalled Pod and private rele
   const path = base + "/#/marketplace?namespace=lab&view=applications";
   const requests = [];
   let ready = false;
-  await page.route("**/management/marketapps", (r) => {
+  await page.route("**/management/marketapps*", (r) => {
     requests.push(r.request().method());
     return r.fulfill({
       json: {
-        sources: ["Flux"], canCreate: ready,
+        sources: [ready ? "K3s" : "Flux"], canCreate: ready,
         items: ready ? [
           { name: "desk-pihole", chart: "pihole", version: "1.1.0",
             uid: "dns", status: "Waiting for pod", actions: [],
             data: { service: "ClusterIP", claim: "settings", secret: "dns" } },
           { name: "desk-nginx", chart: "nginx", version: "1.1.0",
             uid: "web", status: "Ready", actions: [],
+            runtime: { health: "Healthy", restarts: 0, address: "http://desk-nginx.lab.svc/" },
             data: { service: "ClusterIP" } },
         ] : [],
       },
@@ -14070,6 +14071,8 @@ test("Marketplace distinguishes unavailable source, stalled Pod and private rele
   await page.getByText(/Waiting for pod/).waitFor();
   await page.getByText("desk-nginx.lab.svc · ClusterIP").waitFor();
   assert.equal(await configure.isEnabled(), true);
+  await page.getByRole("link", { name: "desk-nginx", exact: true }).click();
+  await page.getByRole("heading", { name: "desk-nginx", exact: true }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Open application" }).count(), 0);
   assert.ok(requests.length >= 2 && requests.every((m) => m === "GET"));
 });

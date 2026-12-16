@@ -1,7 +1,7 @@
 # App Marketplace design and delivery plan
 
 **Proposed · 15 December 2026 · Owner: Cluster Desk product and engineering lead**
-Baseline: RC57, code at `0897bca` and qualification notes at `78201e6`. All implementation phases are pending.
+Baseline: RC57, code at `0897bca` and qualification notes at `78201e6`. Implementation started on RC64. See the [phase ledger](#phase-ledger).
 
 ## Decision and definition of done
 
@@ -438,7 +438,7 @@ The lead updates the table after each phase. An owner selection applies only to 
 
 | Phase | Accountable owner and primary paths | Status | Exit record |
 | --- | --- | --- | --- |
-| 0 · Baseline and decisions | Lead · `docs/development`, contract fixtures | Pending | Reproduction and approved boundaries |
+| 0 · Baseline and decisions | Lead · `docs/development`, contract fixtures | Baseline passed · proceed to 1 | [Results and review](app-marketplace/phase-00.md) |
 | 1 · Schema and reference cases | Architect and QA · `sdk/marketplace`, contract fixtures and `api` | Pending | Eleven positive and negative cases, reviewed schema |
 | 2 · Template developer kit | SDK owner · `sdk/marketplace`, `cmd/deskapp`, `examples/marketplace` | Pending | Valid and rejected packages |
 | 3 · Official Git repository | Catalog lead · `cluster-desk-apps`, CI and governance | Pending | Independently verified candidate |
