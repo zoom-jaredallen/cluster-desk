@@ -14076,3 +14076,6 @@ test("Marketplace distinguishes unavailable source, stalled Pod and private rele
   assert.equal(await page.getByRole("link", { name: "Open application" }).count(), 0);
   assert.ok(requests.length >= 2 && requests.every((m) => m === "GET"));
 });
+
+import { guidedTests } from "./market-guided.mjs";
+guidedTests(test, fixture, () => base);

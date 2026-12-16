@@ -12,7 +12,7 @@ import {
   closePackage,
   type MarketTab,
 } from "./market-navigation";
-import type { ExtensionInventory } from "./api/generated";
+import type { ExtensionInventory, Identity } from "./api/generated";
 import { CatalogCommit } from "./catalog-commit";
 import { lazy, Suspense, useState, useEffect } from "react";
 import {
@@ -40,6 +40,7 @@ const PackageSetup = lazy(() =>
 
 const WorkspaceUpdates = lazy(() => import("./workspace-updates"));
 const Infrastructure = lazy(() => import("./infrastructure"));
+const GuidedCatalog = lazy(() => import("./market-guided"));
 const Applications = lazy(() => import("./market-apps"));
 
 function MarketplaceHistory({
@@ -57,7 +58,8 @@ function MarketplaceHistory({
       /^Marketplace (installation|upgrade|rollback|remove) /.test(action) ||
       action.startsWith("POST /api/v1/catalog/cert-manager/git-change/") ||
       action === "POST /api/v1/catalog/cert-manager/installation" ||
-      action === "POST /api/v1/extensions/review",
+      action === "POST /api/v1/extensions/review" ||
+      action.endsWith("/management/app-installs/confirm"),
   );
   return (
     <>
@@ -72,6 +74,7 @@ function MarketplaceHistory({
 }
 
 export function Marketplace({
+  identity,
   searchTarget,
   namespace,
   revision,
@@ -79,6 +82,7 @@ export function Marketplace({
   openModule,
   installed,
 }: {
+  identity?: Identity;
   searchTarget: HTMLElement | null;
   namespace: string;
   revision: number;
@@ -87,8 +91,11 @@ export function Marketplace({
   installed: Set<string>;
 }) {
   const viewers = marketTab();
+  const guided = marketParams().get("guided") === "1" ||
+    (identity?.applicationCatalog && marketParams().get("guided") !== "0");
+  const catalog = !viewers && guided && !marketParams().has("package");
   const registry = useData<ExtensionInventory>(
-    viewers === "infrastructure" || viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
+    catalog || viewers === "infrastructure" || viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
     revision,
   );
   const [, redraw] = useState(0);
@@ -159,8 +166,14 @@ export function Marketplace({
           </label>, searchTarget
         )}
       </div>
-      {!viewers && <MarketShowcase query={query} browse={showViewers}/>}
-      {viewers === "infrastructure" ? (
+      {guided && (viewers === "directory" || viewers === "history") && <Suspense fallback={null}>
+        <GuidedCatalog key={namespace} namespace={namespace} identity={identity} revision={revision} query={query} setQuery={setQuery} journal />
+      </Suspense>}
+      {catalog && <Suspense fallback={<p role="status">Loading application catalog…</p>}>
+        <GuidedCatalog key={namespace} namespace={namespace} identity={identity} revision={revision} query={query} setQuery={setQuery} />
+      </Suspense>}
+      {!viewers && !catalog && <MarketShowcase query={query} browse={showViewers}/>}
+      {catalog ? null : viewers === "infrastructure" ? (
         <Suspense fallback={<p role="status">Checking infrastructure…</p>}><Infrastructure revision={revision} /></Suspense>
       ) : viewers === "applications" ? (
         <Suspense fallback={<p role="status">Loading applications…</p>}>

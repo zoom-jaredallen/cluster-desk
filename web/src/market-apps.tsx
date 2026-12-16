@@ -110,6 +110,7 @@ export default function Applications({
               {focus && <a href={marketURL({chart:""})}>All applications</a>}
               <h2>{focus?.name ?? "Helm applications"}</h2>
               <p>Cluster Desk charts for ARM64 and AMD64</p>
+              <a href={marketURL({view:"",guided:"1",chart:"",search:""})}>Browse the signed application catalog</a>
             </div>
             <button
               disabled={!ns}

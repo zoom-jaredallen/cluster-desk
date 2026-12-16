@@ -1,0 +1,353 @@
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { AppIcon } from "./app-icon";
+import type {
+  ApplicationPage,
+  ApplicationSummary,
+  ApplicationDetail,
+  ApplicationOperation,
+  ApplicationOperations,
+  Identity,
+} from "./api/generated";
+import { useData } from "./use-data";
+import { marketURL } from "./market-navigation";
+import { installPath, owner } from "./market-intent";
+import { OperationView } from "./market-operation";
+import { GuidedSetup } from "./market-setup";
+import "./market-guided.css";
+
+type Props = {
+  query: string;
+  setQuery: (s: string) => void;
+  namespace: string;
+  revision: number;
+  identity?: Identity;
+  journal?: boolean;
+};
+const source = "/api/v1/marketplace/applications";
+function Journal({ namespace, revision }: Props) {
+  const [selected, select] = useState<ApplicationOperation>();
+  const result = useData<ApplicationOperations>(
+    namespace ? installPath(namespace) : "",
+    revision,
+  );
+  if (!namespace)
+    return (
+      <p className="hint">
+        Select a namespace to see application installations.
+      </p>
+    );
+  if (selected)
+    return <OperationView initial={selected} close={() => select(undefined)} />;
+  return (
+    <section aria-label="Application installations">
+      <h2>Application installations in {namespace}</h2>
+      {result.error ? (
+        <p role="alert">{result.error}</p>
+      ) : !result.data ? (
+        <p role="status">Checking installations…</p>
+      ) : result.data.items.length ? (
+        result.data.items.map((op) => (
+          <button className="guide-row" key={op.id} onClick={() => select(op)}>
+            <strong>{op.name}</strong>
+            <span>
+              {owner(op.delivery)} · {op.state}
+            </span>
+            <ChevronRight aria-hidden />
+          </button>
+        ))
+      ) : (
+        <p>No recorded installations in this namespace.</p>
+      )}
+    </section>
+  );
+}
+
+export default function GuidedCatalog(props: Props) {
+  return (
+    <div className="guide">
+      {props.journal ? <Journal {...props} /> : <Discover {...props} />}
+    </div>
+  );
+}
+
+function Discover({ query, setQuery, revision, identity, namespace }: Props) {
+  const [selected, choose] = useState<ApplicationSummary>();
+  const [architecture, filter] = useState("");
+  const [category, categorize] = useState("");
+  const [pages, page] = useState<string[]>([""]);
+  const [retry, refresh] = useState(0);
+  const [term, search] = useState(query);
+  const [last, remember] = useState<ApplicationOperation>();
+  const position = useRef<{ y: number; key: string } | undefined>(undefined);
+  const list = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (query !== term) {
+        search(query);
+        page([""]);
+      }
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [query, term]);
+  const params = new URLSearchParams({ q: term, limit: "25" });
+  if (architecture) params.set("architecture", architecture);
+  if (category) params.set("category", category);
+  const cursor = pages.at(-1);
+  if (cursor) params.set("cursor", cursor);
+  const catalog = useData<ApplicationPage>(
+    source + "?" + params,
+    revision + retry,
+    undefined,
+    10000,
+  );
+  const selectedPath = selected
+    ? [
+        selected.publisher,
+        selected.repository,
+        selected.id,
+        "versions",
+        selected.version,
+      ]
+        .map(encodeURIComponent)
+        .join("/")
+    : "";
+  const detail = useData<ApplicationDetail>(
+    selected
+      ? source +
+          "/" +
+          selectedPath +
+          "?digest=" +
+          encodeURIComponent(selected.digest)
+      : "",
+    revision + retry,
+    undefined,
+    10000,
+  );
+  const data = catalog.data;
+  const stale = term !== query || catalog.busy || !!catalog.error;
+  const items = data?.items ?? [];
+  const categories = Array.from(
+    new Set([...items.flatMap((i) => i.categories), category].filter(Boolean)),
+  ).sort();
+  function reset() {
+    setQuery("");
+    filter("");
+    categorize("");
+    page([""]);
+  }
+  function back() {
+    choose(undefined);
+  }
+  useEffect(() => {
+    if (selected || !position.current || stale) return;
+    const saved = position.current;
+    const frame = requestAnimationFrame(() => {
+      const row = Array.from(
+        list.current?.querySelectorAll<HTMLButtonElement>("button[data-id]") ??
+          [],
+      ).find((el) => el.dataset.id === saved.key);
+      window.scrollTo(0, saved.y);
+      (row ?? field.current)?.focus({ preventScroll: true });
+      position.current = undefined;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected, stale]);
+  useEffect(() => {
+    if (selected) return;
+    function key(e: KeyboardEvent) {
+      if (
+        e.key === "/" &&
+        !e.altKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !(
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLSelectElement
+        )
+      ) {
+        e.preventDefault();
+        (
+          document.querySelector<HTMLInputElement>(".app-search-slot input") ??
+          field.current
+        )?.focus();
+      }
+    }
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [selected]);
+  const key = (item: ApplicationSummary) =>
+    [item.publisher, item.repository, item.digest].join("/");
+  if (selected) {
+    const d = detail.data;
+    const error =
+      detail.error ||
+      catalog.error ||
+      (!stale && !items.some((i) => key(i) === key(selected))
+        ? "The selected app is no longer in these results. Return and select an app again."
+        : "");
+    if (
+      error ||
+      (d &&
+        (key(d.summary) !== key(selected) ||
+          d.summary.id !== selected.id ||
+          d.summary.version !== selected.version))
+    )
+      return (
+        <div className="guide-panel">
+          <p role="alert">
+            {error || "The package changed. Refresh the catalog."}
+          </p>
+          <button onClick={back}>Return to results</button>
+        </div>
+      );
+    if (!d)
+      return (
+        <div>
+          <p role="status">Checking the selected package…</p>
+          <button onClick={back}>Return to results</button>
+        </div>
+      );
+    return (
+      <GuidedSetup
+        key={key(selected)}
+        detail={d}
+        identity={identity}
+        namespace={namespace}
+        revision={revision}
+        unavailable={stale || detail.busy || !!data?.warnings.length}
+        close={back}
+        remember={remember}
+      />
+    );
+  }
+  return (
+    <section className="guide-discover" aria-label="Application catalog">
+      <div className="guide-bar">
+        <div>
+          <h2>Find an app for your home lab</h2>
+          <p>Check access, storage and permissions before installing.</p>
+        </div>
+        <a href={marketURL({ guided: "0" })}>Browse built-in packages</a>
+      </div>
+      <div className="guide-filters">
+        <label>
+          Category
+          <select
+            value={category}
+            onChange={(e) => {
+              categorize(e.target.value);
+              page([""]);
+            }}
+          >
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Architecture
+          <select
+            value={architecture}
+            onChange={(e) => {
+              filter(e.target.value);
+              page([""]);
+            }}
+          >
+            <option value="">All architectures</option>
+            <option value="arm64">ARM64</option>
+            <option value="amd64">AMD64</option>
+          </select>
+        </label>
+        {(query || category || architecture) && (
+          <button onClick={reset}>Clear filters</button>
+        )}
+      </div>
+      {data?.warnings.map((w, i) => (
+        <p key={i} className="guide-note" role="alert">
+          {w} <button onClick={() => refresh((n) => n + 1)}>Retry</button>
+        </p>
+      ))}
+      {catalog.error ? (
+        <div className="guide-note" role="alert">
+          {catalog.error}{" "}
+          <button
+            onClick={() => {
+              if (catalog.status === 409) page([""]);
+              refresh((n) => n + 1);
+            }}
+          >
+            Refresh catalog
+          </button>
+        </div>
+      ) : stale ? (
+        <p role="status">Searching the catalog…</p>
+      ) : !items.length ? (
+        <p role="status">
+          {query || category || architecture
+            ? "No matching applications. Change your search or clear filters."
+            : "No signed applications are available. Check Repositories or browse built-in packages."}
+        </p>
+      ) : (
+        <div ref={list} className="guide-list">
+          {items.map((item) => (
+            <button
+              type="button"
+              className="guide-row"
+              data-id={key(item)}
+              key={key(item)}
+              aria-label={"View " + item.title}
+              onClick={() => {
+                position.current = { key: key(item), y: window.scrollY };
+                choose(item);
+              }}
+            >
+              <AppIcon id={item.id} />
+              <span>
+                <strong>{item.title}</strong>
+                <small>
+                  {item.publisher} · {item.repository} ·{" "}
+                  {item.categories.join(", ")}
+                </small>
+              </span>
+              <span className="guide-meta">
+                {last?.package.digest === item.digest
+                  ? last.namespace + " · " + last.state
+                  : item.architectures.join(" · ").toUpperCase()}
+              </span>
+              <ChevronRight aria-hidden />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="guide-bar">
+        <p role="status">
+          Page {pages.length} · {items.length}{" "}
+          {items.length === 1 ? "app" : "apps"}
+          {data?.verifiedAt
+            ? " · Verified " + new Date(data.verifiedAt).toLocaleString()
+            : ""}
+        </p>
+        {(pages.length > 1 || data?.nextCursor) && (
+          <div className="guide-actions">
+            <button
+              disabled={stale || pages.length < 2}
+              onClick={() => page((p) => p.slice(0, -1))}
+            >
+              Previous
+            </button>
+            <button
+              disabled={stale || !data?.nextCursor}
+              onClick={() => page((p) => [...p, data!.nextCursor!])}
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

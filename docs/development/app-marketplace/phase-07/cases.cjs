@@ -44,10 +44,7 @@ const dir = process.cwd() + "/docs/development/app-marketplace/phase-07";
               await p.fill("#search", "Jelly");
               await click("pick:0");
             }
-            await p.fill("#confirm", "Jellyfin");
-            assert(await act("install").isDisabled());
-            assert.match(await text(), /lowercase/);
-            await p.fill("#confirm", "jellyfin");
+            assert(await act("install").isEnabled());
           };
           await select("scenario", "offline");
           if (C) await click("browse");
@@ -93,14 +90,14 @@ const dir = process.cwd() + "/docs/development/app-marketplace/phase-07";
           for (const mode of ["stale", "happy", "disconnected"]) {
             await start(mode);
             await ready();
-            await p.keyboard.press("Enter");
+            await click("install");
             if (mode === "stale") {
               assert.match(await text(), /52ac/);
               await click("back");
               assert.equal(await p.inputValue("#claim"), "");
               assert(await act("advance").isDisabled());
               await ready();
-              await p.keyboard.press("Enter");
+              await click("install");
             }
             if (mode === "disconnected") {
               await act("retry").waitFor();

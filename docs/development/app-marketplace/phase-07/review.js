@@ -62,7 +62,7 @@ const apps = names.concat(
 const defaults = {
   view: "Discover",
   step: "find",
-  namespace: "",
+  namespace: "jellyfin",
   access: "private",
   claim: "",
   filter: "",
@@ -76,7 +76,6 @@ const defaults = {
   returnY: 0,
   notes: "",
   pending: false,
-  confirm: "",
   replacement: false,
   chosen: false,
 };
@@ -90,7 +89,7 @@ const ns = () =>
     "namespace",
     "Namespace",
     [
-      ["", "Choose a namespace"],
+      ["jellyfin", "jellyfin · application default"],
       ["media", "media"],
       ["research", "research · restricted"],
     ],
@@ -159,7 +158,7 @@ ${
         .map(({ app, id }) =>
           btn(
             "pick:" + id,
-            `<span class="symbol ${!id ? "jelly" : ""}">${icon(app[3])}</span><span class="grow"><strong>${app[0]}</strong><small>${!id && s.attempt ? "media · " + (s.pending ? "Pending" : s.installed ? "Ready for setup" : "Needs attention") : b ? app[1] : app[2]}</small></span>${!id && !b ? `<span class="end">${s.attempt ? "Inspect" : "View setup"}</span>` : ""}${icon("next")}`,
+            `<span class="symbol ${!id ? "jelly" : ""}">${icon(app[3])}</span><span class="grow"><strong>${app[0]}</strong><small>${!id && s.attempt ? s.namespace + " · " + (s.pending ? "Pending" : s.installed ? "Ready for setup" : "Needs attention") : b ? app[1] : app[2]}</small></span>${!id && !b ? `<span class="end">${s.attempt ? "Inspect" : "View setup"}</span>` : ""}${icon("next")}`,
             "row " +
               (b && s.selected === id && s.step !== "find" ? "picked" : ""),
           ),
@@ -256,7 +255,7 @@ ${s.step === "choose" ? `<section class="stack"><h2>Choose a media app</h2><p>Br
 }
 function valid() {
   return (
-    s.namespace === "media" &&
+    ["media", "jellyfin"].includes(s.namespace) &&
     s.access === "private" &&
     s.claim === "settings" &&
     !["denied", "api", "conflict", "offline"].includes(s.scenario)
@@ -279,7 +278,7 @@ ${s.access !== "private" ? `<div role="alert" class="flag warn"><strong>${s.acce
 ${
   s.namespace === "research" || s.scenario === "denied"
     ? `<div class="flag warn" role="alert">You can inspect this namespace but cannot install here. Ask an administrator for access or leave setup.</div>`
-    : s.namespace === "media"
+    : ["media", "jellyfin"].includes(s.namespace)
       ? `<div class="prose"><h3>Persistent storage</h3>${s.replacement ? '<p role="status">media-settings changed from UID …52ac to …b81d. Verify the new 5 GiB claim before choosing it.</p>' : ""}
 ${choice(
   "claim",
@@ -306,7 +305,7 @@ ${facts([
 }
 function breakdown() {
   return `<section class="prose"><h3>Review changes</h3>${facts([
-    ["Target", "Home lab / media / jellyfin"],
+    ["Target", "Home lab / " + s.namespace + " / jellyfin"],
     ["Owner", "K3s Helm controller"],
   ])}<h3>Access and storage</h3><p>Cluster only · HTTP 8096 · no LAN route. Open setup on this device through a temporary local session.</p>${facts(
     [
@@ -354,12 +353,10 @@ function workspace() {
     next = byTask ? "Browse media apps" : "Review installation";
     blocked = !valid();
   } else if (stage === "review") {
-    part =
-      breakdown() +
-      `<label class="field">Type jellyfin to confirm<input autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="match" id="confirm" value="${safe(s.confirm)}"></label><span id="match" role="status">${s.confirm && s.confirm !== "jellyfin" ? "Use the lowercase name jellyfin." : ""}</span>`;
+    part = breakdown();
     action = "install";
     next = "Install Jellyfin";
-    blocked = !valid() || s.confirm !== "jellyfin";
+    blocked = !valid();
   } else if (stage === "stale") {
     part = `<div class="flag warn" role="alert"><h3>Settings volume replaced</h3><p>media-settings changed from UID …52ac to …b81d. Review the replacement before continuing. Nothing was submitted.</p></div>`;
     next = "Check settings";
@@ -387,7 +384,7 @@ ${facts([
   else
     part = `<div class="flag warn" role="alert"><h3>Installation failed</h3><p>The node timed out downloading the image. Both volumes are intact.</p></div>
 <details open><summary>Failure evidence</summary><p>Jellyfin Pod · ImagePullBackOff<br>Registry connection timed out. The next image pull is scheduled automatically.</p></details><p>Recheck this release once the registry reconnects. No second install is needed.</p>${btn("retry", "Recheck after reconnect", "primary")}`;
-  return `<article class="panel pad stack" id="detail" tabindex="-1">${heading()}<p>Home lab / media · K3s · Operation 0142</p>${part}
+  return `<article class="panel pad stack" id="detail" tabindex="-1">${heading()}<p>Home lab / ${s.namespace} · K3s · Operation 0142</p>${part}
 <div class="actions">${btn("return", "Return to results", "link")}${btn("view:History", "View history", "link")}</div></article>`;
 }
 function secondary() {
@@ -406,7 +403,7 @@ function secondary() {
         : "Needs attention";
   return `<section class="panel pad stack"><h2>${s.view}</h2>${heading()}${facts(
     [
-      ["Target", "Home lab / media"],
+      ["Target", "Home lab / " + s.namespace],
       ["Release", "jellyfin · K3s"],
       ["Operation", "0142 · " + report],
       ...(s.view === "History"
@@ -445,7 +442,6 @@ function showResults() {
         ? "setup"
         : "find";
   s.chosen = false;
-  s.confirm = "";
   render("");
   scrollTo(0, s.returnY);
   (
@@ -530,7 +526,6 @@ function click(key) {
     )
       return;
     s.step = value;
-    s.confirm = "";
     return render();
   }
   if (["prev", "next", "clear"].includes(act)) {
@@ -547,7 +542,6 @@ function click(key) {
     if (s.scenario === "offline" || (s.job === "stream" && !valid())) return;
     if (s.step === "find" || s.step === "choose") s.returnY = scrollY;
     s.selected = Number(value);
-    s.confirm = "";
     s.chosen = s.selected === 0;
     s.step = s.selected
       ? "other"
@@ -562,7 +556,8 @@ function click(key) {
   }
   if (act === "return") return showResults();
   if (act === "cancel") {
-    s.claim = s.namespace = s.confirm = "";
+    s.claim = "";
+    s.namespace = defaults.namespace;
     s.access = "private";
     s.notes = "Setup cancelled. No changes were made.";
     s.job = c ? "browse" : "";
@@ -587,27 +582,24 @@ function click(key) {
     }
     if (s.step === "review" && s.job === "stream") return showResults();
     s.step = s.step === "setup" ? "about" : "setup";
-    s.confirm = "";
     return render("detail");
   }
   if (act === "advance") {
-    s.confirm = "";
     s.step =
       s.step === "about" ? "setup" : s.job === "stream" ? "choose" : "review";
     return render(s.step === "choose" ? "main" : "detail");
   }
   if (act === "replan") {
-    s.claim = s.confirm = "";
+    s.claim = "";
     s.step = "setup";
     return render("detail");
   }
-  if (act === "install" && valid() && s.confirm === "jellyfin" && !s.attempt) {
+  if (act === "install" && valid() && s.step === "review" && !s.attempt) {
     if (s.scenario === "stale" && !s.replacement) {
       s.claim = "";
       s.replacement = true;
       s.chosen = false;
       s.step = "stale";
-      s.confirm = "";
       return render("detail");
     }
     return settle(false);
@@ -630,31 +622,18 @@ shell.addEventListener("input", (e) => {
     s.page = 0;
     document.querySelector("#results").innerHTML = results();
   }
-  if (field.id === "confirm") {
-    s.confirm = field.value;
-    document.querySelector("#match").textContent =
-      s.confirm && s.confirm !== "jellyfin"
-        ? "Use the lowercase name jellyfin."
-        : "";
-    document.querySelector('[data-do="install"]').disabled = !(
-      valid() && s.confirm === "jellyfin"
-    );
-  }
 });
 shell.addEventListener("change", (e) => {
   const el = e.target;
   if (el.tagName !== "SELECT") return;
   if (el.id === "scenario") return reset(el.value);
   s[el.id] = el.value;
-  s.confirm = "";
   if (el.id === "namespace") s.claim = "";
   if (["namespace", "access", "claim"].includes(el.id)) s.chosen = false;
   if (el.id === "category") s.page = 0;
   render(el.id);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.id === "confirm" && !e.isComposing)
-    document.querySelector('[data-do="install"]')?.click();
   if (e.key === "Escape") document.querySelector('[data-do="back"]')?.click();
   if (e.key === "/" && !["INPUT", "SELECT"].includes(e.target.tagName)) {
     e.preventDefault();

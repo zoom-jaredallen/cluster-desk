@@ -1,0 +1,163 @@
+import type {
+  ApplicationAnswer,
+  ApplicationDetail,
+  ApplicationField,
+  ApplicationIntent,
+  ApplicationPin,
+  ApplicationProfileGuide,
+  ApplicationSummary,
+  Identity,
+} from "./api/generated";
+import { validNamespace } from "./model";
+
+export function packagePin({
+  publisher,
+  repository,
+  id,
+  version,
+  digest,
+}: ApplicationSummary): ApplicationPin {
+  return { publisher, repository, id, version, digest };
+}
+
+export function initialNamespace(d: ApplicationDetail) {
+  const chart = d.guidance?.chartDefault;
+  return chart && validNamespace(chart) ? chart : d.summary.id.toLowerCase();
+}
+
+export function allowed(identity: Identity | undefined, namespace: string) {
+  return (
+    !!identity?.writable &&
+    (identity.mode === "local" ||
+      (identity.mode === "managed" &&
+        identity.role === "administrator" &&
+        (identity.allNamespaceAdmin ||
+          !!identity.writeNamespaces?.includes(namespace))))
+  );
+}
+
+export function installPath(namespace: string) {
+  return (
+    "/api/v1/namespaces/" +
+    encodeURIComponent(namespace) +
+    "/management/app-installs"
+  );
+}
+
+export function defaultAnswer(f: ApplicationField) {
+  if (f.defaultJson === undefined) return "";
+  const parsed = JSON.parse(f.defaultJson);
+  return typeof parsed === "string" ||
+    typeof parsed === "number" ||
+    typeof parsed === "boolean"
+    ? String(parsed)
+    : "";
+}
+
+export function initialIntent(
+  d: ApplicationDetail,
+  profile: ApplicationProfileGuide,
+): ApplicationIntent {
+  const answers: Record<string, ApplicationAnswer> = {};
+  for (const f of d.fields)
+    if (f.profile === profile.profile && defaultAnswer(f) !== "")
+      answers[f.id] = { value: defaultAnswer(f) };
+  return {
+    action: "install",
+    package: packagePin(d.summary),
+    name: d.summary.id,
+    profile: profile.profile,
+    access: profile.endpoints.map((e) => ({
+      endpoint: e.endpoint,
+      audience: e.defaultAudience === "cluster" ? "cluster" : "",
+    })),
+    answers,
+  };
+}
+
+export function visibleFields(
+  fields: ApplicationField[],
+  draft: ApplicationIntent,
+) {
+  const active = new Set<string>();
+  return fields.filter((f) => {
+    if (f.profile !== draft.profile) return false;
+    if (
+      f.conditionField &&
+      (!active.has(f.conditionField) ||
+        draft.answers[f.conditionField]?.value !==
+          String(JSON.parse(f.conditionEqualsJson!)))
+    )
+      return false;
+    active.add(f.id);
+    return true;
+  });
+}
+
+export function cleanIntent(
+  fields: ApplicationField[],
+  draft: ApplicationIntent,
+) {
+  const active = visibleFields(fields, draft);
+  return {
+    ...draft,
+    answers: Object.fromEntries(
+      active.flatMap((f) => {
+        const a = draft.answers[f.id];
+        return a?.uid || a?.value ? [[f.id, a]] : [];
+      }),
+    ),
+  };
+}
+
+export const audiences: Record<string, string> = {
+  cluster: "Cluster only",
+  lan: "Home network",
+  vpn: "VPN",
+  public: "Internet",
+};
+export function owner(delivery?: string) {
+  return delivery === "k3s"
+    ? "K3s Helm controller"
+    : delivery === "flux"
+      ? "Flux"
+      : delivery === "git"
+        ? "Git proposal"
+        : "To be verified";
+}
+
+export async function request<T>(
+  url: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-ClusterDesk-Request": "1",
+    },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify(body),
+    signal,
+  });
+  const result = await response.json().catch(() => null);
+  if (response.status === 401)
+    window.dispatchEvent(new Event("clusterdesk-session-expired"));
+  if (!response.ok || !result)
+    throw new ResponseError(
+      response.status,
+      result?.message ||
+        result?.error?.message ||
+        "Could not verify this request. Check the cluster and try again.",
+    );
+  return result;
+}
+export class ResponseError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}

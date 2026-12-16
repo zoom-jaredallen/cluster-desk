@@ -95,6 +95,7 @@ const axe = require.resolve("axe-core/axe.min.js");
           }
           if (C) await click("goal:0");
           else await find();
+          assert.equal(await p.inputValue("#namespace"),"jellyfin");
           await select("namespace", "media");
           assert(await act("advance").isDisabled());
           await check("missing");
@@ -106,7 +107,7 @@ const axe = require.resolve("axe-core/axe.min.js");
           await click("advance");
           if (C) await find();
           await check("review");
-          await p.fill("#confirm", "jellyfin");
+          assert.equal(await p.locator("#confirm").count(),0);
           await click("install");
           await act("retry").waitFor();
           await check("failed");

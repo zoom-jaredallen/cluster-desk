@@ -1,0 +1,292 @@
+.guide {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  margin-bottom: 24px;
+}
+.guide :is(h2, h3, p, dl, dd, ol, fieldset) {
+  margin: 0;
+}
+.guide :is(h2, h3) {
+  text-wrap: balance;
+  letter-spacing: -0.015em;
+  scroll-margin-top: 90px;
+}
+.guide h2 {
+  font-size: 20px;
+}
+.guide h3 {
+  font-size: 16px;
+}
+.guide p,
+.guide small {
+  color: var(--muted);
+  max-width: 70ch;
+  text-wrap: pretty;
+}
+.guide small {
+  display: block;
+  font-size: 13px;
+}
+.guide :is(.guide-panel, .guide-discover, .guide-section) {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.guide .guide-section {
+  border: 0;
+  padding: 0;
+  gap: 10px;
+}
+.guide-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 32%);
+  align-items: start;
+  gap: 22px;
+}
+.guide-panel,
+.guide-list {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.guide-panel {
+  padding: clamp(16px, 2vw, 28px);
+}
+.guide-readback {
+  max-width: 780px;
+  margin-inline: auto;
+}
+.guide .guide-bar,
+.guide-identity,
+.guide-steps,
+.guide-steps li,
+.guide-actions,
+.guide-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.guide .guide-bar {
+  justify-content: space-between;
+}
+.guide .guide-bar p {
+  margin-top: 5px;
+}
+.guide .guide-filters {
+  align-items: end;
+}
+.guide label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  min-width: 0;
+}
+.guide label :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: var(--ink);
+  background-color: var(--panel);
+}
+.guide label select {
+  padding-right: 32px;
+}
+.guide .guide-steps {
+  padding: 0;
+  list-style: none;
+  gap: 16px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.guide-steps li {
+  gap: 6px;
+}
+.guide-steps b {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--control-line);
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+}
+.guide [aria-current="step"] {
+  color: var(--accent);
+  font-weight: 650;
+}
+.guide [aria-current="step"] b {
+  background: var(--primary-bg);
+  color: var(--panel-on-primary, white);
+  border-color: transparent;
+}
+.guide .guide-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  background: transparent;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink);
+  font-weight: 400;
+  min-width: 0;
+  white-space: normal;
+}
+.guide .guide-row + .guide-row {
+  border-top: 1px solid var(--line);
+}
+.guide .guide-row:first-child {
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+.guide .guide-row:last-child {
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+.guide .guide-row:hover {
+  background: var(--wash);
+}
+.guide-row > svg {
+  flex: none;
+  color: var(--accent);
+}
+.guide .app-emblem {
+  width: 38px;
+  box-shadow: none;
+  background: var(--wash);
+  color: var(--accent);
+}
+.guide-row > :nth-last-child(2) {
+  margin-left: auto;
+  color: var(--muted);
+}
+.guide .guide-row strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+.guide .guide-note {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-line);
+  border-radius: 6px;
+  padding: 12px;
+}
+.guide dl > div {
+  display: grid;
+  grid-template-columns: minmax(80px, 30%) minmax(0, 1fr);
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+}
+.guide dt {
+  color: var(--muted);
+}
+.guide dd {
+  font-weight: 550;
+}
+.guide .guide-actions {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.guide .guide-actions > .primary {
+  margin-right: auto;
+}
+.guide :is(button, a, summary) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.guide :is(button, a) {
+  display: inline-flex;
+  justify-content: center;
+  gap: 6px;
+  align-items: center;
+}
+.guide :is(a, summary) {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.guide details p {
+  margin-top: 8px;
+}
+.guide .guide-section > button {
+  justify-self: start;
+}
+.guide pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+  overflow: auto;
+}
+.guide :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.guide h2:focus {
+  outline: 0;
+}
+.guide :is(button, a, input, select, summary) {
+  scroll-margin-block: 96px;
+}
+@media (max-width: 900px) {
+  .guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+@media (max-width: 610px) {
+  .guide :is(button, a, input, select, summary) {
+    min-height: 44px;
+  }
+  .guide summary {
+    padding-block: 10px;
+  }
+  .guide .guide-meta {
+    display: none;
+  }
+  .guide .guide-row > svg {
+    margin-left: auto;
+  }
+  .guide .guide-row {
+    padding: 12px;
+    gap: 8px;
+  }
+  .guide .guide-steps {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .guide .guide-steps b {
+    width: 19px;
+    height: 19px;
+    font-size: 11px;
+  }
+  .guide .guide-steps li {
+    gap: 4px;
+  }
+  .guide dl > div {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .guide .guide-filters > label {
+    flex: 1 1 140px;
+  }
+  .guide .guide-actions .primary {
+    width: 100%;
+  }
+  .guide .guide-actions {
+    gap: 8px;
+  }
+}

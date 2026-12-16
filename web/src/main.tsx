@@ -1740,6 +1740,7 @@ function App() {
                 />
               ) : enabled && store ? (
                 <Marketplace
+                  identity={session.data}
                   searchTarget={appSearch}
                   namespace={namespace}
                   key={JSON.stringify([
