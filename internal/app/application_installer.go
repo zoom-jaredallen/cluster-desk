@@ -22,7 +22,7 @@ import (
 func installerEvidence(ctx context.Context, k *kube.Clients, g applicationApproval, name string, report a.Report, compat a.Compatibility) a.Evidence {
 	unknown := a.Evidence{State: a.Unknown}
 	blocked := a.Evidence{State: a.Incompatible}
-	if g.Reconciler != "k3s" || g.InstallerRole != "cluster-admin" {
+	if g.Reconciler != "flux" && (g.Reconciler != "k3s" || g.InstallerRole != "cluster-admin") {
 		return unknown
 	}
 	dyn, err := k.Dynamic()
@@ -61,33 +61,47 @@ func installerEvidence(ctx context.Context, k *kube.Clients, g applicationApprov
 			return blocked
 		}
 	}
-	rbac := schema.GroupVersion{Group: "rbac.authorization.k8s.io", Version: "v1"}
-	role, err := dyn.Resource(rbac.WithResource("clusterroles")).Get(ctx, g.InstallerRole, meta.GetOptions{})
-	if err != nil {
-		return applicationDiscoveryFailure(err)
-	}
-	var permissions rbacv1.ClusterRole
-	if role.GetUID() == "" || runtime.DefaultUnstructuredConverter.FromUnstructured(role.Object, &permissions) != nil {
-		return unknown
-	}
-	broad := false
-	for _, r := range permissions.Rules {
-		if len(r.ResourceNames) == 0 && slices.Contains(r.APIGroups, "*") && slices.Contains(r.Resources, "*") && slices.Contains(r.Verbs, "*") {
-			broad = true
+	expected := slices.Clone(report.Objects)
+	identity := ""
+	if g.Reconciler == "flux" {
+		if g.Flux == nil {
+			return unknown
 		}
+		proof := g.Flux.permissions(ctx, k, g.Namespace, report.Installer)
+		if proof.State != a.Satisfied {
+			return proof
+		}
+		identity = proof.Identity
+	} else {
+		rbac := schema.GroupVersion{Group: "rbac.authorization.k8s.io", Version: "v1"}
+		role, err := dyn.Resource(rbac.WithResource("clusterroles")).Get(ctx, g.InstallerRole, meta.GetOptions{})
+		if err != nil {
+			return applicationDiscoveryFailure(err)
+		}
+		var permissions rbacv1.ClusterRole
+		if role.GetUID() == "" || runtime.DefaultUnstructuredConverter.FromUnstructured(role.Object, &permissions) != nil {
+			return unknown
+		}
+		broad := false
+		for _, r := range permissions.Rules {
+			if len(r.ResourceNames) == 0 && slices.Contains(r.APIGroups, "*") && slices.Contains(r.Resources, "*") && slices.Contains(r.Verbs, "*") {
+				broad = true
+			}
+		}
+		if !broad {
+			return blocked
+		}
+		binding := "helm-" + g.Namespace + "-" + name
+		_, err = dyn.Resource(rbac.WithResource("clusterrolebindings")).Get(ctx, binding, meta.GetOptions{})
+		if err == nil {
+			return blocked
+		}
+		if applicationDiscoveryFailure(err).State != a.Missing {
+			return unknown
+		}
+		expected = append(expected, "ServiceAccount/helm-"+name)
+		identity = a.Digest([]any{role.GetUID(), role.GetResourceVersion(), g.InstallerRole, binding})
 	}
-	if !broad {
-		return blocked
-	}
-	binding := "helm-" + g.Namespace + "-" + name
-	_, err = dyn.Resource(rbac.WithResource("clusterrolebindings")).Get(ctx, binding, meta.GetOptions{})
-	if err == nil {
-		return blocked
-	}
-	if applicationDiscoveryFailure(err).State != a.Missing {
-		return unknown
-	}
-	expected := append(slices.Clone(report.Objects), "ServiceAccount/helm-"+name)
 	for _, id := range expected {
 		kind, n, ok := strings.Cut(id, "/")
 		if !ok || !kube.Name(n) {
@@ -124,5 +138,5 @@ func installerEvidence(ctx context.Context, k *kube.Clients, g applicationApprov
 			return unknown
 		}
 	}
-	return a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{server.GitVersion, role.GetUID(), role.GetResourceVersion(), g.InstallerRole, binding})}
+	return a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{server.GitVersion, identity})}
 }

@@ -7,6 +7,7 @@ export type ApplicationReviewRequest = {
 };
 
 export type ApplicationReview = {
+  delivery?: string;
   recoverOperation?: string;
   assessment: ApplicationAssessment;
   objects: Array<string>;
@@ -29,6 +30,8 @@ export type ApplicationConfirmation = {
 };
 
 export type ApplicationOperation = {
+  delivery?: string;
+  proposal?: string;
   id: string;
   name: string;
   namespace: string;

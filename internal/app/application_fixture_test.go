@@ -119,7 +119,7 @@ func plannerUpstream(t *testing.T, flags *plannerFlags, calls *atomic.Int32, con
 		calls.Add(1)
 		path := r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
-		if controller != nil && strings.Contains(path, "/helm.cattle.io/v1/namespaces/") {
+		if controller != nil && (strings.Contains(path, "/helm.cattle.io/v1/namespaces/") || strings.Contains(path, "/helm.toolkit.fluxcd.io/v2/namespaces/") || strings.Contains(path, "/ocirepositories/") || strings.HasSuffix(path, "/serviceaccounts/installer") || strings.HasSuffix(path, "/subjectaccessreviews")) {
 			controller(w, r)
 			return
 		}

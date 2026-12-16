@@ -10312,6 +10312,9 @@
       "ApplicationReview": {
         "type": "object",
         "properties": {
+          "delivery": {
+            "type": "string"
+          },
           "recoverOperation": {
             "type": "string"
           },
@@ -10396,6 +10399,12 @@
       "ApplicationOperation": {
         "type": "object",
         "properties": {
+          "delivery": {
+            "type": "string"
+          },
+          "proposal": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },

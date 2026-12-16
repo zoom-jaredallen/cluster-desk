@@ -96,6 +96,14 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	}
 	facts["scope"] = a.Evidence{State: a.Satisfied, Identity: grant.NamespaceUID}
 	facts["images"] = a.Evidence{State: a.Satisfied, Identity: in.Package.Digest}
+	if grant.Reconciler == "flux" {
+		f := grant.Flux
+		dist := pkg.Template.Spec.Distribution
+		if f == nil || !kube.Name(f.Source) || !kube.Name(f.Account) || f.Account == "default" || f.AccountUID == "" || f.SourceUID == "" ||
+			f.URL != strings.TrimSuffix(dist.Repository, "/")+"/"+dist.Name || !strings.HasPrefix(f.URL, "oci://") || f.Manifest == "" || f.Manifest != dist.ManifestDigest || f.Archive != dist.ArchiveDigest {
+			return emptyAssessment("unverified", "flux", "Require an approved immutable OCI chart and a scoped installation account.")
+		}
+	}
 	facts["compatibility"], facts["authorization"] = controllerEvidence(ctx, k, grant, in.Name)
 	var volumes []core.PersistentVolume
 	var writable resource.Quantity
@@ -245,7 +253,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 				return emptyAssessment("blocked", "values", "Verify approved settings.")
 			}
 			prepared.report = report
-			plan.Digest = a.Digest([]any{in.Package, prepared.source, grant, plan.Digest})
+			plan.Digest = a.Digest([]any{in.Package, prepared.source, grant, plan.Digest, proof})
 		}
 	}
 	out := assessment(plan, p, report)
@@ -253,10 +261,17 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		if rec := p.Resources.Recommended; rec != nil && !fitsApplicationSize(pod, writable, rec) {
 			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "sizing", State: "advisory", Remedy: "Requests or writable storage fall below the recommended size."})
 		}
-		out.Permissions = append(out.Permissions, "K3s Helm installer Job uses cluster-admin through a controller-managed service account.")
-		out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "installer", State: "privileged", Remedy: "Use a trusted namespace. The installer has cluster-wide access."})
+		if grant.Reconciler == "flux" {
+			out.Permissions = append(out.Permissions, "Flux uses "+grant.Namespace+"/"+grant.Flux.Account+" with namespaced Helm storage Secret access.")
+			if grant.Flux.Git {
+				out.Evidence = append(out.Evidence, "Git handoff only. No direct deployment.")
+			}
+		} else {
+			out.Permissions = append(out.Permissions, "K3s Helm installer Job uses cluster-admin through a controller-managed service account.")
+			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "installer", State: "privileged", Remedy: "Use a trusted namespace. The installer has cluster-wide access."})
+		}
 	}
-	out.Evidence = []string{"Caller-scoped Kubernetes discovery at " + time.Now().UTC().Format(time.RFC3339), "Private ClusterIP. External access has not been verified.", "Placement is an estimate. Recheck before any change."}
+	out.Evidence = append(out.Evidence, "Caller-scoped Kubernetes discovery at "+time.Now().UTC().Format(time.RFC3339), "Private ClusterIP. External access has not been verified.", "Placement is an estimate. Recheck before any change.")
 	return out
 }
 
@@ -312,10 +327,16 @@ func controllerEvidence(ctx context.Context, k *kube.Clients, g applicationAppro
 	if applicationDiscoveryFailure(e).State != a.Missing {
 		return applicationDiscoveryFailure(e), result
 	}
-	if g.Reconciler == "flux" {
-		return result, result
-	} // Immutable source and installer identity must be proven first.
 	verified := a.Evidence{State: a.Satisfied, Identity: gv.String()}
+	if g.Reconciler == "flux" {
+		if g.Flux == nil {
+			return result, result
+		}
+		verified, _ = g.Flux.verify(ctx, k, g.Namespace)
+		if verified.State != a.Satisfied {
+			return verified, result
+		}
+	}
 	allowed, e := k.Review(ctx, auth.ResourceAttributes{Namespace: g.Namespace, Verb: "create", Group: gv.Group, Version: gv.Version, Resource: kind})
 	if e != nil {
 		return verified, applicationDiscoveryFailure(e)

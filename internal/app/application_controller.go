@@ -27,6 +27,13 @@ var pinnedInstaller = regexp.MustCompile(`^docker\.io/rancher/klipper-helm@sha25
 const operationMarker = "marketplace.clusterdesk.local/operation"
 
 func (in controllerInput) spec(ctx context.Context, k *kube.Clients, p preparedApplication, name string) (map[string]any, error) {
+	if p.grant.Reconciler == "flux" && p.grant.Flux != nil {
+		f := p.grant.Flux
+		if verified, err := f.verify(ctx, k, p.grant.Namespace); err != nil || verified.State != a.Satisfied || "sha256:"+deskDigest(in.archive) != p.archiveDigest || len(in.archive) == 0 || len(in.archive) > 512<<10 {
+			return nil, kube.E(409, "Flux source no longer matches the reviewed archive")
+		}
+		return f.release(p.grant.Namespace, name, p.values)
+	}
 	if p.grant.Reconciler != "k3s" || !pinnedInstaller.MatchString(in.image) || len(in.archive) == 0 || len(in.archive) > 512<<10 || "sha256:"+deskDigest(in.archive) != p.archiveDigest || len(p.values) == 0 || len(p.values) > 64<<10 {
 		return nil, kube.E(409, "Controller inputs differ from the verified package")
 	}
@@ -48,22 +55,43 @@ func (in controllerInput) spec(ctx context.Context, k *kube.Clients, p preparedA
 	return map[string]any{"chartContent": base64.StdEncoding.EncodeToString(in.archive), "valuesContent": string(p.values), "jobImage": in.image, "targetNamespace": p.grant.Namespace, "driver": "secret", "failurePolicy": "abort"}, nil
 }
 
+func (rec applicationRecord) resource() schema.GroupVersionResource {
+	if rec.Flux != nil {
+		return fluxApplicationResource
+	}
+	return applicationChart
+}
+
+func controllerObject(rec applicationRecord, spec map[string]any) *u.Unstructured {
+	obj := &u.Unstructured{Object: map[string]any{"apiVersion": "helm.cattle.io/v1", "kind": "HelmChart", "spec": spec}}
+	obj.SetNamespace(rec.Scope.Namespace)
+	obj.SetName(rec.Operation.Name)
+	obj.SetAnnotations(map[string]string{operationMarker: rec.Operation.Id})
+	if rec.Flux != nil {
+		obj.SetAPIVersion("helm.toolkit.fluxcd.io/v2")
+		obj.SetKind("HelmRelease")
+	}
+	return obj
+}
 func submitApplication(ctx context.Context, k *kube.Clients, rec applicationRecord, spec map[string]any) applicationRecord {
 	d, err := k.Dynamic()
 	if err != nil || a.Digest(spec) != rec.SpecDigest {
 		return rec
 	}
-	obj := &u.Unstructured{Object: map[string]any{"apiVersion": "helm.cattle.io/v1", "kind": "HelmChart", "spec": spec}}
-	obj.SetNamespace(rec.Scope.Namespace)
-	obj.SetName(rec.Operation.Name)
-	obj.SetAnnotations(map[string]string{operationMarker: rec.Operation.Id})
-	result, err := d.Resource(applicationChart).Namespace(rec.Scope.Namespace).Create(ctx, obj, meta.CreateOptions{FieldValidation: "Strict"})
+	obj := controllerObject(rec, spec)
+	if rec.Flux != nil && rec.Flux.Git {
+		return rec
+	}
+	result, err := d.Resource(rec.resource()).Namespace(rec.Scope.Namespace).Create(ctx, obj, meta.CreateOptions{FieldValidation: "Strict"})
 	if err != nil {
 		if applicationDiscoveryFailure(err).State == a.Denied {
 			rec.Operation.State = "denied"
 			rec.Operation.NextCheck = "Check admission and installer access. Verify absence before recovery."
 		}
 		return rec
+	}
+	if rec.Flux != nil {
+		return inspectFluxRelease(rec, result)
 	}
 	return inspectApplicationOwner(rec, result)
 }
@@ -94,16 +122,32 @@ func observeApplication(ctx context.Context, k *kube.Clients, rec applicationRec
 	if err != nil {
 		return rec, kube.E(503, "Controller unavailable")
 	}
-	obj, err := d.Resource(applicationChart).Namespace(rec.Scope.Namespace).Get(ctx, rec.Operation.Name, meta.GetOptions{})
+	obj, err := d.Resource(rec.resource()).Namespace(rec.Scope.Namespace).Get(ctx, rec.Operation.Name, meta.GetOptions{})
 	if err != nil {
 		if applicationDiscoveryFailure(err).State != a.Missing {
 			return rec, kube.SDKError(err)
 		}
-		if rec.Operation.State != "denied" && rec.Operation.State != "reserved" {
+		if rec.Operation.State != "denied" && rec.Operation.State != "reserved" && rec.Operation.State != "pendingGit" {
 			rec.Operation.State = "unknown"
 			rec.Operation.NextCheck = "No matching controller object found. Verify Activity and the cluster before retrying."
 		}
 		return rec, nil
+	}
+	if rec.Flux != nil {
+		proof, err := rec.Flux.verify(ctx, k, rec.Scope.Namespace)
+		if err != nil {
+			return rec, kube.E(503, "Flux source verification unavailable")
+		}
+		if proof.State != a.Satisfied {
+			rec.Operation.State = "investigate"
+			rec.Operation.NextCheck = "Check the pinned Flux source and installer."
+			return rec, nil
+		}
+		rec = inspectFluxRelease(rec, obj)
+		if rec.Operation.State != "reconciling" || !fluxReady(obj) || field(obj.Object, "status", "lastAttemptedRevisionDigest") != rec.Flux.Manifest {
+			return rec, nil
+		}
+		return observePrivateInventory(ctx, k, rec)
 	}
 	rec = inspectApplicationOwner(rec, obj)
 	if rec.Operation.State == "investigate" {

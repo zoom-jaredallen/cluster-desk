@@ -8,6 +8,7 @@ type ApplicationReviewRequest struct {
 }
 
 type ApplicationReview struct {
+	Delivery         string                `json:"delivery,omitempty"`
 	RecoverOperation string                `json:"recoverOperation,omitempty"`
 	Assessment       ApplicationAssessment `json:"assessment"`
 	Objects          []string              `json:"objects"`
@@ -30,6 +31,8 @@ type ApplicationConfirmation struct {
 }
 
 type ApplicationOperation struct {
+	Delivery   string         `json:"delivery,omitempty"`
+	Proposal   string         `json:"proposal,omitempty"`
 	Id         string         `json:"id"`
 	Name       string         `json:"name"`
 	Namespace  string         `json:"namespace"`

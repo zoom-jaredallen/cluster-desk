@@ -22,6 +22,7 @@ const planRoute = "POST /api/v1/namespaces/{ns}/management/app-installs/plan"
 // An operator may stage a separately reviewed private render. It is never
 // obtained from the publisher mount, the template or the requesting browser.
 type applicationApproval struct {
+	Flux          *fluxProfile          `json:"flux,omitempty"`
 	ClaimUIDs     map[string]string     `json:"claimUIDs"`
 	InstallerRole string                `json:"installerRole"`
 	Pin           client.ApplicationPin `json:"package"`
@@ -186,7 +187,7 @@ func (s *Server) approvedRender(ns string, in client.ApplicationIntent, signer s
 		return grant, nil, false
 	}
 	until, err := time.Parse(time.RFC3339, grant.ValidUntil)
-	if err != nil || !until.After(time.Now()) || grant.Revision == "" || grant.Signer != signer || grant.Pin != in.Package || grant.Profile != in.Profile || grant.Cluster != s.ClusterName || grant.Namespace != ns || grant.NamespaceUID == "" || !slices.Contains([]string{"k3s", "flux"}, grant.Reconciler) {
+	if grant.Reconciler == "k3s" && grant.Flux != nil || err != nil || !until.After(time.Now()) || grant.Revision == "" || grant.Signer != signer || grant.Pin != in.Package || grant.Profile != in.Profile || grant.Cluster != s.ClusterName || grant.Namespace != ns || grant.NamespaceUID == "" || !slices.Contains([]string{"k3s", "flux"}, grant.Reconciler) {
 		return grant, nil, false
 	}
 	return grant, read(stem+".yaml", 4<<20), true

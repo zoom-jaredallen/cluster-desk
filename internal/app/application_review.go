@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
@@ -103,12 +104,15 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 			return err
 		}
 		rec := newApplicationRecord(scope, in)
+		var pending *applicationRecord
 		if confirm {
 			prior, ok, err := e.retry(rec)
 			if err != nil {
 				return err
 			}
-			if ok {
+			if ok && prior.Operation.State == "pendingGit" && e.qualify != nil {
+				pending = &prior
+			} else if ok {
 				output(w, 202, prior.Operation)
 				return nil
 			}
@@ -129,8 +133,10 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		if plan.State != "eligible" || plan.PlanDigest != in.PlanDigest || prepared.grant.NamespaceUID != scope.NamespaceUID {
 			return kube.E(409, "The approved plan changed. Plan again.")
 		}
-		if err := s.Activity.db.View(func(tx state.Tx) error { _, err := rec.predecessor(tx); return err }); err != nil {
-			return storeError(err)
+		if pending == nil {
+			if err := s.Activity.db.View(func(tx state.Tx) error { _, err := rec.predecessor(tx); return err }); err != nil {
+				return storeError(err)
+			}
 		}
 		input, err := e.qualify(ctx, k, prepared, in.Intent)
 		if err != nil {
@@ -139,6 +145,16 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		spec, err := input.spec(ctx, k, prepared, in.Intent.Name)
 		if err != nil {
 			return err
+		}
+		rec.Operation.Delivery = prepared.grant.Reconciler
+		if prepared.grant.Reconciler == "flux" {
+			rec.Flux = prepared.grant.Flux
+			if rec.Flux == nil {
+				return kube.E(409, "Missing Flux source identity")
+			}
+			if rec.Flux.Git {
+				rec.Operation.Delivery = "git"
+			}
 		}
 		rec.SpecDigest = a.Digest(spec)
 		rec.Objects = prepared.report.Objects
@@ -154,6 +170,12 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		}
 		if !confirm {
 			return e.preview(w, in, rec, prepared, input, binding, now, expiry)
+		}
+		if pending != nil {
+			if rec.Operation.Delivery != "git" || rec.SpecDigest != pending.SpecDigest {
+				return kube.E(409, "Git proposal changed")
+			}
+			return outputGitProposal(w, *pending, spec)
 		}
 		return e.confirm(w, r, k, in, rec, binding, now, spec)
 	}
@@ -175,7 +197,7 @@ func (e *installationEngine) preview(w http.ResponseWriter, in client.Applicatio
 		}
 	}
 	slices.Sort(claims)
-	output(w, 200, client.ApplicationReview{RecoverOperation: rec.Recover, Assessment: prepared.assessment, Objects: rec.Objects, RetainClaims: claims, ChartDigest: prepared.archiveDigest, ValuesDigest: "sha256:" + deskDigest(prepared.values), RenderDigest: prepared.grant.RenderDigest, InstallerImage: input.image, ReviewToken: token, ExpiresAt: until.UTC().Format(time.RFC3339)})
+	output(w, 200, client.ApplicationReview{Delivery: rec.Operation.Delivery, RecoverOperation: rec.Recover, Assessment: prepared.assessment, Objects: rec.Objects, RetainClaims: claims, ChartDigest: prepared.archiveDigest, ValuesDigest: "sha256:" + deskDigest(prepared.values), RenderDigest: prepared.grant.RenderDigest, InstallerImage: input.image, ReviewToken: token, ExpiresAt: until.UTC().Format(time.RFC3339)})
 	return nil
 }
 
@@ -188,9 +210,16 @@ func (e *installationEngine) confirm(w http.ResponseWriter, r *http.Request, k *
 		}
 		return kube.E(409, "Review changed or expired. Review again.")
 	}
+	if rec.Operation.Delivery == "git" {
+		rec.Operation.State = "pendingGit"
+		rec.Operation.NextCheck = "Review the proposed HelmRelease in Git. Wait for reconciliation of the matching operation."
+	}
 	accepted, won, err := acceptApplication(s.Activity.db, rec)
 	if err != nil {
 		return storeError(err)
+	}
+	if accepted.Operation.State == "pendingGit" {
+		return outputGitProposal(w, accepted, spec)
 	}
 	if won {
 		armed := accepted
@@ -224,4 +253,19 @@ func (e *installationEngine) retry(rec applicationRecord) (prior applicationReco
 		err = storeError(err)
 	}
 	return
+}
+
+// Recreate a proposal only for the original, revalidated confirmation.
+// Neither browser answers nor the manifest belong in the durable journal.
+func outputGitProposal(w http.ResponseWriter, rec applicationRecord, spec map[string]any) error {
+	if rec.Flux == nil || !rec.Flux.Git || rec.Operation.State != "pendingGit" || rec.SpecDigest != a.Digest(spec) {
+		return kube.E(409, "Git proposal unavailable")
+	}
+	data, err := json.MarshalIndent(controllerObject(rec, spec).Object, "", "  ")
+	if err != nil {
+		return kube.E(409, "Cannot generate the reviewed proposal")
+	}
+	rec.Operation.Proposal = string(data)
+	output(w, 202, rec.Operation)
+	return nil
 }
