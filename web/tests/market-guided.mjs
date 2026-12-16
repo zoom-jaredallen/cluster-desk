@@ -1,6 +1,202 @@
 // Real application shell, isolated catalog and controller responses.
 import assert from "node:assert/strict";
+// Chrome sometimes rounds a few antialiased icon edges differently on wide
+// surfaces. Compare decoded pixels only when the two PNGs differ.
+async function sameHome(page, first, second) {
+  if (first.equals(second)) return true;
+  return page.evaluate(
+    async (sources) => {
+      const [a, b] = await Promise.all(
+        sources.map(async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, image.width, image.height);
+        }),
+      );
+      if (a.width !== b.width || a.height !== b.height) return false;
+      let changed = 0;
+      for (let i = 0; i < a.data.length; i += 4) {
+        let delta = 0;
+        for (let channel = 0; channel < 4; channel++)
+          delta = Math.max(
+            delta,
+            Math.abs(a.data[i + channel] - b.data[i + channel]),
+          );
+        if (delta > 8 || (delta && ++changed > 8)) return false;
+      }
+      return true;
+    },
+    [first, second].map(
+      (buffer) => "data:image/png;base64," + buffer.toString("base64"),
+    ),
+  );
+}
 export function guidedTests(test, fixture, base) {
+  test("Guided catalog · preserves illustrated Discover in both themes", async (t) => {
+    const { page } = await fixture(t);
+    let mounted = false,
+      requests = 0;
+    await page.route("**/api/v1/session", (r) =>
+      r.fulfill({
+        json: {
+          authenticated: true,
+          mode: "local",
+          writable: true,
+          clusterName: "Home lab",
+          applicationCatalog: mounted,
+          applicationAdmin: true,
+          persistentState: true,
+          loginURL: "",
+          uploadConfigured: false,
+        },
+      }),
+    );
+    await page.route("**/api/v1/marketplace/applications**", (r) => {
+      requests++;
+      return r.fulfill({ json: { items: [], categories: [], warnings: [] } });
+    });
+    await page.route("**/api/v1/extensions", (r) =>
+      r.fulfill({
+        json: {
+          revision: "home",
+          items: [
+            {
+              name: "flux-sources",
+              version: "1.1.0",
+              enabled: true,
+              verified: true,
+            },
+          ],
+          packages: ["1.1.0", "1.0.0"].map((version) => ({
+            id: "flux-sources",
+            version,
+            title: "Flux Sources",
+            publisher: "Cluster Desk",
+            kind: "viewer",
+            repository: "viewers",
+            source: "Bundled",
+            architectures: [],
+            digest: version,
+          })),
+        },
+      }),
+    );
+    await page.route("**/api/v1/catalog", (r) =>
+      r.fulfill({
+        json: {
+          entries: [
+            {
+              id: "cert-manager",
+              name: "cert-manager",
+              version: "v1.21.3",
+              moduleId: "certificates",
+              description:
+                "Issue and renew TLS certificates through Kubernetes resources.",
+              state: "detected",
+              checks: [],
+            },
+            {
+              id: "flux",
+              name: "Flux",
+              version: "v2.10.1",
+              moduleId: "gitops",
+              description:
+                "Reconcile Kubernetes configuration and Helm releases from Git.",
+              state: "detected",
+              checks: [],
+            },
+          ],
+        },
+      }),
+    );
+    const home = page.locator("main");
+    const button = (name) => home.getByRole("button", { name, exact: true });
+    const baseline = new Map();
+    for (const enabled of [false, true]) {
+      mounted = enabled;
+      if (enabled) await page.reload();
+      else await page.goto(base() + "/#/marketplace?namespace=lab");
+      await home.getByText("Lights on at sunset.").waitFor();
+      await home.getByText("Flux Sources", { exact: true }).first().waitFor();
+      await home.getByText("Controller catalog").waitFor();
+      assert.deepEqual(
+        await home.locator(".market-shelf strong").allTextContents(),
+        ["NGINX", "Pi-hole", "Home Assistant"],
+      );
+      await button("Infrastructure").waitFor();
+      await page.addStyleTag({
+        content:
+          "* { transition: none !important; animation: none !important; }",
+      });
+      for (const width of [390, 1440, 2880]) {
+        await page.setViewportSize({
+          width,
+          height: width === 390 ? 844 : 1150,
+        });
+        for (const dark of [false, true]) {
+          const key = "home-" + width + "-" + (dark ? "dark" : "light");
+          await page.evaluate(async (dark) => {
+            document.documentElement.classList.toggle("vm-dark", dark);
+            await document.fonts.ready;
+            await Promise.all(
+              Array.from(
+                document.querySelectorAll(".market-feature"),
+                async (el) => {
+                  const url =
+                    getComputedStyle(el).backgroundImage.match(
+                      /url\("([^"]+)"\)/,
+                    )?.[1];
+                  if (url) {
+                    const image = new Image();
+                    image.src = url;
+                    await image.decode();
+                  }
+                },
+              ),
+            );
+            await new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            );
+          }, dark);
+          const pixels = await home.screenshot({
+            animations: "disabled",
+            caret: "hide",
+            path: process.env.GUIDE_CAPTURE
+              ? process.env.GUIDE_CAPTURE +
+                "/" +
+                (enabled ? "" : "base-") +
+                key +
+                ".png"
+              : undefined,
+          });
+          if (enabled)
+            assert.ok(
+              await sameHome(page, baseline.get(key), pixels),
+              key + " changed on mount",
+            );
+          else baseline.set(key, pixels);
+        }
+      }
+    }
+    assert.equal(requests, 0);
+    await button("Applications").click();
+    await home.getByRole("region", { name: "Application catalog" }).waitFor();
+    await button("Discover").click();
+    await home.getByText("Lights on at sunset.").waitFor();
+    const search = page.getByRole("searchbox", { name: "Search apps" });
+    await search.fill("jellyfin");
+    await home.getByRole("region", { name: "Application catalog" }).waitFor();
+    await search.fill("");
+    await home.getByText("Apps for your cluster").waitFor();
+    await button("Infrastructure").click();
+    await page.waitForURL(/view=infrastructure/);
+  });
   for (const [id, title, chartDefault] of [
     ["jellyfin", "Jellyfin", ""],
     ["plex", "Plex", ""],

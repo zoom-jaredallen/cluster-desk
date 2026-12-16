@@ -91,22 +91,29 @@ export function Marketplace({
   installed: Set<string>;
 }) {
   const viewers = marketTab();
-  const guided = marketParams().get("guided") === "1" ||
-    (identity?.applicationCatalog && marketParams().get("guided") !== "0");
-  const catalog = !viewers && guided && !marketParams().has("package");
+  const params = marketParams();
+  const query = params.get("search") ?? "";
+  const explicit = params.get("guided") === "1";
+  const guided = explicit || (identity?.applicationCatalog && params.get("guided") !== "0");
+  // Mounting a catalog must leave the illustrated Discover page intact.
+  const catalog = !viewers && !params.has("package") && guided &&
+    (explicit || !!query.trim());
   const registry = useData<ExtensionInventory>(
     catalog || viewers === "infrastructure" || viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
     revision,
   );
   const [, redraw] = useState(0);
-  const query = marketParams().get("search") ?? "";
   function setQuery(value: string) {
     history.replaceState(history.state, "", marketURL({ search: value }));
     redraw((n) => n + 1);
   }
   function showViewers(view: MarketTab | null) {
+    const applications = view === "applications" && identity?.applicationCatalog;
     location.hash = marketURL({
-      view: view ?? "",
+      view: applications ? "" : view ?? "",
+      guided: applications ? "1" : "",
+      search: "",
+      operation: "",
       chart: "",
       release: "",
       releaseUID: "",

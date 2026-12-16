@@ -2,7 +2,7 @@
 
 ## Guided application installation
 
-The guided catalog is a feature-branch preview. It appears in **Discover** when a signed application directory is mounted. Use **Browse built-in packages** for the existing catalog. A mounted directory, a signed listing and a compatible plan each prove different things. The host still requires independent controller qualification before accepting a new review. This build leaves production dispatch disabled.
+The guided catalog is a feature-branch preview. **Discover** keeps its illustrated home, app shortcuts, viewers and controller catalog. With a signed application directory mounted, choose **Applications** or enter an app name in search to open guided browsing. Choose **Discover** to return home. **Browse built-in packages** keeps the original search results available. A mounted directory, a signed listing and a compatible plan each prove different things. The host still requires independent controller qualification before accepting a new review. This build leaves production dispatch disabled.
 
 1. Search by application name, ID or publisher. Check the source, chart version, architectures and profile. Select **Configure**.
 2. Check **Namespace**. Cluster Desk uses a documented chart default when present, then the lowercase application ID such as `plex`, `jellyfin` or `stirling-pdf`. You can select an existing authorized namespace. Changing it clears volume choices.
