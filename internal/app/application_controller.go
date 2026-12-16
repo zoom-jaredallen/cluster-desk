@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/base64"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -44,7 +45,7 @@ func (in controllerInput) spec(ctx context.Context, k *kube.Clients, p preparedA
 	if applicationDiscoveryFailure(err).State != a.Missing {
 		return nil, kube.E(503, "Cannot exclude controller value overrides")
 	}
-	return map[string]any{"chartContent": base64.StdEncoding.EncodeToString(in.archive), "valuesContent": string(p.values), "jobImage": in.image, "targetNamespace": p.grant.Namespace, "failurePolicy": "abort"}, nil
+	return map[string]any{"chartContent": base64.StdEncoding.EncodeToString(in.archive), "valuesContent": string(p.values), "jobImage": in.image, "targetNamespace": p.grant.Namespace, "driver": "secret", "failurePolicy": "abort"}, nil
 }
 
 func submitApplication(ctx context.Context, k *kube.Clients, rec applicationRecord, spec map[string]any) applicationRecord {
@@ -98,13 +99,31 @@ func observeApplication(ctx context.Context, k *kube.Clients, rec applicationRec
 		if applicationDiscoveryFailure(err).State != a.Missing {
 			return rec, kube.SDKError(err)
 		}
-		if rec.Operation.State != "denied" {
+		if rec.Operation.State != "denied" && rec.Operation.State != "reserved" {
 			rec.Operation.State = "unknown"
 			rec.Operation.NextCheck = "No matching controller object found. Verify Activity and the cluster before retrying."
 		}
 		return rec, nil
 	}
-	return inspectApplicationOwner(rec, obj), nil
+	rec = inspectApplicationOwner(rec, obj)
+	if rec.Operation.State == "investigate" {
+		return rec, nil
+	}
+	cfg := applicationChart
+	cfg.Resource = "helmchartconfigs"
+	_, err = d.Resource(cfg).Namespace(rec.Scope.Namespace).Get(ctx, rec.Operation.Name, meta.GetOptions{})
+	if err == nil {
+		rec.Operation.State = "investigate"
+		rec.Operation.NextCheck = "A HelmChartConfig can override this installation. Verify effective values."
+		return rec, nil
+	}
+	if applicationDiscoveryFailure(err).State != a.Missing {
+		return rec, kube.E(503, "Verify controller overrides before relying on this operation")
+	}
+	if rec.Operation.State == "reconciling" {
+		return observePrivateInventory(ctx, k, rec)
+	}
+	return rec, nil
 }
 
 func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *http.Client) error {
@@ -136,6 +155,10 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 		return kube.E(404, "Installation record unavailable")
 	}
 	rec := rows[0]
+	if id != "" && rec.Operation.State == "superseded" {
+		output(w, 200, rec.Operation)
+		return nil
+	}
 	if name != "" && rec.Operation.UID != uid {
 		return kube.E(409, "Release identity changed")
 	}
@@ -143,7 +166,7 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 	if err != nil {
 		return err
 	}
-	if next.Operation != rec.Operation {
+	if next.Operation != rec.Operation || !maps.Equal(next.UIDs, rec.UIDs) {
 		if err := saveApplicationObservation(db, rec, next); err != nil {
 			return storeError(err)
 		}

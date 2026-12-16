@@ -2,23 +2,26 @@
 package client
 
 type ApplicationReviewRequest struct {
-	Intent     ApplicationIntent `json:"intent"`
-	PlanDigest string            `json:"planDigest"`
+	RecoverOperation string            `json:"recoverOperation,omitempty"`
+	Intent           ApplicationIntent `json:"intent"`
+	PlanDigest       string            `json:"planDigest"`
 }
 
 type ApplicationReview struct {
-	Assessment     ApplicationAssessment `json:"assessment"`
-	Objects        []string              `json:"objects"`
-	RetainClaims   []string              `json:"retainClaims"`
-	ChartDigest    string                `json:"chartDigest"`
-	ValuesDigest   string                `json:"valuesDigest"`
-	RenderDigest   string                `json:"renderDigest"`
-	InstallerImage string                `json:"installerImage"`
-	ReviewToken    string                `json:"reviewToken"`
-	ExpiresAt      string                `json:"expiresAt"`
+	RecoverOperation string                `json:"recoverOperation,omitempty"`
+	Assessment       ApplicationAssessment `json:"assessment"`
+	Objects          []string              `json:"objects"`
+	RetainClaims     []string              `json:"retainClaims"`
+	ChartDigest      string                `json:"chartDigest"`
+	ValuesDigest     string                `json:"valuesDigest"`
+	RenderDigest     string                `json:"renderDigest"`
+	InstallerImage   string                `json:"installerImage"`
+	ReviewToken      string                `json:"reviewToken"`
+	ExpiresAt        string                `json:"expiresAt"`
 }
 
 type ApplicationConfirmation struct {
+	RecoverOperation string            `json:"recoverOperation,omitempty"`
 	Intent           ApplicationIntent `json:"intent"`
 	PlanDigest       string            `json:"planDigest"`
 	ReviewToken      string            `json:"reviewToken"`

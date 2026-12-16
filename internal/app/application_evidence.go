@@ -245,7 +245,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 				return emptyAssessment("blocked", "values", "Verify approved settings.")
 			}
 			prepared.report = report
-			plan.Digest = a.Digest([]any{in.Package, grant, plan.Digest})
+			plan.Digest = a.Digest([]any{in.Package, pkg.RootRevision, pkg.RootDigest, grant, plan.Digest})
 		}
 	}
 	out := assessment(plan, p, report)

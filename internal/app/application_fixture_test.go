@@ -40,6 +40,8 @@ func (f privateFixture) Resolve(_ context.Context, key catalog.ApplicationIdenti
 func applicationFixture(t *testing.T) privateFixture {
 	t.Helper()
 	var f privateFixture
+	f.pkg.RootDigest = "root"
+	f.pkg.RootRevision = 1
 	var s a.Scenario
 	for name, dest := range map[string]any{"scenario.json": &s, "chart.lock.json": &f.pkg.Lock, "template.yaml": &f.pkg.Template} {
 		b, e := starter.Starter.ReadFile("jellyfin/" + name)

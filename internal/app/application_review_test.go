@@ -48,6 +48,9 @@ func TestApplicationConfirmation(t *testing.T) {
 						return
 					}
 					owner.SetUID("owned")
+					if driver, _, _ := u.NestedString(owner.Object, "spec", "driver"); driver != "secret" {
+						t.Error("review K3s default Helm storage driver explicitly")
+					}
 					if mode == "lost" {
 						w.WriteHeader(500)
 						return
@@ -120,6 +123,10 @@ func TestApplicationConfirmation(t *testing.T) {
 			flags.replaced.Store(true)
 			invoke(in, true, 409, nil)
 			flags.replaced.Store(false)
+			f.pkg.RootDigest = "replaced"
+			engine.resolver = f
+			invoke(in, true, 409, nil)
+			f.pkg.RootDigest = "root"
 			f.grant.Signer = "revoked"
 			engine.resolver = f
 			invoke(in, true, 409, nil)
@@ -147,6 +154,19 @@ func TestApplicationConfirmation(t *testing.T) {
 				t.Fatal("redispatch after restart")
 			}
 			if mode == "denied" {
+				engine.qualify = func(context.Context, *kube.Clients, preparedApplication, client.ApplicationIntent) (controllerInput, error) {
+					return controllerInput{archive, "docker.io/rancher/klipper-helm@sha256:" + strings.Repeat("a", 64)}, nil
+				}
+				invoke(request, false, 409, nil)
+				request.RecoverOperation = op.Id
+				invoke(request, false, 200, &review)
+				in.RecoverOperation = op.Id
+				in.IdempotencyKey = deskID()
+				in.ReviewToken = review.ReviewToken
+				invoke(in, true, 202, &retry)
+				if retry.Id == op.Id || writes.Load() != 2 {
+					t.Fatal("explicit recovery failed")
+				}
 				return
 			}
 			observe := func(state string) {
@@ -161,7 +181,11 @@ func TestApplicationConfirmation(t *testing.T) {
 					t.Fatal(err, w.Body.String())
 				}
 			}
+			engine.server.Writes = false
 			observe("reconciling")
+			override.Store(true)
+			observe("investigate")
+			override.Store(false)
 			mu.Lock()
 			owner.SetUID("replaced")
 			mu.Unlock()

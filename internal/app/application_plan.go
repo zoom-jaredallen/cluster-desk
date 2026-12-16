@@ -111,6 +111,7 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 }
 
 type preparedApplication struct {
+	render        []byte
 	assessment    client.ApplicationAssessment
 	grant         applicationApproval
 	report        a.Report
@@ -141,6 +142,7 @@ func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolv
 		result.assessment = emptyAssessment("blocked", "policy", "Ask the administrator to qualify this package and private profile for the namespace.")
 		return result, nil
 	}
+	result.render = render
 	result.grant = approval
 	result.archiveDigest = pkg.Lock.ArchiveDigest
 	result.assessment = assessApplication(ctx, k, in, pkg, prof, approval, render, &result)

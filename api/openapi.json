@@ -10293,6 +10293,9 @@
       "ApplicationReviewRequest": {
         "type": "object",
         "properties": {
+          "recoverOperation": {
+            "type": "string"
+          },
           "intent": {
             "$ref": "#/components/schemas/ApplicationIntent"
           },
@@ -10309,6 +10312,9 @@
       "ApplicationReview": {
         "type": "object",
         "properties": {
+          "recoverOperation": {
+            "type": "string"
+          },
           "assessment": {
             "$ref": "#/components/schemas/ApplicationAssessment"
           },
@@ -10359,6 +10365,9 @@
       "ApplicationConfirmation": {
         "type": "object",
         "properties": {
+          "recoverOperation": {
+            "type": "string"
+          },
           "intent": {
             "$ref": "#/components/schemas/ApplicationIntent"
           },

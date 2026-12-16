@@ -50,7 +50,7 @@ func TestApplicationJournal(t *testing.T) {
 	defer db.Close()
 	replay := newApplicationRecord(scope, input)
 	got, won, e := acceptApplication(db, replay)
-	if e != nil || won || got.Operation.Id != rec.Operation.Id || got.Operation.State != "unknown" {
+	if e != nil || won || got.Operation.Id != rec.Operation.Id || got.Operation.State != "reserved" {
 		t.Fatal("lost acceptance after restart", e)
 	}
 	input.Intent.Profile = "changed"

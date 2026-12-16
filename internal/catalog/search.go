@@ -158,6 +158,8 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 
 // VerifiedApplication holds an offline inventory artifact, not an installation grant.
 type VerifiedApplication struct {
+	RootDigest    string       `json:"-"`
+	RootRevision  int          `json:"-"`
 	Template      app.Template `json:"template"`
 	Lock          app.Lock     `json:"lock"`
 	Documentation string       `json:"documentation"`
@@ -184,7 +186,13 @@ func readApplication(state *directoryState, k ApplicationIdentity, row client.Ap
 
 // Resolve rechecks the selected artifact and its source for scoped planning.
 func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (VerifiedApplication, string, error) {
-	d.CheckUpdates(ctx)
+	// Never use a cached listing as installation authority. Reverify the
+	// mounted roots even during the discovery polling interval.
+	if d.mount != nil {
+		if err := d.Refresh(ctx, d.mount, d.policy); err != nil {
+			return VerifiedApplication{}, "", err
+		}
+	}
 	state := d.current()
 	row, err := k.resolve(state)
 	if err != nil {
@@ -200,5 +208,8 @@ func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (Verifie
 	if d.current().revision != state.revision {
 		return VerifiedApplication{}, "", ErrCursor
 	}
-	return pkg, state.sources[k.Repository].signer, nil
+	source := state.sources[k.Repository]
+	pkg.RootDigest = source.hash
+	pkg.RootRevision = source.root.Revision
+	return pkg, source.signer, nil
 }

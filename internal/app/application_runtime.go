@@ -1,0 +1,226 @@
+package app
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"io"
+	"maps"
+	"strings"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	apps "k8s.io/api/apps/v1"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	kyaml "k8s.io/apimachinery/pkg/util/yaml"
+	"sigs.k8s.io/yaml"
+)
+
+// Persist only hashes of the reviewed private workload properties. This is
+// a drift signal, never evidence that an application is reachable or usable.
+func workloadFingerprint(d *apps.Deployment) string {
+	pod := d.Spec.Template.Spec.DeepCopy()
+	// API defaults the deprecated alias and the following Pod and probe fields.
+	pod.DeprecatedServiceAccount = ""
+	if pod.RestartPolicy == "" {
+		pod.RestartPolicy = core.RestartPolicyAlways
+	}
+	if pod.DNSPolicy == "" {
+		pod.DNSPolicy = core.DNSClusterFirst
+	}
+	if pod.SchedulerName == "" {
+		pod.SchedulerName = core.DefaultSchedulerName
+	}
+	if pod.TerminationGracePeriodSeconds == nil {
+		v := int64(30)
+		pod.TerminationGracePeriodSeconds = &v
+	}
+	if pod.SecurityContext == nil {
+		pod.SecurityContext = &core.PodSecurityContext{}
+	}
+	for _, group := range [][]core.Container{pod.Containers, pod.InitContainers} {
+		for i := range group {
+			c := &group[i]
+			if c.ImagePullPolicy == "" {
+				c.ImagePullPolicy = core.PullIfNotPresent
+			}
+			if c.TerminationMessagePath == "" {
+				c.TerminationMessagePath = core.TerminationMessagePathDefault
+			}
+			if c.TerminationMessagePolicy == "" {
+				c.TerminationMessagePolicy = core.TerminationMessageReadFile
+			}
+			for j := range c.Ports {
+				if c.Ports[j].Protocol == "" {
+					c.Ports[j].Protocol = core.ProtocolTCP
+				}
+			}
+			for _, probe := range []*core.Probe{c.LivenessProbe, c.ReadinessProbe, c.StartupProbe} {
+				if probe == nil {
+					continue
+				}
+				if probe.TimeoutSeconds == 0 {
+					probe.TimeoutSeconds = 1
+				}
+				if probe.PeriodSeconds == 0 {
+					probe.PeriodSeconds = 10
+				}
+				if probe.SuccessThreshold == 0 {
+					probe.SuccessThreshold = 1
+				}
+				if probe.FailureThreshold == 0 {
+					probe.FailureThreshold = 3
+				}
+				if probe.HTTPGet != nil && probe.HTTPGet.Scheme == "" {
+					probe.HTTPGet.Scheme = core.URISchemeHTTP
+				}
+			}
+		}
+	}
+	replicas := int32(1)
+	if d.Spec.Replicas != nil {
+		replicas = *d.Spec.Replicas
+	}
+	return a.Digest([]any{d.Spec.Selector, d.Spec.Template.Labels, d.Spec.Template.Annotations, replicas, pod})
+}
+
+func serviceFingerprint(s *core.Service) string {
+	v := s.Spec
+	return a.Digest([]any{v.Type, v.Ports, v.Selector, v.ExternalIPs, v.ExternalName, v.LoadBalancerIP, v.PublishNotReadyAddresses, v.ClusterIP == "None"})
+}
+func accountFingerprint(sa *core.ServiceAccount) string {
+	return a.Digest([]any{sa.AutomountServiceAccountToken, sa.ImagePullSecrets, sa.Secrets})
+}
+
+func runtimeFingerprints(raw []byte) (map[string]string, error) {
+	out := map[string]string{}
+	r := kyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
+	invalid := kube.E(409, "Cannot verify the reviewed resource inventory")
+	for {
+		doc, err := r.Read()
+		if err == io.EOF {
+			return out, nil
+		}
+		var h meta.TypeMeta
+		if err != nil || yaml.Unmarshal(doc, &h) != nil {
+			return nil, invalid
+		}
+		switch h.Kind {
+		case "Service":
+			var s core.Service
+			if yaml.Unmarshal(doc, &s) != nil {
+				return nil, invalid
+			}
+			out[h.Kind+"/"+s.Name] = serviceFingerprint(&s)
+		case "Deployment":
+			var d apps.Deployment
+			if yaml.Unmarshal(doc, &d) != nil {
+				return nil, invalid
+			}
+			out[h.Kind+"/"+d.Name] = workloadFingerprint(&d)
+		case "ServiceAccount":
+			var sa core.ServiceAccount
+			if yaml.Unmarshal(doc, &sa) != nil {
+				return nil, invalid
+			}
+			out[h.Kind+"/"+sa.Name] = accountFingerprint(&sa)
+		default:
+			return nil, invalid
+		}
+	}
+}
+
+func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicationRecord) (applicationRecord, error) {
+	ns := rec.Scope.Namespace
+	api, err := k.CoreV1()
+	if err != nil {
+		return rec, err
+	}
+	workloads, err := k.AppsV1()
+	if err != nil {
+		return rec, err
+	}
+	rec.UIDs = maps.Clone(rec.UIDs)
+	if rec.UIDs == nil {
+		rec.UIDs = map[string]string{}
+	}
+	ready := true
+	var service *core.Service
+	drift := func(id string) (applicationRecord, error) {
+		rec.Operation.State = "investigate"
+		rec.Operation.NextCheck = "Verify ownership and reviewed settings for " + id + "."
+		return rec, nil
+	}
+	for _, id := range rec.Objects {
+		kind, name, _ := strings.Cut(id, "/")
+		var obj meta.Object
+		var fingerprint string
+		switch kind {
+		case "Deployment":
+			d, e := workloads.Deployments(ns).Get(ctx, name, meta.GetOptions{})
+			err = e
+			if e == nil {
+				obj = d
+				fingerprint = workloadFingerprint(d)
+				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.AvailableReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1
+			}
+		case "Service":
+			service, err = api.Services(ns).Get(ctx, name, meta.GetOptions{})
+			if err == nil {
+				obj = service
+				fingerprint = serviceFingerprint(service)
+			}
+		case "ServiceAccount":
+			sa, e := api.ServiceAccounts(ns).Get(ctx, name, meta.GetOptions{})
+			err = e
+			if e == nil {
+				obj = sa
+				fingerprint = accountFingerprint(sa)
+			}
+		default:
+			return drift(id)
+		}
+		if err != nil {
+			if applicationDiscoveryFailure(err).State != a.Missing {
+				return rec, kube.SDKError(err)
+			}
+			if rec.UIDs[id] != "" {
+				return drift(id)
+			}
+			ready = false
+			continue
+		}
+		labels := obj.GetAnnotations()
+		uid := string(obj.GetUID())
+		if uid == "" || obj.GetDeletionTimestamp() != nil || labels["meta.helm.sh/release-name"] != rec.Operation.Name || labels["meta.helm.sh/release-namespace"] != ns || rec.Fingerprints[id] != fingerprint || rec.UIDs[id] != "" && rec.UIDs[id] != uid {
+			return drift(id)
+		}
+		rec.UIDs[id] = uid
+	}
+	if !ready || service == nil {
+		return rec, nil
+	}
+	endpoints, err := k.DiscoveryV1()
+	if err != nil {
+		return rec, err
+	}
+	list, err := endpoints.EndpointSlices(ns).List(ctx, meta.ListOptions{LabelSelector: "kubernetes.io/service-name=" + service.Name, Limit: 50})
+	if err != nil {
+		return rec, kube.SDKError(err)
+	}
+	for i := range list.Items {
+		set := &list.Items[i]
+		if !meta.IsControlledBy(set, service) || set.DeletionTimestamp != nil {
+			continue
+		}
+		for _, ep := range set.Endpoints {
+			if ep.Conditions.Ready != nil && *ep.Conditions.Ready && len(ep.Addresses) > 0 {
+				rec.Operation.State = "endpointsReady"
+				rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
+				return rec, nil
+			}
+		}
+	}
+	return rec, nil
+}

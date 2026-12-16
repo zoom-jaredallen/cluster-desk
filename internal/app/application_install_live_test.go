@@ -100,4 +100,36 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		t.Fatal("check operation", op.State)
 	}
 	t.Log("one accepted owner after duplicate confirmation", review.ChartDigest, review.ValuesDigest)
+
+	for range 45 {
+		req := httptest.NewRequest("GET", "/operations/"+op.Id, nil)
+		req.SetPathValue("ns", ns)
+		req.SetPathValue("id", op.Id)
+		w := httptest.NewRecorder()
+		if err := engine.read(w, req, c); err != nil {
+			t.Fatal("observe", err)
+		}
+		var current client.ApplicationOperation
+		if json.Unmarshal(w.Body.Bytes(), &current) != nil || current.UID != op.UID {
+			t.Fatal("lost controller owner")
+		}
+		if current.State == "investigate" || current.State == "failed" {
+			t.Fatal(current.NextCheck)
+		}
+		if current.State == "endpointsReady" {
+			t.Log("ready workload and owned service endpoints")
+			health, err := c.Get(base + "/api/v1/namespaces/" + ns + "/services/http:test-jellyfin:service/proxy/health")
+			if err != nil {
+				t.Fatal("health proxy unavailable")
+			}
+			health.Body.Close()
+			t.Log("Kubernetes Service proxy health status", health.StatusCode)
+			if health.StatusCode != 200 {
+				t.Fatal("health check failed")
+			}
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
+	t.Fatal("readiness deadline")
 }

@@ -27,7 +27,7 @@ type installationEngine struct {
 }
 
 func (e *installationEngine) register(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
-	route("POST "+installationBase+"/review", false, e.change(false))
+	route("POST "+installationBase+"/review", true, e.change(false))
 	route("POST "+installationBase+"/confirm", true, e.change(true))
 	for _, suffix := range []string{"", "/{name}", "/operations/{id}"} {
 		route("GET "+installationBase+suffix, false, e.read)
@@ -38,7 +38,8 @@ func (e *installationEngine) scope(r *http.Request, k *kube.Clients) (applicatio
 	s := e.server
 	var scope applicationScope
 	ns := r.PathValue("ns")
-	if (s.Mode != "local" && s.Mode != "managed") || !s.permitWrite(r, planRoute) || reservedNamespace(ns) || !kube.Label(ns) {
+	allowed := s.Mode == "local" || s.Mode == "managed" && s.principal(r).role == "administrator" && s.managesNamespace(r, ns)
+	if !allowed || r.Method != http.MethodGet && !s.permitWrite(r, planRoute) || reservedNamespace(ns) || !kube.Label(ns) {
 		return scope, kube.E(403, "Choose an authorized application namespace")
 	}
 	if s.ClusterName == "" || s.Activity == nil || s.Activity.db == nil || s.Activity.path == "" {
@@ -75,6 +76,7 @@ func applicationSubmission(w http.ResponseWriter, r *http.Request, confirm bool)
 		return in, invalid
 	}
 	if !confirm {
+		in.RecoverOperation = review.RecoverOperation
 		in.Intent = review.Intent
 		in.PlanDigest = review.PlanDigest
 	}
@@ -127,6 +129,9 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		if plan.State != "eligible" || plan.PlanDigest != in.PlanDigest || prepared.grant.NamespaceUID != scope.NamespaceUID {
 			return kube.E(409, "The approved plan changed. Plan again.")
 		}
+		if err := s.Activity.db.View(func(tx state.Tx) error { _, err := rec.predecessor(tx); return err }); err != nil {
+			return storeError(err)
+		}
 		input, err := e.qualify(ctx, k, prepared, in.Intent)
 		if err != nil {
 			return err
@@ -137,55 +142,76 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		}
 		rec.SpecDigest = a.Digest(spec)
 		rec.Objects = prepared.report.Objects
-		binding := a.Digest([]any{scope, in.Intent, in.PlanDigest, rec.SpecDigest, rec.Objects})
+		rec.Fingerprints, err = runtimeFingerprints(prepared.render)
+		if err != nil || len(rec.Fingerprints) != len(rec.Objects) {
+			return kube.E(409, "Reviewed inventory changed")
+		}
+		binding := a.Digest([]any{scope, in.Intent, in.PlanDigest, rec.Recover, rec.SpecDigest, rec.Objects})
 		now := time.Now()
 		expiry, err := time.Parse(time.RFC3339, prepared.grant.ValidUntil)
 		if err != nil || !expiry.After(now) || ctx.Err() != nil {
 			return kube.E(409, "Review expired. Plan again.")
 		}
 		if !confirm {
-			token, err := e.tickets.issue(binding, now)
-			if err != nil {
-				return err
-			}
-			until := now.Add(applicationLifetime)
-			if until.After(expiry) {
-				until = expiry
-			}
-			claims := []string{}
-			for _, answer := range in.Intent.Answers {
-				if answer.Name != "" {
-					claims = append(claims, answer.Name)
-				}
-			}
-			slices.Sort(claims)
-			output(w, 200, client.ApplicationReview{Assessment: plan, Objects: rec.Objects, RetainClaims: claims, ChartDigest: prepared.archiveDigest, ValuesDigest: "sha256:" + deskDigest(prepared.values), RenderDigest: prepared.grant.RenderDigest, InstallerImage: input.image, ReviewToken: token, ExpiresAt: until.UTC().Format(time.RFC3339)})
+			return e.preview(w, in, rec, prepared, input, binding, now, expiry)
+		}
+		return e.confirm(w, r, k, in, rec, binding, now, spec)
+	}
+}
+
+func (e *installationEngine) preview(w http.ResponseWriter, in client.ApplicationConfirmation, rec applicationRecord, prepared preparedApplication, input controllerInput, binding string, now, expiry time.Time) error {
+	token, err := e.tickets.issue(binding, now)
+	if err != nil {
+		return err
+	}
+	until := now.Add(applicationLifetime)
+	if until.After(expiry) {
+		until = expiry
+	}
+	claims := []string{}
+	for _, answer := range in.Intent.Answers {
+		if answer.Name != "" {
+			claims = append(claims, answer.Name)
+		}
+	}
+	slices.Sort(claims)
+	output(w, 200, client.ApplicationReview{RecoverOperation: rec.Recover, Assessment: prepared.assessment, Objects: rec.Objects, RetainClaims: claims, ChartDigest: prepared.archiveDigest, ValuesDigest: "sha256:" + deskDigest(prepared.values), RenderDigest: prepared.grant.RenderDigest, InstallerImage: input.image, ReviewToken: token, ExpiresAt: until.UTC().Format(time.RFC3339)})
+	return nil
+}
+
+func (e *installationEngine) confirm(w http.ResponseWriter, r *http.Request, k *kube.Clients, in client.ApplicationConfirmation, rec applicationRecord, binding string, now time.Time, spec map[string]any) error {
+	s := e.server
+	if !e.tickets.consume(in.ReviewToken, binding, now) {
+		if prior, ok, err := e.retry(rec); err == nil && ok {
+			output(w, 202, prior.Operation)
 			return nil
 		}
-		if !e.tickets.consume(in.ReviewToken, binding, now) {
-			if prior, ok, err := e.retry(rec); err == nil && ok {
-				output(w, 202, prior.Operation)
-				return nil
-			}
-			return kube.E(409, "Review changed or expired. Review again.")
-		}
-		accepted, won, err := acceptApplication(s.Activity.db, rec)
-		if err != nil {
-			return storeError(err)
-		}
-		if won {
-			// The transaction is committed before the first remote write. A closing
-			// browser must not cancel a submission that already owns the release name.
-			dispatch, stop := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
-			defer stop()
-			observed := submitApplication(dispatch, k, accepted, spec)
-			if saveApplicationObservation(s.Activity.db, accepted, observed) == nil {
-				accepted = observed
-			}
-		}
-		output(w, 202, accepted.Operation)
-		return nil
+		return kube.E(409, "Review changed or expired. Review again.")
 	}
+	accepted, won, err := acceptApplication(s.Activity.db, rec)
+	if err != nil {
+		return storeError(err)
+	}
+	if won {
+		armed := accepted
+		armed.Operation.State = "unknown"
+		armed.Operation.NextCheck = "Verify the controller object and operation marker before retrying."
+		if err := saveApplicationObservation(s.Activity.db, accepted, armed); err != nil {
+			output(w, 202, accepted.Operation)
+			return nil
+		}
+		accepted = armed
+		// The transaction is committed before the first remote write. A closing
+		// browser must not cancel a submission that already owns the release name.
+		dispatch, stop := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
+		defer stop()
+		observed := submitApplication(dispatch, k, accepted, spec)
+		if saveApplicationObservation(s.Activity.db, accepted, observed) == nil {
+			accepted = observed
+		}
+	}
+	output(w, 202, accepted.Operation)
+	return nil
 }
 
 func (e *installationEngine) retry(rec applicationRecord) (prior applicationRecord, ok bool, err error) {

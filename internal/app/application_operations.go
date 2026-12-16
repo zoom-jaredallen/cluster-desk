@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -14,17 +15,18 @@ import (
 
 type applicationScope struct{ Cluster, Namespace, NamespaceUID, Actor, Mode string }
 type applicationRecord struct {
-	Scope                    applicationScope
-	Operation                client.ApplicationOperation
-	Key, Request, SpecDigest string
-	Objects                  []string
+	Fingerprints, UIDs                map[string]string
+	Scope                             applicationScope
+	Operation                         client.ApplicationOperation
+	Key, Request, SpecDigest, Recover string
+	Objects                           []string
 }
 
 const applicationPrefix = "installation/"
 
 func newApplicationRecord(scope applicationScope, in client.ApplicationConfirmation) applicationRecord {
-	return applicationRecord{Scope: scope, Key: a.Digest([]any{scope, in.IdempotencyKey}), Request: a.Digest(in),
-		Operation: client.ApplicationOperation{Id: deskID(), Name: in.Intent.Name, Namespace: scope.Namespace, Package: in.Intent.Package, Profile: in.Intent.Profile, PlanDigest: in.PlanDigest, AcceptedAt: time.Now().UTC().Format(time.RFC3339Nano), State: "unknown", NextCheck: "Verify the controller object and operation marker before retrying."}}
+	return applicationRecord{Scope: scope, Recover: in.RecoverOperation, Key: a.Digest([]any{scope, in.IdempotencyKey}), Request: a.Digest(in),
+		Operation: client.ApplicationOperation{Id: deskID(), Name: in.Intent.Name, Namespace: scope.Namespace, Package: in.Intent.Package, Profile: in.Intent.Profile, PlanDigest: in.PlanDigest, AcceptedAt: time.Now().UTC().Format(time.RFC3339Nano), State: "reserved", NextCheck: "Check the operation before starting a new review."}}
 }
 
 // Keep dispatch fences in local database metadata. They outlive Activity
@@ -41,6 +43,28 @@ func applicationRetry(tx state.Tx, rec applicationRecord) (applicationRecord, bo
 	return prior, true, nil
 }
 
+func (rec applicationRecord) target() string {
+	return "installation-target/" + a.Digest([]any{rec.Scope.Cluster, rec.Scope.NamespaceUID, rec.Operation.Name})
+}
+
+// The planner has independently required absence of the release and all
+// rendered names. Explicit recovery can replace only an unsent reservation
+// or a definitive denial. An ambiguous network result remains fenced.
+func (rec applicationRecord) predecessor(tx state.Tx) (applicationRecord, error) {
+	var old applicationRecord
+	key := tx.Get(state.Meta, rec.target())
+	if key == nil && rec.Recover == "" {
+		return old, nil
+	}
+	if key == nil || rec.Recover == "" || json.Unmarshal(tx.Get(state.Meta, applicationPrefix+string(key)), &old) != nil ||
+		old.Key != string(key) || old.Scope != rec.Scope || old.Operation.Name != rec.Operation.Name ||
+		old.Operation.Id != rec.Recover || old.Operation.UID != "" || old.Operation.Package != rec.Operation.Package ||
+		old.Operation.State != "denied" && old.Operation.State != "reserved" {
+		return old, kube.E(409, "Inspect the prior application operation. Only a denied or unsent request can be reviewed again.")
+	}
+	return old, nil
+}
+
 func acceptApplication(db state.Store, rec applicationRecord) (applicationRecord, bool, error) {
 	won := false
 	err := db.Update(func(tx state.Tx) error {
@@ -52,11 +76,18 @@ func acceptApplication(db state.Store, rec applicationRecord) (applicationRecord
 			rec = prior
 			return nil
 		}
-		target := "installation-target/" + a.Digest([]any{rec.Scope.Cluster, rec.Scope.NamespaceUID, rec.Operation.Name})
-		if tx.Get(state.Meta, target) != nil {
-			return kube.E(409, "An installation already owns this name. Inspect its operation before retrying.")
+		old, err := rec.predecessor(tx)
+		if err != nil {
+			return err
 		}
-		if err := tx.Put(state.Meta, target, []byte(rec.Operation.Id)); err != nil {
+		if rec.Recover != "" {
+			old.Operation.State = "superseded"
+			old.Operation.NextCheck = "A separate recovery operation was accepted."
+			if err := putRecord(tx, state.Meta, applicationPrefix+old.Key, old); err != nil {
+				return err
+			}
+		}
+		if err := tx.Put(state.Meta, rec.target(), []byte(rec.Key)); err != nil {
 			return err
 		}
 		if err := putRecord(tx, state.Meta, applicationPrefix+rec.Key, rec); err != nil {
@@ -80,7 +111,7 @@ func readApplications(db state.Store, scope applicationScope, name, id string) (
 			if json.Unmarshal(v, &rec) != nil || applicationPrefix+rec.Key != k {
 				return kube.E(503, "Installation records unavailable")
 			}
-			if rec.Scope == scope && (name == "" || name == rec.Operation.Name) && (id == "" || id == rec.Operation.Id) {
+			if (id != "" || rec.Operation.State != "superseded") && rec.Scope == scope && (name == "" || name == rec.Operation.Name) && (id == "" || id == rec.Operation.Id) {
 				rows = append(rows, rec)
 			}
 			return nil
@@ -96,10 +127,11 @@ func saveApplicationObservation(db state.Store, before, after applicationRecord)
 		if err != nil {
 			return err
 		}
-		if !ok || current.Operation != before.Operation || current.Operation.UID != "" && after.Operation.UID != current.Operation.UID {
+		if !ok || current.Operation != before.Operation || !maps.Equal(current.UIDs, before.UIDs) || current.Operation.UID != "" && after.Operation.UID != current.Operation.UID {
 			return kube.E(409, "Installation changed. Refresh the operation.")
 		}
 		current.Operation = after.Operation
+		current.UIDs = after.UIDs
 		return putRecord(tx, state.Meta, applicationPrefix+current.Key, current)
 	})
 }
