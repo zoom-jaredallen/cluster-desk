@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -45,31 +46,60 @@ func Values(t Template, s Scenario) (map[string]any, error) {
 	if err := json.Unmarshal(canonical(prof.Configuration.FixedValues), &out); err != nil || out == nil {
 		return nil, fmt.Errorf("invalid fixed values")
 	}
-	put := func(keys []string, val any) {
-		cur := out
+	// The path is part of the validated template. Only an existing,
+	// fixed list index may be traversed. Neither indices nor the surrounding
+	// object structure are supplied by the installer.
+	put := func(keys []string, val any) error {
+		var cur any = out
 		for _, k := range keys[:len(keys)-1] {
-			if cur[k] == nil {
-				cur[k] = map[string]any{}
+			switch v := cur.(type) {
+			case map[string]any:
+				if _, exists := v[k]; !exists {
+					v[k] = map[string]any{}
+				}
+				cur = v[k]
+			case []any:
+				idx, err := strconv.Atoi(k)
+				if err != nil || idx < 0 || idx >= len(v) || strconv.Itoa(idx) != k {
+					return fmt.Errorf("invalid fixed list index")
+				}
+				cur = v[idx]
+			default:
+				return fmt.Errorf("invalid binding parent")
 			}
-			cur = cur[k].(map[string]any)
 		}
-		cur[keys[len(keys)-1]] = val
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return fmt.Errorf("binding requires an object")
+		}
+		last := keys[len(keys)-1]
+		if _, exists := m[last]; exists {
+			return fmt.Errorf("binding overlaps fixed settings")
+		}
+		m[last] = val
+		return nil
 	}
 	answers := plan.bind(prof, s.Intent, s.Snapshot)
 	for _, f := range prof.Configuration.Inputs {
 		if val, ok := answers[f.ID]; ok {
-			put(f.ValuesPath, val)
+			if err := put(f.ValuesPath, val); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, c := range prof.Credentials {
-		put(c.SecretNamePath, answers[c.ID])
+		if err := put(c.SecretNamePath, answers[c.ID]); err != nil {
+			return nil, err
+		}
 	}
 	for _, e := range prof.Networking.Endpoints {
 		if len(e.ServiceTypePath) == 0 {
 			continue
 		}
 		idx := slices.IndexFunc(e.Options, func(o Option) bool { return o.ID == plan.Selected[e.ID] })
-		put(e.ServiceTypePath, e.Options[idx].ServiceType)
+		if err := put(e.ServiceTypePath, e.Options[idx].ServiceType); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

@@ -303,6 +303,9 @@ func (inv inventory) resolves(selector map[string]string, port core.ServicePort,
 		}
 		for _, c := range pod.Spec.Containers {
 			for _, cp := range c.Ports {
+				if cp.Protocol == "" {
+					cp.Protocol = core.ProtocolTCP
+				}
 				if int(cp.ContainerPort) != target || string(cp.Protocol) != proto {
 					continue
 				}

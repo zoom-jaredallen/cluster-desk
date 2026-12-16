@@ -261,3 +261,42 @@ func TestPrivateAdapterRejectsNativeTLS(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestExistingArrayBinding(t *testing.T) {
+	c := casesForTest(t)[1]
+	p := &c.Template.Spec.Deployment.Profiles[0]
+	cfg := &p.Configuration
+	cfg.FixedValues["extraVolumes"] = []any{map[string]any{"name": "media", "persistentVolumeClaim": map[string]any{"readOnly": true}}}
+	path := []string{"extraVolumes", "0", "persistentVolumeClaim", "claimName"}
+	cfg.Inputs[1].ValuesPath = path
+	if err := c.Template.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.Pass.Policy.PackageDigest = Digest(c.Template)
+	values, err := Values(c.Template, c.Pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := func(tree map[string]any) map[string]any {
+		return tree["extraVolumes"].([]any)[0].(map[string]any)["persistentVolumeClaim"].(map[string]any)
+	}
+	if claim(values)["claimName"] != c.Pass.Intent.Answers["media"] || claim(values)["readOnly"] != true || claim(cfg.FixedValues)["claimName"] != nil {
+		t.Fatal("unbounded binding or mutated locked values")
+	}
+	for _, invalid := range [][]string{{"extraVolumes", "0"}, {"extraVolumes", "01", "claimName"}, {"extraVolumes", "1", "claimName"}, {"extraVolumes", "0", "persistentVolumeClaim", "readOnly"}, {"extraVolumes", "-1", "claimName"}, {"extraVolumes", "0", "name", "overwrite"}} {
+		cfg.Inputs[1].ValuesPath = invalid
+		if c.Template.Validate() == nil {
+			t.Fatal("accepted invalid list mutation", invalid)
+		}
+	}
+}
+
+func TestImplicitContainerProtocol(t *testing.T) {
+	inv := inventory{pods: []core.PodTemplateSpec{{ObjectMeta: meta.ObjectMeta{Labels: map[string]string{"app": "example"}}, Spec: core.PodSpec{Containers: []core.Container{{Ports: []core.ContainerPort{{ContainerPort: 32400}}}}}}}}
+	resolve := func(protocol string) bool {
+		return inv.resolves(map[string]string{"app": "example"}, core.ServicePort{Port: 32400}, 32400, protocol)
+	}
+	if !resolve("TCP") || resolve("UDP") {
+		t.Fatal("omitted Kubernetes container protocol must resolve only as TCP")
+	}
+}

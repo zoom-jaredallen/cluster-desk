@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -215,6 +216,14 @@ func (p Profile) bindings() error {
 				return fmt.Errorf("invalid valuesPath segment")
 			}
 			if cur == nil {
+				continue
+			}
+			if list, ok := cur.([]any); ok {
+				idx, err := strconv.Atoi(k)
+				if err != nil || strconv.Itoa(idx) != k || idx < 0 || idx >= len(list) || j == len(b)-1 || list[idx] == nil {
+					return fmt.Errorf("valuesPath requires an existing fixed array element")
+				}
+				cur = list[idx]
 				continue
 			}
 			m, ok := cur.(map[string]any)
