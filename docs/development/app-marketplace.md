@@ -1,6 +1,6 @@
 # App Marketplace design and delivery plan
 
-**Proposed · 15 December 2026 · Owner: Cluster Desk product and engineering lead**
+**In progress · Updated 17 December 2026 · Cluster Desk product and engineering lead**
 Baseline: RC57, code at `0897bca` and qualification notes at `78201e6`. Implementation started on RC64. See the [phase ledger](#phase-ledger).
 
 ## Decision and definition of done
@@ -56,7 +56,7 @@ Use `marketplace.clusterdesk.local/v1alpha1` for the proposed template contract.
 | `metadata` | ID, template version, title, description, categories, icon and documentation | Publisher identity, provenance and asset checks |
 | `spec.distribution` | Upstream chart repository, chart name, exact version and archive digest | Source ownership, maintenance, OCI manifest and chart layer where applicable, subcharts and all image indexes in the lock |
 | `spec.compatibility` | OS, architectures, host and Kubernetes constraints, supported reconcilers | Actual image platforms, served APIs, renderer and installed versions |
-| `spec.deployment` | Suggested namespace, isolation preference, allowed namespace choices, named profiles and intended workloads | Live namespace policy, UIDs, workload inventory and ownership |
+| `spec.deployment` | Optional documented Helm chart namespace default, isolation preference, allowed namespace choices, named profiles and intended workloads | Live namespace policy, UIDs, workload inventory and ownership |
 | `networking` and `tls` per profile | Named endpoints, required protocols, supported routes, audience preferences, termination and renewal behaviour | Rendered ports, controller capabilities, address scope, DNS and certificate evidence |
 | `resources` and `storage` per profile | Workload assumptions, supported minimums, recommendations, volume roles, mount mode, access, capacity and retention | Effective requests and limits, schedulable candidates, topology and measured usage |
 | `configuration` and `credentials` per profile | Typed inputs, fixed values, ConfigMap and Secret contracts, approved generation or reference methods | Effective settings, required key availability where authorized and reference identities |
@@ -287,7 +287,7 @@ Reuse the current Go server, generated clients, Kubernetes transport, Activity a
 | `GET /namespaces/{ns}/management/app-installs` and `GET …/app-installs/{name}?uid=…` | List scoped installations. On detail, resolve owned objects, current operation, release health, access status, recovery options and history. Refuse replaced UIDs. |
 | `POST …/app-installs/plan` | Accept partial intent, audiences and typed answers. Return state, digest, selected option per endpoint, alternatives, evidence, blockers, warnings and pending checks. No token, writes or reservations. |
 | `POST …/app-installs/review` | Require complete intent, prior identity for changes and the selected plan digest. Recompute eligibility and reject drift. Return requirements, rendered diff, permissions, retention, exposure, risks, expiry and opaque review token only when eligible. No writes. |
-| `POST …/app-installs/confirm` | Submit the same intent and plan digest, confirmation name, token and idempotency key. Return an operation reference or a Git proposal. Status 202 means accepted. |
+| `POST …/app-installs/confirm` | On explicit Install, submit the same intent and plan digest, automatically bound release name, token and idempotency key. Return an operation reference or a Git proposal. Status 202 means accepted. |
 | `GET …/app-installs/operations/{id}` | Return authorized progress, last observed state, redacted failures, next check and recovery actions. Persist a record even after removal. |
 
 Example planning request for `POST /api/v1/namespaces/media/management/app-installs/plan` uses illustrative identity placeholders. The namespace was explicitly chosen. This operator wants a cluster-only deployment.
@@ -356,7 +356,7 @@ Use typed client-go where available and existing dynamic clients for K3s and Flu
 4. Present the three working links, trade-offs, recommendations and open risks for **owner selection**. Record the decision, date, approved screens and requested revisions. If combining alternatives, retest and present the combined click-through. Hold production UI work until selection. Historical mockups and review scores are context only.
 5. Implement the selected path. Rerun the task with fresh rendered evidence, Impeccable audit and Keynote Critique. Resolve and retest blockers. Preserve the approved interaction or return material deviations for review. Save durable links under the phase record, including `A/index.html`, `B/index.html`, `C/index.html`, screenshots, critiques and `decision.md`. Use synthetic data and no live writes.
 
-**First review brief agreed with the project owner.** A home-lab administrator finds Jellyfin among 500 entries, chooses the media namespace, resolves a missing configuration volume, reviews read-only media access, recovers from a failed reconciliation and opens the verified app. Compare A, search and a guided sequence, B, a filtered library with persistent detail and review, and C, a task-led setup with prerequisites first. Preserve search, filters, scroll and focus on return. Keep **Discover**, **Installed**, **Updates**, **Repositories** and **History** connected. The Apps launcher opens verified destinations and returns to the relevant release when access needs attention.
+**First review brief agreed with the project owner.** A home-lab administrator finds Jellyfin among 500 entries, checks the default Jellyfin namespace or chooses media, resolves a missing configuration volume, reviews read-only media access, recovers from a failed reconciliation and opens the verified app. Compare A, search and a guided sequence, B, a filtered library with persistent detail and review, and C, a task-led setup with prerequisites first. Preserve search, filters, scroll and focus on return. Keep **Discover**, **Installed**, **Updates**, **Repositories** and **History** connected. The Apps launcher opens verified destinations and returns to the relevant release when access needs attention.
 
 **Planner interaction across all three designs.** Start with “Who needs access?” for each relevant service. Show a plain-language recommendation, the supporting facts, alternatives, blocked reasons and changes to reachability and data. Reveal Service type, port, route, certificate source and effective Helm settings on demand. Let the reviewer change an audience and see recalculation without losing unrelated answers. Test both a preflight blocker and a failed reconciliation after confirmation. Offer **Open** only for a verified destination. For a private endpoint, demonstrate the approved private connection path.
 
@@ -366,7 +366,7 @@ Cover empty, loading, no results, unavailable source, missing API, denied access
 
 ## Official catalog repository
 
-Create **`zoom-jaredallen/cluster-desk-apps`** as the proposed dedicated GitHub repository in Phase 3. Confirm namespace availability, maintainer ownership, visibility and publishing authority before creation. Keep Cluster Desk as the owner of the schema, validator, trusted installer and client. Pin the released developer kit in the catalog. The catalog owns templates, tests, metadata, evidence and immutable release references. It must be possible to work from a catalog checkout alone.
+Use the public [Cluster Desk application candidates](https://github.com/zoom-jaredallen/cluster-desk-apps) repository created in Phase 3. Publication authority currently covers candidate files only. Keep Cluster Desk as the owner of the schema, validator, trusted installer and client. Pin the released developer kit in the catalog. The catalog owns templates, tests, metadata, evidence and immutable release references. It must be possible to work from a catalog checkout alone.
 
 ```text
 cluster-desk-apps/
@@ -445,7 +445,7 @@ The lead updates the table after each phase. An owner selection applies only to 
 | 4 · Catalog ingestion and search | Platform owner · `internal/catalog`, `internal/app`, `api` | Verified in isolation · proceed to 5 | [Results and review](app-marketplace/phase-04.md) |
 | 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Private K3s planning verified · restricted Phase 6 | [Results and review](app-marketplace/phase-05.md) |
 | 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | Isolated K3s verified · live qualification remains open | [Work record](app-marketplace/phase-06.md) |
-| 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Mockups ready · owner selection pending | [Review and pilot gates](app-marketplace/phase-07.md) |
+| 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Design A implemented · pilot qualification open | [Review and pilot gates](app-marketplace/phase-07.md) |
 | 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Pending | Upgrade, recovery and removal rehearsals |
 | 9 · UI and reusable templates | SDK and UI owners · preview, repository and preset tools | Pending | Cross-namespace reuse without leakage |
 | 10 · Catalog expansion | Catalog maintainers · per-app packages and tests | Pending | 20 eligible apps plus reserve evidence |
@@ -509,6 +509,8 @@ One integrator owns API source, generated clients, shared navigation, release co
 
 - Create three Impeccable click-throughs for **find → install → recover from failure → open** using the common brief. Run both critique processes, obtain the owner's choice and attach the approved artifacts before UI implementation.
 - Replace hardcoded discovery for new applications with summaries and generated forms. Show target, owner, the planner’s recommendation and reasons, unmet requirements, persistent data, exposure and cost. Replan after relevant edits. Link failures to evidence, preserve valid answers through correction and invalidate stale reviews. Provide an explicit return to the filtered inventory.
+- Use the existing light and dark theme tokens. Set the release to the canonical application ID. Preselect the chart’s documented namespace if supplied by `spec.deployment.namespace.chartDefault` and validated. Otherwise use the lowercase application ID, preserving hyphens. Keep `suggestedName` for compatibility. It cannot establish an upstream default. Show the target and controller on review. Changing the namespace drops bound references and invalidates the review. Never silently create a namespace or select a different one after a denial.
+- Verify an explicit Install click sends the reviewed release name automatically. Preserve backend equality checks, expiry, idempotency and separate destructive-action safeguards. Test chart defaults, lowercase fallback, source changes, replaced volumes, uncertain outcomes, a denied operation reopened from History and stale launcher identities.
 - Qualify Stirling PDF, Jellyfin and Plex via the browser. Check duplicate names across namespaces, mobile drawers, no privileges, no storage provider, in-cluster-only access and a lost controller connection.
 
 **Exit review.** An independent operator predicts who can connect and what survives removal, changes a blocked plan, completes each task without writing YAML and recovers from a deliberately failed install without creating a second release. Verify legacy management and launcher deep links. Retain the prior navigation behind the rollout switch until the pilot passes.

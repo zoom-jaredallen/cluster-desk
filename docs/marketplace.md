@@ -1,5 +1,17 @@
 # Marketplace
 
+## Guided application installation
+
+The guided catalog is a feature-branch preview. It appears in **Discover** when a signed application directory is mounted. Use **Browse built-in packages** for the existing catalog. A mounted directory, a signed listing and a compatible plan each prove different things. The host still requires independent controller qualification before accepting a new review. This build leaves production dispatch disabled.
+
+1. Search by application name, ID or publisher. Check the source, chart version, architectures and profile. Select **Configure**.
+2. Check **Namespace**. Cluster Desk uses a documented chart default when present, then the lowercase application ID such as `plex`, `jellyfin` or `stirling-pdf`. You can select an existing authorized namespace. Changing it clears volume choices.
+3. Choose who should connect and bind the required volumes. Check the writable settings mount separately from read-only media. If a claim changes, verify its replacement and select it again. **View storage claims** opens a separate tab when storage is missing. Return and select **Recheck settings**.
+4. Select **Review installation**. Check the cluster, namespace, publisher, versions, settings, controller privileges, access and retained claims. On a qualified host, select **Install** once. The release name is filled in automatically. A Git proposal needs separate reconciliation.
+5. If the response is lost, choose **Check same request**. Use **Recheck installation** to inspect the same operation. In the installation namespace, **History** can reopen a denied or unsent request for a fresh review. Verify current bindings again. An uncertain result requires investigation before another installation.
+
+**Service endpoints ready** means the controller and workload checks have passed. A browser address requires separate verification. In the target namespace select **Apps** and **Check access**. For an eligible private HTTP Service, follow the loopback-only port-forward instructions on the same device after checking your kubectl context. Open the local port printed by kubectl. Stop the connection with Ctrl+C. No LAN route is created.
+
 See [signed repositories](registry.md) for the RC39 package specification, offline Git and OCI adapters, publisher grants and key rotation.
 
 Use **Discover** for the controller catalog, **Installed** for loaded viewers,
