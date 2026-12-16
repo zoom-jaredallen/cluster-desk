@@ -188,17 +188,18 @@ export function guidedTests(test, fixture, base) {
               }),
             ];
           });
-          const captureHome = () => home.screenshot({
-            animations: "disabled",
-            caret: "hide",
-            path: process.env.GUIDE_CAPTURE
-              ? process.env.GUIDE_CAPTURE +
-                "/" +
-                (enabled ? "" : "base-") +
-                key +
-                ".png"
-              : undefined,
-          });
+          const captureHome = () =>
+            home.screenshot({
+              animations: "disabled",
+              caret: "hide",
+              path: process.env.GUIDE_CAPTURE
+                ? process.env.GUIDE_CAPTURE +
+                  "/" +
+                  (enabled ? "" : "base-") +
+                  key +
+                  ".png"
+                : undefined,
+            });
           const pixels = await captureHome();
           if (enabled) {
             const original = baseline.get(key);
@@ -210,8 +211,17 @@ export function guidedTests(test, fixture, base) {
             // capture. Recheck after paint without relaxing the pixel bounds.
             let matches = await sameHome(page, original.pixels, pixels);
             if (!matches) {
-              await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-              matches = await sameHome(page,original.pixels,await captureHome());
+              await page.evaluate(
+                () =>
+                  new Promise((done) =>
+                    requestAnimationFrame(() => requestAnimationFrame(done)),
+                  ),
+              );
+              matches = await sameHome(
+                page,
+                original.pixels,
+                await captureHome(),
+              );
             }
             assert.ok(matches, key + " changed on mount");
           } else baseline.set(key, { layout: JSON.stringify(layout), pixels });
@@ -771,6 +781,13 @@ export function guidedTests(test, fixture, base) {
         );
         await page.keyboard.press("Escape");
         assert.equal(await dialog.count(), 0);
+        await page.waitForFunction(
+          () =>
+            document.activeElement?.getAttribute("aria-label") ===
+            "Expand editor",
+          undefined,
+          { timeout: 1500 },
+        );
         await editor.fill("playback:\n  quality: Invalid");
         assert.equal(await button("Review installation").count(), 0);
         await region
@@ -791,6 +808,13 @@ export function guidedTests(test, fixture, base) {
         await region
           .getByRole("combobox", { name: "Playback quality", exact: true })
           .selectOption("Original");
+        const nsField = region.getByLabel("Namespace", { exact: true });
+        await nsField.fill("second");
+        await nsField.fill(ns);
+        await button("Edit Helm values").click();
+        assert.match(await editor.inputValue(), /Original # personal/);
+        await button("Back to settings").click();
+        await volume.locator("option").nth(1).waitFor({ state: "attached" });
       }
       if (library)
         await region

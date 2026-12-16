@@ -512,7 +512,6 @@ function SetupForm({
         Object.entries(draft.answers).filter(([, a]) => !a.uid),
       ),
     });
-    setAuthored(undefined);
   }
   function stale(e: unknown) {
     setError(message(e));

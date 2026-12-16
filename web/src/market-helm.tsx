@@ -214,6 +214,18 @@ export function HelmEditor({
   const current = tab === 0 ? text : tab === 1 ? defaults : (preview ?? "");
   const disabled = (i: number) =>
     i === 1 ? !reference : i === 2 ? !!unavailable : false;
+  function toggleExpanded() {
+    expand(!full);
+    requestAnimationFrame(() =>
+      root.current
+        ?.querySelector<HTMLButtonElement>(
+          full
+            ? '[aria-label="Expand editor"]'
+            : '[aria-label="Exit expanded editor"]',
+        )
+        ?.focus(),
+    );
+  }
   function cancel() {
     if (!dirty || window.confirm("Discard unapplied Helm edits?")) close();
   }
@@ -254,7 +266,7 @@ export function HelmEditor({
           root.current
             ?.querySelector<HTMLButtonElement>('[aria-label="Find text"]')
             ?.focus();
-        } else if (full) expand(false);
+        } else if (full) toggleExpanded();
         else if (problem) surface.current?.querySelector("textarea")?.focus();
         else cancel();
       }
@@ -341,7 +353,7 @@ export function HelmEditor({
         }}
         className={"helm-workspace" + (full ? " helm-expanded" : "")}
         aria-label={full ? "Helm editor" : undefined}
-        onCancel={() => expand(false)}
+        onCancel={toggleExpanded}
       >
         <div role="tablist" aria-label="Helm documents">
           {tabs.map((name, i) => (
@@ -441,18 +453,7 @@ export function HelmEditor({
             <Tool
               label={full ? "Exit expanded editor" : "Expand editor"}
               icon={full ? Minimize2 : Maximize2}
-              onClick={() => {
-                expand(!full);
-                requestAnimationFrame(() =>
-                  root.current
-                    ?.querySelector<HTMLButtonElement>(
-                      full
-                        ? '[aria-label="Expand editor"]'
-                        : '[aria-label="Exit expanded editor"]',
-                    )
-                    ?.focus(),
-                );
-              }}
+              onClick={toggleExpanded}
             />
           </div>
           {search && (
