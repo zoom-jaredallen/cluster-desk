@@ -2,7 +2,9 @@
 
 ## Guided application installation
 
-The guided catalog is a feature-branch preview. **Discover** keeps its illustrated home, app shortcuts, viewers and controller catalog. With a signed application directory mounted, choose **Applications** or enter an app name in search to open guided browsing. Choose **Discover** to return home. **Browse built-in packages** keeps the original search results available. A mounted directory, a signed listing and a compatible plan each prove different things. The host still requires independent controller qualification before accepting a new review. This build leaves production dispatch disabled.
+RC65 includes a guided catalog preview. The default installation includes no candidate packages, signing keys or installation grants. **Discover** keeps its illustrated home, app shortcuts, viewers and controller catalog. With a signed application directory mounted, choose **Applications** or enter an app name in search to open guided browsing. Choose **Discover** to return home. **Browse built-in packages** keeps the original search results available. A mounted directory, a signed listing and a compatible plan each prove different things. The host still requires independent controller qualification before accepting a new review. This build leaves production dispatch disabled.
+
+Start with the newest compatible, verified stable chart and its reviewed defaults. A newer upstream release may still be awaiting verification. **Edit Helm values** accepts YAML for supported settings. The rendered manifest is read-only. Review storage and access before continuing. For a single instance the catalog can use an embedded database or a supported bundled database. An existing database requires a migration and backup plan before switching.
 
 1. Search by application name, ID or publisher. Check the source, chart version, architectures and profile. Select **Configure**.
 2. Check **Namespace**. Cluster Desk uses a documented chart default when present, then the lowercase application ID such as `plex`, `jellyfin` or `stirling-pdf`. You can select an existing authorized namespace. Changing it clears volume choices.
