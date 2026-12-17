@@ -171,6 +171,11 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		f.grant.InstallerRole = ""
 		f.grant.Flux = &fluxProfile{Source: "verified", SourceUID: os.Getenv("DESK_INSTALL_TEST_SOURCE_UID"), Account: "installer", AccountUID: os.Getenv("DESK_INSTALL_TEST_ACCOUNT_UID"), URL: d.Repository + "/" + d.Name, Manifest: d.ManifestDigest, Archive: d.ArchiveDigest}
 	}
+	if raw := os.Getenv("DESK_INSTALL_TEST_PLACEMENT"); raw != "" {
+		if !browser || json.Unmarshal([]byte(raw), &f.grant.Placement) != nil || f.grant.Placement == nil {
+			t.Fatal("invalid isolated placement")
+		}
+	}
 	f.grant.Namespace = ns
 	f.grant.NamespaceUID = uid
 	for key, answer := range f.in.Answers {

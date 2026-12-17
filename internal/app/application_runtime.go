@@ -386,9 +386,9 @@ func privateServiceName(rec applicationRecord, s *core.Service) string {
 
 // A matching controller template does not prove that Pod admission left the
 // executable, credentials and mounts intact. Check both regular and init
-// containers. Ignore controller-assigned hostnames and scheduler fields.
+// containers. Ignore controller-assigned hostnames and node names.
 func matchesPrivateExecution(want, got core.PodSpec) bool {
-	if want.ServiceAccountName == "" || len(want.Containers) == 0 || len(got.EphemeralContainers) != 0 || got.HostNetwork || got.HostIPC || got.HostPID {
+	if !matchesApplicationPlacement(want, got) || want.ServiceAccountName == "" || len(want.Containers) == 0 || len(got.EphemeralContainers) != 0 || got.HostNetwork || got.HostIPC || got.HostPID {
 		return false
 	}
 	expected := want.DeepCopy()

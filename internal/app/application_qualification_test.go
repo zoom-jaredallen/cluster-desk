@@ -66,7 +66,7 @@ func TestInstallationQualification(t *testing.T) {
 	check(false)
 	stem := stageQualification(t, s, p, f.in, archive, snapshot, "sha256:"+strings.Repeat("f", 64))
 	check(true)
-	for _, field := range []string{"version", "capabilities", "source", "policy", "values", "render", "release", "signer", "archive", "signature", "missing", "flux"} {
+	for _, field := range []string{"version", "capabilities", "source", "policy", "placement", "values", "render", "release", "signer", "archive", "signature", "missing", "flux"} {
 		t.Run(field, func(t *testing.T) {
 			prior, req, snap, key := p, f.in, snapshot, s.ApplicationQualificationKey
 			defer func() { p, f.in, snapshot, s.ApplicationQualificationKey = prior, req, snap, key }()
@@ -79,6 +79,8 @@ func TestInstallationQualification(t *testing.T) {
 				snapshot.Capabilities += "x"
 			case "source":
 				p.source.RootRevision++
+			case "placement":
+				p.grant.Placement = &applicationPlacement{Architecture: "amd64", TaintKey: "lab.example/worker", TaintValue: "media"}
 			case "policy":
 				p.grant.NamespaceUID = "other"
 			case "values":

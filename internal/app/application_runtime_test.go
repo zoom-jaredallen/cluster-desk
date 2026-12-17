@@ -144,7 +144,8 @@ func TestPrivatePodAdmissionDrift(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			pod := spec.DeepCopy()
 			pod.NodeName = "worker"
-			pod.Tolerations = []core.Toleration{{Key: "node.kubernetes.io/unreachable"}}
+			seconds := int64(300)
+			pod.Tolerations = []core.Toleration{{Key: core.TaintNodeUnreachable, Operator: core.TolerationOpExists, Effect: core.TaintEffectNoExecute, TolerationSeconds: &seconds}}
 			c := &pod.Containers[0]
 			switch mode {
 			case "token":

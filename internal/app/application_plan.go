@@ -22,6 +22,7 @@ const planRoute = "POST /api/v1/namespaces/{ns}/management/app-installs/plan"
 // An operator may stage a separately reviewed private render. It is never
 // obtained from the publisher mount, the template or the requesting browser.
 type applicationApproval struct {
+	Placement     *applicationPlacement `json:"placement,omitempty"`
 	Flux          *fluxProfile          `json:"flux,omitempty"`
 	ClaimUIDs     map[string]string     `json:"claimUIDs"`
 	InstallerRole string                `json:"installerRole"`

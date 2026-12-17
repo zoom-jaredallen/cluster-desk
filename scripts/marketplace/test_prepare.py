@@ -68,3 +68,23 @@ class QualificationRequest(unittest.TestCase):
     def test_duplicate(self):
         with self.assertRaises(ValueError):
             json.loads('{"grant":true,"grant":false}', object_pairs_hook=unique)
+
+    def test_reserved_placement(self):
+        from render import placement_values
+        rule = dict(architecture="amd64", taintKey="lab.example/worker", taintValue="media")
+        expected = dict(nodeSelector={"kubernetes.io/arch": "amd64"},
+                        tolerations=[dict(key="lab.example/worker", value="media",
+                                          effect="NoSchedule", operator="Equal")])
+        self.assertEqual(placement_values({}, rule), expected)
+        for conflict in expected:
+            with self.assertRaises(ValueError):
+                placement_values({conflict: None}, rule)
+        for change in [dict(architecture="x86"), dict(taintValue=""), dict(operator="Exists"),
+                       dict(taintKey="node.kubernetes.io/not-ready"), dict(taintKey="unqualified")]:
+            with self.assertRaises(ValueError):
+                placement_values({}, {**rule, **change})
+        self.grant["placement"] = rule
+        with self.assertRaises(ValueError):
+            prepare(**self.inputs)
+        self.inputs["evidence"]["placement"] = rule
+        self.assertEqual(prepare(**self.inputs)[1]["grant"]["placement"], rule)

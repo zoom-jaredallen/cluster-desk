@@ -5,17 +5,14 @@ import json
 from pathlib import Path
 import re
 
-from render import canonical, digest
-
-
-def unique(items):
-    result = dict(items)
-    if len(result) != len(items):
-        raise ValueError("duplicate qualification input")
-    return result
+from render import canonical, digest, placement_values, unique
 
 
 def prepare(grant, evidence, render, archive, root, revision, installer):
+    if grant.get("placement") != evidence.get("placement"):
+        raise ValueError("placement does not match the render")
+    if "placement" in grant:
+        placement_values({}, grant["placement"])
     controller = grant["reconciler"]
     source = grant.get("flux")
     pair = evidence["snapshot"].get("fluxControllers", "")

@@ -21,6 +21,32 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 
+def unique(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("duplicate qualification input")
+    return result
+
+
+def placement_values(values, rule):
+    """Mirror the server's optional, operator-only reserved node policy."""
+    if not isinstance(rule, dict) or set(rule) != {"architecture", "taintKey", "taintValue"}:
+        raise ValueError("invalid placement fields")
+    if {"nodeSelector", "tolerations"}.intersection(values):
+        raise ValueError("placement conflicts with chart settings")
+    if not all(isinstance(v, str) for v in rule.values()) or rule["architecture"] not in ("amd64", "arm64"):
+        raise ValueError("invalid placement")
+    key, value = rule["taintKey"], rule["taintValue"]
+    domain, _, name = key.partition("/")
+    label = r"[a-zA-Z0-9](?:[-a-zA-Z0-9_.]{0,61}[a-zA-Z0-9])?"
+    if (not re.fullmatch(label, name) or not re.fullmatch(label, value) or len(domain) > 253
+            or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", part) for part in domain.split("."))
+            or ("." + domain).endswith((".kubernetes.io", ".k8s.io"))):
+        raise ValueError("use a custom taint key and an explicit value")
+    return dict(values, nodeSelector={"kubernetes.io/arch": rule["architecture"]},
+                tolerations=[dict(key=key, value=value, operator="Equal", effect="NoSchedule")])
+
+
 def run_isolated(command, result):
     name = "cd-render-" + secrets.token_hex(12)
     cmd = command[:2] + ["--name", name, "--log-driver=none"] + command[2:]
@@ -39,6 +65,13 @@ def render(args):
         raise ValueError("chart does not match the package")
     if not 0 < len(values) <= 65536 or not isinstance(json.loads(values), dict):
         raise ValueError("supply the exact planner values as JSON")
+    rule = None
+    if getattr(args, "placement", None) is not None:
+        rule = json.loads(args.placement.read_bytes(), object_pairs_hook=unique)
+        base = json.loads(values, object_pairs_hook=unique)
+        values = canonical(placement_values(base, rule))
+        if len(values) > 65536:
+            raise ValueError("placement exceeds the planner values limit")
     caps = sorted(set(args.capabilities.read_text().splitlines()))
     if not {"v1/Service", "apps/v1/Deployment", "helm.cattle.io/v1/HelmChart"}.issubset(caps):
         raise ValueError("incomplete capability snapshot")
@@ -81,7 +114,8 @@ def render(args):
     with args.output.open("xb") as f:
         args.output.chmod(0o600)
         f.write(outputs[0])
-    return {"renderer": args.renderer, "archive": args.archive, "values": digest(values),
+    return {**({"placement": rule} if rule else {}),
+            "renderer": args.renderer, "archive": args.archive, "values": digest(values),
             "release": args.release, "namespace": args.namespace,
             "renderDigest": digest(outputs[0]),
             "snapshot": {"kubernetes": args.kubernetes, "capabilities": digest(canonical(caps))}}
@@ -93,4 +127,5 @@ if __name__ == "__main__":
         parser.add_argument("--" + flag, required=True)
     for flag in ("chart", "values", "capabilities", "output"):
         parser.add_argument("--" + flag, required=True, type=Path)
+    parser.add_argument("--placement", type=Path, help="operator placement JSON for a reserved worker")
     print(canonical(render(parser.parse_args())).decode())

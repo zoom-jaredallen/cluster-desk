@@ -271,6 +271,9 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			if e != nil {
 				return emptyAssessment("blocked", "values", "Verify approved settings.")
 			}
+			if !grant.Placement.apply(values, pod.Spec, pkg.Template.Spec.Compatibility.Architectures) {
+				return emptyAssessment("blocked", "placement", "Match the approved architecture and reserved node toleration to the rendered workload.")
+			}
 			prepared.values, e = json.Marshal(values)
 			if e != nil {
 				return emptyAssessment("blocked", "values", "Verify approved settings.")
@@ -282,6 +285,9 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	out := assessment(plan, p, report)
 	if plan.Status == a.Eligible {
 		out.ManifestPreview = applicationPreview(raw)
+		if r := grant.Placement; r != nil {
+			out.Permissions = append(out.Permissions, "Reserved "+r.Architecture+" nodes. Tolerates "+r.TaintKey+"="+r.TaintValue+" (NoSchedule).")
+		}
 	}
 	if plan.Status == a.Eligible {
 		if rec := p.Resources.Recommended; rec != nil && !fitsApplicationSize(pod, writable, rec) {
