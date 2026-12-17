@@ -896,6 +896,10 @@ export function guidedTests(test, fixture, base) {
         .getByText(/Settings volume replaced/)
         .first()
         .waitFor();
+      // The conflict appears before the refreshed claim list. Check the
+      // cleared selection against the replacement UID, never the old list.
+      await volume.locator('option[value="new"]').waitFor({ state: "attached" });
+      assert.equal(await volume.locator('option[value="old"]').count(), 0);
       assert.equal(await volume.inputValue(), "");
       await volume.selectOption({ label: "settings · 5Gi" });
       await button("Review installation").click();
