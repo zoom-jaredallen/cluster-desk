@@ -6,6 +6,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/projection"
 	"clusterdesk.local/clusterdesk/sdk/marketplace"
 
+	"context"
 	"crypto/ed25519"
 	"errors"
 	"io/fs"
@@ -109,6 +110,13 @@ func (root applicationFiles) Open(name string) (fs.File, error) {
 	}
 	return os.OpenInRoot(string(root), name)
 }
+
+// SubscribePreview must run before the registry is shared with HTTP handlers.
+func (r *Registry) SubscribePreview(ctx context.Context, cache string) {
+	r.applications = r.ApplicationDiscovery()
+	r.applications.SubscribePreview(ctx, cache)
+}
+
 func (r *Registry) ApplicationCatalogMounted() bool {
 	return r != nil && r.applications != nil && r.applications.Mounted()
 }

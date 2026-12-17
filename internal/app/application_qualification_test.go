@@ -293,3 +293,38 @@ func TestQualifiedInstallationRechecksBeforeWriting(t *testing.T) {
 		t.Fatal("operation was not idempotent")
 	}
 }
+
+func TestPreviewNeedsLocalQualification(t *testing.T) {
+	f := applicationFixture(t)
+	_, source, _ := f.Resolve(t.Context(), catalog.ApplicationIdentity{Digest: f.in.Package.Digest})
+	previous := []byte("original")
+	next := []byte("new")
+	s := &Server{ApplicationPolicyDir: t.TempDir()}
+	p := preparedApplication{source: source, grant: f.grant, archiveDigest: "sha256:" + deskDigest(previous), values: []byte("{}"), render: f.render}
+	snap := installationSnapshot{Kubernetes: "v1.37.3+k3s1", Capabilities: "sha256:" + strings.Repeat("a", 64)}
+	stageQualification(t, s, p, f.in, previous, snap, "sha256:"+strings.Repeat("f", 64))
+	p.previous = &preparedApplication{source: p.source, grant: p.grant, archiveDigest: p.archiveDigest, render: p.render}
+	p.source = catalog.ApplicationSource{RootRevision: 2, RootDigest: "new", Signer: "preview", Equivalent: &catalog.Equivalent{Archive: next, Values: "sha256:" + deskDigest(p.values), Render: f.render}}
+	p.archiveDigest = "sha256:" + deskDigest(next)
+	in := f.in
+	in.Package.Digest = "new-pin"
+	p.grant.Pin = in.Package
+	p.grant.Signer = "preview"
+	if _, _, err := s.qualifiedInput(p, in, snap); err == nil {
+		t.Fatal("missing opt-in")
+	}
+	s.PreviewEquivalent = true
+	got, _, err := s.qualifiedInput(p, in, snap)
+	if err != nil || !bytes.Equal(got.archive, next) {
+		t.Fatal("missing equivalent approval", err)
+	}
+	p.values = []byte("changed")
+	if _, _, err := s.qualifiedInput(p, in, snap); err == nil {
+		t.Fatal("values changed")
+	}
+	p.values = []byte("{}")
+	snap.Kubernetes += "different"
+	if _, _, err := s.qualifiedInput(p, in, snap); err == nil {
+		t.Fatal("capabilities changed")
+	}
+}

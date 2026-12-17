@@ -59,6 +59,8 @@ type indexed struct {
 	search string
 }
 type directoryState struct {
+	baseline           *directoryState
+	preview            *previewBody
 	icons              map[string]bool
 	sources            map[string]*source
 	rows               []indexed
@@ -68,6 +70,7 @@ type directoryState struct {
 	files              fs.FS
 }
 type Discovery struct {
+	feed      *previewFeed
 	poll      sync.Mutex
 	nextCheck time.Time
 	mount     fs.FS
@@ -247,6 +250,9 @@ func (l Listing) valid() bool {
 // Refresh accepts locally staged online or disconnected data. Invalid updates
 // retain previously verified rows only while the old grant still authorizes them.
 func (d *Discovery) Refresh(ctx context.Context, files fs.FS, trust *marketplace.Store) error {
+	if d.feed != nil {
+		return d.feed.refreshLocal(ctx)
+	}
 	d.refresh.Lock()
 	defer d.refresh.Unlock()
 	before := d.current()
@@ -320,6 +326,11 @@ func (d *Discovery) replace(state *directoryState) {
 			state.verified = when
 		}
 		for _, r := range s.rows {
+			if key == "preview" && state.preview != nil {
+				if lab := state.sources["lab"]; lab != nil && lab.root.Publisher == "cluster-desk-lab" && len(lab.history[r.Id]) > 0 {
+					continue
+				}
+			}
 			add(r)
 		}
 	}
@@ -350,8 +361,8 @@ func (d *Discovery) replace(state *directoryState) {
 	d.state = state
 }
 
-func (d *Discovery) Mounted() bool { return d.mount != nil }
+func (d *Discovery) Mounted() bool { return d.mount != nil || d.feed != nil }
 func (d *Discovery) HasOffers() bool {
 	state := d.current()
-	return d.mount != nil || len(state.rows) > 0 || len(state.warnings) > 1
+	return d.Mounted() || len(state.rows) > 0 || len(state.warnings) > 1
 }

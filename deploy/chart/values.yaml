@@ -19,6 +19,12 @@ quickstart:
     podSelector:
       matchLabels:
         app.kubernetes.io/name: traefik
+marketplace:
+  # Public, signed catalog metadata. No installed application is upgraded.
+  preview: true
+  # Require an existing signed local K3s baseline even when enabled.
+  allowEquivalentCharts: false
+
 image:
   # Set to your registry for an installed deployment or import the local image.
   repository: cluster-desk

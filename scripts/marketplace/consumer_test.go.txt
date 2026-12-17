@@ -38,6 +38,11 @@ func TestLabRoute(t *testing.T) {
 	defer transport.CloseIdleConnections()
 	r, e := modules.NewWithPublishers("", "", baseLab+"/policy.json", baseLab+"/"+lab+"/repo")
 	okLab(e)
+	if cache := os.Getenv("PREVIEW_SNAPSHOT"); cache != "" {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel() // exercise offline read of the signed snapshot
+		r.SubscribePreview(ctx, cache)
+	}
 	var st struct{ Cluster string }
 	okLab(json.Unmarshal(readLab(lab+".state"), &st))
 	desk, activity, e := OpenDesk(filepath.Join(t.TempDir(), "journal"), "", "")
@@ -64,6 +69,17 @@ func TestLabRoute(t *testing.T) {
 	}
 	var page client.ApplicationPage
 	req("/api/v1/marketplace/applications?signed=true", nil, &page, 200)
+	if os.Getenv("PREVIEW_SNAPSHOT") != "" {
+		found := false
+		for _, row := range page.Items {
+			if row.Id == "plex" && row.Repository == "preview" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("missing verified Preview")
+		}
+	}
 	if len(page.Items) != 11 {
 		t.Fatal("catalog", len(page.Items))
 	}

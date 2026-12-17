@@ -144,6 +144,17 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            {{- $market := default dict .Values.marketplace }}
+            {{- if not (dig "preview" true $market) }}
+            - {name: CLUSTERDESK_PREVIEW, value: "off"}
+            {{- else }}
+            {{- if $claim }}
+            - {name: CLUSTERDESK_PREVIEW_CACHE, value: /var/lib/clusterdesk/preview.json}
+            {{- end }}
+            {{- if $market.allowEquivalentCharts }}
+            - {name: CLUSTERDESK_PREVIEW_EQUIVALENT, value: "true"}
+            {{- end }}
+            {{- end }}
             - {name: CLUSTERDESK_HOST_NAMESPACE, value: {{ .Release.Namespace | quote }}}
             - {name: CLUSTERDESK_HOST_ACCOUNT, value: {{ include "cluster-desk.name" . | quote }}}
             {{- with .Values.clusterName }}

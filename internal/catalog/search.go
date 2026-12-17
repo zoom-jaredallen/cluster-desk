@@ -198,6 +198,7 @@ func readApplication(state *directoryState, k ApplicationIdentity, row client.Ap
 // ApplicationSource comes from the verified directory, outside the signed
 // package schema. A publisher cannot insert its own source identity.
 type ApplicationSource struct {
+	Equivalent         *Equivalent `json:"-"`
 	Signer, RootDigest string
 	RootRevision       int
 }
@@ -227,7 +228,7 @@ func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (Verifie
 		return VerifiedApplication{}, ApplicationSource{}, ErrCursor
 	}
 	source := state.sources[k.Repository]
-	return pkg, ApplicationSource{Signer: source.signer, RootDigest: source.hash, RootRevision: source.root.Revision}, nil
+	return pkg, ApplicationSource{Equivalent: state.equivalent(k, pkg), Signer: source.signer, RootDigest: source.hash, RootRevision: source.root.Revision}, nil
 }
 
 func projectApplication(pkg VerifiedApplication, row client.ApplicationSummary, versions []client.ApplicationVersion) client.ApplicationDetail {

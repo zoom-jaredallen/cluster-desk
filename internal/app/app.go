@@ -34,6 +34,7 @@ import (
 type Server struct {
 	ApplicationPolicyDir        string
 	ApplicationQualificationKey string
+	PreviewEquivalent           bool
 	Installer                   *Installer
 	Gateways                    Gateways
 	identityFile                string // optional override for local probe tests

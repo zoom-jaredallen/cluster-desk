@@ -162,6 +162,10 @@ func run() error {
 		s.Installer = app.NewInstaller(workers, socket)
 		defer s.Installer.Wait()
 	}
+	if os.Getenv("CLUSTERDESK_PREVIEW") != "off" {
+		reg.SubscribePreview(workers, os.Getenv("CLUSTERDESK_PREVIEW_CACHE"))
+		s.PreviewEquivalent = os.Getenv("CLUSTERDESK_PREVIEW_EQUIVALENT") == "true"
+	}
 	s.RunDesk(workers)
 	if users != nil {
 		go func() {

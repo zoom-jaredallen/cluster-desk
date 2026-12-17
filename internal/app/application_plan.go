@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -114,6 +115,7 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 }
 
 type preparedApplication struct {
+	previous       *preparedApplication
 	httpPort       int
 	source         catalog.ApplicationSource
 	render         []byte
@@ -144,6 +146,20 @@ func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolv
 		return result, kube.E(400, "Unknown application profile")
 	}
 	approval, render, ok := s.approvedRender(ns, in, source.Signer)
+	if update := source.Equivalent; !ok && s.PreviewEquivalent && update != nil && ns == in.Package.Id && in.Name == ns {
+		baseline := in
+		baseline.Package = update.Pin
+		old, raw, allowed := s.approvedRender(ns, baseline, update.Source.Signer)
+		if allowed && old.Reconciler == "k3s" && len(old.Attachments) == 0 && old.RenderDigest == "sha256:"+deskDigest(raw) &&
+			bytes.Equal(bytes.ReplaceAll(raw, []byte(update.OldLabel), []byte(update.NewLabel)), update.Render) {
+			result.previous = &preparedApplication{grant: old, source: update.Source, render: raw, archiveDigest: update.BaseArchive}
+			approval, render, ok = old, update.Render, true
+			approval.Pin = in.Package
+			approval.Revision = a.Digest([]string{old.Revision, source.RootDigest, update.Proof})
+			approval.Signer = source.Signer
+			approval.RenderDigest = "sha256:" + deskDigest(render)
+		}
+	}
 	if !ok {
 		result.assessment = emptyAssessment("blocked", "policy", "Ask the administrator to qualify this package and private profile for the namespace.")
 		return result, nil

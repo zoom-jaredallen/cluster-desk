@@ -141,6 +141,22 @@ func (s *Server) qualifiedInput(p preparedApplication, in client.ApplicationInte
 	if err != nil || len(key) != ed25519.PublicKeySize || p.grant.Pin != in.Package || p.grant.Profile != in.Profile || p.grant.Signer != p.source.Signer || p.source.RootRevision < 1 || p.source.RootDigest == "" {
 		return empty, "", denied
 	}
+	if p.previous != nil {
+		update := p.source.Equivalent
+		if !s.PreviewEquivalent || update == nil || p.previous.previous != nil || update.Values != "sha256:"+deskDigest(p.values) || p.archiveDigest != "sha256:"+deskDigest(update.Archive) || p.grant.RenderDigest != "sha256:"+deskDigest(p.render) {
+			return empty, "", denied
+		}
+		prior := *p.previous
+		prior.values = p.values
+		baseline := in
+		baseline.Package = prior.grant.Pin
+		input, proof, err := s.qualifiedInput(prior, baseline, snapshot)
+		if err != nil || input.image != "docker.io/rancher/klipper-helm@sha256:e2289066485f0bd74730401d3fbd91f6918c5e5bd100943aa743b6f39dfc3019" {
+			return empty, "", denied
+		}
+		input.archive = update.Archive
+		return input, deskDigest([]byte(a.Digest([]any{proof, p.source, p.grant, p.archiveDigest, update.Proof}))), nil
+	}
 	root, err := os.OpenRoot(s.ApplicationPolicyDir)
 	if err != nil {
 		return empty, "", denied
