@@ -22,6 +22,8 @@ The tagged RC66 image passed both native jobs, both developer kit jobs and Chrom
 
 Pi5 upgraded directly from Helm revision 33 to 34. Kubelab reconciled through Flux from revision 149 to 151. Both ran the verified image on ARM64 with zero initial restarts. The Pi5 host PVC identity and Kubelab PVCs, guest identities, scheduled jobs and sampled permissions were preserved. All 19 designated application claims remained bound.
 
+**Standing lab approvals, 17 December 2026.** Pi5 revision 35 and [Kubelab revision 152](https://github.com/zoom-jaredallen/kubelab/commit/8172bb14d637020b9267643b030bd95d42e2c9cd) use the same RC66 image and catalog. Only the approval deadline and corresponding signatures changed for the nine Pi5 and ten Kubelab configurations. All 19 reached review again. Plex stayed blocked on both labs and Seerr stayed blocked on Pi5. The preceding mounts at Pi5 revision 34 and Kubelab revision 151 contain the original time-limited approvals.
+
 See [RC66 checks and limits](candidate-qualification.md#15-rc66-signed-marketplace-discovery). To recover Kubelab, restore the paired chart, image and catalog mount from GitOps revision `c7a06940`. For Pi5 use the retained release revision 33 with its RC65 mounts. Retain the previous immutable ConfigMaps until rollback is no longer needed.
 
 ## 1.5 RC65 Guided Marketplace testing
