@@ -9,6 +9,8 @@ Build the Marketplace around versioned application templates. An operator should
 
 The [Deployment Planning and Compatibility Engine](#deployment-planning-and-compatibility-engine) turns [application requirements](#application-template-schema), verified chart capabilities, live cluster evidence, administrator policy and user preferences into a reviewable deployment. Success means an operator can explain why the proposed configuration fits, identify any limitations and confirm that the intended task works afterwards.
 
+**Native Helm decision · 18 December 2026.** Prefer the unmodified official chart through K3s Helm. Require separate evidence for each delivery controller. [Native Seerr qualification and the optional Flux handoff](app-marketplace/upstream-helm.md) cover both architectures, the guided defaults and the phase 2 ownership checks.
+
 **Helm setup decision · 17 December.** Preserve Discover. The owner selected editable Helm values in YAML and read-only rendered manifests. Default new installs to the newest compatible, verified stable chart and identify newer upstream releases. The selected workflow uses guided setup with optional Helm values YAML and read-only defaults.
 
 The first release needs **at least 20 distinct, usable home-lab applications** in a separate official Git repository. Require a project-published or explicitly endorsed, actively maintained Helm chart and a working Linux ARM64 and AMD64 profile for each. Track infrastructure separately. Plan for hundreds of apps from the first schema. A chart render, catalog row or second configuration of one app cannot earn another place in the count.

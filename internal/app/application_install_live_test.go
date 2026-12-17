@@ -104,6 +104,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
 	healthPath := "http:test-jellyfin:service/proxy/health"
 	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
+	// The historical Flux fixture is opt-in. Never infer delivery from
+	// the app name or the presence of Flux APIs on a mixed cluster.
+	controller := os.Getenv("DESK_INSTALL_TEST_CONTROLLER")
+	legacyFlux := controller == "flux" && profile == "seerr"
+	if !legacyFlux && (controller != "" && controller != "k3s" || os.Getenv("DESK_INSTALL_TEST_SOURCE_UID") != "") {
+		t.Fatal("unexpected fixture controller or source")
+	}
 	browser := profile == "emqx" || profile == "renovate" || profile == "rustfs" || profile == "valkey" || profile == "seerr" || profile == "open-webui"
 	var resolver *catalog.Discovery
 	var registry *modules.Registry
@@ -135,7 +142,10 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 				pin = "9c6be81c7bc6e3fca4dd9f3b12f5e8d862342c52f48de423e39f517dc22adeac"
 				f.in.Access[0].Endpoint = "database"
 			} else if profile == "seerr" {
-				pin = "d45bee10afe524bfc672dbd3c697a75bb6da8ba9f2574dbb90cba54a236faa28"
+				pin = "70ed2d51d48124d73ae09dd9f50699f4e7a2e63eefaa12907921c2f9c2abf79d"
+				if legacyFlux {
+					pin = "d45bee10afe524bfc672dbd3c697a75bb6da8ba9f2574dbb90cba54a236faa28"
+				}
 				healthPath = "http:seerr-seerr-chart:http/proxy/api/v1/settings/public"
 			} else {
 				pin = "d13e39c77c66070b5234020722ac56d36e1b2f475e48b5ba91f5d8520013f5b3"
@@ -203,7 +213,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if err != nil || string(domain.UID) != uid || domain.Labels["marketplace.clusterdesk.local/fixture"] != "temporary" {
 		t.Fatal("test target mismatch")
 	}
-	if profile == "seerr" {
+	if legacyFlux {
 		d := f.pkg.Template.Spec.Distribution
 		f.grant.Reconciler = "flux"
 		f.grant.InstallerRole = ""
@@ -278,7 +288,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		t.Fatal("missing isolated renderer identity")
 	}
 	var fluxInstaller []string
-	if profile == "seerr" {
+	if legacyFlux {
 		var image string
 		image, snapshot.FluxControllers, err = fluxControllers(t.Context(), k)
 		if err != nil {

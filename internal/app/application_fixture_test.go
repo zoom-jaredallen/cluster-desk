@@ -242,6 +242,40 @@ func TestApplicationPrivatePlan(t *testing.T) {
 	invoke("needsInput")
 }
 
+func TestApplicationNativeTestHook(t *testing.T) {
+	f := applicationFixture(t)
+	dir := t.TempDir()
+	var calls atomic.Int32
+	api := plannerUpstream(t, &plannerFlags{}, &calls, nil)
+	defer api.Close()
+	s := &Server{ClusterName: "fixture", ApplicationPolicyDir: dir}
+	k := kube.NewClients(api.URL, api.Client())
+	const hook = `---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: connection
+  annotations: {helm.sh/hook: test}
+spec:
+  restartPolicy: Never
+  containers:
+    - {name: wget, image: busybox, command: [wget], args: ["test:8096"]}
+`
+	f.render = append(f.render, hook...)
+	f.grant.RenderDigest = "sha256:" + deskDigest(f.render)
+	f.approve(t, dir)
+	prepared, err := s.prepareApplication(t.Context(), k, f, "media", f.in)
+	if err != nil || prepared.assessment.State != "eligible" || !bytes.Equal(prepared.render, f.render) || bytes.Contains(prepared.installObjects, []byte("busybox")) {
+		t.Fatal("expected full approved render and separate workload inventory", err, prepared.assessment.Blockers)
+	}
+	f.render = bytes.Replace(f.render, []byte("busybox"), []byte("changed"), 1)
+	f.approve(t, dir)
+	stale, err := s.prepareApplication(t.Context(), k, f, "media", f.in)
+	if err != nil || stale.assessment.State != "unverified" || stale.assessment.PlanDigest != "" {
+		t.Fatal("test hook drift must invalidate the signed render")
+	}
+}
+
 func TestApplicationSizing(t *testing.T) {
 	f := applicationFixture(t)
 	pod, _, _, ok := privateWorkload(f.render)
