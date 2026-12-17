@@ -223,3 +223,69 @@ func TestVendoredTemplateLibrary(t *testing.T) {
 		})
 	}
 }
+
+func TestDisabledChildCharts(t *testing.T) {
+	for _, mode := range []string{"off", "omitted", "on", "string", "tags", "alias", "nested", "wrong lock", "wrong directory", "wrong condition", "wrong range", "crd", "unlocked", "duplicate"} {
+		t.Run(mode, func(t *testing.T) {
+			var buf bytes.Buffer
+			gz := gzip.NewWriter(&buf)
+			tw := tar.NewWriter(gz)
+			add := func(name, data string) {
+				if err := tw.WriteHeader(&tar.Header{Name: "demo/" + name, Mode: 0600, Size: int64(len(data))}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := tw.Write([]byte(data)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dep := "- name: addon\n  version: 1.0.0\n  repository: https://example.org\n"
+			declared := dep + "  condition: addon.enabled\n"
+			child := "apiVersion: v2\nname: addon\nversion: 1.0.0\n"
+			dir := "charts/addon/"
+			switch mode {
+			case "tags":
+				declared += "  tags: [test]\n"
+			case "alias":
+				declared += "  alias: renamed\n"
+			case "nested":
+				child += "dependencies:\n" + dep
+			case "wrong lock":
+				dep = strings.Replace(dep, "1.0.0", "1.1.0", 1)
+			case "wrong directory":
+				dir = "charts/other/"
+			case "wrong condition":
+				declared = strings.Replace(declared, "addon.enabled", "other.enabled", 1)
+			case "wrong range":
+				declared = strings.Replace(declared, "1.0.0", ">=2.0.0", 1)
+			case "crd":
+				add(dir+"crds/crd.yaml", "kind: CustomResourceDefinition")
+			case "duplicate":
+				declared += declared
+				dep += dep
+			}
+			add("Chart.yaml", "apiVersion: v2\nname: demo\nversion: 1.0.0\ndependencies:\n"+declared)
+			if mode != "unlocked" {
+				add("Chart.lock", "dependencies:\n"+dep)
+			}
+			add(dir+"Chart.yaml", child)
+			add(dir+"templates/service.yaml", "kind: Service")
+			if tw.Close() != nil || gz.Close() != nil {
+				t.Fatal("archive")
+			}
+			inner := map[string]any{"enabled": false}
+			switch mode {
+			case "on":
+				inner["enabled"] = true
+			case "string":
+				inner["enabled"] = "false"
+			case "omitted":
+				delete(inner, "enabled")
+			}
+			info := chartInfo{fixed: map[string]any{"addon": inner}}
+			err := inspectChart(buf.Bytes(), app.Distribution{Name: "demo", Version: "1.0.0"}, &info)
+			if (err == nil) != (mode == "off") {
+				t.Fatal(mode, err)
+			}
+		})
+	}
+}

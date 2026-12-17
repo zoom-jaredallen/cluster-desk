@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -130,5 +131,63 @@ func TestControllerArchive(t *testing.T) {
 		if matchesControllerArchive(c, rec) {
 			t.Error("accepted foreign archive or extra controller input")
 		}
+	}
+}
+
+func TestPrivatePodAdmissionDrift(t *testing.T) {
+	disabled, enabled := false, true
+	base := core.Container{Name: "app", Image: "registry.example/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Args: []string{"run"}}
+	init := *base.DeepCopy()
+	init.Name = "seed"
+	spec := core.PodSpec{ServiceAccountName: "demo", AutomountServiceAccountToken: &disabled, Containers: []core.Container{base}, InitContainers: []core.Container{init}}
+	for _, mode := range []string{"scheduled", "token", "account", "debug", "init", "sidecar", "mount", "volume", "command", "privileged", "host", "image", "requests"} {
+		t.Run(mode, func(t *testing.T) {
+			pod := spec.DeepCopy()
+			pod.NodeName = "worker"
+			pod.Tolerations = []core.Toleration{{Key: "node.kubernetes.io/unreachable"}}
+			c := &pod.Containers[0]
+			switch mode {
+			case "token":
+				pod.AutomountServiceAccountToken = &enabled
+			case "account":
+				pod.ServiceAccountName = "different"
+			case "debug":
+				pod.EphemeralContainers = []core.EphemeralContainer{{}}
+			case "init":
+				pod.InitContainers[0].Args = []string{"modified"}
+			case "sidecar":
+				pod.Containers = append(pod.Containers, base)
+			case "mount":
+				c.VolumeMounts = []core.VolumeMount{{Name: "other", MountPath: "/new"}}
+			case "volume":
+				pod.Volumes = []core.Volume{{Name: "unexpected"}}
+			case "command":
+				c.Command = []string{"different"}
+			case "privileged":
+				c.SecurityContext = &core.SecurityContext{Privileged: &enabled}
+			case "host":
+				pod.HostNetwork = true
+			case "image":
+				c.Image = "example:latest"
+			case "requests":
+				c.Resources.Claims = []core.ResourceClaim{{Name: "device"}}
+			}
+			if matchesPrivateExecution(spec, *pod) != (mode == "scheduled") {
+				t.Fatal(mode)
+			}
+		})
+	}
+}
+
+func TestPrivatePodResourceDefaults(t *testing.T) {
+	want := core.PodSpec{ServiceAccountName: "private", Containers: []core.Container{{Name: "demo", Resources: core.ResourceRequirements{Limits: core.ResourceList{core.ResourceMemory: resource.MustParse("256Mi")}}}}}
+	got := want.DeepCopy()
+	got.Containers[0].Resources.Requests = got.Containers[0].Resources.Limits.DeepCopy()
+	if !matchesPrivateExecution(want, *got) || want.Containers[0].Resources.Requests != nil {
+		t.Fatal("request default or mutated original")
+	}
+	got.Containers[0].Resources.Requests[core.ResourceMemory] = resource.MustParse("128Mi")
+	if matchesPrivateExecution(want, *got) {
+		t.Fatal("accepted modified resource request")
 	}
 }

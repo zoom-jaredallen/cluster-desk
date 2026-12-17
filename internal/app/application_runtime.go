@@ -287,7 +287,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			}
 			return rec, kube.SDKError(err)
 		}
-		if pod.UID == "" || pod.DeletionTimestamp != nil || !meta.IsControlledBy(pod, stateful) || pod.Labels["controller-revision-hash"] != stateful.Status.CurrentRevision {
+		if pod.UID == "" || pod.DeletionTimestamp != nil || !meta.IsControlledBy(pod, stateful) || !matchesPrivateExecution(stateful.Spec.Template.Spec, pod.Spec) || pod.Labels["controller-revision-hash"] != stateful.Status.CurrentRevision {
 			return drift("Pod/" + pod.Name)
 		}
 		expected = pod
@@ -326,7 +326,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 							return rec, kube.SDKError(e)
 						}
 						rs := meta.GetControllerOf(pod)
-						if pod.UID != ref.UID || pod.DeletionTimestamp != nil || rs == nil || rs.Kind != "ReplicaSet" || rs.APIVersion != "apps/v1" || !kube.Name(rs.Name) {
+						if !matchesPrivateExecution(deployment.Spec.Template.Spec, pod.Spec) || pod.UID != ref.UID || pod.DeletionTimestamp != nil || rs == nil || rs.Kind != "ReplicaSet" || rs.APIVersion != "apps/v1" || !kube.Name(rs.Name) {
 							return drift("Service/" + service.Name)
 						}
 						replica, e := workloads.ReplicaSets(ns).Get(ctx, rs.Name, meta.GetOptions{})
@@ -382,4 +382,33 @@ func privateServiceName(rec applicationRecord, s *core.Service) string {
 		return ""
 	}
 	return s.Name
+}
+
+// A matching controller template does not prove that Pod admission left the
+// executable, credentials and mounts intact. Check both regular and init
+// containers. Ignore controller-assigned hostnames and scheduler fields.
+func matchesPrivateExecution(want, got core.PodSpec) bool {
+	if want.ServiceAccountName == "" || len(want.Containers) == 0 || len(got.EphemeralContainers) != 0 || got.HostNetwork || got.HostIPC || got.HostPID {
+		return false
+	}
+	expected := want.DeepCopy()
+	// Pod admission copies a missing resource request from the corresponding limit.
+	for _, containers := range [][]core.Container{expected.InitContainers, expected.Containers} {
+		for i := range containers {
+			r := &containers[i].Resources
+			for key, limit := range r.Limits {
+				if r.Requests == nil {
+					r.Requests = core.ResourceList{}
+				}
+				if _, ok := r.Requests[key]; !ok {
+					r.Requests[key] = limit
+				}
+			}
+		}
+	}
+	execution := func(p *core.PodSpec) string {
+		return a.Digest([]any{p.ServiceAccountName, p.AutomountServiceAccountToken, p.ImagePullSecrets, p.SecurityContext, p.ShareProcessNamespace, p.RuntimeClassName, p.Volumes, p.ResourceClaims, p.Resources, p.InitContainers, p.Containers})
+	}
+	digest := execution(expected)
+	return digest != "" && digest == execution(&got)
 }

@@ -137,6 +137,7 @@ func kitRead(root *os.Root, name string, max int64) ([]byte, error) {
 func checkChart(b []byte, d app.Distribution) error { return inspectChart(b, d, nil) }
 
 type chartInfo struct {
+	fixed   map[string]any
 	version string
 	values  map[string]any
 }
@@ -151,6 +152,9 @@ func inspectChart(b []byte, d app.Distribution, info *chartInfo) error {
 	tr := tar.NewReader(io.LimitReader(gz, 32<<20))
 	seen := map[string]bool{}
 	var library libraryInspection
+	if info != nil {
+		library.fixed = info.fixed
+	}
 	meta := d.Name + "/Chart.yaml"
 	for {
 		h, err := tr.Next()
@@ -277,7 +281,11 @@ func (c *candidate) render(root *os.Root, s app.Scenario) error {
 	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != c.Lock.ArchiveDigest {
 		return errors.New("chart.tgz: archive digest mismatch")
 	}
-	var info chartInfo
+	profile, ok := c.Template.Profile(s.Intent.Profile)
+	if !ok {
+		return errors.New("missing chart profile")
+	}
+	info := chartInfo{fixed: profile.Configuration.FixedValues}
 	if err = inspectChart(data, c.Template.Spec.Distribution, &info); err != nil {
 		return err
 	}

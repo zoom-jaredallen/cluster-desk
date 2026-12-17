@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -68,7 +69,7 @@ func signedPilot(t *testing.T, f *privateFixture, raw []byte) (*catalog.Discover
 }
 
 // Exercise the server qualification and admission path with test-only trust.
-// The Pi harness owns the namespace, two empty PVCs, the private proxy
+// The harness owns the namespace, disposable PVCs, private proxy
 // and UID-guarded teardown.
 func TestIsolatedApplicationInstall(t *testing.T) {
 	ns := os.Getenv("DESK_PLAN_TEST_NAMESPACE")
@@ -82,10 +83,27 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
 	healthPath := "http:test-jellyfin:service/proxy/health"
 	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
+	browser := profile == "seerr" || profile == "open-webui"
 	var resolver *catalog.Discovery
 	if profile != "" {
 		var pin string
 		switch profile {
+		case "open-webui", "seerr":
+			if os.Getenv("DESK_INSTALL_TEST_BROWSER") != "isolated" {
+				t.Fatal("explicit browser fixture required")
+			}
+			delete(f.in.Answers, "media")
+			delete(f.grant.ClaimUIDs, "media")
+			f.in.Name = profile
+			f.in.Access = []client.ApplicationAccess{{Endpoint: "web", Audience: "cluster"}}
+			expected = os.Getenv("DESK_INSTALL_TEST_RENDER")
+			if profile == "seerr" {
+				pin = "d45bee10afe524bfc672dbd3c697a75bb6da8ba9f2574dbb90cba54a236faa28"
+				healthPath = "http:seerr-seerr-chart:http/proxy/api/v1/settings/public"
+			} else {
+				pin = "d13e39c77c66070b5234020722ac56d36e1b2f475e48b5ba91f5d8520013f5b3"
+				healthPath = "http:open-webui:http/proxy/health"
+			}
 		case "jellyfin":
 			pin = "98636bc8c23440983685f523918b8e13160d4e8c08c3470cf2980cca99ca4c73"
 		case "stirling-pdf":
@@ -147,6 +165,12 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if err != nil || string(domain.UID) != uid || domain.Labels["marketplace.clusterdesk.local/fixture"] != "temporary" {
 		t.Fatal("test target mismatch")
 	}
+	if profile == "seerr" {
+		d := f.pkg.Template.Spec.Distribution
+		f.grant.Reconciler = "flux"
+		f.grant.InstallerRole = ""
+		f.grant.Flux = &fluxProfile{Source: "verified", SourceUID: os.Getenv("DESK_INSTALL_TEST_SOURCE_UID"), Account: "installer", AccountUID: os.Getenv("DESK_INSTALL_TEST_ACCOUNT_UID"), URL: d.Repository + "/" + d.Name, Manifest: d.ManifestDigest, Archive: d.ArchiveDigest}
+	}
 	f.grant.Namespace = ns
 	f.grant.NamespaceUID = uid
 	for key, answer := range f.in.Answers {
@@ -172,8 +196,12 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if err != nil || prepared.assessment.PlanDigest == "" {
 		t.Fatal("planner rejected controlled fixture", prepared.assessment.Blockers)
 	}
+	version := "v1.37.3+k3s1"
+	if browser {
+		version = os.Getenv("DESK_INSTALL_TEST_KUBERNETES")
+	}
 	snapshot, err := installationCapabilities(t.Context(), k)
-	if err != nil || snapshot.Kubernetes != "v1.37.3+k3s1" || snapshot.Capabilities != os.Getenv("DESK_INSTALL_TEST_CAPABILITIES") {
+	if err != nil || snapshot.Kubernetes != version || snapshot.Capabilities != os.Getenv("DESK_INSTALL_TEST_CAPABILITIES") {
 		t.Fatal("cluster differs from the isolated render", err)
 	}
 	if "sha256:"+deskDigest(prepared.values) != os.Getenv("DESK_INSTALL_TEST_VALUES") {
@@ -183,28 +211,42 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if !qualificationDigest.MatchString(renderer) {
 		t.Fatal("missing isolated renderer identity")
 	}
-	stageQualification(t, s, prepared, f.in, archive, snapshot, renderer)
-	invoke := func(body any, confirm bool, dst any) {
-		t.Helper()
-		b, _ := json.Marshal(body)
-		r := httptest.NewRequest("POST", "/change", bytes.NewReader(b))
-		r.SetPathValue("ns", ns)
-		w := httptest.NewRecorder()
-		if err := engine.change(confirm)(w, r, c); err != nil || json.Unmarshal(w.Body.Bytes(), dst) != nil {
-			t.Fatal("controller request rejected", err)
+	var fluxInstaller []string
+	if profile == "seerr" {
+		var image string
+		image, snapshot.FluxControllers, err = fluxControllers(t.Context(), k)
+		if err != nil {
+			t.Fatal(err)
 		}
+		fluxInstaller = []string{image}
 	}
-	var review client.ApplicationReview
-	invoke(client.ApplicationReviewRequest{Intent: f.in, PlanDigest: prepared.assessment.PlanDigest}, false, &review)
-	in := client.ApplicationConfirmation{Intent: f.in, ConfirmationName: f.in.Name, PlanDigest: review.Assessment.PlanDigest, ReviewToken: review.ReviewToken, IdempotencyKey: deskID()}
-	var op, retry client.ApplicationOperation
-	invoke(in, true, &op)
-	invoke(in, true, &retry)
-	if op.Id == "" || op.Id != retry.Id || op.UID == "" || op.State != "reconciling" {
-		t.Fatal("check operation", op.State)
-	}
-	t.Log("one accepted owner after duplicate confirmation", review.ChartDigest, review.ValuesDigest)
+	stageQualification(t, s, prepared, f.in, archive, snapshot, renderer, fluxInstaller...)
+	var op client.ApplicationOperation
+	if browser {
+		op = browserInstall(t, &engine, resolver, c, ns, f.in)
+	} else {
+		invoke := func(body any, confirm bool, dst any) {
+			t.Helper()
+			b, _ := json.Marshal(body)
+			r := httptest.NewRequest("POST", "/change", bytes.NewReader(b))
+			r.SetPathValue("ns", ns)
+			w := httptest.NewRecorder()
+			if err := engine.change(confirm)(w, r, c); err != nil || json.Unmarshal(w.Body.Bytes(), dst) != nil {
+				t.Fatal("controller request rejected", err)
+			}
+		}
+		var review client.ApplicationReview
+		invoke(client.ApplicationReviewRequest{Intent: f.in, PlanDigest: prepared.assessment.PlanDigest}, false, &review)
+		in := client.ApplicationConfirmation{Intent: f.in, ConfirmationName: f.in.Name, PlanDigest: review.Assessment.PlanDigest, ReviewToken: review.ReviewToken, IdempotencyKey: deskID()}
+		var retry client.ApplicationOperation
+		invoke(in, true, &op)
+		invoke(in, true, &retry)
+		if op.Id == "" || op.Id != retry.Id || op.UID == "" || op.State != "reconciling" {
+			t.Fatal("check operation", op.State)
+		}
+		t.Log("one accepted owner after duplicate confirmation", review.ChartDigest, review.ValuesDigest)
 
+	}
 	for range 260 {
 		req := httptest.NewRequest("GET", "/operations/"+op.Id, nil)
 		req.SetPathValue("ns", ns)
@@ -235,6 +277,12 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 				t.Fatal("update comparison lost the installation", err)
 			}
 			t.Log("fresh update observation matched owner, package and service")
+			if browser {
+				// The isolated target has default-deny networking. The coordinator
+				// probes via a dedicated client, outside the installation handlers.
+				t.Log("private Service ready for independent connectivity checks")
+				return
+			}
 			health, err := c.Get(base + "/api/v1/namespaces/" + ns + "/services/" + healthPath)
 			if err == nil {
 				health.Body.Close()
@@ -276,4 +324,59 @@ func TestSignedPilotRevalidatesPublisher(t *testing.T) {
 	if _, err := discovery.UpdatePlan(t.Context(), op); err == nil {
 		t.Fatal("stale trust after removing signature")
 	}
+}
+
+// No TCP listener exposes the installation or cluster credentials. Forward only
+// the signed application handlers through a fresh private Unix socket.
+func browserInstall(t *testing.T, engine *installationEngine, resolver *catalog.Discovery, c *http.Client, ns string, in client.ApplicationIntent) client.ApplicationOperation {
+	t.Helper()
+	s := engine.server
+	dir, err := os.MkdirTemp("/tmp", "cd-browser-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "app")
+
+	mux := http.NewServeMux()
+	route := func(pattern string, _ bool, fn func(http.ResponseWriter, *http.Request, *http.Client) error) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(pattern, "{ns}") && r.PathValue("ns") != ns {
+				w.WriteHeader(403)
+				return
+			}
+			if err := fn(w, r, c); err != nil {
+				code := 500
+				if e, ok := err.(*kube.Error); ok {
+					code = e.Code
+				}
+				http.Error(w, "handler rejected request", code)
+			}
+		})
+	}
+	route(planRoute, false, s.applicationPlan(resolver))
+	route("GET /api/v1/marketplace/applications", false, s.discoverApplications(resolver, false))
+	route("GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}", false, s.discoverApplications(resolver, true))
+	engine.register(route)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go server.Serve(listener)
+	defer server.Close()
+
+	cmd := exec.CommandContext(t.Context(), "node", "--test", "--test-name-pattern=^Isolated signed Marketplace install$", "tests/browser.test.mjs")
+	cmd.Dir = "../../web"
+	cmd.Env = append(os.Environ(), "DESK_BROWSER_SOCKET="+socket, "DESK_BROWSER_NAMESPACE="+ns, "DESK_BROWSER_CLAIM="+in.Answers["config"].UID, "DESK_BROWSER_APP="+in.Name)
+	if err := cmd.Run(); err != nil {
+		t.Fatal("guided installation failed", err)
+	}
+	data, err := os.ReadFile(socket + ".operation")
+	var op client.ApplicationOperation
+	if err != nil || json.Unmarshal(data, &op) != nil || op.Id == "" || op.UID == "" || op.State != "reconciling" {
+		t.Fatal("no accepted browser operation")
+	}
+	t.Log("browser confirmed the reviewed release and replayed confirmation with one owner")
+	return op
 }

@@ -14083,3 +14083,11 @@ test("Marketplace distinguishes unavailable source, stalled Pod and private rele
 
 import { guidedTests } from "./market-guided.mjs";
 guidedTests(test, fixture, () => base);
+
+if (process.env.DESK_BROWSER_SOCKET) {
+  test("Isolated signed Marketplace install", async (t) => {
+    const { nativeInstall } = await import("./market-native.mjs");
+    const { page } = await fixture(t);
+    await nativeInstall(page, base);
+  });
+}

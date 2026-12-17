@@ -125,7 +125,13 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	var volumes []core.PersistentVolume
 	var writable resource.Quantity
 	writableClaims := 0
+	seenClaims := map[string]bool{}
 	for _, m := range p.Storage {
+		// Profile validation guarantees identical claim constraints at every mount.
+		if seenClaims[m.Input] {
+			continue
+		}
+		seenClaims[m.Input] = true
 		answer := in.Answers[m.Input]
 		if answer.Name == "" || answer.UID == "" {
 			return emptyAssessment("needsInput", "storage", "Choose an existing claim and its current identity.")

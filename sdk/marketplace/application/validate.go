@@ -258,9 +258,10 @@ func (p Profile) bindings() error {
 	return p.dependencies(fields)
 }
 func (p Profile) storage(fields map[string]Input) error {
+	claims := map[string]Mount{}
 	mounts := map[string]bool{}
 	for _, m := range p.Storage {
-		if fields[m.Input].Type != "existingFilesystemClaim" || mounts[m.Input] || mounts[m.Mount] || !local(m.Mount) || m.Mount == "/" || m.Purpose == "" || !one(m.AccessMode, "", "ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod") {
+		if fields[m.Input].Type != "existingFilesystemClaim" || mounts[m.Mount] || !local(m.Mount) || m.Mount == "/" || m.Purpose == "" || !one(m.AccessMode, "", "ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod") {
 			return fmt.Errorf("invalid storage binding")
 		}
 		if m.MinimumCapacity != "" {
@@ -269,14 +270,21 @@ func (p Profile) storage(fields map[string]Input) error {
 				return fmt.Errorf("invalid capacity")
 			}
 		}
-		mounts[m.Input] = true
+		// The same claim can seed an initializer and serve the main
+		// container. Only the path can vary between these bindings.
+		binding := m
+		binding.Mount = ""
+		if prev, ok := claims[m.Input]; ok && prev != binding {
+			return fmt.Errorf("inconsistent claim settings")
+		}
+		claims[m.Input] = binding
 		mounts[m.Mount] = true
 		if !slices.Contains(p.Lifecycle.RetainExistingClaims, m.Input) {
 			return fmt.Errorf("must retain existing claims")
 		}
 	}
 	for _, f := range p.Configuration.Inputs {
-		if f.Type == "existingFilesystemClaim" && !mounts[f.ID] {
+		if f.Type == "existingFilesystemClaim" && claims[f.ID].Input == "" {
 			return fmt.Errorf("unbound claim")
 		}
 	}

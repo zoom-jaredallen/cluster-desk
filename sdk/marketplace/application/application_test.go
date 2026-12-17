@@ -336,3 +336,43 @@ func TestChartNamespaceDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestOneClaimMultiplePaths(t *testing.T) {
+	raw := string(example(t))
+	for _, c := range []struct {
+		path  string
+		ro    string
+		valid bool
+	}{{"/seed", "false", true}, {"/config", "false", false}, {"/seed", "true", false}} {
+		text := strings.Replace(raw, "mount: /config, readOnly: false}", "mount: /config, readOnly: false}\n          - {input: config, purpose: settings, mount: "+c.path+", readOnly: "+c.ro+"}", 1)
+		if _, err := Parse([]byte(text)); (err == nil) != c.valid {
+			t.Errorf("%s %s: %v", c.path, c.ro, err)
+		}
+	}
+}
+
+func TestClaimPathEvidence(t *testing.T) {
+	inv := inventory{accounts: map[string]bool{"private": true}}
+	mounts := map[string]bool{}
+	profile := Profile{Storage: []Mount{{Input: "config", Mount: "/seed"}, {Input: "config", Mount: "/data"}}}
+	claim := &core.PersistentVolumeClaimVolumeSource{ClaimName: "settings"}
+	pod := core.PodSpec{ServiceAccountName: "private", Volumes: []core.Volume{{Name: "data", VolumeSource: core.VolumeSource{PersistentVolumeClaim: claim}}}}
+	container := func(mount string) core.Container {
+		return core.Container{Image: "example@sha256:" + strings.Repeat("a", 64), VolumeMounts: []core.VolumeMount{{Name: "data", MountPath: mount}}}
+	}
+	pod.Containers = []core.Container{container("/data")}
+	visit := func() error {
+		return inv.inspectPod(pod, profile, Intent{Answers: map[string]any{"config": "settings"}}, map[string]bool{}, mounts)
+	}
+	if err := visit(); err != nil || mounts["/seed"] || !mounts["/data"] {
+		t.Fatal("missing initializer must not count", err)
+	}
+	pod.InitContainers = []core.Container{container("/seed")}
+	if err := visit(); err != nil || len(mounts) != 2 || !mounts["/seed"] {
+		t.Fatal("missing mount evidence", err)
+	}
+	pod.InitContainers[0].VolumeMounts[0].ReadOnly = true
+	if visit() == nil {
+		t.Fatal("unexpected mount mode")
+	}
+}

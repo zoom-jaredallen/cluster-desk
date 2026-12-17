@@ -10,7 +10,11 @@ import (
 
 	"clusterdesk.local/clusterdesk/internal/catalog"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	apps "k8s.io/api/apps/v1"
 	auth "k8s.io/api/authorization/v1"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 func TestSignedFluxQualification(t *testing.T) {
@@ -88,6 +92,78 @@ func TestFluxRejectsExcessInstallerRights(t *testing.T) {
 			err := p.checkScope(t.Context(), kube.NewClients(server.URL, server.Client()), "media")
 			if (err == nil) != (mode == "scoped") {
 				t.Fatal("unexpected installer scope", err)
+			}
+		})
+	}
+}
+
+func TestFluxControllerBinding(t *testing.T) {
+	for _, mode := range []string{"ready", "args", "pod-sidecar", "init", "token", "debug", "not-ready", "wrong-status", "foreign-owner", "mixed-revision", "scaled"} {
+		t.Run(mode, func(t *testing.T) {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				name := "helm-controller"
+				if strings.Contains(r.URL.String(), "source-controller") {
+					name = "source-controller"
+				}
+				bad := name == "source-controller"
+				image := "ghcr.io/fluxcd/" + name + ":v1"
+				spec := core.PodSpec{ServiceAccountName: name, Containers: []core.Container{{Name: "manager", Image: image, Args: []string{"--watch-all-namespaces=true"}}}}
+				metaFor := func(n string) meta.ObjectMeta {
+					return meta.ObjectMeta{Name: n, Namespace: "flux-system", UID: types.UID(n), Generation: 1}
+				}
+				one, two := int32(1), int32(2)
+				dep := apps.Deployment{ObjectMeta: metaFor(name), Spec: apps.DeploymentSpec{Replicas: &one, Template: core.PodTemplateSpec{Spec: spec}}, Status: apps.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, AvailableReplicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1}}
+				rs := apps.ReplicaSet{ObjectMeta: metaFor(name + "-rev"), Spec: apps.ReplicaSetSpec{Template: dep.Spec.Template}}
+				rs.OwnerReferences = []meta.OwnerReference{*meta.NewControllerRef(&dep, apps.SchemeGroupVersion.WithKind("Deployment"))}
+				pod := core.Pod{ObjectMeta: metaFor(name + "-pod"), Spec: *spec.DeepCopy(), Status: core.PodStatus{Phase: core.PodRunning, Conditions: []core.PodCondition{{Type: core.PodReady, Status: core.ConditionTrue}}, ContainerStatuses: []core.ContainerStatus{{Name: "manager", Ready: true, ImageID: "ghcr.io/fluxcd/" + name + "@sha256:" + strings.Repeat("b", 64), State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
+				pod.OwnerReferences = []meta.OwnerReference{*meta.NewControllerRef(&rs, apps.SchemeGroupVersion.WithKind("ReplicaSet"))}
+				if bad {
+					switch mode {
+					case "args":
+						pod.Spec.Containers[0].Args = []string{"--changed"}
+					case "token":
+						pod.Spec.ServiceAccountName = "other"
+					case "pod-sidecar":
+						pod.Spec.Containers = append(pod.Spec.Containers, core.Container{})
+					case "init":
+						pod.Spec.InitContainers = []core.Container{{Name: "helper"}}
+					case "debug":
+						pod.Spec.EphemeralContainers = []core.EphemeralContainer{{}}
+					case "not-ready":
+						pod.Status.Conditions[0].Status = core.ConditionFalse
+					case "wrong-status":
+						pod.Status.ContainerStatuses[0].Name = "other"
+					case "foreign-owner":
+						rs.OwnerReferences[0].Kind = "Other"
+					case "mixed-revision":
+						rs.Spec.Template.Spec = *spec.DeepCopy()
+						rs.Spec.Template.Spec.Containers[0].Image = "other"
+					case "scaled":
+						dep.Spec.Replicas = &two
+					}
+				}
+				var result any
+				switch {
+				case strings.Contains(r.URL.Path, "/deployments/"):
+					result = dep
+				case strings.Contains(r.URL.Path, "/replicasets/"):
+					result = rs
+				case strings.HasSuffix(r.URL.Path, "/pods"):
+					result = core.PodList{Items: []core.Pod{pod}}
+				default:
+					w.WriteHeader(404)
+					return
+				}
+				if err := json.NewEncoder(w).Encode(result); err != nil {
+					t.Error(err)
+				}
+			})
+			upstream := httptest.NewServer(handler)
+			defer upstream.Close()
+			_, hash, err := fluxControllers(t.Context(), kube.NewClients(upstream.URL, upstream.Client()))
+			if (err == nil) != (mode == "ready") || err == nil && !qualificationDigest.MatchString(hash) {
+				t.Fatalf("%s: %v", mode, err)
 			}
 		})
 	}

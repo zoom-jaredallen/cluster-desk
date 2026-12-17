@@ -239,7 +239,7 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 			if idx < 0 {
 				return errors.New("unapproved claim or mount mode")
 			}
-			mounts[p.Storage[idx].Input] = true
+			mounts[p.Storage[idx].Mount] = true
 		}
 	}
 	if len(unmounted) != 0 {
