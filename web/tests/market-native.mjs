@@ -44,6 +44,15 @@ export async function nativeInstall(page, base) {
   const title = { seerr: "Seerr", "open-webui": "Open WebUI" }[id];
   assert.ok(title && uid && ns.startsWith("cd-mkt-check-"));
   page.setDefaultTimeout(20000);
+  // The real local session also enables preferences and background VM tasks.
+  await page.route("**/api/v1/desk/profile", (r) =>
+    r.fulfill({
+      json: { revision: "0", columns: [], views: [], favourites: [] },
+    }),
+  );
+  await page.route("**/api/v1/desk/tasks?recent=true", (r) =>
+    r.fulfill({ json: { items: [] } }),
+  );
   await page.route("**/api/v1/activity*", (r) =>
     r.fulfill({ json: { items: [] } }),
   );
