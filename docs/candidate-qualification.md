@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC67 Longhorn operations
+
+[Release evidence and rollback](validation.md#15-rc67-longhorn-operations) · [Operator guide](longhorn.md)
+
+Isolated ARM64 recovery checks during development used Longhorn 1.12.1. A Raspberry Pi 5 with NVMe storage and K3s 1.37.3 recovered the original marker through a snapshot clone after the source changed. Disposable K3s 1.34.13 storage passed NFS backup restore, standby activation after fencing, snapshot revert and configuration-only system restore. After remounting all three claims, each marker matched the original SHA-256. An attached-volume restore review returned HTTP 409. The journal reported all 14 operations after restarts in the disposable cluster and all five operations on the Pi.
+
+The live Kubelab rollout retained the activity volume, all 84 claim identities and phases, three running VM instances, 40 Longhorn pods and five job schedules. All 142 Deployments and StatefulSets met their replica targets. Of 78 Longhorn volumes, 54 were healthy and attached and 24 were detached with unknown robustness. These counts and identities were unchanged after rollout.
+
+The protected ingress denied anonymous access. Fourteen authenticated desktop and phone checks covered 11 distinct views without page errors or horizontal overflow. All 21 Longhorn collections were available with 116 manager definitions and five Helm-owned defaults. The server exposed 38 collection actions across the volume, protection and maintenance families. A create preview returned a review without creating a task. A delete preview returned HTTP 403. The destructive switch remains off. Operations such as expansion and scheduling changes still have real consequences.
+
+Live validation stopped before confirming any storage operation. Git submission and reconciliation for user-initiated storage edits used test transports and local replay. The Flux deployment itself exercised the real GitOps path. Multi-node failure, faulted-replica salvage, encrypted and v2 recovery remain unqualified.
+
 ## 1.5 RC66 Signed Marketplace discovery
 
 17 December 2026 · [Host 4f5f957](https://github.com/zoom-jaredallen/cluster-desk/commit/4f5f957e188b791a16862184ba2a212d3a6aa38d) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49999643469) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50000263198) · [Kubelab 09e1aedd](https://github.com/zoom-jaredallen/kubelab/commit/09e1aedd5c75e994977b87a4110b8ae1c77c982b)

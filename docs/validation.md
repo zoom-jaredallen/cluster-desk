@@ -1,5 +1,29 @@
 # Cluster Desk qualification · 17 December 2026
 
+## 1.5 RC67 Longhorn operations
+
+17 December 2026 · [Host e06d7eb](https://github.com/zoom-jaredallen/cluster-desk/commit/e06d7eb13735ca595446a20ddd705b999faa0b3e) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50017111779) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50017112291) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.67) · [Kubelab 740b36c9](https://github.com/zoom-jaredallen/kubelab/commit/740b36c9026fda81fbd65f23a5c815512d5d46b3)
+
+Both native Linux builds, both developer kit jobs, 273 Chromium tests and separate certificate and developer tests passed. The independent release verifier matched the workflow report and all eight hosted files. The macOS ARM64 kit passed the custom and Flux starter tests outside the checkout. The [signed workspaces](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.67.19) passed publisher verification.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `6a11540a19a46b6886f355b73132120c09303d4b50ebdf1f7fdf4b8ec41c8ddb` |
+| Linux ARM64 | `0c5ec0c34b63f430c25c16dbd9bfe841887ab71fe0c6eb84e35ea4e1901014ce` |
+| Linux AMD64 | `95f6117f22f60cecf500785971a0dd12ec3b4dd398a980b997fe0aa44ca495a1` |
+| cluster-desk-1.5.0-rc.67.tgz | `0d2c3564b673a2a766f9a12a83a19debe0771999db9e35a42a7ee3465671bd5a` |
+| cluster-desk-values.yaml | `e30042010aebe5710a41b6a32a1dd33bbc95a752496976f9643e79225c320686` |
+| deskapp-darwin-amd64.tar.gz | `331d83e7ce84ea0daa3bddaa7be65ffd0e28c515318d40df909d0721d390d8ba` |
+| deskapp-darwin-arm64.tar.gz | `4c7dd9a36253d11e0ec6dc513d0ef6e365b5f8abff6407b2c9b0b70200e122b5` |
+| deskapp-linux-amd64.tar.gz | `744574ace60af20474f35ba6d44d9a33ed9ece80db5dac15321ce3b8fcba4f73` |
+| deskapp-linux-arm64.tar.gz | `3ad659d7001c96a409f656d2fda13915c0292a828599be2213da8cbe23047739` |
+| offline-amd64.tar.gz | `dbef7736bd7244998b41e4d0b44c7ffaac591207301c8337415b78ba79398c72` |
+| offline-arm64.tar.gz | `8e2d068eae223cdde3ed28bf6dcc55687f078d365376df06c1a99a35a4972d6a` |
+
+Flux deployed the verified index on ARM64 with the bundled Longhorn workspace. The chart and image converged at Helm revision 154. Revision 153 briefly paired the RC66 chart with the RC67 image while Flux fetched the chart. A startup probe failed once on the intermediate pod. The final pod was ready with zero restarts. The next scheduled verification job succeeded using the RC67 image.
+
+See [RC67 checks and limits](candidate-qualification.md#15-rc67-longhorn-operations). To recover the matched RC66 pair, revert the scoped Kubelab change to the configuration at `8172bb14` (Helm revision 152), including the prior role and manager access. Restore chart source `4f5f957e188b791a16862184ba2a212d3a6aa38d` and image index `sha256:ee1b16e231c5e03451846a10988c9a5c1fd645c646f3cf675650f1d8e9a21cf3`. Verify active tasks and data independently of application rollback.
+
 ## 1.5 RC66 Signed Marketplace discovery
 
 17 December 2026 · [Host 4f5f957](https://github.com/zoom-jaredallen/cluster-desk/commit/4f5f957e188b791a16862184ba2a212d3a6aa38d) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49999643469) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50000263198) · [Kubelab 09e1aedd](https://github.com/zoom-jaredallen/kubelab/commit/09e1aedd5c75e994977b87a4110b8ae1c77c982b)
