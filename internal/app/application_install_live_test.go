@@ -104,13 +104,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
 	healthPath := "http:test-jellyfin:service/proxy/health"
 	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
-	browser := profile == "renovate" || profile == "rustfs" || profile == "valkey" || profile == "seerr" || profile == "open-webui"
+	browser := profile == "emqx" || profile == "renovate" || profile == "rustfs" || profile == "valkey" || profile == "seerr" || profile == "open-webui"
 	var resolver *catalog.Discovery
 	var registry *modules.Registry
 	if profile != "" {
 		var pin string
 		switch profile {
-		case "open-webui", "seerr", "valkey", "rustfs", "renovate":
+		case "emqx", "open-webui", "seerr", "valkey", "rustfs", "renovate":
 			if os.Getenv("DESK_INSTALL_TEST_BROWSER") != "isolated" {
 				t.Fatal("explicit browser fixture required")
 			}
@@ -119,7 +119,10 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 			f.in.Name = profile
 			f.in.Access = []client.ApplicationAccess{{Endpoint: "web", Audience: "cluster"}}
 			expected = os.Getenv("DESK_INSTALL_TEST_RENDER")
-			if profile == "renovate" {
+			if profile == "emqx" {
+				pin = "db95ce3067840efc30e2364bda64dc37b11753b1b8a594fc63c27f68f1c6e42a"
+				f.in.Access = []client.ApplicationAccess{{Endpoint: "broker", Audience: "cluster"}, {Endpoint: "discovery", Audience: "cluster"}}
+			} else if profile == "renovate" {
 				pin = "45b005d1c8b73bd1086b1a426c5dd22fe8a03143c33603a85e5716f5a465b185"
 				f.in.Access = []client.ApplicationAccess{}
 				delete(f.in.Answers, "config")
@@ -213,6 +216,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	}
 	f.grant.Namespace = ns
 	f.grant.NamespaceUID = uid
+	if profile == "emqx" {
+		f.grant.Attachments = map[string]applicationAttachment{
+			"service-account": {Kind: "ServiceAccount", Name: "emqx-private", UID: os.Getenv("DESK_INSTALL_TEST_ACCOUNT_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_ACCOUNT_VERSION"), Keys: []string{}},
+			"dashboard":       {Kind: "Secret", Name: "emqx-dashboard", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"EMQX_DASHBOARD__DEFAULT_PASSWORD", "EMQX_NODE__COOKIE"}},
+			"users":           {Kind: "Secret", Name: "emqx-users", UID: os.Getenv("DESK_INSTALL_TEST_USERS_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_USERS_VERSION"), Keys: []string{"users.csv"}},
+		}
+	}
 	if profile == "renovate" {
 		f.grant.Attachments = map[string]applicationAttachment{"repository": {Kind: "Secret", Name: "renovate-config", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"config.json"}}}
 	}
@@ -319,6 +329,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 			return
 		}
 		if current.State == "endpointsReady" {
+			if profile == "emqx" {
+				if current.PrivatePort != nil || current.PrivateService != "" || !strings.Contains(current.NextCheck, "MQTT") {
+					t.Fatal("unexpected MQTT handoff")
+				}
+				t.Log("client and discovery endpoints observed without claiming MQTT login")
+				return
+			}
 			if profile == "rustfs" {
 				if current.PrivatePort != nil || current.PrivateService != "" || !strings.Contains(current.NextCheck, "S3") {
 					t.Fatal("unexpected S3 handoff")

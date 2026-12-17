@@ -133,6 +133,12 @@ func (p Profile) validate() error {
 		return err
 	}
 	a := p.Permissions
+	if n := a.ExistingServiceAccount; n != "" {
+		if !id(n) || n == "default" || !slices.Contains(a.HostReads, "serviceaccounts") || slices.Contains(a.InstallerResources, "serviceaccounts") || a.RuntimeAPIAccess ||
+			slices.ContainsFunc(p.Credentials, func(c Credential) bool { return c.ID == "service-account" }) || slices.ContainsFunc(p.Configuration.Inputs, func(f Input) bool { return f.ID == "service-account" }) {
+			return fmt.Errorf("invalid retained service account")
+		}
+	}
 	if !unique(a.HostReads) || !unique(a.InstallerResources) || len(a.InstallerResources) == 0 || !unique(a.ElevatedAccess) {
 		return fmt.Errorf("invalid permission inventory")
 	}

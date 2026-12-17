@@ -42,6 +42,7 @@ export async function nativeInstall(page, base) {
     uid = process.env.DESK_BROWSER_CLAIM,
     id = process.env.DESK_BROWSER_APP;
   const title = {
+    emqx: "EMQX",
     renovate: "Renovate",
     rustfs: "RustFS",
     valkey: "Valkey",
@@ -120,7 +121,7 @@ export async function nativeInstall(page, base) {
       );
       const confirmed = JSON.parse(r.postData());
       assert.equal(confirmed.confirmationName, id);
-      if (id === "valkey") {
+      if (id === "valkey" || id === "emqx") {
         assert.deepEqual(Object.keys(confirmed.intent.answers), ["config"]);
       }
       assert.deepEqual(record.package, confirmed.intent.package);
@@ -166,6 +167,14 @@ export async function nativeInstall(page, base) {
       .waitFor();
   }
   await button("Review installation").click();
+  if (id === "emqx") {
+    await region
+      .getByText(/Use existing ServiceAccount emqx-private in/)
+      .waitFor();
+    await region.getByText(/Use existing Secret emqx-dashboard in/).waitFor();
+    await region.getByText(/Use existing Secret emqx-users in/).waitFor();
+    await region.getByText(/Allow trusted clients on TCP 1883/).waitFor();
+  }
   if (id === "renovate") {
     await region.getByText(/Schedule .* is suspended/).waitFor();
     await region.getByText(/Use existing Secret renovate-config in/).waitFor();

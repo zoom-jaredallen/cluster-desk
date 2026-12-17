@@ -191,10 +191,11 @@ type TLS struct {
 }
 
 type Permissions struct {
-	HostReads          []string `json:"hostReads"`
-	InstallerResources []string `json:"installerResources"`
-	RuntimeAPIAccess   bool     `json:"runtimeApiAccess"`
-	ElevatedAccess     []string `json:"elevatedAccess"`
+	ExistingServiceAccount string   `json:"existingServiceAccount,omitempty"`
+	HostReads              []string `json:"hostReads"`
+	InstallerResources     []string `json:"installerResources"`
+	RuntimeAPIAccess       bool     `json:"runtimeApiAccess"`
+	ElevatedAccess         []string `json:"elevatedAccess"`
 }
 
 type Health struct {

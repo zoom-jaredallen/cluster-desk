@@ -115,3 +115,48 @@ func TestReviewedSubPath(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyOwnPodNameFromDownwardAPI(t *testing.T) {
+	for _, path := range []string{"metadata.name", "metadata.namespace", "status.hostIP", "spec.nodeName", "metadata.annotations['secret']"} {
+		e := core.EnvVar{Name: "POD_NAME", ValueFrom: &core.EnvVarSource{FieldRef: &core.ObjectFieldSelector{APIVersion: "v1", FieldPath: path}}}
+		if (attachmentKeys{}).environment(e) != (path == "metadata.name") {
+			t.Error(path)
+		}
+		e.ValueFrom.SecretKeyRef = &core.SecretKeySelector{}
+		if (attachmentKeys{}).environment(e) {
+			t.Error("mixed reference")
+		}
+	}
+}
+
+func TestRetainedAccountPolicy(t *testing.T) {
+	c := casesForTest(t)[0]
+	p := &c.Template.Spec.Deployment.Profiles[0]
+	p.Permissions.ExistingServiceAccount = "broker"
+	p.Permissions.HostReads = []string{"serviceaccounts"}
+	p.Permissions.InstallerResources = []string{"services"}
+	p.Permissions.RuntimeAPIAccess = false
+	c.Pass.Snapshot.Rendered.Resources = p.Permissions.InstallerResources
+	c.Pass.Snapshot.Rendered.RuntimeAPI = false
+	if err := c.Template.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.Pass.Policy.PackageDigest = Digest(c.Template)
+	key := "binding/service-account/broker"
+	for _, ev := range []Evidence{{State: Denied}, {State: Missing}, {State: Satisfied}, {State: Satisfied, Identity: "uid", Stale: true}, {State: Satisfied, Identity: "uid"}} {
+		c.Pass.Snapshot.Facts[key] = ev
+		plan := Evaluate(c.Template, c.Pass)
+		if (plan.Status == Eligible) != (ev.State == Satisfied && ev.Identity != "" && !ev.Stale) {
+			t.Fatalf("%v: %+v", ev, plan.Reasons)
+		}
+	}
+	p.Permissions.ExistingServiceAccount = "default"
+	if c.Template.Validate() == nil {
+		t.Fatal("accepted default account")
+	}
+	p.Permissions.ExistingServiceAccount = "broker"
+	p.Permissions.InstallerResources = []string{"serviceaccounts"}
+	if c.Template.Validate() == nil {
+		t.Fatal("accepted dual ownership")
+	}
+}

@@ -24,6 +24,13 @@ type applicationAttachment struct {
 
 func (g applicationApproval) permitsAttachments(in client.ApplicationIntent, p a.Profile) bool {
 	count := 0
+	if name := p.Permissions.ExistingServiceAccount; name != "" {
+		b := g.Attachments["service-account"]
+		if _, submitted := in.Answers["service-account"]; submitted || b.Kind != "ServiceAccount" || b.Name != name || name == "default" || !kube.Label(name) || b.UID == "" || b.Revision == "" || len(b.Keys) != 0 || !slices.Contains(p.Permissions.HostReads, "serviceaccounts") {
+			return false
+		}
+		count++
+	}
 	valid := func(id, kind, resource string, keys []string) bool {
 		count++
 		b := g.Attachments[id]
@@ -47,11 +54,23 @@ func (g applicationApproval) permitsAttachments(in client.ApplicationIntent, p a
 // data hashes nor API error text may escape this function.
 func (b applicationAttachment) check(ctx context.Context, api typed.CoreV1Interface, ns string) a.Evidence {
 	bad := a.Evidence{State: a.Incompatible}
-	if !kube.Name(b.Name) || b.UID == "" || b.Revision == "" || len(b.Keys) == 0 {
+	if !kube.Name(b.Name) || b.UID == "" || b.Revision == "" || (b.Kind == "ServiceAccount") != (len(b.Keys) == 0) {
 		return bad
 	}
 	var m meta.ObjectMeta
 	switch b.Kind {
+	case "ServiceAccount":
+		if b.Name == "default" {
+			return bad
+		}
+		v, e := api.ServiceAccounts(ns).Get(ctx, b.Name, meta.GetOptions{})
+		if e != nil {
+			return applicationDiscoveryFailure(e)
+		}
+		if v.AutomountServiceAccountToken == nil || *v.AutomountServiceAccountToken || len(v.Secrets)+len(v.ImagePullSecrets) > 0 {
+			return bad
+		}
+		m = v.ObjectMeta
 	case "Secret":
 		v, e := api.Secrets(ns).Get(ctx, b.Name, meta.GetOptions{})
 		if e != nil {

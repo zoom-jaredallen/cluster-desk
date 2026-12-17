@@ -85,6 +85,13 @@ func Evaluate(t Template, sc Scenario) Plan {
 	for _, k := range []string{"scope", "placement", "quota", "compatibility", "images", "authorization"} {
 		p.need(s, k)
 	}
+	if n := prof.Permissions.ExistingServiceAccount; n != "" {
+		k := "binding/service-account/" + n
+		p.need(s, k)
+		if f := s.fact(k); f.State == Satisfied && f.Identity == "" {
+			p.issue(k, Unknown)
+		}
+	}
 	p.effects(prof, s.Rendered, a)
 	p.Elevated = sorted(s.Rendered.Elevated)
 	if s.LastExecution != nil {

@@ -20,22 +20,21 @@ type chartDependency struct {
 type chartChild struct {
 	API                 string `yaml:"apiVersion"`
 	Name, Version, Type string
-	Dependencies        []any
+	Dependencies        []chartDependency
+	helper              *libraryInspection
 	libraryFilesOnly    bool
 }
 type libraryInspection struct {
 	declared, locked []chartDependency
 	children         map[string]*chartChild
 	fixed            map[string]any
+	nested           bool
 }
 
 var libraryVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 var dependencyName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 func (v *libraryInspection) inspect(name string, r io.Reader) bool {
-	if path.Base(name) == "values.schema.json" && !localChartSchema(r) {
-		return false
-	}
 	if name == "Chart.lock" {
 		var lock struct{ Dependencies []chartDependency }
 		if yaml.NewDecoder(r).Decode(&lock) != nil {
@@ -45,11 +44,11 @@ func (v *libraryInspection) inspect(name string, r io.Reader) bool {
 		return true
 	}
 	if !strings.Contains("/"+name, "/charts/") {
-		return true
+		return path.Base(name) != "values.schema.json" || localChartSchema(r)
 	}
 	rest, ok := strings.CutPrefix(name, "charts/")
 	dir, file, found := strings.Cut(rest, "/")
-	if !ok || !found || !dependencyName.MatchString(dir) || strings.Contains("/"+file, "/charts/") || strings.HasPrefix(file, "crds/") {
+	if !ok || !found || !dependencyName.MatchString(dir) || strings.HasPrefix(file, "crds/") {
 		return false
 	}
 	if v.children == nil {
@@ -60,12 +59,38 @@ func (v *libraryInspection) inspect(name string, r io.Reader) bool {
 		child = &chartChild{libraryFilesOnly: true}
 		v.children[dir] = child
 	}
+	if strings.Contains("/"+file, "/charts/") {
+		if v.nested || !strings.HasPrefix(file, "charts/common/") {
+			return false
+		}
+		if child.helper == nil {
+			child.helper = &libraryInspection{nested: true}
+		}
+		return child.helper.inspect(file, r)
+	}
+	if path.Base(file) == "values.schema.json" {
+		child.libraryFilesOnly = false
+		return localChartSchema(r)
+	}
 	switch file {
 	case "Chart.yaml":
 		return yaml.NewDecoder(r).Decode(child) == nil
 	case "Chart.lock":
-		var lock struct{ Dependencies []any }
-		return yaml.NewDecoder(r).Decode(&lock) == nil && len(lock.Dependencies) == 0
+		var lock struct{ Dependencies []chartDependency }
+		if yaml.NewDecoder(r).Decode(&lock) != nil {
+			return false
+		}
+		if len(lock.Dependencies) == 0 {
+			return true
+		}
+		if v.nested {
+			return false
+		}
+		if child.helper == nil {
+			child.helper = &libraryInspection{nested: true}
+		}
+		child.helper.locked = lock.Dependencies
+		return true
 	case "values.yaml", ".helmignore", "README.md", "RELEASE_NOTES":
 		return true
 	default:
@@ -83,17 +108,17 @@ func (v *libraryInspection) valid() bool {
 	seen := map[string]bool{}
 	for i, d := range v.declared {
 		l, m := v.locked[i], v.children[d.Name]
-		if m == nil || seen[d.Name] || d.Name != l.Name || m.Name != l.Name || len(l.Extra) != 0 || d.Repository == "" || d.Repository != l.Repository || m.API != "v2" || len(m.Dependencies) != 0 || !libraryVersion.MatchString(l.Version) || l.Version != m.Version {
+		if m == nil || seen[d.Name] || d.Name != l.Name || m.Name != l.Name || len(l.Extra) != 0 || d.Repository == "" || d.Repository != l.Repository || m.API != "v2" || !libraryVersion.MatchString(l.Version) || l.Version != m.Version {
 			return false
 		}
 		seen[d.Name] = true
 		switch m.Type {
 		case "library":
-			if len(v.declared) != 1 || len(d.Extra) != 0 || !m.libraryFilesOnly || d.Version != l.Version && d.Version != l.Version[:strings.LastIndex(l.Version, ".")]+".*" && d.Version != l.Version[:strings.Index(l.Version, ".")]+".x.x" {
+			if len(m.Dependencies) != 0 || m.helper != nil || len(v.declared) != 1 || len(d.Extra) != 0 || !m.libraryFilesOnly || d.Version != l.Version && d.Version != l.Version[:strings.LastIndex(l.Version, ".")]+".*" && d.Version != l.Version[:strings.Index(l.Version, ".")]+".x.x" {
 				return false
 			}
 		case "", "application":
-			if !d.disabled(v.fixed, l.Version) {
+			if v.nested || !d.disabled(v.fixed, l.Version) || !m.validDisabledHelper() {
 				return false
 			}
 		default:
@@ -101,6 +126,26 @@ func (v *libraryInspection) valid() bool {
 		}
 	}
 	return true
+}
+
+// A disabled application may vendor one locked Bitnami common library.
+// Keep the exception local to this child and reject deeper chart trees,
+// additional workloads, imports, aliases and custom tag combinations.
+func (m *chartChild) validDisabledHelper() bool {
+	if m.helper == nil {
+		return len(m.Dependencies) == 0
+	}
+	if len(m.Dependencies) != 1 {
+		return false
+	}
+	d := m.Dependencies[0]
+	tags, _ := d.Extra["tags"].([]any)
+	if d.Name != "common" || d.Repository != "oci://registry-1.docker.io/bitnamicharts" || d.Version != "2.x.x" || len(d.Extra) != 1 || len(tags) != 1 || tags[0] != "bitnami-common" {
+		return false
+	}
+	d.Extra = nil
+	m.helper.declared = []chartDependency{d}
+	return m.helper.valid()
 }
 
 // Never infer a disabled component from upstream defaults or user answers.

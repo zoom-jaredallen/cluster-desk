@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -215,7 +216,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	}
 	ready := true
 	var scheduled *batch.CronJob
-	var service *core.Service
+	var services []*core.Service
 	var stateful *apps.StatefulSet
 	var deployment *apps.Deployment
 	drift := func(id string) (applicationRecord, error) {
@@ -301,8 +302,10 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.AvailableReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1
 			}
 		case "Service":
-			service, err = api.Services(ns).Get(ctx, name, meta.GetOptions{})
+			service, e := api.Services(ns).Get(ctx, name, meta.GetOptions{})
+			err = e
 			if err == nil {
+				services = append(services, service)
 				obj = service
 				fingerprint = serviceFingerprint(service)
 			}
@@ -338,7 +341,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		rec.Operation.NextCheck = "Schedule " + scheduled.Spec.Schedule + " is suspended. No scheduled run observed. Check repository permissions before enabling it."
 		return rec, nil
 	}
-	if !ready || service == nil {
+	if !ready || len(services) == 0 {
 		return rec, nil
 	}
 	var expected *core.Pod
@@ -359,65 +362,104 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	if err != nil {
 		return rec, err
 	}
-	list, err := endpoints.EndpointSlices(ns).List(ctx, meta.ListOptions{LabelSelector: "kubernetes.io/service-name=" + service.Name, Limit: 50})
-	if err != nil {
-		return rec, kube.SDKError(err)
-	}
-	if list.Continue != "" {
-		return rec, kube.E(503, "Endpoint inventory incomplete")
-	}
-	hasReady := false
-	verifiedPod := ""
-	for i := range list.Items {
-		set := &list.Items[i]
-		if !meta.IsControlledBy(set, service) || set.DeletionTimestamp != nil {
-			continue
+	if len(services) == 2 {
+		if stateful == nil || expected == nil {
+			return drift("Service")
 		}
-		for _, ep := range set.Endpoints {
-			if ep.Conditions.Ready != nil && *ep.Conditions.Ready && len(ep.Addresses) > 0 {
-				if expected != nil && !matchesStatefulPod(ep.TargetRef, expected) {
-					return drift("Service/" + service.Name)
-				}
-				if deployment != nil {
-					ref := ep.TargetRef
-					if ref == nil || ref.Kind != "Pod" || ref.Namespace != ns || ref.UID == "" || !kube.Name(ref.Name) || verifiedPod != "" && verifiedPod != string(ref.UID) {
+		if services[0].Name == stateful.Spec.ServiceName {
+			services[0], services[1] = services[1], services[0]
+		}
+		if services[1].Name != stateful.Spec.ServiceName || services[1].Spec.ClusterIP != "None" || services[0].Spec.ClusterIP == "None" || services[0].Spec.PublishNotReadyAddresses {
+			return drift("Service")
+		}
+		if !slices.ContainsFunc(expected.Status.Conditions, func(c core.PodCondition) bool { return c.Type == core.PodReady && c.Status == core.ConditionTrue }) {
+			return rec, nil
+		}
+	}
+	for _, service := range services {
+		list, err := endpoints.EndpointSlices(ns).List(ctx, meta.ListOptions{LabelSelector: "kubernetes.io/service-name=" + service.Name, Limit: 50})
+		if err != nil {
+			return rec, kube.SDKError(err)
+		}
+		if list.Continue != "" {
+			return rec, kube.E(503, "Endpoint inventory incomplete")
+		}
+		hasReady := false
+		verifiedPod := ""
+		for i := range list.Items {
+			set := &list.Items[i]
+			if len(services) == 2 && !meta.IsControlledBy(set, service) {
+				return drift("Service/" + service.Name)
+			}
+			if !meta.IsControlledBy(set, service) || set.DeletionTimestamp != nil {
+				continue
+			}
+			for _, ep := range set.Endpoints {
+				if ep.Conditions.Ready != nil && *ep.Conditions.Ready && len(ep.Addresses) > 0 {
+					if len(services) == 2 && (ep.Conditions.Terminating != nil && *ep.Conditions.Terminating || !matchesPodAddresses(ep.Addresses, expected)) {
 						return drift("Service/" + service.Name)
 					}
-					if verifiedPod == "" {
-						pod, e := api.Pods(ns).Get(ctx, ref.Name, meta.GetOptions{})
-						if e != nil {
-							return rec, kube.SDKError(e)
-						}
-						rs := meta.GetControllerOf(pod)
-						if !matchesPrivateExecution(deployment.Spec.Template.Spec, pod.Spec) || pod.UID != ref.UID || pod.DeletionTimestamp != nil || rs == nil || rs.Kind != "ReplicaSet" || rs.APIVersion != "apps/v1" || !kube.Name(rs.Name) {
-							return drift("Service/" + service.Name)
-						}
-						replica, e := workloads.ReplicaSets(ns).Get(ctx, rs.Name, meta.GetOptions{})
-						if e != nil {
-							return rec, kube.SDKError(e)
-						}
-						if rs.UID == "" || rs.UID != replica.UID || replica.DeletionTimestamp != nil || !meta.IsControlledBy(replica, deployment) {
-							return drift("Service/" + service.Name)
-						}
-						verifiedPod = string(ref.UID)
+					if expected != nil && !matchesStatefulPod(ep.TargetRef, expected) {
+						return drift("Service/" + service.Name)
 					}
+					if deployment != nil {
+						ref := ep.TargetRef
+						if ref == nil || ref.Kind != "Pod" || ref.Namespace != ns || ref.UID == "" || !kube.Name(ref.Name) || verifiedPod != "" && verifiedPod != string(ref.UID) {
+							return drift("Service/" + service.Name)
+						}
+						if verifiedPod == "" {
+							pod, e := api.Pods(ns).Get(ctx, ref.Name, meta.GetOptions{})
+							if e != nil {
+								return rec, kube.SDKError(e)
+							}
+							rs := meta.GetControllerOf(pod)
+							if !matchesPrivateExecution(deployment.Spec.Template.Spec, pod.Spec) || pod.UID != ref.UID || pod.DeletionTimestamp != nil || rs == nil || rs.Kind != "ReplicaSet" || rs.APIVersion != "apps/v1" || !kube.Name(rs.Name) {
+								return drift("Service/" + service.Name)
+							}
+							replica, e := workloads.ReplicaSets(ns).Get(ctx, rs.Name, meta.GetOptions{})
+							if e != nil {
+								return rec, kube.SDKError(e)
+							}
+							if rs.UID == "" || rs.UID != replica.UID || replica.DeletionTimestamp != nil || !meta.IsControlledBy(replica, deployment) {
+								return drift("Service/" + service.Name)
+							}
+							verifiedPod = string(ref.UID)
+						}
+					}
+					hasReady = true
 				}
-				hasReady = true
 			}
 		}
+		if !hasReady {
+			return rec, nil
+		}
 	}
-	if hasReady {
-		rec.Operation.State = "endpointsReady"
-		rec.observedService = privateServiceName(rec, service)
-		rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
-		if rec.Operation.Package.Id == "rustfs" && rec.Attachments["keys"].Kind == "Secret" && rec.HTTPPort == 0 && len(service.Spec.Ports) == 2 && service.Spec.Ports[0].Port == 9000 && service.Spec.Ports[1].Port == 9001 {
-			rec.Operation.NextCheck = "Connect a trusted S3 client to " + service.Name + " on port 9000 and verify a signed upload. Keep console port 9001 blocked. This connection has no TLS."
-		}
-		if len(service.Spec.Ports) == 1 && service.Spec.Ports[0].Port == 6379 && rec.Operation.Package.Id == "valkey" && rec.Attachments["acl"].Kind == "Secret" && rec.HTTPPort == 0 {
-			rec.Operation.NextCheck = "From a trusted client in this namespace, connect to " + service.Name + " on TCP port 6379. Authenticate as default and test PING. This connection has no TLS."
-		}
+	service := services[0]
+	rec.Operation.State = "endpointsReady"
+	rec.observedService = privateServiceName(rec, service)
+	rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
+	if len(services) == 2 && rec.Operation.Package.Id == "emqx" {
+		rec.Operation.NextCheck = "Authenticate to " + service.Name + " on MQTT port 1883 from a trusted client. Verify retained messages and anonymous denial. This connection has no TLS."
+	}
+	if rec.Operation.Package.Id == "rustfs" && rec.Attachments["keys"].Kind == "Secret" && rec.HTTPPort == 0 && len(service.Spec.Ports) == 2 && service.Spec.Ports[0].Port == 9000 && service.Spec.Ports[1].Port == 9001 {
+		rec.Operation.NextCheck = "Connect a trusted S3 client to " + service.Name + " on port 9000 and verify a signed upload. Keep console port 9001 blocked. This connection has no TLS."
+	}
+	if len(service.Spec.Ports) == 1 && service.Spec.Ports[0].Port == 6379 && rec.Operation.Package.Id == "valkey" && rec.Attachments["acl"].Kind == "Secret" && rec.HTTPPort == 0 {
+		rec.Operation.NextCheck = "From a trusted client in this namespace, connect to " + service.Name + " on TCP port 6379. Authenticate as default and test PING. This connection has no TLS."
 	}
 	return rec, nil
+}
+
+func matchesPodAddresses(addresses []string, pod *core.Pod) bool {
+	if pod == nil || len(addresses) == 0 {
+		return false
+	}
+	for _, ip := range addresses {
+		if ip == "" || !slices.ContainsFunc(pod.Status.PodIPs, func(p core.PodIP) bool { return p.IP == ip }) {
+			return false
+		}
+	}
+	return true
 }
 
 func matchesStatefulPod(ref *core.ObjectReference, expected *core.Pod) bool {

@@ -43,7 +43,7 @@ func applicationDiscoveryFailure(err error) a.Evidence {
 
 func assessApplication(ctx context.Context, k *kube.Clients, in client.ApplicationIntent, pkg catalog.VerifiedApplication, p a.Profile, grant applicationApproval, raw []byte, prepared *preparedApplication) client.ApplicationAssessment {
 	if !grant.permitsAttachments(in, p) {
-		return emptyAssessment("blocked", "attachments", "Ask the namespace administrator to approve the required Secret or ConfigMap.")
+		return emptyAssessment("blocked", "attachments", "Ask the namespace administrator to approve the required resources.")
 	}
 	intent := plannerIntent(in, grant, p)
 	facts := map[string]a.Evidence{}
@@ -65,7 +65,8 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		}
 	}
 	scheduled := len(p.Health.Workloads) == 1 && p.Health.Workloads[0].Kind == "CronJob" && len(p.Networking.Endpoints) == 0 && grant.Reconciler == "k3s"
-	serving := len(p.Health.Workloads) == 1 && slices.Contains([]string{"Deployment", "StatefulSet"}, p.Health.Workloads[0].Kind) && len(p.Networking.Endpoints) == 1
+	paired := grant.Reconciler == "k3s" && pkg.Template.Metadata.ID == "emqx" && len(p.Networking.Endpoints) == 2 && p.Networking.Endpoints[0].ApplicationProtocol == "mqtt" && p.Networking.Endpoints[1].ApplicationProtocol == "tcp"
+	serving := len(p.Health.Workloads) == 1 && slices.Contains([]string{"Deployment", "StatefulSet"}, p.Health.Workloads[0].Kind) && (len(p.Networking.Endpoints) == 1 || paired)
 	if len(p.Dependencies) > 0 || (!scheduled && !serving) || p.Health.Workloads[0].Count != 1 {
 		return emptyAssessment("unverified", "adapter", "This profile needs additional runtime or attachment checks.")
 	}
@@ -110,9 +111,21 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		}
 	}
 	prepared.installObjects = raw
-	pod, replicas, service, ok := privateWorkload(raw)
-	if !ok || replicas != 1 {
+	pod, replicas, services, ok := privateWorkload(raw)
+	if !ok || replicas != 1 || len(services) != len(p.Networking.Endpoints) {
 		return emptyAssessment("unverified", "workload", "Verify placement rules and replica count for this workload.")
+	}
+	if paired {
+		for i, name := range services {
+			if p.Networking.Endpoints[i].Service != name {
+				return emptyAssessment("blocked", "network", "Check the client and discovery Service names.")
+			}
+		}
+		if !approvedBroker(pod.Spec, grant.Attachments, raw) {
+			return emptyAssessment("blocked", "authentication", "Check the broker account, login configuration and bootstrap sources.")
+		}
+	} else if serving && p.Networking.Endpoints[0].ApplicationProtocol == "mqtt" {
+		return emptyAssessment("blocked", "authentication", "Verify the broker discovery and login configuration.")
 	}
 	if serving && p.Networking.Endpoints[0].ApplicationProtocol == "tcp" && len(p.Credentials) > 0 && (pkg.Template.Metadata.ID != "valkey" || !authenticatedValkey(pod.Spec, grant.Attachments["acl"])) {
 		return emptyAssessment("blocked", "authentication", "Verify the authenticated readiness probe.")
@@ -237,14 +250,20 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	} else {
 		facts["placement"] = applicationDiscoveryFailure(e)
 	}
-	availability := a.Evidence{State: a.Incompatible}
-	if serving {
+	availability := a.Evidence{State: a.Satisfied}
+	for _, service := range services {
 		_, err = api.Services(grant.Namespace).Get(ctx, service, meta.GetOptions{})
-		if applicationDiscoveryFailure(err).State == a.Missing {
-			availability.State = a.Satisfied
-		} else if err != nil {
-			availability = applicationDiscoveryFailure(err)
+		if err == nil {
+			availability.State = a.Incompatible
+			break
 		}
+		if failure := applicationDiscoveryFailure(err); failure.State != a.Missing {
+			availability = failure
+			break
+		}
+	}
+	if paired {
+		facts["combined-exposure"] = availability
 	}
 	for _, e := range p.Networking.Endpoints {
 		for _, o := range e.Options {
@@ -307,6 +326,9 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	out := assessment(plan, p, report)
 	if plan.Status == a.Eligible {
 		out.ManifestPreview = applicationPreview(raw)
+		if paired {
+			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "mqtt", State: "advisory", Remedy: "Allow trusted clients on TCP 1883 only. Block other ports on both Services. MQTT has no TLS. Bootstrap users apply on first setup."})
+		}
 		if scheduled {
 			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "schedule", State: "advisory", Remedy: "Schedule " + p.Health.Workloads[0].Schedule + " is suspended. Installation will not start a Job."})
 		}
@@ -411,10 +433,10 @@ func controllerEvidence(ctx context.Context, k *kube.Clients, g applicationAppro
 	}
 	return verified, a.Evidence{State: a.Satisfied}
 }
-func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
+func privateWorkload(raw []byte) (core.Pod, int, []string, bool) {
 	var result core.Pod
 	count := 0
-	svc := ""
+	var services []core.Service
 	governing := ""
 	scheduled := false
 	found := false
@@ -426,13 +448,13 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 		}
 		var head meta.TypeMeta
 		if e != nil || yaml.Unmarshal(doc, &head) != nil {
-			return core.Pod{}, 0, "", false
+			return core.Pod{}, 0, nil, false
 		}
 		switch head.Kind {
 		case "CronJob":
 			var d batch.CronJob
 			if found || yaml.UnmarshalStrict(doc, &d) != nil || d.Spec.Suspend == nil || !*d.Spec.Suspend {
-				return core.Pod{}, 0, "", false
+				return core.Pod{}, 0, nil, false
 			}
 			found, scheduled = true, true
 			result.Spec = d.Spec.JobTemplate.Spec.Template.Spec
@@ -440,7 +462,7 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 		case "StatefulSet":
 			var d apps.StatefulSet
 			if found || yaml.UnmarshalStrict(doc, &d) != nil || len(d.Spec.VolumeClaimTemplates) != 0 || d.Spec.ServiceName == "" || d.Spec.Ordinals != nil && d.Spec.Ordinals.Start != 0 {
-				return core.Pod{}, 0, "", false
+				return core.Pod{}, 0, nil, false
 			}
 			governing = d.Spec.ServiceName
 			found = true
@@ -452,7 +474,7 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 		case "Deployment":
 			var d apps.Deployment
 			if found || yaml.UnmarshalStrict(doc, &d) != nil {
-				return core.Pod{}, 0, "", false
+				return core.Pod{}, 0, nil, false
 			}
 			found = true
 			result.Spec = d.Spec.Template.Spec
@@ -462,10 +484,10 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 			}
 		case "Service":
 			var s core.Service
-			if svc != "" || yaml.UnmarshalStrict(doc, &s) != nil || !kube.Name(s.Name) {
-				return core.Pod{}, 0, "", false
+			if len(services) >= 2 || yaml.UnmarshalStrict(doc, &s) != nil || !kube.Name(s.Name) {
+				return core.Pod{}, 0, nil, false
 			}
-			svc = s.Name
+			services = append(services, s)
 		}
 	}
 	spec := result.Spec
@@ -473,7 +495,22 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 	if spec.Affinity != nil && (spec.Affinity.PodAffinity != nil || spec.Affinity.PodAntiAffinity != nil) {
 		supported = false
 	}
-	return result, count, svc, found && (governing == "" || governing == svc) && supported && scheduled == (strings.TrimSpace(svc) == "") && len(spec.TopologySpreadConstraints) == 0
+	// The client Service must be independent of a headless discovery
+	// Service, which may publish addresses before readiness.
+	var names []string
+	switch len(services) {
+	case 1:
+		names = []string{services[0].Name}
+		supported = supported && (governing == "" || governing == names[0])
+	case 2:
+		client, peer := services[0], services[1]
+		if client.Name == governing {
+			client, peer = peer, client
+		}
+		supported = supported && peer.Name == governing && client.Name != governing && peer.Spec.ClusterIP == "None" && client.Spec.ClusterIP == "" && !client.Spec.PublishNotReadyAddresses && peer.Spec.Type == core.ServiceTypeClusterIP && client.Spec.Type == core.ServiceTypeClusterIP
+		names = []string{client.Name, peer.Name}
+	}
+	return result, count, names, found && supported && scheduled == (len(names) == 0) && len(spec.TopologySpreadConstraints) == 0
 }
 
 // The private adapter has exactly one replica of one workload. A guaranteed

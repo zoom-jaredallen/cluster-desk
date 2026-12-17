@@ -643,6 +643,9 @@
           },
           "type": "array"
         },
+        "existingServiceAccount": {
+          "type": "string"
+        },
         "hostReads": {
           "items": {
             "type": "string"

@@ -36,6 +36,17 @@ class QualificationRequest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 prepare(**self.inputs)
 
+    def test_retained_account(self):
+        ref = dict(kind="ServiceAccount", name="worker", uid="one", resourceVersion="3", keys=[])
+        self.grant["attachments"] = {"service-account": ref}
+        self.assertEqual(prepare(**self.inputs)[1]["grant"]["attachments"]["service-account"], ref)
+        for field, item in (("other", ref), ("service-account", dict(ref, name="default")),
+                            ("service-account", dict(ref, keys=["token"])),
+                            ("service-account", dict(ref, kind="Secret"))):
+            self.grant["attachments"] = {field: item}
+            with self.subTest(field=field, item=item), self.assertRaises(ValueError):
+                prepare(**self.inputs)
+
     def test_unsigned_only(self):
         stem, request = prepare(**self.inputs)
         self.assertEqual(len(stem), 64)

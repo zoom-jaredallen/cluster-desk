@@ -233,7 +233,7 @@ func TestVendoredTemplateLibrary(t *testing.T) {
 }
 
 func TestDisabledChildCharts(t *testing.T) {
-	for _, mode := range []string{"off", "omitted", "on", "string", "tags", "alias", "nested", "wrong lock", "wrong directory", "wrong condition", "wrong range", "crd", "unlocked", "duplicate"} {
+	for _, mode := range []string{"off", "omitted", "on", "string", "tags", "alias", "nested", "common", "common-enabled", "common-drift", "common-workload", "common-deeper", "common-tags", "common-unlocked", "common-alias", "wrong lock", "wrong directory", "wrong condition", "wrong range", "crd", "unlocked", "duplicate"} {
 		t.Run(mode, func(t *testing.T) {
 			var buf bytes.Buffer
 			gz := gzip.NewWriter(&buf)
@@ -251,6 +251,30 @@ func TestDisabledChildCharts(t *testing.T) {
 			child := "apiVersion: v2\nname: addon\nversion: 1.0.0\n"
 			dir := "charts/addon/"
 			switch mode {
+			case "common", "common-enabled", "common-drift", "common-workload", "common-deeper", "common-tags", "common-unlocked", "common-alias":
+				helper := "- name: common\n  version: 2.31.4\n  repository: oci://registry-1.docker.io/bitnamicharts\n"
+				child += "dependencies:\n" + strings.Replace(helper, "2.31.4", "2.x.x", 1) + "  tags: [bitnami-common]\n"
+				if mode == "common-alias" {
+					child += "  alias: other\n"
+				}
+				if mode == "common-tags" {
+					child = strings.Replace(child, "bitnami-common", "other", 1)
+				}
+				if mode == "common-drift" {
+					helper = strings.Replace(helper, "2.31.4", "2.31.5", 1)
+				}
+				if mode != "common-unlocked" {
+					add(dir+"Chart.lock", "dependencies:\n"+helper)
+				}
+				base := dir + "charts/common/"
+				add(base+"Chart.yaml", "apiVersion: v2\ntype: library\nname: common\nversion: 2.31.4\n")
+				add(base+"templates/_helper.tpl", "{{/* helper */}}")
+				if mode == "common-workload" {
+					add(base+"templates/app.yaml", "kind: Deployment")
+				}
+				if mode == "common-deeper" {
+					add(base+"charts/common/Chart.yaml", "name: common")
+				}
 			case "tags":
 				declared += "  tags: [test]\n"
 			case "alias":
@@ -282,7 +306,7 @@ func TestDisabledChildCharts(t *testing.T) {
 			}
 			inner := map[string]any{"enabled": false}
 			switch mode {
-			case "on":
+			case "on", "common-enabled":
 				inner["enabled"] = true
 			case "string":
 				inner["enabled"] = "false"
@@ -291,7 +315,7 @@ func TestDisabledChildCharts(t *testing.T) {
 			}
 			info := chartInfo{fixed: map[string]any{"addon": inner}}
 			err := inspectChart(buf.Bytes(), app.Distribution{Name: "demo", Version: "1.0.0"}, &info)
-			if (err == nil) != (mode == "off") {
+			if (err == nil) != (mode == "off" || mode == "common") {
 				t.Fatal(mode, err)
 			}
 		})

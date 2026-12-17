@@ -196,7 +196,9 @@ func plannerIntent(in client.ApplicationIntent, grant applicationApproval, p a.P
 		}
 	}
 	for id, b := range grant.Attachments {
-		i.Answers[id] = b.Name
+		if b.Kind != "ServiceAccount" {
+			i.Answers[id] = b.Name
+		}
 	}
 	for k, v := range in.Answers {
 		if v.Name != "" {

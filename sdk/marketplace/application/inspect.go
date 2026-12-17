@@ -70,6 +70,14 @@ func Inspect(raw []byte, t Template, s Scenario) (Report, error) {
 		}
 		resources[kind] = true
 	}
+	if name := p.Permissions.ExistingServiceAccount; name != "" {
+		// Evaluate already required a live, identity-bound account fact.
+		// A release may never also create or take ownership of that account.
+		if len(inv.accounts) != 0 || name == "default" {
+			return r, errors.New("conflicting account ownership")
+		}
+		inv.accounts[name] = true
+	}
 	if len(inv.accounts) != 1 {
 		return r, errors.New("require one dedicated account")
 	}
@@ -194,7 +202,7 @@ func (inv *inventory) add(doc []byte, i Intent) (string, error) {
 func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, mounts map[string]bool) error {
 	unsafe := errors.New("unapproved workload access")
 	// A Pod-level false takes precedence over an unset service account
-	// default. Require a rendered dedicated account for every workload.
+	// default. Require a verified dedicated account for every workload.
 	disabled, found := inv.accounts[pod.ServiceAccountName]
 	if !found || pod.AutomountServiceAccountToken == nil && !disabled || pod.AutomountServiceAccountToken != nil && *pod.AutomountServiceAccountToken {
 		return unsafe

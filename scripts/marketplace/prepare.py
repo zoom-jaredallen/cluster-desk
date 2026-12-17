@@ -15,11 +15,13 @@ def validate_attachments(refs):
         if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", field)
                 or not isinstance(ref, dict)
                 or set(ref) != {"kind", "name", "uid", "resourceVersion", "keys"}
-                or ref["kind"] not in ("Secret", "ConfigMap")
+                or ref["kind"] not in ("Secret", "ConfigMap", "ServiceAccount")
                 or not all(isinstance(ref[key], str) and ref[key].strip()
                            for key in ("name", "uid", "resourceVersion"))
                 or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", ref["name"])
-                or not isinstance(ref["keys"], list) or not ref["keys"]
+                or not isinstance(ref["keys"], list)
+                or (ref["kind"] == "ServiceAccount") != (not ref["keys"])
+                or (ref["kind"] == "ServiceAccount" and (field != "service-account" or ref["name"] == "default"))
                 or not all(isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,253}", key)
                            for key in ref["keys"])
                 or len(set(ref["keys"])) != len(ref["keys"])):

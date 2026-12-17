@@ -32,7 +32,7 @@ func TestPrivateStatefulApplication(t *testing.T) {
 	f := applicationFixture(t)
 	raw := bytes.ReplaceAll(f.render, []byte("kind: Deployment"), []byte("kind: StatefulSet"))
 	raw = bytes.ReplaceAll(raw, []byte("  replicas: 1"), []byte("  replicas: 1\n  serviceName: test"))
-	if _, n, svc, ok := privateWorkload(raw); !ok || n != 1 || svc != "test" {
+	if _, n, svc, ok := privateWorkload(raw); !ok || n != 1 || len(svc) != 1 || svc[0] != "test" {
 		t.Fatal("existing claims with a matching Service")
 	}
 	h, err := runtimeFingerprints(raw)
@@ -190,5 +190,28 @@ func TestPrivatePodResourceDefaults(t *testing.T) {
 	got.Containers[0].Resources.Requests[core.ResourceMemory] = resource.MustParse("128Mi")
 	if matchesPrivateExecution(want, *got) {
 		t.Fatal("accepted modified resource request")
+	}
+}
+
+func TestPrivateDiscoveryService(t *testing.T) {
+	f := applicationFixture(t)
+	raw := bytes.ReplaceAll(f.render, []byte("kind: Deployment"), []byte("kind: StatefulSet"))
+	raw = bytes.ReplaceAll(raw, []byte("  replicas: 1"), []byte("  replicas: 1\n  serviceName: peer"))
+	second := []byte("\n---\napiVersion: v1\nkind: Service\nmetadata: {name: peer}\nspec: {type: ClusterIP, clusterIP: None, publishNotReadyAddresses: true}\n")
+	pair := append(raw, second...)
+	if _, _, svc, ok := privateWorkload(pair); !ok || len(svc) != 2 || svc[0] != "test" || svc[1] != "peer" {
+		t.Fatal("failed to distinguish primary and discovery services")
+	}
+	for _, invalid := range [][]byte{raw, append(bytes.Clone(pair), second...), bytes.ReplaceAll(pair, []byte("clusterIP: None"), []byte("clusterIP: 10.0.0.1")), bytes.ReplaceAll(pair, []byte("serviceName: peer"), []byte("serviceName: test"))} {
+		if _, _, _, ok := privateWorkload(invalid); ok {
+			t.Fatal("ambiguous or unrelated discovery service")
+		}
+	}
+}
+
+func TestDiscoveryAddressMustBelongToPod(t *testing.T) {
+	pod := &core.Pod{Status: core.PodStatus{PodIPs: []core.PodIP{{IP: "10.0.0.1"}, {IP: "fd00::a"}}}}
+	if !matchesPodAddresses([]string{"fd00::a"}, pod) || matchesPodAddresses([]string{"10.0.0.1", "10.0.0.2"}, pod) || matchesPodAddresses(nil, pod) || matchesPodAddresses([]string{"10.0.0.1"}, nil) {
+		t.Fatal("unverified discovery address")
 	}
 }

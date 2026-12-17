@@ -64,6 +64,10 @@ func (b attachmentKeys) environment(e core.EnvVar) bool {
 		return true
 	}
 	v := *e.ValueFrom
+	if ref := v.FieldRef; ref != nil {
+		v.FieldRef = nil
+		return e.Value == "" && v == (core.EnvVarSource{}) && ref.APIVersion == "v1" && ref.FieldPath == "metadata.name"
+	}
 	s, c := v.SecretKeyRef, v.ConfigMapKeyRef
 	v.SecretKeyRef = nil
 	v.ConfigMapKeyRef = nil

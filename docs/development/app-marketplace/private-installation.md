@@ -6,7 +6,7 @@
 
 The server checks an operator-signed, reproducible render and its exact controller inputs on review and on confirmation. Helm runs in disposable containers on a review workstation. No shell, container socket, renderer endpoint or additional Kubernetes credential is available to the web application. The server uses the existing caller transport and Go SDKs. No new Go module is required.
 
-The opt-in applies only to first installs through the K3s Helm controller or a reviewed direct Flux HelmRelease, using a dedicated tokenless account. A serving profile has a single Deployment or StatefulSet and a private ClusterIP. The K3s path also accepts a suspended CronJob without a Service. The K3s installer Job uses cluster-admin. Flux uses a separate, restricted installer account. The application account has no Kubernetes permission grant. Keep the signer outside the publisher and host. Never enable this path on a target where another principal can change controller inputs or override HelmChartConfig after review. Git, shared controller changes, upgrades and removal have separate gates. A direct HelmRelease requires a target outside Git reconciliation.
+The opt-in applies only to first installs through the K3s Helm controller or a reviewed direct Flux HelmRelease, using a dedicated tokenless account. A serving profile has one Deployment or StatefulSet and a private ClusterIP. The reviewed K3s broker profile also has a headless discovery Service. The K3s path also accepts a suspended CronJob without a Service. The K3s installer Job uses cluster-admin. Flux uses a separate, restricted installer account. The application account has no Kubernetes permission grant. Keep the signer outside the publisher and host. Never enable this path on a target where another principal can change controller inputs or override HelmChartConfig after review. Git, shared controller changes, upgrades and removal have separate gates. A direct HelmRelease requires a target outside Git reconciliation.
 
 ## Evidence to prepare
 
@@ -52,6 +52,34 @@ The template declares the purpose, keys and Helm binding path. The administrator
 - Keep attachment names out of user-editable Helm values. The signed render must consume every required key. Whole environment imports must have distinct keys. A Secret volume must be read-only. An explicit key projection keeps its original filename. A ConfigMap subpath must match one declared key. A PVC subdirectory requires the exact single label declared as `subPath` for that mount.
 - Chart-generated ConfigMaps are Helm-owned resources. The adapter admits text-only maps up to 256 KiB, verifies consumption and fingerprints content for admission and runtime comparison. The browser preview includes identity only. Review all scripts in the pinned chart separately. A content hash provides drift detection only. Chart-generated Secrets remain blocked.
 - Sign the full isolated render, including tests. For credentialed K3s installs the inventory excludes standalone Helm test Pods only. Never run `helm test` under this approval. Mixed and lifecycle hooks stop packaging.
+
+### Retained application account
+
+Set `permissions.existingServiceAccount` to the dedicated name and include `serviceaccounts` in `hostReads`. Exclude that resource from the installer inventory. This field is separate from the Flux installer. The account must already exist with token automount explicitly disabled, no Secret or image pull references, and no owner or pending deletion. Review namespace and cluster role bindings separately. The account check does not enumerate grants.
+
+The operator binds the account under `attachments` in the private grant. Use the observed UID and resource version, an empty list of keys and the reserved identifier shown here. Require only a named GET for the application account. Missing, denied, replaced or changed accounts stop planning or trigger investigation. Recheck it when rotating credentials. Do not grant the application permission to change its own account.
+
+```json
+{
+  "service-account": {
+    "kind": "ServiceAccount",
+    "name": "emqx-private",
+    "uid": "observed-account-uid",
+    "resourceVersion": "observed-revision",
+    "keys": []
+  }
+}
+```
+
+### Single-node EMQX on K3s
+
+Use one new dedicated volume named `settings` and two separately approved immutable Opaque Secrets. Bind `dashboard` to `emqx-dashboard` with the ordered keys `EMQX_DASHBOARD__DEFAULT_PASSWORD` and `EMQX_NODE__COOKIE`. Use independent random values. Bind `users` to `emqx-users` with the single key `users.csv` mounted read-only under `/etc/broker`. Follow the [EMQX bootstrap file format](https://docs.emqx.com/en/emqx/latest/guides/access-control/authn/mnesia.html). Use a non-superuser test identity. The bootstrap file initializes the database. Changing that file does not rotate existing users. Check the [single-node license terms](https://www.emqx.com/en/content/license-faq) before deployment.
+
+1. Restrict traffic before installation. Allow trusted clients only on TCP 1883. Isolate the dashboard, discovery and distribution ports. No TLS or general LAN exposure is approved. The host does not create or enforce the lab network policy. Keep both Services private.
+2. Verify the client Service `emqx` and the StatefulSet governing Service `emqx-headless`. Reject additional or missing Services, unapproved selectors and changed ports. The discovery Service can advertise addresses before readiness. Require the actual Ready Pod and a matching owner, target UID and Pod address on each Service before reporting endpoints.
+3. Check dashboard login, rejection of the chart default, MQTT login and denial for anonymous and invalid clients independently. Publish a synthetic retained message. Subscribe from a new client through the private Service, check blocked ports, then replace the fixture Pod by UID and retrieve the message without another publish. Recheck both logins. Keep independent storage restoration and credential rotation as separate qualification tasks.
+
+For the isolated browser harness use `DESK_INSTALL_TEST_PROFILE=emqx`. The standard Secret UID and version variables refer to the dashboard. Supply the user Secret through `DESK_INSTALL_TEST_USERS_UID` and `DESK_INSTALL_TEST_USERS_VERSION`. Supply the application account through `DESK_INSTALL_TEST_ACCOUNT_UID` and `DESK_INSTALL_TEST_ACCOUNT_VERSION`. The browser submits the claim only. The operator grant carries the three retained identities.
 
 ### Additional private trials
 

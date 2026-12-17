@@ -101,7 +101,7 @@ func TestApplicationConfigMapPreview(t *testing.T) {
 
 func TestApplicationScheduleDrift(t *testing.T) {
 	raw := []byte("apiVersion: batch/v1\nkind: CronJob\nmetadata: {name: updates}\nspec:\n  schedule: '0 1 * * *'\n  suspend: true\n  concurrencyPolicy: Forbid\n  jobTemplate:\n    spec:\n      activeDeadlineSeconds: 300\n      template:\n        spec:\n          restartPolicy: Never\n")
-	if _, count, svc, ok := privateWorkload(raw); !ok || count != 1 || svc != "" {
+	if _, count, svc, ok := privateWorkload(raw); !ok || count != 1 || len(svc) != 0 {
 		t.Fatal("suspended profile needs no Service")
 	}
 	want, e := runtimeFingerprints(raw)
@@ -121,5 +121,48 @@ func TestApplicationCredentialProjection(t *testing.T) {
 	raw := []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: worker}\nspec:\n  template:\n    spec:\n      containers:\n      - name: main\n        env:\n        - name: AUTH\n          valueFrom:\n            secretKeyRef: {name: private-name, key: private-key}\n")
 	if s := applicationPreview(raw); !strings.Contains(s, "Deployment") || strings.Contains(s, "private-") || strings.Contains(s, "AUTH") {
 		t.Fatal("unexpected preview")
+	}
+}
+
+func TestApplicationRetainedAccount(t *testing.T) {
+	no, yes := false, true
+	ref := applicationAttachment{Kind: "ServiceAccount", Name: "broker", UID: "one", Revision: "7"}
+	for _, change := range []string{"valid", "implicit", "enabled", "replaced", "rotated", "pull", "token", "owned", "denied"} {
+		t.Run(change, func(t *testing.T) {
+			obj := core.ServiceAccount{ObjectMeta: meta.ObjectMeta{Name: ref.Name, Namespace: "lab", UID: "one", ResourceVersion: "7"}, AutomountServiceAccountToken: &no}
+			switch change {
+			case "implicit":
+				obj.AutomountServiceAccountToken = nil
+			case "enabled":
+				obj.AutomountServiceAccountToken = &yes
+			case "replaced":
+				obj.UID = "two"
+			case "rotated":
+				obj.ResourceVersion = "8"
+			case "pull":
+				obj.ImagePullSecrets = []core.LocalObjectReference{{Name: "pull"}}
+			case "token":
+				obj.Secrets = []core.ObjectReference{{Name: "token"}}
+			case "owned":
+				obj.OwnerReferences = []meta.OwnerReference{{Name: "other"}}
+			}
+			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" || r.URL.Path != "/api/v1/namespaces/lab/serviceaccounts/broker" {
+					t.Error("unexpected read")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				if change == "denied" {
+					w.WriteHeader(403)
+					return
+				}
+				json.NewEncoder(w).Encode(obj)
+			}))
+			defer backend.Close()
+			api, _ := kube.NewClients(backend.URL, backend.Client()).CoreV1()
+			ev := ref.check(t.Context(), api, "lab")
+			if (ev.State == a.Satisfied) != (change == "valid") || change == "denied" && ev.State != a.Denied {
+				t.Fatal(ev)
+			}
+		})
 	}
 }
