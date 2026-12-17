@@ -20,6 +20,7 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/catalog"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
 	"clusterdesk.local/clusterdesk/sdk/marketplace"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,7 +28,7 @@ import (
 
 // Mount a signed root using a disposable publisher independent of the
 // operator's qualification key. Resolve and reverify it on every request.
-func signedPilot(t *testing.T, f *privateFixture, raw []byte) (*catalog.Discovery, fstest.MapFS) {
+func signedPilot(t *testing.T, f *privateFixture, raw []byte) (*catalog.Discovery, fstest.MapFS, *modules.Registry) {
 	t.Helper()
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -42,7 +43,8 @@ func signedPilot(t *testing.T, f *privateFixture, raw []byte) (*catalog.Discover
 	}
 	pin := f.in.Package
 	grant := marketplace.Grant{Publisher: pin.Publisher, Repository: pin.Repository, PublicKey: base64.StdEncoding.EncodeToString(pub), Kinds: []string{"application"}, MinimumRevision: 1}
-	trust, err := marketplace.NewStore(encode(marketplace.Policy{APIVersion: marketplace.Version, Revoked: []string{}, Grants: []marketplace.Grant{grant}}))
+	policy := encode(marketplace.Policy{APIVersion: marketplace.Version, Revoked: []string{}, Grants: []marketplace.Grant{grant}})
+	trust, err := marketplace.NewStore(policy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,26 @@ func signedPilot(t *testing.T, f *privateFixture, raw []byte) (*catalog.Discover
 	}
 	f.grant.Signer = source.Signer
 	f.grant.Pin = pin
-	return d, files
+	// Also load the same signed files through the production directory loader.
+	dir := t.TempDir()
+	for name, file := range files {
+		dst := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, file.Data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policyFile := filepath.Join(t.TempDir(), "policy.json")
+	if err := os.WriteFile(policyFile, policy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	registry, err := modules.NewWithPublishers("", "", policyFile, dir)
+	if err != nil || !registry.ApplicationCatalogMounted() {
+		t.Fatal("pilot mount", err)
+	}
+	return d, files, registry
 }
 
 // Exercise the server qualification and admission path with test-only trust.
@@ -85,6 +106,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
 	browser := profile == "seerr" || profile == "open-webui"
 	var resolver *catalog.Discovery
+	var registry *modules.Registry
 	if profile != "" {
 		var pin string
 		switch profile {
@@ -130,7 +152,8 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		f.grant.Pin = f.in.Package
 		f.in.Profile = f.pkg.Template.Spec.Deployment.Profiles[0].ID
 		f.grant.Profile = f.in.Profile
-		resolver, _ = signedPilot(t, &f, raw)
+		_, _, registry = signedPilot(t, &f, raw)
+		resolver = registry.ApplicationDiscovery()
 	} else {
 		t.Fatal("choose a pinned pilot package")
 	}
@@ -195,7 +218,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		t.Fatal("journal creation")
 	}
 	defer desk.Close()
-	s := &Server{ClusterName: "fixture", Cluster: &kube.Connection{Base: base}, Mode: "local", Writes: true, ApplicationPolicyDir: dir, Desk: desk, Activity: activity}
+	s := &Server{ClusterName: "fixture", Cluster: &kube.Connection{Base: base, Transport: transport}, Modules: registry, Mode: "local", Writes: true, ApplicationPolicyDir: dir, Desk: desk, Activity: activity}
 	engine := installationEngine{server: s, resolver: resolver}
 	prepared, err := s.prepareApplication(t.Context(), k, resolver, ns, f.in)
 	if err != nil || prepared.assessment.PlanDigest == "" {
@@ -228,7 +251,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	stageQualification(t, s, prepared, f.in, archive, snapshot, renderer, fluxInstaller...)
 	var op client.ApplicationOperation
 	if browser {
-		op = browserInstall(t, &engine, resolver, c, ns, f.in)
+		op = browserInstall(t, s, ns, f.in)
 	} else {
 		invoke := func(body any, confirm bool, dst any) {
 			t.Helper()
@@ -319,7 +342,7 @@ func TestSignedPilotRevalidatesPublisher(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.in.Package.Digest = "sha256:" + deskDigest(raw)
-	discovery, files := signedPilot(t, &f, raw)
+	discovery, files, _ := signedPilot(t, &f, raw)
 	op := client.ApplicationOperation{Package: f.in.Package, Profile: f.in.Profile}
 	plan, err := discovery.UpdatePlan(t.Context(), op)
 	if err != nil || plan.SourceRevision != 1 || plan.SourceDigest == "" || plan.Current.Summary.Digest != op.Package.Digest {
@@ -331,11 +354,24 @@ func TestSignedPilotRevalidatesPublisher(t *testing.T) {
 	}
 }
 
-// No TCP listener exposes the installation or cluster credentials. Forward only
-// the signed application handlers through a fresh private Unix socket.
-func browserInstall(t *testing.T, engine *installationEngine, resolver *catalog.Discovery, c *http.Client, ns string, in client.ApplicationIntent) client.ApplicationOperation {
+// Restrict the browser bridge to the current fixture. Use the production
+// session, publisher mount, request checks, access controls and journal.
+func pilotRoutes(s *Server, ns string) http.Handler {
+	handler := s.Handler()
+	mux := http.NewServeMux()
+	for _, pattern := range []string{
+		"GET /api/v1/session",
+		"GET /api/v1/marketplace/applications",
+		"GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}",
+		planRoute, "POST " + installationBase + "/review", "POST " + installationBase + "/confirm",
+	} {
+		mux.Handle(strings.Replace(pattern, "{ns}", ns, 1), handler)
+	}
+	return mux
+}
+
+func browserInstall(t *testing.T, s *Server, ns string, in client.ApplicationIntent) client.ApplicationOperation {
 	t.Helper()
-	s := engine.server
 	dir, err := os.MkdirTemp("/tmp", "cd-browser-")
 	if err != nil {
 		t.Fatal(err)
@@ -343,26 +379,7 @@ func browserInstall(t *testing.T, engine *installationEngine, resolver *catalog.
 	defer os.RemoveAll(dir)
 	socket := filepath.Join(dir, "app")
 
-	mux := http.NewServeMux()
-	route := func(pattern string, _ bool, fn func(http.ResponseWriter, *http.Request, *http.Client) error) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			if strings.Contains(pattern, "{ns}") && r.PathValue("ns") != ns {
-				w.WriteHeader(403)
-				return
-			}
-			if err := fn(w, r, c); err != nil {
-				code := 500
-				if e, ok := err.(*kube.Error); ok {
-					code = e.Code
-				}
-				http.Error(w, "handler rejected request", code)
-			}
-		})
-	}
-	route(planRoute, false, s.applicationPlan(resolver))
-	route("GET /api/v1/marketplace/applications", false, s.discoverApplications(resolver, false))
-	route("GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}", false, s.discoverApplications(resolver, true))
-	engine.register(route)
+	mux := pilotRoutes(s, ns)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
@@ -384,4 +401,50 @@ func browserInstall(t *testing.T, engine *installationEngine, resolver *catalog.
 	}
 	t.Log("browser confirmed the reviewed release and replayed confirmation with one owner")
 	return op
+}
+
+func TestPilotRouteBoundary(t *testing.T) {
+	f := applicationFixture(t)
+	raw, err := json.Marshal(f.pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.in.Package.Digest = "sha256:" + deskDigest(raw)
+	_, _, registry := signedPilot(t, &f, raw)
+	desk, activity, err := OpenDesk(filepath.Join(t.TempDir(), "state"), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer desk.Close()
+	ns := "cd-mkt-check-fixture"
+	s := &Server{ClusterName: "fixture", Mode: "local", Cluster: &kube.Connection{Base: "http://localhost"}, Modules: registry, Writes: true, Desk: desk, Activity: activity}
+	handler := pilotRoutes(s, ns)
+	for _, test := range []struct {
+		method, path string
+		status       int
+	}{
+		{"GET", "/api/v1/session", 200},
+		{"GET", "/api/v1/marketplace/applications", 200},
+		{"GET", "/api/v1/namespaces", 404},
+		{"POST", "/api/v1/namespaces/other/management/app-installs/review", 404},
+		{"POST", "/api/v1/namespaces/" + ns + "/management/app-installs/confirm", 403},
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(test.method, "http://localhost"+test.path, nil))
+		if w.Code != test.status {
+			t.Errorf("%s returned %d", test.path, w.Code)
+		}
+		if test.path == "/api/v1/session" {
+			var session map[string]any
+			if json.Unmarshal(w.Body.Bytes(), &session) != nil || session["applicationCatalog"] != true || session["applicationAdmin"] != true || session["persistentState"] != true || session["writable"] != true {
+				t.Fatal("missing local session permissions")
+			}
+		}
+	}
+	s.Mode = "cluster"
+	w := httptest.NewRecorder()
+	pilotRoutes(s, ns).ServeHTTP(w, httptest.NewRequest("GET", "http://localhost/api/v1/marketplace/applications", nil))
+	if w.Code != 401 {
+		t.Fatal("unauthenticated cluster request", w.Code)
+	}
 }

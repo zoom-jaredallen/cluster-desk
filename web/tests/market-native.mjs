@@ -1,4 +1,4 @@
-// Opt-in isolated lab test. Only the catalog and install API use the private
+// Opt-in isolated lab test. Only session, catalog and install APIs use the private
 // Go test socket. No kubeconfig or browser-accessible cluster proxy.
 import assert from "node:assert/strict";
 import { request } from "node:http";
@@ -14,6 +14,7 @@ function call(socketPath, r, path) {
         method: r.method(),
         headers: {
           "content-type": "application/json",
+          "x-clusterdesk-request": r.headers()["x-clusterdesk-request"] ?? "",
           "content-length": b?.length || 0,
         },
       },
@@ -43,21 +44,6 @@ export async function nativeInstall(page, base) {
   const title = { seerr: "Seerr", "open-webui": "Open WebUI" }[id];
   assert.ok(title && uid && ns.startsWith("cd-mkt-check-"));
   page.setDefaultTimeout(20000);
-  await page.route("**/api/v1/session", (r) =>
-    r.fulfill({
-      json: {
-        authenticated: true,
-        mode: "local",
-        writable: true,
-        clusterName: "fixture",
-        applicationCatalog: true,
-        applicationAdmin: true,
-        persistentState: true,
-        loginURL: "",
-        uploadConfigured: false,
-      },
-    }),
-  );
   await page.route("**/api/v1/activity*", (r) =>
     r.fulfill({ json: { items: [] } }),
   );
@@ -120,6 +106,7 @@ export async function nativeInstall(page, base) {
     }
     await route.fulfill(result);
   };
+  await page.route("**/api/v1/session", send);
   await page.route("**/api/v1/marketplace/applications**", send);
   await page.route("**/management/app-installs**", send);
   await page.goto(base + "/#/marketplace?namespace=lab");
