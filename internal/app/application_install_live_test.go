@@ -223,6 +223,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 			"users":           {Kind: "Secret", Name: "emqx-users", UID: os.Getenv("DESK_INSTALL_TEST_USERS_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_USERS_VERSION"), Keys: []string{"users.csv"}},
 		}
 	}
+	if profile == "emqx" {
+		active, err := a.PrivateInstallObjects(f.render)
+		pod, count, _, ok := privateWorkload(active)
+		if err != nil || !ok || count != 1 || !approvedBroker(pod.Spec, f.grant.Attachments, active) {
+			t.Fatal("unreviewed broker settings")
+		}
+	}
 	if profile == "renovate" {
 		f.grant.Attachments = map[string]applicationAttachment{"repository": {Kind: "Secret", Name: "renovate-config", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"config.json"}}}
 	}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -438,8 +439,12 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	rec.Operation.State = "endpointsReady"
 	rec.observedService = privateServiceName(rec, service)
 	rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
-	if len(services) == 2 && rec.Operation.Package.Id == "emqx" {
-		rec.Operation.NextCheck = "Authenticate to " + service.Name + " on MQTT port 1883 from a trusted client. Verify retained messages and anonymous denial. This connection has no TLS."
+	if len(services) == 2 {
+		for _, port := range service.Spec.Ports {
+			if port.Name == "mqtt" && port.Protocol == core.ProtocolTCP {
+				rec.Operation.NextCheck = fmt.Sprintf("Authenticate to %s on MQTT port %d from a trusted client. Verify retained messages and anonymous denial. This connection has no TLS.", service.Name, port.Port)
+			}
+		}
 	}
 	if rec.Operation.Package.Id == "rustfs" && rec.Attachments["keys"].Kind == "Secret" && rec.HTTPPort == 0 && len(service.Spec.Ports) == 2 && service.Spec.Ports[0].Port == 9000 && service.Spec.Ports[1].Port == 9001 {
 		rec.Operation.NextCheck = "Connect a trusted S3 client to " + service.Name + " on port 9000 and verify a signed upload. Keep console port 9001 blocked. This connection has no TLS."

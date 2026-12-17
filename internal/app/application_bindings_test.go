@@ -166,3 +166,38 @@ func TestApplicationRetainedAccount(t *testing.T) {
 		})
 	}
 }
+
+func TestPrivateMQTTAccess(t *testing.T) {
+	for _, mode := range []string{"valid", "unnamed", "public", "udp", "missing", "same", "account", "credentials", "ingress"} {
+		t.Run(mode, func(t *testing.T) {
+			p := a.Profile{Credentials: []a.Credential{{ID: "users"}}, Permissions: a.Permissions{ExistingServiceAccount: "private"}}
+			for _, name := range []string{"client", "governing"} {
+				p.Networking.Endpoints = append(p.Networking.Endpoints, a.Endpoint{Service: name, ApplicationProtocol: "tcp", Ports: []a.Port{{Transport: "TCP", ServicePort: 11883, ServicePortName: "mqtt"}}, Options: []a.Option{{Audience: "cluster", ServiceType: "ClusterIP", Route: "none"}}})
+			}
+			client, peer := &p.Networking.Endpoints[0], &p.Networking.Endpoints[1]
+			client.ApplicationProtocol = "mqtt"
+			switch mode {
+			case "unnamed":
+				client.Ports[0].ServicePortName = "metrics"
+			case "public":
+				peer.Options[0].ServiceType = "LoadBalancer"
+			case "udp":
+				peer.Ports[0].Transport = "UDP"
+			case "missing":
+				p.Networking.Endpoints = p.Networking.Endpoints[:1]
+			case "same":
+				peer.Service = client.Service
+			case "account":
+				p.Permissions.ExistingServiceAccount = ""
+			case "credentials":
+				p.Credentials = nil
+			case "ingress":
+				client.Options[0].Route = "ingress"
+			}
+			port := privateMQTTPort(p)
+			if (mode == "valid" && port != 11883) || (mode != "valid" && port != 0) {
+				t.Fatal(port)
+			}
+		})
+	}
+}

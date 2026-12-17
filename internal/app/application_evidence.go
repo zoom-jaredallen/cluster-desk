@@ -65,7 +65,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		}
 	}
 	scheduled := len(p.Health.Workloads) == 1 && p.Health.Workloads[0].Kind == "CronJob" && len(p.Networking.Endpoints) == 0 && grant.Reconciler == "k3s"
-	paired := grant.Reconciler == "k3s" && pkg.Template.Metadata.ID == "emqx" && len(p.Networking.Endpoints) == 2 && p.Networking.Endpoints[0].ApplicationProtocol == "mqtt" && p.Networking.Endpoints[1].ApplicationProtocol == "tcp"
+	paired := grant.Reconciler == "k3s" && privateMQTTPort(p) != 0
 	serving := len(p.Health.Workloads) == 1 && slices.Contains([]string{"Deployment", "StatefulSet"}, p.Health.Workloads[0].Kind) && (len(p.Networking.Endpoints) == 1 || paired)
 	if len(p.Dependencies) > 0 || (!scheduled && !serving) || p.Health.Workloads[0].Count != 1 {
 		return emptyAssessment("unverified", "adapter", "This profile needs additional runtime or attachment checks.")
@@ -121,8 +121,8 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 				return emptyAssessment("blocked", "network", "Check the client and discovery Service names.")
 			}
 		}
-		if !approvedBroker(pod.Spec, grant.Attachments, raw) {
-			return emptyAssessment("blocked", "authentication", "Check the broker account, login configuration and bootstrap sources.")
+		if pod.Spec.ServiceAccountName != p.Permissions.ExistingServiceAccount || len(pod.Spec.Containers) != 1 || len(pod.Spec.InitContainers) != 0 {
+			return emptyAssessment("blocked", "authentication", "Check the approved broker account and workload.")
 		}
 	} else if serving && p.Networking.Endpoints[0].ApplicationProtocol == "mqtt" {
 		return emptyAssessment("blocked", "authentication", "Verify the broker discovery and login configuration.")
@@ -327,7 +327,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	if plan.Status == a.Eligible {
 		out.ManifestPreview = applicationPreview(raw)
 		if paired {
-			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "mqtt", State: "advisory", Remedy: "Allow trusted clients on TCP 1883 only. Block other ports on both Services. MQTT has no TLS. Bootstrap users apply on first setup."})
+			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "mqtt", State: "advisory", Remedy: fmt.Sprintf("Allow trusted clients on TCP %d only. Block other ports on both Services. MQTT has no TLS.", privateMQTTPort(p))})
 		}
 		if scheduled {
 			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "schedule", State: "advisory", Remedy: "Schedule " + p.Health.Workloads[0].Schedule + " is suspended. Installation will not start a Job."})
@@ -360,6 +360,32 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	}
 	out.Evidence = append(out.Evidence, "Caller-scoped Kubernetes discovery at "+time.Now().UTC().Format(time.RFC3339), access, "Placement is an estimate. Recheck before any change.")
 	return out
+}
+
+// The signed template names the private listener and a separate discovery
+// Service. The reviewed render and attachment identities bind the exact chart
+// configuration. Protocol-level login and retention are qualification tests.
+func privateMQTTPort(p a.Profile) int {
+	endpoints := p.Networking.Endpoints
+	if len(endpoints) != 2 || endpoints[0].ApplicationProtocol != "mqtt" || endpoints[1].ApplicationProtocol != "tcp" || endpoints[0].Service == endpoints[1].Service || len(p.Credentials) == 0 || p.Permissions.ExistingServiceAccount == "" {
+		return 0
+	}
+	for _, e := range endpoints {
+		if !kube.Label(e.Service) || len(e.Ports) == 0 || len(e.Options) != 1 || e.Options[0].Audience != "cluster" || e.Options[0].ServiceType != "ClusterIP" || e.Options[0].Route != "none" {
+			return 0
+		}
+		for _, port := range e.Ports {
+			if port.Transport != "TCP" {
+				return 0
+			}
+		}
+	}
+	for _, port := range endpoints[0].Ports {
+		if port.ServicePortName == "mqtt" {
+			return port.ServicePort
+		}
+	}
+	return 0
 }
 
 func acceptableClaim(c *core.PersistentVolumeClaim, m a.Mount) bool {
