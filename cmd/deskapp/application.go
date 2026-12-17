@@ -305,7 +305,7 @@ func (c *candidate) render(root *os.Root, s app.Scenario) error {
 			return err
 		}
 	}
-	if s.Snapshot.Reconciler == "k3s" && len(profile.Credentials) > 0 {
+	if s.Snapshot.Reconciler == "k3s" {
 		manifests, err = app.PrivateInstallObjects(manifests)
 		if err != nil {
 			return err

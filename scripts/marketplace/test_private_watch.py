@@ -225,3 +225,24 @@ class ApprovalMountTests(unittest.TestCase):
             changed[key][0][attr] = value
             with self.assertRaisesRegex(ValueError, "mount drift"):
                 verify_mounts(expected, changed, changed)
+
+
+class SignedInventoryTests(unittest.TestCase):
+    def test_only_unblocked_signed_entries_have_grants(self):
+        from private_snapshot import expected_grants
+
+        rows = [{"id": app} for app in ("seerr", "plex", "jellyfin")]
+        cards = [
+            {"id": "seerr", "blocked": "Requires Flux"},
+            {"id": "plex", "blocked": "Pending"},
+            {"id": "jellyfin"},
+        ]
+        self.assertEqual(expected_grants(rows, cards), {"jellyfin"})
+        del cards[0]["blocked"]
+        self.assertEqual(expected_grants(rows, cards), {"seerr", "jellyfin"})
+        for invalid in (cards[:2], cards + cards[:1], [{"id": "other"}] + cards[1:]):
+            with self.assertRaises(ValueError):
+                expected_grants(rows, invalid)
+        del cards[1]["blocked"]
+        with self.assertRaises(ValueError):
+            expected_grants(rows, cards)

@@ -81,11 +81,19 @@ func TestLabRoute(t *testing.T) {
 			t.Fatal("missing verified Preview")
 		}
 	}
-	if len(page.Items) != 11 {
+	if len(page.Items) == 0 {
 		t.Fatal("catalog", len(page.Items))
 	}
 	for _, v := range page.Items {
-		if v.Website == "" || v.Description == "" || v.IconDigest == "" || (v.Blocked != "") != (v.Id == "plex" || v.Id == "seerr" && lab == "pi5") {
+		_, err := os.Stat(filepath.Join(baseLab, d, v.Id, "intent"))
+		blocked := os.IsNotExist(err)
+		if !blocked {
+			okLab(err)
+		}
+		if v.Id == "plex" && !blocked {
+			t.Fatal("Plex must remain pending")
+		}
+		if v.Website == "" || v.Description == "" || v.IconDigest == "" || (v.Blocked != "") != blocked {
 			t.Fatal("metadata", v.Id)
 		}
 		w := httptest.NewRecorder()
@@ -99,7 +107,7 @@ func TestLabRoute(t *testing.T) {
 			t.Fatal("details", v.Id)
 		}
 
-		if v.Id == "plex" || v.Id == "seerr" && lab == "pi5" {
+		if blocked {
 			pin := client.ApplicationPin{Publisher: v.Publisher, Repository: v.Repository, Id: v.Id, Version: v.Version, Digest: v.Digest}
 			var a client.ApplicationAssessment
 			req("/api/v1/namespaces/headlamp/management/app-installs/plan", client.ApplicationIntent{Action: "install", Package: pin, Name: v.Id, Profile: "private", Access: []client.ApplicationAccess{}, Answers: map[string]client.ApplicationAnswer{}}, &a, 200)

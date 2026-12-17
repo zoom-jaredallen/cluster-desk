@@ -102,6 +102,20 @@ def keys(home, lab):
     return publisher, signer
 
 
+def expected_grants(listings, cards):
+    # Local blocks are signed per lab. An application can move from a
+    # Flux-only profile to K3s without changing the lab verification code.
+    names = {item["id"] for item in listings}
+    available = {card["id"] for card in cards if not card.get("blocked")}
+    check(
+        len(names) == len(listings) == len(cards)
+        and names == {card["id"] for card in cards}
+        and "plex" not in available,
+        "unexpected signed inventory",
+    )
+    return available
+
+
 def baseline(home, lab, folder):
     publisher, signer = keys(home, lab)
     maps = read(folder / "maps.json")
@@ -130,6 +144,7 @@ def baseline(home, lab, folder):
     pins = {
         (r["id"], v["version"], v["digest"]) for r in listings for v in r["versions"]
     }
+    allowed = expected_grants(listings, obj(cards)["cards"])
     files = grants["binaryData"]
     records = {}
     for name in list(files):
@@ -146,8 +161,7 @@ def baseline(home, lab, folder):
             and q["rootDigest"] == digest(root)
             and q["rootRevision"] == info["revision"]
             and grant["namespace"] == pin["id"]
-            and pin["id"] != "plex"
-            and not (lab == "pi5" and pin["id"] == "seerr")
+            and pin["id"] in allowed
             and pin["publisher"] == info["publisher"]
             and pin["repository"] == "lab"
             and grant["signer"] == digest(publisher.public_key().public_bytes_raw())[7:]
@@ -160,8 +174,8 @@ def baseline(home, lab, folder):
         records[stem] = q
     check(
         len(files) == 5 * len(records)
-        and len({q["grant"]["namespace"] for q in records.values()})
-        == (9 if lab == "pi5" else 10),
+        and len(records) == len(allowed)
+        and {q["grant"]["namespace"] for q in records.values()} == allowed,
         "unexpected grant inventory",
     )
     return maps, info, obj(cards), listings, records

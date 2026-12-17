@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 
 	core "k8s.io/api/core/v1"
@@ -136,6 +137,15 @@ func inertTestPod(p core.PodSpec) bool {
 		return false
 	}
 	c := p.Containers[0]
+	// A standalone connection test can use an image without a digest.
+	// Only accept the bare command and arguments, with no other Pod or
+	// container settings. Workload images still require an exact lock.
+	if c.Name != "" && c.Image != "" && len(c.Command) > 0 && reflect.DeepEqual(p, core.PodSpec{
+		RestartPolicy: core.RestartPolicyNever,
+		Containers:    []core.Container{{Name: c.Name, Image: c.Image, Command: c.Command, Args: c.Args}},
+	}) {
+		return true
+	}
 	_, digest, _ := strings.Cut(c.Image, "@")
 	return sha.MatchString(digest) && len(c.Env)+len(c.EnvFrom)+len(c.VolumeMounts)+len(c.VolumeDevices) == 0 && c.SecurityContext == nil
 }

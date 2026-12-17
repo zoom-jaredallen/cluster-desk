@@ -157,7 +157,7 @@ def verify(home, lab, current, target):
 
 def review_mounts(home, lab, current, target):
     guard(home, lab, current)
-    maps, *_ = baseline(home, lab, target)
+    maps, _, _, listings, records = baseline(home, lab, target)
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         root = Path(tmp)
         d = root / lab
@@ -166,7 +166,13 @@ def review_mounts(home, lab, current, target):
         for suffix in (".state", ".public"):
             shutil.copy(home / (lab + suffix), root)
         shutil.copy(home / "trust", root / "policy.json")
-        for file in target.glob("*.intent"):
+        intents = list(target.glob("*.intent"))
+        check(
+            {f.stem for f in intents}
+            == {q["grant"]["namespace"] for q in records.values()},
+            "unexpected intent set",
+        )
+        for file in intents:
             (d / file.stem).mkdir()
             shutil.copy(file, d / file.stem / "intent")
         for name, data in maps[2]["binaryData"].items():
@@ -192,10 +198,10 @@ def review_mounts(home, lab, current, target):
                 env=dict(os.environ, L=tmp, T=tmp, LAB=lab, PILOT=""),
                 timeout=260,
             )
-        expected = 9 if lab == "pi5" else 10
+        expected = len(records)
         check(
             output.count(b"reviewed ") == expected
-            and output.count(b"blocked ") == 11 - expected,
+            and output.count(b"blocked ") == len(listings) - expected,
             "consumer rejected staged proofs",
         )
         print(lab, expected, "consumer reviews passed", flush=True)

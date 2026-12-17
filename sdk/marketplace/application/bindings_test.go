@@ -160,3 +160,38 @@ func TestRetainedAccountPolicy(t *testing.T) {
 		t.Fatal("accepted dual ownership")
 	}
 }
+
+// The unmodified Helm starter test uses a floating image. It must remain in the
+// signed archive, but neither install nor upgrade runs helm test.
+func TestNativeStandaloneTestHook(t *testing.T) {
+	const work = "---\napiVersion: v1\nkind: Service\nmetadata: {name: media}\n"
+	const test = `---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: connection
+  annotations: {helm.sh/hook: test}
+spec:
+  restartPolicy: Never
+  containers:
+    - name: wget
+      image: busybox
+      command: [wget]
+      args: ["media:80"]
+`
+	got, err := PrivateInstallObjects([]byte(work + test))
+	if err != nil || string(got) != work {
+		t.Fatalf("inventory %q, error %v", got, err)
+	}
+	for _, change := range []string{"hostNetwork: true", "automountServiceAccountToken: true", "serviceAccountName: default", "volumes: [{name: data, emptyDir: {}}]", "securityContext: {runAsUser: 0}"} {
+		bad := strings.Replace(test, "  containers:", "  "+change+"\n  containers:", 1)
+		if _, err := PrivateInstallObjects([]byte(work + bad)); err == nil {
+			t.Fatalf("accepted %s", change)
+		}
+	}
+	for _, bad := range []string{strings.Replace(test, "hook: test", "hook: test,pre-install", 1), strings.Replace(test, "image: busybox", "image: busybox\n      securityContext: {privileged: true}", 1), strings.Replace(test, "image: busybox", "image: busybox\n      envFrom: [{secretRef: {name: account}}]", 1)} {
+		if _, err := PrivateInstallObjects([]byte(work + bad)); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+}

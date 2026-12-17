@@ -103,7 +103,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			return emptyAssessment("blocked", "render", "Verify the chart hooks before installing.")
 		}
 	}
-	if grant.Reconciler == "k3s" && len(p.Credentials) > 0 {
+	if grant.Reconciler == "k3s" {
 		var e error
 		raw, e = a.PrivateInstallObjects(raw)
 		if e != nil {
