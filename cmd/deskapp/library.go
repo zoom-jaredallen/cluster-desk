@@ -8,6 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 	"k8s.io/apimachinery/pkg/util/version"
+	strict "sigs.k8s.io/json"
 )
 
 // Only local children covered by the parent's archive digest are eligible.
@@ -32,6 +33,9 @@ var libraryVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 var dependencyName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 func (v *libraryInspection) inspect(name string, r io.Reader) bool {
+	if path.Base(name) == "values.schema.json" && !localChartSchema(r) {
+		return false
+	}
 	if name == "Chart.lock" {
 		var lock struct{ Dependencies []chartDependency }
 		if yaml.NewDecoder(r).Decode(&lock) != nil {
@@ -132,4 +136,44 @@ func (d chartDependency) disabled(fixed map[string]any, locked string) bool {
 	lower, err := version.ParseSemantic(min)
 	actual, e := version.ParseSemantic(locked)
 	return err == nil && e == nil && actual.AtLeast(lower)
+}
+
+// Helm can fetch an external JSON Schema reference even during template.
+// Only permit document-local fragments before invoking the offline renderer.
+func localChartSchema(r io.Reader) bool {
+	raw, err := io.ReadAll(io.LimitReader(r, 1<<20+1))
+	if err != nil || len(raw) > 1<<20 {
+		return false
+	}
+	var schema map[string]any
+	problems, err := strict.UnmarshalStrict(raw, &schema)
+	if err != nil || len(problems) != 0 || schema == nil {
+		return false
+	}
+	var local func(any) bool
+	local = func(value any) bool {
+		switch v := value.(type) {
+		case map[string]any:
+			for key, child := range v {
+				switch key {
+				case "$ref", "$dynamicRef", "$recursiveRef":
+					ref, ok := child.(string)
+					if !ok || !strings.HasPrefix(ref, "#") {
+						return false
+					}
+				}
+				if !local(child) {
+					return false
+				}
+			}
+		case []any:
+			for _, child := range v {
+				if !local(child) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return local(schema)
 }

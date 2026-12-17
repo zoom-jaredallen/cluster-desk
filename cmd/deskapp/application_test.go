@@ -289,3 +289,23 @@ func TestDisabledChildCharts(t *testing.T) {
 		})
 	}
 }
+
+func TestChartSchemaReferences(t *testing.T) {
+	for _, tc := range []struct {
+		schema string
+		valid  bool
+	}{
+		{`{"properties":{"port":{"$ref":"#/definitions/port"}}}`, true},
+		{`{"oneOf":[{"$ref":"https://example.org/schema.json#/port"}]}`, false},
+		{`{"$ref":"file:///tmp/schema"}`, false},
+		{`{"$ref":"../schema.json"}`, false},
+		{`{"\u0024ref":"https://example.org/other.json"}`, false},
+		{`{"$ref":"https://example.org","$ref":"#/ok"}`, false},
+		{`{"$ref":false}`, false},
+		{`{"$ref":"#/local"}{}`, false},
+	} {
+		if localChartSchema(strings.NewReader(tc.schema)) != tc.valid {
+			t.Error(tc.schema)
+		}
+	}
+}
