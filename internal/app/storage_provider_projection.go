@@ -152,6 +152,12 @@ func (q longhornRequest) backups(volume *unstructured.Unstructured) ([]client.Lo
 		if !match.AsSelector().Matches(labels.Set(item.GetLabels())) {
 			return nil
 		}
+		if source := longhornString(o, "status", "volumeCreated"); source != "" {
+			timestamp, e := time.Parse(time.RFC3339Nano, source)
+			if e != nil || !timestamp.Equal(after.Time) {
+				return nil
+			}
+		}
 		reportedName := longhornString(o, "status", "volumeName")
 		if reportedName != "" && reportedName != name {
 			return nil

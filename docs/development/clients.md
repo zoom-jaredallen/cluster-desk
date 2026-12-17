@@ -16,7 +16,7 @@ Use the component maintainer's supported Go client and API types where available
 | Metrics and extensions | Use [Kubernetes metrics](https://github.com/kubernetes/metrics) for resource metrics and [Prometheus client_golang](https://github.com/prometheus/client_golang) for optional queries. Discover availability. Keep ordinary inventory usable without telemetry. Use [signed viewer modules](../modules.md) for declarative read-only extensions. |
 | REST and MCP | Maintain the [OpenAPI contract](../../api/openapi.json) and generated clients. Use the [official MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) in the separate integration module. Reuse the same authorization, review and audit path as the UI. |
 
-Upstream branch links identify candidates. Only the module files pin what ships. The [Longhorn adapter](../longhorn.md) uses the official Kubernetes dynamic client for read-only v1beta2 projections. The Longhorn 1.12.1 generated client would upgrade Kubernetes beyond the KubeVirt client family. Recheck compatibility when either pin changes.
+Upstream branch links identify candidates. Only the module files pin what ships. The [Longhorn adapter](../longhorn.md) uses the official Kubernetes dynamic client for v1beta2 projections, guarded merge patches and preconditioned deletes. Selected manager operations use the request-scoped Kubernetes Service proxy with fixed paths, explicit opt-in and redirect rejection. The Longhorn 1.12.1 generated client would upgrade Kubernetes beyond the KubeVirt client family. Recheck compatibility when either pin changes.
 
 ## Adapter and dependency review
 

@@ -44,6 +44,8 @@ func (s *Server) registerStorageProvider(route func(string, bool, func(http.Resp
 	const base = "GET /api/v1/storage/longhorn"
 	metrics := newLonghornMetrics(os.Getenv("CLUSTERDESK_STORAGE_PROMETHEUS"))
 	route(base, false, s.longhornInventory)
+	route("GET /api/v1/storage/longhorn-ops/{collection}", false, s.lhCollection)
+	route("POST /api/v1/storage/longhorn-ops/{collection}", true, s.lhChange)
 	route(base+"/{name}", false, s.longhornDetail)
 	route(base+"/{name}/metrics", false, s.longhornHistory(metrics))
 }
@@ -122,7 +124,7 @@ func (q longhornRequest) unsupportedVersion() error {
 
 func (q longhornRequest) expected(item *unstructured.Unstructured, res longhornResource) bool {
 	return item.GetAPIVersion() == longhornGV.String() && item.GetKind() == res.kind &&
-		item.GetNamespace() == q.providerNamespace && kube.Name(item.GetName()) && item.GetUID() != ""
+		item.GetNamespace() == q.providerNamespace && lhValidName(res.plural, item.GetName()) && item.GetUID() != ""
 }
 
 func longhornPages[T any](ctx context.Context, selector string, list func(context.Context, meta.ListOptions) ([]T, string, error), visit func(*T) error) error {

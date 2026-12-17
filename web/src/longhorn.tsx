@@ -1,3 +1,4 @@
+import { Workspace } from "./longhorn-workspace";
 import { useEffect, useRef, useState } from "react";
 import type {
   LonghornBackup,
@@ -37,7 +38,10 @@ function longhornLink(namespace: string, volume?: string) {
   if (namespace) query.set("namespace", namespace);
   else query.delete("namespace");
   if (volume) query.set("volume", volume);
-  else query.delete("volume");
+  else {
+    query.delete("volume");
+    query.delete("identity");
+  }
   return "#/longhorn" + (query.size ? "?" + query : "");
 }
 
@@ -485,7 +489,7 @@ function VolumeDetail({
   );
 }
 
-export function Longhorn({ namespace, revision }: LonghornProps) {
+function ScopedDirectory({ namespace, revision }: LonghornProps) {
   const name = new URLSearchParams(location.hash.split("?")[1]).get("volume");
   return name ? (
     <VolumeDetail
@@ -499,6 +503,20 @@ export function Longhorn({ namespace, revision }: LonghornProps) {
       key={namespace}
       namespace={namespace}
       revision={revision}
+    />
+  );
+}
+
+export function Longhorn(props: LonghornProps & { viewScope?: string }) {
+  if (props.namespace) return <ScopedDirectory {...props} />;
+  return (
+    <Workspace
+      viewScope={props.viewScope}
+      revision={props.revision}
+      legacy={<ScopedDirectory {...props} />}
+      detail={(name, revision) => (
+        <VolumeDetail key={name} name={name} namespace="" revision={revision} />
+      )}
     />
   );
 }

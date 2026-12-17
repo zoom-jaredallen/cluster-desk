@@ -245,7 +245,9 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 		name = ""
 	}
 	if (strings.Contains(pattern, "/ingresses") || strings.Contains(pattern, "/certificates") || strings.Contains(pattern, "/storage/")) && slices.Contains([]string{"review", "apply"}, w.action) {
-		if strings.Contains(pattern, "/storage/") && slices.Contains([]string{"create", "grow", "delete", "retain", "snapshot", "backup", "restore"}, w.storageOperation) {
+		if pattern == "POST /api/v1/storage/longhorn-ops/{collection}" && w.storageOperation != "" {
+			pattern += "/" + w.storageOperation
+		} else if strings.Contains(pattern, "/storage/") && slices.Contains([]string{"create", "grow", "delete", "retain", "snapshot", "backup", "restore"}, w.storageOperation) {
 			pattern += "/" + w.storageOperation
 		}
 		pattern += "/" + w.action

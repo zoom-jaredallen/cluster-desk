@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 
 type Value = string | number | null | undefined;
 export type Column<T> = {
+  initiallyHidden?: boolean;
   key: string;
   label: string;
   value: (row: T) => Value;

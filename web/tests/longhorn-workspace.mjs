@@ -1,0 +1,410 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+export function longhornWorkspaceTests(storageFixture, url) {
+  test("Longhorn workspace connects health, replica evidence, recovery and reviewed changes", async (t) => {
+    const { page, reply } = await storageFixture(t);
+    const created = "2026-11-01T01:00:00Z";
+    const record = (name, fields) => ({
+      name,
+      uid: name + "-id",
+      revision: "42",
+      created,
+      fields,
+      managed: false,
+    });
+    const names = [
+      "orders-db",
+      "grafana",
+      "catalog-data",
+      "metrics-store",
+      "registry",
+      "git-data",
+      "reports-db",
+    ];
+    const nodes = ["edge-01", "edge-02", "edge-03", "edge-04"];
+    const items = names.map((name, i) => ({
+      name,
+      uid: name + "-id",
+      namespace: i ? "platform" : "commerce",
+      claim: name,
+      attachment: "attached",
+      health: i ? "healthy" : "degraded",
+      node: nodes[i % 4],
+      desiredReplicas: 3,
+      provisionedBytes: 80 * 2 ** 30,
+    }));
+    const disks = nodes.map((node, i) => ({
+      node,
+      name: "fast",
+      capacityBytes: 960 * 2 ** 30,
+      availableBytes: [540, 600, 101, 679][i] * 2 ** 30,
+    }));
+    await reply("storage/longhorn", {
+      state: "available",
+      items,
+      capacity: {
+        state: "available",
+        disks,
+        scheduledBytes: 2400 * 2 ** 30,
+        reservedBytes: 128 * 2 ** 30,
+      },
+    });
+    const data = {
+      settings: [
+        record("default-data-locality", {
+          value: "disabled",
+          readOnly: "false",
+          options: "disabled, best-effort",
+          fluxRelease: "longhorn",
+          fluxManifest: "helmrelease.yaml",
+        }),
+        record("storage-minimal-available-percentage", {
+          value: "25",
+        }),
+        record("storage-over-provisioning-percentage", {
+          value: "100",
+          readOnly: "true",
+        }),
+      ],
+      volumes: items.map((v) =>
+        record(v.name, {
+          state: "attached",
+          claim: v.name,
+          namespace: v.namespace,
+          size: String(v.provisionedBytes),
+          robustness: v.health,
+          numberOfReplicas: "3",
+        }),
+      ),
+      replicas: items.flatMap((v, i) =>
+        [0, 1, 2].map((j) =>
+          record(v.name + "-r" + j, {
+            ownerUID: v.uid,
+            ownerName: v.name,
+            volumeName: v.name,
+            nodeID: nodes[(i + j) % 4],
+            healthyAt: created,
+            failedAt: !i && j === 2 ? "2026-12-17T23:42:00Z" : "",
+            currentState: !i && j === 2 ? "stopped" : "running",
+            diskID: "ssd",
+            instanceManagerName: "manager-" + j,
+          }),
+        ),
+      ),
+      nodes: nodes.map((n) =>
+        record(n, {
+          "condition.Ready": "True",
+          "condition.Schedulable": "True",
+          allowScheduling: "true",
+          disks: JSON.stringify({
+            fast: {
+              diskType: "filesystem",
+              allowScheduling: "true",
+              storageReserved: String(32 * 2 ** 30),
+            },
+          }),
+          diskStatus: JSON.stringify({
+            fast: {
+              diskUUID: "ssd",
+              Schedulable: "True",
+              storageScheduled: String(600 * 2 ** 30),
+              storageMaximum: String(960 * 2 ** 30),
+              storageAvailable: String(101 * 2 ** 30),
+              Ready: "True",
+            },
+          }),
+        }),
+      ),
+      events: ["ReplicaFailed", "SnapshotCreated", "BackupCompleted"].map(
+        (reason, i) =>
+          record("event-" + i, {
+            reason,
+            source: ["edge-03", "snapshot-controller", "lab-store"][i],
+            subjectUID: items[0].uid,
+            subject: items[0].name,
+            kind: "Volume",
+            lastSeen: "2026-12-17T" + ["23:42", "22:00", "18:00"][i] + ":00Z",
+          }),
+      ),
+      backups: items.flatMap((v) =>
+        ["02", "10", "18"].map((h) =>
+          record("bk-" + v.name + h, {
+            volumeName: v.name,
+            volumeCreated: created,
+            state: "Completed",
+            backupTargetName: "lab-store",
+            backupCreatedAt: "2026-12-17T" + h + ":00:00Z",
+          }),
+        ),
+      ),
+      snapshots: items.flatMap((v) =>
+        ["06", "14", "22"].map((h) =>
+          record("snap-" + v.name + h, {
+            volume: v.name,
+            ownerUID: v.uid,
+            readyToUse: "true",
+            creationTime: "2026-12-17T" + h + ":00:00Z",
+          }),
+        ),
+      ),
+    };
+    data.backups.push(
+      record("retired", {
+        volumeName: "orders-db",
+        volumeCreated: "2024-01-01T00:00:00Z",
+        backupCreatedAt: "2026-12-17T11:00:00Z",
+        state: "Completed",
+      }),
+    );
+    const recordTask = () => ({
+      name: "orders-db",
+      uid: "task-1",
+      revision: "2",
+      created: "2026-12-17T23:44:00Z",
+      managed: false,
+      fields: {
+        title: "Expand volume",
+        state: "Pending",
+        reason: "Waiting for the requested size.",
+        collection: "volumes",
+      },
+    });
+    const posts = [];
+    await page.route("**/api/v1/storage/longhorn-ops/*", (r) => {
+      const key = new URL(r.request().url()).pathname.split("/").pop();
+      if (r.request().method() === "POST") {
+        const body = r.request().postDataJSON();
+        posts.push(body);
+        return r.fulfill({
+          json: {
+            name: body.name,
+            state: body.confirm ? "accepted" : "review",
+            token: "abc",
+            taskId: body.confirm && key !== "backups" ? "task-1" : undefined,
+            expires: 2000000000,
+            namespace: "longhorn-system",
+            impact:
+              key === "backups"
+                ? body.confirm
+                  ? [
+                      "Private location",
+                      "s3://test.example/store?backup=bk-orders-db18&volume=orders-db",
+                    ]
+                  : ["Private location"]
+                : key === "settings"
+                  ? [
+                      "Cluster-wide change.",
+                      "Commit to org/lab · main · infra/helmrelease.yaml at abc. Flux lab/storage will reconcile this change.",
+                    ]
+                  : ["Growth is irreversible."],
+          },
+        });
+      }
+      return r.fulfill({
+        json: {
+          state: "available",
+          observed: "2026-12-17T23:44:00Z",
+          items:
+            key === "tasks" && posts.length >= 2
+              ? [recordTask()]
+              : (data[key] ?? []),
+          commands:
+            key === "backups"
+              ? [
+                  {
+                    action: "revealBackupURL",
+                    title: "Reveal backup URL",
+                    fields: [],
+                    destructive: true,
+                    create: false,
+                    impact: "Displays a private location.",
+                  },
+                ]
+              : key === "settings"
+                ? [
+                    {
+                      action: "setting",
+                      title: "Edit setting",
+                      fields: ["value:text"],
+                      destructive: true,
+                      create: false,
+                      impact: "Changes a cluster-wide setting.",
+                    },
+                  ]
+                : key === "volumes"
+                  ? [
+                      {
+                        action: "expand",
+                        title: "Expand volume",
+                        create: false,
+                        destructive: false,
+                        fields: ["size:quantity"],
+                        impact: "Growth is irreversible.",
+                      },
+                    ]
+                  : [],
+        },
+      });
+    });
+    const shot = async (name) => {
+      if (process.env.LONGHORN_SCREENSHOTS)
+        await page.screenshot({
+          path: process.env.LONGHORN_SCREENSHOTS + "/" + name + ".png",
+        });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+    };
+    const nav = (s) =>
+      page
+        .getByRole("navigation", { name: "Longhorn", exact: true })
+        .getByRole("link", { name: s, exact: true })
+        .click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(url() + "/#/longhorn");
+    await page.getByText("Replica Failed", { exact: true }).waitFor();
+    await shot("dashboard");
+    await page.getByText("Allocation by engine").click();
+    await page.getByText("V1 · Filesystem").waitFor({ timeout: 5000 });
+    await page.getByText("Allocation by engine").click();
+    await page.getByRole("link", { name: "View replica placement" }).click();
+    await page.getByText("Other copies").waitFor();
+    await shot("matrix");
+    await page.getByRole("link", { name: "Inspect edge-03" }).click();
+    await page.getByText("Replicas on this node").waitFor();
+    await nav("Backup & Restore");
+    await page.getByText("Choose a recovery point").waitFor();
+    await page.getByText(/source unverified/).waitFor();
+    await shot("timeline");
+    await page.getByRole("button", { name: /Backup bk-orders-db18/ }).click();
+    await page.getByText("Remote backup", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(() => {
+      const tab = document.querySelector(".lh-nav [aria-current]");
+      return tab && tab.getBoundingClientRect().right <= innerWidth;
+    });
+    await shot("timeline-phone");
+    await nav("Nodes");
+    await page
+      .getByRole("button", { name: /orders-db edge-03 Failed/ })
+      .waitFor();
+    await shot("placement-phone");
+    await page
+      .getByRole("button", { name: /orders-db edge-03 Failed/ })
+      .click();
+    await page.getByText("Other copies").waitFor();
+    await shot("matrix-phone");
+    await nav("Dashboard");
+    await page.getByText("Replica Failed", { exact: true }).waitFor();
+    await shot("dashboard-phone");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const tab of ["Recurring Jobs", "Events", "Advanced", "Settings"]) {
+      await nav(tab);
+      await page.locator(".lh-catalog").waitFor();
+    }
+    await page
+      .getByText(/1 setting is missing its manager definition/)
+      .waitFor({ timeout: 2500 });
+    await nav("Volumes");
+    await page.getByLabel("Select orders-db", { exact: true }).check();
+    await shot("volumes");
+    await page.getByRole("button", { name: "Saved views" }).click();
+    await page.getByLabel("View name").fill("Placement review");
+    await page.getByRole("button", { name: "Save view", exact: true }).click();
+    await page.getByRole("link", { name: "Placement review" }).waitFor();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close" })
+      .click();
+    await page.getByRole("button", { name: "Expand volume" }).click();
+    await page.getByRole("dialog").getByLabel("Size").fill("100Gi");
+    await page.getByRole("button", { name: "Review change" }).click();
+    const confirm = page.getByRole("button", { name: "Confirm 1 request" });
+    await confirm.waitFor();
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].uid, items[0].uid);
+    await confirm.click();
+    await page.getByText(/· accepted/).waitFor();
+    await page
+      .getByRole("dialog")
+      .getByText(/Waiting for the requested size/)
+      .waitFor();
+    assert.equal(posts.length, 2);
+    assert.equal(posts[1].confirm.token, "abc");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: /Recent tasks/ })
+      .click({ timeout: 4000 });
+    await page
+      .locator(".vm-tray")
+      .getByText(/Waiting for the requested size/)
+      .waitFor({ timeout: 4000 });
+    await page
+      .locator(".vm-tray")
+      .getByRole("link", { name: "Longhorn tasks" })
+      .click();
+    await page
+      .locator(".lh-catalog tbody")
+      .getByText("Pending", { exact: true })
+      .first()
+      .waitFor({ timeout: 5000 });
+    await page.reload();
+    await page
+      .locator(".lh-catalog tbody")
+      .getByText("Pending", { exact: true })
+      .first()
+      .waitFor({ timeout: 5000 });
+    assert.equal(posts.length, 2);
+    await shot("task-history");
+    await nav("Settings");
+    await page
+      .getByRole("button", { name: "default-data-locality", exact: true })
+      .click({ timeout: 5000 });
+    await page
+      .getByRole("button", { name: "Edit setting", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    assert.equal(
+      await dialog.getByLabel("Flux manifest for longhorn").inputValue(),
+      "helmrelease.yaml",
+    );
+    await dialog
+      .getByLabel(/^Value/)
+      .selectOption("best-effort", { timeout: 5000 });
+    await dialog.getByRole("button", { name: "Review change" }).click();
+    await dialog.getByText(/Commit to org\/lab/).waitFor({ timeout: 5000 });
+    assert.equal(posts[2].manifest, "helmrelease.yaml");
+    assert.equal(posts[2].confirm, undefined);
+    await shot("flux-review");
+    page.once("dialog", async (prompt) => {
+      assert.match(prompt.message(), /Discard unsaved setting changes/);
+      await prompt.accept();
+    });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await nav("Backup & Restore");
+    await page.getByRole("button", { name: /Backup bk-orders-db18/ }).click();
+    await page
+      .getByRole("button", { name: "Reveal backup URL" })
+      .click({ timeout: 3000 });
+    await dialog.getByRole("button", { name: "Review change" }).click();
+    await dialog.getByText(/ready for confirmation/).waitFor({ timeout: 3000 });
+    assert.equal(await dialog.getByLabel("Backup URL").count(), 0);
+    await dialog.getByRole("textbox").fill("bk-orders-db18");
+    await dialog
+      .getByRole("button", { name: "Confirm 1 request" })
+      .click({ timeout: 3000 });
+    assert.match(
+      await dialog.getByLabel("Backup URL").inputValue({ timeout: 3000 }),
+      /^s3:\/\/test\.example/,
+    );
+    await dialog
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    assert.equal(await page.getByLabel("Backup URL").count(), 0);
+  });
+}

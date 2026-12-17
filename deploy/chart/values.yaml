@@ -136,6 +136,16 @@ storage:
   clusterAdministration: false
   # Leave empty for longhorn-system. Longhorn is discovered on demand.
   longhornNamespace: ""
+  # Requires an unrestricted operator and separate RBAC. See docs/longhorn.md.
+  longhornManager: false
+  longhornService: false
+  # Choose from volumes, protection and maintenance.
+  longhornOperations: []
+  longhornDestructive: false
+  longhornFlux: false
+  # Set both for settings declared in a Flux HelmRelease in the provider namespace.
+  longhornFluxRelease: ""
+  longhornFluxManifest: ""
   # Trusted Prometheus origin for optional volume metrics. Do not embed credentials.
   prometheusURL: ""
 

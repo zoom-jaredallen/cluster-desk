@@ -266,7 +266,7 @@ const descriptions: Partial<Record<Page, string>> = {
   rollouts: "Track workload progress and recover a failed rollout",
   storage: "Inspect capacity, claims, persistent volumes and storage classes",
   snapshots: "Protect a claim and restore its data to a new volume",
-  longhorn: "Inspect volume health, replica placement and I/O history",
+  longhorn: "Monitor storage, inspect replicas and manage recovery",
   dns: "Manage requested names and check resolver answers",
   ingresses: "Route HTTP and HTTPS traffic to Services",
   "security-groups":
@@ -1571,7 +1571,7 @@ function App() {
                         writable={admin && canWrite(session.data, networkScope)}
                       />
                     ) : (
-                      <Longhorn namespace={namespace} revision={revision} />
+                      <Longhorn key={sessionKey} namespace={namespace} revision={revision} viewScope={sessionKey} />
                     )}
                   </Suspense>
                 ) : (
@@ -2176,6 +2176,7 @@ function App() {
               : ""
           }
           show={page === "vms"}
+          longhorn={enabled && page === "longhorn" && (session.data?.mode === "local" || !!session.data?.allNamespaceAdmin)}
         >
           <DeskNavigation
             enabled={enabled}

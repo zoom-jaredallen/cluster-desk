@@ -1,0 +1,436 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/state"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+)
+
+// Local observation journal. Meta is deliberately excluded from imported Desk
+// backups. Restoring an archive must never install work for another cluster.
+// Nothing in this journal can be executed. Keep fingerprints, never request
+// bodies, tokens, backup URLs, arbitrary labels or provider error messages.
+const lhPrefix = "longhorn/tasks/"
+
+type lhTask struct {
+	ID, Scope, Actor, Namespace, Action, Title, Kind, Name, UID, Revision, Source, SourceUID, Intent string
+	State, Reason, Flux, Release, Commit, Identity, Locator, Disk                                    string
+	Expected                                                                                         map[string]string
+	At, Checked                                                                                      time.Time
+}
+
+func lhDigest(v any) string { b, _ := json.Marshal(v); return deskDigest(b) }
+func (s *Server) lhScope(actor, ns string) string {
+	return lhDigest([]string{s.Mode, s.Cluster.Base, actor, ns})
+}
+func (t lhTask) key() string  { return lhPrefix + t.Scope + "/" + t.ID }
+func (t lhTask) active() bool { return t.State == "Submitting" || t.State == "Pending" }
+func lhRows(tx state.Tx, scope string) ([]lhTask, error) {
+	var rows []lhTask
+	err := tx.Each(state.Meta, func(k string, b []byte) error {
+		if !strings.HasPrefix(k, lhPrefix+scope) {
+			return nil
+		}
+		var t lhTask
+		if json.Unmarshal(b, &t) != nil || t.key() != k {
+			return fmt.Errorf("invalid Longhorn task record")
+		}
+		rows = append(rows, t)
+		return nil
+	})
+	slices.SortFunc(rows, func(a, b lhTask) int { return b.At.Compare(a.At) })
+	return rows, err
+}
+func (s *Server) lhBegin(r *http.Request, p *lhPlan, key string, in client.LonghornIntent, cmd client.LonghornCommand) (lhTask, error) {
+	actor := s.principal(r).actor
+	t := lhTask{ID: deskID(), Actor: actor, Scope: s.lhScope(actor, p.providerNamespace), Namespace: p.providerNamespace, Kind: key, Name: in.Name, UID: in.UID, Revision: in.Revision, Action: in.Action, Title: cmd.Title, Source: in.Name, SourceUID: in.UID, Intent: lhDigest([]any{key, in}), At: time.Now().UTC(), State: "Submitting", Reason: "Submission has not been acknowledged.", Expected: map[string]string{}, Flux: p.flux, Release: p.release, Identity: p.identity}
+	if s.Desk == nil || s.Desk.path == "" {
+		return t, kube.E(503, "Configure a persistent Cluster Desk database before changing Longhorn.")
+	}
+	dest := func(kind, name string) { t.Kind = kind; t.Name = name; t.UID = ""; t.Revision = "" }
+	b := p.body
+	switch in.Action {
+	case "restore", "standby", "clone", "cloneSnapshot":
+		dest("volumes", in.Values["name"])
+		for _, k := range []string{"fromBackup", "dataSource"} {
+			if v := b[k]; v != nil {
+				t.Expected[k] = lhDigest(v)
+			}
+		}
+	case "restoreSystem":
+		dest("systemrestores", in.Values["name"])
+	case "snapshotCRCreate":
+		dest("snapshots", in.Values["name"])
+	case "snapshotBackup":
+		dest("backups", "")
+		t.Locator = p.owner
+	case "deploy":
+		dest("engineimages", "")
+		t.Locator = lhDigest(b["image"])
+	case "backupBackingImageCreate":
+		dest("backupbackingimages", "")
+		t.Locator = in.Values["backupTargetName"]
+	case "backupBackingImageRestore":
+		dest("backingimages", p.owner)
+	case "pvCreate":
+		t.Locator = in.Values["pvName"]
+	case "pvcCreate":
+		t.Locator = in.Values["namespace"] + "/" + in.Values["pvcName"]
+	case "attach":
+		t.Locator = in.Values["hostId"]
+	case "recurringJobAdd", "recurringJobDelete":
+		t.Locator = "recurring-job.longhorn.io/" + in.Values["name"]
+		if b["isGroup"] == true {
+			t.Locator = "recurring-job-group.longhorn.io/" + in.Values["name"]
+		}
+	case "backupVolumeSync", "backupTargetSync":
+		t.Locator = p.lastSync
+	case "node", "disk", "addDisk", "removeDisk", "edit", "expand", "setting", "offlineReplicaRebuilding", "engineUpgrade", "backupTargetUpdate":
+		if t.Disk = in.Values["disk"]; t.Disk != "" {
+			b, _ = b["disks"].(map[string]any)[t.Disk].(map[string]any)
+		}
+		fallthrough
+	default:
+		if len(b) > 0 && (strings.HasPrefix(in.Action, "update") || p.apply != nil || in.Action == "expand" || in.Action == "setting" || in.Action == "offlineReplicaRebuilding" || in.Action == "engineUpgrade" || in.Action == "backupTargetUpdate") {
+			for k, v := range b {
+				if k == "name" {
+					continue
+				}
+				if k == "replicaCount" {
+					k = "numberOfReplicas"
+				}
+				if k == "size" || k == "snapshotMaxSize" || k == "replicaRebuildingBandwidthLimit" {
+					q, _ := resource.ParseQuantity(fmt.Sprint(v))
+					v = fmt.Sprint(q.Value())
+				}
+				t.Expected[k] = lhDigest(v)
+			}
+		}
+	}
+	err := s.Desk.db.Update(func(tx state.Tx) error {
+		rows, e := lhRows(tx, t.Scope+"/")
+		if e != nil {
+			return e
+		}
+		retained := 0
+		for _, old := range rows {
+			if old.Intent == t.Intent && (old.active() || t.At.Sub(old.At) < storageReviewLife) {
+				return kube.E(409, "This request was already submitted. Check Recent tasks before retrying.")
+			}
+			if !old.active() && retained >= 99 && t.At.Sub(old.At) > storageReviewLife {
+				if e = tx.Delete(state.Meta, old.key()); e != nil {
+					return e
+				}
+			} else {
+				retained++
+			}
+		}
+		if retained >= 512 {
+			return kube.E(429, "Wait for pending Longhorn operations before submitting more.")
+		}
+		return putRecord(tx, state.Meta, t.key(), t)
+	})
+	return t, err
+}
+func (s *Server) lhSave(t lhTask, previous lhTask) error {
+	return s.Desk.db.Update(func(tx state.Tx) error {
+		var old lhTask
+		if json.Unmarshal(tx.Get(state.Meta, t.key()), &old) != nil {
+			return fmt.Errorf("missing Longhorn task")
+		}
+		if old.State != previous.State || !old.Checked.Equal(previous.Checked) {
+			return nil
+		}
+		return putRecord(tx, state.Meta, t.key(), t)
+	})
+}
+func (s *Server) lhAck(t lhTask, name, commit string, err error) error {
+	old := t
+	if err != nil {
+		t.State = "Unknown"
+		t.Reason = "Acknowledgement unavailable. Inspect the provider and Activity before retrying."
+	} else {
+		t.State = "Pending"
+		t.Reason = "Waiting for provider evidence."
+		if t.Action == "generate" {
+			t.Name = name
+		}
+		t.Commit = commit
+		if t.Action == "download" {
+			t.State = "Observed"
+			t.Reason = "Transfer sent. Verify the downloaded file."
+		}
+	}
+	if e := s.lhSave(t, old); e != nil {
+		return kube.E(503, "Task receipt unavailable. Inspect Longhorn before retrying.")
+	}
+	return err
+}
+func (s *Server) lhHistory(r *http.Request, q longhornRequest, out *client.LonghornCollection) error {
+	out.State = "available"
+	if s.Desk == nil {
+		return nil
+	}
+	scope := s.lhScope(s.principal(r).actor, q.providerNamespace)
+	var rows []lhTask
+	if err := s.Desk.db.View(func(tx state.Tx) error { var e error; rows, e = lhRows(tx, scope+"/"); return e }); err != nil {
+		return storeError(err)
+	}
+	budget := 8
+	for _, t := range rows {
+		if t.active() && budget > 0 {
+			budget--
+			t = s.lhObserve(q, t)
+		}
+		name := t.Name
+		if name == "" {
+			name = t.Source
+		}
+		out.Items = append(out.Items, client.LonghornRecord{UID: t.ID, Name: name, Revision: t.Checked.Format(time.RFC3339Nano), Created: t.At.Format(time.RFC3339Nano), Fields: map[string]string{"title": t.Title, "action": t.Action, "state": t.State, "reason": t.Reason, "collection": t.Kind, "source": t.Source, "commit": t.Commit, "flux": t.Flux}})
+	}
+	return nil
+}
+
+// Observe with the operator's current role. No mutation, replay or retained
+// credential is needed when the server or browser restarts.
+func (s *Server) runLonghorn(ctx context.Context) {
+	if s.Mode != "managed" && s.Mode != "local" {
+		return
+	}
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if s.Cluster == nil || (!s.Modules.Enabled("disks") && !s.Modules.Enabled("workloads")) || os.Getenv("CLUSTERDESK_LONGHORN_MANAGER") != "true" {
+			continue
+		}
+		var rows []lhTask
+		if s.Desk.db.View(func(tx state.Tx) error { var e error; rows, e = lhRows(tx, ""); return e }) != nil {
+			continue
+		}
+		for _, t := range rows {
+			if ctx.Err() != nil {
+				return
+			}
+			if !t.active() || time.Since(t.Checked) < 10*time.Second || s.lhScope(t.Actor, t.Namespace) != t.Scope {
+				continue
+			}
+			who := principal{actor: t.Actor}
+			if s.Mode == "managed" {
+				if s.Managed == nil {
+					continue
+				}
+				who.role = s.Managed.roles[t.Actor]
+				if s.Accounts != nil {
+					who.role = s.Accounts.Role(t.Actor)
+				}
+			}
+			c, cancel := context.WithTimeout(context.WithValue(ctx, principalKey{}, who), 10*time.Second)
+			req, _ := http.NewRequestWithContext(c, "GET", "/api/v1/storage/longhorn-ops/tasks", nil)
+			ns := os.Getenv("CLUSTERDESK_LONGHORN_NAMESPACE")
+			if ns == "" {
+				ns = "longhorn-system"
+			}
+			if ns == t.Namespace && s.sharedObservability(req) && s.storageClusterAdmin(req) {
+				s.lhObserve(longhornRequest{ctx: c, c: kube.NewClients(s.Cluster.Base, s.Cluster.Client("")), providerNamespace: ns}, t)
+			}
+			cancel()
+		}
+	}
+}
+func (s *Server) lhObserve(q longhornRequest, t lhTask) lhTask {
+	old := t
+	t.Checked = time.Now().UTC()
+	if t.State == "Submitting" {
+		if time.Since(t.At) < 15*time.Minute {
+			return old
+		}
+		t.State = "Unknown"
+		t.Reason = "Submission interrupted. Inspect the provider before retrying."
+	} else if time.Since(t.At) > 24*time.Hour {
+		t.State = "Unknown"
+		t.Reason = "Observation window ended. Verify provider state manually."
+	} else {
+		t.State, t.Reason = t.inspect(q)
+	}
+	if s.lhSave(t, old) != nil {
+		return old
+	}
+	return t
+}
+func (t *lhTask) inspect(q longhornRequest) (string, string) {
+	const waiting = "Waiting for the requested state."
+	const unavailable = "Unable to verify provider state. Check access and connectivity."
+	if t.Flux != "" && !t.fluxApplied(q) {
+		return "Pending", "Waiting for Flux to report the reviewed Git revision."
+	}
+	res := longhornResource{t.Kind, lhCollections[t.Kind].kind}
+	var obj *u.Unstructured
+	if t.Name == "" {
+		var matches []*u.Unstructured
+		err := q.list(res, "", func(o *u.Unstructured) error {
+			f := lhProject(t.Kind, o).Fields
+			if t.Action == "deploy" && lhDigest(f["image"]) == t.Locator ||
+				!o.GetCreationTimestamp().Time.Before(t.At.Truncate(time.Second)) && (t.Action == "snapshotBackup" && f["snapshotName"] == t.Source && f["volumeName"] == t.Locator || t.Action == "backupBackingImageCreate" && f["backingImage"] == t.Source && f["backupTargetName"] == t.Locator) {
+				matches = append(matches, o)
+			}
+			return nil
+		})
+		if err != nil {
+			return "Pending", unavailable
+		}
+		if len(matches) > 1 {
+			return "Unknown", "Multiple candidate resources. Inspect the provider."
+		}
+		if len(matches) == 0 {
+			return "Pending", waiting
+		}
+		obj = matches[0]
+		t.Name = obj.GetName()
+	} else {
+		api, e := q.resource(res, "get")
+		if e != nil {
+			return "Pending", unavailable
+		}
+		obj, e = api.Get(q.ctx, t.Name, meta.GetOptions{})
+		if apierrors.IsNotFound(e) || longhornHTTPCode(e) == http.StatusNotFound {
+			if t.Action == "delete" || t.Action == "replicaRemove" {
+				return "Observed", "Resource no longer present."
+			}
+			return "Pending", waiting
+		}
+		if e != nil || !q.expected(obj, res) || obj.GetName() != t.Name {
+			return "Pending", unavailable
+		}
+	}
+	if t.Flux != "" && t.Release == "" && lhFluxOwner(obj) != t.Flux {
+		return "Unknown", "Flux ownership changed."
+	}
+	if t.UID != "" && t.UID != string(obj.GetUID()) {
+		return "Replaced", "Resource identity changed. Inspect the replacement."
+	}
+	t.UID = string(obj.GetUID())
+	if t.Action == "snapshotRevert" && obj.GetDeletionTimestamp() == nil {
+		if gitFlag(obj.Object, "status", "children", "volume-head") && gitFlag(obj.Object, "status", "readyToUse") {
+			return "Observed", "The volume head follows this snapshot. Verify the restored file before resuming writes."
+		}
+		return "Pending", "Waiting for the volume head to follow this snapshot."
+	}
+	if t.Action == "trimFilesystem" {
+		return "Unknown", "The manager accepted the trim. Check filesystem usage in the workload."
+	}
+	if t.Revision == obj.GetResourceVersion() || obj.GetDeletionTimestamp() != nil {
+		return "Pending", waiting
+	}
+	f := lhProject(t.Kind, obj).Fields
+	if f["error"] != "" || slices.Contains([]string{"error", "failed", "faulted"}, strings.ToLower(f["state"])) || f["robustness"] == "faulted" && t.Action != "salvage" {
+		return "Failed", "Longhorn reported an error. Inspect the resource and related events."
+	}
+	spec, _, _ := u.NestedMap(obj.Object, "spec")
+	if t.Disk != "" {
+		spec, _, _ = u.NestedMap(obj.Object, "spec", "disks", t.Disk)
+	}
+	if t.Action == "setting" {
+		spec = obj.Object
+	}
+	for k, want := range t.Expected {
+		v, ok := spec[k]
+		if !ok || lhDigest(v) != want {
+			return "Pending", waiting
+		}
+	}
+	match := false
+	switch t.Action {
+	case "delete", "replicaRemove":
+		return "Pending", "Waiting for removal."
+	case "removeDisk":
+		match = spec == nil
+	case "standby":
+		p := lhPlan{longhornRequest: q}
+		if f["isStandby"] == "true" && p.synchronized(t.UID, t.Name, f["lastBackup"]) {
+			return "Observed", "Active engine and replicas restored the latest known backup. Fence the original before activation."
+		}
+	case "restore":
+		match = f["isStandby"] == "false" && f["restoreRequired"] == "false" && f["condition.Restore"] == "False" && (f["robustness"] == "healthy" || f["state"] == "detached")
+		if match {
+			return "Observed", "Provider state observed. Mount a separate claim and verify the original data marker."
+		}
+	case "clone", "cloneSnapshot":
+		if f["cloneState"] == "failed" {
+			return "Failed", "Clone failed. Inspect volume events."
+		}
+		match = f["cloneState"] == "completed"
+	case "snapshotCRCreate":
+		match = f["ownerUID"] == t.SourceUID && f["readyToUse"] == "true"
+	case "snapshotBackup", "backupBackingImageCreate":
+		match = f["state"] == "Completed"
+	case "restoreSystem":
+		match = f["systemBackup"] == t.Source && f["state"] == "Completed"
+	case "activate":
+		match = f["isStandby"] == "false" && f["Standby"] == "false" && f["restoreRequired"] == "false"
+	case "expand", "cancelExpansion":
+		match = f["expansionRequired"] == "false"
+	case "setting":
+		match = f["applied"] == "true"
+	case "attach":
+		match = f["state"] == "attached" && f["currentNodeID"] == t.Locator
+	case "detach":
+		match = f["state"] == "detached" && f["currentNodeID"] == ""
+	case "salvage":
+		match = f["robustness"] == "healthy"
+	case "pvCreate":
+		match = f["pv"] == t.Locator
+	case "pvcCreate":
+		match = f["namespace"]+"/"+f["claim"] == t.Locator
+	case "engineUpgrade":
+		match = f["currentImage"] == f["image"]
+	case "recurringJobAdd", "recurringJobDelete":
+		match = (obj.GetLabels()[t.Locator] == "enabled") == (t.Action == "recurringJobAdd")
+	case "backupTargetSync", "backupVolumeSync":
+		match = f["lastSyncedAt"] != "" && f["lastSyncedAt"] != t.Locator
+	case "generate":
+		match = f["state"] == "ReadyForDownload"
+	case "deploy":
+		match = f["state"] == "deployed"
+	case "upload", "backupBackingImageRestore":
+		match = f["currentChecksum"] != "" && (f["checksum"] == "" || f["currentChecksum"] == f["checksum"])
+	case "create":
+		match = true
+		switch t.Kind {
+		case "systembackups":
+			match = f["state"] == "Ready"
+		case "backuptargets":
+			match = f["available"] == "true"
+		case "backingimages":
+			match = f["currentChecksum"] != ""
+		case "volumes":
+			match = f["state"] == "detached" || f["state"] == "attached"
+		}
+	default:
+		match = len(t.Expected) > 0
+		if !match {
+			return "Unknown", "Request accepted. Verify the outcome in the provider and workload."
+		}
+	}
+	if match {
+		return "Observed", "Requested provider state observed."
+	}
+	return "Pending", waiting
+}

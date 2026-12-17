@@ -36,7 +36,7 @@ function readLayout(key: string): Layout {
       groupBy: typeof raw.groupBy === "string" ? raw.groupBy : "",
       dense: raw.dense === true,
       order: keys(raw.order),
-      hidden: keys(raw.hidden),
+      hidden: Array.isArray(raw.hidden) ? keys(raw.hidden) : undefined,
       widths: Object.fromEntries(
         Object.entries(raw.widths || {}).filter(
           ([, v]) => widths.includes(Number(v)) && typeof v === "number",
@@ -85,7 +85,7 @@ export function usePresentation<T>(
     locked(c) ||
     (controlled
       ? controlled.visible.includes(c.key)
-      : !layout.hidden?.includes(c.key));
+      : !(layout.hidden?.includes(c.key) ?? c.initiallyHidden));
   const dense = controlled?.dense ?? !!layout.dense;
   const order = new Map((layout.order || []).map((k, i) => [k, i]));
   const rank = (c: Column<T>) =>

@@ -289,6 +289,7 @@ func (s *Server) RunDesk(ctx context.Context) {
 	}
 	s.resumeInstallations(ctx)
 	s.Desk.workers.Go(func() { s.runPower(ctx) })
+	s.Desk.workers.Go(func() { s.runLonghorn(ctx) })
 	s.Desk.workers.Go(func() { s.Desk.maintain(ctx) })
 	if s.Desk.remote != nil {
 		s.Desk.workers.Go(func() { s.Desk.runRemote(ctx) })

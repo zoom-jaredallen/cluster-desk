@@ -209,10 +209,16 @@ if grep -Eq 'CLUSTERDESK_(STORAGE_|LONGHORN_|NODE_MAINTENANCE|FLUX_RECONCILE|PRO
 fi
 helm template desk "$chart" -f "$values" --set allowWrites=true \
   --set delivery.reconcile=true --set observability.lokiURL=http://loki.monitoring.svc:3100 --set observability.prometheusURL=http://prometheus.monitoring.svc:9090 --set operations.nodeMaintenance=true --set storage.clusterAdministration=true \
-  --set storage.longhornNamespace=provider-system \
+  --set storage.longhornNamespace=provider-system --set storage.longhornManager=true,storage.longhornService=true --set 'storage.longhornOperations={volumes,protection}' --set storage.longhornDestructive=true --set storage.longhornFlux=true,storage.longhornFluxRelease=longhorn,storage.longhornFluxManifest=helmrelease.yaml \
   --set storage.prometheusURL=http://metrics.monitoring.svc:9090 >"$out/storage"
 grep -Fq 'CLUSTERDESK_NODE_MAINTENANCE, value: "true"' "$out/storage"
 grep -Fq 'CLUSTERDESK_STORAGE_CLUSTER_ADMIN'  "$out/storage"
+grep -Fq 'CLUSTERDESK_LONGHORN_SERVICE, value: "true"' "$out/storage"
+grep -Fq 'CLUSTERDESK_LONGHORN_MANAGER, value: "true"' "$out/storage"
+grep -Fq 'CLUSTERDESK_LONGHORN_OPERATIONS, value: "volumes,protection"' "$out/storage"
+grep -Fq 'CLUSTERDESK_LONGHORN_DESTRUCTIVE, value: "true"' "$out/storage"
+grep -Fq 'CLUSTERDESK_LONGHORN_FLUX, value: "true"' "$out/storage"
+grep -Fq 'CLUSTERDESK_LONGHORN_FLUX_MANIFEST, value: "helmrelease.yaml"' "$out/storage"
 grep -Fq 'provider-system' "$out/storage"
 grep -Fq 'http://metrics.monitoring.svc:9090' "$out/storage"
 

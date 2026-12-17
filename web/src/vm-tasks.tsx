@@ -1,6 +1,6 @@
 import { deskRequest } from "./desk-profile";
 import { useVisibleRefresh } from "./use-visible-refresh";
-import type { PowerTarget, PowerTasks } from "./api/generated";
+import type { LonghornCollection, PowerTarget, PowerTasks } from "./api/generated";
 import {
   createContext,
   useContext,
@@ -64,12 +64,14 @@ export function VMTasks({
   background,
   persistent,
   show,
+  longhorn,
   children,
 }: {
   actor: string;
   background?: boolean;
   persistent?: boolean;
   show: boolean;
+  longhorn?: boolean;
   children: ReactNode;
 }) {
   const key = "clusterdesk.vm.tasks." + actor;
@@ -81,6 +83,19 @@ export function VMTasks({
     [open, toggle] = useState(false),
     [tick, advance] = useState(0);
   const [hidden, hide] = useState<string[]>([]);
+  const [storageTick, checkStorage] = useState(0);
+  const [watchStorage, watch] = useState(false);
+  useEffect(() => {
+    function submitted() { watch(true); checkStorage(n => n + 1); }
+    window.addEventListener("clusterdesk:longhorn-tasks", submitted);
+    return () => window.removeEventListener("clusterdesk:longhorn-tasks", submitted);
+  }, []);
+  const storage = useData<LonghornCollection>(
+    actor && (longhorn || watchStorage) ? "/api/v1/storage/longhorn-ops/tasks" : "", storageTick,
+  );
+  const tasks = (storage.data?.items ?? []).filter(t => !hidden.includes(t.uid));
+  const inProgress = tasks.filter(t => ["Pending", "Submitting"].includes(t.fields.state));
+  useVisibleRefresh(inProgress.length ? 5000 : 0, () => checkStorage(n => n + 1), true);
   const remote = useData<PowerTasks>(
     background ? "/api/v1/desk/tasks?recent=true" : "",
     tick,
@@ -229,7 +244,8 @@ export function VMTasks({
       throw e;
     }
   }
-  const pending = rows.filter(active).length;
+  const pending = rows.filter(active).length + inProgress.length;
+  const latest = tasks[0] && (!rows[0] || Date.parse(tasks[0].created) >= rows[0].at) ? tasks[0] : undefined;
   return (
     <Context.Provider
       value={{
@@ -250,20 +266,20 @@ export function VMTasks({
         .map((t) => (
           <ObserveDeletion key={t.id} task={t} finish={set} />
         ))}
-      {actor && (show || rows.length > 0) && (
-        <aside className="vm-tray" aria-label="Recent VM tasks">
+      {actor && (show || rows.length > 0 || tasks.length > 0) && (
+        <aside className="vm-tray" aria-label={tasks.length ? "Recent tasks" : "Recent VM tasks"}>
           <button
             className="tray-toggle"
             aria-expanded={open}
             onClick={() => toggle(!open)}
           >
             <ListChecks size={17} />
-            Recent tasks · {rows.length}
+            Recent tasks · {rows.length + tasks.length}
             <span className="tray-outcome" aria-live="polite">
-              {pending ? pending + " pending" : rows[0]?.state || "VM operations"}
+              {pending ? pending + " pending" : latest?.fields.state || rows[0]?.state || "VM operations"}
             </span>
             <span className="tray-summary" aria-live="polite">
-              {rows[0]?.action === "delete" && rows[0].state === "Requested"
+              {latest ? [latest.fields.title, latest.name, latest.fields.state].join(" · ") : rows[0]?.action === "delete" && rows[0].state === "Requested"
                 ? "Deletion requested for " +
                   rows[0].namespace +
                   "/" +
@@ -282,6 +298,19 @@ export function VMTasks({
           </button>
           {open && (
             <div className="tray-body">
+              {(tasks.length > 0 || watchStorage) && <>
+                <div className="vm-line">
+                  <a href="#/longhorn?section=advanced&view=tasks" onClick={() => toggle(false)}>Longhorn tasks</a>
+                  <button onClick={() => checkStorage(n => n + 1)}>Refresh tasks</button>
+                </div>
+                {storage.error && <p role="alert">Longhorn task status unavailable.</p>}
+                {tasks.slice(0, 10).map(t => <div className="task-row" key={t.uid}>
+                  <strong>{t.fields.title} · {t.name}</strong>
+                  <span>{t.fields.state}</span>
+                  <small>{t.fields.reason}</small>
+                </div>)}
+              </>}
+              {(show || rows.length > 0) && <>
               <div className="vm-line">
                 <small>
                   {background
@@ -315,6 +344,7 @@ export function VMTasks({
               {background && remote.error && (
                 <p role="alert">Task updates unavailable. {remote.error}</p>
               )}
+              </>}
               {snapshot.error && (
                 <p role="alert">Observation unavailable. {snapshot.error}</p>
               )}

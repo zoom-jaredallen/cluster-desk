@@ -202,6 +202,25 @@ spec:
             {{- if .Values.storage.clusterAdministration }}
             - {name: CLUSTERDESK_STORAGE_CLUSTER_ADMIN, value: "true"}
             {{- end }}
+            {{- if .Values.storage.longhornManager }}
+            - {name: CLUSTERDESK_LONGHORN_MANAGER, value: "true"}
+            {{- if .Values.storage.longhornService }}
+            - {name: CLUSTERDESK_LONGHORN_SERVICE, value: "true"}
+            {{- end }}
+            {{- with .Values.storage.longhornOperations }}
+            - {name: CLUSTERDESK_LONGHORN_OPERATIONS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- if .Values.storage.longhornFlux }}
+            - {name: CLUSTERDESK_LONGHORN_FLUX, value: "true"}
+            {{- if or .Values.storage.longhornFluxRelease .Values.storage.longhornFluxManifest }}
+            - {name: CLUSTERDESK_LONGHORN_FLUX_RELEASE, value: {{ required "Set storage.longhornFluxRelease" .Values.storage.longhornFluxRelease | quote }}}
+            - {name: CLUSTERDESK_LONGHORN_FLUX_MANIFEST, value: {{ required "Set storage.longhornFluxManifest" .Values.storage.longhornFluxManifest | quote }}}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.storage.longhornDestructive }}
+            - {name: CLUSTERDESK_LONGHORN_DESTRUCTIVE, value: "true"}
+            {{- end }}
+            {{- end }}
             {{- with .Values.storage.longhornNamespace }}
             - {name: CLUSTERDESK_LONGHORN_NAMESPACE, value: {{ . | quote }}}
             {{- end }}

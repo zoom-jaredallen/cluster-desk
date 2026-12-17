@@ -2,10 +2,132 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.66",
+    "version": "1.5.0-rc.67",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
+    "/api/v1/storage/longhorn-ops/{collection}": {
+      "get": {
+        "operationId": "readLonghornCollection",
+        "description": "Inspect a Longhorn collection or the current operator’s durable tasks (tasks). Requires unrestricted cluster visibility.",
+        "parameters": [
+          {
+            "name": "collection",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "inspect",
+            "in": "query",
+            "description": "Include disk paths for this node in the nodes collection.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inspect a Longhorn collection or the current operator’s durable tasks (tasks). Requires unrestricted cluster visibility.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LonghornCollection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeLonghornResource",
+        "description": "Review or confirm a version-bound Longhorn operation.",
+        "parameters": [
+          {
+            "name": "collection",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "X-ClusterDesk-Longhorn",
+            "description": "Reviewed upload intent as JSON for a binary upload only.",
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review or confirm a version-bound Longhorn operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted for reconciliation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageChangeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LonghornIntent"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/namespaces/{ns}/management/app-installs/review": {
       "post": {
         "operationId": "reviewApplicationInstallation",
@@ -10395,6 +10517,148 @@
       }
     },
     "schemas": {
+      "LonghornRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "uid",
+          "revision",
+          "created",
+          "managed",
+          "fields"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "managed": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LonghornCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "title",
+          "impact",
+          "create",
+          "fields",
+          "destructive"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string"
+          },
+          "create": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "destructive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LonghornCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "message",
+          "items",
+          "commands",
+          "observed"
+        ],
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornRecord"
+            }
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LonghornCommand"
+            }
+          },
+          "observed": {
+            "type": "string"
+          }
+        }
+      },
+      "LonghornIntent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "name",
+          "uid",
+          "revision",
+          "values"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "manifest": {
+            "type": "string",
+            "description": "Direct manifest path relative to the verified Flux root."
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/StorageConfirm"
+          }
+        }
+      },
       "ApplicationReviewRequest": {
         "type": "object",
         "properties": {
@@ -19118,6 +19382,9 @@
             "type": "integer"
           },
           "requested": {
+            "type": "string"
+          },
+          "taskId": {
             "type": "string"
           },
           "previousRequest": {

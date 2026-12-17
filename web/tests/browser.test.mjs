@@ -14093,3 +14093,6 @@ if (process.env.DESK_BROWSER_SOCKET) {
     await nativeInstall(page, base);
   });
 }
+
+import { longhornWorkspaceTests } from "./longhorn-workspace.mjs";
+longhornWorkspaceTests(storageFixture, () => base);
