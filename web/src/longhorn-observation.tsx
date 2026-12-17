@@ -4,6 +4,7 @@ import type {
   LonghornRecord as Entry,
   LonghornCollection,
 } from "./api/generated";
+import { displayCapacity } from "./model";
 import { useData } from "./use-data";
 
 function destination(kind: string, request: LonghornIntent) {
@@ -54,8 +55,7 @@ function describe(rows: Entry[], request: LonghornIntent) {
   if (action === "expand")
     return (
       "Requested size " +
-      f.size +
-      " bytes" +
+      displayCapacity(f.size) +
       (f.expansionRequired === "true" ? " · expanding" : "")
     );
   if (action === "node")

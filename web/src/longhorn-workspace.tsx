@@ -82,6 +82,12 @@ export function Workspace({
     return () => window.removeEventListener("resize", alignTabs);
   }, [section, kind, name]);
   const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const settled = () => setTick((n) => n + 1);
+    window.addEventListener("clusterdesk:longhorn-settled", settled);
+    return () =>
+      window.removeEventListener("clusterdesk:longhorn-settled", settled);
+  }, []);
   const rev = revision + tick;
   const refresh = () => setTick((v) => v + 1);
   const dashboard = kind === "dashboard",
@@ -355,7 +361,12 @@ export function Workspace({
       ) : name ? (
         <>
           <Notice data={volumes} />
-          {params.get("identity") && row?.uid !== params.get("identity") ? (
+          {volumes.complete && !row ? (
+            <p role="status">
+              This volume is no longer available.{" "}
+              <a href={link("volumes")}>Return to volumes</a>
+            </p>
+          ) : params.get("identity") && row?.uid !== params.get("identity") ? (
             <p role="alert">
               The selected volume identity could not be verified.{" "}
               <a href={link("volumes")}>Return to volumes</a>

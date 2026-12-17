@@ -128,3 +128,74 @@ func TestLonghornOrphanIdentityAndManagedTransport(t *testing.T) {
 		t.Fatal("local mode must retain the Kubernetes proxy")
 	}
 }
+
+func TestLonghornPurgeObservesEngine(t *testing.T) {
+	status := `{}`
+	engine := "engine-1"
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case longhornTestGroup:
+			fmt.Fprint(w, `{"groupVersion":"longhorn.io/v1beta2","resources":[{"name":"volumes","kind":"Volume","namespaced":true,"verbs":["get"]},{"name":"engines","kind":"Engine","namespaced":true,"verbs":["list"]}]}`)
+		case longhornTestPath + "/volumes/orders":
+			fmt.Fprint(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","metadata":{"name":"orders","uid":"one","namespace":"longhorn-system","resourceVersion":"2"}}`)
+		case longhornTestPath + "/engines":
+			if r.URL.Query().Get("labelSelector") != "longhornvolume=orders" {
+				t.Error("unscoped engines")
+			}
+			fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"EngineList","items":[{"apiVersion":"longhorn.io/v1beta2","kind":"Engine","metadata":{"name":"orders-e-0","uid":%q,"resourceVersion":"5","namespace":"longhorn-system","ownerReferences":[{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","uid":"one","name":"orders"}]},"spec":{"volumeName":"orders","active":true},"status":{"currentState":"running","currentReplicaAddressMap":{"a":"one","b":"two"},"purgeStatus":%s}}]}`, engine, status)
+		default:
+			t.Error("unexpected call")
+			w.WriteHeader(404)
+		}
+	}))
+	defer up.Close()
+	q := longhornRequest{ctx: t.Context(), c: kube.NewClients(up.URL, up.Client()), providerNamespace: "longhorn-system"}
+	s := Server{Mode: "local", Cluster: &kube.Connection{Base: "https://lab.invalid"}, Desk: lhTestDesk(t, t.TempDir()+"/desk.db")}
+	p := lhPlan{longhornRequest: q}
+	req := httptest.NewRequest("POST", "/", nil)
+	in := client.LonghornIntent{Name: "orders", UID: "one", Revision: "2", Action: "snapshotPurge"}
+	task, err := s.lhBegin(req, &p, "volumes", in, client.LonghornCommand{Title: "Purge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		got, reason := task.inspect(q)
+		if got != want || strings.Contains(reason, "private") {
+			t.Fatalf("want %s, got %s %s", want, got, reason)
+		}
+	}
+	check("Pending")
+	status = `{"one":{"state":"complete","progress":100,"isPurging":false}}`
+	check("Pending")
+	status = `{"one":{"state":"complete","progress":100,"isPurging":false},"two":{"state":"in_progress","progress":70,"isPurging":true}}`
+	check("Pending")
+	done := `{"one":{"state":"complete","progress":100,"isPurging":false},"two":{"state":"complete","progress":100,"isPurging":false}}`
+	status = done
+	check("Observed")
+	// A later purge cannot reuse a previous pass, even after a restart.
+	sample, err := task.purgeSample(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Purge = sample.lhPurge
+	check("Pending")
+	status = `{"tcp://one":{"state":"complete","progress":100,"isPurging":false},"tcp://two":{"state":"in_progress","progress":45,"isPurging":true}}`
+	check("Pending")
+	raw, _ := json.Marshal(task)
+	if strings.Contains(string(raw), "tcp://") {
+		t.Fatal("journal leaked an endpoint")
+	}
+	var restarted lhTask
+	if err := json.Unmarshal(raw, &restarted); err != nil {
+		t.Fatal(err)
+	}
+	task = restarted
+	status = done
+	check("Observed")
+	status = `{"one":{"state":"error","error":"private endpoint"},"two":{"state":"in_progress","isPurging":true}}`
+	check("Failed")
+	engine = "replacement"
+	check("Replaced")
+}
