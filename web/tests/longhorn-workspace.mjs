@@ -3,6 +3,15 @@ import assert from "node:assert/strict";
 export function longhornWorkspaceTests(storageFixture, url) {
   test("Longhorn workspace connects health, replica evidence, recovery and reviewed changes", async (t) => {
     const { page, reply } = await storageFixture(t);
+    await reply("session", {
+      mode: "managed",
+      authenticated: true,
+      role: "administrator",
+      writable: true,
+      allNamespaceAdmin: true,
+      storageClusterAdmin: true,
+      writeNamespaces: ["lab"],
+    });
     const created = "2026-11-01T01:00:00Z";
     const record = (name, fields) => ({
       name,
@@ -156,6 +165,7 @@ export function longhornWorkspaceTests(storageFixture, url) {
         state: "Completed",
       }),
     );
+    let complete = false;
     const recordTask = () => ({
       name: "orders-db",
       uid: "task-1",
@@ -164,8 +174,8 @@ export function longhornWorkspaceTests(storageFixture, url) {
       managed: false,
       fields: {
         title: "Expand volume",
-        state: "Pending",
-        reason: "Waiting for the requested size.",
+        state: complete ? "Observed" : "Pending",
+        reason: complete ? "Expanded." : "Waiting for the requested size.",
         collection: "volumes",
       },
     });
@@ -174,6 +184,11 @@ export function longhornWorkspaceTests(storageFixture, url) {
       const key = new URL(r.request().url()).pathname.split("/").pop();
       if (r.request().method() === "POST") {
         const body = r.request().postDataJSON();
+        if (body.values?.size === "40Gi")
+          return r.fulfill({
+            status: 409,
+            json: { message: "Review the change again." },
+          });
         posts.push(body);
         return r.fulfill({
           json: {
@@ -233,6 +248,17 @@ export function longhornWorkspaceTests(storageFixture, url) {
                   ]
                 : key === "volumes"
                   ? [
+                      {
+                        action: "create",
+                        title: "Create volume",
+                        create: true,
+                        destructive: false,
+                        fields: [
+                          "numberOfReplicas:positive",
+                          "dataEngine:v1|v2",
+                        ],
+                        impact: "Create.",
+                      },
                       {
                         action: "expand",
                         title: "Expand volume",
@@ -309,7 +335,29 @@ export function longhornWorkspaceTests(storageFixture, url) {
     await page
       .getByText(/1 setting is missing its manager definition/)
       .waitFor({ timeout: 2500 });
+    data.settings.push(
+      record("default-replica-count", {
+        applied: "true",
+        value: JSON.stringify({ v1: "1", v2: "2" }),
+      }),
+    );
     await nav("Volumes");
+    await page
+      .getByRole("button", { name: "Create volume" })
+      .click({ timeout: 3000 });
+    const replicas = page.getByRole("dialog").getByLabel("Number Of Replicas");
+    const engine = page.getByRole("dialog").getByLabel("Data Engine");
+    await page.waitForFunction(
+      () => document.querySelector("dialog input[type=number]")?.value === "1",
+      null,
+      { timeout: 3000 },
+    );
+    await engine.selectOption("v2");
+    assert.equal(await replicas.inputValue(), "2");
+    await replicas.fill("4");
+    await engine.selectOption("v1");
+    assert.equal(await replicas.inputValue(), "4");
+    await page.keyboard.press("Escape");
     await page.getByLabel("Select orders-db", { exact: true }).check();
     await shot("volumes");
     await page.getByRole("button", { name: "Saved views" }).click();
@@ -321,10 +369,22 @@ export function longhornWorkspaceTests(storageFixture, url) {
       .getByRole("button", { name: "Close" })
       .click();
     await page.getByRole("button", { name: "Expand volume" }).click();
+    await page.getByRole("dialog").getByLabel("Size").fill("40Gi");
+    await page.getByRole("button", { name: "Review change" }).click();
+    await page.getByText(/Review the change again/).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Confirm 0 requests" }).count(),
+      0,
+    );
+    await page.getByRole("button", { name: "Refresh inventory" }).click();
+    await page.getByRole("button", { name: "Expand volume" }).click();
     await page.getByRole("dialog").getByLabel("Size").fill("100Gi");
     await page.getByRole("button", { name: "Review change" }).click();
     const confirm = page.getByRole("button", { name: "Confirm 1 request" });
     await confirm.waitFor();
+    await page
+      .getByText("80 GiB → 100 GiB", { exact: true })
+      .waitFor({ timeout: 2000 });
     assert.equal(posts.length, 1);
     assert.equal(posts[0].uid, items[0].uid);
     await confirm.click();
@@ -360,6 +420,14 @@ export function longhornWorkspaceTests(storageFixture, url) {
       .waitFor({ timeout: 5000 });
     assert.equal(posts.length, 2);
     await shot("task-history");
+    await nav("Volumes");
+    await page.getByText("80 GiB", { exact: true }).first().waitFor();
+    data.volumes[0].fields.size = String(100 * 2 ** 30);
+    complete = true;
+    await page
+      .getByText("100 GiB", { exact: true })
+      .first()
+      .waitFor({ timeout: 12000 });
     await nav("Settings");
     await page
       .getByRole("button", { name: "default-data-locality", exact: true })

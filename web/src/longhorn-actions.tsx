@@ -8,7 +8,7 @@ import type {
   StorageChangeResult,
 } from "./api/generated";
 import { useData } from "./use-data";
-import { displayCapacity } from "./model";
+import { displayCapacity, quantityGiB } from "./model";
 
 const base = "/api/v1/storage/longhorn-ops/";
 export function useCollection(
@@ -128,7 +128,6 @@ const hints: Record<string, string> = {
   path: "/mnt/storage",
 };
 const defaults: Record<string, string> = {
-  numberOfReplicas: "3",
   dataEngine: "v1",
   accessMode: "rwo",
   concurrency: "1",
@@ -140,7 +139,43 @@ const defaults: Record<string, string> = {
   disableFrontend: "false",
   isGroup: "false",
 };
+function replicaDefault(settings: Collection, engine: string) {
+  if (!settings.complete) return "";
+  const setting = settings.items.find(
+    (r) => r.name === "default-replica-count",
+  )?.fields;
+  if (setting?.applied !== "true" || !setting.value) return "";
+  try {
+    const parsed = JSON.parse(setting.value);
+    const value = typeof parsed === "object" ? parsed?.[engine] : parsed;
+    return (typeof value === "string" || typeof value === "number") &&
+      /^[1-9]\d*$/.test(String(value))
+      ? String(value)
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function reviewValue(key: string, value: string, old?: string) {
+  const format = (v: string) => (key === "size" ? displayCapacity(v) : v);
+  if (old == null || old === value) return format(value);
+  const before = format(old),
+    after = format(value);
+  if (key === "size" && before === after) {
+    const bytes = (raw: string) => {
+      const gib = quantityGiB(raw);
+      return gib == null
+        ? raw
+        : Math.ceil(gib * 2 ** 30).toLocaleString() + " bytes";
+    };
+    return bytes(old) + " → " + bytes(value);
+  }
+  return before + " → " + (value ? after : "Clear");
+}
+
 function inputValue(row: Entry | undefined, cmd: Command, key: string) {
+  if (key === "numberOfReplicas") return "";
   if (!row) return defaults[key] ?? "";
   if (key === "name" || key === "size" || key === "image") return "";
   if (key === "replicaCount") return row.fields.numberOfReplicas;
@@ -229,6 +264,7 @@ type Outcome = {
   intent: LonghornIntent;
   result?: StorageChangeResult;
   error?: string;
+  conflict?: boolean;
 };
 async function submit(
   kind: string,
@@ -279,6 +315,7 @@ async function submit(
     if (!res.ok || result.state !== (intent.confirm ? "accepted" : "review"))
       return {
         intent,
+        conflict: res.status === 409,
         error:
           result.error?.message ||
           result.message ||
@@ -319,6 +356,14 @@ function Review({
       }),
     ),
   );
+  const placement = Object.hasOwn(fields, "numberOfReplicas");
+  const settings = useCollection(placement ? "settings" : "", 0);
+  const [replicasEdited, editReplicas] = useState(false);
+  const count = replicaDefault(settings, fields.dataEngine);
+  const valuesForReview =
+    placement && !replicasEdited
+      ? { ...fields, numberOfReplicas: count }
+      : fields;
   const [busy, working] = useState(false),
     [typed, type] = useState(""),
     [results, report] = useState<Outcome[]>([]),
@@ -376,7 +421,7 @@ function Review({
   async function run() {
     working(true);
     const values = Object.fromEntries(
-      Object.entries(fields).filter(
+      Object.entries(valuesForReview).filter(
         ([k, v]) =>
           v !== "" ||
           k === "value" ||
@@ -426,7 +471,13 @@ function Review({
         );
       }
       finish(true);
-      window.dispatchEvent(new Event("clusterdesk:longhorn-tasks"));
+      window.dispatchEvent(
+        new CustomEvent("clusterdesk:longhorn-tasks", {
+          detail: updates.flatMap((x) =>
+            x.result?.taskId ? [x.result.taskId] : [],
+          ),
+        }),
+      );
       refresh();
     }
     report(updates);
@@ -580,8 +631,9 @@ function Review({
                         : field
                     }
                     row={row}
-                    value={fields[k]}
+                    value={valuesForReview[k]}
                     set={(v) => {
+                      if (k === "numberOfReplicas") editReplicas(true);
                       if (k === "sourceType") {
                         change({ ...fields, sourceType: v, parameters: "" });
                       } else if (k === "disk" && row && cmd.action === "disk") {
@@ -601,6 +653,13 @@ function Review({
                   />
                 );
               })}
+              {placement && !replicasEdited && !count && (
+                <p role="status">
+                  {settings.busy
+                    ? "Checking the replica default…"
+                    : "No applied replica default available. Enter a replica count."}
+                </p>
+              )}
               {targets.length > 1 && (
                 <p>{targets.map((r) => r.name).join(", ")}</p>
               )}
@@ -617,9 +676,7 @@ function Review({
                     fields={Object.fromEntries(
                       Object.entries(valid[0].intent.values).map(([k, v]) => [
                         k,
-                        row?.fields[k] != null && row.fields[k] !== v
-                          ? row.fields[k] + " → " + (v || "Clear")
-                          : v,
+                        reviewValue(k, v, row?.fields[k]),
                       ]),
                     )}
                   />
@@ -726,7 +783,19 @@ function Review({
               Edit
             </button>
           )}
-          {!done && (
+          {results.some((x) => x.conflict) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                close();
+                refresh();
+              }}
+            >
+              Refresh inventory
+            </button>
+          )}
+          {!done && (!reviewed || valid.length > 0) && (
             <button
               className="primary"
               disabled={

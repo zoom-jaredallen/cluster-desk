@@ -26,6 +26,7 @@ import (
 const lhPrefix = "longhorn/tasks/"
 
 type lhTask struct {
+	Purge                                                                                            lhPurge
 	ID, Scope, Actor, Namespace, Action, Title, Kind, Name, UID, Revision, Source, SourceUID, Intent string
 	State, Reason, Flux, Release, Commit, Identity, Locator, Disk                                    string
 	Expected                                                                                         map[string]string
@@ -63,6 +64,15 @@ func (s *Server) lhBegin(r *http.Request, p *lhPlan, key string, in client.Longh
 	dest := func(kind, name string) { t.Kind = kind; t.Name = name; t.UID = ""; t.Revision = "" }
 	b := p.body
 	switch in.Action {
+	case "snapshotPurge":
+		sample, err := t.purgeSample(p.longhornRequest)
+		if err != nil {
+			return t, storageError(err, "Could not verify the active engine before purge. Check engine access and volume attachment.")
+		}
+		if sample.running {
+			return t, kube.E(409, "A purge is already in progress. Check engine progress.")
+		}
+		t.Purge = sample.lhPurge
 	case "restore", "standby", "clone", "cloneSnapshot":
 		dest("volumes", in.Values["name"])
 		for _, k := range []string{"fromBackup", "dataSource"} {
@@ -327,6 +337,9 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 		return "Replaced", "Resource identity changed. Inspect the replacement."
 	}
 	t.UID = string(obj.GetUID())
+	if t.Action == "snapshotPurge" && obj.GetDeletionTimestamp() == nil {
+		return t.inspectPurge(q)
+	}
 	if t.Action == "snapshotRevert" && obj.GetDeletionTimestamp() == nil {
 		if gitFlag(obj.Object, "status", "children", "volume-head") && gitFlag(obj.Object, "status", "readyToUse") {
 			return "Observed", "The volume head follows this snapshot. Verify the restored file before resuming writes."

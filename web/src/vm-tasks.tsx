@@ -84,17 +84,35 @@ export function VMTasks({
     [tick, advance] = useState(0);
   const [hidden, hide] = useState<string[]>([]);
   const [storageTick, checkStorage] = useState(0);
+  const pendingStorage = useRef(new Set<string>());
   const [watchStorage, watch] = useState(false);
   useEffect(() => {
-    function submitted() { watch(true); checkStorage(n => n + 1); }
+    function submitted(event: Event) {
+      const ids = (event as CustomEvent).detail;
+      if (Array.isArray(ids))
+        for (const id of ids) pendingStorage.current.add(id);
+      watch(true);
+      checkStorage(n => n + 1);
+    }
     window.addEventListener("clusterdesk:longhorn-tasks", submitted);
     return () => window.removeEventListener("clusterdesk:longhorn-tasks", submitted);
   }, []);
   const storage = useData<LonghornCollection>(
     actor && (longhorn || watchStorage) ? "/api/v1/storage/longhorn-ops/tasks" : "", storageTick,
   );
+  // Keep observing after the operator closes a dialog or hides a tray row.
+  useEffect(() => {
+    if (!storage.data?.items) return;
+    let changed = false;
+    for (const task of storage.data.items) {
+      if (["Pending", "Submitting"].includes(task.fields.state))
+        pendingStorage.current.add(task.uid);
+      else if (pendingStorage.current.delete(task.uid)) changed = true;
+    }
+    if (changed) window.dispatchEvent(new Event("clusterdesk:longhorn-settled"));
+  }, [storage.data]);
   const tasks = (storage.data?.items ?? []).filter(t => !hidden.includes(t.uid));
-  const inProgress = tasks.filter(t => ["Pending", "Submitting"].includes(t.fields.state));
+  const inProgress = (storage.data?.items ?? []).filter(t => ["Pending", "Submitting"].includes(t.fields.state));
   useVisibleRefresh(inProgress.length ? 5000 : 0, () => checkStorage(n => n + 1), true);
   const remote = useData<PowerTasks>(
     background ? "/api/v1/desk/tasks?recent=true" : "",
