@@ -2,6 +2,27 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC65 Guided Marketplace testing
+
+17 December 2026 · [Host 1585fe5](https://github.com/zoom-jaredallen/cluster-desk/commit/1585fe55ebd8c8b459e5116b488b4ece23ac65ef) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49972981782) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49974201428) · [Catalog abb7607](https://github.com/zoom-jaredallen/cluster-desk-apps/commit/abb7607f3d191456d9fd52c245a862f1fa0e7e55) · [Catalog checks](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/49973510706)
+
+**Ready for host testing.** Guided setup, optional Helm values YAML and a read-only manifest preview ship behind the existing catalog and installation checks. Discover keeps its illustrated home. This tag supplies a test image and workflow artifacts only. See [validation and recovery](validation.md#15-rc65-guided-marketplace-testing).
+
+**Application delivery remains gated.** Of 20 screened projects, 11 have reproducible packages and nine remain in review. None has complete signed lifecycle evidence. Twenty-seven catalog tests passed. Offline checks covered 30 image indexes and 60 native child manifests and configurations. Eight blocked components rendered twice. Two have external schema dependencies. Operators and Homarr do not count toward the target. Plex account claim and playback remain deferred.
+
+Earlier isolated trials used temporary trust and scoped reference checks for Secrets, ConfigMaps, service accounts and volumes. EMQX, Valkey, RustFS and suspended Renovate ran through K3s on both architectures. Seerr used direct Flux. Separate Valkey, RustFS and Gitea trials checked data after cold copies. Those checks do not establish a production upgrade path. The preference API accepts only selected non-sensitive settings for an exact package. Credentials, namespaces and storage bindings stay outside reusable preferences.
+
+| Project | Native or offline evidence | Still open |
+| --- | --- | --- |
+| authentik | The server initially came up without a base URL on AMD64 and failed after replacement. A loopback base URL restored access. With that correction both architectures passed an authenticated administrator API call and invalid-token denial after Pod replacement, with a worker and bundled PostgreSQL. | Test an actual relying application, account recovery and backup restore with a verified URL. |
+| SeaweedFS | Both architectures returned the same checksum after replacing all three Pods and retaining the same claims. | Independent backup restore, topology and controller ownership. |
+| Zigbee2MQTT | The network profile removes privileged mode and added capabilities. The original render failed the stricter host-access check. | Dedicated identity, migration, coordinator and sensor pairing. |
+| Gitea | Earlier SQLite trials recovered the private repository on both architectures. | Generated configuration, TLS and SSH isolation. |
+| Beszel and Netdata | Reviewed Hub, agent and node access separately. | Pairing and revocation for Beszel, host privileges for Netdata. |
+| Immich, Authelia and Nextcloud AIO | Offline checks identified external schemas for the first two projects and six mutable images plus an external Service for Nextcloud AIO. | Resolve these upstream findings before deployment. |
+
+The trials used isolated test namespaces and disposable data. At the final fixture check all 75 recorded namespace identities were absent, with no remaining associated volumes or installer bindings. All monitored controllers met their ready counts. No production application was enabled.
+
 ## 1.5 RC64 Host nodes, Rollouts and Resource history
 
 [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49705918089) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49705951271) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.64)

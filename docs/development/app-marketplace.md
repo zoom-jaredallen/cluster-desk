@@ -9,6 +9,8 @@ Build the Marketplace around versioned application templates. An operator should
 
 The [Deployment Planning and Compatibility Engine](#deployment-planning-and-compatibility-engine) turns [application requirements](#application-template-schema), verified chart capabilities, live cluster evidence, administrator policy and user preferences into a reviewable deployment. Success means an operator can explain why the proposed configuration fits, identify any limitations and confirm that the intended task works afterwards.
 
+**Helm setup decision · 17 December.** Preserve Discover. The owner selected editable Helm values in YAML and read-only rendered manifests. Default new installs to the newest compatible, verified stable chart and identify newer upstream releases. The selected workflow uses guided setup with optional Helm values YAML and read-only defaults.
+
 The first release needs **at least 20 distinct, usable home-lab applications** in a separate official Git repository. Require a project-published or explicitly endorsed, actively maintained Helm chart and a working Linux ARM64 and AMD64 profile for each. Track infrastructure separately. Plan for hundreds of apps from the first schema. A chart render, catalog row or second configuration of one app cannot earn another place in the count.
 
 A release qualifies when the following checks have evidence.
@@ -45,6 +47,21 @@ Borrow the small, reusable forms and source separation from [Portainer custom te
 | Installation | Cluster identity, namespace UID, release name and live owner UID. Record exact package and profile, reconciler, normalized settings references, rendered resource inventory, operation ID and prior known-good revision. Preserve history outside the discovery index. |
 | Personal preset | A private reference to an approved package version plus an allowlist of non-sensitive preferences. Require new bindings at deployment. Never grant extra capabilities through a preset. |
 
+### Chart defaults and guided setup
+
+Start with the official chart. The catalog should store the smallest set of overrides that makes a supported home-lab installation persistent, private and usable. Record the reason for each override. Keep existing defaults for unrelated options. Qualify the rendered result, including enabled subcharts. A new application that fits a supported workload and access model should need only catalog files and qualification evidence.
+
+| Decision | Default experience | Advanced or separate review |
+| --- | --- | --- |
+| Database | Prefer a supported embedded database for one instance. Otherwise use a supported bundled database when its lifecycle and resource needs fit the target. Show what will be installed and where data will live. | Offer an existing database when required or requested. Explain the reason if the bundled option is unsuitable. A change to an installed database requires a migration plan and verified backup. |
+| Credentials | Resolve approved existing references automatically. Keep raw credentials out of Helm values, previews and activity. Explain any missing prerequisites before installation. | Provisioning or rotation requires a separately supported workflow. A chart that generates a credential must have verified ownership, persistence and upgrade behavior. |
+| Storage and access | Show the recommended persistent layout, space request, exposure and intended access method. Ask only for missing choices with consequences for the user. | Keep chart settings in optional Helm values YAML and rendered manifests read-only. Replan changed values, including changes to subcharts, permissions and data retention. |
+| Maintenance | Preserve the selected storage engine, access method and data. | Never silently replace an existing database during a chart update or treat a database change as a normal Helm rollback. |
+
+Gitea's home-lab profile uses its supported SQLite mode with one volume. Its HA PostgreSQL and Valkey cluster defaults add unnecessary workloads for that profile. The authentik chart can create PostgreSQL for a disposable lab. Its [upstream guide](https://docs.goauthentik.io/install-config/install/kubernetes/) recommends a separately managed database for production. Immich's pinned chart does not bundle PostgreSQL. Check required extensions and versions before offering a database there.
+
+**Acceptance.** Compare an unmodified chart render with the recommended profile. Account for every added or removed workload, claim, permission and listener. A user with valid prerequisites must be able to install without editing YAML, typing the application name, or answering database tuning questions. Verify that the default and equivalent advanced values produce the same plan and that changing the database invalidates the prior review. Keep chart-specific health and recovery tests with the catalog or test fixtures. Add host behavior only for reusable Kubernetes capabilities. Preserve Discover in both themes.
+
 ### Application template schema
 
 The publisher describes supported ways to run the application. Cluster Desk owns placement checks, exposure decisions, authorization, rendering and execution. The operator chooses the desired outcome. A recommendation has to satisfy all three.
@@ -53,8 +70,8 @@ Use `marketplace.clusterdesk.local/v1alpha1` for the proposed template contract.
 
 | Field location | Authored guidance | Generated or independently checked |
 | --- | --- | --- |
-| `metadata` | ID, template version, title, description, categories, icon and documentation | Publisher identity, provenance and asset checks |
-| `spec.distribution` | Upstream chart repository, chart name, exact version and archive digest | Source ownership, maintenance, OCI manifest and chart layer where applicable, subcharts and all image indexes in the lock |
+| `metadata` | ID, template version, title, one or two plain-text sentences, categories, official website, optional project icon and documentation | Verify publisher, direct HTTPS link, asset provenance and permission. Use a local fallback |
+| `spec.distribution` | Upstream chart repository, chart name, exact chart version and archive digest | Record appVersion independently when available. Source ownership, maintenance, OCI manifest and chart layer where applicable, subcharts and all image indexes in the lock |
 | `spec.compatibility` | OS, architectures, host and Kubernetes constraints, supported reconcilers | Actual image platforms, served APIs, renderer and installed versions |
 | `spec.deployment` | Optional documented Helm chart namespace default, isolation preference, allowed namespace choices, named profiles and intended workloads | Live namespace policy, UIDs, workload inventory and ownership |
 | `networking` and `tls` per profile | Named endpoints, required protocols, supported routes, audience preferences, termination and renewal behaviour | Rendered ports, controller capabilities, address scope, DNS and certificate evidence |
@@ -210,7 +227,7 @@ Ask **who needs access to each endpoint** before offering implementation choices
 
 1. Allow a bounded vocabulary of text, integers, booleans, enums, quantities and typed references. Each field has an ID, label, help, required flag, legal range or choices and one approved value path. Support simple visibility conditions on earlier fields. Reject unknown types, cycles, duplicate keys, YAML aliases, conflicting paths, unbounded nesting and hidden submitted values.
 2. Resolve namespace, existing filesystem claim, Secret reference and storage class through authorized live data. Add hostname, IngressClass, issuer, explicit dependency and device selectors only as their adapters qualify. Never offer an unverified default for a missing reference. Clearing the namespace clears all dependent selections.
-3. Begin with pinned chart defaults. Apply the selected profile's fixed values and valid defaults, then allowed answers. Reject collisions with locked values, arbitrary YAML overrides and additional manifests. Validate the effective tree against the chart schema where supplied. Include hooks, init containers, subcharts and generated resources in review. Block dynamic or unresolved outputs that cannot be compared with execution.
+3. Begin with pinned chart defaults. Apply the selected profile's fixed values and valid defaults, then allowed answers. Accept Helm values as YAML through the same approved typed paths, including declared advanced-only fields. Preserve unrelated edits, reject unknown paths and locked value collisions, and keep the rendered manifest preview read-only. Reject additional manifests. Validate the effective tree against the chart schema where supplied. Include hooks, init containers, subcharts and generated resources in review. Block dynamic or unresolved outputs that cannot be compared with execution.
 4. Keep templates declarative. Prohibit publisher scripts, HTML, CSS, executable expressions, remote form callbacks and arbitrary probe URLs. Bundle sanitized assets. Only approved chart sources and image digests enter the installer. Secret inputs use references. Never embed credential contents in exported plans, Helm values, logs, telemetry or fixtures.
 5. Report each requirement as satisfied, missing, incompatible, denied or unknown. Detect dependency cycles and version conflicts. Offer a separate reviewed setup or a link to an existing compatible instance. Never install a dependency silently or take ownership of a shared database. Keep stock K3s useful when optional APIs are absent.
 
@@ -283,7 +300,7 @@ Reuse the current Go server, generated clients, Kubernetes transport, Activity a
 | Operation | Inputs and result |
 | --- | --- |
 | `GET /marketplace/applications` | Query, category, publisher, architecture, cursor and limit. Return summaries, revision, next cursor and source warnings. Never resolve every chart or make per-row Kubernetes calls. |
-| `GET /marketplace/applications/{publisher}/{repo}/{id}/versions/{version}` | Verify the requested digest. Return public metadata, input schema, evidence, installation modes and lifecycle capabilities. Fetch details on demand. |
+| `GET /marketplace/applications/{publisher}/{repo}/{id}/versions/{version}` | Verify the requested digest. Return public metadata, input schema, evidence, installation modes and lifecycle capabilities. Resolve eligible chart choices separately from template history. Fetch details on demand. |
 | `GET /namespaces/{ns}/management/app-installs` and `GET …/app-installs/{name}?uid=…` | List scoped installations. On detail, resolve owned objects, current operation, release health, access status, recovery options and history. Refuse replaced UIDs. |
 | `POST …/app-installs/plan` | Accept partial intent, audiences and typed answers. Return state, digest, selected option per endpoint, alternatives, evidence, blockers, warnings and pending checks. No token, writes or reservations. |
 | `POST …/app-installs/review` | Require complete intent, prior identity for changes and the selected plan digest. Recompute eligibility and reject drift. Return requirements, rendered diff, permissions, retention, exposure, risks, expiry and opaque review token only when eligible. No writes. |
@@ -435,6 +452,8 @@ The [v1 parser](../../sdk/marketplace/package.go) accepts 256 offers and 256 KiB
 
 ## Phase ledger
 
+**RC65 lab update.** The [qualification record](../candidate-qualification.md#15-rc65-guided-marketplace-testing) and [verified rollout](../validation.md#15-rc65-guided-marketplace-testing) cover the host on both labs. The test image contains no installation grants. Catalog promotion remains closed.
+
 The lead updates the table after each phase. An owner selection applies only to the reviewed UI scope. The initial order is sequential. Each row depends on the accepted evidence for the previous row. A UI label invokes the complete [design review](#design-review-for-every-ui-change) before product code. If later phases introduce a new interaction, run the review again for that scope.
 
 | Phase | Accountable owner and primary paths | Status | Exit record |
@@ -444,13 +463,13 @@ The lead updates the table after each phase. An owner selection applies only to 
 | 2 · Template developer kit | SDK owner · `sdk/marketplace`, `cmd/deskapp`, `examples/marketplace` | Accepted offline · proceed to 3 | [Results and review](app-marketplace/phase-02.md) |
 | 3 · Official Git repository | Catalog lead · `cluster-desk-apps`, CI and governance | Candidate verified · proceed to 4 | [Results and review](app-marketplace/phase-03.md) |
 | 4 · Catalog ingestion and search | Platform owner · `internal/catalog`, `internal/app`, `api` | Verified in isolation · proceed to 5 | [Results and review](app-marketplace/phase-04.md) |
-| 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Private K3s planning verified · restricted Phase 6 | [Results and review](app-marketplace/phase-05.md) |
-| 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | Isolated K3s verified · live qualification remains open | [Work record](app-marketplace/phase-06.md) |
-| 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Design A implemented · pilot qualification open | [Review and pilot gates](app-marketplace/phase-07.md) |
-| 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Design A selected · read-only update comparison · live gates open | [Lifecycle designs and checks](app-marketplace/phase-08.md) |
-| 9 · UI and reusable templates | SDK and UI owners · preview, repository and preset tools | Pending | Cross-namespace reuse without leakage |
-| 10 · Catalog expansion | Catalog maintainers · per-app packages and tests | Pending | 20 eligible apps plus reserve evidence |
-| 11 · Release and operations | QA, independent reviewer and release coordinator · both repositories | Pending | Published catalog, recovery drill and handover |
+| 5 · Deployment Planning and Compatibility Engine | Platform owner · `internal/app`, `internal/kube`, `sdk/marketplace` and `api` | Immutable Secret and ConfigMap checks tested with [scoped access](../candidate-qualification.md#15-rc65-guided-marketplace-testing) · restricted Phase 6 | [Results and review](app-marketplace/phase-05.md) |
+| 6 · Reviewed installation engine | Platform owner · `internal/app`, `internal/kube`, `deploy/chart` | [EMQX](../candidate-qualification.md#15-rc65-guided-marketplace-testing), [Valkey, RustFS and suspended Renovate](../candidate-qualification.md#15-rc65-guided-marketplace-testing) on K3s and Seerr on direct Flux · both architectures · production disabled | [Work record](app-marketplace/phase-06.md) · [Qualification](app-marketplace/private-installation.md) |
+| 7 · UI and pilot | UI owner · `web/src/market-*`, launcher, `web/tests` | Discover preserved · production HTTP router with temporary trust and local session · Plex claim and playback deferred | [Review and pilot gates](app-marketplace/phase-07.md) |
+| 8 · UI and lifecycle | Feature owner · runtime, publishing, backup, application workspace | Guided comparison and [Valkey, RustFS and Gitea restore trials](../candidate-qualification.md#15-rc65-guided-marketplace-testing) on both architectures · lifecycle writes closed | [Lifecycle designs and checks](app-marketplace/phase-08.md) |
+| 9 · UI and reusable templates | SDK and UI owners · preview, repository and preset tools | SDK export and import tested in isolation · UI pending | [Preference boundaries](../candidate-qualification.md#15-rc65-guided-marketplace-testing) |
+| 10 · Catalog expansion | Catalog maintainers · per-app packages and tests | 11 packageable candidates and 9 blocked projects · 60 native image configurations checked · 0 release-qualified | [Candidate checks](../candidate-qualification.md#15-rc65-guided-marketplace-testing) |
+| 11 · Release and operations | QA, independent reviewer and release coordinator · both repositories | Signed evidence must match reproducible package digests · no promotion | [Evidence requirements](https://github.com/zoom-jaredallen/cluster-desk-apps/blob/abb7607/QUALIFICATION.md) |
 
 One integrator owns API source, generated clients, shared navigation, release configuration and integration tests. Assign exact file and test ownership before each phase. Record an immutable base and head in each participating repository. For each phase start with a failing fixture, run the applicable checks and obtain an independent review of the fixed revision. Resolve blocking findings, rerun affected tests and link the evidence before advancing. Record a blocked dependency and the next safe action if a gate fails.
 
@@ -512,6 +531,7 @@ One integrator owns API source, generated clients, shared navigation, release co
 - Create three Impeccable click-throughs for **find → install → recover from failure → open** using the common brief. Run both critique processes, obtain the owner's choice and attach the approved artifacts before UI implementation.
 - Replace hardcoded discovery for new applications with summaries and generated forms. Show target, owner, the planner’s recommendation and reasons, unmet requirements, persistent data, exposure and cost. Replan after relevant edits. Link failures to evidence, preserve valid answers through correction and invalidate stale reviews. Provide an explicit return to the filtered inventory.
 - Use the existing light and dark theme tokens. Set the release to the canonical application ID. Preselect the chart’s documented namespace if supplied by `spec.deployment.namespace.chartDefault` and validated. Otherwise use the lowercase application ID, preserving hyphens. Keep `suggestedName` for compatibility. It cannot establish an upstream default. Show the target and controller on review. Changing the namespace drops bound references and invalidates the review. Never silently create a namespace or select a different one after a denial.
+- Add direct project links, short summaries and approved icons. Use a version dropdown for multiple deployable charts and fixed text for one. Revalidate retained overrides on chart change, flag any incompatible paths and invalidate prior reviews. Test equivalent guided and YAML input, locked fields, preview redaction and stale confirmation.
 - Verify an explicit Install click sends the reviewed release name automatically. Preserve backend equality checks, expiry, idempotency and separate destructive-action safeguards. Test chart defaults, lowercase fallback, source changes, replaced volumes, uncertain outcomes, a denied operation reopened from History and stale launcher identities.
 - Qualify Stirling PDF, Jellyfin and Plex via the browser. Check duplicate names across namespaces, mobile drawers, no privileges, no storage provider, in-cluster-only access and a lost controller connection.
 

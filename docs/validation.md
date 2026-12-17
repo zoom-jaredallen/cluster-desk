@@ -1,4 +1,32 @@
-# Cluster Desk qualification · 16 December 2026
+# Cluster Desk qualification · 17 December 2026
+
+## 1.5 RC65 Guided Marketplace testing
+
+17 December 2026 · [Host 1585fe5](https://github.com/zoom-jaredallen/cluster-desk/commit/1585fe55ebd8c8b459e5116b488b4ece23ac65ef) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49972981782) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49974201428) · [Catalog abb7607](https://github.com/zoom-jaredallen/cluster-desk-apps/commit/abb7607f3d191456d9fd52c245a862f1fa0e7e55) · [Catalog checks](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/49973510706)
+
+RC65 is a tagged test image. No GitHub release or stable application catalog was published. The two labs have no candidate installation grants. See the [qualification limits](candidate-qualification.md#15-rc65-guided-marketplace-testing).
+
+Both native builds, the developer kits and the Chromium suite passed on GitHub. The independent verifier matched the workflow report, chart pins, platform manifests and eight file attestations. The Flux Sources starter passed on Apple silicon and Raspberry Pi 5. The local development run passed Go race, vet, contract, web unit and packaging checks. One of 272 browser cases flagged a light-theme screenshot at 2880 pixels. A repeat timed out, as did the separate certificate panel on this workstation. Rerunning with longer browser timeouts in an isolated copy passed all six Discover comparisons at the original visual thresholds, the certificate check and the developer checks. No production thresholds changed.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:46bdebcda243167f9ac2448ec41e44aab3f66c0db69769a5de96801130a17010` |
+| amd64 | `sha256:dcf4d0d1cc842fac05605209a2dc891f51299c02234155e7bef5ee8366651b2f` |
+| arm64 | `sha256:66665aa7180a81e4baf402c44fe53080cfc88a571927b1800968595301aceb1b` |
+| cluster-desk-1.5.0-rc.65.tgz | `5ee11f8785459893a24600840a9f38f5cdbc35a93ce3bcdc60d22cdbed453ac5` |
+| cluster-desk-values.yaml | `365e9beb136c2e431030e08d8f23a66b9d34bf1e99a600ce847750fccf66a084` |
+| deskapp-darwin-amd64.tar.gz | `380ad5724e25aa6454d0cbd176bb28bfd0aba448f2dbb9371512ebb34b2e9f41` |
+| deskapp-darwin-arm64.tar.gz | `06a3cea828267736d090c4684713e9dd87dd68407f90e50139caa87344131638` |
+| deskapp-linux-amd64.tar.gz | `8023d379837175360f67493b90b53879f76105477bdafd04142db791b025aa16` |
+| deskapp-linux-arm64.tar.gz | `3db2fd8c40f2fc5d464baa50062631cc1701ab29163c91ac62eef576edc27d3a` |
+| offline-amd64.tar.gz | `d55c178fee682416cd5f19dcf78b6cc5875aafea7e64731b58247222260f310d` |
+| offline-arm64.tar.gz | `fbb09e773b5124a7d465c9a6d54d12dcfda9f84a5e864f2efb2710f2c0e3c398` |
+
+Flux applied Kubelab commit `b6223a846848493f9b624e8b217da2b57bf4b19f` at Helm revision 148. Revision 147 briefly combined the preceding chart with the new image configuration. Raspberry Pi 5 reached Helm revision 32 with retained values. Both ARM64 deployments matched the verified image index, passed health and readiness checks and had zero restarts. Kubelab kept the same activity claim, VM instance and cert-manager Pod identities, sampled authorization results and job schedules. The scheduled workload also selected the verified image.
+
+Use Kubelab `8f5b114017d1275b63771430cdf7248ecacd0e86` and Helm revision 146 for the paired RC64 source and image. The Pi rollback point is revision 31. Check retained state before rollback. No rollback was executed.
+
+Kubelab rejected an anonymous request and served the authenticated session and controller directory. The application endpoint returned an empty list as intended, including a filtered Jellyfin query, and rejected a zero page size. The Pi served the login page and denied anonymous catalog requests. No signed-in Pi browser test was performed. Fifteen shell and Marketplace assets matched by SHA-256 across the clean build and both targets.
 
 ## 1.5 RC64 Host nodes, Rollouts and Resource history
 
