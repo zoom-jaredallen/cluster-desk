@@ -1,4 +1,29 @@
-# Cluster Desk qualification · 17 December 2026
+# Cluster Desk qualification · 18 December 2026
+
+## 1.5 RC69 Longhorn task and volume reviews
+
+18 December 2026 · [Host 4f29c00](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.69) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50151366021) · [Tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50152392772) · [Workspace signing](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50151366099) · [Kubelab GitOps](https://github.com/zoom-jaredallen/kubelab/commit/614fd43b2753918e4a132ce44821120d427ffc7a)
+
+Independent release verification matched the workflow report. All eight hosted files matched their SHA-256 digests. The macOS ARM64 developer kit passed a starter test, permission comparison and compatibility check outside the checkout.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `aeaa2b9c3e0bb90d53f4899c00867352e9bc4e78b45eec7fd23189a7aeb25394` |
+| amd64 | `a0b880e5a8f19152eb473f4ebd7bc13aa857237f92206b579c2174426f6e2df5` |
+| arm64 | `3a68e557a039765d1850eaf856d7014deb3e139840457112187fdbb562154dc5` |
+| cluster-desk-1.5.0-rc.69.tgz | `b21b38b3daa9a737df7c29454bc50bd0db5fabc86641e32a70184d791653cf65` |
+| cluster-desk-values.yaml | `ba855916a464fd1094bbc2a9c6d5175077c8e0634b82ad960a45d44b77fce495` |
+| deskapp-darwin-amd64.tar.gz | `67e7cd21019941f54d86c2d6ce90a41083cdeb93ad647ccb36b2717815017f6c` |
+| deskapp-darwin-arm64.tar.gz | `33194a609516d41490b1d29c88208e11c6eb1d166e43b2b820999d623100e44d` |
+| deskapp-linux-amd64.tar.gz | `3c32a0d4a54a4334964792d5b05886a133c73f5a47b525701a29bbb1d5be57b2` |
+| deskapp-linux-arm64.tar.gz | `1dba7886e79ae15fb40b6a3430dc0c30d6ef6f6d41f2b2990a510d375a516154` |
+| offline-amd64.tar.gz | `0a18af8cbea7def8f15eb933f0f0cc483a1ff6e97b5ca5fa8ab78b72ef409b7d` |
+| offline-arm64.tar.gz | `90eae1c33442ae414f919d9207163e707cbec156f3cf9b655e1f876f50af0723` |
+| Longhorn workspace | `adf07138680d50c809f494aa10aed9fea8df960d0f93b4f0c7d059d04c79e2fd` |
+
+Flux applied Helm revision 158 with chart `1.5.0-rc.69+4f29c00b5c78`. The running image and successful scheduled verification job matched the index above. Marketplace installed [Longhorn 1.5.0-rc.69.23](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/workspace-v1.5.0-rc.69.23). The other three workspaces stayed bundled. [Live checks and limits](candidate-qualification.md#15-rc69-longhorn-task-and-volume-reviews).
+
+For workspace recovery, restore the bundled workspace in Marketplace before reverting the host. For host recovery, revert GitOps commit `614fd43b` through Flux to restore chart source `ed792273505e203c7cd0f4958bfdf85a2d2c0f15` and the [RC68 image](#15-rc68-shared-marketplace-preview). Preserve the activity claim. Recheck access, image identity, volume health and scheduled verification after recovery.
 
 ## 1.5 RC68 Shared Marketplace Preview
 

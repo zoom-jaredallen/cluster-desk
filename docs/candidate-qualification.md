@@ -2,6 +2,16 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC69 Longhorn task and volume reviews
+
+[Published artifacts and recovery](validation.md#15-rc69-longhorn-task-and-volume-reviews) · [Longhorn operator guide](longhorn.md)
+
+On Kubelab, Chrome reviewed the source, publisher and package digest before installing the signed Longhorn workspace. Chrome could not route directly to the private address, so the browser used a temporary loopback relay to the authenticated HTTPS ingress. The relay restricted updates to the verified Longhorn package and was removed after testing. The ingress rejected anonymous access.
+
+The dashboard matched 78 volumes across six Longhorn nodes. All 54 attached volumes were healthy and the other 24 were detached. Chrome checks covered node placement, volume details, recovery points, snapshots, backups, backup targets, recurring jobs, events, settings and task history. Create and both clone forms loaded the applied two-replica default. All 21 provider collections responded. An unconfirmed creation review produced no task. Destructive operations stayed disabled, with volume and snapshot deletion also denied by Kubernetes RBAC.
+
+All 84 PVC identities and binding states, the 40 Longhorn pod identities, and three running VM instances were retained. All 155 workload controllers met their desired counts. One unrelated workload scaled down through its autoscaler. No Kubelab storage changes were confirmed. Purge completion and automatic refresh after mutations were tested on the isolated ARM64 Pi with the same application fixes before release. Multi-node recovery was outside this rollout.
+
 ## 1.5 RC68 Shared Marketplace Preview
 
 [Release evidence](validation.md#15-rc68-shared-marketplace-preview) · [Catalog operation and rollback](development/app-marketplace/helm-automation.md)
