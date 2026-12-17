@@ -49,6 +49,28 @@ def kube(home, lab, args, data=None):
     return json.loads(call(KUBE + cmd, data))
 
 
+def verify_mounts(expected, spec, container):
+    # The ConfigMaps can outlive a Helm upgrade that drops their bindings.
+    for key in ("env", "volumeMounts", "volumes"):
+        source = spec if key == "volumes" else container
+        for row in expected[key]:
+            matches = [
+                item for item in source.get(key, []) if item["name"] == row["name"]
+            ]
+            check(len(matches) == 1, "mount drift")
+            if key == "volumes":
+                projected = matches[0].get("configMap", {}).copy()
+                # Kubernetes defaults the mode when the chart leaves it unset.
+                if (
+                    "defaultMode" not in row["configMap"]
+                    and projected.get("defaultMode") == 420
+                ):
+                    del projected["defaultMode"]
+                check(projected == row["configMap"], "mount drift")
+            else:
+                check(matches[0] == row, "mount drift")
+
+
 def guard(home, lab, folder):
     expected = read(folder / "mount.json")
     deploy = kube(home, lab, ["get", "deploy", HOST])
@@ -61,13 +83,7 @@ def guard(home, lab, folder):
         and deploy["status"]["observedGeneration"] == deploy["metadata"]["generation"],
         "host drift",
     )
-    for v in expected["volumes"]:
-        (live,) = [
-            item["configMap"] for item in spec["volumes"] if item["name"] == v["name"]
-        ]
-        check(
-            all(live[k] == value for k, value in v["configMap"].items()), "mount drift"
-        )
+    verify_mounts(expected, spec, container)
     for cm in read(folder / "maps.json"):
         live = kube(home, lab, ["get", "configmap", cm["metadata"]["name"]])
         check(

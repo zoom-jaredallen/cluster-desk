@@ -24,6 +24,11 @@ marketplace:
   preview: true
   # Require an existing signed local K3s baseline even when enabled.
   allowEquivalentCharts: false
+  # Optional key/path projections for a signed local repository.
+  repositoryItems: []
+  # Enable only as a pair with the independent public verification key.
+  approvalsConfigMap: ""
+  qualificationPublicKey: ""
 
 image:
   # Set to your registry for an installed deployment or import the local image.

@@ -30,6 +30,19 @@
 {{- fail "Private export requires managed writes, HTTPS public URL, persistent Activity and an independent export policy" }}
 {{- end }}
 {{- end }}
+{{- $market := default dict .Values.marketplace }}
+{{- $grants := default "" $market.approvalsConfigMap }}
+{{- if or $grants $market.qualificationPublicKey }}
+{{- if or (not $grants) (not (regexMatch "^[a-f0-9]{64}$" (default "" $market.qualificationPublicKey))) (not .Values.clusterName) (not .Values.repositoryConfigMap) }}
+{{- fail "Installation approvals require a clusterName, signed repository, approvalsConfigMap and a hex Ed25519 qualificationPublicKey" }}
+{{- end }}
+{{- if has $grants (list .Values.publisherPolicyConfigMap .Values.repositoryConfigMap .Values.moduleTrustConfigMap .Values.modulesConfigMap) }}
+{{- fail "Keep installation approvals separate from trust and repository files" }}
+{{- end }}
+{{- end }}
+{{- if and $market.repositoryItems (not .Values.repositoryConfigMap) }}
+{{- fail "repositoryItems requires repositoryConfigMap" }}
+{{- end }}
 {{- if and .Values.repositoryConfigMap (not .Values.publisherPolicyConfigMap) }}
 {{- fail "A repository requires an independent publisherPolicyConfigMap" }}
 {{- end }}
@@ -144,7 +157,6 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
-            {{- $market := default dict .Values.marketplace }}
             {{- if not (dig "preview" true $market) }}
             - {name: CLUSTERDESK_PREVIEW, value: "off"}
             {{- else }}
@@ -297,6 +309,12 @@ spec:
             - name: CLUSTERDESK_VIEWER_USER
               value: {{ .Values.proxyViewerUser | quote }}
             {{- end }}
+            {{- if $grants }}
+            - name: CLUSTERDESK_APPLICATION_POLICY_DIR
+              value: /etc/clusterdesk/application-policy
+            - name: CLUSTERDESK_APPLICATION_QUALIFICATION_KEY
+              value: {{ $market.qualificationPublicKey | quote }}
+            {{- end }}
             {{- if .Values.publisherPolicyConfigMap }}
             - name: CLUSTERDESK_PUBLISHER_POLICY
               value: /etc/clusterdesk/publishers/policy.json
@@ -350,6 +368,11 @@ spec:
             timeoutSeconds: 3
             periodSeconds: 30
           volumeMounts:
+            {{- if $grants }}
+            - name: lab-grants
+              mountPath: /etc/clusterdesk/application-policy
+              readOnly: true
+            {{- end }}
             {{- if .Values.gitIntegration.enabled }}
             - {name: github, mountPath: /etc/clusterdesk/github, readOnly: true}
             {{- end }}
@@ -374,12 +397,12 @@ spec:
             - {name: backup-key, mountPath: /etc/clusterdesk/backup, readOnly: true}
             {{- end }}
             {{- if .Values.publisherPolicyConfigMap }}
-            - name: publishers
+            - name: {{ ternary "lab-trust" "publishers" (ne $grants "") }}
               mountPath: /etc/clusterdesk/publishers
               readOnly: true
             {{- end }}
             {{- if .Values.repositoryConfigMap }}
-            - name: repositories
+            - name: {{ ternary "lab-catalog" "repositories" (ne $grants "") }}
               mountPath: /etc/clusterdesk/repositories
               readOnly: true
             {{- end }}
@@ -450,14 +473,22 @@ spec:
               - {key: key, path: key}
         {{- end }}
         {{- if .Values.publisherPolicyConfigMap }}
-        - name: publishers
+        - name: {{ ternary "lab-trust" "publishers" (ne $grants "") }}
           configMap:
             name: {{ .Values.publisherPolicyConfigMap | quote }}
         {{- end }}
         {{- if .Values.repositoryConfigMap }}
-        - name: repositories
+        - name: {{ ternary "lab-catalog" "repositories" (ne $grants "") }}
           configMap:
             name: {{ .Values.repositoryConfigMap | quote }}
+            {{- with $market.repositoryItems }}
+            items: {{- toYaml . | nindent 14 }}
+            {{- end }}
+        {{- end }}
+        {{- if $grants }}
+        - name: lab-grants
+          configMap:
+            name: {{ $grants | quote }}
         {{- end }}
         {{- if .Values.moduleTrustConfigMap }}
         - name: module-trust

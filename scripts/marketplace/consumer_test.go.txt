@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestLabRoute exercises the host handlers against a temporary journal and scoped
@@ -114,8 +115,11 @@ func TestLabRoute(t *testing.T) {
 			t.Fatal("identity")
 		}
 		path := "/api/v1/namespaces/" + v.Id + "/management/app-installs/"
-		var a client.ApplicationAssessment
-		req(path+"plan", in, &a, 200)
+		a := labPlan(func() client.ApplicationAssessment {
+			var fresh client.ApplicationAssessment
+			req(path+"plan", in, &fresh, 200)
+			return fresh
+		}, func() { time.Sleep(2 * time.Second) })
 		if a.State != "eligible" {
 			t.Fatal(v.Id, a.State, a.Blockers)
 		}
@@ -125,5 +129,49 @@ func TestLabRoute(t *testing.T) {
 			t.Fatal("no ticket")
 		}
 		t.Log("reviewed", v.Id)
+	}
+}
+
+// A discovery timeout is an HTTP 200 assessment, so retrying 503 alone
+// misses it. Repeat only this read-only plan, never confirmation or a denial.
+func labPlan(plan func() client.ApplicationAssessment, pause func()) client.ApplicationAssessment {
+	for attempt := 1; ; attempt++ {
+		a := plan()
+		if attempt >= 3 || a.State != "unverified" || len(a.Blockers) != 1 ||
+			a.Blockers[0].Check != "timeout" || a.Blockers[0].State != "unverified" {
+			return a
+		}
+		pause()
+	}
+}
+
+func TestLabPlanRetry(t *testing.T) {
+	timeout := client.ApplicationReason{Check: "timeout", State: "unverified"}
+	for _, tc := range []struct {
+		name     string
+		first    client.ApplicationAssessment
+		persists bool
+		want     int
+	}{
+		{"transient", client.ApplicationAssessment{State: "unverified", Blockers: []client.ApplicationReason{timeout}}, false, 2},
+		{"exhausted", client.ApplicationAssessment{State: "unverified", Blockers: []client.ApplicationReason{timeout}}, true, 3},
+		{"denied", client.ApplicationAssessment{State: "blocked", Blockers: []client.ApplicationReason{timeout}}, true, 1},
+		{"unknown", client.ApplicationAssessment{State: "unverified"}, true, 1},
+		{"scope", client.ApplicationAssessment{State: "unverified", Blockers: []client.ApplicationReason{{Check: "namespace", State: "unverified"}}}, true, 1},
+		{"mixed", client.ApplicationAssessment{State: "unverified", Blockers: []client.ApplicationReason{timeout, {Check: "scope"}}}, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			result := labPlan(func() client.ApplicationAssessment {
+				calls++
+				if calls == 1 || tc.persists {
+					return tc.first
+				}
+				return client.ApplicationAssessment{State: "eligible"}
+			}, func() {})
+			if calls != tc.want || (result.State == "eligible") == tc.persists {
+				t.Fatalf("calls=%d state=%s", calls, result.State)
+			}
+		})
 	}
 }

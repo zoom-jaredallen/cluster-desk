@@ -313,3 +313,27 @@ for values in repositoryConfigMap=offers publisherPolicyConfigMap=same,repositor
     exit 1
   fi
 done
+
+# Reused Helm values must restore the independently signed installation policy.
+cat >"$out/approvals.yaml" <<'YAML'
+clusterName: testlab
+publisherPolicyConfigMap: trust
+repositoryConfigMap: catalog
+marketplace:
+  repositoryItems:
+    - {key: root, path: applications/lab/root.json}
+  approvalsConfigMap: grants
+  qualificationPublicKey: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+YAML
+helm template desk "$chart" -f "$out/cluster-desk-values.yaml" -f "$out/approvals.yaml" >"$out/approved"
+grep -q CLUSTERDESK_APPLICATION_POLICY_DIR "$out/approved"
+grep -q CLUSTERDESK_APPLICATION_QUALIFICATION_KEY "$out/approved"
+grep -q 'path: applications/lab/root.json' "$out/approved"
+grep -q 'mountPath: /etc/clusterdesk/application-policy' "$out/approved"
+if grep -q CLUSTERDESK_APPLICATION_POLICY_DIR "$out/rendered"; then exit 1; fi
+for invalid in 'marketplace.approvalsConfigMap=trust' 'marketplace.qualificationPublicKey=bad' 'marketplace.qualificationPublicKey=' 'marketplace.approvalsConfigMap=' 'clusterName=' 'repositoryConfigMap='; do
+  if helm template desk "$chart" -f "$out/cluster-desk-values.yaml" -f "$out/approvals.yaml" --set-string "$invalid" >/dev/null 2>&1; then
+    echo "Accepted invalid approval configuration: $invalid" >&2
+    exit 1
+  fi
+done

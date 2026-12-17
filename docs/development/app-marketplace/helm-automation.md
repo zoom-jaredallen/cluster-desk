@@ -20,6 +20,45 @@ The client pins the Preview key independently of local signers. It verifies the 
 
 Catalog membership conveys no write permission. Existing grants require the cluster, namespace UID, approved values, release, resources, controller, signed snapshot and admission checks to match. The lab-only `marketplace.allowEquivalentCharts=true` setting can carry a valid local K3s baseline forward to an equivalent signed pilot chart for a new install. It defaults to false. The host rechecks the baseline signature, compares package scope and the original render apart from chart labels, verifies current capabilities and repeats server dry runs at review and confirmation. Kubelab admission also binds the archive digest. An unlisted digest requires an independent GitOps policy change. Seerr requires Flux and stays blocked on Pi5. No host can sign, publish, automatically upgrade or modify an installed release through this feed.
 
+## Keeping local installation approvals through a host upgrade
+
+Preview metadata and permission to install are independent. A host can show eleven cards while missing every local approval. For a Helm-managed host, keep the following settings in the release values or in the host's protected values file. Use the already reviewed ConfigMaps and public key for that cluster.
+
+| Helm value | Purpose |
+| --- | --- |
+| `clusterName` | Match the exact identity in the signed approval. |
+| `publisherPolicyConfigMap` | Mount the local publisher trust policy, independently of the catalog. |
+| `repositoryConfigMap` and `marketplace.repositoryItems` | Restore the signed local repository and the key-to-path projections for its metadata, packages and icons. |
+| `marketplace.approvalsConfigMap` | Mount the existing grants, renders and qualifications read-only. |
+| `marketplace.qualificationPublicKey` | Verify qualifications using the cluster's Ed25519 public key encoded as 64 lowercase hexadecimal characters. Never supply a signing seed. |
+
+Use a chart that supports these values. A chart with an older deployment template can silently omit the mounts even if Helm retains the values. On Kubelab keep the existing Flux post-renderer as the sole owner of its projections. Do not configure the same mounts twice.
+
+1. Verify the target identity, live image digest, release owner, current revision, signed snapshot and immutable ConfigMap contents. Record the previous release for recovery.
+2. Render the next host upgrade with the intended saved values and run a server-side dry run. Compare the actual environment, volume paths, item projections and read-only flags. Stop on a changed controller, missing approvals or any unexpected edits.
+3. After rollout, verify the Deployment and ready Pod, then check the host's verified Preview revision. Rehearse a subsequent Helm upgrade with the saved values alone. No signing, grant renewal or application upgrade is needed to restore a missing mount.
+4. Run plan and review against the approved namespace and claim identities. The scoped lab consumer retries a single HTTP 200 `unverified` timeout at most twice with a new plan each time. It stops on denial, additional blockers or repeated timeouts. Confirmation stays outside the retry loop.
+5. For an authorized install test, use an empty release namespace, a temporary operation journal and the host service account. Verify the controller UID and operation marker before removal. Record application readiness or a suspended schedule, check duplicate submission against the original owner, then verify removal and retained claim UIDs. Never remove a pre-existing release or reset a claim to retry a test.
+
+## Lab verification on 18 December 2026
+
+Both hosts verified signed Preview revision 2 with eleven applications and ten qualified profiles. Plex remains blocked. Seerr requires Flux, which is available only on Kubelab. Automatic upgrades remain disabled.
+
+The lab consumer recovered from a deliberately delayed six-second namespace lookup on Kubelab. The server kept its five-second discovery deadline. The retry applies only to the lab client's read-only plan. A conflict still requires a fresh plan and review.
+
+Pi5 Helm revision 39 had lost the local policy mounts while the immutable ConfigMaps remained intact. Revision 40 restored the bindings as Helm values and preserved the running test image. During testing, the ExternalDNS API appeared on Pi5. The original signed capability snapshot correctly stopped review. Two isolated renders of each of the nine pinned charts matched the previously approved bytes. Only the capability evidence and signatures changed. Revision 41 switched the approval ConfigMap reference. When that API disappeared, discovery matched the original inventory again. All nine reviews passed with the original signed inputs, so revision 42 restored the original reference. A server-side dry run with `--reuse-values` reproduced the entire manifest.
+
+If Kubernetes discovery changes again, compare the API inventory, rerender against it and reverify the signed inputs before switching evidence. Stop for a new scope review if any chart, settings, resource identity, rendered output or requested permission changes. A standing approval does not bypass these checks.
+
+| Lab | Successful installs | Controller and result |
+| --- | --- | --- |
+| Kubelab | 10 of 10 | Nine K3s releases and Seerr through Flux. Nine had ready endpoints and Renovate stayed suspended. |
+| Pi5 | 9 of 9 | Nine K3s releases. Eight had ready endpoints and Renovate stayed suspended. |
+
+Both labs installed EMQX, Headlamp, Jellyfin, Open WebUI, Renovate, RustFS, Stirling PDF, Valkey and VictoriaMetrics Single. The tests used the Marketplace handlers with a temporary journal, the host service account and real controllers. Duplicate confirmation returned the same operation and controller UID. The tests removed only their own releases and verified the original claims remained bound. These checks cover installation and readiness. They do not test every application feature.
+
+Kubelab advanced from RC68 to RC69 independently. Its new image matched the registry digest. All ten plans and reviews passed again through authenticated ingress, including a fresh plan after a Valkey conflict. Pi5 kept its existing image. Seven Pi5 installs ran before the temporary API appeared. Open WebUI and the first Stirling PDF install ran with the additional API present. All nine passed another review against the final policy. The first Stirling PDF image pull took 8 minutes 47 seconds. Startup exceeded the nine-minute observer window, so the test verified the original endpoints and repeated the installation with the image cached.
+
 ## Operations
 
 - Run `CLUSTERDESK_TEST_PUBLIC_PREVIEW=1 go test -count=1 ./internal/catalog -run TestPreviewPublic -v` to exercise the public path. Inspect the host logs for the verified revision or a refresh failure. Compare the deployed image, mounted ConfigMaps and live app reviews independently.

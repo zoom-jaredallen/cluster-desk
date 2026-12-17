@@ -194,3 +194,34 @@ class PrivateWatchTests(unittest.TestCase):
                 push.call_args_list,
                 [call(current, target, ADMISSION), call(target, current, ADMISSION)],
             )
+
+
+class ApprovalMountTests(unittest.TestCase):
+    def test_reject_lost_or_shadowed_policy(self):
+        from private_delivery import verify_mounts
+
+        expected = {
+            "env": [{"name": "POLICY", "value": "/policy"}],
+            "volumes": [{"name": "grants", "configMap": {"name": "signed"}}],
+            "volumeMounts": [
+                {"name": "grants", "mountPath": "/policy", "readOnly": True}
+            ],
+        }
+        live = copy.deepcopy(expected)
+        live["volumes"][0]["configMap"]["defaultMode"] = 420
+        verify_mounts(expected, live, live)
+        for key in expected:
+            for replacement in ([], live[key] * 2):
+                changed = dict(live, **{key: replacement})
+                with self.assertRaisesRegex(ValueError, "mount drift"):
+                    verify_mounts(expected, changed, changed)
+        for key, attr, value in [
+            ("env", "value", "/elsewhere"),
+            ("volumeMounts", "readOnly", False),
+            ("volumeMounts", "mountPath", "/other"),
+            ("volumes", "configMap", {"name": "other"}),
+        ]:
+            changed = copy.deepcopy(live)
+            changed[key][0][attr] = value
+            with self.assertRaisesRegex(ValueError, "mount drift"):
+                verify_mounts(expected, changed, changed)
