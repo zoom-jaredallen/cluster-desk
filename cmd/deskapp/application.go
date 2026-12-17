@@ -305,6 +305,12 @@ func (c *candidate) render(root *os.Root, s app.Scenario) error {
 			return err
 		}
 	}
+	if s.Snapshot.Reconciler == "k3s" && len(profile.Credentials) > 0 {
+		manifests, err = app.PrivateInstallObjects(manifests)
+		if err != nil {
+			return err
+		}
+	}
 	c.Report, err = app.Inspect(manifests, c.Template, s)
 	if err != nil {
 		return fmt.Errorf("render: %w", err)

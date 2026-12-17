@@ -111,6 +111,16 @@ func installerEvidence(ctx context.Context, k *kube.Clients, g applicationApprov
 		switch kind {
 		case "Service":
 			continue // checked against the exact rendered Service in network discovery
+		case "CronJob":
+			if len(n) > 52 {
+				return blocked
+			}
+			resource = schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "cronjobs"}
+		case "ConfigMap":
+			if n == "chart-content-"+name {
+				return blocked
+			}
+			resource = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 		case "ServiceAccount":
 			resource = schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}
 		case "StatefulSet":

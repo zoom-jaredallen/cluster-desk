@@ -69,7 +69,7 @@ func (v *libraryInspection) inspect(name string, r io.Reader) bool {
 	case "values.yaml", ".helmignore", "README.md", "RELEASE_NOTES":
 		return true
 	default:
-		if path.Dir(file) != "templates" || !strings.HasPrefix(path.Base(file), "_") || !strings.HasSuffix(file, ".tpl") {
+		if !strings.HasPrefix(file, "templates/") || !strings.HasPrefix(path.Base(file), "_") || !strings.HasSuffix(file, ".tpl") {
 			child.libraryFilesOnly = false
 		}
 		return true
@@ -89,7 +89,7 @@ func (v *libraryInspection) valid() bool {
 		seen[d.Name] = true
 		switch m.Type {
 		case "library":
-			if len(v.declared) != 1 || len(d.Extra) != 0 || !m.libraryFilesOnly || d.Version != l.Version && d.Version != l.Version[:strings.LastIndex(l.Version, ".")]+".*" {
+			if len(v.declared) != 1 || len(d.Extra) != 0 || !m.libraryFilesOnly || d.Version != l.Version && d.Version != l.Version[:strings.LastIndex(l.Version, ".")]+".*" && d.Version != l.Version[:strings.Index(l.Version, ".")]+".x.x" {
 				return false
 			}
 		case "", "application":

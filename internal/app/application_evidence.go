@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	apps "k8s.io/api/apps/v1"
 	auth "k8s.io/api/authorization/v1"
+	batch "k8s.io/api/batch/v1"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -40,6 +42,9 @@ func applicationDiscoveryFailure(err error) a.Evidence {
 }
 
 func assessApplication(ctx context.Context, k *kube.Clients, in client.ApplicationIntent, pkg catalog.VerifiedApplication, p a.Profile, grant applicationApproval, raw []byte, prepared *preparedApplication) client.ApplicationAssessment {
+	if !grant.permitsAttachments(in, p) {
+		return emptyAssessment("blocked", "attachments", "Ask the namespace administrator to approve the required Secret or ConfigMap.")
+	}
 	intent := plannerIntent(in, grant, p)
 	facts := map[string]a.Evidence{}
 	policy := a.Policy{Allow: true, Namespace: grant.Namespace, Revision: a.Digest(grant), PackageDigest: a.Digest(pkg.Template)}
@@ -59,12 +64,14 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			return emptyAssessment(string(state), r.Check, r.Remedy)
 		}
 	}
-	if len(p.Credentials) > 0 || len(p.Dependencies) > 0 || len(p.Health.Workloads) != 1 || !slices.Contains([]string{"Deployment", "StatefulSet"}, p.Health.Workloads[0].Kind) || p.Health.Workloads[0].Count != 1 || len(p.Networking.Endpoints) != 1 {
+	scheduled := len(p.Health.Workloads) == 1 && p.Health.Workloads[0].Kind == "CronJob" && len(p.Networking.Endpoints) == 0 && grant.Reconciler == "k3s"
+	serving := len(p.Health.Workloads) == 1 && slices.Contains([]string{"Deployment", "StatefulSet"}, p.Health.Workloads[0].Kind) && len(p.Networking.Endpoints) == 1
+	if len(p.Dependencies) > 0 || (!scheduled && !serving) || p.Health.Workloads[0].Count != 1 {
 		return emptyAssessment("unverified", "adapter", "This profile needs additional runtime or attachment checks.")
 	}
 	for _, f := range p.Configuration.Inputs {
 		switch f.Type {
-		case "existingFilesystemClaim":
+		case "existingFilesystemClaim", "configMapRef":
 			// Claims are resolved by UID below.
 		case "boolean", "integer", "enum", "quantity":
 			// Only typed, declared scalars with a separately approved exact
@@ -95,10 +102,20 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			return emptyAssessment("blocked", "render", "Verify the chart hooks before installing.")
 		}
 	}
+	if grant.Reconciler == "k3s" && len(p.Credentials) > 0 {
+		var e error
+		raw, e = a.PrivateInstallObjects(raw)
+		if e != nil {
+			return emptyAssessment("blocked", "render", "Verify the chart hooks before installing.")
+		}
+	}
 	prepared.installObjects = raw
 	pod, replicas, service, ok := privateWorkload(raw)
 	if !ok || replicas != 1 {
 		return emptyAssessment("unverified", "workload", "Verify placement rules and replica count for this workload.")
+	}
+	if serving && p.Networking.Endpoints[0].ApplicationProtocol == "tcp" && len(p.Credentials) > 0 && (pkg.Template.Metadata.ID != "valkey" || !authenticatedValkey(pod.Spec, grant.Attachments["acl"])) {
+		return emptyAssessment("blocked", "authentication", "Verify the authenticated readiness probe.")
 	}
 	api, err := k.CoreV1()
 	if err != nil {
@@ -122,6 +139,9 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		}
 	}
 	facts["compatibility"], facts["authorization"] = controllerEvidence(ctx, k, grant, in.Name)
+	for id, b := range grant.Attachments {
+		facts["binding/"+id+"/"+b.Name] = b.check(ctx, api, grant.Namespace)
+	}
 	var volumes []core.PersistentVolume
 	var writable resource.Quantity
 	writableClaims := 0
@@ -217,12 +237,14 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	} else {
 		facts["placement"] = applicationDiscoveryFailure(e)
 	}
-	_, err = api.Services(grant.Namespace).Get(ctx, service, meta.GetOptions{})
 	availability := a.Evidence{State: a.Incompatible}
-	if applicationDiscoveryFailure(err).State == a.Missing {
-		availability.State = a.Satisfied
-	} else if err != nil {
-		availability = applicationDiscoveryFailure(err)
+	if serving {
+		_, err = api.Services(grant.Namespace).Get(ctx, service, meta.GetOptions{})
+		if applicationDiscoveryFailure(err).State == a.Missing {
+			availability.State = a.Satisfied
+		} else if err != nil {
+			availability = applicationDiscoveryFailure(err)
+		}
 	}
 	for _, e := range p.Networking.Endpoints {
 		for _, o := range e.Options {
@@ -285,6 +307,13 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	out := assessment(plan, p, report)
 	if plan.Status == a.Eligible {
 		out.ManifestPreview = applicationPreview(raw)
+		if scheduled {
+			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "schedule", State: "advisory", Remedy: "Schedule " + p.Health.Workloads[0].Schedule + " is suspended. Installation will not start a Job."})
+		}
+		for _, id := range slices.Sorted(maps.Keys(grant.Attachments)) {
+			b := grant.Attachments[id]
+			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "attachment/" + id, State: "advisory", Remedy: "Use existing " + b.Kind + " " + b.Name + " in " + grant.Namespace + ". Retained on removal."})
+		}
 		if r := grant.Placement; r != nil {
 			out.Permissions = append(out.Permissions, "Reserved "+r.Architecture+" nodes. Tolerates "+r.TaintKey+"="+r.TaintValue+" (NoSchedule).")
 		}
@@ -303,7 +332,11 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "installer", State: "privileged", Remedy: "Use a trusted namespace. The installer has cluster-wide access."})
 		}
 	}
-	out.Evidence = append(out.Evidence, "Caller-scoped Kubernetes discovery at "+time.Now().UTC().Format(time.RFC3339), "Private ClusterIP. External access has not been verified.", "Placement is an estimate. Recheck before any change.")
+	access := "Private ClusterIP. External access has not been verified."
+	if scheduled {
+		access = "No Service. A suspended schedule is not a successful execution."
+	}
+	out.Evidence = append(out.Evidence, "Caller-scoped Kubernetes discovery at "+time.Now().UTC().Format(time.RFC3339), access, "Placement is an estimate. Recheck before any change.")
 	return out
 }
 
@@ -383,6 +416,7 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 	count := 0
 	svc := ""
 	governing := ""
+	scheduled := false
 	found := false
 	reader := kyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
 	for {
@@ -395,6 +429,14 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 			return core.Pod{}, 0, "", false
 		}
 		switch head.Kind {
+		case "CronJob":
+			var d batch.CronJob
+			if found || yaml.UnmarshalStrict(doc, &d) != nil || d.Spec.Suspend == nil || !*d.Spec.Suspend {
+				return core.Pod{}, 0, "", false
+			}
+			found, scheduled = true, true
+			result.Spec = d.Spec.JobTemplate.Spec.Template.Spec
+			count = 1
 		case "StatefulSet":
 			var d apps.StatefulSet
 			if found || yaml.UnmarshalStrict(doc, &d) != nil || len(d.Spec.VolumeClaimTemplates) != 0 || d.Spec.ServiceName == "" || d.Spec.Ordinals != nil && d.Spec.Ordinals.Start != 0 {
@@ -431,7 +473,7 @@ func privateWorkload(raw []byte) (core.Pod, int, string, bool) {
 	if spec.Affinity != nil && (spec.Affinity.PodAffinity != nil || spec.Affinity.PodAntiAffinity != nil) {
 		supported = false
 	}
-	return result, count, svc, found && (governing == "" || governing == svc) && supported && strings.TrimSpace(svc) != "" && len(spec.TopologySpreadConstraints) == 0
+	return result, count, svc, found && (governing == "" || governing == svc) && supported && scheduled == (strings.TrimSpace(svc) == "") && len(spec.TopologySpreadConstraints) == 0
 }
 
 // The private adapter has exactly one replica of one workload. A guaranteed
@@ -477,7 +519,7 @@ func applicationPreview(raw []byte) string {
 			return ""
 		}
 		switch safe.APIVersion + "/" + safe.Kind {
-		case "apps/v1/Deployment", "apps/v1/StatefulSet", "v1/Service", "v1/ServiceAccount":
+		case "batch/v1/CronJob", "apps/v1/Deployment", "apps/v1/StatefulSet", "v1/Service", "v1/ServiceAccount", "v1/ConfigMap":
 		default:
 			return ""
 		}

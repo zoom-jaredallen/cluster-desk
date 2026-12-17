@@ -367,6 +367,8 @@ function SetupForm({
     (f) =>
       ![
         "existingFilesystemClaim",
+        "existingSecret",
+        "configMapRef",
         "integer",
         "text",
         "enum",
@@ -417,7 +419,11 @@ function SetupForm({
     !unsupported &&
     fields.every(
       (f) =>
-        !f.required || draft.answers[f.id]?.value || draft.answers[f.id]?.uid,
+        !f.required ||
+        f.type === "existingSecret" ||
+        f.type === "configMapRef" ||
+        draft.answers[f.id]?.value ||
+        draft.answers[f.id]?.uid,
     ) &&
     draft.name.length <= 53;
   const intent = cleanIntent(detail.fields, draft);
@@ -698,15 +704,18 @@ function SetupForm({
               profile={profile}
               reviewed
             />
-            {intent.access.every((a) => a.audience === "cluster") && (
-              <p>
-                No LAN route. For private HTTP services, use a temporary local
-                port-forward after verification.
-              </p>
-            )}
+            {profile.endpoints.some(
+              (ep) => ep.protocol === "http" && ep.ports.length === 1,
+            ) &&
+              intent.access.every((a) => a.audience === "cluster") && (
+                <p>
+                  No LAN route. For private HTTP services, use a temporary local
+                  port-forward after verification.
+                </p>
+              )}
             <dl>
               {profile.storage.map((m) => (
-                <div key={m.input}>
+                <div key={m.mount}>
                   <dt>{m.purpose}</dt>
                   <dd>
                     {intent.answers[m.input]?.name} → {m.mount} ·{" "}

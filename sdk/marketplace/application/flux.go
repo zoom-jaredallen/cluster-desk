@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -19,6 +20,20 @@ import (
 func FluxInstallObjects(raw []byte, d Distribution) ([]byte, error) {
 	invalid := errors.New("unexpected Flux hook or invalid render")
 	if !sha.MatchString(d.ManifestDigest) || len(raw) > 4<<20 {
+		return nil, invalid
+	}
+	return installObjects(raw, &d)
+}
+
+// PrivateInstallObjects omits only standalone Helm test Pods. K3s runs
+// install/upgrade, never helm test. The full render remains signed.
+func PrivateInstallObjects(raw []byte) ([]byte, error) {
+	return installObjects(raw, nil)
+}
+
+func installObjects(raw []byte, flux *Distribution) ([]byte, error) {
+	invalid := errors.New("unexpected Helm hook or invalid render")
+	if len(raw) > 4<<20 {
 		return nil, invalid
 	}
 	r := kyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
@@ -41,13 +56,39 @@ func FluxInstallObjects(raw []byte, d Distribution) ([]byte, error) {
 		if yaml.Unmarshal(doc, &head) != nil {
 			return nil, invalid
 		}
+		if flux == nil && head.Kind == "" && head.APIVersion == "" {
+			data, e := yaml.YAMLToJSONStrict(doc)
+			if e == nil && string(data) == "null" {
+				continue
+			}
+			return nil, invalid
+		}
 		if hook, ok := head.Metadata.Annotations["helm.sh/hook"]; ok {
 			var pod core.Pod
-			if hook != "test" || head.APIVersion != "v1" || head.Kind != "Pod" || len(head.Metadata.Annotations) != 1 || yaml.UnmarshalStrict(doc, &pod) != nil || pod.Name == "" {
+			if hook != "test" || head.APIVersion != "v1" || head.Kind != "Pod" || yaml.UnmarshalStrict(doc, &pod) != nil || pod.Name == "" {
+				return nil, invalid
+			}
+			if flux == nil {
+				if pod.Spec.RestartPolicy != core.RestartPolicyNever || !inertTestPod(pod.Spec) {
+					return nil, invalid
+				}
+				if policy, ok := pod.Annotations["helm.sh/hook-delete-policy"]; ok && policy == "before-hook-creation,hook-succeeded" {
+					delete(pod.Annotations, "helm.sh/hook-delete-policy")
+				}
+			}
+			if len(pod.Annotations) != 1 {
 				return nil, invalid
 			}
 			continue
 		}
+		if flux == nil {
+			if !bytes.HasPrefix(doc, []byte("---\n")) {
+				out.WriteString("---\n")
+			}
+			out.Write(doc)
+			continue
+		}
+		d := *flux
 		// Flux appends OCI revision metadata to Chart.Version. Predict
 		// only the conventional chart label, including the exact digest.
 		// Any other rendered effect must still match the signed inventory.
@@ -83,4 +124,18 @@ func FluxInstallObjects(raw []byte, d Distribution) ([]byte, error) {
 		return nil, invalid
 	}
 	return out.Bytes(), nil
+}
+
+// A test that omits automount must be a single isolated, pinned helper
+// without inputs. It is excluded from install and must never be run.
+func inertTestPod(p core.PodSpec) bool {
+	if p.AutomountServiceAccountToken != nil {
+		return !*p.AutomountServiceAccountToken
+	}
+	if len(p.Containers) != 1 || len(p.Volumes)+len(p.ImagePullSecrets)+len(p.InitContainers)+len(p.EphemeralContainers) > 0 || p.HostNetwork || p.HostIPC || p.HostPID || p.ServiceAccountName != "" || p.DeprecatedServiceAccount != "" {
+		return false
+	}
+	c := p.Containers[0]
+	_, digest, _ := strings.Cut(c.Image, "@")
+	return sha.MatchString(digest) && len(c.Env)+len(c.EnvFrom)+len(c.VolumeMounts)+len(c.VolumeDevices) == 0 && c.SecurityContext == nil
 }

@@ -8,7 +8,27 @@ import re
 from render import canonical, digest, placement_values, unique
 
 
+def validate_attachments(refs):
+    if not isinstance(refs, dict) or not 1 <= len(refs) <= 64:
+        raise ValueError("expected named attachments")
+    for field, ref in refs.items():
+        if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", field)
+                or not isinstance(ref, dict)
+                or set(ref) != {"kind", "name", "uid", "resourceVersion", "keys"}
+                or ref["kind"] not in ("Secret", "ConfigMap")
+                or not all(isinstance(ref[key], str) and ref[key].strip()
+                           for key in ("name", "uid", "resourceVersion"))
+                or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", ref["name"])
+                or not isinstance(ref["keys"], list) or not ref["keys"]
+                or not all(isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,253}", key)
+                           for key in ref["keys"])
+                or len(set(ref["keys"])) != len(ref["keys"])):
+            raise ValueError("expected attachment identity and key names only")
+
+
 def prepare(grant, evidence, render, archive, root, revision, installer):
+    if "attachments" in grant:
+        validate_attachments(grant["attachments"])
     if grant.get("placement") != evidence.get("placement"):
         raise ValueError("placement does not match the render")
     if "placement" in grant:

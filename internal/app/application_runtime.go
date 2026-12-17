@@ -13,6 +13,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	apps "k8s.io/api/apps/v1"
+	batch "k8s.io/api/batch/v1"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -40,6 +41,16 @@ func workloadFingerprint(template core.PodTemplateSpec, selector *meta.LabelSele
 	}
 	if pod.SecurityContext == nil {
 		pod.SecurityContext = &core.PodSecurityContext{}
+	}
+	for i := range pod.Volumes {
+		v := &pod.Volumes[i]
+		mode := int32(0644)
+		if v.Secret != nil && v.Secret.DefaultMode == nil {
+			v.Secret.DefaultMode = &mode
+		}
+		if v.ConfigMap != nil && v.ConfigMap.DefaultMode == nil {
+			v.ConfigMap.DefaultMode = &mode
+		}
 	}
 	for _, group := range [][]core.Container{pod.Containers, pod.InitContainers} {
 		for i := range group {
@@ -101,11 +112,20 @@ func statefulFingerprint(d *apps.StatefulSet) string {
 }
 
 func serviceFingerprint(s *core.Service) string {
-	v := s.Spec
+	v := s.DeepCopy().Spec
+	for i := range v.Ports {
+		if v.Ports[i].Protocol == "" {
+			v.Ports[i].Protocol = core.ProtocolTCP
+		}
+	}
 	return a.Digest([]any{v.Type, v.Ports, v.Selector, v.ExternalIPs, v.ExternalName, v.LoadBalancerIP, v.PublishNotReadyAddresses, v.ClusterIP == "None"})
 }
 func accountFingerprint(sa *core.ServiceAccount) string {
 	return a.Digest([]any{sa.AutomountServiceAccountToken, sa.ImagePullSecrets, sa.Secrets})
+}
+
+func configFingerprint(cm *core.ConfigMap) string {
+	return a.Digest([]any{cm.Data, cm.BinaryData, cm.Immutable})
 }
 
 func runtimeFingerprints(raw []byte) (map[string]string, error) {
@@ -122,6 +142,18 @@ func runtimeFingerprints(raw []byte) (map[string]string, error) {
 			return nil, invalid
 		}
 		switch h.Kind {
+		case "CronJob":
+			var job batch.CronJob
+			if yaml.Unmarshal(doc, &job) != nil {
+				return nil, invalid
+			}
+			out[h.Kind+"/"+job.Name] = scheduleFingerprint(&job)
+		case "ConfigMap":
+			var cm core.ConfigMap
+			if yaml.Unmarshal(doc, &cm) != nil {
+				return nil, invalid
+			}
+			out[h.Kind+"/"+cm.Name] = configFingerprint(&cm)
 		case "Service":
 			var s core.Service
 			if yaml.Unmarshal(doc, &s) != nil {
@@ -182,6 +214,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		rec.UIDs = map[string]string{}
 	}
 	ready := true
+	var scheduled *batch.CronJob
 	var service *core.Service
 	var stateful *apps.StatefulSet
 	var deployment *apps.Deployment
@@ -191,6 +224,11 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		return rec, nil
 	}
 	if rec.ArchiveDigest != "" {
+		for _, b := range rec.Attachments {
+			if b.check(ctx, api, ns).State != a.Satisfied {
+				return drift(b.Kind + "/" + b.Name)
+			}
+		}
 		for name, uid := range rec.ClaimUIDs {
 			claim, e := api.PersistentVolumeClaims(ns).Get(ctx, name, meta.GetOptions{})
 			if e != nil && applicationDiscoveryFailure(e).State != a.Missing {
@@ -224,6 +262,26 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		var obj meta.Object
 		var fingerprint string
 		switch kind {
+		case "CronJob":
+			jobs, e := k.BatchV1()
+			if e != nil {
+				return rec, e
+			}
+			scheduled, err = jobs.CronJobs(ns).Get(ctx, name, meta.GetOptions{})
+			if err == nil {
+				obj = scheduled
+				fingerprint = scheduleFingerprint(scheduled)
+				if scheduled.Spec.Suspend == nil || !*scheduled.Spec.Suspend || len(scheduled.Status.Active) > 0 || scheduled.Status.LastScheduleTime != nil || scheduled.Status.LastSuccessfulTime != nil {
+					return drift(id)
+				}
+			}
+		case "ConfigMap":
+			cm, e := api.ConfigMaps(ns).Get(ctx, name, meta.GetOptions{})
+			err = e
+			if e == nil {
+				obj = cm
+				fingerprint = configFingerprint(cm)
+			}
 		case "StatefulSet":
 			d, e := workloads.StatefulSets(ns).Get(ctx, name, meta.GetOptions{})
 			err = e
@@ -274,6 +332,11 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			return drift(id)
 		}
 		rec.UIDs[id] = uid
+	}
+	if ready && scheduled != nil {
+		rec.Operation.State = "suspended"
+		rec.Operation.NextCheck = "Schedule " + scheduled.Spec.Schedule + " is suspended. No scheduled run observed. Check repository permissions before enabling it."
+		return rec, nil
 	}
 	if !ready || service == nil {
 		return rec, nil
@@ -347,6 +410,12 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		rec.Operation.State = "endpointsReady"
 		rec.observedService = privateServiceName(rec, service)
 		rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
+		if rec.Operation.Package.Id == "rustfs" && rec.Attachments["keys"].Kind == "Secret" && rec.HTTPPort == 0 && len(service.Spec.Ports) == 2 && service.Spec.Ports[0].Port == 9000 && service.Spec.Ports[1].Port == 9001 {
+			rec.Operation.NextCheck = "Connect a trusted S3 client to " + service.Name + " on port 9000 and verify a signed upload. Keep console port 9001 blocked. This connection has no TLS."
+		}
+		if len(service.Spec.Ports) == 1 && service.Spec.Ports[0].Port == 6379 && rec.Operation.Package.Id == "valkey" && rec.Attachments["acl"].Kind == "Secret" && rec.HTTPPort == 0 {
+			rec.Operation.NextCheck = "From a trusted client in this namespace, connect to " + service.Name + " on TCP port 6379. Authenticate as default and test PING. This connection has no TLS."
+		}
 	}
 	return rec, nil
 }
@@ -411,4 +480,22 @@ func matchesPrivateExecution(want, got core.PodSpec) bool {
 	}
 	digest := execution(expected)
 	return digest != "" && digest == execution(&got)
+}
+
+// Include the entire job policy and template. Normalize the same Pod
+// defaults as a Deployment without dropping any Job execution settings.
+func scheduleFingerprint(job *batch.CronJob) string {
+	spec := job.DeepCopy().Spec
+	if spec.SuccessfulJobsHistoryLimit == nil {
+		v := int32(3)
+		spec.SuccessfulJobsHistoryLimit = &v
+	}
+	if spec.FailedJobsHistoryLimit == nil {
+		v := int32(1)
+		spec.FailedJobsHistoryLimit = &v
+	}
+	template := &spec.JobTemplate.Spec.Template
+	workload := workloadFingerprint(*template, nil, nil)
+	template.Spec = core.PodSpec{}
+	return a.Digest([]any{spec, workload})
 }

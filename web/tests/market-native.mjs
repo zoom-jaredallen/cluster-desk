@@ -41,8 +41,16 @@ export async function nativeInstall(page, base) {
     ns = process.env.DESK_BROWSER_NAMESPACE,
     uid = process.env.DESK_BROWSER_CLAIM,
     id = process.env.DESK_BROWSER_APP;
-  const title = { seerr: "Seerr", "open-webui": "Open WebUI" }[id];
-  assert.ok(title && uid && ns.startsWith("cd-mkt-check-"));
+  const title = {
+    renovate: "Renovate",
+    rustfs: "RustFS",
+    valkey: "Valkey",
+    seerr: "Seerr",
+    "open-webui": "Open WebUI",
+  }[id];
+  assert.ok(
+    title && (uid || id === "renovate") && ns.startsWith("cd-mkt-check-"),
+  );
   page.setDefaultTimeout(20000);
   // The real local session also enables preferences and background VM tasks.
   await page.route("**/api/v1/desk/profile", (r) =>
@@ -74,6 +82,18 @@ export async function nativeInstall(page, base) {
                   capacity: "2Gi",
                   volumeMode: "Filesystem",
                 },
+                ...(id === "rustfs"
+                  ? [
+                      {
+                        namespace: ns,
+                        name: "logs",
+                        phase: "Bound",
+                        uid: process.env.DESK_BROWSER_LOGS,
+                        capacity: "2Gi",
+                        volumeMode: "Filesystem",
+                      },
+                    ]
+                  : []),
               ]
             : [],
       },
@@ -100,6 +120,9 @@ export async function nativeInstall(page, base) {
       );
       const confirmed = JSON.parse(r.postData());
       assert.equal(confirmed.confirmationName, id);
+      if (id === "valkey") {
+        assert.deepEqual(Object.keys(confirmed.intent.answers), ["config"]);
+      }
       assert.deepEqual(record.package, confirmed.intent.package);
       assert.deepEqual(again.package, record.package);
       await writeFile(
@@ -131,8 +154,28 @@ export async function nativeInstall(page, base) {
   const volume = region
     .locator("select")
     .filter({ has: page.locator('option[value="' + uid + '"]') });
-  await volume.selectOption(uid);
+  if (id !== "renovate") await volume.first().selectOption(uid);
+  if (id === "rustfs") {
+    assert.equal(await volume.count(), 2);
+    await volume.last().selectOption(process.env.DESK_BROWSER_LOGS);
+  }
+  if (id === "valkey") {
+    assert.equal(await region.locator('input[type="password"]').count(), 0);
+    await region
+      .getByText("The plan checks the Secret approved for this namespace.")
+      .waitFor();
+  }
   await button("Review installation").click();
+  if (id === "renovate") {
+    await region.getByText(/Schedule .* is suspended/).waitFor();
+    await region.getByText(/Use existing Secret renovate-config in/).waitFor();
+  }
+  if (id === "rustfs") {
+    await region.getByText(/Use existing Secret rustfs in/).waitFor();
+  }
+  if (id === "valkey") {
+    await region.getByText(/Use existing Secret credentials in/).waitFor();
+  }
   const confirmation = page.waitForResponse(
     (r) => r.url().endsWith("/app-installs/confirm"),
     { timeout: 45000 },

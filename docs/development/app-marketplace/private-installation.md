@@ -6,7 +6,7 @@
 
 The server checks an operator-signed, reproducible render and its exact controller inputs on review and on confirmation. Helm runs in disposable containers on a review workstation. No shell, container socket, renderer endpoint or additional Kubernetes credential is available to the web application. The server uses the existing caller transport and Go SDKs. No new Go module is required.
 
-The opt-in applies only to first installs through the K3s Helm controller or a reviewed direct Flux HelmRelease, using private ClusterIP access, a dedicated tokenless account, one Deployment or StatefulSet and existing claims. The K3s installer Job uses cluster-admin. Flux uses a separate, restricted installer account. The application account has no Kubernetes permission grant. Keep the signer outside the publisher and host. Never enable this path on a target where another principal can change controller inputs or override HelmChartConfig after review. Git, shared controller changes, upgrades and removal have separate gates. A direct HelmRelease requires a target outside Git reconciliation.
+The opt-in applies only to first installs through the K3s Helm controller or a reviewed direct Flux HelmRelease, using a dedicated tokenless account. A serving profile has a single Deployment or StatefulSet and a private ClusterIP. The K3s path also accepts a suspended CronJob without a Service. The K3s installer Job uses cluster-admin. Flux uses a separate, restricted installer account. The application account has no Kubernetes permission grant. Keep the signer outside the publisher and host. Never enable this path on a target where another principal can change controller inputs or override HelmChartConfig after review. Git, shared controller changes, upgrades and removal have separate gates. A direct HelmRelease requires a target outside Git reconciliation.
 
 ## Evidence to prepare
 
@@ -28,6 +28,40 @@ python3 scripts/marketplace/prepare.py --grant approval.json --evidence evidence
 
 5. Independently verify the exact target render, permissions and effects, the chart ConfigMap and controller values in an isolated trial. Rehearse startup, application task, failure, recovery and retained claims on each supported architecture. A prepared request is unsigned. It does not establish that those checks ran. The operator signs the exact `<stem>.qualification.json` bytes with a dedicated Ed25519 key after review. Store the raw 64-byte detached signature in `<stem>.qualification.sig`. The key attests to this single reviewed target and input set. It cannot grant general catalog eligibility. Never sign by default in CI.
 6. Mount those files and the matching `<stem>.json`, `<stem>.tgz` and `<stem>.yaml` files in the operator-owned read-only `CLUSTERDESK_APPLICATION_POLICY_DIR`. The public key is a separate 64-character hexadecimal `CLUSTERDESK_APPLICATION_QUALIFICATION_KEY` server setting. The feature ships disabled. No private key belongs on the server. Use persistent local operation storage and a unique cluster identity. Do not share the journal between servers. Leave disabled without independent qualification.
+
+## Existing Secret and ConfigMap attachments
+
+The template declares the purpose, keys and Helm binding path. The administrator selects each immutable object in the approved namespace. Put the following section in the private operator grant, using the current UID and resource version. The browser cannot supply or override these entries. Use a separate attachment for each required configuration input.
+
+```json
+{
+  "attachments": {
+    "acl": {
+      "kind": "Secret",
+      "name": "credentials",
+      "uid": "observed-object-uid",
+      "resourceVersion": "observed-revision",
+      "keys": ["default"]
+    }
+  }
+}
+```
+
+- Require the declared host read and a caller-scoped named GET. Kubernetes returns the object contents to the server. The checker returns only the outcome and an identity derived from the approved metadata. Never grant a namespace-wide Secret list for this workflow. Restrict read permission with `resourceNames`. The object must be unowned, active and immutable. Require an Opaque Secret or text ConfigMap with exactly the declared nonempty keys.
+- Use a dedicated namespace where untrusted principals cannot replace objects between review and use. Kubernetes mounts reference a name. A UID check cannot lock a mount atomically. Plan, review and confirmation recheck the reference. A later mismatch sends the operation to investigation. Rotate through a new approval. No credential creation, rotation, export or deletion is included.
+- Keep attachment names out of user-editable Helm values. The signed render must consume every required key. Whole environment imports must have distinct keys. A Secret volume must be read-only. An explicit key projection keeps its original filename. A ConfigMap subpath must match one declared key. A PVC subdirectory requires the exact single label declared as `subPath` for that mount.
+- Chart-generated ConfigMaps are Helm-owned resources. The adapter admits text-only maps up to 256 KiB, verifies consumption and fingerprints content for admission and runtime comparison. The browser preview includes identity only. Review all scripts in the pinned chart separately. A content hash provides drift detection only. Chart-generated Secrets remain blocked.
+- Sign the full isolated render, including tests. For credentialed K3s installs the inventory excludes standalone Helm test Pods only. Never run `helm test` under this approval. Mixed and lifecycle hooks stop packaging.
+
+### Additional private trials
+
+| Candidate | Retained inputs | Required checks |
+| --- | --- | --- |
+| Valkey | `settings` claim and `acl` Secret named `credentials` with key `default` | Require the reviewed authenticated PING probe. Test a trusted TCP client on 6379, deny anonymous access and verify GET and SET under `desk:*`. Verify another key prefix and DEL are denied. Recover the saved key after replacement. |
+| RustFS | Separate `settings` and `logs` claims and `keys` Secret named `rustfs` with `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY` | Restrict S3 on 9000 to intended clients. Deny 9001 even with the console disabled. Check signed upload, anonymous denial and the object digest after restart. |
+| Renovate | `repository` Secret named `renovate-config` with `config.json`. No claim. | Confirm the schedule is suspended, concurrency is forbidden and the deadline is at most 300 seconds. Installation starts no Job. A separate dry run requires a disposable repository and a zero-write check. A prior run, active Job or unsuspended schedule requires investigation. |
+
+For these tests pass only the fixture Secret UID and resource version in `DESK_INSTALL_TEST_SECRET_UID` and `DESK_INSTALL_TEST_SECRET_VERSION`. Use `DESK_INSTALL_TEST_PROFILE` with the lowercase candidate ID. Create the declared claims only. The host does not provision network policies or prove client reachability. Use isolated clients and keep unencrypted endpoints on trusted networks. Do not claim release qualification from these tests.
 
 ## Optional placement on a reserved worker
 
@@ -82,8 +116,8 @@ Run `python3 -B -m unittest discover -s scripts/marketplace` and `go test ./inte
 
 Use the [live test](../../../internal/app/application_install_live_test.go) only with an authorized, disposable target. It mounts a disposable signed catalog and a separate installation grant, then runs the actual Marketplace in headless Chrome. The [browser test](../../../web/tests/market-native.mjs) forwards the local session, discovery, detail, plan, review and confirmation through a private Unix socket. It loads the signed files via the production publisher registry, uses the normal HTTP router and passes through the browser request header. The bridge restricts write paths to the disposable namespace. The storage picker, preferences, background tasks, activity and launcher responses use fixtures. This covers local mode. It does not establish a managed identity or an in-cluster login. The server reads the live namespace, claim and volume independently. The browser checks the default namespace, substitutes the disposable namespace, selects the claim, clicks Install and repeats the same confirmation. The server then observes the owner, workload, Service endpoints and installed revision. This covers the installation flow with temporary trust. Test the packaged server's own authentication, authorization, signed release mount and claim listing separately.
 
-1. Build the web assets and use the pinned developer kit to pack the unmodified catalog candidate. Choose `seerr` for direct Flux or `open-webui` for K3s. Use the application ID for the Helm release. The test checks the candidate bytes against the compiled pins. Use a separate signed trial for each placement. A rebuilt package with embedded scheduling changes cannot qualify the original digest.
-2. Set up the [isolated target](phase-06.md). Require a new `cd-mkt-check-` namespace and a dedicated, empty, bound `settings` filesystem claim. Both must carry the label `marketplace.clusterdesk.local/fixture=temporary`. Use 2 GiB and prevent other clients from reaching the application during onboarding. Verify node architecture, storage topology, resource limits and cluster health. Keep the existing kube proxy on a private Unix socket. Place `chart.tgz`, `package.json` and the double-rendered `render.yaml` beside that socket.
+1. Build the web assets and use the pinned developer kit to pack the unmodified catalog candidate. Choose `seerr` for direct Flux, `open-webui` for K3s or one of the [additional private trials](#additional-private-trials). Use the application ID for the Helm release. The test checks the candidate bytes against the compiled pins. Use a separate signed trial for each placement. A rebuilt package with embedded scheduling changes cannot qualify the original digest.
+2. Set up the [isolated target](phase-06.md). Require a new `cd-mkt-check-` namespace and dedicated, empty, bound filesystem claims where specified. The default claim name is `settings`. Both must carry the label `marketplace.clusterdesk.local/fixture=temporary`. Use 2 GiB and prevent other clients from reaching the application during onboarding. Verify node architecture, storage topology, resource limits and cluster health. Keep the existing kube proxy on a private Unix socket. Place `chart.tgz`, `package.json` and the double-rendered `render.yaml` beside that socket.
 3. For Flux, pre-stage the verified OCI source named `verified` and the namespace-scoped installer account named `installer`. Set `DESK_INSTALL_TEST_SOURCE_UID` and `DESK_INSTALL_TEST_ACCOUNT_UID` to their respective observed identities. Both running controllers must match their Deployment and ReplicaSet execution settings and have exactly one Ready Pod. A changed service account, flags, environment, image identity, init container, sidecar or debug container blocks qualification.
 4. Set `DESK_PLAN_TEST_NAMESPACE`, `DESK_PLAN_TEST_SOCKET`, `DESK_INSTALL_TEST_UID` (namespace UID), `DESK_INSTALL_TEST_PROFILE` (application ID) and `DESK_INSTALL_TEST_KUBERNETES` (exact server version). Copy `snapshot.capabilities`, `values` and `renderer` from the reviewed evidence to the three digest variables above. Use the 64 hexadecimal digits of `renderDigest` for `DESK_INSTALL_TEST_RENDER`. Invoke the test with `DESK_INSTALL_TEST_BROWSER=isolated go test -count=1 -timeout=12m -v ./internal/app -run '^TestIsolatedApplicationInstall$'`.
 5. Confirm the application runs natively. Probe its private Service from a restricted client and check the first useful task separately. Observe removal of the single release owner before deleting only the fixture namespace by UID. Verify cleanup of volumes, installer bindings and policies even on failure. The Go test never owns infrastructure teardown.

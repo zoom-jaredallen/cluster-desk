@@ -25,6 +25,17 @@ class QualificationRequest(unittest.TestCase):
                            installer="docker.io/rancher/klipper-helm@" + digest(b"image"),
                            revision=1)
 
+    def test_attachment_metadata_only(self):
+        ref = dict(kind="Secret", name="auth", uid="one", resourceVersion="3", keys=["default"])
+        self.grant["attachments"] = {"login": ref}
+        self.assertEqual(prepare(**self.inputs)[1]["grant"]["attachments"]["login"], ref)
+        for change in (dict(data={}), dict(stringData={}), dict(namespace="foreign"),
+                       dict(name="../other"), dict(uid=""), dict(kind="Pod"),
+                       dict(keys=["a", "a"]), dict(resourceVersion="")):
+            self.grant["attachments"]["login"] = {**ref, **change}
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                prepare(**self.inputs)
+
     def test_unsigned_only(self):
         stem, request = prepare(**self.inputs)
         self.assertEqual(len(stem), 64)

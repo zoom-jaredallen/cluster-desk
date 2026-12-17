@@ -18,6 +18,7 @@ type applicationRecord struct {
 	HTTPPort                          int
 	ArchiveDigest                     string
 	ClaimUIDs                         map[string]string
+	Attachments                       map[string]applicationAttachment `json:",omitempty"`
 	observedService                   string
 	Flux                              *fluxProfile
 	Fingerprints, UIDs                map[string]string

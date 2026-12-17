@@ -104,13 +104,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	expected := "13403bf87bf2e8fed4e637e63170c1145714af70ec8057252b5686ad83f6a8f4"
 	healthPath := "http:test-jellyfin:service/proxy/health"
 	profile := os.Getenv("DESK_INSTALL_TEST_PROFILE")
-	browser := profile == "seerr" || profile == "open-webui"
+	browser := profile == "renovate" || profile == "rustfs" || profile == "valkey" || profile == "seerr" || profile == "open-webui"
 	var resolver *catalog.Discovery
 	var registry *modules.Registry
 	if profile != "" {
 		var pin string
 		switch profile {
-		case "open-webui", "seerr":
+		case "open-webui", "seerr", "valkey", "rustfs", "renovate":
 			if os.Getenv("DESK_INSTALL_TEST_BROWSER") != "isolated" {
 				t.Fatal("explicit browser fixture required")
 			}
@@ -119,7 +119,19 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 			f.in.Name = profile
 			f.in.Access = []client.ApplicationAccess{{Endpoint: "web", Audience: "cluster"}}
 			expected = os.Getenv("DESK_INSTALL_TEST_RENDER")
-			if profile == "seerr" {
+			if profile == "renovate" {
+				pin = "45b005d1c8b73bd1086b1a426c5dd22fe8a03143c33603a85e5716f5a465b185"
+				f.in.Access = []client.ApplicationAccess{}
+				delete(f.in.Answers, "config")
+				delete(f.grant.ClaimUIDs, "config")
+			} else if profile == "rustfs" {
+				pin = "15dffdd9fbff2749dae3b1ff9bf6a9e7178fe436ff431ece9e059fbd14c9e2ba"
+				f.in.Access[0].Endpoint = "s3"
+				f.in.Answers["logs"] = client.ApplicationAnswer{Name: "logs"}
+			} else if profile == "valkey" {
+				pin = "9c6be81c7bc6e3fca4dd9f3b12f5e8d862342c52f48de423e39f517dc22adeac"
+				f.in.Access[0].Endpoint = "database"
+			} else if profile == "seerr" {
 				pin = "d45bee10afe524bfc672dbd3c697a75bb6da8ba9f2574dbb90cba54a236faa28"
 				healthPath = "http:seerr-seerr-chart:http/proxy/api/v1/settings/public"
 			} else {
@@ -201,6 +213,15 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	}
 	f.grant.Namespace = ns
 	f.grant.NamespaceUID = uid
+	if profile == "renovate" {
+		f.grant.Attachments = map[string]applicationAttachment{"repository": {Kind: "Secret", Name: "renovate-config", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"config.json"}}}
+	}
+	if profile == "rustfs" {
+		f.grant.Attachments = map[string]applicationAttachment{"keys": {Kind: "Secret", Name: "rustfs", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY"}}}
+	}
+	if profile == "valkey" {
+		f.grant.Attachments = map[string]applicationAttachment{"acl": {Kind: "Secret", Name: "credentials", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"default"}}}
+	}
 	for key, answer := range f.in.Answers {
 		pvc, err := api.PersistentVolumeClaims(ns).Get(t.Context(), answer.Name, meta.GetOptions{})
 		if err != nil || pvc.Labels["marketplace.clusterdesk.local/fixture"] != "temporary" {
@@ -290,7 +311,28 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		if current.State == "investigate" || current.State == "failed" {
 			t.Fatal(current.NextCheck)
 		}
+		if profile == "renovate" && current.State == "suspended" {
+			if current.PrivatePort != nil || current.PrivateService != "" || !strings.Contains(current.NextCheck, "No scheduled run") {
+				t.Fatal("invalid scheduled handoff")
+			}
+			t.Log("suspended CronJob observed without claiming execution")
+			return
+		}
 		if current.State == "endpointsReady" {
+			if profile == "rustfs" {
+				if current.PrivatePort != nil || current.PrivateService != "" || !strings.Contains(current.NextCheck, "S3") {
+					t.Fatal("unexpected S3 handoff")
+				}
+				t.Log("owned S3 endpoints, no browser handoff")
+				return
+			}
+			if profile == "valkey" {
+				if current.PrivatePort != nil || current.PrivateService != "" || !strings.Contains(current.NextCheck, "PING") {
+					t.Fatal("unexpected TCP handoff")
+				}
+				t.Log("authenticated readiness and owned endpoints, no HTTP handoff")
+				return
+			}
 			if current.PrivateService != strings.Split(healthPath, ":")[1] || current.PrivatePort == nil || *current.PrivatePort < 1 {
 				t.Fatal("missing private access handoff")
 			}
@@ -390,7 +432,7 @@ func browserInstall(t *testing.T, s *Server, ns string, in client.ApplicationInt
 
 	cmd := exec.CommandContext(t.Context(), "node", "--test", "--test-name-pattern=^Isolated signed Marketplace install$", "tests/browser.test.mjs")
 	cmd.Dir = "../../web"
-	cmd.Env = append(os.Environ(), "DESK_BROWSER_SOCKET="+socket, "DESK_BROWSER_NAMESPACE="+ns, "DESK_BROWSER_CLAIM="+in.Answers["config"].UID, "DESK_BROWSER_APP="+in.Name)
+	cmd.Env = append(os.Environ(), "DESK_BROWSER_SOCKET="+socket, "DESK_BROWSER_NAMESPACE="+ns, "DESK_BROWSER_CLAIM="+in.Answers["config"].UID, "DESK_BROWSER_APP="+in.Name, "DESK_BROWSER_LOGS="+in.Answers["logs"].UID)
 	if err := cmd.Run(); err != nil {
 		t.Fatal("guided installation failed", err)
 	}

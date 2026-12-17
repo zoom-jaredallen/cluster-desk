@@ -120,6 +120,7 @@ export const audiences: Record<string, string> = {
 export function operationStatus(state: string) {
   const names: Record<string, string> = {
     endpointsReady: "Service endpoints ready",
+    suspended: "Schedule suspended",
     failed: "Installation failed",
     pendingGit: "Waiting for Git reconciliation",
     reconciling: "Waiting for the controller",

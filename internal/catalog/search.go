@@ -252,7 +252,7 @@ func projectApplication(pkg VerifiedApplication, row client.ApplicationSummary, 
 			detail.Fields = append(detail.Fields, field)
 		}
 		for _, ref := range p.Credentials {
-			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: ref.ID, Label: ref.Purpose, Help: "Select an authorized Secret reference.", Type: "existingSecret", Required: true, RequiredKeys: ref.RequiredKeys})
+			detail.Fields = append(detail.Fields, client.ApplicationField{Profile: p.ID, Id: ref.ID, Label: ref.Purpose, Help: "The plan checks the Secret approved for this namespace.", Type: "existingSecret", Required: true, RequiredKeys: ref.RequiredKeys})
 		}
 		for _, id := range p.Lifecycle.RetainExistingClaims {
 			detail.Lifecycle = append(detail.Lifecycle, p.ID+": retain "+id)

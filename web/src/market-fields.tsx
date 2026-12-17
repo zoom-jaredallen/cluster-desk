@@ -42,7 +42,7 @@ export function Requirements({
           <dd>{size(p.recommended)}</dd>
         </div>
         {p.storage.map((m) => (
-          <div key={m.input}>
+          <div key={m.mount}>
             <dt>{m.purpose}</dt>
             <dd>
               {m.mount} · {m.readOnly ? "read-only" : "writable"}{" "}
@@ -110,7 +110,8 @@ export function Findings({
             <strong>
               {audiences[m.audience]} · {m.serviceType} ·
             </strong>{" "}
-            {ep?.protocol.toUpperCase() ?? m.endpoint}{" "}
+            {ep?.protocol !== "tcp" &&
+              (ep?.protocol.toUpperCase() ?? m.endpoint)}{" "}
             {ep?.ports.map((p) => p.transport + " " + p.servicePort).join(", ")}{" "}
             · {m.route === "none" ? "no route" : m.route} ·{" "}
             {choice?.termination === "none"
@@ -267,6 +268,15 @@ export function GuidanceFields({
       })}
       {visibleFields(detail.fields, intent).map((f) => {
         const answer = intent.answers[f.id];
+        if (f.type === "existingSecret" || f.type === "configMapRef") {
+          const kind = f.type === "existingSecret" ? "Secret" : "ConfigMap";
+          return (
+            <div className="guide-section" key={f.id}>
+              <strong>{f.label}</strong>
+              <p>The plan checks the {kind} approved for this namespace.</p>
+            </div>
+          );
+        }
         const mount = profile.storage.find((m) => m.input === f.id);
         const value = answer?.value ?? "";
         const volume = f.type === "existingFilesystemClaim";

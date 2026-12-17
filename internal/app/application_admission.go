@@ -43,6 +43,8 @@ func admitApplication(ctx context.Context, k *kube.Clients, rec applicationRecor
 		return got, nil
 	}
 	resources := map[string]schema.GroupVersionResource{
+		"batch/v1/CronJob":    {Group: "batch", Version: "v1", Resource: "cronjobs"},
+		"v1/ConfigMap":        {Version: "v1", Resource: "configmaps"},
 		"v1/ServiceAccount":   {Version: "v1", Resource: "serviceaccounts"},
 		"v1/Service":          {Version: "v1", Resource: "services"},
 		"apps/v1/Deployment":  {Group: "apps", Version: "v1", Resource: "deployments"},

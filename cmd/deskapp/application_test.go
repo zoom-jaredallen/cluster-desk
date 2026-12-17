@@ -173,7 +173,7 @@ func TestRenderOutputLimit(t *testing.T) {
 }
 
 func TestVendoredTemplateLibrary(t *testing.T) {
-	for _, mode := range []string{"library", "missing", "application", "nested", "resources", "lock", "other", "undeclared"} {
+	for _, mode := range []string{"library", "templates", "major", "missing", "application", "nested", "resources", "lock", "other", "undeclared"} {
 		t.Run(mode, func(t *testing.T) {
 			var b bytes.Buffer
 			gz := gzip.NewWriter(&b)
@@ -188,6 +188,14 @@ func TestVendoredTemplateLibrary(t *testing.T) {
 			}
 			dep := "dependencies:\n- name: common\n  version: 0.4.*\n  repository: oci://ghcr.io/example/charts\n"
 			lock := strings.Replace(dep, "0.4.*", "0.4.5", 1)
+			if mode == "templates" || mode == "major" {
+				major := "0"
+				if mode == "major" {
+					major = "1"
+				}
+				dep = strings.Replace(dep, "0.4.*", major+".x.x", 1)
+				add("charts/common/templates/validations/_checks.tpl", "")
+			}
 			if mode == "undeclared" {
 				dep = ""
 			}
@@ -217,7 +225,7 @@ func TestVendoredTemplateLibrary(t *testing.T) {
 				t.Fatal("archive")
 			}
 			err := checkChart(b.Bytes(), app.Distribution{Name: "demo", Version: "1.0.0"})
-			if (err == nil) != (mode == "library") {
+			if (err == nil) != (mode == "library" || mode == "templates") {
 				t.Fatal(mode, err)
 			}
 		})

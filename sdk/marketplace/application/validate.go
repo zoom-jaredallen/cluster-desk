@@ -261,7 +261,7 @@ func (p Profile) storage(fields map[string]Input) error {
 	claims := map[string]Mount{}
 	mounts := map[string]bool{}
 	for _, m := range p.Storage {
-		if fields[m.Input].Type != "existingFilesystemClaim" || mounts[m.Mount] || !local(m.Mount) || m.Mount == "/" || m.Purpose == "" || !one(m.AccessMode, "", "ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod") {
+		if fields[m.Input].Type != "existingFilesystemClaim" || mounts[m.Mount] || m.SubPath != "" && !id(m.SubPath) || !local(m.Mount) || m.Mount == "/" || m.Purpose == "" || !one(m.AccessMode, "", "ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod") {
 			return fmt.Errorf("invalid storage binding")
 		}
 		if m.MinimumCapacity != "" {
@@ -274,6 +274,7 @@ func (p Profile) storage(fields map[string]Input) error {
 		// container. Only the path can vary between these bindings.
 		binding := m
 		binding.Mount = ""
+		binding.SubPath = ""
 		if prev, ok := claims[m.Input]; ok && prev != binding {
 			return fmt.Errorf("inconsistent claim settings")
 		}

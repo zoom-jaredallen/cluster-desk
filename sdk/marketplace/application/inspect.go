@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	apps "k8s.io/api/apps/v1"
+	batch "k8s.io/api/batch/v1"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -29,6 +30,8 @@ type Rule struct {
 	Verbs    []string `json:"verbs"`
 }
 type inventory struct {
+	schedule  string
+	configs   map[string][]string
 	accounts  map[string]bool
 	services  []core.Service
 	pods      []core.PodTemplateSpec
@@ -44,7 +47,7 @@ func Inspect(raw []byte, t Template, s Scenario) (Report, error) {
 	if !ok || Evaluate(t, s).Status != Eligible || len(raw) > 4<<20 {
 		return r, errors.New("invalid simulation")
 	}
-	if len(p.Credentials) > 0 || len(p.Dependencies) > 0 || p.Permissions.RuntimeAPIAccess || len(p.Permissions.ElevatedAccess) > 0 {
+	if len(p.Dependencies) > 0 || p.Permissions.RuntimeAPIAccess || len(p.Permissions.ElevatedAccess) > 0 {
 		return r, errors.New("requires separate capability adapter")
 	}
 	inv := inventory{accounts: map[string]bool{}, workloads: map[string]int{}, objects: map[string]bool{}}
@@ -76,7 +79,7 @@ func Inspect(raw []byte, t Template, s Scenario) (Report, error) {
 		r.Installer = append(r.Installer, Rule{kind, s.Intent.Namespace, []string{"get", "list", "watch", "create", "patch", "update", "delete"}})
 	}
 	for _, w := range p.Health.Workloads {
-		if inv.workloads[w.Kind] != w.Count {
+		if inv.workloads[w.Kind] != w.Count || w.Kind == "CronJob" && w.Schedule != inv.schedule {
 			return r, errors.New("workload count mismatch")
 		}
 		delete(inv.workloads, w.Kind)
@@ -130,6 +133,30 @@ func (inv *inventory) add(doc []byte, i Intent) (string, error) {
 	}
 	inv.objects[identity] = true
 	switch head.APIVersion + "/" + head.Kind {
+	case "batch/v1/CronJob":
+		var cron batch.CronJob
+		if yaml.UnmarshalStrict(doc, &cron) != nil {
+			return "", invalid
+		}
+		spec := cron.Spec
+		job := spec.JobTemplate.Spec
+		if spec.Suspend == nil || !*spec.Suspend || spec.ConcurrencyPolicy != batch.ForbidConcurrent || spec.Schedule == "" || spec.TimeZone != nil || job.ActiveDeadlineSeconds == nil || *job.ActiveDeadlineSeconds < 1 || *job.ActiveDeadlineSeconds > 300 || job.Template.Spec.RestartPolicy != core.RestartPolicyNever || job.Parallelism != nil || job.Completions != nil || job.ManagedBy != nil || job.Selector != nil || inv.schedule != "" {
+			return "", invalid
+		}
+		inv.schedule = spec.Schedule
+		inv.pods = append(inv.pods, job.Template)
+		inv.workloads[head.Kind]++
+		return "cronjobs.batch", nil
+	case "v1/ConfigMap":
+		var cm core.ConfigMap
+		if yaml.UnmarshalStrict(doc, &cm) != nil || len(cm.Data) == 0 || len(cm.BinaryData) > 0 || len(doc) > 256<<10 {
+			return "", invalid
+		}
+		if inv.configs == nil {
+			inv.configs = map[string][]string{}
+		}
+		inv.configs[m.Name] = slices.Sorted(maps.Keys(cm.Data))
+		return "configmaps", nil
 	case "v1/ServiceAccount":
 		var sa core.ServiceAccount
 		if yaml.UnmarshalStrict(doc, &sa) != nil || m.Name == "default" || sa.AutomountServiceAccountToken != nil && *sa.AutomountServiceAccountToken || len(sa.Secrets)+len(sa.ImagePullSecrets) > 0 {
@@ -180,18 +207,30 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 	}
 	vols := map[string]core.Volume{}
 	unmounted := map[string]bool{}
+	bindings, err := inv.attachments(p, i)
+	if err != nil {
+		return err
+	}
 	for _, v := range pod.Volumes {
-		if v.Name == "" || vols[v.Name].Name != "" || v.PersistentVolumeClaim == nil && v.EmptyDir == nil {
+		if v.Name == "" || vols[v.Name].Name != "" {
 			return unsafe
 		}
-		if v.PersistentVolumeClaim != nil {
+		src := v.VolumeSource
+		count := 0
+		for _, present := range []bool{src.EmptyDir != nil, src.PersistentVolumeClaim != nil, src.Secret != nil, src.ConfigMap != nil} {
+			if present {
+				count++
+			}
+		}
+		src.EmptyDir = nil
+		src.PersistentVolumeClaim = nil
+		src.Secret = nil
+		src.ConfigMap = nil
+		if count != 1 || src != (core.VolumeSource{}) {
+			return unsafe
+		}
+		if v.EmptyDir == nil {
 			unmounted[v.Name] = true
-		}
-		source := v.VolumeSource
-		source.PersistentVolumeClaim = nil
-		source.EmptyDir = nil
-		if source != (core.VolumeSource{}) || v.EmptyDir != nil && v.PersistentVolumeClaim != nil {
-			return unsafe
 		}
 		vols[v.Name] = v
 	}
@@ -207,11 +246,11 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 			}
 		}
 		images[c.Image] = true
-		if !strings.Contains(c.Image, "@sha256:") || len(c.EnvFrom)+len(c.VolumeDevices) > 0 {
+		if !strings.Contains(c.Image, "@sha256:") || len(c.VolumeDevices) > 0 || !bindings.imports(c) {
 			return unsafe
 		}
 		for _, e := range c.Env {
-			if e.ValueFrom != nil {
+			if !bindings.environment(e) {
 				return unsafe
 			}
 		}
@@ -225,16 +264,22 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 		}
 		for _, m := range c.VolumeMounts {
 			v, exists := vols[m.Name]
-			if !exists || m.MountPropagation != nil || m.SubPath != "" || m.SubPathExpr != "" {
+			if !exists || m.MountPropagation != nil || m.SubPath != "" && v.ConfigMap == nil && v.PersistentVolumeClaim == nil || m.SubPathExpr != "" {
 				return unsafe
 			}
 			if v.EmptyDir != nil {
 				continue
 			}
 			delete(unmounted, v.Name)
+			if v.ConfigMap != nil || v.Secret != nil {
+				if !bindings.mount(v, m) {
+					return unsafe
+				}
+				continue
+			}
 			claim := v.PersistentVolumeClaim
 			idx := slices.IndexFunc(p.Storage, func(b Mount) bool {
-				return b.Mount == m.MountPath && i.Answers[b.Input] == claim.ClaimName && b.ReadOnly == (m.ReadOnly || claim.ReadOnly)
+				return b.SubPath == m.SubPath && b.Mount == m.MountPath && i.Answers[b.Input] == claim.ClaimName && b.ReadOnly == (m.ReadOnly || claim.ReadOnly)
 			})
 			if idx < 0 {
 				return errors.New("unapproved claim or mount mode")
@@ -242,8 +287,8 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 			mounts[p.Storage[idx].Mount] = true
 		}
 	}
-	if len(unmounted) != 0 {
-		return errors.New("unmounted volume claim")
+	if len(unmounted) != 0 || !bindings.complete() {
+		return errors.New("unmounted volume or unused reference")
 	}
 	return nil
 }

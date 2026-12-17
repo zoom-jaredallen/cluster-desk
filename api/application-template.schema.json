@@ -546,6 +546,9 @@
         },
         "readOnly": {
           "type": "boolean"
+        },
+        "subPath": {
+          "type": "string"
         }
       },
       "required": [

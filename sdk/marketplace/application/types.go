@@ -87,6 +87,7 @@ type Size struct {
 }
 
 type Mount struct {
+	SubPath         string `json:"subPath,omitempty"`
 	Input           string `json:"input"`
 	Purpose         string `json:"purpose"`
 	Mount           string `json:"mount"`
