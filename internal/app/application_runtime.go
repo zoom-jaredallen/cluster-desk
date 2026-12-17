@@ -200,6 +200,8 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 				return drift("PersistentVolumeClaim/" + name)
 			}
 		}
+	}
+	if rec.ArchiveDigest != "" && rec.Flux == nil {
 		name := "chart-content-" + rec.Operation.Name
 		id := "ConfigMap/" + name
 		cm, e := api.ConfigMaps(ns).Get(ctx, name, meta.GetOptions{})

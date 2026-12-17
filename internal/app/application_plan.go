@@ -112,14 +112,15 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 }
 
 type preparedApplication struct {
-	httpPort      int
-	source        catalog.ApplicationSource
-	render        []byte
-	assessment    client.ApplicationAssessment
-	grant         applicationApproval
-	report        a.Report
-	values        []byte
-	archiveDigest string
+	httpPort       int
+	source         catalog.ApplicationSource
+	render         []byte
+	installObjects []byte
+	assessment     client.ApplicationAssessment
+	grant          applicationApproval
+	report         a.Report
+	values         []byte
+	archiveDigest  string
 }
 
 func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolver applicationResolver, ns string, in client.ApplicationIntent) (preparedApplication, error) {

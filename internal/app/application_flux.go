@@ -50,11 +50,22 @@ func (p fluxProfile) matches(o *u.Unstructured, ns string) bool {
 		return false
 	}
 	spec, _, _ := u.NestedMap(o.Object, "spec")
+	for key, value := range spec {
+		switch key {
+		case "url", "interval", "timeout", "ref", "layerSelector":
+		case "provider":
+			if value != "generic" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
 	ref, _, _ := u.NestedMap(spec, "ref")
 	layer, _, _ := u.NestedMap(spec, "layerSelector")
 	revision := field(o.Object, "status", "artifact", "revision")
 	return spec["url"] == p.URL && spec["suspend"] != true && spec["insecure"] != true && len(ref) == 1 && ref["digest"] == p.Manifest &&
-		layer["mediaType"] == helmLayer && layer["operation"] == "copy" && field(o.Object, "status", "artifact", "digest") == p.Archive &&
+		len(layer) == 2 && layer["mediaType"] == helmLayer && layer["operation"] == "copy" && field(o.Object, "status", "artifact", "digest") == p.Archive &&
 		(revision == p.Manifest || strings.HasSuffix(revision, "@"+p.Manifest))
 }
 
@@ -99,9 +110,7 @@ func (p fluxProfile) permissions(ctx context.Context, k *kube.Clients, ns string
 		}
 		resource, group, _ := strings.Cut(r.Resource, ".")
 		for _, verb := range r.Verbs {
-			request := &auth.SubjectAccessReview{Spec: auth.SubjectAccessReviewSpec{
-				User: "system:serviceaccount:" + ns + ":" + p.Account, Groups: []string{"system:serviceaccounts", "system:serviceaccounts:" + ns, "system:authenticated"},
-				ResourceAttributes: &auth.ResourceAttributes{Namespace: ns, Verb: verb, Resource: resource, Group: group}}}
+			request := p.accessReview(ns, auth.ResourceAttributes{Namespace: ns, Verb: verb, Resource: resource, Group: group})
 			answer, e := api.SubjectAccessReviews().Create(ctx, request, meta.CreateOptions{})
 			if e != nil {
 				return applicationDiscoveryFailure(e)
@@ -125,7 +134,7 @@ func (p fluxProfile) release(ns, name string, values []byte) (map[string]any, er
 	return map[string]any{"releaseName": name, "interval": "15m", "targetNamespace": ns, "storageNamespace": ns, "serviceAccountName": p.Account,
 		"chartRef": map[string]any{"kind": "OCIRepository", "name": p.Source}, "values": settings,
 		"install": map[string]any{"crds": "Skip", "disableHooks": true, "createNamespace": false},
-		"upgrade": map[string]any{"crds": "Skip", "disableHooks": true}}, nil
+		"test":    map[string]any{"enable": false}, "upgrade": map[string]any{"crds": "Skip", "disableHooks": true}}, nil
 }
 
 func inspectFluxRelease(rec applicationRecord, obj *u.Unstructured) applicationRecord {
@@ -153,4 +162,40 @@ func inspectFluxRelease(rec applicationRecord, obj *u.Unstructured) applicationR
 		rec.Operation.NextCheck = "Wait for the current HelmRelease generation and chart digest."
 	}
 	return rec
+}
+
+// Probe dangerous grants independently of the positive installer rules.
+// These samples supplement the operator's full role review. A denial in
+// kube-system alone cannot establish isolation from every namespace.
+func (p fluxProfile) checkScope(ctx context.Context, k *kube.Clients, ns string) error {
+	blocked := kube.E(409, "Verify a namespace-restricted Flux installer account before installing.")
+	api, err := k.AuthorizationV1()
+	if err != nil {
+		return blocked
+	}
+	for _, attr := range []auth.ResourceAttributes{
+		{Namespace: ns, Verb: "create", Group: "rbac.authorization.k8s.io", Resource: "rolebindings"},
+		{Namespace: ns, Verb: "create", Group: "helm.toolkit.fluxcd.io", Resource: "helmreleases"},
+		{Namespace: ns, Verb: "patch", Group: "source.toolkit.fluxcd.io", Resource: "ocirepositories"},
+		{Namespace: ns, Verb: "create", Resource: "pods"},
+		{Namespace: ns, Verb: "create", Resource: "serviceaccounts", Subresource: "token"},
+		{Namespace: "kube-system", Verb: "list", Resource: "secrets"},
+		{Verb: "create", Resource: "namespaces"},
+		{Verb: "create", Group: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"},
+	} {
+		req := p.accessReview(ns, attr)
+		answer, err := api.SubjectAccessReviews().Create(ctx, req, meta.CreateOptions{})
+		if err != nil || answer.Status.EvaluationError != "" || answer.Status.Allowed {
+			return blocked
+		}
+	}
+	return nil
+}
+
+func (p fluxProfile) accessReview(ns string, attr auth.ResourceAttributes) *auth.SubjectAccessReview {
+	return &auth.SubjectAccessReview{Spec: auth.SubjectAccessReviewSpec{
+		User:               "system:serviceaccount:" + ns + ":" + p.Account,
+		Groups:             []string{"system:serviceaccounts", "system:serviceaccounts:" + ns, "system:authenticated"},
+		ResourceAttributes: &attr,
+	}}
 }

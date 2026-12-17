@@ -24,7 +24,7 @@ import (
 
 const fixtureInstaller = "docker.io/rancher/klipper-helm@sha256:e2289066485f0bd74730401d3fbd91f6918c5e5bd100943aa743b6f39dfc3019"
 
-func stageQualification(t *testing.T, s *Server, p preparedApplication, in client.ApplicationIntent, archive []byte, snapshot installationSnapshot, renderer string) string {
+func stageQualification(t *testing.T, s *Server, p preparedApplication, in client.ApplicationIntent, archive []byte, snapshot installationSnapshot, renderer string, fluxInstaller ...string) string {
 	t.Helper()
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -32,6 +32,10 @@ func stageQualification(t *testing.T, s *Server, p preparedApplication, in clien
 	}
 	s.ApplicationQualificationKey = hex.EncodeToString(pub)
 	q := installationQualification{Format: qualificationFormat, Grant: p.grant, RootDigest: p.source.RootDigest, RootRevision: p.source.RootRevision, Release: in.Name, Archive: p.archiveDigest, Values: "sha256:" + deskDigest(p.values), Installer: fixtureInstaller, Snapshot: snapshot, Renderer: renderer}
+	if len(fluxInstaller) == 1 {
+		q.Format = fluxQualificationFormat
+		q.Installer = fluxInstaller[0]
+	}
 	b, err := json.Marshal(q)
 	if err != nil {
 		t.Fatal(err)
@@ -113,8 +117,12 @@ func TestApplicationAdmission(t *testing.T) {
 	rec.Fingerprints = fp
 	spec := map[string]any{"driver": "secret"}
 	rec.SpecDigest = a.Digest(spec)
-	for _, mode := range []string{"accepted", "denied", "image", "annotation", "override", "wrong-name", "unavailable"} {
+	for _, mode := range []string{"accepted", "flux", "flux-override", "denied", "image", "annotation", "override", "wrong-name", "unavailable"} {
 		t.Run(mode, func(t *testing.T) {
+			rec := rec
+			if strings.HasPrefix(mode, "flux") {
+				rec.Flux = &fluxProfile{}
+			}
 			count := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != "POST" || r.URL.Query().Get("dryRun") != "All" || r.URL.Query().Get("fieldValidation") != "Strict" || !strings.Contains(r.URL.Path, "/namespaces/media/") {
@@ -144,7 +152,10 @@ func TestApplicationAdmission(t *testing.T) {
 						obj.SetName("other")
 					}
 				}
-				if obj.GetKind() == "HelmChart" && mode == "override" {
+				if obj.GetKind() == "HelmRelease" && !strings.HasSuffix(r.URL.Path, "/helmreleases") {
+					t.Error("wrong controller")
+				}
+				if obj.GetKind() == "HelmChart" && mode == "override" || obj.GetKind() == "HelmRelease" && mode == "flux-override" {
 					_ = u.SetNestedField(obj.Object, "other", "spec", "valuesContent")
 				}
 				w.WriteHeader(201)
@@ -152,7 +163,8 @@ func TestApplicationAdmission(t *testing.T) {
 			}))
 			defer srv.Close()
 			err := admitApplication(t.Context(), kube.NewClients(srv.URL, srv.Client()), rec, spec, f.render)
-			if mode == "accepted" && (err != nil || count != 4) || mode != "accepted" && err == nil {
+			accepted := mode == "accepted" || mode == "flux"
+			if accepted && (err != nil || count != 4) || !accepted && err == nil {
 				t.Fatalf("%s count %d: %v", mode, count, err)
 			}
 		})
@@ -176,6 +188,9 @@ func TestQualifiedInstallationRechecksBeforeWriting(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/apis/custom.metrics.k8s.io/v1beta1":
+			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"custom.metrics.k8s.io/v1beta1","resources":[{"kind":"MetricValueList"}]}`)
+			return
 		case "/api", "/apis":
 			freshness := "Current"
 			if stale.Load() {
@@ -183,7 +198,7 @@ func TestQualifiedInstallationRechecksBeforeWriting(t *testing.T) {
 			}
 			items := `{"metadata":{},"versions":[{"version":"v1","freshness":"Current","resources":[{"responseKind":{"kind":"Service"}}]}]}`
 			if r.URL.Path == "/apis" {
-				items = fmt.Sprintf(`{"metadata":{"name":"apps"},"versions":[{"version":"v1","freshness":%q,"resources":[{"responseKind":{"kind":"Deployment"}}]}]},{"metadata":{"name":"helm.cattle.io"},"versions":[{"version":"v1","freshness":"Current","resources":[{"responseKind":{"kind":"HelmChart"}}]}]}`, freshness)
+				items = fmt.Sprintf(`{"metadata":{"name":"custom.metrics.k8s.io"},"versions":[{"version":"v1beta1","freshness":"Current"}]},{"metadata":{"name":"apps"},"versions":[{"version":"v1","freshness":%q,"resources":[{"responseKind":{"kind":"Deployment"}}]}]},{"metadata":{"name":"helm.cattle.io"},"versions":[{"version":"v1","freshness":"Current","resources":[{"responseKind":{"kind":"HelmChart"}}]}]}`, freshness)
 			}
 			fmt.Fprintf(w, `{"kind":"APIGroupDiscoveryList","apiVersion":"apidiscovery.k8s.io/v2","items":[%s]}`, items)
 			return

@@ -88,6 +88,14 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	if a.Digest(intent) != grant.IntentDigest || len(raw) == 0 || fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) != grant.RenderDigest {
 		return emptyAssessment("unverified", "render", "A reviewed render is required for these exact settings.")
 	}
+	if grant.Reconciler == "flux" && slices.Equal(pkg.Template.Spec.Compatibility.Reconcilers, []string{"flux"}) && pkg.Template.Spec.Distribution.ManifestDigest != "" {
+		var filterErr error
+		raw, filterErr = a.FluxInstallObjects(raw, pkg.Template.Spec.Distribution)
+		if filterErr != nil {
+			return emptyAssessment("blocked", "render", "Verify the chart hooks before installing.")
+		}
+	}
+	prepared.installObjects = raw
 	pod, replicas, service, ok := privateWorkload(raw)
 	if !ok || replicas != 1 {
 		return emptyAssessment("unverified", "workload", "Verify placement rules and replica count for this workload.")

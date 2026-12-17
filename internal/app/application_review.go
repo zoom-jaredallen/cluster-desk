@@ -160,7 +160,17 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 			if discoveryErr != nil {
 				return discoveryErr
 			}
+			var installer string
+			if prepared.grant.Reconciler == "flux" {
+				installer, snapshot.FluxControllers, err = fluxControllers(ctx, k)
+				if err != nil {
+					return err
+				}
+			}
 			input, proof, err = s.qualifiedInput(prepared, in.Intent, snapshot)
+			if err == nil && installer != "" && input.image != installer {
+				return kube.E(409, "Flux installer changed. Recheck the qualification.")
+			}
 		}
 		if err != nil {
 			return err
@@ -175,6 +185,11 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 			if rec.Flux == nil {
 				return kube.E(409, "Missing Flux source identity")
 			}
+			if e.qualify == nil {
+				if err := rec.Flux.checkScope(ctx, k, scope.Namespace); err != nil {
+					return err
+				}
+			}
 			if rec.Flux.Git {
 				rec.Operation.Delivery = "git"
 			}
@@ -182,7 +197,8 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		rec.SpecDigest = a.Digest(spec)
 		rec.Objects = prepared.report.Objects
 		rec.HTTPPort = prepared.httpPort
-		rec.Fingerprints, err = runtimeFingerprints(prepared.render)
+		objects := prepared.installObjects
+		rec.Fingerprints, err = runtimeFingerprints(objects)
 		if err != nil || len(rec.Fingerprints) != len(rec.Objects) {
 			return kube.E(409, "Reviewed inventory changed")
 		}
@@ -194,7 +210,7 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 					rec.ClaimUIDs[answer.Name] = answer.UID
 				}
 			}
-			if err := admitApplication(ctx, k, rec, spec, prepared.render); err != nil {
+			if err := admitApplication(ctx, k, rec, spec, objects); err != nil {
 				return err
 			}
 		}

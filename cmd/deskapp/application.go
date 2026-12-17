@@ -289,6 +289,12 @@ func (c *candidate) render(root *os.Root, s app.Scenario) error {
 	if err != nil {
 		return err
 	}
+	if s.Snapshot.Reconciler == "flux" && slices.Equal(c.Template.Spec.Compatibility.Reconcilers, []string{"flux"}) && c.Template.Spec.Distribution.ManifestDigest != "" {
+		manifests, err = app.FluxInstallObjects(manifests, c.Template.Spec.Distribution)
+		if err != nil {
+			return err
+		}
+	}
 	c.Report, err = app.Inspect(manifests, c.Template, s)
 	if err != nil {
 		return fmt.Errorf("render: %w", err)

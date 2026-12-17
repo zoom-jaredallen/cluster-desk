@@ -33,6 +33,24 @@ class QualificationRequest(unittest.TestCase):
         self.assertEqual(request["archive"], digest(self.chart))
         self.assertEqual(request["values"], digest(b"values"))
 
+    def test_flux_request_is_separate(self):
+        self.grant.update(reconciler="flux", installerRole="", flux=dict(
+            source="approved", sourceUID="source-uid", account="installer", accountUID="sa-uid",
+            url="oci://ghcr.io/example/charts/demo", archive=digest(self.chart),
+            manifest=digest(b"manifest"), git=False))
+        self.inputs["installer"] = "ghcr.io/fluxcd/helm-controller@" + digest(b"helm")
+        self.inputs["evidence"]["snapshot"]["fluxControllers"] = digest(b"pair")
+        self.assertEqual(prepare(**self.inputs)[1]["format"], "clusterdesk/flux-private-install-v1")
+        for key, value in [("git", True), ("archive", digest(b"other")), ("account", "default"),
+                           ("sourceUID", ""), ("manifest", "latest"), ("url", "https://example.org")]:
+            args = deepcopy(self.inputs)
+            args["grant"]["flux"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                prepare(**args)
+        self.inputs["evidence"]["snapshot"].pop("fluxControllers")
+        with self.assertRaises(ValueError):
+            prepare(**self.inputs)
+
     def test_mismatches(self):
         for name, value in (("render", b"modified"), ("archive", b"modified"), ("installer", "tag"),
                             ("revision", 0), ("root", "stale"), ("grant.reconciler", "flux"),

@@ -15,6 +15,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	discovery "k8s.io/api/apidiscovery/v2"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	strict "sigs.k8s.io/json"
 )
 
@@ -25,8 +26,9 @@ const qualificationFormat = "clusterdesk/k3s-private-install-v1"
 var qualificationDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type installationSnapshot struct {
-	Kubernetes   string `json:"kubernetes"`
-	Capabilities string `json:"capabilities"`
+	FluxControllers string `json:"fluxControllers,omitempty"`
+	Kubernetes      string `json:"kubernetes"`
+	Capabilities    string `json:"capabilities"`
 }
 
 type installationQualification struct {
@@ -92,11 +94,29 @@ func installationCapabilities(ctx context.Context, k *kube.Clients) (installatio
 				return snapshot, unavailable
 			}
 			for _, v := range group.Versions {
-				if v.Freshness != "Current" || v.Version == "" || len(v.Resources) == 0 {
+				if v.Freshness != "Current" || v.Version == "" {
 					return snapshot, unavailable
 				}
 				gv := strings.TrimPrefix(group.Name+"/"+v.Version, "/")
 				caps = append(caps, gv)
+				// Some custom metrics adapters advertise a current version but
+				// enumerate their metrics only on the version discovery URL.
+				if len(v.Resources) == 0 {
+					if path != "/apis" || gv != "custom.metrics.k8s.io/v1beta1" {
+						return snapshot, unavailable
+					}
+					raw, err := rest.Get().AbsPath("/apis/custom.metrics.k8s.io/v1beta1").DoRaw(ctx)
+					var metrics meta.APIResourceList
+					if err != nil || len(raw) > 8<<20 || json.Unmarshal(raw, &metrics) != nil || metrics.Kind != "APIResourceList" || metrics.GroupVersion != gv || len(metrics.APIResources) == 0 {
+						return snapshot, unavailable
+					}
+					for _, metric := range metrics.APIResources {
+						if metric.Kind != "MetricValueList" {
+							return snapshot, unavailable
+						}
+					}
+					caps = append(caps, gv+"/MetricValueList")
+				}
 				for _, r := range v.Resources {
 					if r.ResponseKind != nil && r.ResponseKind.Kind != "" {
 						caps = append(caps, gv+"/"+r.ResponseKind.Kind)
@@ -115,10 +135,10 @@ func installationCapabilities(ctx context.Context, k *kube.Clients) (installatio
 // Reopen every file on both review and confirm. Bind the exact signed record
 // to the review ticket, including the renderer identity and source revision.
 func (s *Server) qualifiedInput(p preparedApplication, in client.ApplicationIntent, snapshot installationSnapshot) (controllerInput, string, error) {
-	denied := kube.E(409, "No matching K3s qualification for these inputs. Recheck the private installation policy.")
+	denied := kube.E(409, "No matching controller qualification for these inputs. Recheck the private installation policy.")
 	var empty controllerInput
 	key, err := hex.DecodeString(s.ApplicationQualificationKey)
-	if err != nil || len(key) != ed25519.PublicKeySize || p.grant.Reconciler != "k3s" || p.grant.Flux != nil || p.grant.Pin != in.Package || p.grant.Profile != in.Profile || p.grant.Signer != p.source.Signer || p.source.RootRevision < 1 || p.source.RootDigest == "" {
+	if err != nil || len(key) != ed25519.PublicKeySize || p.grant.Pin != in.Package || p.grant.Profile != in.Profile || p.grant.Signer != p.source.Signer || p.source.RootRevision < 1 || p.source.RootDigest == "" {
 		return empty, "", denied
 	}
 	root, err := os.OpenRoot(s.ApplicationPolicyDir)
@@ -134,9 +154,9 @@ func (s *Server) qualifiedInput(p preparedApplication, in client.ApplicationInte
 	}
 	var q installationQualification
 	problems, err := strict.UnmarshalStrict(data, &q)
-	if err != nil || len(problems) > 0 || q.Format != qualificationFormat || a.Digest(q.Grant) != a.Digest(p.grant) ||
+	if err != nil || len(problems) > 0 || !q.validController() || a.Digest(q.Grant) != a.Digest(p.grant) ||
 		q.RootDigest != p.source.RootDigest || q.RootRevision != p.source.RootRevision || q.Snapshot != snapshot ||
-		!qualificationDigest.MatchString(q.Renderer) || !pinnedInstaller.MatchString(q.Installer) || q.Release != in.Name ||
+		!qualificationDigest.MatchString(q.Renderer) || q.Release != in.Name ||
 		q.Archive != p.archiveDigest || q.Values != "sha256:"+deskDigest(p.values) || q.Grant.RenderDigest != "sha256:"+deskDigest(p.render) {
 		return empty, "", denied
 	}

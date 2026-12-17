@@ -48,7 +48,7 @@ func admitApplication(ctx context.Context, k *kube.Clients, rec applicationRecor
 		"apps/v1/Deployment":  {Group: "apps", Version: "v1", Resource: "deployments"},
 		"apps/v1/StatefulSet": {Group: "apps", Version: "v1", Resource: "statefulsets"},
 	}
-	if rec.Flux != nil || len(rec.Fingerprints) == 0 || rec.SpecDigest != a.Digest(spec) {
+	if rec.Flux != nil && rec.Flux.Git || len(rec.Fingerprints) == 0 || rec.SpecDigest != a.Digest(spec) {
 		return changed
 	}
 	remaining := maps.Clone(rec.Fingerprints)
@@ -99,7 +99,7 @@ func admitApplication(ctx context.Context, k *kube.Clients, rec applicationRecor
 	if len(remaining) != 0 {
 		return changed
 	}
-	owner, err := check(applicationChart, controllerObject(rec, spec))
+	owner, err := check(rec.resource(), controllerObject(rec, spec))
 	if err != nil {
 		return err
 	}

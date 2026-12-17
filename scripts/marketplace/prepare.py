@@ -1,4 +1,4 @@
-"""Build an unsigned K3s qualification request for independent offline review."""
+"""Build an unsigned private installation qualification request for independent offline review."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -16,7 +16,23 @@ def unique(items):
 
 
 def prepare(grant, evidence, render, archive, root, revision, installer):
-    if grant["reconciler"] != "k3s" or grant.get("flux") or grant["installerRole"] != "cluster-admin":
+    controller = grant["reconciler"]
+    source = grant.get("flux")
+    pair = evidence["snapshot"].get("fluxControllers", "")
+    sha = r"sha256:[0-9a-f]{64}"
+    if controller == "k3s":
+        if source is not None or grant["installerRole"] != "cluster-admin" or pair:
+            raise ValueError("unexpected K3s policy")
+        image = r"docker\.io/rancher/klipper-helm@"
+    elif controller == "flux":
+        if (not source or grant["installerRole"] or source.get("git") is not False or
+                not all(source.get(k) for k in ("source", "sourceUID", "account", "accountUID")) or
+                source["account"] == "default" or not source["url"].startswith("oci://") or
+                not re.fullmatch(sha, source["manifest"]) or not re.fullmatch(sha, pair) or
+                source["archive"] != evidence["archive"]):
+            raise ValueError("expected direct, immutable Flux source and restricted installer")
+        image = r"ghcr\.io/fluxcd/helm-controller@"
+    else:
         raise ValueError("unsupported controller")
     if (evidence["namespace"] != grant["namespace"] or not grant["namespaceUID"] or
             evidence["renderDigest"] != grant["renderDigest"] or digest(render) != grant["renderDigest"] or
@@ -24,7 +40,7 @@ def prepare(grant, evidence, render, archive, root, revision, installer):
         raise ValueError("target, render or chart changed")
     if datetime.fromisoformat(grant["validUntil"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
         raise ValueError("approval expired")
-    if not re.fullmatch(r"docker\.io/rancher/klipper-helm@sha256:[0-9a-f]{64}", installer) or revision < 1:
+    if not re.fullmatch(image + sha, installer) or revision < 1:
         raise ValueError("controller image or catalog revision missing")
     for value in (grant["package"]["digest"], grant["intentDigest"], root, evidence["values"],
                   evidence["snapshot"]["capabilities"], evidence["renderer"]):
@@ -32,7 +48,7 @@ def prepare(grant, evidence, render, archive, root, revision, installer):
             raise ValueError("missing immutable input")
     stem = digest(canonical([grant["cluster"], grant["namespace"], grant["package"], grant["profile"]]))[7:]
     request = {k: evidence[k] for k in ("renderer", "snapshot", "archive", "values", "release")}
-    request.update(format="clusterdesk/k3s-private-install-v1", grant=grant,
+    request.update(format=f"clusterdesk/{controller}-private-install-v1", grant=grant,
                    rootDigest=root, rootRevision=revision, installer=installer)
     return stem, request
 
