@@ -1,7 +1,16 @@
 # Helm applications
 
-Open **Marketplace → Applications**, choose an application namespace and
-select **Configure**. The charts are maintained by Cluster Desk. They use
+Open **Marketplace → Discover**. Use the search field or filter by category and architecture. The illustrated **Applications** tile shows the full signed directory. The website link opens the project’s site. Select **Install** to inspect the package and chart, then **Configure** to check settings. Installation requires a separate review and confirmation.
+
+Setup proposes the chart namespace or the lowercase application ID. You can start from **All namespaces**. Keep the proposed namespace for the private lab catalog, choose the designated bound volumes when prompted and review the access and storage changes. A pending listing explains which check is outstanding.
+
+Operators can read about [signed listings and local icons](development/marketplace-presentation.md). A missing signed catalog leaves the app shelf empty. Check the repository configuration and publisher trust before retrying.
+
+## Legacy Cluster Desk charts
+
+The following instructions apply to existing legacy releases and saved management links. NGINX, Pi-hole and Home Assistant no longer appear as built-in offers on Discover.
+
+The charts are maintained by Cluster Desk. They use
 pinned upstream image indexes for ARM64 and AMD64. Chart versions describe
 the deployment templates. Version 1.1.0 adds a five-minute startup probe
 to the readiness check in 1.0.0. Both versions use the same image per app.

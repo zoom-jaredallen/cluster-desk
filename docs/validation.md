@@ -1,5 +1,29 @@
 # Cluster Desk qualification · 17 December 2026
 
+## 1.5 RC66 Signed Marketplace discovery
+
+17 December 2026 · [Host 4f5f957](https://github.com/zoom-jaredallen/cluster-desk/commit/4f5f957e188b791a16862184ba2a212d3a6aa38d) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49999643469) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50000263198) · [Kubelab 09e1aedd](https://github.com/zoom-jaredallen/kubelab/commit/09e1aedd5c75e994977b87a4110b8ae1c77c982b)
+
+The tagged RC66 image passed both native jobs, both developer kit jobs and Chromium. The independent verifier matched the workflow’s image index, chart pins, platform manifests and all eight artifact hashes. This is a lab image. The signed display files and project artwork remain in the private lab repositories.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture index | `sha256:ee1b16e231c5e03451846a10988c9a5c1fd645c646f3cf675650f1d8e9a21cf3` |
+| amd64 | `sha256:182e92822ac5f20a158638e283e21c8d0390a991bf072eb46d6f34c5342a08b8` |
+| arm64 | `sha256:7b4fdf4881bfd1d727d0796247a5115627f32bd8583a328375e177df445756c4` |
+| cluster-desk-1.5.0-rc.66.tgz | `90b4c0f5e445d32cade340785d4f643ecc4fb5147493cccdc2a61d5e96ee87d0` |
+| cluster-desk-values.yaml | `dae7f02ae71b1185e95e0a892420a3fc6c61b43fcc122cd965c26dfa0edad21b` |
+| deskapp-darwin-amd64.tar.gz | `2ce1bcb3a47337d3840feb71e9d85639c420ad0a3849452e3fdbc0692e33c6e8` |
+| deskapp-darwin-arm64.tar.gz | `a00b5703ebb6ce3b7dbab8509e676f48b959ff58db56b1d47565cf799f7ced19` |
+| deskapp-linux-amd64.tar.gz | `c654dce75bd00e267cb2dc5df2fce2bb93a11edce44bf2a44ee3b6b02df89a35` |
+| deskapp-linux-arm64.tar.gz | `92bb420048be89fb63b129617a9cac8b51a9065cf65427509ef8a43fa97a6336` |
+| offline-amd64.tar.gz | `e96ad50a723d91957bcc0b0a058615d6a15a2e3201b4644101c77e724634a884` |
+| offline-arm64.tar.gz | `5a2ec67c8d47f86f781f85a177b4633437546af7cae07cf28ccab431940e6e7d` |
+
+Pi5 upgraded directly from Helm revision 33 to 34. Kubelab reconciled through Flux from revision 149 to 151. Both ran the verified image on ARM64 with zero initial restarts. The Pi5 host PVC identity and Kubelab PVCs, guest identities, scheduled jobs and sampled permissions were preserved. All 19 designated application claims remained bound.
+
+See [RC66 checks and limits](candidate-qualification.md#15-rc66-signed-marketplace-discovery). To recover Kubelab, restore the paired chart, image and catalog mount from GitOps revision `c7a06940`. For Pi5 use the retained release revision 33 with its RC65 mounts. Retain the previous immutable ConfigMaps until rollback is no longer needed.
+
 ## 1.5 RC65 Guided Marketplace testing
 
 17 December 2026 · [Host 1585fe5](https://github.com/zoom-jaredallen/cluster-desk/commit/1585fe55ebd8c8b459e5116b488b4ece23ac65ef) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49972981782) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49974201428) · [Catalog abb7607](https://github.com/zoom-jaredallen/cluster-desk-apps/commit/abb7607f3d191456d9fd52c245a862f1fa0e7e55) · [Catalog checks](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/49973510706)

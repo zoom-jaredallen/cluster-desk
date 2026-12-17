@@ -2,6 +2,16 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC66 Signed Marketplace discovery
+
+17 December 2026 · [Host 4f5f957](https://github.com/zoom-jaredallen/cluster-desk/commit/4f5f957e188b791a16862184ba2a212d3a6aa38d) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49999643469) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50000263198) · [Kubelab 09e1aedd](https://github.com/zoom-jaredallen/kubelab/commit/09e1aedd5c75e994977b87a4110b8ae1c77c982b)
+
+**Lab testing only.** Both labs expose 11 signed listings. Nine K3s app configurations reached installation review in each lab. Kubelab also reviewed Seerr through Flux. Pi5 lacks Flux. Plex remains blocked for account claim and playback. The existing namespace grants expire on 24 December 2026. No new applications were installed by this check.
+
+The server verified each mounted file and eligible plan against its lab scope. Chromium exercised the 19 setup paths using captured lab responses with confirmation disabled. Kubelab also passed authenticated ingress checks, the AI filter, all 11 icons and links, and ten guided installation reviews in a live browser. Pi5 served 17 matching frontend assets and denied unauthenticated catalog access. Its ingress certificate was not trusted on the test machine. The Pi5 route checks used the verified mounts and scoped service account without a signed-in browser session.
+
+A local regression check initially read a stale volume option while its replacement was still loading. The [test-only follow-up](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50000980629) waits for the new UID and verifies the old UID is absent. All 272 browser tests and the separate certificate platform test passed. The illustrated home layout was checked at 390, 1440 and 2880 pixels in both themes.
+
 ## 1.5 RC65 Guided Marketplace testing
 
 17 December 2026 · [Host 1585fe5](https://github.com/zoom-jaredallen/cluster-desk/commit/1585fe55ebd8c8b459e5116b488b4ece23ac65ef) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49972981782) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/49974201428) · [Catalog abb7607](https://github.com/zoom-jaredallen/cluster-desk-apps/commit/abb7607f3d191456d9fd52c245a862f1fa0e7e55) · [Catalog checks](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/49973510706)
