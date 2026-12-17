@@ -171,3 +171,55 @@ func TestRenderOutputLimit(t *testing.T) {
 		t.Fatal("output limit bypassed")
 	}
 }
+
+func TestVendoredTemplateLibrary(t *testing.T) {
+	for _, mode := range []string{"library", "missing", "application", "nested", "resources", "lock", "other", "undeclared"} {
+		t.Run(mode, func(t *testing.T) {
+			var b bytes.Buffer
+			gz := gzip.NewWriter(&b)
+			tw := tar.NewWriter(gz)
+			add := func(name, data string) {
+				if err := tw.WriteHeader(&tar.Header{Name: "demo/" + name, Mode: 0600, Size: int64(len(data))}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := tw.Write([]byte(data)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dep := "dependencies:\n- name: common\n  version: 0.4.*\n  repository: oci://ghcr.io/example/charts\n"
+			lock := strings.Replace(dep, "0.4.*", "0.4.5", 1)
+			if mode == "undeclared" {
+				dep = ""
+			}
+			if mode == "lock" {
+				lock = strings.Replace(lock, "0.4.5", "0.4.6", 1)
+			}
+			add("Chart.yaml", "name: demo\nversion: 1.0.0\n"+dep)
+			add("Chart.lock", lock)
+			child := "apiVersion: v2\ntype: library\nname: common\nversion: 0.4.5\n"
+			if mode == "application" {
+				child = strings.Replace(child, "library", "application", 1)
+			}
+			if mode == "nested" {
+				child += dep
+			}
+			if mode != "missing" {
+				add("charts/common/Chart.yaml", child)
+			}
+			add("charts/common/templates/_labels.tpl", "")
+			if mode == "resources" {
+				add("charts/common/templates/service.yaml", "kind: Service")
+			}
+			if mode == "other" {
+				add("charts/other/Chart.yaml", child)
+			}
+			if tw.Close() != nil || gz.Close() != nil {
+				t.Fatal("archive")
+			}
+			err := checkChart(b.Bytes(), app.Distribution{Name: "demo", Version: "1.0.0"})
+			if (err == nil) != (mode == "library") {
+				t.Fatal(mode, err)
+			}
+		})
+	}
+}

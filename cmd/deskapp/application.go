@@ -150,13 +150,14 @@ func inspectChart(b []byte, d app.Distribution, info *chartInfo) error {
 	defer gz.Close()
 	tr := tar.NewReader(io.LimitReader(gz, 32<<20))
 	seen := map[string]bool{}
+	var library libraryInspection
 	meta := d.Name + "/Chart.yaml"
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
-		if err != nil || h.Typeflag != tar.TypeReg || len(seen) >= 1024 || seen[h.Name] || !strings.HasPrefix(h.Name, d.Name+"/") || path.Clean(h.Name) != h.Name || strings.Contains(h.Name, "\\") || strings.Contains(h.Name, "/charts/") {
+		if err != nil || h.Typeflag != tar.TypeReg || len(seen) >= 1024 || seen[h.Name] || !strings.HasPrefix(h.Name, d.Name+"/") || path.Clean(h.Name) != h.Name || strings.Contains(h.Name, "\\") || !library.inspect(strings.TrimPrefix(h.Name, d.Name+"/"), tr) {
 			return invalid
 		}
 		seen[h.Name] = true
@@ -169,17 +170,18 @@ func inspectChart(b []byte, d app.Distribution, info *chartInfo) error {
 			var chart struct {
 				Name, Version string
 				AppVersion    string `yaml:"appVersion"`
-				Dependencies  []any
+				Dependencies  []chartDependency
 			}
-			if yaml.NewDecoder(tr).Decode(&chart) != nil || chart.Name != d.Name || chart.Version != d.Version || len(chart.Dependencies) > 0 {
+			if yaml.NewDecoder(tr).Decode(&chart) != nil || chart.Name != d.Name || chart.Version != d.Version {
 				return invalid
 			}
+			library.declared = chart.Dependencies
 			if info != nil {
 				info.version = chart.AppVersion
 			}
 		}
 	}
-	if !seen[meta] {
+	if !seen[meta] || !library.valid() {
 		return invalid
 	}
 	return nil
