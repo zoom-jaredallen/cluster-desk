@@ -13686,7 +13686,9 @@ test("Apps links to Marketplace with one search and the same application scope",
       });
   }
   await page.getByRole("searchbox", { name: "Search apps" }).fill("Pi-hole");
-  await page.getByRole("link", { name: "Browse Pi-hole" }).click();
+  assert.equal(await page.getByRole("link", { name: "Browse Pi-hole" }).count(), 0);
+  // Saved legacy links still support managing existing releases.
+  await page.goto(base + "/#/marketplace?namespace=lab&view=applications&chart=pihole");
   await page.getByRole("button", { name: "Configure Pi-hole" }).waitFor();
   assert.equal(
     await page.locator(".helm-target input,.helm-target select").count(),

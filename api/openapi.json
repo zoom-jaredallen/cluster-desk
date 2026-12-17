@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.65",
+    "version": "1.5.0-rc.66",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -335,6 +335,50 @@
         }
       }
     },
+    "/api/v1/marketplace/icons/{digest}": {
+      "get": {
+        "operationId": "getMarketplaceIcon",
+        "parameters": [
+          {
+            "name": "digest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified local application icon",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplace/applications": {
       "get": {
         "operationId": "listMarketplaceApplications",
@@ -384,6 +428,14 @@
             "required": false,
             "schema": {
               "type": "string"
+            },
+            "in": "query"
+          },
+          {
+            "name": "signed",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             },
             "in": "query"
           }
@@ -10845,6 +10897,24 @@
           },
           "reason": {
             "type": "string"
+          },
+          "website": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "iconDigest": {
+            "type": "string"
+          },
+          "blocked": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

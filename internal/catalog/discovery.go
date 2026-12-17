@@ -48,17 +48,18 @@ type Listing struct {
 	Versions   []client.ApplicationVersion `json:"versions"`
 }
 type source struct {
-	history      map[string][]client.ApplicationVersion
-	root         ApplicationRoot
-	signer, hash string
-	verified     time.Time
-	rows         []client.ApplicationSummary
+	history                        map[string][]client.ApplicationVersion
+	root                           ApplicationRoot
+	signer, hash, presentationHash string
+	verified                       time.Time
+	rows                           []client.ApplicationSummary
 }
 type indexed struct {
 	row    client.ApplicationSummary
 	search string
 }
 type directoryState struct {
+	icons              map[string]bool
 	sources            map[string]*source
 	rows               []indexed
 	categories         []string
@@ -169,22 +170,25 @@ func (d *Discovery) stage(ctx context.Context, files fs.FS, repo string, authori
 		return nil, ErrSource
 	}
 	signer := ""
+	var key ed25519.PublicKey
 	for _, a := range authorities {
 		if trusted(a, r) && ed25519.Verify(a.Key, raw, signature) {
 			signer = a.Fingerprint
+			key = a.Key
 			break
 		}
 	}
 	if signer == "" {
 		return nil, ErrSource
 	}
-	if old != nil && h == old.hash && signer == old.signer {
+	cards, cardHash := presentation(files, repo, h, key)
+	if old != nil && h == old.hash && signer == old.signer && old.presentationHash == cardHash {
 		return old, nil
 	}
 	if !compatible(r.MinHost) {
 		return nil, ErrSource
 	}
-	staged := &source{history: map[string][]client.ApplicationVersion{}, root: r, hash: h, signer: signer, verified: time.Now().UTC()}
+	staged := &source{presentationHash: cardHash, history: map[string][]client.ApplicationVersion{}, root: r, hash: h, signer: signer, verified: time.Now().UTC()}
 	last := ""
 	for _, ref := range r.Shards {
 		if ctx.Err() != nil {
@@ -207,11 +211,15 @@ func (d *Discovery) stage(ctx context.Context, files fs.FS, repo string, authori
 			}
 			last = l.ID
 			staged.history[l.ID] = l.Versions
-			staged.rows = append(staged.rows, client.ApplicationSummary{
+			row := client.ApplicationSummary{
 				Publisher: r.Publisher, Repository: repo, Id: l.ID, Title: l.Title, Categories: l.Categories,
 				Version: l.Versions[0].Version, Digest: l.Versions[0].Digest,
 				Architectures: []string{"amd64", "arm64"}, Reason: inventoryReason,
-			})
+			}
+			if c := cards[l.ID]; c.Digest == row.Digest {
+				row.Description, row.Website, row.IconDigest, row.Tags, row.Blocked = c.Description, c.Website, c.IconDigest, c.Tags, c.Blocked
+			}
+			staged.rows = append(staged.rows, row)
 		}
 	}
 	return staged, nil
@@ -285,6 +293,7 @@ func (d *Discovery) Refresh(ctx context.Context, files fs.FS, trust *marketplace
 func (d *Discovery) current() *directoryState { d.mu.RLock(); defer d.mu.RUnlock(); return d.state }
 
 func (d *Discovery) replace(state *directoryState) {
+	state.icons = map[string]bool{}
 	categories := map[string]bool{}
 	seen := map[string]bool{}
 	add := func(r client.ApplicationSummary) {
@@ -293,15 +302,19 @@ func (d *Discovery) replace(state *directoryState) {
 			return
 		}
 		seen[key] = true
-		for _, c := range r.Categories {
+		if r.IconDigest != "" {
+			state.icons[r.IconDigest] = true
+		}
+		facets := slices.Concat(r.Categories, r.Tags)
+		for _, c := range facets {
 			categories[c] = true
 		}
-		state.rows = append(state.rows, indexed{r, strings.ToLower(r.Title + " " + r.Id + " " + r.Publisher + " " + strings.Join(r.Categories, " "))})
+		state.rows = append(state.rows, indexed{r, strings.ToLower(r.Title + " " + r.Id + " " + r.Publisher + " " + strings.Join(facets, " ") + " " + r.Description)})
 	}
 	var revision strings.Builder
 	for _, key := range slices.Sorted(maps.Keys(state.sources)) {
 		s := state.sources[key]
-		fmt.Fprintln(&revision, key, s.hash, s.signer)
+		fmt.Fprintln(&revision, key, s.hash, s.signer, s.presentationHash)
 		when := s.verified.Format(time.RFC3339)
 		if state.verified == "" || when < state.verified {
 			state.verified = when

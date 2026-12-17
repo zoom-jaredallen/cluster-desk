@@ -135,6 +135,11 @@ type ApplicationSummary struct {
 	Categories    []string `json:"categories"`
 	Installable   bool     `json:"installable"`
 	Reason        string   `json:"reason"`
+	Website       string   `json:"website,omitempty"`
+	Description   string   `json:"description,omitempty"`
+	IconDigest    string   `json:"iconDigest,omitempty"`
+	Blocked       string   `json:"blocked,omitempty"`
+	Tags          []string `json:"tags,omitempty"`
 }
 
 type ApplicationPage struct {

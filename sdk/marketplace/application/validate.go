@@ -54,11 +54,8 @@ func (t Template) Validate() error {
 	if t.APIVersion != Version || t.Kind != "ApplicationTemplate" {
 		return fmt.Errorf("unsupported apiVersion or kind")
 	}
-	if m.Website != "" {
-		home, err := url.Parse(m.Website)
-		if err != nil || !validURL(m.Website, false) || len(m.Website) > 512 || strings.ContainsAny(m.Website, "\\?#") || home.Port() != "" || home.RawPath != "" || strings.Contains(home.Path, "//") || strings.Contains(home.Path, ":") {
-			return fmt.Errorf("invalid project website")
-		}
+	if m.Website != "" && !ValidWebsite(m.Website) {
+		return fmt.Errorf("invalid project website")
 	}
 	if !id(m.ID) || !version.MatchString(m.Version) || m.Title == "" || m.Description == "" || len(m.Categories) == 0 || !unique(m.Categories) || !validURL(m.Documentation, false) || m.Icon != "" && m.Icon != "icon.svg" {
 		return fmt.Errorf("invalid metadata")
@@ -324,3 +321,11 @@ func (p Profile) dependencies(fields map[string]Input) error {
 }
 
 func hasKey(seen map[string]bool, key string) bool { _, ok := seen[key]; return ok }
+
+// ValidWebsite restricts project links to plain HTTPS destinations.
+func ValidWebsite(website string) bool {
+	home, err := url.Parse(website)
+	return err == nil && validURL(website, false) && len(website) <= 512 &&
+		!strings.ContainsAny(website, "\\?#") && home.Port() == "" && home.RawPath == "" &&
+		!strings.Contains(home.Path, "//") && !strings.Contains(home.Path, ":")
+}

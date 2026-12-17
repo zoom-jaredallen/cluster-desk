@@ -56,7 +56,7 @@ func (d *Discovery) Search(ctx context.Context, q ApplicationQuery) (client.Appl
 		}
 		v := state.rows[j]
 		row := v.row
-		if !q.IncludeLegacy && row.Reason != inventoryReason || !strings.Contains(v.search, q.Text) || q.Category != "" && !slices.Contains(row.Categories, q.Category) || q.Publisher != "" && q.Publisher != row.Publisher || q.Architecture != "" && !slices.Contains(row.Architectures, q.Architecture) {
+		if !q.IncludeLegacy && row.Reason != inventoryReason || !strings.Contains(v.search, q.Text) || q.Category != "" && !slices.Contains(row.Categories, q.Category) && !slices.Contains(row.Tags, q.Category) || q.Publisher != "" && q.Publisher != row.Publisher || q.Architecture != "" && !slices.Contains(row.Architectures, q.Architecture) {
 			continue
 		}
 		wire, _ := json.Marshal(row)
@@ -85,6 +85,9 @@ func (k ApplicationIdentity) resolve(state *directoryState) (client.ApplicationS
 			row := src.rows[idx]
 			for _, v := range src.history[k.ID] {
 				if v.Version == k.Version && v.Digest == k.Digest {
+					if row.Digest != k.Digest {
+						row.Description, row.Website, row.IconDigest, row.Blocked, row.Tags = "", "", "", "", nil
+					}
 					row.Version = k.Version
 					row.Digest = k.Digest
 					return row, nil
@@ -229,7 +232,7 @@ func (d *Discovery) Resolve(ctx context.Context, k ApplicationIdentity) (Verifie
 
 func projectApplication(pkg VerifiedApplication, row client.ApplicationSummary, versions []client.ApplicationVersion) client.ApplicationDetail {
 	t := pkg.Template
-	detail := client.ApplicationDetail{UpstreamStable: t.Spec.Distribution.UpstreamStable, Website: t.Metadata.Website, Guidance: applicationGuidance(t), Versions: versions, Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Verified signed inventory and package digest. Qualification unavailable."}, Lifecycle: []string{}}
+	detail := client.ApplicationDetail{UpstreamStable: t.Spec.Distribution.UpstreamStable, Website: t.Metadata.Website, Guidance: applicationGuidance(t), Versions: versions, Summary: row, Description: t.Metadata.Description, Documentation: t.Metadata.Documentation, Profiles: []string{}, Fields: []client.ApplicationField{}, Reconcilers: t.Spec.Compatibility.Reconcilers, Evidence: []string{"Catalog signature and package digest verified."}, Lifecycle: []string{}}
 	if pkg.Reference != nil {
 		detail.AppVersion = pkg.Reference.PublicVersion()
 	}

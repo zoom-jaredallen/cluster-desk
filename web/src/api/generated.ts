@@ -134,6 +134,11 @@ export type ApplicationSummary = {
   categories: Array<string>;
   installable: boolean;
   reason: string;
+  website?: string;
+  description?: string;
+  iconDigest?: string;
+  blocked?: string;
+  tags?: Array<string>;
 };
 
 export type ApplicationPage = {

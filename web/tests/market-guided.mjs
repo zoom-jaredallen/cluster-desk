@@ -61,7 +61,48 @@ export function guidedTests(test, fixture, base) {
     );
     await page.route("**/api/v1/marketplace/applications**", (r) => {
       requests++;
-      return r.fulfill({ json: { items: [], categories: [], warnings: [] } });
+      if (r.request().url().includes("/versions/"))
+        return r.fulfill({
+          status: 404,
+          json: { error: "Package withdrawn." },
+        });
+      assert.equal(
+        new URL(r.request().url()).searchParams.get("signed"),
+        "true",
+      );
+      const filter = new URL(r.request().url()).searchParams.get("category");
+      const row = {
+        publisher: "lab",
+        repository: "lab",
+        id: "jellyfin",
+        title: "Jellyfin",
+        version: "1.0.0",
+        digest: "sha256:" + "a".repeat(64),
+        architectures: ["amd64", "arm64"],
+        categories: ["Media"],
+        website: "https://jellyfin.org/",
+        description: "Stream your own media library.",
+      };
+      return r.fulfill({
+        json: {
+          items:
+            filter === "AI"
+              ? []
+              : [
+                  row,
+                  {
+                    ...row,
+                    id: "plex",
+                    title: "Plex",
+                    digest: "sha256:" + "b".repeat(64),
+                    website: "javascript:alert(1)",
+                    blocked: "Playback tests pending.",
+                  },
+                ],
+          categories: ["AI", "Media"],
+          warnings: [],
+        },
+      });
     });
     await page.route("**/api/v1/extensions", (r) =>
       r.fulfill({
@@ -127,9 +168,10 @@ export function guidedTests(test, fixture, base) {
       await home.getByText("Lights on at sunset.").waitFor();
       await home.getByText("Flux Sources", { exact: true }).first().waitFor();
       await home.getByText("Controller catalog").waitFor();
+      if (enabled) await button("Install Jellyfin").waitFor();
       assert.deepEqual(
         await home.locator(".market-shelf strong").allTextContents(),
-        ["NGINX", "Pi-hole", "Home Assistant"],
+        enabled ? ["Jellyfin", "Plex"] : [],
       );
       await button("Infrastructure").waitFor();
       await page.addStyleTag({
@@ -166,7 +208,24 @@ export function guidedTests(test, fixture, base) {
               requestAnimationFrame(() => requestAnimationFrame(resolve)),
             );
           }, dark);
-          const layout = await home.evaluate((root) => {
+          if (enabled) {
+            const offset = await home
+              .locator(".market-offer")
+              .first()
+              .evaluate(
+                (row) =>
+                  row.querySelector("strong").getBoundingClientRect().left -
+                  row.querySelector("p").getBoundingClientRect().left,
+              );
+            assert.ok(Math.abs(offset) < 1, key + " misaligned app name");
+            assert.ok(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth,
+              ),
+            );
+          }
+          const hero = home.locator(".market-features");
+          const layout = await hero.evaluate((root) => {
             const origin = root.getBoundingClientRect();
             return [
               root.innerText,
@@ -189,7 +248,7 @@ export function guidedTests(test, fixture, base) {
             ];
           });
           const captureHome = () =>
-            home.screenshot({
+            hero.screenshot({
               animations: "disabled",
               caret: "hide",
               path: process.env.GUIDE_CAPTURE
@@ -228,17 +287,23 @@ export function guidedTests(test, fixture, base) {
         }
       }
     }
-    assert.equal(requests, 0);
-    await button("Applications").click();
-    await home.getByRole("region", { name: "Application catalog" }).waitFor();
-    await home.getByRole("link", { name: "Browse built-in packages" }).click();
-    await page.route("**/management/marketapps", (r) =>
-      r.fulfill({ json: { items: [], canCreate: true } }),
+    assert.ok(requests > 0);
+    assert.equal(await home.locator(".market-shelf a").count(), 1);
+    assert.equal(
+      await home.locator(".market-shelf a").getAttribute("href"),
+      "https://jellyfin.org/",
     );
-    await button("Applications").click();
-    await home.locator(".helm-apps").waitFor();
-    await button("Discover").click();
-    await home.getByText("Lights on at sunset.").waitFor();
+    assert.equal(await button("Install Plex").count(), 0);
+    await home.getByText("Playback tests pending.").waitFor();
+    await home.getByRole("combobox", { name: "Category" }).selectOption("AI");
+    await home
+      .getByText(/No matching applications/)
+      .first()
+      .waitFor();
+    await button("Clear filters").click();
+    await button("Install Jellyfin").click();
+    await button("Return to results").waitFor();
+    await button("Return to results").click();
     await button("Applications").click();
     await home.getByRole("region", { name: "Application catalog" }).waitFor();
     await button("Discover").click();

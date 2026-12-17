@@ -27,7 +27,7 @@ import { Findings, GuidanceFields, Requirements } from "./market-fields";
 import { useData } from "./use-data";
 import { OperationView } from "./market-operation";
 import { validNamespace } from "./model";
-import { AppIcon } from "./app-icon";
+import { CatalogIcon } from "./market-icon";
 import { ArrowLeft, CodeXml, ExternalLink, Server } from "lucide-react";
 import {
   chartOptions,
@@ -37,7 +37,7 @@ import {
 } from "./market-values";
 import { HelmEditor, Manifest } from "./market-helm";
 
-function Website({ url }: { url?: string }) {
+export function Website({ url }: { url?: string }) {
   if (!url) return null;
   try {
     const u = new URL(url);
@@ -201,7 +201,7 @@ export function GuidedSetup(props: Setup) {
     <section className="guide-grid" aria-label="Application details">
       <article className="guide-panel">
         <div className="guide-identity">
-          <AppIcon id={summary.id} />
+          <CatalogIcon digest={summary.iconDigest} />
           <div>
             <h2 ref={heading} tabIndex={-1}>
               {summary.title}
@@ -214,7 +214,8 @@ export function GuidedSetup(props: Setup) {
           </div>
         </div>
         <Steps current={0} />
-        <p>{detail.description}</p>
+        <p>{summary.description || detail.description}</p>
+        {summary.blocked && <p role="status">{summary.blocked}</p>}
         <ChartVersion
           detail={detail}
           select={
@@ -269,10 +270,10 @@ export function GuidedSetup(props: Setup) {
         <div className="guide-actions">
           <button
             className="primary"
-            disabled={!profile || props.unavailable}
+            disabled={!profile || props.unavailable || !!summary.blocked}
             onClick={() => configure(true)}
           >
-            Configure {summary.title}
+            {summary.blocked ? "Pending" : "Configure " + summary.title}
           </button>
           <button
             onClick={() => {
@@ -648,7 +649,7 @@ function SetupForm({
     >
       <article className="guide-panel">
         <div className="guide-identity">
-          <AppIcon id={summary.id} />
+          <CatalogIcon digest={summary.iconDigest} />
           <div>
             <h2 tabIndex={-1} ref={stage}>
               {current ? "Review changes" : "Configure " + summary.title}

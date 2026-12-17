@@ -78,41 +78,102 @@
 .market-feature:hover {
   filter: brightness(1.09);
 }
-.market-showcase section {
-  margin: 27px 0;
+.market-directory {
+  container-type: inline-size;
+  margin-top: 27px;
 }
-.market-showcase h2 {
+.market-directory .guide-bar h2 {
   font-size: 22px;
-  margin: 0 0 14px;
   letter-spacing: -0.03em;
 }
 .market-shelf {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 22px;
+  gap: 12px 22px;
 }
-.market-shelf a {
-  display: flex;
+.market-offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  gap: 3px 12px;
   align-items: center;
-  gap: 13px;
-  min-width: 0;
-  color: var(--ink);
-  text-decoration: none;
   padding: 10px 2px 16px;
   border-bottom: 1px solid var(--line);
 }
-.market-shelf a:hover strong {
+.market-offer .market-title {
+  justify-content: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  position: relative;
+  padding: 0 0 0 63px;
+  text-align: left;
+  background: transparent;
+  box-shadow: none;
+  font-size: 15px;
+  color: var(--ink);
+  border: 0;
+  min-width: 0;
+  white-space: normal;
+}
+.market-offer .market-title .app-emblem {
+  width: 50px;
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.market-title:hover strong {
   color: var(--accent);
 }
-.market-shelf a div span {
-  display: block;
-  color: var(--muted);
-  font-size: 14px;
-  margin-top: 4px;
+.market-offer .market-install {
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-weight: 600;
+  box-shadow: none;
+  padding: 5px 13px;
 }
-.market-shelf a > svg {
-  flex: none;
-  color: var(--muted);
-  margin-left: auto;
+.market-offer .market-install:hover {
+  border-color: var(--accent);
+}
+.market-copy {
+  grid-column: 1/-1;
+  margin-left: 63px;
+  align-self: start;
+}
+.market-copy p {
+  font-size: 14px;
+}
+.market-links {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.market-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.market-links a:hover {
+  text-decoration: underline;
+}
+.guide .app-emblem.market-mark {
+  background: white;
+  overflow: hidden;
+}
+.guide .market-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@container (min-width:961px) and (max-width:1140px) {
+  .market-shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @container (max-width:960px) {
   .market-features {

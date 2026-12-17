@@ -3,7 +3,7 @@ import { IconButton } from "./vm-tool-button";
 import { createPortal } from "react-dom";
 import defaultControllerMark from "./launch-art/cert.svg";
 import { AppIcon } from "./app-icon";
-import { MarketShowcase, matchingCharts } from "./market-showcase";
+import { MarketShowcase } from "./market-showcase";
 import { discover, DiscoverPackages, normalize } from "./market-discovery";
 import {
   marketParams,
@@ -97,13 +97,14 @@ export function Marketplace({
   const viewers = marketTab();
   const params = marketParams();
   const query = params.get("search") ?? "";
+  const [discovery, resetDiscovery] = useState(0);
   const explicit = params.get("guided") === "1";
-  const guided = explicit || (identity?.applicationCatalog && params.get("guided") !== "0");
-  // Mounting a catalog must leave the illustrated Discover page intact.
-  const catalog = !viewers && !params.has("package") && guided &&
-    (explicit || !!query.trim());
+  const guided = explicit || !!identity?.applicationCatalog;
+  const home = !viewers && !params.has("package") && !explicit && !query.trim();
+  const catalog = guided && ((!viewers && !params.has("package")) ||
+    (viewers === "applications" && !params.has("release")));
   const registry = useData<ExtensionInventory>(
-    catalog || viewers === "infrastructure" || viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
+    (catalog && !home) || viewers === "infrastructure" || viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
     revision,
   );
   const [, redraw] = useState(0);
@@ -112,10 +113,12 @@ export function Marketplace({
     redraw((n) => n + 1);
   }
   function showViewers(view: MarketTab | null) {
-    const applications = view === "applications" && identity?.applicationCatalog && guided;
+    if (!view) resetDiscovery((n) => n + 1);
+    const applications = view === "applications";
     location.hash = marketURL({
       view: applications ? "" : view ?? "",
       guided: applications ? "1" : "",
+      category: "",
       search: "",
       operation: "",
       chart: "",
@@ -126,6 +129,19 @@ export function Marketplace({
       digest: "",
     });
   }
+
+  const controllerList = (
+    <ControllerCatalog
+      registry={registry}
+      query={query}
+      clear={() => setQuery("")}
+      explore={() => showViewers("sources")}
+      refresh={refreshViewers}
+      revision={revision}
+      openModule={openModule}
+      installed={installed}
+    />
+  );
 
   return (
     <>
@@ -170,7 +186,7 @@ export function Marketplace({
             <input
               type="search"
               aria-label="Search apps"
-              placeholder="Name, ID or publisher"
+              placeholder="Search apps or categories"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -181,9 +197,15 @@ export function Marketplace({
         <GuidedCatalog key={namespace} namespace={namespace} identity={identity} revision={revision} query={query} setQuery={setQuery} journal />
       </Suspense>}
       {catalog && <Suspense fallback={<p role="status">Loading application catalog…</p>}>
-        <GuidedCatalog key={namespace} namespace={namespace} identity={identity} revision={revision} query={query} setQuery={setQuery} />
+        <GuidedCatalog key={JSON.stringify([namespace, discovery, explicit, params.get("category")])}
+          namespace={namespace} identity={identity} revision={revision} query={query} setQuery={setQuery}
+          hero={home && <MarketShowcase browse={showViewers}/>}
+          footer={home && controllerList} />
       </Suspense>}
-      {!viewers && !catalog && <MarketShowcase query={query} browse={showViewers}/>}
+      {home && !catalog && <>
+        <MarketShowcase browse={showViewers}/>
+        <p className="hint">No signed applications are available. Check Repositories.</p>
+      </>}
       {catalog ? null : viewers === "infrastructure" ? (
         <Suspense fallback={<p role="status">Checking infrastructure…</p>}><Infrastructure revision={revision} /></Suspense>
       ) : viewers === "applications" ? (
@@ -222,16 +244,7 @@ export function Marketplace({
           </Suspense>
         </>
       ) : (
-        <ControllerCatalog
-          registry={registry}
-          query={query}
-          clear={() => setQuery("")}
-          explore={() => showViewers("sources")}
-          refresh={refreshViewers}
-          revision={revision}
-          openModule={openModule}
-          installed={installed}
-        />
+        controllerList
       )}
     </>
   );
@@ -845,7 +858,6 @@ function ControllerCatalog({
         !registry.busy &&
         (!!entries.length || !!query) &&
         !matches.length &&
-        (view || !matchingCharts(query).length) &&
         !sources && (
           <div className="empty" role="status">
             {view ? (

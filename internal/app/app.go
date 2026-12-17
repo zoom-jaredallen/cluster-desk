@@ -291,6 +291,7 @@ func (s *Server) Handler() http.Handler {
 	applications := s.Modules.ApplicationDiscovery()
 	registerFor("workloads")(planRoute, false, s.applicationPlan(applications))
 	(&installationEngine{server: s, resolver: applications}).register(registerFor("workloads"))
+	register("GET /api/v1/marketplace/icons/{digest}", false, s.applicationIcon(applications))
 	register("GET /api/v1/marketplace/applications", false, s.discoverApplications(applications, false))
 	register("GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}", false, s.discoverApplications(applications, true))
 	register("GET /api/v1/catalog/{package}/plan", false, s.catalogPlan)

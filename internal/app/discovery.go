@@ -18,7 +18,7 @@ func (s *Server) discoverApplications(d *catalog.Discovery, detail bool) func(ht
 		if err != nil {
 			return kube.E(400, "Invalid application query")
 		}
-		keys := []string{"q", "publisher", "category", "architecture", "cursor", "limit"}
+		keys := []string{"q", "publisher", "category", "architecture", "cursor", "limit", "signed"}
 		if detail {
 			keys = []string{"digest"}
 		}
@@ -40,6 +40,9 @@ func (s *Server) discoverApplications(d *catalog.Discovery, detail bool) func(ht
 			key := catalog.ApplicationIdentity{Publisher: r.PathValue("publisher"), Repository: r.PathValue("repo"), ID: r.PathValue("id"), Version: r.PathValue("version"), Digest: q.Get("digest")}
 			result, err = d.Detail(r.Context(), key)
 		} else {
+			if q.Has("signed") && q.Get("signed") != "true" && q.Get("signed") != "false" {
+				return kube.E(400, "Invalid signed filter")
+			}
 			limit := 25
 			if q.Has("limit") {
 				limit, err = strconv.Atoi(q.Get("limit"))
@@ -47,7 +50,7 @@ func (s *Server) discoverApplications(d *catalog.Discovery, detail bool) func(ht
 					return kube.E(400, "Invalid page size")
 				}
 			}
-			result, err = d.Search(r.Context(), catalog.ApplicationQuery{Text: q.Get("q"), Publisher: q.Get("publisher"), Category: q.Get("category"), Architecture: q.Get("architecture"), Cursor: q.Get("cursor"), Limit: limit, IncludeLegacy: s.canReviewExtensions(r)})
+			result, err = d.Search(r.Context(), catalog.ApplicationQuery{Text: q.Get("q"), Publisher: q.Get("publisher"), Category: q.Get("category"), Architecture: q.Get("architecture"), Cursor: q.Get("cursor"), Limit: limit, IncludeLegacy: q.Get("signed") != "true" && s.canReviewExtensions(r)})
 		}
 		switch {
 		case errors.Is(err, catalog.ErrQuery):
@@ -61,5 +64,25 @@ func (s *Server) discoverApplications(d *catalog.Discovery, detail bool) func(ht
 		}
 		output(w, http.StatusOK, result)
 		return nil
+	}
+}
+
+func (s *Server) applicationIcon(d *catalog.Discovery) func(http.ResponseWriter, *http.Request, *http.Client) error {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		w.Header().Set("Cache-Control", "private, no-store")
+		if s.Mode == "cluster" {
+			if err := kube.VerifyCaller(r.Context(), c, s.Cluster.Base); err != nil {
+				return err
+			}
+		}
+		d.CheckUpdates(r.Context())
+		data, err := d.Icon(r.PathValue("digest"))
+		if err != nil {
+			return kube.E(404, "Application icon unavailable")
+		}
+		w.Header().Set("Content-Type", http.DetectContentType(data))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, err = w.Write(data)
+		return err
 	}
 }
