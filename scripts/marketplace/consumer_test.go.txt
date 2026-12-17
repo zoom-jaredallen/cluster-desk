@@ -1,0 +1,113 @@
+package app
+
+import (
+	"bytes"
+	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// TestLabRoute exercises the host handlers against a temporary journal and scoped
+// discovery proxy. It never submits confirmation or persists review tokens.
+func TestLabRoute(t *testing.T) {
+	baseLab := os.Getenv("L")
+	okLab := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	readLab := func(p string) []byte { b, err := os.ReadFile(filepath.Join(baseLab, p)); okLab(err); return b }
+	encLab := func(data any) []byte { b, err := json.Marshal(data); okLab(err); return b }
+	lab := os.Getenv("LAB")
+	if lab != "kubelab" && lab != "pi5" {
+		t.SkipNow()
+	}
+	d := lab + "/"
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", baseLab+"/"+d+"proxy")
+	}}
+	defer transport.CloseIdleConnections()
+	r, e := modules.NewWithPublishers("", "", baseLab+"/policy.json", baseLab+"/"+lab+"/repo")
+	okLab(e)
+	var st struct{ Cluster string }
+	okLab(json.Unmarshal(readLab(lab+".state"), &st))
+	desk, activity, e := OpenDesk(filepath.Join(t.TempDir(), "journal"), "", "")
+	okLab(e)
+	defer desk.Close()
+	s := &Server{ClusterName: st.Cluster, Cluster: &kube.Connection{Base: "http://localhost", Transport: transport}, Modules: r, Mode: "local", Writes: true, Desk: desk, Activity: activity, ApplicationPolicyDir: baseLab + "/" + d + "mounted", ApplicationQualificationKey: string(readLab(lab + ".public"))}
+	handler := s.Handler()
+	req := func(path string, data any, out any, code int) {
+		method := "GET"
+		var b []byte
+		if data != nil {
+			method = "POST"
+			b = encLab(data)
+		}
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(method, "http://localhost"+path, bytes.NewReader(b))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-ClusterDesk-Request", "1")
+		handler.ServeHTTP(w, r)
+		if w.Code != code {
+			t.Fatalf("%s returned %d %.180s", path, w.Code, w.Body.String())
+		}
+		okLab(json.Unmarshal(w.Body.Bytes(), out))
+	}
+	var page client.ApplicationPage
+	req("/api/v1/marketplace/applications?signed=true", nil, &page, 200)
+	if len(page.Items) != 11 {
+		t.Fatal("catalog", len(page.Items))
+	}
+	for _, v := range page.Items {
+		if v.Website == "" || v.Description == "" || v.IconDigest == "" || (v.Blocked != "") != (v.Id == "plex" || v.Id == "seerr" && lab == "pi5") {
+			t.Fatal("metadata", v.Id)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", "http://localhost/api/v1/marketplace/icons/"+v.IconDigest, nil))
+		if w.Code != 200 || "sha256:"+deskDigest(w.Body.Bytes()) != v.IconDigest {
+			t.Fatal("icon", v.Id, w.Code)
+		}
+		var detail client.ApplicationDetail
+		req("/api/v1/marketplace/applications/"+v.Publisher+"/"+v.Repository+"/"+v.Id+"/versions/"+v.Version+"?digest="+v.Digest, nil, &detail, 200)
+		if detail.Summary.IconDigest != v.IconDigest || detail.Website != v.Website {
+			t.Fatal("details", v.Id)
+		}
+
+		if v.Id == "plex" || v.Id == "seerr" && lab == "pi5" {
+			pin := client.ApplicationPin{Publisher: v.Publisher, Repository: v.Repository, Id: v.Id, Version: v.Version, Digest: v.Digest}
+			var a client.ApplicationAssessment
+			req("/api/v1/namespaces/headlamp/management/app-installs/plan", client.ApplicationIntent{Action: "install", Package: pin, Name: v.Id, Profile: "private", Access: []client.ApplicationAccess{}, Answers: map[string]client.ApplicationAnswer{}}, &a, 200)
+			if a.State != "blocked" {
+				t.Fatal(v.Id, a.State)
+			}
+			t.Log("blocked", v.Id)
+			continue
+		}
+		var in client.ApplicationIntent
+		okLab(json.Unmarshal(readLab(d+v.Id+"/intent"), &in))
+		if in.Name != v.Id || in.Package.Digest != v.Digest {
+			t.Fatal("identity")
+		}
+		path := "/api/v1/namespaces/" + v.Id + "/management/app-installs/"
+		var a client.ApplicationAssessment
+		req(path+"plan", in, &a, 200)
+		if a.State != "eligible" {
+			t.Fatal(v.Id, a.State, a.Blockers)
+		}
+		var review client.ApplicationReview
+		req(path+"review", client.ApplicationReviewRequest{Intent: in, PlanDigest: a.PlanDigest}, &review, 200)
+		if len(review.ReviewToken) != 64 {
+			t.Fatal("no ticket")
+		}
+		t.Log("reviewed", v.Id)
+	}
+}
