@@ -2,7 +2,9 @@
 
 ## Guided application installation
 
-RC65 includes a guided catalog preview. The default installation includes no candidate packages, signing keys or installation grants. **Discover** keeps its illustrated home, app shortcuts, viewers and controller catalog. With a signed application directory mounted, choose **Applications** or enter an app name in search to open guided browsing. Choose **Discover** to return home. **Browse built-in packages** keeps the original search results available. A mounted directory, a signed listing and a compatible plan each prove different things. The host still requires independent controller qualification before accepting a new review. This build leaves production dispatch disabled.
+From RC68, **Discover** shows the signed [Marketplace Preview](development/app-marketplace/helm-automation.md) by default. Select **Applications** or search by name or category. The host checks the shared catalog at startup and every six hours. A persistent host keeps its last verified copy when offline. Administrators can turn off public checks with the Helm value `marketplace.preview=false`.
+
+A listing does not authorize installation. The host separately checks local approval, namespace access, available resources and controller support. An updated listing never upgrades an installed app. Open **Installed** to review a change. Choose **Discover** to return home.
 
 Start with the newest compatible, verified stable chart and its reviewed defaults. A newer upstream release may still be awaiting verification. **Edit Helm values** accepts YAML for supported settings. The rendered manifest is read-only. Review storage and access before continuing. For a single instance the catalog can use an embedded database or a supported bundled database. An existing database requires a migration and backup plan before switching.
 

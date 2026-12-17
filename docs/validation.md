@@ -1,5 +1,29 @@
 # Cluster Desk qualification · 17 December 2026
 
+## 1.5 RC68 Shared Marketplace Preview
+
+17 December 2026 · [Host ed79227](https://github.com/zoom-jaredallen/cluster-desk/commit/ed792273505e203c7cd0f4958bfdf85a2d2c0f15) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50026374174) · [Tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50026442373) · [Kubelab GitOps](https://github.com/zoom-jaredallen/kubelab/commit/e5493ba30132cfc1beed1130e6f4bc12b954a696)
+
+The independent verifier matched the workflow report for the native images, chart, evaluation values, developer kits and offline archives. RC68 is a development image. The [signed Preview publisher](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/50024697797) operates separately from host publication. [Qualification and limitations](candidate-qualification.md#15-rc68-shared-marketplace-preview).
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `83c55d319f578024d7cc8149d3a48d071e3ff0b136e33cc652aa95e830c1e26d` |
+| amd64 | `9142e45e7906b6f29c59c0e71fa7db2b874800978f92666a34d77a836fc79baa` |
+| arm64 | `c96aefa1ceba9c36e2ca81403660ba111cc85e105c109a666466a64ab383b91e` |
+| cluster-desk-1.5.0-rc.68.tgz | `2f3dc5024da832053b63d200ae256027f112dc4740c265dddffd227409ff232f` |
+| cluster-desk-values.yaml | `7aa40d6e9d0d7e07b0a3d4c5436f5267b4fc76622f22e7998b5fcd7ffadc93fd` |
+| deskapp-darwin-amd64.tar.gz | `2e35f65eb0a49c813108a87fad966590e1b5decd74005d1c6d1b7e8df0c17f21` |
+| deskapp-darwin-arm64.tar.gz | `1be4c94c5f0cb8b37c0fc880df7dd3438fe84d1bdec4a410dabb1ab591f37648` |
+| deskapp-linux-amd64.tar.gz | `a8662e53d0e07c9bf1fcea8f2745b6286c21975ecd3e4c4215ff43497d59816a` |
+| deskapp-linux-arm64.tar.gz | `cae0872bcb7cfef82d07395c83122d7e81488f92e3db366e1304f53ef4486070` |
+| offline-amd64.tar.gz | `046a7d3d531c4391f10294726f06fb7a171a928817eb30ce7961155c657c574f` |
+| offline-arm64.tar.gz | `ede40c006d8b5e38feb468bbb70b27b25160e2321907b6ddc026c6ab4f2a8183` |
+
+Flux reconciled Kubelab at Helm revision 156. Pi5 completed a Helm upgrade with its existing values and lab overlay at revision 38. Both hosts verified the 11-app catalog and retained their original persistent volume claim identities. Kubelab's authenticated ingress passed ten reviews, including Seerr through Flux, and rejected anonymous access. Pi5 passed nine through the service-account test harness. The former macOS LaunchAgent was unloaded after verification. Its plist is retained off-cluster for recovery. The existing [workspace workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50026373988) also published a separate workspace prerelease.
+
+For rollback, revert the scoped Kubelab chart, image and Marketplace values to the RC67 pair at `740b36c9` through Flux. Pi5's previous Helm revision was 37. Verify current discovery before enabling reviews after rollback. RC67's former Pi5 capability snapshot predates the removal of several APIs. Preserve the host volumes, local grants and installed applications. A registry outage alone does not require host rollback.
+
 ## 1.5 RC67 Longhorn operations
 
 17 December 2026 · [Host e06d7eb](https://github.com/zoom-jaredallen/cluster-desk/commit/e06d7eb13735ca595446a20ddd705b999faa0b3e) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50017111779) · [Tag checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50017112291) · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.67) · [Kubelab 740b36c9](https://github.com/zoom-jaredallen/kubelab/commit/740b36c9026fda81fbd65f23a5c815512d5d46b3)

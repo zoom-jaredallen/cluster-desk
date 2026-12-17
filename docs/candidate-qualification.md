@@ -2,6 +2,14 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC68 Shared Marketplace Preview
+
+[Release evidence](validation.md#15-rc68-shared-marketplace-preview) · [Catalog operation and rollback](development/app-marketplace/helm-automation.md)
+
+Anonymous GHCR retrieval, Ed25519 verification, all eleven package checks and an offline restart passed. A corrupt package, signer mismatch, lower revision and conflicting revision failed closed. [A second run](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/50027586717) found no change and skipped publication. An isolated simulation with a separate temporary key advanced each of the three chart versions on both lab fixtures without changing the approved workloads. No genuine newer upstream version was promoted in this check.
+
+Both hosts verified revision 1. Local test journals using the deployed service account permissions exercised ten Kubelab and nine Pi5 plans and reviews without confirmation. The Pi5 cluster no longer advertised the same API set. Each of its nine archives, values and repeated renders matched the approved bytes before the lab operator signature was refreshed for the new inventory. No additional permissions were granted. Plex remains pending and Pi5 lacks the Flux HelmRelease API. The host rollout performed no application installations or upgrades.
+
 ## 1.5 RC67 Longhorn operations
 
 [Release evidence and rollback](validation.md#15-rc67-longhorn-operations) · [Operator guide](longhorn.md)
