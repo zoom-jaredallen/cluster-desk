@@ -103,10 +103,18 @@ export async function nativeInstall(page, base) {
           record.id === again.id &&
           record.uid === again.uid,
       );
-      assert.equal(JSON.parse(r.postData()).confirmationName, id);
+      const confirmed = JSON.parse(r.postData());
+      assert.equal(confirmed.confirmationName, id);
+      assert.deepEqual(record.package, confirmed.intent.package);
+      assert.deepEqual(again.package, record.package);
       await writeFile(
         socketPath + ".operation",
-        JSON.stringify({ id: record.id, uid: record.uid, state: record.state }),
+        JSON.stringify({
+          id: record.id,
+          uid: record.uid,
+          state: record.state,
+          package: record.package,
+        }),
         { mode: 0o600, flag: "wx" },
       );
     }
