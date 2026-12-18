@@ -34,7 +34,7 @@ Preview metadata and permission to install are independent. A host can show elev
 | `marketplace.approvalsConfigMap` | Mount the existing grants, renders and qualifications read-only. |
 | `marketplace.qualificationPublicKey` | Verify qualifications using the cluster's Ed25519 public key encoded as 64 lowercase hexadecimal characters. Never supply a signing seed. |
 
-Use a chart that supports these values. A chart with an older deployment template can silently omit the mounts even if Helm retains the values. Both RC70 installations use chart values for projections. Kubelab retains a post-renderer for node affinity only. Configure each mount once.
+Use a chart that supports these values. A chart with an older deployment template can silently omit the mounts even if Helm retains the values. Both RC71 installations use chart values for projections. Kubelab retains a post-renderer for node affinity only. Configure each mount once.
 
 1. Verify the target identity, live image digest, release owner, current revision, signed snapshot and immutable ConfigMap contents. Record the previous release for recovery.
 2. Render the next host upgrade with the intended saved values and run a server-side dry run. Compare the actual environment, volume paths, item projections and read-only flags. Stop on a changed controller, missing approvals or any unexpected edits.
@@ -64,7 +64,13 @@ The scoped launcher reads the current actor's journal for the namespace UID and 
 
 ## Revision 3 lab verification on 18 December 2026
 
-Kubelab and Pi5 run [RC70](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50178812603). Both verified revision 3 with eleven listings. Each lab has ten until-revoked K3s approvals. Plex remains blocked and installed apps never upgrade automatically. The new Seerr approval binds the namespace, existing `settings` claim, controller image, archive, values and render. [Kubelab retired the Flux pilot exception](https://github.com/zoom-jaredallen/kubelab/commit/2e86c1ee00250d155b889e48325bb91335214813) and [moved approval mounts to chart values](https://github.com/zoom-jaredallen/kubelab/commit/0b302de0ac4778f6768099a73fb0c825aaa71222). Both labs rejected an altered volume in server dry runs. Pi5 uses a new 256 MiB local-path claim. Kubelab reuses its 2 GiB claim.
+[RC71 qualification](../../validation.md#15-rc71--seerr-installation-and-private-access) supersedes the earlier access result. Kubelab’s private ingress policy blocked the source addresses used by the Kubernetes service proxy. A disposable HTTP service reproduced the 502 with the policy applied and returned 200 after a scoped exception. Allow only the verified control-plane proxy sources to reach the selected Seerr pods on TCP 5055. Recheck them when replacing control-plane nodes. The private browser route uses a separate rule for Traefik pods.
+
+For a ready install, check `/api/v1/namespaces/seerr/services/http:seerr-seerr-chart:http/proxy/api/v1/settings/public` through each API server. Set a deadline on the calling process. The kubectl request timeout flag adds a query parameter that Seerr rejects with HTTP 400. Three rounds across three servers returned HTTP 200 and valid settings JSON. Check the private browser link separately. The installer and signed values still use a ClusterIP Service.
+
+### Earlier RC70 test
+
+Kubelab and Pi5 initially ran [RC70](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50178812603). Both verified revision 3 with eleven listings. Each lab has ten until-revoked K3s approvals. Plex remains blocked and installed apps never upgrade automatically. The new Seerr approval binds the namespace, existing `settings` claim, controller image, archive, values and render. [Kubelab retired the Flux pilot exception](https://github.com/zoom-jaredallen/kubelab/commit/2e86c1ee00250d155b889e48325bb91335214813) and [moved approval mounts to chart values](https://github.com/zoom-jaredallen/kubelab/commit/0b302de0ac4778f6768099a73fb0c825aaa71222). Both labs rejected an altered volume in server dry runs. Pi5 uses a new 256 MiB local-path claim. Kubelab reuses its 2 GiB claim.
 
 The scoped test used the RC70 handlers and an isolated journal on each lab. It checked plan, review, confirmation and a duplicate confirmation, observed the native HelmChart and ready Seerr endpoints, then checked the public settings API over a private connection.
 

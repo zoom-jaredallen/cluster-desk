@@ -1,5 +1,24 @@
 # Cluster Desk qualification · 18 December 2026
 
+## 1.5 RC71 · Seerr installation and private access
+
+18 December 2026 · [Verified build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50192462221) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/1b3480a4e731670f226dc4d64f334737c5e44b2c) · [Kubelab rollout](https://github.com/zoom-jaredallen/kubelab/commit/32791e02957d9f3ba2bffef7c7af88b8d0683f2f)
+
+The independent verifier matched all eight artifacts and both native platforms. `make verify-development` passed, including the illustrated Discover check in both themes. Both hosts verified signed Preview 3, ten approved K3s profiles and eleven listings. Plex remains blocked. Catalog refresh leaves installed applications unchanged.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Multi-architecture image | `05478ccb4e8c9e6ded18041fe23fff1721f4b3fcb3992e276d0bd4b2c3015f67` |
+| Helm chart | `4380749c58c7652312bcb18d30d929cf90094042ba9cab6f08b606bc57a77cf1` |
+| AMD64 offline archive | `406fe3bd3967a4ee98aa0c53b1938f2ed93e65cc8e2f74b1ca274d857802fa4e` |
+| ARM64 offline archive | `56a8043b094384297c834fd269afdd699c4fcd21efeb6ff58b022b72fdbb1fad` |
+
+Each browser test selected Seerr, kept its dedicated namespace, selected the approved empty configuration claim, reviewed and confirmed once, then opened the first-run page from the verified endpoint. Both live ARM64 clusters ran the pinned 3.11.1 chart and v3.5.2 application with native K3s Helm. The operator-managed HTTPS routes require a separate login. No media account was connected.
+
+- **Kubelab** ran the test through the deployed host at Helm revision 163. Reloading the History entry and opening Seerr again also succeeded. The fresh installation remains available.
+- **Pi5** ran the candidate Marketplace UI and server against the live cluster under the host service account with an isolated journal during a separate DNS test. The temporary release was removed by owner UID and the test volume cleared after backup. The deployed host at Helm revision 45 subsequently passed all ten plan and review checks with its mounted inputs in the isolated consumer. The managed account sign-in and persistent installation remain unverified.
+- All monitored workloads and claims were healthy after rollout. The separate Pi5 DNS fixture namespace had been removed. Revert the linked GitOps change for the previous Kubelab host. Pi5 revision 43 is the preceding verified RC70 baseline. Revision 44 used a temporary test image. Keep journals and claims when recovering a host.
+
 ## 1.5 RC69 Longhorn task and volume reviews
 
 18 December 2026 · [Host 4f29c00](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.69) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50151366021) · [Tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50152392772) · [Workspace signing](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50151366099) · [Kubelab GitOps](https://github.com/zoom-jaredallen/kubelab/commit/614fd43b2753918e4a132ce44821120d427ffc7a)
