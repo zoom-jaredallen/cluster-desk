@@ -32,6 +32,7 @@ import (
 )
 
 type Server struct {
+	ApplicationRoutes           []ApplicationRoute
 	ApplicationPolicyDir        string
 	ApplicationQualificationKey string
 	PreviewEquivalent           bool

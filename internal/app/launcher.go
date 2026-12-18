@@ -106,6 +106,7 @@ func (s *Server) launcher(w http.ResponseWriter, r *http.Request, c *http.Client
 		})
 	}
 	group.Wait()
+	s.appendApplicationRoutes(r, clients, ns, &out)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

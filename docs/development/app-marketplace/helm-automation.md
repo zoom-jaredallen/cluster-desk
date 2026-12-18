@@ -42,6 +42,26 @@ Use a chart that supports these values. A chart with an older deployment templat
 4. Run plan and review against the approved namespace and claim identities. The scoped lab consumer retries a single HTTP 200 `unverified` timeout at most twice with a new plan each time. It stops on denial, additional blockers or repeated timeouts. Confirmation stays outside the retry loop.
 5. For an authorized install test, use an empty release namespace, a temporary operation journal and the host service account. Verify the controller UID and operation marker before removal. Record application readiness or a suspended schedule, check duplicate submission against the original owner, then verify removal and retained claim UIDs. Never remove a pre-existing release or reset a claim to retry a test.
 
+## Opening a private web application
+
+By default, a private chart has no browser route. Provision a dedicated HTTPS Ingress, DNS, trusted certificate, authentication and network policy independently. Protect first-run setup before installing the app. Keep the application on a different origin from the console. Verify the route and the intended audience before adding it to the host chart.
+
+```yaml
+marketplace:
+  launchRoutes:
+    - namespace: media
+      release: demo
+      packageDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ingress: demo-web
+      uid: replace-with-ingress-uid
+      generation: 1
+      host: media.example.org
+```
+
+Use the digest of the approved Marketplace package and the live Ingress UID and generation. The chart passes this list through `CLUSTERDESK_APPLICATION_ROUTES`. An empty list disables the feature. Limit configuration to four routes per namespace and 100 per host.
+
+The scoped launcher reads the current actor's journal for the namespace UID and verifies the release, live workload, Service and endpoints. A route must have an assigned address, one TLS host, one matching rule and one root Prefix path to the observed Service and numeric port. It cannot have a default backend. Missing access or a different release, package, Ingress identity or generation suppresses the link. Recheck the route after an upgrade. The launcher never fetches an application URL or forwards console credentials. The browser still verifies DNS and TLS. Review middleware and network policy independently, including any edit that leaves the Ingress generation unchanged.
+
 ## Revision 3 lab verification on 18 December 2026
 
 Kubelab and Pi5 run [RC70](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50178812603). Both verified revision 3 with eleven listings. Each lab has ten until-revoked K3s approvals. Plex remains blocked and installed apps never upgrade automatically. The new Seerr approval binds the namespace, existing `settings` claim, controller image, archive, values and render. [Kubelab retired the Flux pilot exception](https://github.com/zoom-jaredallen/kubelab/commit/2e86c1ee00250d155b889e48325bb91335214813) and [moved approval mounts to chart values](https://github.com/zoom-jaredallen/kubelab/commit/0b302de0ac4778f6768099a73fb0c825aaa71222). Both labs rejected an altered volume in server dry runs. Pi5 uses a new 256 MiB local-path claim. Kubelab reuses its 2 GiB claim.

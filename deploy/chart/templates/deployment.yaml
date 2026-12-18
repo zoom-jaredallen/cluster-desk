@@ -157,6 +157,10 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            {{- with $market.launchRoutes }}
+            - name: CLUSTERDESK_APPLICATION_ROUTES
+              value: {{ . | toJson | quote }}
+            {{- end }}
             {{- if not (dig "preview" true $market) }}
             - {name: CLUSTERDESK_PREVIEW, value: "off"}
             {{- else }}

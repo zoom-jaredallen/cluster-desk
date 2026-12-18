@@ -14,7 +14,7 @@ Start with the newest compatible, verified stable chart and its reviewed default
 4. Select **Review installation**. Check the cluster, namespace, publisher, versions, settings, controller privileges, access and retained claims. On a qualified host, select **Install** once. The release name is filled in automatically. A Git proposal needs separate reconciliation.
 5. If the response is lost, choose **Check same request**. Use **Recheck installation** to inspect the same operation. In the installation namespace, **History** can reopen a denied or unsent request for a fresh review. Verify current bindings again. An uncertain result requires investigation before another installation.
 
-**Service endpoints ready** means the controller and workload checks have passed. A browser address requires separate verification. In the target namespace select **Apps** and **Check access**. For an eligible private HTTP Service, follow the loopback-only port-forward instructions on the same device after checking your kubectl context. Open the local port printed by kubectl. Stop the connection with Ctrl+C. No LAN route is created.
+**Service endpoints ready** means the controller and workload checks have passed. If your operator has linked a verified private HTTPS ingress, select **Open** on the installation result. You can return through **Apps → Check access** in the target namespace. If the route is missing or has changed, an eligible private HTTP Service shows loopback-only port-forward instructions instead. Check your kubectl context, open the local port printed by kubectl on the same device and stop forwarding with Ctrl+C. The Marketplace does not publish a LAN route when installing a private chart.
 
 ### Review a possible app update
 

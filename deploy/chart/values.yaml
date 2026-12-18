@@ -26,6 +26,8 @@ marketplace:
   allowEquivalentCharts: false
   # Optional key/path projections for a signed local repository.
   repositoryItems: []
+  # Reviewed HTTPS ingresses for signed applications. Creates no routes.
+  launchRoutes: []
   # Enable only as a pair with the independent public verification key.
   approvalsConfigMap: ""
   qualificationPublicKey: ""
