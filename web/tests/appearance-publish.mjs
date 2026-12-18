@@ -60,6 +60,21 @@ try {
   await page.goto(origin + "/#/settings?section=appearance");
   await role("heading", "Shared themes").waitFor();
   await snap("admin-library");
+  const fits = async () =>
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  await page.setViewportSize({ width: 320, height: 812 });
+  await fits();
+  await role("tab", "Themes").focus();
+  await page.keyboard.press("ArrowRight");
+  await role("textbox", "Display name").fill("A".repeat(40));
+  await fits();
+  await click("Discard changes");
+  await role("tab", "Branding").focus();
+  await page.keyboard.press("ArrowLeft");
   await click("Duplicate Neon Circuit");
   await role("textbox", "Theme name").fill("My night shift");
   await role("textbox", "Primary color").fill("#007899");
@@ -72,6 +87,13 @@ try {
     .first()
     .click();
   await click("Fine-tune");
+  await click("Dark");
+  await fits();
+  await snap("editor-phone");
+  await page.emulateMedia({ forcedColors: "active" });
+  await fits();
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.setViewportSize({ width: 1366, height: 960 });
   await snap("custom-editor");
   await click("Save draft");
   await role("radio", "Make Neon Circuit the default").check();
@@ -92,13 +114,11 @@ try {
     "base64",
   );
   for (const name of ["Logo", "Favicon"]) {
-    await page
-      .getByLabel(name, { exact: true })
-      .setInputFiles({
-        name: "mark.png",
-        mimeType: "image/png",
-        buffer: bytes,
-      });
+    await page.getByLabel(name, { exact: true }).setInputFiles({
+      name: "mark.png",
+      mimeType: "image/png",
+      buffer: bytes,
+    });
     await page.getByText(name + " · 64 × 64 px").waitFor();
   }
   await snap("branding");
@@ -148,6 +168,13 @@ try {
   await publish();
   await page.locator("html.vm-dark[data-theme=neon-circuit]").waitFor();
   await page.getByText(/previous theme is unavailable/).waitFor();
+  await role("checkbox", "Use Classic in this editor").check();
+  await click("Restore factory appearance");
+  await click("Discard changes");
+  assert.equal(
+    await role("radio", "Make Neon Circuit the default").isChecked(),
+    true,
+  );
   // Visit the real HTML entry with a signed-out session to check public data.
   await page.route("**/api/v1/session", (r) =>
     r.fulfill({
