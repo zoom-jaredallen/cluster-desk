@@ -125,7 +125,7 @@ func TestLonghornMetricsRejectsUnauthorizedBeforeAnyLookup(t *testing.T) {
 func TestLonghornDetailProjectsCurrentRelatedRecords(t *testing.T) {
 	const (
 		replica = `{"apiVersion":"longhorn.io/v1beta2","kind":"Replica","metadata":{"namespace":"longhorn-system","name":"replica-1","uid":"replica-uid","labels":{"longhornvolume":"pvc-1"},"ownerReferences":[{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","name":"pvc-1","uid":"volume-1"}]},"spec":{"volumeName":"pvc-1","nodeID":"node-b","diskID":"disk-1","diskPath":"fixture-private","healthyAt":"2025-01-01T00:01:00Z"},"status":{"currentState":"running","ip":"fixture-private"}}`
-		backup  = `{"apiVersion":"longhorn.io/v1beta2","kind":"Backup","metadata":{"namespace":"longhorn-system","name":"backup-1","uid":"backup-uid","creationTimestamp":"2025-01-01T00:10:00Z","labels":{"backup-volume":"pvc-1","backup-target":"default"}},"status":{"volumeName":"pvc-1","state":"Completed","progress":100,"url":"fixture-private","error":"fixture-private"}}`
+		backup  = `{"apiVersion":"longhorn.io/v1beta2","kind":"Backup","metadata":{"namespace":"longhorn-system","name":"backup-1","uid":"backup-uid","creationTimestamp":"2025-01-01T00:10:00Z","labels":{"backup-volume":"pvc-1","backup-target":"default"}},"status":{"volumeName":"pvc-1","backupTargetName":"default","volumeCreated":"2025-01-01T00:10:00Z","snapshotCreatedAt":"2025-01-01T00:12:00Z","backupCreatedAt":"2025-01-01T00:12:04Z","state":"Completed","progress":100,"url":"fixture-private","error":"fixture-private"}}`
 	)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -148,7 +148,9 @@ func TestLonghornDetailProjectsCurrentRelatedRecords(t *testing.T) {
 			if r.URL.Query().Get("labelSelector") != "backup-target=default,backup-volume=pvc-1" {
 				t.Errorf("unexpected backup selector %s", r.URL)
 			}
-			old := strings.Replace(strings.Replace(backup, `"backup-1"`, `"backup-obsolete"`, 1), "2025-01-01T00:10:00Z", "2024-01-01T00:10:00Z", 1)
+			// The backup CR may be resynchronised after a same-name replacement.
+			old := strings.NewReplacer("backup-1", "backup-obsolete", "2025-01-01T00:12", "2024-01-01T00:12", "2025-01-01T00:10:00Z", "2024-01-01T00:10:00Z").Replace(backup)
+			old = strings.Replace(old, "2024-01-01T00:10:00Z", "2025-02-01T00:10:00Z", 1)
 			fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"BackupList","items":[%s,%s]}`, backup, old)
 		default:
 			t.Errorf("unexpected path %s", r.URL)

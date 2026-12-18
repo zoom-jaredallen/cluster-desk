@@ -444,3 +444,73 @@ func TestLonghornBackupLocation(t *testing.T) {
 		}
 	}
 }
+
+func TestLonghornBackupCatalogReusedVolume(t *testing.T) {
+	// The store predates the new volume. Reimported Backup CRs all have a
+	// newer Kubernetes timestamp, including the previous owner's point.
+	const volume = `{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","metadata":{"namespace":"longhorn-system","name":"data","uid":"new-uid","creationTimestamp":"2026-12-17T01:00:00Z"},"spec":{"backupTargetName":"store"},"status":{"lastBackup":"latest","lastBackupAt":"2026-12-17T03:00:00Z"}}`
+	point := func(name, at string) string {
+		return fmt.Sprintf(`{"apiVersion":"longhorn.io/v1beta2","kind":"Backup","metadata":{"namespace":"longhorn-system","name":"%s","uid":"%s-id","creationTimestamp":"2026-12-18T00:00:00Z","labels":{"backup-volume":"data","backup-target":"store"}},"status":{"state":"Completed","volumeName":"data","backupTargetName":"store","volumeCreated":"2026-12-16T00:00:00Z","snapshotCreatedAt":"2026-12-17T%s:00Z","backupCreatedAt":"2026-12-17T%s:04Z"}}`, name, name, at, at)
+	}
+	latest := point("latest", "03:00")
+	points := []string{point("old", "00:20"), point("boundary", "01:00"), point("first", "02:00"), latest,
+		strings.Replace(point("wrong-target", "02:15"), `"backupTargetName":"store"`, `"backupTargetName":"other"`, 1),
+		strings.Replace(point("foreign", "02:30"), `"backup-volume":"data"`, `"backup-volume":"foreign"`, 1),
+		strings.Replace(point("invalid", "02:45"), "2026-12-17T02:45:00Z", "invalid", 1),
+		strings.Replace(point("other-store", "02:55"), "2026-12-16", "2026-12-15", 1)}
+	for _, tc := range []struct {
+		name, source string
+		matches      int
+	}{
+		{"current", volume, 2},
+		{"inherited", strings.NewReplacer("latest", "old", "03:00:00", "00:20:00").Replace(volume), 0},
+		{"missing anchor", strings.Replace(volume, "latest", "unseen", 1), 0},
+		{"catalog only", "", 0},
+		{"denied", "denied", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case longhornTestGroup:
+					longhornTestDiscovery(w)
+				case longhornTestPath + "/volumes":
+					if tc.source == "denied" {
+						w.WriteHeader(403)
+						return
+					}
+					fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"VolumeList","items":[%s]}`, tc.source)
+				case longhornTestPath + "/backups":
+					fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"BackupList","items":[%s]}`, strings.Join(points, ","))
+				default:
+					t.Errorf("unexpected path %s", r.URL)
+					w.WriteHeader(404)
+				}
+			}))
+			defer up.Close()
+			got := longhornTestRequest(up, "local", "", false, lhPath+"backups")
+			var cat client.LonghornCollection
+			if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &cat) != nil || len(cat.Items) != len(points) || cat.State != "available" {
+				t.Fatalf("catalog unavailable: %s", got.Body)
+			}
+			matches := 0
+			for _, b := range cat.Items {
+				if uid := b.Fields["sourceVolumeUID"]; uid != "" {
+					if uid != "new-uid" || (b.Name != "latest" && b.Name != "first") {
+						t.Fatalf("incorrect source for %s: %s", b.Name, uid)
+					}
+					matches++
+				}
+			}
+			if matches != tc.matches {
+				t.Fatalf("got %d linked backups, want %d", matches, tc.matches)
+			}
+			if tc.name == "inherited" {
+				got = longhornTestRequest(up, "local", "", false, lhPath+"volumes")
+				if got.Code != 200 || strings.Contains(got.Body.String(), `"old"`) || strings.Contains(got.Body.String(), "00:20:00") {
+					t.Fatalf("stale protection summary: %s", got.Body)
+				}
+			}
+		})
+	}
+}

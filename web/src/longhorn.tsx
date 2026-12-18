@@ -391,7 +391,7 @@ function Backups({ report }: { report: LonghornDetail }) {
         <RowTable
           view={backups}
           rowKey={(row) => row.name}
-          empty="No backup records for this Longhorn volume."
+          empty="No verified backups for this volume. Historical or unverified records may still exist in the backup catalog."
         />
       )}
     </section>

@@ -8,7 +8,7 @@ import {
   when,
   type Collection,
 } from "./longhorn-actions";
-import { link, query, volumeLink } from "./longhorn-catalog";
+import { link, query } from "./longhorn-catalog";
 
 type Point = {
   row: Entry;
@@ -68,12 +68,15 @@ export function Timeline({
     const f = r.fields,
       name = backup ? f.volumeName : f.volume;
     const volume = owners.get(name);
-    // Backup resources can outlive a same-named volume. Only join matching
-    // creation timestamps, never a name or a claim alone.
+    // Different feeds can straddle a volume replacement or a target change.
+    // Only link the host's verified source to that exact current volume.
     const owner =
       volume &&
       (backup
-        ? Date.parse(f.volumeCreated) === Date.parse(volume.created)
+        ? !!volume.uid &&
+          f.sourceVolumeUID === volume.uid &&
+          !!f.backupTargetName &&
+          f.backupTargetName === volume.fields.backupTargetName
         : f.ownerUID === volume.uid)
         ? volume
         : undefined;
@@ -321,6 +324,12 @@ export function Timeline({
                       group.owner.fields.robustness}
                 </span>
               </header>
+              {!group.owner && (
+                <p>
+                  The original volume could not be verified. These points are
+                  listed separately from any current volume with the same name.
+                </p>
+              )}
               {selected ? (
                 <>
                   <h3>
@@ -360,7 +369,14 @@ export function Timeline({
                 </>
               )}
               {group.owner && (
-                <a href={volumeLink(group.name)}>Inspect volume →</a>
+                <a
+                  href={link("volumes", {
+                    volume: group.name,
+                    identity: group.owner.uid,
+                  })}
+                >
+                  Inspect volume →
+                </a>
               )}
             </>
           )}

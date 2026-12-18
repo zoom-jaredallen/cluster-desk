@@ -19,6 +19,12 @@ With the updated Cluster Desk host, local sessions and unrestricted managed admi
 | Advanced | Inspect backing image copies, orphan references, engine versions, instance managers and support bundles. Opening Support does not generate an archive. |
 | Settings | Select an entry for its current value and application status. Manager definitions add descriptions, allowed choices, ranges and engine-specific values when available. |
 
+### Which backups belong to this volume?
+
+The timeline and volume history use the same host check. Longhorn records when the backup store first saw a volume. That time can differ from the Kubernetes creation time and can survive reuse of a volume name. Cluster Desk checks the volume and target labels against provider status, matches the latest completed backup ID and snapshot time reported by the volume, and links completed points from the same store whose snapshot times fall after this volume was created and through that latest snapshot. The timeline checks the current UID and target again. A resynchronized catalog record does not reset the age of a backup.
+
+If the latest point is missing, timestamps are ambiguous, or the host cannot verify the source, check **Backup & Restore → Backups**. The catalog retains independent records, including failed and in-progress operations. A point marked **source unverified** does not establish protection for a new volume with the same name. Verify restored data independently before switching workloads. Upgrade the host alongside the signed workspace to enable these associations.
+
 ### Provider access
 
 Keep the original storage Role for the existing diagnostics. For additional read access, review the separate [example Role](../examples/managed/longhorn-workspace.yaml). Bind only permissions appropriate for the connection. The chart creates no extra grant. Kubernetes Events and Longhorn settings can contain sensitive information even when Cluster Desk shows only selected fields.

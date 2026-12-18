@@ -204,6 +204,7 @@ func lhProject(key string, o *u.Unstructured) client.LonghornRecord {
 		}
 	case "volumes":
 		v := projectLonghornVolume(o)
+		f["lastBackup"], f["lastBackupAt"] = v.LastBackup, v.LastBackupAt
 		f["namespace"] = v.Namespace
 		f["claim"] = v.Claim
 		// A newly restored PV has no claim namespace until the PVC is created.
@@ -337,8 +338,12 @@ func (s *Server) lhCollection(w http.ResponseWriter, r *http.Request, h *http.Cl
 		if !ok {
 			return kube.E(400, "Unknown Longhorn collection.")
 		}
+		points := map[string]lhBackupPoint{}
 		err = q.list(longhornResource{key, d.kind}, "", func(obj *u.Unstructured) error {
 			entry := lhProject(key, obj)
+			if key == "backups" {
+				points[entry.Name] = backupPoint(obj)
+			}
 			delete(entry.Fields, "dataDirectoryName")
 			if s.gitAdmin(r) && os.Getenv("CLUSTERDESK_LONGHORN_FLUX") == "true" {
 				if owner := lhFluxOwner(obj); owner != "" {
@@ -356,6 +361,23 @@ func (s *Server) lhCollection(w http.ResponseWriter, r *http.Request, h *http.Cl
 			out.Items = append(out.Items, entry)
 			return nil
 		})
+		// Link only against a complete volume inventory. Catalog access remains
+		// independent when volumes are missing, denied or temporarily unavailable.
+		if key == "backups" && err == nil && len(points) > 0 {
+			sources := map[string]lhBackupSource{}
+			if e := q.list(longhornVolumes, "", func(v *u.Unstructured) error {
+				sources[v.GetName()] = backupSource(v)
+				return nil
+			}); e == nil {
+				for _, entry := range out.Items {
+					point := points[entry.Name]
+					src := sources[point.volume]
+					if src.owns(point, points[src.latest]) {
+						entry.Fields["sourceVolumeUID"] = src.uid
+					}
+				}
+			}
+		}
 	}
 	out.State, out.Message = longhornReadState(err, len(out.Items) > 0)
 	if err == nil && key == "settings" && os.Getenv("CLUSTERDESK_LONGHORN_MANAGER") == "true" {

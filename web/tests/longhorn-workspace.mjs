@@ -79,6 +79,7 @@ export function longhornWorkspaceTests(storageFixture, url) {
         record(v.name, {
           state: "attached",
           claim: v.name,
+          backupTargetName: "lab-store",
           namespace: v.namespace,
           size: String(v.provisionedBytes),
           robustness: v.health,
@@ -139,7 +140,8 @@ export function longhornWorkspaceTests(storageFixture, url) {
         ["02", "10", "18"].map((h) =>
           record("bk-" + v.name + h, {
             volumeName: v.name,
-            volumeCreated: created,
+            volumeCreated: "2026-12-17T02:00:00Z",
+            sourceVolumeUID: v.uid,
             state: "Completed",
             backupTargetName: "lab-store",
             backupCreatedAt: "2026-12-17T" + h + ":00:00Z",
@@ -183,7 +185,9 @@ export function longhornWorkspaceTests(storageFixture, url) {
     data.backups.push(
       record("retired", {
         volumeName: "orders-db",
-        volumeCreated: "2024-01-01T00:00:00Z",
+        volumeCreated: created,
+        backupTargetName: "lab-store",
+        sourceVolumeUID: "previous-uid",
         backupCreatedAt: "2026-12-17T11:00:00Z",
         state: "Completed",
       }),
@@ -326,7 +330,24 @@ export function longhornWorkspaceTests(storageFixture, url) {
     await page.getByText("Replicas on this node").waitFor();
     await nav("Backup & Restore");
     await page.getByText("Choose a recovery point").waitFor();
-    await page.getByText(/source unverified/).waitFor();
+    await page.getByText(/source unverified/).first().waitFor();
+    const current = page
+      .locator(".lh-track")
+      .filter({ hasText: "orders-db" })
+      .first();
+    assert.equal(
+      await current.getByRole("button", { name: /^Backup bk-orders-db/ }).count(),
+      3,
+    );
+    assert.equal(
+      await current.getByRole("button", { name: /^Backup retired/ }).count(),
+      0,
+    );
+    const previous = page.locator(".lh-track").filter({ hasText: /source unverified/ });
+    await previous.getByRole("button", { name: /^Backup retired/ }).click();
+    await page.getByText(/original volume could not be verified/).waitFor();
+    assert.equal(await page.getByText("Inspect volume →").count(), 0);
+    await current.getByRole("button", { name: /^orders-db/ }).click();
     await shot("timeline");
     const dense = page
       .locator('.lh-list[data-dense="true"]')

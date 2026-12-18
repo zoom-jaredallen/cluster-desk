@@ -83,6 +83,10 @@ func projectLonghornVolume(item *unstructured.Unstructured) client.LonghornVolum
 		Schedulable: longhornCondition(o, "Scheduled", "status", "conditions"),
 		LastBackup:  longhornName(o, "status", "lastBackup"), LastBackupAt: longhornTime(longhornString(o, "status", "lastBackupAt")),
 	}
+	// A recreated volume can inherit the previous backup catalog's latest ID.
+	if !backupSource(item).current() {
+		result.LastBackup, result.LastBackupAt = "", ""
+	}
 	if item.GetDeletionTimestamp() != nil {
 		result.Attachment = "deleting"
 	}
@@ -132,6 +136,59 @@ func (q longhornRequest) replicas(volume *unstructured.Unstructured) ([]client.L
 	return replicas, state
 }
 
+// volumeCreated is the backup store's creation time, not the Kubernetes
+// volume birth. A backup CR can also be re-created during catalog sync.
+// Anchor a history to the latest completed point reported by this volume
+// and require remote point times strictly inside its current lifetime.
+type lhBackupSource struct {
+	name, target, uid, latest string
+	birth, last               time.Time
+}
+
+func backupSource(v *unstructured.Unstructured) lhBackupSource {
+	at, _ := time.Parse(time.RFC3339Nano, longhornString(v.Object, "status", "lastBackupAt"))
+	return lhBackupSource{
+		name: v.GetName(), uid: string(v.GetUID()), birth: v.GetCreationTimestamp().Time,
+		target: longhornName(v.Object, "spec", "backupTargetName"),
+		latest: longhornName(v.Object, "status", "lastBackup"), last: at,
+	}
+}
+
+func (v lhBackupSource) current() bool {
+	return v.uid != "" && v.latest != "" && !v.birth.IsZero() && v.last.After(v.birth)
+}
+
+type lhBackupPoint struct {
+	name, volume, target     string
+	store, snapshot, created time.Time
+}
+
+func backupPoint(item *unstructured.Unstructured) lhBackupPoint {
+	o := item.Object
+	name, target := longhornName(o, "status", "volumeName"), longhornName(o, "status", "backupTargetName")
+	l := item.GetLabels()
+	if name == "" || target == "" || l[longhornBackupVolumeLabel] != name || l[longhornBackupTargetLabel] != target || item.GetDeletionTimestamp() != nil || longhornString(o, "status", "state") != "Completed" {
+		return lhBackupPoint{}
+	}
+	parse := func(k string) time.Time {
+		t, _ := time.Parse(time.RFC3339Nano, longhornString(o, "status", k))
+		return t
+	}
+	return lhBackupPoint{name: item.GetName(), volume: name, target: target, store: parse("volumeCreated"), snapshot: parse("snapshotCreatedAt"), created: parse("backupCreatedAt")}
+}
+
+func (v lhBackupSource) owns(point, latest lhBackupPoint) bool {
+	if !v.current() || v.target == "" || latest.name != v.latest || !latest.snapshot.Equal(v.last) || latest.store.IsZero() {
+		return false
+	}
+	for _, p := range []lhBackupPoint{point, latest} {
+		if p.volume != v.name || p.target != v.target || !p.store.Equal(latest.store) || !p.snapshot.After(v.birth) || p.snapshot.After(v.last) || p.created.Before(p.snapshot) || p.created.Before(p.store) {
+			return false
+		}
+	}
+	return true
+}
+
 func (q longhornRequest) backups(volume *unstructured.Unstructured) ([]client.LonghornBackup, string) {
 	backups := []client.LonghornBackup{}
 	name := volume.GetName()
@@ -147,41 +204,27 @@ func (q longhornRequest) backups(volume *unstructured.Unstructured) ([]client.Lo
 	if target != "" {
 		match[longhornBackupTargetLabel] = target
 	}
+	src := backupSource(volume)
+	points := map[string]lhBackupPoint{}
 	err := q.list(longhornBackups, match.String(), func(item *unstructured.Unstructured) error {
-		o := item.Object
 		if !match.AsSelector().Matches(labels.Set(item.GetLabels())) {
 			return nil
 		}
-		if source := longhornString(o, "status", "volumeCreated"); source != "" {
-			timestamp, e := time.Parse(time.RFC3339Nano, source)
-			if e != nil || !timestamp.Equal(after.Time) {
-				return nil
-			}
-		}
-		reportedName := longhornString(o, "status", "volumeName")
-		if reportedName != "" && reportedName != name {
+		point := backupPoint(item)
+		if point.name == "" {
 			return nil
 		}
-		createdAt := item.GetCreationTimestamp()
-		if remote := longhornTime(longhornString(o, "status", "backupCreatedAt")); remote != "" {
-			createdAt.Time, _ = time.Parse(time.RFC3339Nano, remote)
-		}
-		if createdAt.IsZero() || createdAt.Before(&after) {
-			return nil
-		}
-		state := longhornEnum(longhornString(o, "status", "state"), "Unknown", "Pending", "InProgress", "Completed", "Error", "Deleting")
-		if item.GetDeletionTimestamp() != nil {
-			state = "Deleting"
-		}
-		progress := longhornInt(o, "status", "progress")
+		points[point.name] = point
+		progress := longhornInt(item.Object, "status", "progress")
 		if progress != nil && *progress > 100 {
 			progress = nil
 		}
 		backups = append(backups, client.LonghornBackup{
-			Name: item.GetName(), State: state, Progress: progress, CreatedAt: createdAt.UTC().Format(time.RFC3339Nano),
+			Name: item.GetName(), State: "Completed", Progress: progress, CreatedAt: point.created.UTC().Format(time.RFC3339Nano),
 		})
 		return nil
 	})
+	backups = slices.DeleteFunc(backups, func(b client.LonghornBackup) bool { return !src.owns(points[b.Name], points[src.latest]) })
 	slices.SortFunc(backups, func(a, b client.LonghornBackup) int {
 		at, _ := time.Parse(time.RFC3339Nano, a.CreatedAt)
 		bt, _ := time.Parse(time.RFC3339Nano, b.CreatedAt)
