@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { Expand, Trash2, HardDrive, Database, Layers, ShieldCheck } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import {useVisitedResource} from "./visited-resource";
@@ -723,7 +724,7 @@ function ClaimDetail({
         </Pair>
         <Pair name="Volume mode">{claim.volumeMode}</Pair>
         <Pair name="Management">
-          {claim.managed ? "Cluster Desk" : "External"}
+          {claim.managed ? applicationName() : "External"}
         </Pair>
         {writable && claim.managed && !canDelete && (
           <p>
@@ -965,7 +966,7 @@ function ClassDetail({
           {detail.allowExpansion ? "Allowed" : "Disabled"}
         </Pair>
         <Pair name="Management">
-          {detail.managed ? "Cluster Desk" : "External"}
+          {detail.managed ? applicationName() : "External"}
         </Pair>
       </section>
     </div>

@@ -14096,3 +14096,6 @@ if (process.env.DESK_BROWSER_SOCKET) {
 
 import { longhornWorkspaceTests } from "./longhorn-workspace.mjs";
 longhornWorkspaceTests(storageFixture, () => base);
+
+import { registerAppearanceTests } from "./appearance.mjs";
+registerAppearanceTests(fixture, () => base);

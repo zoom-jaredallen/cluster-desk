@@ -105,7 +105,8 @@ import { ToolButton, IconButton } from "./vm-tool-button";
 import { Ellipsis } from "lucide-react";
 import { clearTab } from "./tab-memory";
 import { preferenceKey, setPreferenceScope } from "./preference-key";
-import { Appearance } from "./appearance";
+import { Appearance, AppearanceProvider } from "./appearance";
+import { useBrand } from "./brand";
 import { Boxes as ClusterIcon } from "lucide-react";
 import { workspace } from "./workspace-host";
 function onDemand<T extends object>(
@@ -285,6 +286,7 @@ type Sheet =
   | { type: "upload"; resume?: KnownDisk }
   | { type: "attach"; disk: Disk };
 function App() {
+  const brand = useBrand();
   const intent = useRef<{ hash: string; sheet: Sheet } | null>(null);
   const [route, setRoute] = useState(() => ({
       ...routeFor(location.hash),
@@ -413,8 +415,8 @@ function App() {
     document.title =
       (detail ? detail + " · " : "") +
       (pages[page] ?? page.slice(7)) +
-      " · Cluster Desk";
-  }, [page, detail]);
+      " · " + brand.name;
+  }, [page, detail, brand.name]);
   useEffect(() => {
     if (!menu) return;
     const narrow = window.matchMedia("(max-width: 760px)");
@@ -961,7 +963,7 @@ function App() {
       <aside id="main-sidebar" className={"sidebar " + (menu ? "open" : "")}>
         <div className="brand">
           <DeskMark />
-          Cluster Desk
+          <span className="desk-name" title={brand.name}>{brand.name}</span>
           <button
             ref={closeNav}
             className="menu-close"
@@ -1201,7 +1203,15 @@ function App() {
                 {!store && <Pin />}
               </>
             )}
-            {enabled && <Appearance showPicker={!store} />}
+            {enabled && (
+              <Appearance
+                showPicker={
+                  !store ||
+                  (!session.data?.preferences && !!session.data?.appearanceRevision)
+                }
+                quickPalette={!session.data?.preferences}
+              />
+            )}
             {enabled && (
               <button
                 className="scope"
@@ -2162,6 +2172,7 @@ function App() {
         enabled={enabled && !!session.data?.preferences}
         key={sessionKey}
       >
+        <AppearanceProvider enabled={enabled} revision={session.data?.appearanceRevision}>
         <VMTasks
           background={enabled && featureEnabled("vms") && session.data?.backgroundPower}
           persistent={session.data?.persistentState}
@@ -2191,6 +2202,7 @@ function App() {
             {layout}
           </DeskNavigation>
         </VMTasks>
+        </AppearanceProvider>
       </ProfileProvider>
     </NamespaceDiscovery.Provider>
   );

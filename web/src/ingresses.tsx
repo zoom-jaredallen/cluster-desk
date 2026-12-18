@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { ArrowRight, Plus, RefreshCw, Route, Unplug } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { useEffect, useState } from "react";
@@ -61,7 +62,7 @@ const routeStatus = (row: IngressSummary) =>
       : "Address pending";
 
 const routeOwner = (row: IngressSummary) =>
-  row.managed ? "Cluster Desk" : "External";
+  row.managed ? applicationName() : "External";
 
 function IngressDirectory({ items }: { items: IngressSummary[] }) {
   const view = useRows({

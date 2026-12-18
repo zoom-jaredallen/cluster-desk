@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Download } from "lucide-react";
@@ -231,7 +232,7 @@ function ReviewReport({
         </p>
         <p>
           {plan.configMap
-            ? "Create the reviewed immutable ConfigMap in the Cluster Desk namespace. Merge the downloaded values into the current release."
+            ? "Create the reviewed immutable ConfigMap in the " + applicationName() + " namespace. Merge the downloaded values into the current release."
             : "Merge the downloaded values to clear the viewer reference."}{" "}
           Keep the trust key separate. Upgrade with the same chart version, then
           compare the loaded revision with the proposed revision. If they
@@ -324,7 +325,7 @@ function ReviewReport({
         </li>
         {plan.configMap ? (
           <li>
-            Commit the immutable ConfigMap to the namespace where Cluster Desk
+            Commit the immutable ConfigMap to the namespace where {applicationName()}
             runs and merge the downloaded Helm values into its release values.
           </li>
         ) : (

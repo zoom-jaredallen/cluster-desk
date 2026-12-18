@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { IconButton } from "./vm-tool-button";
 import { useState } from "react";
 import { GitBranch, Globe, Network, Plus, Trash2 } from "lucide-react";
@@ -44,7 +45,7 @@ function owner(r: Row) {
     : n.fluxOwner
       ? "Flux"
       : n.managed
-        ? "Cluster Desk"
+        ? applicationName()
         : "External";
 }
 export function VirtualNetworks({
@@ -304,7 +305,7 @@ export function VirtualNetworks({
                 </>
               ) : (
                 <p>
-                  Cluster Desk uses masquerade for the default pod adapter on
+                  {applicationName()} uses masquerade for the default pod adapter on
                   new VMs. Select LAN only to omit it.
                 </p>
               )}

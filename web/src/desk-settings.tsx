@@ -1,8 +1,10 @@
+import { applicationName } from "./brand";
 import { Library } from "./desk-navigation";
 import { GitSettings } from "./git-vm";
 import { GitBranch } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
+  Palette,
   Archive,
   Database,
   Download,
@@ -34,6 +36,7 @@ import { defaults, settings } from "./connection-settings";
 import { AppearanceSettings } from "./appearance";
 import "./desk-settings.css";
 
+const AppearanceAdmin = lazy(() => import("./appearance-admin"));
 const size = (n: number) =>
   n < 1024
     ? n + " B"
@@ -548,7 +551,7 @@ function RemoteStorage({
               />
             </label>
             <small>
-              Choose 1–90 days. Cluster Desk downloads the newest archive,
+              Choose 1–90 days. {applicationName()} downloads the newest archive,
               restores it into a temporary database and checks its contents.
               Live settings and VM tasks stay untouched.
             </small>
@@ -938,6 +941,7 @@ function Administration({
             {review ? (
               <>
                 <h3>Verified archive · {stamp(review.created)}</h3>
+                {review.appearanceName && <p>Restore the name, logo and favicon for {review.appearanceName}. The default theme will be {review.appearanceDefault}.</p>}
                 <p>
                   Retain Activity for {review.policy.activityDays} days, tasks
                   for {review.policy.taskDays} days and backups for{" "}
@@ -992,6 +996,7 @@ export default function DeskSettings({
       : []),
     ...(identity.applicationAdmin
       ? [
+          ...(identity.appearanceRevision ? [{ id: "appearance", label: "Appearance", icon: Palette }] : []),
           { id: "git", label: "Git", icon: GitBranch },
           { id: "storage", label: "Storage", icon: Database },
           { id: "backups", label: "Backup & restore", icon: Archive },
@@ -1020,7 +1025,12 @@ export default function DeskSettings({
           </a>
         ))}
       </nav>
-      {section === "git" ? (
+      {section === "appearance" && identity.applicationAdmin ? (
+        <Suspense fallback={<p role="status">Opening appearance settings…</p>}>
+          {!identity.persistentState && <p role="alert">This installation uses temporary storage. Changes will be lost on restart.</p>}
+          <AppearanceAdmin />
+        </Suspense>
+      ) : section === "git" ? (
         <GitSettings />
       ) : section === "personal" ? (
         <Personal identity={identity} />

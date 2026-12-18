@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import {useVisitedResource} from "./visited-resource";
 import { useEffect, useState } from "react";
 import {
@@ -610,7 +611,7 @@ function Change({
         {adopt && (
           <>
             <p>
-              Keep the namespace name and contents. Cluster Desk will record
+              Keep the namespace name and contents. {applicationName()} will record
               your identity and the namespace UID, allowing administrators to
               edit or delete it. Workload access stays unchanged.
             </p>

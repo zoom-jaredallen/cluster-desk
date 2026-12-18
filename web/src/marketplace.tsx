@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { Download, X, Info, History, Activity as Health } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { createPortal } from "react-dom";
@@ -69,7 +70,7 @@ function MarketplaceHistory({
     <>
       <h2>Marketplace history</h2>
       <p className="hint">
-        Controller changes, Git requests and viewer reviews in Cluster Desk.
+        Controller changes, Git requests and viewer reviews in {applicationName()}.
         Check Git or Helm history for changes made outside the console.
       </p>
       <Activity key={namespace} items={items} namespace={namespace} />
@@ -464,7 +465,7 @@ export function Lifecycle({
                 <summary>Set up cert-manager with Helm</summary>
                 <p>
                   Use the standalone administrator tool from the matching
-                  Cluster Desk release. Prepare the verified chart, provenance
+                  {applicationName()} release. Prepare the verified chart, provenance
                   and keyring in bundle. Select the intended kubeconfig and
                   context explicitly.
                 </p>

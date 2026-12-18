@@ -15,9 +15,11 @@ export async function deskRequest<T>(
   method = "GET",
   body?: unknown,
   extra: Record<string, string> = {},
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch("/api/v1/desk/" + path, {
     method,
+    signal,
     cache: "no-store",
     credentials: "same-origin",
     headers: {
@@ -70,19 +72,40 @@ export function ProfileProvider({
     count = useRef(0);
   useEffect(() => {
     if (!enabled) return;
-    let live = true;
-    deskRequest<DeskProfile>("profile")
-      .then((p) => {
-        if (live) {
-          last.current = p;
-          set(p);
-        }
-      })
-      .catch((e) => {
-        if (live) fail("Could not load preferences. " + e.message);
-      });
+    const controller = new AbortController();
+    function read() {
+      const before = last.current;
+      if (count.current) return;
+      deskRequest<DeskProfile>(
+        "profile",
+        "GET",
+        undefined,
+        {},
+        controller.signal,
+      )
+        .then((p) => {
+          if (
+            !controller.signal.aborted &&
+            last.current === before &&
+            !count.current
+          ) {
+            last.current = p;
+            set(p);
+          }
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted && !before)
+            fail("Could not load preferences. " + e.message);
+        });
+    }
+    function sync(event: StorageEvent) {
+      if (event.key === "clusterdesk-profile" && !isSharedLogin()) read();
+    }
+    read();
+    window.addEventListener("storage", sync);
     return () => {
-      live = false;
+      controller.abort();
+      window.removeEventListener("storage", sync);
     };
   }, [enabled]);
   const [share, shareLinks] = useTab("account-links", false);
@@ -114,9 +137,18 @@ export function ProfileProvider({
           ...patch,
         });
         last.current = next;
-        set((old) => old && { ...old, revision: next.revision });
+        if ("theme" in patch || "themeId" in patch) {
+          try {
+            localStorage.setItem("clusterdesk-profile", String(Date.now()));
+          } catch {
+            /* Optional window sync. */
+          }
+        }
+        if (count.current === 1) set(next);
+        else set((old) => old && { ...old, revision: next.revision });
       })
       .catch((e) => {
+        if (last.current) set(last.current);
         last.current = undefined;
         fail("Preferences were not saved. " + e.message);
       })

@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import type { ActivityReport, Certificate } from "./api/generated";
 import { CertificateTime } from "./certificate-investigation";
 import { certificateLink, timestamp } from "./certificate-navigation";
@@ -123,13 +124,13 @@ export function CertificateEvents({
         <h2>Certificate history</h2>
         <p>
           Latest controller transitions, recent checks in this tab and retained
-          Cluster Desk actions for visible certificates. Open a certificate for
+          {applicationName()} actions for visible certificates. Open a certificate for
           request and event details. Earlier transitions and deleted resources
           may be absent.
         </p>
         {activity.error && (
           <p role="status">
-            Cluster Desk activity is unavailable. Showing the other sources.
+            {applicationName()} activity is unavailable. Showing the other sources.
           </p>
         )}
       </div>

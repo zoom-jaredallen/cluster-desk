@@ -26,6 +26,7 @@ import type {
 import { useData } from "./use-data";
 import { pageURL } from "./resource-route";
 import { scopeURL } from "./access";
+import { useBrand } from "./brand";
 import { useProfile } from "./desk-profile";
 import { useTab } from "./tab-memory";
 import { isSharedLogin } from "./preference-key";
@@ -427,13 +428,14 @@ export function Pin() {
 }
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
 export function SearchButton() {
+  const brand = useBrand();
   const n = useNav();
   return (
     <button
       ref={n.trigger}
       className="desk-find"
-      aria-label="Search Cluster Desk"
-      title={"Search Cluster Desk (" + shortcut + ")"}
+      aria-label={"Search " + brand.name}
+      title={"Search " + brand.name + " (" + shortcut + ")"}
       aria-keyshortcuts="Control+K Meta+K"
       aria-haspopup="dialog"
       onClick={() => n.setOpen(true)}
@@ -445,6 +447,7 @@ export function SearchButton() {
   );
 }
 function Palette() {
+  const brand = useBrand();
   const n = useNav();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, set] = useState(""),
@@ -487,7 +490,7 @@ function Palette() {
     <dialog
       className="desk-palette"
       ref={dialog}
-      aria-label="Search Cluster Desk"
+      aria-label={"Search " + brand.name}
       onCancel={close}
       onClick={(e) => {
         if (e.target === dialog.current) close();

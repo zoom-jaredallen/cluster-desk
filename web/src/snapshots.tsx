@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { Archive, Camera, History, RefreshCw, Trash2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { snapshotDirectoryLink as directoryLink } from "./storage-navigation";
@@ -371,7 +372,7 @@ function SnapshotDetail({
             <Pair name="Snapshot class">{item.snapshotClass || "—"}</Pair>
             <Pair name="Created">{snapshotTime(item.createdAt)}</Pair>
             <Pair name="Managed by">
-              {item.managed ? "Cluster Desk" : "External"}
+              {item.managed ? applicationName() : "External"}
             </Pair>
           </section>
           <section className="panel" aria-label="Snapshot content">

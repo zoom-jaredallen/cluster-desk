@@ -6,6 +6,12 @@ Give administrators one place to publish a shared visual identity. Let each user
 
 Allow **24–34 engineering days**, about **5–7 focused weeks for one engineer**. This includes eleven paired themes, an admin editor, approved choices, branding, migration, tests and documentation. The implementation can reuse most of the existing styling. Coverage, approval enforcement and recovery account for more work than the eleven palettes.
 
+## Implementation notes
+
+See the [operator guide](../appearance.md) for the shipped controls. The shared [preset list](../../internal/app/appearance-presets.json) feeds the Go server and both web builds. The editor saves resolved colors for each mode and a base preset. Reopening a theme starts from those colors. This keeps published themes stable when the color generator changes.
+
+Run `npm test`, `npm run build` and `npm run build:developer` from `web`. Run `node --test --test-name-pattern='paired themes|withdrawal falls|serial console follows|proxy viewer uses|administration appearance' tests/browser.test.mjs` and `node --test tests/developer.test.mjs` there. From the repository root, run `CLUSTERDESK_BROWSER_TEST=1 go test ./internal/app -run Appearance -count=1` to include the browser publication journey against disposable storage. Use `CHROME_BIN` to select Chromium and optionally set `DESK_SCREENSHOTS` to an existing absolute output directory. The route matrix includes restricted and absent-provider states. It does not substitute for deployment checks of previously signed packages or live controllers.
+
 ## Product decisions
 
 - Administrators alone create, edit, approve, unpublish and delete shared themes, choose the installation default and change branding. One authorized admin can review and publish. No second approver is assumed.
@@ -112,7 +118,7 @@ The first usable increment is the preset selector with enforced approval, after 
 
 ## Acceptance and budgets
 
-These are proposed release gates. Product tests are pending implementation.
+These are the original proposed release gates. Use the checks above for local regression testing.
 
 | Check | Expected result |
 | --- | --- |

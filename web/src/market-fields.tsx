@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import type {
   ApplicationAssessment,
   ApplicationDetail,
@@ -64,7 +65,7 @@ export function Requirements({
       <details>
         <summary>Requested permissions</summary>
         <p>
-          Cluster Desk reads{" "}
+          {applicationName()} reads{" "}
           {p.hostReads.join(", ") || "no additional resources"}.
         </p>
         <p>

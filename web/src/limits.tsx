@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { IconButton } from "./vm-tool-button";
 import { useState } from "react";
 import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
@@ -28,7 +29,7 @@ function policyLink(scope = "", policy?: NamespacePolicy) {
 }
 
 const policyStatus = (p: NamespacePolicy) =>
-  p.terminating ? "Removing" : p.managed ? "Cluster Desk" : "Read-only";
+  p.terminating ? "Removing" : p.managed ? applicationName() : "Read-only";
 
 const availability: Record<NamespacePolicyInventory["quotaState"], string> = {
   available: "",
@@ -248,7 +249,7 @@ function PolicyDetail({
       </div>
       {!policy.managed && !policy.terminating && (
         <p className="notice">
-          Cluster Desk ownership could not be verified. Change the policy at its
+          {applicationName()} ownership could not be verified. Change the policy at its
           source.
         </p>
       )}

@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { PermissionButton } from "./permission-button";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -446,7 +447,7 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
                 confirm === volume.action &&
                 confirmation(
                   confirm === "attach"
-                    ? `Attach ${volume.name} to ${vm.name} as a writable SCSI disk? Check guest SCSI support and host storage access. Cluster Desk can verify storage placement only when your account can read it.`
+                    ? `Attach ${volume.name} to ${vm.name} as a writable SCSI disk? Check guest SCSI support and host storage access. ${applicationName()} can verify storage placement only when your account can read it.`
                     : `Detach ${volume.name} (${volume.target}) from ${vm.name}? The DataVolume stays in the namespace. Removing a busy disk can corrupt data.`,
                 )}
             </>

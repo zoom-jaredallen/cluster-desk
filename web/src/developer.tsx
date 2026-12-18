@@ -16,6 +16,8 @@ import "./style.css";
 import "./resource-table.css";
 import "./adaptive.css";
 import "./developer.css";
+import { paint, type Mode } from "./appearance-runtime";
+import { presets } from "./theme";
 
 type Manifest = {
   name: string;
@@ -217,19 +219,9 @@ function Developer() {
   const { draft, refresh } = useDraft();
   const [tab, setTab] = useState<"resources" | "permissions">("resources");
   const [scenario, simulate] = useState<Scenario>("samples");
-  const [theme, chooseTheme] = useState("system");
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    function paint() {
-      document.documentElement.classList.toggle(
-        "vm-dark",
-        theme === "dark" || (theme === "system" && query.matches),
-      );
-    }
-    paint();
-    query.addEventListener("change", paint);
-    return () => query.removeEventListener("change", paint);
-  }, [theme]);
+  const [theme, chooseTheme] = useState<Mode>("system");
+  const [preset, choosePreset] = useState(presets[0]);
+  useEffect(() => paint(preset, theme), [preset, theme]);
   return (
     <>
       <header className="dev-bar">
@@ -237,12 +229,15 @@ function Developer() {
           <DeskMark />
           <strong>Cluster Desk</strong>
           <span>Developer preview</span>
+          <select aria-label="Preview palette" value={preset.id} onChange={e=>choosePreset(presets.find(p=>p.id===e.target.value)!)}>
+            {presets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
           <label>
             <Monitor size={17} aria-hidden />
             <select
               aria-label="Theme"
               value={theme}
-              onChange={(e) => chooseTheme(e.target.value)}
+              onChange={(e) => chooseTheme(e.target.value as Mode)}
             >
               <option value="system">System</option>
               <option value="light">Light</option>

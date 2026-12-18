@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -397,7 +398,7 @@ export default function DNS({
             <>
               <p>
                 Configure a pod zone or an ExternalDNS destination in the
-                Cluster Desk deployment, then refresh.
+                {applicationName()} deployment, then refresh.
               </p>
               <button
                 onClick={() => {

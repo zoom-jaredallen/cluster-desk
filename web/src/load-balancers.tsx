@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import {
   Check,
   Copy,
@@ -527,7 +528,7 @@ function Detail({
                 <summary>Portable Service manifest</summary>
                 <p>
                   Review selectors and ownership before exporting. Controller
-                  allocations and Cluster Desk management metadata are omitted.
+                  allocations and {applicationName()} management metadata are omitted.
                 </p>
                 <pre>{s.manifest}</pre>
                 <a

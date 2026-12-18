@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { useProfile } from "./desk-profile";
 import { ConsoleLink } from "./permission-button";
 import { useId, useRef, useState } from "react";
@@ -117,7 +118,7 @@ function Native({ vm }: { vm: VM }) {
             rel="noreferrer"
             href="https://github.com/zoom-jaredallen/cluster-desk/blob/main/docs/connections.md"
           >
-            Cluster Desk launcher
+            {applicationName()} launcher
           </a>{" "}
           on this workstation. You can always run a command below.
         </small>

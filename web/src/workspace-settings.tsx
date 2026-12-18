@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { useState } from "react";
 import type { WorkspaceEntry } from "./api/generated";
 import { deskRequest } from "./desk-profile";
@@ -78,7 +79,7 @@ export default function WorkspaceSettings({
       </button>
       <h2>{name} workspace</h2>
       <p>
-        Changes apply to all Cluster Desk users. Controllers, workloads and
+        Changes apply to all {applicationName()} users. Controllers, workloads and
         persistent data stay in place.
       </p>
       <div className="infra-list">
@@ -124,7 +125,7 @@ export default function WorkspaceSettings({
                     : intent === "disable"
                       ? "The installed version stays available for reactivation."
                       : intent === "restore"
-                        ? "This replaces any installed update with the version shipped with Cluster Desk."
+                        ? "This replaces any installed update with the version shipped with " + applicationName() + "."
                         : candidate
                           ? "This code will run with each signed-in user’s access."
                           : ""}

@@ -10,6 +10,8 @@ Open a disk, workload or host by selecting its name. The breadcrumb leads back t
 
 [Table controls](table-controls.md) cover density, column layout and selection. Workload, disk and host selections support saving visible rows. VM power actions require a separate eligibility review. Activity records administrative outcomes.
 
+See [Themes and branding](appearance.md) to choose a personal theme or publish an installation default, logo and favicon.
+
 ## Upgrade from RC31
 
 The account support introduced in RC32 upgrades application storage to schema 2 on first open. Take a recovery snapshot before upgrading. Keep the same user mapping, recovery secret, retained claim and HTTPS configuration. An RC31 binary cannot open the upgraded database. For rollback, stop the writer and restore the pre-upgrade volume into a separate claim before switching the older release to that claim. Preserve the upgraded claim for reconciliation. The new quickstart profile is optional and should remain unset for existing managed ingress installations.

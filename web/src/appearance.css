@@ -50,7 +50,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--primary-bg);
+  accent-color: var(--accent);
 }
 .appearance-choices label:has(:checked) {
   color: var(--accent);
@@ -81,5 +81,108 @@
 @media (forced-colors: active) {
   .appearance-choices label:has(:checked) {
     outline: 2px solid Highlight;
+  }
+}
+.brand .desk-name,
+.sign-in-brand .desk-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.brand :is(svg, img),
+.sign-in-brand :is(svg, img) {
+  flex-shrink: 0;
+}
+.desk-logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 5px;
+  background: var(--panel);
+  padding: 2px;
+}
+.sign-in-brand .desk-logo {
+  width: 25px;
+  height: 25px;
+}
+.sign-in-brand {
+  min-width: 0;
+  max-width: 60%;
+}
+.welcome .welcome-mark {
+  width: 48px;
+  height: 55px;
+}
+.approved-themes {
+  border: 0;
+  padding: 0;
+  margin: 1.2rem 0 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 8px;
+}
+.approved-themes legend {
+  font-weight: 600;
+  padding: 0 0 8px;
+}
+.approved-themes label {
+  display: flex;
+  gap: 9px;
+  min-height: 46px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  cursor: pointer;
+}
+.approved-themes label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+.approved-themes input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.approved-themes label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.theme-swatch {
+  display: flex;
+  height: 26px;
+  flex: none;
+  border: 1px solid var(--control-line);
+  border-left-width: 7px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.theme-swatch span {
+  display: grid;
+  place-items: center;
+  width: 18px;
+}
+.theme-swatch i {
+  width: 10px;
+  height: 7px;
+  border-radius: 2px;
+}
+.approved-themes label > span:last-child {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  /* The extra palette control shares the breadcrumbs row on narrow screens. */
+  .layout .workspace .topbar:has(.appearance-picker + .appearance-picker) {
+    .breadcrumbs {
+      flex: 1 0 calc(100% - 156px);
+    }
+    :is(.shell-icon, .appearance-picker) {
+      order: 2;
+    }
   }
 }

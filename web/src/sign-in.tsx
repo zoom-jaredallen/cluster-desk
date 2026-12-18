@@ -1,3 +1,5 @@
+import { applicationName } from "./brand";
+import { DeskMark } from "./desk-mark";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode, Ref } from "react";
 import {
@@ -101,7 +103,7 @@ function failure(e: unknown): Failure {
 function unavailable(): Alert {
   return {
     kind: "error",
-    title: "Cluster Desk can't check sign-in right now.",
+    title: applicationName() + " can't check sign-in right now.",
     detail: "The application did not respond.",
     retry: true,
   };
@@ -372,7 +374,7 @@ function PasswordForm({
     }
   };
   return (
-    <Frame title="Sign in" intro="Use your Cluster Desk account.">
+    <Frame title="Sign in" intro={"Use your " + applicationName() + " account."}>
       <AlertBox
         alert={
           wait > 0
@@ -430,21 +432,17 @@ function PasswordForm({
 function TimedOut() {
   return (
     <div className="sign-in welcome">
-      <svg className="welcome-mark" width="48" height="55" viewBox="0 0 28 32" aria-hidden="true">
-        <path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z" />
-        <path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z" />
-        <path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z" />
-      </svg>
+      <DeskMark className="welcome-mark" />
       <WelcomeHeading>Setup timed out</WelcomeHeading>
       <p className="lead">
-        For safety, account setup closes 30 minutes after Cluster Desk starts.
+        For safety, account setup closes 30 minutes after {applicationName()} starts.
         Restart the computer it runs on, then open this page again.
       </p>
       <button className="primary submit" type="button" onClick={() => location.reload()}>
         I've restarted it
       </button>
       <details className="restart-only">
-        <summary>Restart only Cluster Desk</summary>
+        <summary>Restart only {applicationName()}</summary>
         <SetupCommand command={restartCommand} />
       </details>
     </div>
@@ -538,12 +536,8 @@ function Welcome({
   if (expired) return <TimedOut />;
   return (
     <div className="sign-in welcome">
-      <svg className="welcome-mark" width="48" height="55" viewBox="0 0 28 32" aria-hidden="true">
-        <path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z" />
-        <path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z" />
-        <path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z" />
-      </svg>
-      <WelcomeHeading>Welcome to Cluster Desk</WelcomeHeading>
+      <DeskMark className="welcome-mark" />
+      <WelcomeHeading>Welcome to {applicationName()}</WelcomeHeading>
       <p className="lead">Create the administrator account for {location.hostname}.</p>
       <AlertBox alert={alert} onRetry={() => setAlert(null)} />
       <form className="welcome-form" onSubmit={submit} noValidate>
@@ -657,7 +651,7 @@ function SetupForm({
             Set a new password for <strong>{reset}</strong>. Its other sessions end.
           </>
         ) : (
-          "No accounts exist yet. This account administers Cluster Desk and hands accounts to everyone else."
+          "No accounts exist yet. This account administers " + applicationName() + " and hands accounts to everyone else."
         )
       }
     >
@@ -732,7 +726,7 @@ function SetupForm({
               : "Create administrator"}
         </button>
         <p className="scope-note">
-          Cluster Desk roles never exceed the Kubernetes permissions of the
+          {applicationName()} roles never exceed the Kubernetes permissions of the
           release service account.
         </p>
       </form>
@@ -888,7 +882,7 @@ export function Handover({
           ))}
         </ul>
         <button className="primary submit" type="button" onClick={onDone}>
-          Continue to Cluster Desk
+          Continue to {applicationName()}
         </button>
       </div>
     </Frame>
@@ -930,12 +924,8 @@ export function SignInBar() {
   return (
     <header className="topbar sign-in-bar">
       <span className="sign-in-brand">
-        <svg width="22" height="25" viewBox="0 0 28 32" aria-hidden="true">
-          <path fill="#5ad6ef" d="M14 0 27 7.5 14 15 1 7.5z" />
-          <path fill="#26abc7" d="M1 11l11.5 6.5V31L1 24.5z" />
-          <path fill="#0e819d" d="m15.5 17.5 11.5-6.5v13.5L15.5 31z" />
-        </svg>
-        Cluster Desk
+        <DeskMark />
+        <span className="desk-name" title={applicationName()}>{applicationName()}</span>
       </span>
       <span className="sign-in-host">
         <LockKeyhole size={14} aria-hidden="true" />

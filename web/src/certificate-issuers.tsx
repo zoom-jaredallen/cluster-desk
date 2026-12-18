@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowLeft, ExternalLink, Plus, RefreshCw } from "lucide-react";
@@ -718,7 +719,7 @@ function IssuerCredentialDrawer({ scope, namespace, close, accepted }: {
                 if (choice === "rotate") setType("opaque");
               }}>
                 <option value="create">Create Secret</option>
-                <option value="rotate">Rotate a Cluster Desk provider credential</option>
+                <option value="rotate">Rotate a {applicationName()} provider credential</option>
               </select>
             </label>
             <label className="field">

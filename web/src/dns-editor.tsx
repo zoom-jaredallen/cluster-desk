@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { useEffect, useId, useRef, useState } from "react";
 import type {
   DNSApply,
@@ -150,7 +151,7 @@ function Handoff({ review, core }: { review: DNSReview; core: boolean }) {
       <p>
         Compare the prior values and revision with the current source. Merge
         only the intended changes, preserve unrelated settings and submit the
-        diff for review. Cluster Desk has made no live change.
+        diff for review. {applicationName()} has made no live change.
       </p>
       {core && (
         <p>

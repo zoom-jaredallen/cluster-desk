@@ -6,6 +6,7 @@ import type {
   PodTerminalTicket,
   WorkloadContainer,
 } from "./api/generated";
+import { terminalAppearance } from "./appearance-runtime";
 import { submit } from "./workload-api";
 
 export function PodTerminal({
@@ -55,11 +56,11 @@ export function PodTerminal({
       const term = new Terminal({
         fontSize: 13,
         scrollback: 500,
-        theme: { background: "#102536" },
         allowProposedApi: false,
       });
       const fit = new FitAddon();
       term.loadAddon(fit);
+      const stopTheme = terminalAppearance(term);
       term.open(target);
       const url = new URL(base + "stream", location.href);
       url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -82,6 +83,7 @@ export function PodTerminal({
       });
       observer.observe(target);
       cleanup = () => {
+        stopTheme();
         observer.disconnect();
         term.dispose();
       };

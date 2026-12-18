@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { ArrowUpCircle, Settings2, Trash2, Undo2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { marketParams, marketURL } from "./market-navigation";
@@ -109,7 +110,7 @@ export default function Applications({
             <div>
               {focus && <a href={marketURL({chart:""})}>All applications</a>}
               <h2>{focus?.name ?? "Helm applications"}</h2>
-              <p>Cluster Desk charts for ARM64 and AMD64</p>
+              <p>{applicationName()} charts for ARM64 and AMD64</p>
               <a href={marketURL({view:"",guided:"1",chart:"",search:""})}>Browse the signed application catalog</a>
             </div>
             <button

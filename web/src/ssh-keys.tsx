@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -372,7 +373,7 @@ function AddKey({
           <>
             <p className="ssh-warn">
               Download the encrypted OpenSSH private file once on this device.
-              Keep it and the passphrase safe. Cluster Desk cannot recover
+              Keep it and the passphrase safe. {applicationName()} cannot recover
               either.
             </p>
             <button
@@ -421,7 +422,7 @@ function AddKey({
             </small>
             <p className="ssh-info">
               Your browser generates and encrypts the key locally. Only the
-              public key is sent to Cluster Desk.
+              public key is sent to {applicationName()}.
             </p>
           </>
         ) : (

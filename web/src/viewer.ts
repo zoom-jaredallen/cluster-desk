@@ -1,3 +1,5 @@
+import {followConsoleAppearance} from "./console-appearance";
+import {bootstrap,terminalAppearance} from "./appearance-runtime";
 import { displaySettings } from "./connection-settings";
 import "./viewer.css";
 import { settings, save } from "./connection-settings";
@@ -143,7 +145,8 @@ async function connect() {
     vm +
     " · " +
     (mode === "vnc" ? "Graphical console" : "Serial console");
-  document.title = title + " · Cluster Desk";
+  document.title = title + " · " + bootstrap.name;
+  followConsoleAppearance(title);
   el("heading").textContent = title;
   const inventory = el("inventory") as HTMLAnchorElement;
   if (window.parent !== window) inventory.target = "_top";
@@ -239,6 +242,7 @@ async function connect() {
     });
     const fit = new serial[1].FitAddon();
     term.loadAddon(fit);
+    const stopTheme = terminalAppearance(term);
     term.open(screen);
     fit.fit();
     const ws = new WebSocket(url, "binary");
@@ -262,6 +266,7 @@ async function connect() {
     observer.observe(screen);
     dispose = () => {
       observer.disconnect();
+      stopTheme();
       data.dispose();
       ws.close();
       term.dispose();

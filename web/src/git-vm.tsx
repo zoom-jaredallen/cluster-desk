@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { post } from "./git-request";
 import { useRef, useState } from "react";
 import { GitBranch, ExternalLink, ShieldCheck } from "lucide-react";
@@ -115,7 +116,7 @@ export function GitSettings() {
         />
       </label>
       <p>
-        Cluster Desk uses the token to commit its encrypted SealedSecret at{" "}
+        {applicationName()} uses the token to commit its encrypted SealedSecret at{" "}
         <code>{data.path}</code>. Flux applies it. The controller creates a
         Kubernetes Secret in <strong>{data.namespace}</strong>. Protect access
         to that Secret and the application pod. Revoke the old token in GitHub

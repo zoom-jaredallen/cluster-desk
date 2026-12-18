@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { useData } from "./use-data";
 import type { GitConnection } from "./api/generated";
 import { PermissionButton } from "./permission-button";
@@ -192,7 +193,7 @@ export function BridgeNetworks({
                       {[
                         item.plugin || "Plugin unknown",
                         item.bridge,
-                        item.managed ? "Cluster Desk" : "Managed elsewhere",
+                        item.managed ? applicationName() : "Managed elsewhere",
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -293,7 +294,7 @@ export function BridgeNetworks({
                 />
                 <small>
                   List verified hosts to require a matching target node in
-                  Cluster Desk. Leave empty if you manage placement separately.
+                  {applicationName()}. Leave empty if you manage placement separately.
                 </small>
               </label>
               {bridge === "lo" && (
@@ -327,7 +328,7 @@ export function BridgeNetworks({
               </h4>
               <p>
                 {removal
-                  ? "Removal affects future attachments. Cluster Desk checks standard workload and guest references across namespaces. External controllers, saved templates and concurrent changes can still refer to this name."
+                  ? "Removal affects future attachments. " + applicationName() + " checks standard workload and guest references across namespaces. External controllers, saved templates and concurrent changes can still refer to this name."
                   : "Guests attached later can reach the layer-two network on " +
                     bridge +
                     ". The plugin may create a missing bridge when attaching. This action only registers the definition."}

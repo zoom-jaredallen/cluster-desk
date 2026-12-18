@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { IconButton } from "./vm-tool-button";
 import { chartNames } from "./market-charts";
 import { createPortal } from "react-dom";
@@ -465,7 +466,7 @@ export default function Launcher({
             home(!landing);
             notify(
               (landing ? "Dashboard" : "Apps") +
-                " will open when you visit Cluster Desk.",
+                " will open when you visit " + applicationName() + ".",
             );
           }}
         />

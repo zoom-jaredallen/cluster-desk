@@ -6,7 +6,7 @@ export function observeChart(canvas: HTMLCanvasElement, redraw: () => void) {
   size.observe(canvas);
   theme.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class"],
+    attributeFilter: ["class", "data-appearance"],
   });
   return () => {
     size.disconnect();

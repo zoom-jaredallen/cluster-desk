@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { IconButton } from "./vm-tool-button";
 import {useVisitedResource} from "./visited-resource";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
@@ -845,7 +846,7 @@ function CertificateOverview({
                 {endpoint.detail && <small>{endpoint.detail}</small>}
                 {endpoint.time && (
                   <small>
-                    Checked from Cluster Desk ·{" "}
+                    Checked from {applicationName()} ·{" "}
                     <CertificateTime value={endpoint.time} />
                   </small>
                 )}

@@ -1,3 +1,4 @@
+import { applicationName } from "./brand";
 import { PermissionButton } from "./permission-button";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Plus, RefreshCw } from "lucide-react";
@@ -569,7 +570,7 @@ export function ServiceAccess({ vm, writable }: { vm: VM; writable: boolean }) {
           )}
           {data.publishReason && <p className="hint">{data.publishReason}</p>}
           {!data.services.length && (
-            <p className="hint">No Cluster Desk Services for this VM.</p>
+            <p className="hint">No {applicationName()} Services for this VM.</p>
           )}
           {data.services.map((row) => (
             <ServiceRow

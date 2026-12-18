@@ -111,6 +111,9 @@ test("local viewer shares table controls and recovers from invalid drafts withou
   await page.setViewportSize({ width: 390, height: 844 });
   await fits();
   await shot("phone-light");
+  await page.getByLabel("Preview palette").selectOption("neon-circuit");
+  await page.locator("html[data-theme=neon-circuit]").waitFor();
+  await fits();
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.waitForResponse((r) => r.status() === 304);
   assert(cacheHits > 0);
