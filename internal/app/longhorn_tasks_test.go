@@ -199,3 +199,64 @@ func TestLonghornPurgeObservesEngine(t *testing.T) {
 	engine = "replacement"
 	check("Replaced")
 }
+
+func TestLonghornTaskConvergence(t *testing.T) {
+	interval, credential := "2m0s", "lab"
+	modes, replicas := `{"r1":"RW","r2":"RW"}`, 2
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/replicas") || strings.HasSuffix(r.URL.Path, "/engines") {
+			if r.URL.Query().Get("labelSelector") != "longhornvolume=orders" {
+				t.Error("unscoped list")
+			}
+		}
+		switch r.URL.Path {
+		case longhornTestGroup:
+			fmt.Fprint(w, `{"groupVersion":"longhorn.io/v1beta2","resources":[{"name":"volumes","kind":"Volume","namespaced":true,"verbs":["get"]},{"name":"backuptargets","kind":"BackupTarget","namespaced":true,"verbs":["get"]},{"name":"engines","kind":"Engine","namespaced":true,"verbs":["list"]},{"name":"replicas","kind":"Replica","namespaced":true,"verbs":["list"]}]}`)
+		case longhornTestPath + "/backuptargets/lab":
+			fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"BackupTarget","metadata":{"name":"lab","uid":"two","namespace":"longhorn-system","resourceVersion":"2"},"spec":{"pollInterval":%q,"credentialSecret":%q}}`, interval, credential)
+		case longhornTestPath + "/volumes/orders":
+			fmt.Fprint(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","metadata":{"name":"orders","uid":"one","namespace":"longhorn-system","resourceVersion":"2"},"spec":{"numberOfReplicas":1},"status":{"state":"attached","robustness":"healthy"}}`)
+		case longhornTestPath + "/replicas":
+			if replicas < 0 {
+				w.WriteHeader(403)
+				return
+			}
+			rows := []string{}
+			for i := 1; i <= replicas; i++ {
+				rows = append(rows, fmt.Sprintf(`{"apiVersion":"longhorn.io/v1beta2","kind":"Replica","metadata":{"name":"r%[1]d","labels":{"longhornvolume":"orders"},"uid":"r%[1]d","namespace":"longhorn-system","resourceVersion":"2","ownerReferences":[{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","uid":"one","name":"orders"}]},"spec":{"volumeName":"orders","active":true,"healthyAt":"2026-12-17T10:12:13Z"},"status":{"currentState":"running"}}`, i))
+			}
+			fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"ReplicaList","items":[%s]}`, strings.Join(rows, ","))
+		case longhornTestPath + "/engines":
+			fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"EngineList","items":[{"apiVersion":"longhorn.io/v1beta2","kind":"Engine","metadata":{"name":"orders-e-0","uid":"e1","resourceVersion":"5","namespace":"longhorn-system","ownerReferences":[{"apiVersion":"longhorn.io/v1beta2","kind":"Volume","uid":"one","name":"orders"}]},"spec":{"volumeName":"orders","active":true},"status":{"currentState":"running","replicaModeMap":%s}}]}`, modes)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer up.Close()
+	q := longhornRequest{ctx: t.Context(), c: kube.NewClients(up.URL, up.Client()), providerNamespace: "longhorn-system"}
+	check := func(task lhTask, want string) {
+		t.Helper()
+		if got, msg := task.inspect(q); got != want {
+			t.Errorf("%s: got %s (%s), want %s", task.Action, got, msg, want)
+		}
+	}
+	target := lhTask{Kind: "backuptargets", Name: "lab", UID: "two", Revision: "1", Action: "backupTargetUpdate", Expected: map[string]string{"pollInterval": lhDigest("120"), "credentialSecret": lhDigest("lab")}}
+	check(target, "Observed")
+	for _, interval = range []string{"2m1s", "120.5s", "garbage"} {
+		check(target, "Pending")
+	}
+	interval, credential = "120s", "different"
+	check(target, "Pending")
+	count := lhTask{Kind: "volumes", Name: "orders", UID: "one", Revision: "1", Action: "updateReplicaCount", Expected: map[string]string{"numberOfReplicas": lhDigest(1)}}
+	check(count, "Pending")
+	replicas = 1
+	for _, modes = range []string{`{"r1":"RW","r2":"RW"}`, `{"r1":"WO"}`, `{"wrong":"RW"}`, `{}`} {
+		check(count, "Pending")
+	}
+	modes = `{"r1":"RW"}`
+	check(count, "Observed")
+	replicas = -1
+	check(count, "Pending")
+}

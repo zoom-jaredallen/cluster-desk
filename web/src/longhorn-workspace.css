@@ -373,15 +373,17 @@
 }
 .lh-line {
   position: relative;
-  height: 100%;
   background:
-    linear-gradient(var(--control-line), var(--control-line)) center / 100% 2px
-      no-repeat,
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 18px,
+      var(--control-line) 18px 20px,
+      transparent 20px 38px
+    ),
     repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 25%);
 }
 .lh-line button {
   position: absolute;
-  top: 50%;
   display: grid;
   place-items: center;
   background: none;
@@ -402,6 +404,12 @@
 .lh-as-list :is(.lh-line, .lh-axis) {
   display: none;
 }
+.lh-point-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.lh-list[data-dense="true"],
 .lh-as-list .lh-list {
   display: grid;
   gap: 6px;

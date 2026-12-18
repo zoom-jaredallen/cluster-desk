@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { LonghornRecord as Entry } from "./api/generated";
 import {
   Actions,
@@ -18,6 +18,23 @@ type Point = {
   owner?: Entry;
   ready: boolean;
 };
+// Keep the exact UTC position. Stack nearby points instead of letting the
+// topmost button intercept a neighbour's click. Items run newest first.
+function layout(items: Point[], start: number, width: number) {
+  const edges: number[] = [];
+  const points = [];
+  for (const point of items) {
+    const fraction = (point.time - start) / 86400000;
+    const x = fraction * width;
+    let lane = edges.findIndex((edge) => edge - x >= 34);
+    if (lane < 0) lane = edges.length;
+    if (lane >= 5) return null; // Dense tracks use the named list.
+    edges[lane] = x;
+    points.push({ point, fraction, lane });
+  }
+  return { points, lanes: Math.max(1, edges.length) };
+}
+
 export function Timeline({
   volumes,
   backups,
@@ -36,6 +53,16 @@ export function Timeline({
     [list, toggle] = useState(false);
   const [focus, select] = useState(query().get("claim") || ""),
     [choice, pick] = useState("");
+  const axis = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    setWidth(axis.current!.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(entry.contentRect.width),
+    );
+    observer.observe(axis.current!);
+    return () => observer.disconnect();
+  }, []);
   const owners = new Map(volumes.items.map((v) => [v.name, v]));
   function point(r: Entry, backup: boolean): Point {
     const f = r.fields,
@@ -132,12 +159,23 @@ export function Timeline({
   const entry = (id: string, p: Point) => (
     <button
       className="lh-row lh-link"
+      aria-label={
+        stamp(p) +
+        " UTC · " +
+        (p.backup ? "Backup" : "Snapshot") +
+        " · " +
+        p.row.name +
+        (p.ready ? "" : " · Check state")
+      }
       key={p.row.uid}
       aria-pressed={choice === p.row.uid}
       onClick={() => selectPoint(id, p.row.uid)}
     >
       {marker(p)}
-      {p.backup ? "Backup" : "Snapshot"} {!p.ready && "· Check state"}
+      <span className="lh-point-name">
+        {p.backup ? "Backup" : "Snapshot"} {p.row.name}
+        {!p.ready && " · Check state"}
+      </span>
       <time>{stamp(p)}</time>
     </button>
   );
@@ -210,47 +248,58 @@ export function Timeline({
           <div className={"lh-plot " + (list ? "lh-as-list" : "")}>
             <div className="lh-axis">
               <span>Volume</span>
-              <div>
+              <div ref={axis}>
                 {["00:00", "06:00", "12:00", "18:00", "24:00"].map((t) => (
                   <span key={t}>{t}</span>
                 ))}
               </div>
             </div>
-            {rows.map(([id, g]) => (
-              <div
-                className="lh-track"
-                key={id}
-                data-current={id === current[0]}
-              >
-                <button className="lh-link" onClick={() => selectPoint(id)}>
-                  {g.owner?.fields.claim || g.name}
-                  <small>{g.caption}</small>
-                </button>
-                <div className="lh-line">
-                  {g.items.map((p) => (
-                    <button
-                      key={p.row.uid}
-                      style={{ left: (p.time - start) / 864000 + "%" }}
-                      aria-label={
-                        (p.backup ? "Backup " : "Snapshot ") +
-                        p.row.name +
-                        " " +
-                        stamp(p)
-                      }
-                      title={p.row.name + " · " + stamp(p)}
-                      aria-pressed={choice === p.row.uid}
-                      onClick={() => selectPoint(id, p.row.uid)}
+            {rows.map(([id, g]) => {
+              const track = layout(g.items, start, width);
+              return (
+                <div
+                  className="lh-track"
+                  key={id}
+                  data-current={id === current[0]}
+                >
+                  <button className="lh-link" onClick={() => selectPoint(id)}>
+                    {g.owner?.fields.claim || g.name}
+                    <small>{g.caption}</small>
+                  </button>
+                  {track && (
+                    <div
+                      className="lh-line"
+                      style={{ height: track.lanes * 38 }}
                     >
-                      {marker(p)}
-                    </button>
-                  ))}
+                      {track.points.map(({ point: p, fraction, lane }) => (
+                        <button
+                          key={p.row.uid}
+                          style={{
+                            left: fraction * 100 + "%",
+                            top: lane * 38 + 19,
+                          }}
+                          aria-label={
+                            (p.backup ? "Backup " : "Snapshot ") +
+                            p.row.name +
+                            " " +
+                            stamp(p)
+                          }
+                          title={p.row.name + " · " + stamp(p)}
+                          aria-pressed={choice === p.row.uid}
+                          onClick={() => selectPoint(id, p.row.uid)}
+                        >
+                          {marker(p)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="lh-list" data-dense={!track}>
+                    {g.items.map((p) => entry(id, p))}
+                    {!g.items.length && "No points for this day"}
+                  </div>
                 </div>
-                <div className="lh-list">
-                  {g.items.map((p) => entry(id, p))}
-                  {!g.items.length && "No points for this day"}
-                </div>
-              </div>
-            ))}
+              );
+            })}
             {!rows.length && <p className="lh-pad">No matching sources.</p>}
           </div>
         </section>

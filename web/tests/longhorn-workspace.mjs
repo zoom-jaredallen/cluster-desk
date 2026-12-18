@@ -157,6 +157,29 @@ export function longhornWorkspaceTests(storageFixture, url) {
         ),
       ),
     };
+    for (const [name, time] of [
+      ["earlier", "21:54"],
+      ["same-second", "21:54"],
+    ]) {
+      data.snapshots.push(
+        record(name, {
+          volume: items[0].name,
+          ownerUID: items[0].uid,
+          readyToUse: "true",
+          creationTime: "2026-12-17T" + time + ":00Z",
+        }),
+      );
+    }
+    for (let i = 0; i < 6; i++) {
+      data.snapshots.push(
+        record("burst-" + i, {
+          volume: items[1].name,
+          ownerUID: items[1].uid,
+          readyToUse: "true",
+          creationTime: "2026-12-17T13:00:00Z",
+        }),
+      );
+    }
     data.backups.push(
       record("retired", {
         volumeName: "orders-db",
@@ -305,6 +328,57 @@ export function longhornWorkspaceTests(storageFixture, url) {
     await page.getByText("Choose a recovery point").waitFor();
     await page.getByText(/source unverified/).waitFor();
     await shot("timeline");
+    const dense = page
+      .locator('.lh-list[data-dense="true"]')
+      .filter({ hasText: "burst-5" });
+    await dense
+      .getByRole("button", { name: /burst-5/ })
+      .click({ timeout: 3000 });
+    await page
+      .locator(".lh-board aside")
+      .getByText("burst-5", { exact: true })
+      .waitFor({ timeout: 2000 });
+    const nearby = ["snap-orders-db22", "earlier", "same-second"];
+    for (const width of [1440, 1100]) {
+      await page.setViewportSize({ width, height: 900 });
+      const track = page
+        .locator(".lh-track")
+        .filter({ hasText: "orders-db" })
+        .first();
+      const buttons = track.locator(".lh-line button");
+      await buttons.first().waitFor({ timeout: 4000 });
+      const boxes = await buttons.evaluateAll((items) =>
+        items.map((b) => b.getBoundingClientRect().toJSON()),
+      );
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1))
+          assert.ok(
+            a.right <= b.left ||
+              b.right <= a.left ||
+              a.bottom <= b.top ||
+              b.bottom <= a.top,
+            "overlapping recovery points",
+          );
+      for (const name of nearby) {
+        const point = track.getByRole("button", {
+          name: new RegExp("^Snapshot " + name + " "),
+        });
+        await point.click({ timeout: 2000 });
+        assert.equal(await point.getAttribute("aria-pressed"), "true");
+        await page
+          .locator(".lh-board aside")
+          .getByText(name, { exact: true })
+          .waitFor({ timeout: 2000 });
+      }
+      await track
+        .getByRole("button", { name: /^Snapshot earlier / })
+        .press("Enter");
+      await page
+        .locator(".lh-board aside")
+        .getByText("earlier", { exact: true })
+        .waitFor({ timeout: 2000 });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: /Backup bk-orders-db18/ }).click();
     await page.getByText("Remote backup", { exact: true }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -314,6 +388,14 @@ export function longhornWorkspaceTests(storageFixture, url) {
       return tab && tab.getBoundingClientRect().right <= innerWidth;
     });
     await shot("timeline-phone");
+    await page
+      .locator(".lh-track")
+      .getByRole("button", { name: /same-second/ })
+      .click({ timeout: 3000 });
+    await page
+      .locator(".lh-board aside")
+      .getByText("same-second", { exact: true })
+      .waitFor({ timeout: 2000 });
     await nav("Nodes");
     await page
       .getByRole("button", { name: /orders-db edge-03 Failed/ })
