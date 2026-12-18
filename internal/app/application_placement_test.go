@@ -44,3 +44,22 @@ func TestReservedPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedReservedPlacement(t *testing.T) {
+	r := applicationPlacement{Architecture: "amd64", TaintKey: "lab.example/worker", TaintValue: "media", ValuesPrefix: []string{"server", "pod"}}
+	selector := map[string]string{core.LabelArchStable: r.Architecture}
+	pod := core.PodSpec{NodeSelector: selector, Tolerations: []core.Toleration{{Key: r.TaintKey, Value: r.TaintValue, Effect: core.TaintEffectNoSchedule, Operator: core.TolerationOpEqual}}}
+	values := map[string]any{"server": map[string]any{"enabled": true}}
+	if !r.apply(values, pod, []string{"amd64"}) || values["nodeSelector"] != nil || values["server"].(map[string]any)["pod"].(map[string]any)["nodeSelector"] == nil {
+		t.Fatal("nested upstream paths")
+	}
+	if r.apply(values, pod, []string{"amd64"}) {
+		t.Fatal("overwrite")
+	}
+	for _, path := range [][]string{{"__proto__"}, {"constructor"}, {"server.pod"}, {"a", ""}, {"server", "enabled"}, {"nodeSelector"}} {
+		r.ValuesPrefix = path
+		if r.apply(values, pod, []string{"amd64"}) {
+			t.Fatal(path)
+		}
+	}
+}

@@ -4,6 +4,7 @@ The output is unsigned evidence. The operator reviews controller parity and the
 actual effects separately. This tool has no Kubernetes client or signing key.
 """
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -30,11 +31,22 @@ def unique(items):
 
 def placement_values(values, rule):
     """Mirror the server's optional, operator-only reserved node policy."""
-    if not isinstance(rule, dict) or set(rule) != {"architecture", "taintKey", "taintValue"}:
+    if not isinstance(rule, dict) or set(rule) - {"valuesPrefix"} != {"architecture", "taintKey", "taintValue"}:
         raise ValueError("invalid placement fields")
-    if {"nodeSelector", "tolerations"}.intersection(values):
+    result = target = deepcopy(values)
+    prefix = rule.get("valuesPrefix", [])
+    if not isinstance(prefix, list) or len(prefix) > 10 or not isinstance(values, dict):
+        raise ValueError("invalid values prefix")
+    for part in prefix:
+        if (not isinstance(part, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,62}", part)
+                or part in {"constructor", "prototype", "tolerations", "nodeSelector"}):
+            raise ValueError("invalid placement path")
+        target = target.setdefault(part, {})
+        if not isinstance(target, dict):
+            raise ValueError("placement crosses a fixed scalar")
+    if {"nodeSelector", "tolerations"}.intersection(target):
         raise ValueError("placement conflicts with chart settings")
-    if not all(isinstance(v, str) for v in rule.values()) or rule["architecture"] not in ("amd64", "arm64"):
+    if not all(isinstance(rule[k], str) for k in ("taintKey", "taintValue")) or rule["architecture"] not in ("amd64", "arm64"):
         raise ValueError("invalid placement")
     key, value = rule["taintKey"], rule["taintValue"]
     domain, _, name = key.partition("/")
@@ -43,8 +55,9 @@ def placement_values(values, rule):
             or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", part) for part in domain.split("."))
             or ("." + domain).endswith((".kubernetes.io", ".k8s.io"))):
         raise ValueError("use a custom taint key and an explicit value")
-    return dict(values, nodeSelector={"kubernetes.io/arch": rule["architecture"]},
+    target.update(nodeSelector={"kubernetes.io/arch": rule["architecture"]},
                 tolerations=[dict(key=key, value=value, operator="Equal", effect="NoSchedule")])
+    return result
 
 
 def run_isolated(command, result):

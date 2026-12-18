@@ -23,23 +23,24 @@ const planRoute = "POST /api/v1/namespaces/{ns}/management/app-installs/plan"
 // An operator may stage a separately reviewed private render. It is never
 // obtained from the publisher mount, the template or the requesting browser.
 type applicationApproval struct {
-	Delayed       map[string]applicationDelayedClaim `json:"delayedClaims,omitempty"`
-	Attachments   map[string]applicationAttachment   `json:"attachments,omitempty"`
-	Placement     *applicationPlacement              `json:"placement,omitempty"`
-	Flux          *fluxProfile                       `json:"flux,omitempty"`
-	ClaimUIDs     map[string]string                  `json:"claimUIDs"`
-	InstallerRole string                             `json:"installerRole"`
-	Pin           client.ApplicationPin              `json:"package"`
-	Signer        string                             `json:"signer"`
-	Revision      string                             `json:"revision"`
-	Profile       string                             `json:"profile"`
-	Cluster       string                             `json:"cluster"`
-	Namespace     string                             `json:"namespace"`
-	NamespaceUID  string                             `json:"namespaceUID"`
-	Reconciler    string                             `json:"reconciler"`
-	IntentDigest  string                             `json:"intentDigest"`
-	RenderDigest  string                             `json:"renderDigest"`
-	ValidUntil    string                             `json:"validUntil"`
+	HelmTimeoutSeconds int                                `json:"helmTimeoutSeconds,omitempty"`
+	Delayed            map[string]applicationDelayedClaim `json:"delayedClaims,omitempty"`
+	Attachments        map[string]applicationAttachment   `json:"attachments,omitempty"`
+	Placement          *applicationPlacement              `json:"placement,omitempty"`
+	Flux               *fluxProfile                       `json:"flux,omitempty"`
+	ClaimUIDs          map[string]string                  `json:"claimUIDs"`
+	InstallerRole      string                             `json:"installerRole"`
+	Pin                client.ApplicationPin              `json:"package"`
+	Signer             string                             `json:"signer"`
+	Revision           string                             `json:"revision"`
+	Profile            string                             `json:"profile"`
+	Cluster            string                             `json:"cluster"`
+	Namespace          string                             `json:"namespace"`
+	NamespaceUID       string                             `json:"namespaceUID"`
+	Reconciler         string                             `json:"reconciler"`
+	IntentDigest       string                             `json:"intentDigest"`
+	RenderDigest       string                             `json:"renderDigest"`
+	ValidUntil         string                             `json:"validUntil"`
 }
 
 type applicationResolver interface {

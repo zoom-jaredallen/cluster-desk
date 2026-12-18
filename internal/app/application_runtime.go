@@ -9,7 +9,9 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -249,7 +251,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 					return drift(id)
 				}
 				if claim.Status.Phase == core.ClaimPending && rec.UIDs[id] == "" {
-					rec.Operation.NextCheck = "Waiting for the scheduler to bind the approved volume."
+					rec.updateProgress("storage", time.Now())
 					return rec, nil
 				}
 				if !acceptableClaim(claim, b.Mount) || !kube.Name(claim.Spec.VolumeName) {
@@ -367,6 +369,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		return rec, nil
 	}
 	if !ready || len(services) == 0 {
+		rec.updateProgress(waitingStage(ctx, k, ns, deployment, stateful), time.Now())
 		return rec, nil
 	}
 	var expected *core.Pod
@@ -456,10 +459,30 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			}
 		}
 		if !hasReady {
+			rec.updateProgress("readiness", time.Now())
 			return rec, nil
 		}
 	}
 	service := services[0]
+	// Jellyfin can return a green /health during a failed migration. Only
+	// check the fixed public-info path through the verified, caller-scoped API.
+	if rec.ArchiveDigest != "" && rec.Operation.Package.Id == "jellyfin" {
+		if rec.HTTPPort != 8096 || len(service.Spec.Ports) != 1 || int(service.Spec.Ports[0].Port) != rec.HTTPPort || !kube.Label(service.Name) {
+			return drift("Service/" + service.Name)
+		}
+		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		raw, err := api.Services(ns).ProxyGet("http", service.Name, strconv.Itoa(rec.HTTPPort), "System/Info/Public", nil).DoRaw(probe)
+		if err != nil || !jellyfinReady(raw) {
+			rec.updateProgress("migration", time.Now())
+			if err != nil && applicationDiscoveryFailure(err).State == a.Denied {
+				rec.Operation.State = "investigate"
+				rec.Operation.NextCheck = "Verify permission to check Jellyfin through the service proxy."
+			}
+			return rec, nil
+		}
+	}
+	rec.Progress = installationProgress{}
 	rec.Operation.State = "endpointsReady"
 	rec.observedService = privateServiceName(rec, service)
 	rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."

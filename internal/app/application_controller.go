@@ -27,6 +27,10 @@ var pinnedInstaller = regexp.MustCompile(`^docker\.io/rancher/klipper-helm@sha25
 const operationMarker = "marketplace.clusterdesk.local/operation"
 
 func (in controllerInput) spec(ctx context.Context, k *kube.Clients, p preparedApplication, name string) (map[string]any, error) {
+	budget, valid := helmBudget(p.grant.HelmTimeoutSeconds)
+	if !valid || budget != "" && p.grant.Reconciler != "k3s" {
+		return nil, kube.E(409, "Review the approved Helm timeout.")
+	}
 	if p.grant.Reconciler == "flux" && p.grant.Flux != nil {
 		f := p.grant.Flux
 		if verified, err := f.verify(ctx, k, p.grant.Namespace); err != nil || verified.State != a.Satisfied || "sha256:"+deskDigest(in.archive) != p.archiveDigest || len(in.archive) == 0 || len(in.archive) > 512<<10 {
@@ -52,7 +56,11 @@ func (in controllerInput) spec(ctx context.Context, k *kube.Clients, p preparedA
 	if applicationDiscoveryFailure(err).State != a.Missing {
 		return nil, kube.E(503, "Cannot exclude controller value overrides")
 	}
-	return map[string]any{"chartContent": base64.StdEncoding.EncodeToString(in.archive), "valuesContent": string(p.values), "jobImage": in.image, "targetNamespace": p.grant.Namespace, "driver": "secret", "failurePolicy": "abort"}, nil
+	spec := map[string]any{"chartContent": base64.StdEncoding.EncodeToString(in.archive), "valuesContent": string(p.values), "jobImage": in.image, "targetNamespace": p.grant.Namespace, "driver": "secret", "failurePolicy": "abort"}
+	if budget != "" {
+		spec["timeout"] = budget
+	}
+	return spec, nil
 }
 
 func (rec applicationRecord) resource() schema.GroupVersionResource {
@@ -210,7 +218,7 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 	if err != nil {
 		return err
 	}
-	if next.Operation != rec.Operation || !maps.Equal(next.UIDs, rec.UIDs) {
+	if next.Progress != rec.Progress || next.Operation != rec.Operation || !maps.Equal(next.UIDs, rec.UIDs) {
 		if err := saveApplicationObservation(db, rec, next); err != nil {
 			return storeError(err)
 		}

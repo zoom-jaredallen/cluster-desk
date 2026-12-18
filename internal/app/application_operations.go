@@ -15,6 +15,7 @@ import (
 
 type applicationScope struct{ Cluster, Namespace, NamespaceUID, Actor, Mode string }
 type applicationRecord struct {
+	Progress                          installationProgress
 	Delayed                           map[string]observedDelayedClaim `json:",omitempty"`
 	HTTPPort                          int
 	ArchiveDigest                     string
@@ -134,9 +135,10 @@ func saveApplicationObservation(db state.Store, before, after applicationRecord)
 		if err != nil {
 			return err
 		}
-		if !ok || current.Operation != before.Operation || !maps.Equal(current.UIDs, before.UIDs) || current.Operation.UID != "" && after.Operation.UID != current.Operation.UID {
+		if !ok || current.Progress != before.Progress || current.Operation != before.Operation || !maps.Equal(current.UIDs, before.UIDs) || current.Operation.UID != "" && after.Operation.UID != current.Operation.UID {
 			return kube.E(409, "Installation changed. Refresh the operation.")
 		}
+		current.Progress = after.Progress
 		current.Operation = after.Operation
 		current.UIDs = after.UIDs
 		return putRecord(tx, state.Meta, applicationPrefix+current.Key, current)
