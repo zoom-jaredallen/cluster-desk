@@ -178,6 +178,26 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			facts[key] = applicationDiscoveryFailure(e)
 			continue
 		}
+		if delayed, ok := grant.Delayed[m.Input]; ok {
+			if grant.Reconciler != "k3s" || !kube.Name(delayed.Class) || string(claim.UID) != answer.UID || claim.Name != answer.Name || claim.Namespace != grant.Namespace {
+				return emptyAssessment("blocked", "claim-identity", "Check the approved pending claim and namespace.")
+			}
+			sc, err := delayed.class(ctx, k)
+			if err != nil {
+				return emptyAssessment("unverified", "storage", "Verify access to the selected storage class.")
+			}
+			if !delayed.allowed(claim, sc, m) {
+				return emptyAssessment("blocked", "storage", "Review the pending claim and delayed storage class again.")
+			}
+			if prepared.delayed == nil {
+				prepared.delayed = map[string]observedDelayedClaim{}
+			}
+			prepared.delayed[answer.Name] = observedDelayedClaim{delayed, m}
+			facts[key] = a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{claim.UID, claim.ResourceVersion, sc.UID, sc.ResourceVersion})}
+			writableClaims++
+			writable.Add(claim.Spec.Resources.Requests[core.ResourceStorage])
+			continue
+		}
 		if string(claim.UID) != answer.UID || !acceptableClaim(claim, m) {
 			facts[key] = a.Evidence{State: a.Incompatible}
 			continue
@@ -197,6 +217,9 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			writableClaims++
 			writable.Add(claim.Status.Capacity[core.ResourceStorage])
 		}
+	}
+	if len(prepared.delayed) != len(grant.Delayed) {
+		return emptyAssessment("blocked", "storage", "Review the approved storage bindings.")
 	}
 	list := meta.ListOptions{Limit: 500}
 	limits, e := api.LimitRanges(grant.Namespace).List(ctx, list)
@@ -392,13 +415,16 @@ func acceptableClaim(c *core.PersistentVolumeClaim, m a.Mount) bool {
 	if c.UID == "" || c.DeletionTimestamp != nil || c.Status.Phase != core.ClaimBound || c.Spec.VolumeName == "" || c.Spec.VolumeMode != nil && *c.Spec.VolumeMode != core.PersistentVolumeFilesystem {
 		return false
 	}
+	return claimResources(c.Status.Capacity, c.Status.AccessModes, m)
+}
+func claimResources(capacity core.ResourceList, modes []core.PersistentVolumeAccessMode, m a.Mount) bool {
 	if m.MinimumCapacity != "" {
-		q := c.Status.Capacity[core.ResourceStorage]
+		q := capacity[core.ResourceStorage]
 		if q.Cmp(resource.MustParse(m.MinimumCapacity)) < 0 {
 			return false
 		}
 	}
-	for _, mode := range c.Status.AccessModes {
+	for _, mode := range modes {
 		if m.AccessMode != "" && m.AccessMode != string(mode) {
 			continue
 		}

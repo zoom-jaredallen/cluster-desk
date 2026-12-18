@@ -205,6 +205,7 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 		if e.qualify == nil {
 			rec.ArchiveDigest = prepared.archiveDigest
 			rec.Attachments = prepared.grant.Attachments
+			rec.Delayed = prepared.delayed
 			rec.ClaimUIDs = map[string]string{}
 			for _, answer := range in.Intent.Answers {
 				if answer.Name != "" {

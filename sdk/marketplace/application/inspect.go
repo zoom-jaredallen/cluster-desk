@@ -78,8 +78,8 @@ func Inspect(raw []byte, t Template, s Scenario) (Report, error) {
 		}
 		inv.accounts[name] = true
 	}
-	if len(inv.accounts) != 1 {
-		return r, errors.New("require one dedicated account")
+	if !inv.tokenlessAccounts() {
+		return r, errors.New("require a dedicated tokenless account for every workload")
 	}
 	r.Objects = slices.Sorted(maps.Keys(inv.objects))
 	r.Effects.Resources = slices.Sorted(maps.Keys(resources))
@@ -199,12 +199,33 @@ func (inv *inventory) add(doc []byte, i Intent) (string, error) {
 	return "", invalid
 }
 
+// Every rendered account must be used and every user must opt out of API tokens.
+// A Pod override takes precedence over the account default.
+func (inv inventory) tokenlessAccount(pod core.PodSpec) bool {
+	disabled, found := inv.accounts[pod.ServiceAccountName]
+	if !found || pod.ServiceAccountName == "" || pod.ServiceAccountName == "default" {
+		return false
+	}
+	if pod.AutomountServiceAccountToken != nil {
+		return !*pod.AutomountServiceAccountToken
+	}
+	return disabled
+}
+
+func (inv inventory) tokenlessAccounts() bool {
+	seen := map[string]bool{}
+	for _, t := range inv.pods {
+		if !inv.tokenlessAccount(t.Spec) {
+			return false
+		}
+		seen[t.Spec.ServiceAccountName] = true
+	}
+	return len(seen) > 0 && len(seen) == len(inv.accounts)
+}
+
 func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, mounts map[string]bool) error {
 	unsafe := errors.New("unapproved workload access")
-	// A Pod-level false takes precedence over an unset service account
-	// default. Require a verified dedicated account for every workload.
-	disabled, found := inv.accounts[pod.ServiceAccountName]
-	if !found || pod.AutomountServiceAccountToken == nil && !disabled || pod.AutomountServiceAccountToken != nil && *pod.AutomountServiceAccountToken {
+	if !inv.tokenlessAccount(pod) {
 		return unsafe
 	}
 	if len(pod.ResourceClaims) > 0 || pod.Resources != nil || pod.HostNetwork || pod.HostPID || pod.HostIPC || pod.NodeName != "" || pod.RuntimeClassName != nil || len(pod.ImagePullSecrets)+len(pod.EphemeralContainers) > 0 || len(pod.Containers) == 0 {

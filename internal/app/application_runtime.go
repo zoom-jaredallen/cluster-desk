@@ -236,8 +236,32 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			if e != nil && applicationDiscoveryFailure(e).State != a.Missing {
 				return rec, kube.SDKError(e)
 			}
-			if e != nil || uid == "" || uid != string(claim.UID) || claim.DeletionTimestamp != nil || claim.Status.Phase != core.ClaimBound {
+			if e != nil || uid == "" || uid != string(claim.UID) || claim.DeletionTimestamp != nil {
 				return drift("PersistentVolumeClaim/" + name)
+			}
+			id := "PersistentVolumeClaim/" + name
+			if b, ok := rec.Delayed[name]; ok {
+				if !kube.Name(b.Grant.Class) || claim.Spec.StorageClassName == nil || *claim.Spec.StorageClassName != b.Grant.Class {
+					return drift(id)
+				}
+				sc, err := b.Grant.class(ctx, k)
+				if err != nil || !b.Grant.matches(sc) {
+					return drift(id)
+				}
+				if claim.Status.Phase == core.ClaimPending && rec.UIDs[id] == "" {
+					rec.Operation.NextCheck = "Waiting for the scheduler to bind the approved volume."
+					return rec, nil
+				}
+				if !acceptableClaim(claim, b.Mount) || !kube.Name(claim.Spec.VolumeName) {
+					return drift(id)
+				}
+				volume, err := api.PersistentVolumes().Get(ctx, claim.Spec.VolumeName, meta.GetOptions{})
+				if err != nil || !validVolume(volume, claim) || volume.Spec.StorageClassName != b.Grant.Class || rec.UIDs[id] != "" && rec.UIDs[id] != string(volume.UID) {
+					return drift(id)
+				}
+				rec.UIDs[id] = string(volume.UID)
+			} else if claim.Status.Phase != core.ClaimBound {
+				return drift(id)
 			}
 		}
 	}

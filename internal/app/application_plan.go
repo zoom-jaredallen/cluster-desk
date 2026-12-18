@@ -23,22 +23,23 @@ const planRoute = "POST /api/v1/namespaces/{ns}/management/app-installs/plan"
 // An operator may stage a separately reviewed private render. It is never
 // obtained from the publisher mount, the template or the requesting browser.
 type applicationApproval struct {
-	Attachments   map[string]applicationAttachment `json:"attachments,omitempty"`
-	Placement     *applicationPlacement            `json:"placement,omitempty"`
-	Flux          *fluxProfile                     `json:"flux,omitempty"`
-	ClaimUIDs     map[string]string                `json:"claimUIDs"`
-	InstallerRole string                           `json:"installerRole"`
-	Pin           client.ApplicationPin            `json:"package"`
-	Signer        string                           `json:"signer"`
-	Revision      string                           `json:"revision"`
-	Profile       string                           `json:"profile"`
-	Cluster       string                           `json:"cluster"`
-	Namespace     string                           `json:"namespace"`
-	NamespaceUID  string                           `json:"namespaceUID"`
-	Reconciler    string                           `json:"reconciler"`
-	IntentDigest  string                           `json:"intentDigest"`
-	RenderDigest  string                           `json:"renderDigest"`
-	ValidUntil    string                           `json:"validUntil"`
+	Delayed       map[string]applicationDelayedClaim `json:"delayedClaims,omitempty"`
+	Attachments   map[string]applicationAttachment   `json:"attachments,omitempty"`
+	Placement     *applicationPlacement              `json:"placement,omitempty"`
+	Flux          *fluxProfile                       `json:"flux,omitempty"`
+	ClaimUIDs     map[string]string                  `json:"claimUIDs"`
+	InstallerRole string                             `json:"installerRole"`
+	Pin           client.ApplicationPin              `json:"package"`
+	Signer        string                             `json:"signer"`
+	Revision      string                             `json:"revision"`
+	Profile       string                             `json:"profile"`
+	Cluster       string                             `json:"cluster"`
+	Namespace     string                             `json:"namespace"`
+	NamespaceUID  string                             `json:"namespaceUID"`
+	Reconciler    string                             `json:"reconciler"`
+	IntentDigest  string                             `json:"intentDigest"`
+	RenderDigest  string                             `json:"renderDigest"`
+	ValidUntil    string                             `json:"validUntil"`
 }
 
 type applicationResolver interface {
@@ -115,6 +116,7 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 }
 
 type preparedApplication struct {
+	delayed        map[string]observedDelayedClaim
 	previous       *preparedApplication
 	httpPort       int
 	source         catalog.ApplicationSource
