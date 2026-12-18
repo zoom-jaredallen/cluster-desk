@@ -55,7 +55,8 @@ type lhPlan struct {
 	longhornRequest
 	method, path                                             string
 	owner, lastSync, flux, identity, impact, commit, release string
-	managed, replicaRemoval                                  bool
+	managed                                                  bool
+	action                                                   string
 	body                                                     map[string]any
 	versions                                                 []string
 	apply                                                    func(bool) error
@@ -80,20 +81,36 @@ func (p *lhPlan) get(key, name string, absent bool) (*u.Unstructured, error) {
 	if !p.expected(obj, res) || obj.GetName() != name || obj.GetResourceVersion() == "" || obj.GetDeletionTimestamp() != nil {
 		return nil, storageStaleReview
 	}
-	revision := obj.GetResourceVersion()
-	if p.replicaRemoval && key == "volumes" {
-		// The replica itself still requires its exact resourceVersion. On a
-		// busy parent, accounting samples advance the version during review.
-		// Bind the full live volume except bookkeeping and the byte counter.
-		owner := obj.DeepCopy()
-		owner.SetResourceVersion("")
-		owner.SetManagedFields(nil)
-		u.RemoveNestedField(owner.Object, "status", "actualSize")
-		revision = signReview(owner.Object)
-	}
+	revision := p.reviewRevision(key, obj)
 	p.versions = append(p.versions, key, name, string(obj.GetUID()), revision)
 	return obj, nil
 }
+
+// Bind the selected snapshot or replica to its exact revision. For these
+// actions only, tolerate controller bookkeeping on their dependencies.
+func (p *lhPlan) reviewRevision(key string, obj *u.Unstructured) string {
+	volume := key == "volumes" && (p.action == "replicaRemove" || p.action == "snapshotBackup")
+	target := key == "backuptargets" && p.action == "snapshotBackup"
+	if !volume && !target {
+		return obj.GetResourceVersion()
+	}
+
+	live := obj.DeepCopy()
+	live.SetResourceVersion("")
+	live.SetManagedFields(nil)
+	if volume {
+		u.RemoveNestedField(live.Object, "status", "actualSize")
+	} else {
+		// Longhorn writes spec.syncRequestedAt on each poll (bumping
+		// generation) and status.lastSyncedAt on completion. Sign every
+		// other field, including the URL, credential reference and availability.
+		u.RemoveNestedField(live.Object, "metadata", "generation")
+		u.RemoveNestedField(live.Object, "spec", "syncRequestedAt")
+		u.RemoveNestedField(live.Object, "status", "lastSyncedAt")
+	}
+	return signReview(live.Object)
+}
+
 func (p *lhPlan) each(key string, visit func(client.LonghornRecord) error) error {
 	return p.list(longhornResource{key, lhCollections[key].kind}, "", func(o *u.Unstructured) error { return visit(lhProject(key, o)) })
 }
@@ -190,7 +207,7 @@ func (s *Server) lhChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		}
 		expires = confirm.Expires
 	}
-	p := lhPlan{longhornRequest: q, body: body, method: "POST", path: key, replicaRemoval: key == "replicas" && in.Action == "replicaRemove"}
+	p := lhPlan{longhornRequest: q, body: body, method: "POST", path: key, action: in.Action}
 	var source *u.Unstructured
 	if cmd.Create {
 		if in.Manifest != "" {

@@ -55,6 +55,8 @@ Bound volume changes require verified PV and PVC reads. Volume deletion and PV c
 
 Use a persistent Cluster Desk database. The server records the task before dispatch. It refuses a write when it cannot record the request. Open **Recent tasks** or **Advanced → Longhorn tasks** to follow the destination after closing a dialog. A source and destination may have different names. Confirmations expire after five minutes and a restart invalidates them.
 
+When you review **Back up snapshot**, routine backup target polling and updates to the parent volume’s byte count can continue. Cluster Desk still checks the exact snapshot revision, volume ownership and binding, target configuration and availability. If confirmation reports a conflict, inspect the snapshot and target, then open a fresh review. Check **Recent tasks** before retrying an interrupted request.
+
 For a replica count change, compare **Desired replicas** with **Running replicas** on the volume. The task stays pending until the volume is healthy and the active engine confirms the same set of healthy, read-write replicas. A detached volume may need to be attached to verify this. Check placement and rebuild progress before intervening. Backup target edits compare equivalent whole-second intervals, so a two-minute interval also matches 120 seconds.
 
 The journal belongs to this installation and is scoped to the cluster, provider namespace and actor. Database imports exclude it. The journal retains roughly 100 recent records per scope plus active and recently submitted work. The server checks the current role before observing background work every 15 seconds in managed and local mode. A history refresh checks up to eight active tasks. Neither observation path resends requests.
