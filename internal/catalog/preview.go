@@ -248,7 +248,13 @@ func (f *previewFeed) merge(local *directoryState) {
 				if !ok {
 					continue
 				}
-				central.rows[i].IconDigest = old.IconDigest
+				// Keep the publisher's reviewed artwork on both rows. Older
+				// feeds may rely on a locally approved icon.
+				if r.IconDigest == "" {
+					central.rows[i].IconDigest = old.IconDigest
+				} else {
+					old.IconDigest = r.IconDigest
+				}
 				if r.Blocked == "" {
 					central.rows[i].Blocked = old.Blocked
 				}
