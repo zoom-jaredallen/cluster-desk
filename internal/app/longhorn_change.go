@@ -55,7 +55,7 @@ type lhPlan struct {
 	longhornRequest
 	method, path                                             string
 	owner, lastSync, flux, identity, impact, commit, release string
-	managed                                                  bool
+	managed, replicaRemoval                                  bool
 	body                                                     map[string]any
 	versions                                                 []string
 	apply                                                    func(bool) error
@@ -80,7 +80,18 @@ func (p *lhPlan) get(key, name string, absent bool) (*u.Unstructured, error) {
 	if !p.expected(obj, res) || obj.GetName() != name || obj.GetResourceVersion() == "" || obj.GetDeletionTimestamp() != nil {
 		return nil, storageStaleReview
 	}
-	p.versions = append(p.versions, key, name, string(obj.GetUID()), obj.GetResourceVersion())
+	revision := obj.GetResourceVersion()
+	if p.replicaRemoval && key == "volumes" {
+		// The replica itself still requires its exact resourceVersion. On a
+		// busy parent, accounting samples advance the version during review.
+		// Bind the full live volume except bookkeeping and the byte counter.
+		owner := obj.DeepCopy()
+		owner.SetResourceVersion("")
+		owner.SetManagedFields(nil)
+		u.RemoveNestedField(owner.Object, "status", "actualSize")
+		revision = signReview(owner.Object)
+	}
+	p.versions = append(p.versions, key, name, string(obj.GetUID()), revision)
 	return obj, nil
 }
 func (p *lhPlan) each(key string, visit func(client.LonghornRecord) error) error {
@@ -179,7 +190,7 @@ func (s *Server) lhChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		}
 		expires = confirm.Expires
 	}
-	p := lhPlan{longhornRequest: q, body: body, method: "POST", path: key}
+	p := lhPlan{longhornRequest: q, body: body, method: "POST", path: key, replicaRemoval: key == "replicas" && in.Action == "replicaRemove"}
 	var source *u.Unstructured
 	if cmd.Create {
 		if in.Manifest != "" {
@@ -451,20 +462,25 @@ func (p *lhPlan) resolve(key string, in client.LonghornIntent, obj *u.Unstructur
 			if f["volumeName"] != owner {
 				return invalid
 			}
-			survivor := false
-			err = p.each("replicas", func(r client.LonghornRecord) error {
+			survivors := map[string][]string{}
+			err = p.list(longhornResource{"replicas", "Replica"}, "", func(candidate *u.Unstructured) error {
+				if candidate.GetDeletionTimestamp() != nil {
+					return nil
+				}
+				r := lhProject("replicas", candidate)
 				m := r.Fields
 				if r.Name != in.Name && m["ownerUID"] == f["ownerUID"] && m["volumeName"] == owner && m["healthyAt"] != "" && m["failedAt"] == "" && m["currentState"] == "running" && m["active"] == "true" {
-					survivor = true
+					survivors[r.Name] = []string{r.UID, m["nodeID"], m["diskID"], m["healthyAt"]}
 				}
 				return nil
 			})
 			if err != nil {
 				return err
 			}
-			if !survivor {
+			if len(survivors) == 0 {
 				return kube.E(409, "No other healthy running copy was verified.")
 			}
+			p.versions = append(p.versions, signReview(survivors))
 		}
 		b["name"] = in.Name
 	case "systembackups":

@@ -19,7 +19,13 @@ export function useCollection(
   const path = kind
     ? base + kind + (inspect ? "?" + new URLSearchParams({ inspect }) : "")
     : "";
-  const result = useData<LonghornCollection>(path, revision);
+  const result = useData<LonghornCollection>(
+    path,
+    revision,
+    undefined,
+    0,
+    kind === "backups" && !inspect,
+  );
   const recent = useRef<LonghornCollection | undefined>(undefined);
   useEffect(() => {
     if (

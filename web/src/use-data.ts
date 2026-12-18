@@ -19,6 +19,7 @@ export function useData<T>(
   revision: number,
   change?: Incremental<T>,
   timeoutMs = 0,
+  retryGateway = false,
 ): Result<T> {
   const [result, setResult] = useState<Result<T>>({ url, busy: true });
   const refresh = useRef<((filter: string) => void) | undefined>(undefined);
@@ -51,7 +52,7 @@ export function useData<T>(
         const target = partial
           ? `${url}${url.includes("?") ? "&" : "?"}${change.parameter}=${encodeURIComponent(filter)}`
           : url;
-        const response = await fetch(target, {
+        const options: RequestInit = {
           credentials: "same-origin",
           headers: { Accept: "application/json" },
           cache: "no-store",
@@ -61,7 +62,16 @@ export function useData<T>(
                 AbortSignal.timeout(timeoutMs),
               ])
             : controller.signal,
-        });
+        };
+        let response = await fetch(target, options);
+        // Only opt-in GETs. Keep the current view mounted while recovering
+        // from a transient gateway failure. Never replay a change request.
+        if (retryGateway && response.status === 502) {
+          await response.body?.cancel().catch(() => {});
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          options.signal?.throwIfAborted();
+          response = await fetch(target, options);
+        }
         status = response.status;
         if (!response.ok) {
           if (partial && [403, 404].includes(response.status)) {
@@ -121,7 +131,7 @@ export function useData<T>(
       refresh.current = undefined;
       controller.abort();
     };
-  }, [url, change?.merge, change?.parameter, timeoutMs]);
+  }, [url, change?.merge, change?.parameter, timeoutMs, retryGateway]);
   useEffect(() => {
     const event = change?.revision ?? 0;
     const old = last.current;
@@ -138,6 +148,7 @@ export function useData<T>(
     change?.merge,
     change?.parameter,
     timeoutMs,
+    retryGateway,
   ]);
   return result.url === url ? result : { url, busy: !!url };
 }

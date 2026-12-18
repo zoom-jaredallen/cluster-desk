@@ -578,4 +578,45 @@ export function longhornWorkspaceTests(storageFixture, url) {
       .click();
     assert.equal(await page.getByLabel("Backup URL").count(), 0);
   });
+  for (const [scenario, responses] of [
+    ["recover from one gateway error", [502, 200]],
+    ["stop after a second gateway error", [502, 502]],
+    ["do not retry denied access", [403]],
+  ]) {
+    test("Longhorn backups " + scenario, async (t) => {
+      const { page, reply } = await storageFixture(t);
+      await reply("storage/longhorn", { state: "available", items: [] });
+      let reads = 0;
+      await page.route("**/api/v1/storage/longhorn-ops/*", (route) => {
+        const request = route.request();
+        assert.equal(request.method(), "GET");
+        const backups = request.url().endsWith("/backups");
+        const status = backups ? responses[reads++] : 200;
+        if (status !== 200)
+          return route.fulfill({ status, body: "Unavailable" });
+        return route.fulfill({
+          json: {
+            state: "available",
+            observed: "2026-12-18T05:06:58Z",
+            commands: [],
+            items: backups
+              ? [{
+                  name: "backup-test",
+                  uid: "b",
+                  revision: "1",
+                  fields: { state: "Completed", volumeName: "test" },
+                }]
+              : [],
+          },
+        });
+      });
+      await page.goto(url() + "/#/longhorn?section=recovery&view=backups");
+      const last = responses.at(-1);
+      const result = last === 200
+        ? page.getByRole("button", { name: "backup-test", exact: true })
+        : page.getByRole("alert").filter({ hasText: "Backups · " + last });
+      await result.waitFor({ timeout: 5000 });
+      assert.equal(reads, responses.length);
+    });
+  }
 }
