@@ -66,7 +66,10 @@ func (b attachmentKeys) environment(e core.EnvVar) bool {
 	v := *e.ValueFrom
 	if ref := v.FieldRef; ref != nil {
 		v.FieldRef = nil
-		return e.Value == "" && v == (core.EnvVarSource{}) && ref.APIVersion == "v1" && ref.FieldPath == "metadata.name"
+		// Charts may omit the default v1 on the pod's own IP selector.
+		ownIP := ref.FieldPath == "status.podIP" && (ref.APIVersion == "" || ref.APIVersion == "v1")
+		ownName := ref.FieldPath == "metadata.name" && ref.APIVersion == "v1"
+		return e.Value == "" && v == (core.EnvVarSource{}) && (ownName || ownIP)
 	}
 	s, c := v.SecretKeyRef, v.ConfigMapKeyRef
 	v.SecretKeyRef = nil

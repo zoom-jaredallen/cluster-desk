@@ -12,7 +12,7 @@ import (
 )
 
 // Only local children covered by the parent's archive digest are eligible.
-// Permit one template library or explicitly disabled, locked application charts.
+// Permit one template library alongside explicitly disabled, locked application charts.
 type chartDependency struct {
 	Name, Version, Repository string
 	Extra                     map[string]any `yaml:",inline"`
@@ -106,6 +106,7 @@ func (v *libraryInspection) valid() bool {
 		return false
 	}
 	seen := map[string]bool{}
+	hasLibrary := false
 	for i, d := range v.declared {
 		l, m := v.locked[i], v.children[d.Name]
 		if m == nil || seen[d.Name] || d.Name != l.Name || m.Name != l.Name || len(l.Extra) != 0 || d.Repository == "" || d.Repository != l.Repository || m.API != "v2" || !libraryVersion.MatchString(l.Version) || l.Version != m.Version {
@@ -114,9 +115,10 @@ func (v *libraryInspection) valid() bool {
 		seen[d.Name] = true
 		switch m.Type {
 		case "library":
-			if len(m.Dependencies) != 0 || m.helper != nil || len(v.declared) != 1 || len(d.Extra) != 0 || !m.libraryFilesOnly || d.Version != l.Version && d.Version != l.Version[:strings.LastIndex(l.Version, ".")]+".*" && d.Version != l.Version[:strings.Index(l.Version, ".")]+".x.x" {
+			if len(m.Dependencies) != 0 || m.helper != nil || hasLibrary || len(d.Extra) != 0 || !m.libraryFilesOnly || d.Version != l.Version && d.Version != l.Version[:strings.LastIndex(l.Version, ".")]+".*" && d.Version != l.Version[:strings.Index(l.Version, ".")]+".x.x" {
 				return false
 			}
+			hasLibrary = true
 		case "", "application":
 			if v.nested || !d.disabled(v.fixed, l.Version) || !m.validDisabledHelper() {
 				return false
@@ -171,7 +173,7 @@ func (d chartDependency) disabled(fixed map[string]any, locked string) bool {
 			return false
 		}
 	}
-	if d.Version == locked {
+	if d.Version == locked || libraryVersion.MatchString(locked) && d.Version == locked[:strings.LastIndex(locked, ".")]+".*" {
 		return true
 	}
 	min, ok := strings.CutPrefix(d.Version, ">=")
