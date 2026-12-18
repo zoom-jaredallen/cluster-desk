@@ -9,6 +9,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -61,6 +62,10 @@ func (s *Server) launcher(w http.ResponseWriter, r *http.Request, c *http.Client
 		}
 		list, e := dyn.Resource(gvr).Namespace(scope).List(ctx, meta.ListOptions{LabelSelector: marketLabel, Limit: limit})
 		if e != nil {
+			// Optional Flux discovery must not hide native K3s applications.
+			if !local && apierrors.IsNotFound(e) {
+				continue
+			}
 			if len(scopes) == 1 {
 				return workErr(e)
 			}

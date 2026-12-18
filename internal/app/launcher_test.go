@@ -130,3 +130,25 @@ func TestLauncherBoundIngress(t *testing.T) {
 		}
 	}
 }
+
+func TestLauncherOptionalFluxAPI(t *testing.T) {
+	for _, status := range []int{404, 403, 503} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasSuffix(r.URL.Path, "/helmreleases") {
+					t.Errorf("unexpected %s", r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				fmt.Fprintf(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","code":%d}`, status)
+			}))
+			defer up.Close()
+			s := Server{Mode: "local", ClusterName: "lab", Cluster: &kube.Connection{Base: up.URL, Transport: up.Client().Transport}}
+			w := httptest.NewRecorder()
+			e := s.launcher(w, httptest.NewRequest("GET", "http://localhost/api/v1/launcher?namespace=media", nil), up.Client())
+			if (e == nil) != (status == 404) {
+				t.Fatalf("unexpected launcher response %v", e)
+			}
+		})
+	}
+}
