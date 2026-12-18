@@ -492,6 +492,7 @@ type ModuleResult struct {
 }
 
 type Identity struct {
+	AppearanceRevision  string   `json:"appearanceRevision,omitempty"`
 	ClusterName         string   `json:"clusterName,omitempty"`
 	Mode                string   `json:"mode"`
 	Authenticated       bool     `json:"authenticated"`
@@ -3311,16 +3312,59 @@ type ConsolePreferences struct {
 	Scale       bool `json:"scale"`
 }
 
+type ThemeColors struct {
+	Accent string `json:"accent"`
+	Nav    string `json:"nav"`
+	Panel  string `json:"panel"`
+	Button string `json:"button"`
+}
+
+type DeskTheme struct {
+	Id    string      `json:"id"`
+	Name  string      `json:"name"`
+	Base  string      `json:"base"`
+	Light ThemeColors `json:"light"`
+	Dark  ThemeColors `json:"dark"`
+}
+
+type AppearanceConfig struct {
+	Revision  string      `json:"revision"`
+	DefaultId string      `json:"defaultId"`
+	Name      string      `json:"name"`
+	Logo      string      `json:"logo,omitempty"`
+	Icon      string      `json:"icon,omitempty"`
+	Approved  []string    `json:"approved"`
+	Themes    []DeskTheme `json:"themes"`
+}
+
+type AppearancePublic struct {
+	Revision  string      `json:"revision"`
+	DefaultId string      `json:"defaultId"`
+	Name      string      `json:"name"`
+	Logo      string      `json:"logo,omitempty"`
+	Icon      string      `json:"icon,omitempty"`
+	Approved  []string    `json:"approved"`
+	Themes    []DeskTheme `json:"themes"`
+}
+
+type AppearanceReview struct {
+	Ticket  string           `json:"ticket"`
+	Config  AppearanceConfig `json:"config"`
+	Changed []string         `json:"changed,omitempty"`
+}
+
 type DeskProfile struct {
-	Revision   string               `json:"revision"`
-	Theme      string               `json:"theme,omitempty"`
-	Dark       *bool                `json:"dark,omitempty"`
-	Dense      *bool                `json:"dense,omitempty"`
-	Tree       *bool                `json:"tree,omitempty"`
-	Columns    []string             `json:"columns"`
-	Views      []SavedInventoryView `json:"views"`
-	Favourites []Favourite          `json:"favourites"`
-	Console    *ConsolePreferences  `json:"console,omitempty"`
+	ThemeRetired *bool                `json:"themeRetired,omitempty"`
+	ThemeId      string               `json:"themeId,omitempty"`
+	Revision     string               `json:"revision"`
+	Theme        string               `json:"theme,omitempty"`
+	Dark         *bool                `json:"dark,omitempty"`
+	Dense        *bool                `json:"dense,omitempty"`
+	Tree         *bool                `json:"tree,omitempty"`
+	Columns      []string             `json:"columns"`
+	Views        []SavedInventoryView `json:"views"`
+	Favourites   []Favourite          `json:"favourites"`
+	Console      *ConsolePreferences  `json:"console,omitempty"`
 }
 
 type DeskPolicy struct {
@@ -3354,13 +3398,15 @@ type DeskStatus struct {
 }
 
 type RestoreReview struct {
-	Ticket   string     `json:"ticket"`
-	Created  string     `json:"created"`
-	Profiles int        `json:"profiles"`
-	Tasks    int        `json:"tasks"`
-	Activity int        `json:"activity"`
-	Policy   DeskPolicy `json:"policy"`
-	Accounts *int       `json:"accounts,omitempty"`
+	AppearanceName    string     `json:"appearanceName,omitempty"`
+	AppearanceDefault string     `json:"appearanceDefault,omitempty"`
+	Ticket            string     `json:"ticket"`
+	Created           string     `json:"created"`
+	Profiles          int        `json:"profiles"`
+	Tasks             int        `json:"tasks"`
+	Activity          int        `json:"activity"`
+	Policy            DeskPolicy `json:"policy"`
+	Accounts          *int       `json:"accounts,omitempty"`
 }
 
 type DeskResult struct {

@@ -9184,6 +9184,160 @@
         }
       }
     },
+    "/api/v1/desk/appearance": {
+      "get": {
+        "operationId": "getAppearance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearancePublic"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "List approved themes and the current installation brand."
+      },
+      "put": {
+        "operationId": "publishAppearance",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceConfig"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppearanceReview"
+              }
+            }
+          }
+        },
+        "description": "Publish a reviewed appearance under its original administrator and revision."
+      }
+    },
+    "/api/v1/desk/appearance/admin": {
+      "get": {
+        "operationId": "getAppearanceAdmin",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceConfig"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Read the full theme library and branding as an application administrator."
+      }
+    },
+    "/api/v1/desk/appearance/review": {
+      "post": {
+        "operationId": "reviewAppearance",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppearanceConfig"
+              }
+            }
+          }
+        },
+        "description": "Validate branding and theme policy changes for administrator review."
+      }
+    },
     "/api/v1/desk/profile": {
       "get": {
         "operationId": "deskProfile",
@@ -12406,6 +12560,9 @@
       "Identity": {
         "type": "object",
         "properties": {
+          "appearanceRevision": {
+            "type": "string"
+          },
           "clusterName": {
             "type": "string",
             "maxLength": 80,
@@ -23898,10 +24055,180 @@
           "scale"
         ]
       },
+      "ThemeColors": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string",
+            "pattern": "^#[a-fA-F0-9]{6}$"
+          },
+          "nav": {
+            "type": "string",
+            "pattern": "^#[a-fA-F0-9]{6}$"
+          },
+          "panel": {
+            "type": "string",
+            "pattern": "^#[a-fA-F0-9]{6}$"
+          },
+          "button": {
+            "type": "string",
+            "pattern": "^#[a-fA-F0-9]{6}$"
+          }
+        },
+        "required": [
+          "accent",
+          "nav",
+          "panel",
+          "button"
+        ]
+      },
+      "DeskTheme": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "light": {
+            "$ref": "#/components/schemas/ThemeColors"
+          },
+          "dark": {
+            "$ref": "#/components/schemas/ThemeColors"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "base",
+          "light",
+          "dark"
+        ]
+      },
+      "AppearanceConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "defaultId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string",
+            "description": "Base64 encoded static PNG. Omit to restore the built-in asset."
+          },
+          "icon": {
+            "type": "string",
+            "description": "Base64 encoded static PNG. Omit to restore the built-in asset."
+          },
+          "approved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "themes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskTheme"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "defaultId",
+          "name",
+          "approved",
+          "themes"
+        ]
+      },
+      "AppearancePublic": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "defaultId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string",
+            "description": "Same-origin path for a published PNG asset."
+          },
+          "icon": {
+            "type": "string",
+            "description": "Same-origin path for a published PNG asset."
+          },
+          "approved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "themes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskTheme"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "defaultId",
+          "name",
+          "approved",
+          "themes"
+        ]
+      },
+      "AppearanceReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AppearanceConfig"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ticket",
+          "config"
+        ]
+      },
       "DeskProfile": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "themeRetired": {
+            "type": "boolean",
+            "description": "The stored theme was withdrawn. The installation default is in use."
+          },
+          "themeId": {
+            "type": "string",
+            "description": "Approved theme ID or default to follow the installation. Omit to preserve the current choice."
+          },
           "revision": {
             "type": "string"
           },
@@ -24066,6 +24393,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "appearanceName": {
+            "type": "string"
+          },
+          "appearanceDefault": {
+            "type": "string"
+          },
           "ticket": {
             "type": "string"
           },

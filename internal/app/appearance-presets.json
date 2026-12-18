@@ -1,0 +1,189 @@
+[
+  {
+    "id": "classic",
+    "name": "Classic",
+    "base": "classic",
+    "light": {
+      "nav": "#102C41",
+      "panel": "#FFFFFF",
+      "accent": "#076891",
+      "button": "#0877A5"
+    },
+    "dark": {
+      "nav": "#102C41",
+      "panel": "#182B3A",
+      "accent": "#78D3FF",
+      "button": "#086B94"
+    }
+  },
+  {
+    "id": "cobalt",
+    "name": "Cobalt",
+    "base": "cobalt",
+    "light": {
+      "nav": "#142750",
+      "panel": "#F7F9FF",
+      "accent": "#244DB1",
+      "button": "#2756C4"
+    },
+    "dark": {
+      "nav": "#142750",
+      "panel": "#141F3B",
+      "accent": "#A2C2FF",
+      "button": "#A2C2FF"
+    }
+  },
+  {
+    "id": "lagoon",
+    "name": "Lagoon",
+    "base": "lagoon",
+    "light": {
+      "nav": "#083B40",
+      "panel": "#F3FBFA",
+      "accent": "#006960",
+      "button": "#006D66"
+    },
+    "dark": {
+      "nav": "#083B40",
+      "panel": "#102E2F",
+      "accent": "#62E0D1",
+      "button": "#62E0D1"
+    }
+  },
+  {
+    "id": "forest",
+    "name": "Forest",
+    "base": "forest",
+    "light": {
+      "nav": "#193828",
+      "panel": "#F6FBF5",
+      "accent": "#256337",
+      "button": "#286B3F"
+    },
+    "dark": {
+      "nav": "#193828",
+      "panel": "#192D22",
+      "accent": "#91DCA2",
+      "button": "#91DCA2"
+    }
+  },
+  {
+    "id": "olive",
+    "name": "Olive",
+    "base": "olive",
+    "light": {
+      "nav": "#31371F",
+      "panel": "#FBFBF1",
+      "accent": "#596214",
+      "button": "#5A6518"
+    },
+    "dark": {
+      "nav": "#31371F",
+      "panel": "#282F1D",
+      "accent": "#CBDD74",
+      "button": "#CBDD74"
+    }
+  },
+  {
+    "id": "ochre",
+    "name": "Ochre",
+    "base": "ochre",
+    "light": {
+      "nav": "#402F18",
+      "panel": "#FFF9ED",
+      "accent": "#874B04",
+      "button": "#8C5006"
+    },
+    "dark": {
+      "nav": "#402F18",
+      "panel": "#31261B",
+      "accent": "#FFCA71",
+      "button": "#FFCA71"
+    }
+  },
+  {
+    "id": "terracotta",
+    "name": "Terracotta",
+    "base": "terracotta",
+    "light": {
+      "nav": "#482A23",
+      "panel": "#FFF7F3",
+      "accent": "#9B4225",
+      "button": "#A24728"
+    },
+    "dark": {
+      "nav": "#482A23",
+      "panel": "#35241F",
+      "accent": "#FFA882",
+      "button": "#FFA882"
+    }
+  },
+  {
+    "id": "berry",
+    "name": "Berry",
+    "base": "berry",
+    "light": {
+      "nav": "#442139",
+      "panel": "#FFF6FA",
+      "accent": "#993060",
+      "button": "#A83269"
+    },
+    "dark": {
+      "nav": "#442139",
+      "panel": "#321F2B",
+      "accent": "#FFA1D3",
+      "button": "#FFA1D3"
+    }
+  },
+  {
+    "id": "iris",
+    "name": "Iris",
+    "base": "iris",
+    "light": {
+      "nav": "#2A214B",
+      "panel": "#FAF7FF",
+      "accent": "#6542A7",
+      "button": "#6741B8"
+    },
+    "dark": {
+      "nav": "#2A214B",
+      "panel": "#271F39",
+      "accent": "#CAB0FF",
+      "button": "#CAB0FF"
+    }
+  },
+  {
+    "id": "neon-circuit",
+    "name": "Neon Circuit",
+    "base": "neon-circuit",
+    "light": {
+      "nav": "#180A35",
+      "panel": "#F8F5FF",
+      "accent": "#8B079E",
+      "button": "#00EAF2"
+    },
+    "dark": {
+      "nav": "#180A35",
+      "panel": "#110C26",
+      "accent": "#FF79E5",
+      "button": "#00F5FF"
+    }
+  },
+  {
+    "id": "graphite",
+    "name": "Graphite",
+    "base": "graphite",
+    "light": {
+      "nav": "#1C1E22",
+      "panel": "#FAFAFA",
+      "accent": "#363A40",
+      "button": "#303338"
+    },
+    "dark": {
+      "nav": "#1C1E22",
+      "panel": "#1E2023",
+      "accent": "#E3E5E8",
+      "button": "#E3E5E8"
+    }
+  }
+]

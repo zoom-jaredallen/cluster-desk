@@ -491,6 +491,7 @@ export type ModuleResult = {
 };
 
 export type Identity = {
+  appearanceRevision?: string;
   clusterName?: string;
   mode: string;
   authenticated: boolean;
@@ -3310,7 +3311,50 @@ export type ConsolePreferences = {
   scale: boolean;
 };
 
+export type ThemeColors = {
+  accent: string;
+  nav: string;
+  panel: string;
+  button: string;
+};
+
+export type DeskTheme = {
+  id: string;
+  name: string;
+  base: string;
+  light: ThemeColors;
+  dark: ThemeColors;
+};
+
+export type AppearanceConfig = {
+  revision: string;
+  defaultId: string;
+  name: string;
+  logo?: string;
+  icon?: string;
+  approved: Array<string>;
+  themes: Array<DeskTheme>;
+};
+
+export type AppearancePublic = {
+  revision: string;
+  defaultId: string;
+  name: string;
+  logo?: string;
+  icon?: string;
+  approved: Array<string>;
+  themes: Array<DeskTheme>;
+};
+
+export type AppearanceReview = {
+  ticket: string;
+  config: AppearanceConfig;
+  changed?: Array<string>;
+};
+
 export type DeskProfile = {
+  themeRetired?: boolean;
+  themeId?: string;
   revision: string;
   theme?: "system" | "light" | "dark";
   dark?: boolean;
@@ -3353,6 +3397,8 @@ export type DeskStatus = {
 };
 
 export type RestoreReview = {
+  appearanceName?: string;
+  appearanceDefault?: string;
   ticket: string;
   created: string;
   profiles: number;

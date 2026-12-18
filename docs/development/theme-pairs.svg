@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="885" viewBox="0 0 940 885" role="img" aria-labelledby="title desc">
+  <title id="title">Cluster Desk theme proposals</title>
+  <desc id="desc">Each pair shows the navigation background, a Marketplace panel, link and primary button in light and dark mode. The adjacent table lists the colors.</desc>
+  <rect width="940" height="885" fill="#fff"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15" fill="#183246">
+    <g font-weight="650" font-size="17">
+      <text x="20" y="32">Theme</text><text x="158" y="32">Light</text><text x="546" y="32">Dark</text>
+    </g>
+    <g transform="translate(0 48)">
+      <text x="20" y="36" font-weight="600">Classic</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#FFFFFF" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#102C41"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#183246" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#076891" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#0877A5" stroke="#0877A5"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#182B3A" stroke="#182B3A"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#102C41"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#E5EFF5" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#78D3FF" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#086B94" stroke="#78D3FF"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 123)">
+      <text x="20" y="36" font-weight="600">Cobalt</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#F7F9FF" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#142750"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#162749" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#244DB1" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#2756C4" stroke="#2756C4"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#141F3B" stroke="#141F3B"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#142750"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#EAF0FF" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#A2C2FF" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#A2C2FF" stroke="#A2C2FF"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#141F3B">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 198)">
+      <text x="20" y="36" font-weight="600">Lagoon</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#F3FBFA" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#083B40"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#103634" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#006960" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#006D66" stroke="#006D66"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#102E2F" stroke="#102E2F"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#083B40"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#E0F6F1" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#62E0D1" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#62E0D1" stroke="#62E0D1"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#102E2F">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 273)">
+      <text x="20" y="36" font-weight="600">Forest</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#F6FBF5" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#193828"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#193423" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#256337" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#286B3F" stroke="#286B3F"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#192D22" stroke="#192D22"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#193828"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#E3F4E4" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#91DCA2" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#91DCA2" stroke="#91DCA2"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#192D22">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 348)">
+      <text x="20" y="36" font-weight="600">Olive</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#FBFBF1" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#31371F"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#30351F" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#596214" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#5A6518" stroke="#5A6518"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#282F1D" stroke="#282F1D"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#31371F"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#F2F3DB" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#CBDD74" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#CBDD74" stroke="#CBDD74"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#282F1D">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 423)">
+      <text x="20" y="36" font-weight="600">Ochre</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#FFF9ED" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#402F18"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#422C14" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#874B04" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#8C5006" stroke="#8C5006"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#31261B" stroke="#31261B"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#402F18"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#FFF1D8" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#FFCA71" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#FFCA71" stroke="#FFCA71"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#31261B">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 498)">
+      <text x="20" y="36" font-weight="600">Terracotta</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#FFF7F3" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#482A23"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#412621" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#9B4225" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#A24728" stroke="#A24728"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#35241F" stroke="#35241F"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#482A23"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#FFECE0" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#FFA882" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#FFA882" stroke="#FFA882"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#35241F">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 573)">
+      <text x="20" y="36" font-weight="600">Berry</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#FFF6FA" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#442139"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#3A2130" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#993060" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#A83269" stroke="#A83269"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#321F2B" stroke="#321F2B"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#442139"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#FFEAF6" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#FFA1D3" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#FFA1D3" stroke="#FFA1D3"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#321F2B">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 648)">
+      <text x="20" y="36" font-weight="600">Iris</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#FAF7FF" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#2A214B"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#2D2342" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#6542A7" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#6741B8" stroke="#6741B8"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#271F39" stroke="#271F39"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#2A214B"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#F2ECFF" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#CAB0FF" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#CAB0FF" stroke="#CAB0FF"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#271F39">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 723)">
+      <text x="20" y="36" font-weight="600">Neon Circuit</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#F8F5FF" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#180A35"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#23133D" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#8B079E" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#00EAF2" stroke="#006371"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#180A35">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#110C26" stroke="#110C26"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#180A35"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#F4EFFF" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#FF79E5" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#00F5FF" stroke="#00F5FF"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#180A35">Install</text>
+      </g>
+    </g>
+    <g transform="translate(0 798)">
+      <text x="20" y="36" font-weight="600">Graphite</text>
+      <g transform="translate(158 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#FAFAFA" stroke="#D5DEE4"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#1C1E22"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#202124" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#363A40" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#303338" stroke="#303338"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#FFFFFF">Install</text>
+      </g>
+      <g transform="translate(546 0)">
+        <rect x=".5" y=".5" width="373" height="62" rx="6" fill="#1E2023" stroke="#1E2023"/>
+        <path d="M6 .5H66V62.5H6Q.5 62.5 .5 57V6Q.5 .5 6 .5Z" fill="#1C1E22"/>
+        <text x="33" y="37" text-anchor="middle" fill="#fff" font-weight="550">Apps</text>
+        <text x="82" y="26" fill="#F7F7F7" font-weight="600">Flux Sources</text>
+        <text x="82" y="47" fill="#E3E5E8" font-size="14" text-decoration="underline">View details</text>
+        <rect x="278" y="15" width="80" height="33" rx="6" fill="#E3E5E8" stroke="#E3E5E8"/>
+        <text x="318" y="37" text-anchor="middle" font-weight="600" fill="#1E2023">Install</text>
+      </g>
+    </g>
+  </g>
+</svg>
