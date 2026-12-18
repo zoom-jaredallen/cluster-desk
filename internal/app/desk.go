@@ -26,14 +26,15 @@ import (
 )
 
 type Desk struct {
-	releases      releaseFeed
-	remote        *remoteStore
-	workers       sync.WaitGroup
-	db            state.Store
-	path, keyFile string
-	backupMu      sync.Mutex
-	reviews       map[string]restoreGrant
-	wake          chan struct{}
+	appearanceTickets applicationTickets
+	releases          releaseFeed
+	remote            *remoteStore
+	workers           sync.WaitGroup
+	db                state.Store
+	path, keyFile     string
+	backupMu          sync.Mutex
+	reviews           map[string]restoreGrant
+	wake              chan struct{}
 }
 
 func deskID() string             { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
@@ -172,8 +173,14 @@ func (s *Server) profileKey(r *http.Request) string {
 func blankProfile() client.DeskProfile {
 	return client.DeskProfile{Revision: "0", Columns: []string{}, Views: []client.SavedInventoryView{}, Favourites: []client.Favourite{}}
 }
-func profile(t state.Tx, k string) (client.DeskProfile, error) {
-	p := blankProfile()
+
+type storedProfile struct {
+	client.DeskProfile
+	Generation string `json:"themeGeneration,omitempty"`
+}
+
+func profile(t state.Tx, k string) (storedProfile, error) {
+	p := storedProfile{DeskProfile: blankProfile()}
 	if b := t.Get(state.Profiles, k); b != nil {
 		if e := json.Unmarshal(b, &p); e != nil {
 			return p, e
@@ -181,6 +188,16 @@ func profile(t state.Tx, k string) (client.DeskProfile, error) {
 	}
 	return p, nil
 }
+func (p storedProfile) resolveTheme(a appearanceRecord) client.DeskProfile {
+	if id := p.ThemeId; id != "" && id != "default" {
+		if generation, ok := a.Generations[id]; !ok || p.Generation != generation {
+			p.ThemeId = "default"
+			p.ThemeRetired = new(true)
+		}
+	}
+	return p.DeskProfile
+}
+
 func validBookmark(name, link string, vm bool) bool {
 	if strings.TrimSpace(name) == "" || len(name) > 160 || len(link) > 2048 || !strings.HasPrefix(link, "#/") || strings.ContainsAny(link, "\\\r\n") || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return false
@@ -201,6 +218,9 @@ func validBookmark(name, link string, vm bool) bool {
 	return true
 }
 func validProfile(p client.DeskProfile) bool {
+	if id := p.ThemeId; id != "" && id != "default" && !isPreset(id) && !customThemeID.MatchString(id) {
+		return false
+	}
 	switch p.Theme {
 	case "", "light", "dark", "system":
 	default:
@@ -229,11 +249,13 @@ func (s *Server) registerDesk(route func(string, bool, deskHandler)) {
 	if s.Desk == nil {
 		return
 	}
+	route("GET /api/v1/desk/appearance", false, s.deskAppearance)
 	route("GET /api/v1/desk/profile", false, s.deskProfile)
 	route("PUT /api/v1/desk/profile", true, s.deskProfile)
 	route("GET /api/v1/desk/tasks", false, s.powerTasks)
 	route("POST /api/v1/desk/tasks", true, s.powerTasks)
 	for pattern, h := range map[string]deskHandler{
+		"GET /api/v1/desk/appearance/admin": s.adminAppearance, "POST /api/v1/desk/appearance/review": s.adminAppearance, "PUT /api/v1/desk/appearance": s.adminAppearance,
 		"GET /api/v1/desk/settings": s.deskSettings, "PUT /api/v1/desk/settings": s.deskSettings,
 		"PUT /api/v1/desk/remote": s.deskRemote, "POST /api/v1/desk/remote/verify": s.deskRemote, "GET /api/v1/desk/remote/{file}": s.downloadRemote,
 		"POST /api/v1/desk/check": s.checkDesk, "POST /api/v1/desk/backups": s.createBackup,
@@ -257,7 +279,18 @@ func (s *Server) deskProfile(w http.ResponseWriter, r *http.Request, _ *http.Cli
 	var p client.DeskProfile
 	var e error
 	if r.Method == "GET" {
-		e = s.Desk.db.View(func(t state.Tx) error { var err error; p, err = profile(t, k); return err })
+		e = s.Desk.db.View(func(t state.Tx) error {
+			row, err := profile(t, k)
+			if err != nil {
+				return err
+			}
+			a, err := readAppearance(t.Get(state.Settings, "appearance"))
+			if err != nil {
+				return err
+			}
+			p = row.resolveTheme(a)
+			return nil
+		})
 	} else {
 		if err := decodeLimit(w, r, &p, 256<<10); err != nil {
 			return err
@@ -273,8 +306,22 @@ func (s *Server) deskProfile(w http.ResponseWriter, r *http.Request, _ *http.Cli
 			if p.Revision != current.Revision {
 				return kube.E(409, "Preferences changed in another session. Reload before editing.")
 			}
+			a, err := readAppearance(t.Get(state.Settings, "appearance"))
+			if err != nil {
+				return err
+			}
+			// An older caller omits themeId. An open tab can also echo a
+			// just-withdrawn choice while saving an unrelated preference.
+			resolved := current.resolveTheme(a)
+			if p.ThemeId == "" || (p.ThemeId == current.ThemeId && !slices.Contains(a.Approved, p.ThemeId)) {
+				p.ThemeId = resolved.ThemeId
+			}
+			if id := p.ThemeId; id != "" && id != "default" && !slices.Contains(a.Approved, id) {
+				return kube.E(400, "Choose an approved theme or follow the default.")
+			}
+			p.ThemeRetired = nil
 			p.Revision = deskID()
-			return putRecord(t, state.Profiles, k, p)
+			return putRecord(t, state.Profiles, k, storedProfile{DeskProfile: p, Generation: a.Generations[p.ThemeId]})
 		})
 	}
 	if e != nil {

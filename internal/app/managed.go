@@ -246,6 +246,11 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	if s.accountsEnabled() {
 		s.accountSession(r, v)
 	}
+	if s.Desk != nil && v["authenticated"] == true {
+		if a, err := s.Desk.appearance(); err == nil {
+			v["appearanceRevision"] = a.Revision
+		}
+	}
 	if s.Desk != nil && (s.Mode == "local" || s.Mode == "managed") && v["authenticated"] == true {
 		v["preferences"] = true
 		v["profileID"] = s.profileKey(r)

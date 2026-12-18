@@ -685,8 +685,11 @@ func (s *Server) Handler() http.Handler {
 		return nil
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, kube.E(404, "Unknown API operation")) })
+	if s.Desk != nil {
+		mux.HandleFunc("GET /branding/{digest}", s.brandAsset)
+	}
 	if s.Files != nil {
-		mux.Handle("/", assets(s.Files))
+		mux.Handle("/", assets(s.Files, s.Desk))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var id [16]byte

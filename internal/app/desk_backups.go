@@ -260,12 +260,17 @@ func configDigest(t state.Tx) (string, error) {
 }
 func validateArchive(s state.Snapshot) error {
 	var p client.DeskPolicy
-	if len(s.Rows[state.Settings]) != 1 || json.Unmarshal(s.Rows[state.Settings]["policy"], &p) != nil || validPolicy(p) != nil {
+	for key, raw := range s.Rows[state.Settings] {
+		if key != "policy" && (key != "appearance" || !validAppearanceArchive(raw)) {
+			return state.ErrArchive
+		}
+	}
+	if json.Unmarshal(s.Rows[state.Settings]["policy"], &p) != nil || validPolicy(p) != nil {
 		return state.ErrArchive
 	}
 	for k, b := range s.Rows[state.Profiles] {
-		var v client.DeskProfile
-		if _, e := hex.DecodeString(k); e != nil || len(k) != 64 || json.Unmarshal(b, &v) != nil || !validProfile(v) {
+		var v storedProfile
+		if _, e := hex.DecodeString(k); e != nil || len(k) != 64 || json.Unmarshal(b, &v) != nil || !validProfile(v.DeskProfile) || v.ThemeRetired != nil || !validThemeGeneration(v.Generation) {
 			return state.ErrArchive
 		}
 	}
@@ -307,8 +312,21 @@ func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
 	if e = t.Delete(state.Meta, "next"); e != nil {
 		return e
 	}
+	// Policy-only archives restore the factory identity. If the live
+	// installation was branded, also invalidate its pending review tickets.
+	raw := s.Rows[state.Settings]["appearance"]
+	if raw != nil || t.Get(state.Settings, "appearance") != nil {
+		a, err := readAppearance(raw)
+		if err != nil {
+			return err
+		}
+		a.Revision = deskID()
+		if err := putRecord(t, state.Settings, "appearance", a); err != nil {
+			return err
+		}
+	}
 	for k, b := range s.Rows[state.Profiles] {
-		var v client.DeskProfile
+		var v storedProfile
 		if e = json.Unmarshal(b, &v); e != nil {
 			return e
 		}
@@ -384,7 +402,11 @@ func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Cli
 		if e := json.Unmarshal(snap.Rows[state.Settings]["policy"], &restored); e != nil {
 			return storeError(e)
 		}
-		output(w, 200, client.RestoreReview{Policy: restored, Ticket: ticket, Created: snap.Created.Format(time.RFC3339), Profiles: len(snap.Rows[state.Profiles]), Activity: len(snap.Rows[state.Activity]), Tasks: len(snap.Rows[state.Tasks]), Accounts: &accountCount})
+		appearance, err := readAppearance(snap.Rows[state.Settings]["appearance"])
+		if err != nil {
+			return storeError(err)
+		}
+		output(w, 200, client.RestoreReview{AppearanceName: appearance.Name, AppearanceDefault: appearance.defaultTheme().Name, Policy: restored, Ticket: ticket, Created: snap.Created.Format(time.RFC3339), Profiles: len(snap.Rows[state.Profiles]), Activity: len(snap.Rows[state.Activity]), Tasks: len(snap.Rows[state.Tasks]), Accounts: &accountCount})
 		return nil
 	}
 	ticket := r.Header.Get("X-Desk-Review")

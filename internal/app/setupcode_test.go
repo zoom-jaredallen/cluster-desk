@@ -16,13 +16,13 @@ func TestWelcomePathServesTheApplication(t *testing.T) {
 	files := fstest.MapFS{"index.html": {Data: []byte("<html>desk</html>")}}
 	for _, p := range []string{"/welcome", "/"} {
 		w := httptest.NewRecorder()
-		assets(files).ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		assets(files, nil).ServeHTTP(w, httptest.NewRequest("GET", p, nil))
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "desk") {
 			t.Fatalf("%s: %d %q", p, w.Code, w.Body.String())
 		}
 	}
 	w := httptest.NewRecorder()
-	assets(files).ServeHTTP(w, httptest.NewRequest("GET", "/welcome/extra", nil))
+	assets(files, nil).ServeHTTP(w, httptest.NewRequest("GET", "/welcome/extra", nil))
 	if w.Code != http.StatusNotFound {
 		t.Fatal("unexpected path served", w.Code)
 	}
