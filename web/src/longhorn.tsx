@@ -322,6 +322,11 @@ function Replicas({ report }: { report: LonghornDetail }) {
       <Pair name="Desired replicas">
         {report.volume.desiredReplicas ?? "Unknown"}
       </Pair>
+      <Pair name="Running replicas">
+        {report.replicaState === "available"
+          ? report.replicas.filter((replica) => replica.state === "running").length
+          : "Unknown"}
+      </Pair>
       {report.replicaState !== "available" && (
         <p role="status">{readMessages[report.replicaState]}</p>
       )}
