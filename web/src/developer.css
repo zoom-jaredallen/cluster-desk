@@ -38,8 +38,11 @@
   padding-left: 17px;
   color: var(--nav-muted);
 }
-.dev-bar label {
+.dev-bar > div > select,
+.dev-bar label:not(select + label) {
   margin-left: auto;
+}
+.dev-bar label {
   gap: 7px;
 }
 .dev-bar select {
@@ -187,5 +190,24 @@
   }
   .dev-source {
     align-items: start;
+  }
+}
+@media (max-width: 500px) {
+  .dev-bar > div:has(> select) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    height: auto;
+    padding-block: 10px;
+  }
+  .dev-bar strong {
+    grid-column: 2 / -1;
+  }
+  .dev-bar > div > select {
+    grid-column: 1 / 3;
+    min-width: 0;
+    margin-left: 0;
+  }
+  .dev-bar select {
+    min-height: 44px;
   }
 }
