@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
 )
 
 // Local observation journal. Meta is deliberately excluded from imported Desk
@@ -365,6 +367,16 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 	}
 	for k, want := range t.Expected {
 		v, ok := spec[k]
+		// The manager accepts whole seconds as a string. Longhorn persists
+		// a duration. Compare in the journal's original format, including
+		// for requests recorded by earlier hosts.
+		if t.Action == "backupTargetUpdate" && k == "pollInterval" {
+			d, err := time.ParseDuration(fmt.Sprint(v))
+			if err != nil || d%time.Second != 0 {
+				return "Pending", waiting
+			}
+			v = strconv.FormatInt(int64(d/time.Second), 10)
+		}
 		if !ok || lhDigest(v) != want {
 			return "Pending", waiting
 		}
@@ -406,6 +418,8 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 		match = f["state"] == "attached" && f["currentNodeID"] == t.Locator
 	case "detach":
 		match = f["state"] == "detached" && f["currentNodeID"] == ""
+	case "updateReplicaCount":
+		return t.inspectReplicaCount(q, obj)
 	case "salvage":
 		match = f["robustness"] == "healthy"
 	case "pvCreate":
@@ -446,4 +460,61 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 		return "Observed", "Requested provider state observed."
 	}
 	return "Pending", waiting
+}
+
+// A count change can be visible on the Volume long before Longhorn adds
+// or retires copies. Require the same set on the active engine and in the
+// replica inventory. Never use the configured count as evidence of health.
+func (t *lhTask) inspectReplicaCount(q longhornRequest, volume *u.Unstructured) (string, string) {
+	desired := longhornInt(volume.Object, "spec", "numberOfReplicas")
+	if desired == nil || *desired < 1 || t.UID == "" || t.Expected["numberOfReplicas"] == "" {
+		return "Pending", "Waiting for the requested replica count."
+	}
+	selector := labels.Set{longhornVolumeLabel: t.Name}.String()
+	owned := func(kind string, item *u.Unstructured) bool {
+		f := lhProject(kind, item).Fields
+		return f["ownerUID"] == t.UID && f["ownerName"] == t.Name && f["volumeName"] == t.Name
+	}
+	running := map[string]bool{}
+	total := 0
+	err := q.list(longhornReplicas, selector, func(r *u.Unstructured) error {
+		if !owned("replicas", r) {
+			return nil
+		}
+		total++
+		if r.GetDeletionTimestamp() == nil && gitFlag(r.Object, "spec", "active") &&
+			longhornString(r.Object, "status", "currentState") == "running" &&
+			longhornTime(longhornString(r.Object, "spec", "healthyAt")) != "" &&
+			longhornString(r.Object, "spec", "failedAt") == "" {
+			running[r.GetName()] = true
+		}
+		return nil
+	})
+	if err != nil {
+		return "Pending", "Unable to verify the volume's replicas. Check access and connectivity."
+	}
+	if total != *desired || len(running) != *desired {
+		return "Pending", fmt.Sprintf("Requested %d replicas. Found %d copies, %d healthy and running.", *desired, total, len(running))
+	}
+	engines := 0
+	var modes map[string]string
+	err = q.list(longhornResource{"engines", "Engine"}, selector, func(e *u.Unstructured) error {
+		if !owned("engines", e) || !gitFlag(e.Object, "spec", "active") {
+			return nil
+		}
+		engines++
+		if e.GetDeletionTimestamp() == nil && longhornString(e.Object, "status", "currentState") == "running" {
+			modes, _, _ = u.NestedStringMap(e.Object, "status", "replicaModeMap")
+		}
+		return nil
+	})
+	if err != nil || engines != 1 || len(modes) != *desired || longhornString(volume.Object, "status", "robustness") != "healthy" {
+		return "Pending", "Waiting for a healthy volume and an active engine with the requested replica count."
+	}
+	for name := range running {
+		if modes[name] != "RW" {
+			return "Pending", "Waiting for all requested replicas to be read-write."
+		}
+	}
+	return "Observed", "The active engine confirms the requested number of healthy read-write replicas."
 }

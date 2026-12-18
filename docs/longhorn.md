@@ -14,7 +14,7 @@ With the updated Cluster Desk host, local sessions and unrestricted managed admi
 | Nodes | Select a matrix cell for the runtime, failure time, disk and other copies. Open **Nodes & disks** for reservations, scheduling, tags and placement. The replica and attachment lists also include records without a verified volume owner. |
 | Volumes | Search by workload, claim or name. Use Layout to show more columns. Saved views keep searches and filters in the current browser tab. Open the volume for attachment tickets, snapshot history, engine progress, recovery points, provider policies, verified Kubernetes links and I/O history. |
 | Recurring Jobs | Inspect schedules, next UTC run, execution counts and memberships inferred from explicit job and group labels. Check assignments before deleting a shared job. |
-| Backup & Restore | Filter the timeline by day, cutoff and source. A circle is a local snapshot. A square is a remote backup. Select a point explicitly. Backups with missing or conflicting source creation times remain separately accessible. System backups and restores use separate histories. |
+| Backup & Restore | Filter the timeline by day, cutoff and source. A circle is a local snapshot. A square is a remote backup. Nearby points occupy separate rows at their original times. Crowded rows and narrow screens use a named list. Check the selected name and UTC time before reviewing a change. Backups with missing or conflicting source creation times remain separately accessible. System backups and restores use separate histories. |
 | Events | Filter by resource, kind and type. Events refresh every 30 seconds while visible. Refresh the workspace to update the other inventories. |
 | Advanced | Inspect backing image copies, orphan references, engine versions, instance managers and support bundles. Opening Support does not generate an archive. |
 | Settings | Select an entry for its current value and application status. Manager definitions add descriptions, allowed choices, ranges and engine-specific values when available. |
@@ -48,6 +48,8 @@ Bound volume changes require verified PV and PVC reads. Volume deletion and PV c
 ### Recent tasks and recovery
 
 Use a persistent Cluster Desk database. The server records the task before dispatch. It refuses a write when it cannot record the request. Open **Recent tasks** or **Advanced → Longhorn tasks** to follow the destination after closing a dialog. A source and destination may have different names. Confirmations expire after five minutes and a restart invalidates them.
+
+For a replica count change, compare **Desired replicas** with **Running replicas** on the volume. The task stays pending until the volume is healthy and the active engine confirms the same set of healthy, read-write replicas. A detached volume may need to be attached to verify this. Check placement and rebuild progress before intervening. Backup target edits compare equivalent whole-second intervals, so a two-minute interval also matches 120 seconds.
 
 The journal belongs to this installation and is scoped to the cluster, provider namespace and actor. Database imports exclude it. The journal retains roughly 100 recent records per scope plus active and recently submitted work. The server checks the current role before observing background work every 15 seconds in managed and local mode. A history refresh checks up to eight active tasks. Neither observation path resends requests.
 
