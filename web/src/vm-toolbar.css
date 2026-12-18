@@ -6,7 +6,7 @@
   top: 0;
   z-index: 4;
   background: var(--panel);
-  color: var(--nav);
+  color: var(--ink);
   padding: 11px 15px;
   gap: 10px 18px;
   border-block: 1px solid var(--line);
@@ -29,7 +29,7 @@
   gap: 12px;
 }
 .vm-tools + .vm-tools {
-  border-left: 1px solid #bccdd7;
+  border-left: 1px solid var(--control-line);
   padding-left: 12px;
 }
 .vm-tools.vm-danger-group {
@@ -43,7 +43,7 @@
   overflow-wrap: anywhere;
 }
 .vm-selection strong {
-  color: var(--nav);
+  color: var(--ink);
 }
 .vm-toolbar button.vm-tool {
   display: inline-flex;
@@ -69,32 +69,32 @@
   display: inline;
 }
 .vm-tool.start {
-  color: #087455;
+  color: var(--success-text);
 }
 .vm-tool.trash {
-  color: #ad2937;
-  border-color: #dca8ae;
+  color: var(--danger-text);
+  border-color: var(--danger-line);
 }
 .vm-tool.trash:hover {
-  background: #fff3f4;
-  color: #902430;
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 .vm-toolbar .vm-tool[aria-disabled="true"] {
-  color: #637786;
-  background: #f4f7f9;
+  color: var(--muted);
+  background: var(--subtle);
   border-color: var(--line);
   cursor: help;
   opacity: 1;
 }
 .vm-tool[aria-pressed="true"] {
-  background: #e5f4fc;
-  color: #005f87;
-  border-color: #66aec9;
+  background: var(--wash);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .vm-toolbar button:focus-visible,
 .vm-more button:focus-visible,
 .vm-ip button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .vm-tooltip {
@@ -103,17 +103,16 @@
   max-width: min(280px, 92vw);
   padding: 9px 12px;
   background: var(--nav);
-  color: white;
+  color: var(--on-nav);
   font-size: 13px;
   line-height: 1.45;
   border-radius: 6px;
-  box-shadow: 0 4px 10px #0002;
+  box-shadow: 0 4px 10px var(--shadow);
   pointer-events: auto;
 }
 .vm-tooltip strong {
   display: block;
   margin-bottom: 2px;
-  color: white;
 }
 .vm-more button {
   width: 100%;
@@ -131,7 +130,7 @@
 .vm-more button:disabled {
   opacity: 1;
   color: var(--muted);
-  background: #f6f8f9;
+  background: var(--subtle);
 }
 .vm-more small,
 .vm-delete small,
@@ -143,7 +142,7 @@
 }
 .vm-more button:last-child:not(:disabled),
 .vm-remove {
-  color: #ad2937;
+  color: var(--danger-text);
 }
 .vm-delete {
   display: grid;
@@ -190,19 +189,19 @@
   margin-top: 3px;
 }
 .vm-delete .warning {
-  background: #fff5de;
-  color: #643c05;
+  background: var(--warning-bg);
+  color: var(--warning-text);
   padding: 12px;
   border-radius: 6px;
 }
 button.vm-delete-confirm {
-  background: #ae2534;
-  color: white;
-  border-color: #ae2534;
+  background: var(--danger-button);
+  color: var(--on-danger);
+  border-color: var(--danger-text);
 }
 button.vm-delete-confirm:hover:not(:disabled) {
-  background: #902430;
-  color: white;
+  background: var(--danger-hover);
+  color: var(--on-danger);
 }
 .vm-ip {
   overflow-wrap: anywhere;
@@ -226,7 +225,7 @@ button.vm-delete-confirm:hover:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 .vm-inventory tr:has(.pick-cell input:checked) > td {
-  background: #e7f5fc;
+  background: var(--wash);
 }
 .vm-inventory tr:has(.pick-cell input:checked) > td:first-child {
   box-shadow: inset 3px 0 var(--accent);
@@ -290,40 +289,6 @@ button.vm-delete-confirm:hover:not(:disabled) {
   .vm-body .fleet-power.vm-toolbar {
     position: static;
   }
-}
-
-:root.vm-dark .vm-body .vm-toolbar,
-:root.vm-dark .vm-selection strong {
-  color: #e5eff5;
-}
-:root.vm-dark .vm-inventory tr:has(.pick-cell input:checked) > td,
-:root.vm-dark .vm-toolbar .vm-tool[aria-pressed="true"] {
-  background: #214357;
-}
-:root.vm-dark .vm-toolbar .vm-tool.start {
-  color: #79dfb6;
-}
-:root.vm-dark .vm-toolbar .vm-tool.trash,
-:root.vm-dark .vm-more button:last-child:not(:disabled),
-:root.vm-dark .vm-remove {
-  color: #ffabb4;
-}
-:root.vm-dark .vm-toolbar button.vm-tool[aria-disabled="true"],
-:root.vm-dark .vm-more button:disabled {
-  color: var(--muted);
-  background: #132430;
-}
-:root.vm-dark .vm-delete .warning {
-  background: #493512;
-  color: #ffe4a6;
-}
-:root.vm-dark button.vm-delete-confirm {
-  background: #ae2534;
-  color: white;
-  border-color: #ffabb4;
-}
-:root.vm-dark button.vm-delete-confirm:hover:not(:disabled) {
-  background: #902430;
 }
 
 .vm-ip,

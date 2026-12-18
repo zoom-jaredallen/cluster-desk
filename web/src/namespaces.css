@@ -155,12 +155,12 @@ button.ns-remove {
 }
 button.ns-danger {
   background: var(--danger-button);
-  color: white;
-  border-color: var(--danger-button);
+  color: var(--on-danger);
+  border-color: var(--danger-text);
 }
 button.ns-danger:hover:not(:disabled) {
   background: var(--danger-hover);
-  color: white;
+  color: var(--on-danger);
 }
 .ns-form {
   display: grid;

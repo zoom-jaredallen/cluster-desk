@@ -21,7 +21,7 @@
 }
 .ns-search:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #0877a519;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
 }
 .ns-search input {
   border: 0;
@@ -58,7 +58,7 @@
 .ns-filter button[aria-pressed="true"] {
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 1px 3px #112e4226;
+  box-shadow: 0 1px 3px var(--shadow);
 }
 .ns-options {
   border-block: 1px solid var(--line);

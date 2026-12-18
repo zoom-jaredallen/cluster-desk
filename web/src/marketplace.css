@@ -16,7 +16,7 @@
 .sources-preview {
   background:
     url("./sources-current.svg") center right / 100% 100% no-repeat,
-    linear-gradient(110deg, #edf6ff, #d3eaff);
+    linear-gradient(110deg, var(--subtle), var(--wash));
   padding: 24px 28px;
   border-radius: 14px;
   justify-content: space-between;
@@ -33,8 +33,8 @@
   height: 34px;
   width: 34px;
   border-radius: 9px;
-  color: white;
-  background: linear-gradient(145deg, #119abc, #1955b2);
+  color: var(--on-primary);
+  background: var(--primary-bg);
 }
 .sources-preview h2 {
   margin: 12px 0 0;
@@ -42,18 +42,17 @@
   letter-spacing: -0.035em;
 }
 .sources-preview p {
-  color: #294963;
+  color: var(--ink);
   max-width: 44ch;
   margin: 8px 0 16px;
 }
 .sources-preview button {
   min-height: 44px;
-  background: #133c68;
   border-radius: 24px;
   padding-inline: 16px;
 }
 .sources-preview details {
-  background: white;
+  background: var(--panel);
   border-radius: 10px;
   width: min(45%, 440px);
   padding: 0 14px;
@@ -106,23 +105,25 @@
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  color: white;
-  background: linear-gradient(145deg, #1497ba, #1456ae);
+  color: var(--on-primary);
+  background: var(--primary-bg);
 }
 .app-logo.cert-manager {
-  background: linear-gradient(145deg, #129d79, #026653);
+  color: var(--success-text);
+  background: var(--success-bg);
 }
 .app-entry button {
   margin-left: auto;
   min-height: 44px;
-  color: #075c8a;
+  color: var(--accent);
   border: none;
   border-radius: 24px;
-  background: #eaf3fc;
+  background: var(--wash);
   padding-inline: 18px;
 }
 .app-entry button:hover {
-  background: #d6e9fa;
+  background: var(--primary-hover);
+  color: var(--primary-hover-text);
 }
 @media (max-width: 899px) {
   .marketplace-views {
@@ -276,9 +277,9 @@
   color: var(--danger-text);
 }
 .package-installation button.danger {
-  color: white;
+  color: var(--on-danger);
   background: var(--danger-button);
-  border-color: var(--danger-button);
+  border-color: var(--danger-text);
 }
 .package-installation button.danger:enabled:hover {
   background: var(--danger-hover);

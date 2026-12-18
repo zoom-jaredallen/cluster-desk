@@ -108,10 +108,10 @@
   background: var(--muted);
 }
 .release-health[data-health="Healthy"]::before {
-  background: #159769;
+  background: var(--chart-green);
 }
 .release-health[data-health="Degraded"]::before {
-  background: #dd6e27;
+  background: var(--chart-amber);
 }
 .release-meter progress {
   display: block;

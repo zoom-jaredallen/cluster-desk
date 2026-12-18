@@ -9,7 +9,7 @@
   scroll-margin-block: 18px;
 }
 .service-access h4:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 .service-access p {
@@ -97,12 +97,12 @@
 }
 .service-remove {
   background: var(--danger-button);
-  color: white;
-  border-color: var(--danger-button);
+  color: var(--on-danger, white);
+  border-color: var(--danger-text);
 }
 .service-remove:hover {
   background: var(--danger-hover);
-  color: white;
+  color: var(--on-danger, white);
 }
 @media (max-width: 500px) {
   .service-access button,

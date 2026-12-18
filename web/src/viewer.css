@@ -1,10 +1,12 @@
+@import "./theme.css";
+
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: #091922;
-  color: #edf7fb;
+  background: var(--canvas);
+  color: var(--ink);
   font: 14px/1.45 system-ui;
 }
 main {
@@ -21,10 +23,10 @@ header,
   flex-wrap: wrap;
 }
 header {
-  background: #112e42;
+  background: var(--panel);
   justify-content: space-between;
   padding: 11px 16px;
-  border-bottom: 1px solid #305066;
+  border-bottom: 1px solid var(--line);
 }
 .identity {
   min-width: 0;
@@ -32,19 +34,19 @@ header {
 }
 #status {
   display: block;
-  color: #bad2df;
+  color: var(--muted);
   font-size: 13px;
 }
 #status[data-state="live"] {
-  color: #75e2c9;
+  color: var(--success-text);
 }
 #status[data-state="closed"] {
-  color: #ffcf8c;
+  color: var(--warning-text);
 }
 button {
-  border: 1px solid #52738a;
-  background: #183e55;
-  color: white;
+  border: 1px solid var(--control-line);
+  background: var(--subtle);
+  color: var(--ink);
   padding: 8px 12px;
   min-height: 40px;
   border-radius: 5px;
@@ -52,30 +54,40 @@ button {
   font: inherit;
 }
 button:hover,
-button[aria-expanded="true"],
+button[aria-expanded="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: var(--accent);
+}
 #again {
-  background: #056d96;
+  background: var(--primary-bg);
+  color: var(--on-primary);
+  border-color: var(--primary-line);
+}
+#again:hover {
+  background: var(--primary-hover);
+  color: var(--primary-hover-text);
 }
 button:disabled {
   opacity: 0.55;
   cursor: default;
 }
 :focus-visible {
-  outline: 2px solid #67dbff;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 #settings:not([hidden]) {
   padding: 12px 16px;
-  background: #163549;
+  background: var(--panel);
   gap: 14px;
 }
 #settings small {
   flex-basis: 100%;
-  color: #c5dbe6;
+  color: var(--muted);
 }
 input {
   vertical-align: middle;
-  accent-color: #47bce9;
+  accent-color: var(--accent);
 }
 input[type="range"] {
   width: 112px;
@@ -83,7 +95,8 @@ input[type="range"] {
 #notice {
   padding: 8px 16px;
   margin: 0;
-  color: #ffe3b9;
+  color: var(--warning-text);
+  background: var(--warning-bg);
 }
 #screen {
   flex: 1;
@@ -91,7 +104,8 @@ input[type="range"] {
   overflow: hidden;
 }
 #screen:has(.xterm) {
-  background: black;
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
   padding: 8px;
 }
 #screen .xterm {
@@ -117,7 +131,7 @@ input[type="range"] {
 #placement {
   display: block;
   font-size: 13px;
-  color: #bad2df;
+  color: var(--muted);
 }
 #placement[hidden] {
   display: none;
@@ -133,10 +147,10 @@ input[type="range"] {
   margin: 0;
 }
 #recovery p {
-  color: #bad2df;
+  color: var(--muted);
 }
 #recovery a {
-  color: #85d7ff;
+  color: var(--accent);
   display: inline-flex;
   align-items: center;
   min-height: 44px;

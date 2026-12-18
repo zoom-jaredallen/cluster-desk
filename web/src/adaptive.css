@@ -17,7 +17,7 @@ html:has(.vm-tray .tray-body) {
   z-index: 5;
   border-top: 1px solid var(--line);
   background: var(--panel);
-  box-shadow: 0 -4px 12px #00000009;
+  box-shadow: 0 -4px 12px var(--shadow);
 }
 .vm-tray .tray-toggle {
   display: flex;

@@ -75,8 +75,8 @@
 
 .storage-remove {
   background: var(--danger-button);
-  border-color: var(--danger-button);
-  color: white;
+  border-color: var(--danger-text);
+  color: var(--on-danger);
 }
 
 .storage-remove:hover:not(:disabled) {

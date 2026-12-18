@@ -1,6 +1,4 @@
 .layout .sidebar {
-  background: #102c41;
-  color: #d7e7ef;
   padding: 20px 14px 14px;
 }
 .layout .sidebar .brand {
@@ -13,15 +11,13 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #19394f;
-  border: 1px solid #365366;
+  border: 1px solid color-mix(in srgb, var(--on-nav) 25%, transparent);
   border-radius: 7px;
-  color: white;
   font-weight: 600;
 }
 .desk-cluster svg {
   flex: none;
-  color: #84d5eb;
+  color: var(--nav-accent);
 }
 .desk-cluster span,
 .desk-find span,
@@ -34,7 +30,7 @@
 .desk-cluster small {
   display: block;
   font-size: 11px;
-  color: #b5cbd8;
+  color: var(--nav-muted);
   font-weight: 500;
 }
 .layout .sidebar nav a {
@@ -44,16 +40,7 @@
   padding: 7px 12px;
   font-size: 13.5px;
 }
-.layout .sidebar nav a.current {
-  background: #144665;
-  color: #f2fbff;
-  box-shadow: inset 3px 0 #41c4ed;
-}
-.layout .sidebar nav a.current svg {
-  color: #77d9f8;
-}
 .layout .sidebar nav .nav-group {
-  color: #a2bdcd;
   font-size: 11px;
   padding-inline: 12px;
 }
@@ -104,7 +91,7 @@
 .layout .topbar button:hover,
 .desk-palette button:hover,
 .library-item button:hover {
-  background: var(--wash, #edf6fa);
+  background: var(--wash);
 }
 .layout .topbar .desk-find {
   display: inline-flex;
@@ -162,10 +149,10 @@
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 20px 70px #081e3944;
+  box-shadow: 0 20px 70px var(--shadow);
 }
 .desk-palette::backdrop {
-  background: rgb(9 30 49 / 43%);
+  background: var(--scrim);
 }
 .desk-palette .find-input,
 .desk-palette footer,
@@ -239,7 +226,7 @@
   margin-top: 2px;
 }
 .desk-palette [role="option"][aria-selected="true"] {
-  background: var(--wash, #e4f4fc);
+  background: var(--wash);
   color: var(--accent);
   box-shadow: inset 3px 0 var(--accent);
 }
@@ -304,7 +291,7 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   z-index: 10;
-  box-shadow: 0 6px 24px #09223930;
+  box-shadow: 0 6px 24px var(--shadow);
 }
 @media (min-width: 961px) {
   .layout.compact-nav .sidebar :is(.brand, nav a) {

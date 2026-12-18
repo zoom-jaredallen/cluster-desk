@@ -125,8 +125,8 @@
 }
 .guide [aria-current="step"] b {
   background: var(--primary-bg);
-  color: var(--panel-on-primary, white);
-  border-color: transparent;
+  color: var(--on-primary);
+  border-color: var(--primary-line);
 }
 .guide .guide-row {
   width: 100%;
@@ -292,11 +292,16 @@
 }
 .guide .guide-primary {
   background: var(--primary-bg);
-  color: var(--panel-on-primary, white);
+  color: var(--on-primary);
+  border: 1px solid var(--primary-line);
   padding: 10px 16px;
   border-radius: 6px;
   margin-right: auto;
   text-decoration: none;
+}
+.guide .guide-primary:hover {
+  background: var(--primary-hover);
+  color: var(--primary-hover-text);
 }
 .guide .guide-links {
   display: flex;

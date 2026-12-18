@@ -307,7 +307,7 @@
   }
 }
 .guide .helm-expanded::backdrop {
-  background: rgb(0 0 0 / 48%);
+  background: var(--scrim);
 }
 .guide .guide-panel > a[target="_blank"] {
   justify-self: start;

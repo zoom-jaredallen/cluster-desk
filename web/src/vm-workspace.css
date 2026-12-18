@@ -3,8 +3,6 @@
   align-items: flex-start;
   gap: 20px;
   --surface: var(--panel);
-  --wash: var(--vm-wash, #e6f4fc);
-  --subtle: #f5f8fa;
 }
 .vm-body,
 .vm-detail,
@@ -146,7 +144,7 @@
 }
 .vm-switch a[aria-current="true"] {
   background: var(--surface);
-  box-shadow: 0 1px 3px #0002;
+  box-shadow: 0 1px 3px var(--shadow, color-mix(in srgb, var(--nav) 14%, transparent));
 }
 .vm-options {
   margin-bottom: 8px;
@@ -261,7 +259,7 @@
   width: 100%;
   height: clamp(390px, 65vh, 900px);
   border: 0;
-  background: #112e42;
+  background: var(--nav);
 }
 .vm-advice {
   padding: 12px 15px;
@@ -275,7 +273,7 @@
   width: auto;
 }
 .vm-shell :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 @media (max-width: 1200px) {
@@ -372,13 +370,13 @@
 }
 :root.vm-dark .vm-shell .pair .badge,
 :root.vm-dark .vm-shell .badge {
-  background: #27485a;
-  color: #acf0ff;
+  background: var(--wash);
+  color: var(--accent);
 }
 :root.vm-dark .vm-shell .pair .badge.violet,
 :root.vm-dark .vm-shell .badge.violet {
-  background: #393455;
-  color: #e2d9ff;
+  background: var(--violet-bg);
+  color: var(--violet-text);
 }
 @media (max-width: 960px) {
   .layout .workspace .topbar button.compact-toggle {
@@ -400,10 +398,6 @@
   outline-offset: -2px;
 }
 
-:root.vm-dark .vm-shell {
-  --vm-wash: #214357;
-  --subtle: #132430;
-}
 .vm-options {
   margin-bottom: 12px;
 }

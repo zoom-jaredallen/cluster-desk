@@ -114,8 +114,8 @@
 button.destroy,
 button.destroy:hover {
   background: var(--danger-button);
-  color: white;
-  border-color: var(--danger-button);
+  color: var(--on-danger);
+  border-color: var(--danger-text);
 }
 .op-check {
   display: flex;

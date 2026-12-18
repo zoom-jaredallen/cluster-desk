@@ -27,7 +27,7 @@
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 6px;
-  box-shadow: 0 4px 14px #112e421a;
+  box-shadow: 0 4px 14px var(--shadow);
 }
 .namespace-popup small {
   display: block;
@@ -62,6 +62,6 @@
   background: var(--wash);
 }
 .namespace-options [data-active="true"] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }

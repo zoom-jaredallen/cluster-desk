@@ -1,6 +1,6 @@
 .dev-bar {
   background: var(--nav);
-  color: white;
+  color: var(--on-nav);
 }
 .dev-bar > div,
 .dev-workspace {
@@ -33,20 +33,21 @@
   letter-spacing: -0.03em;
 }
 .dev-bar span {
-  border-left: 1px solid #557282;
+  border-left: 1px solid var(--nav-muted);
   margin-left: 8px;
   padding-left: 17px;
-  color: #c8dce9;
+  color: var(--nav-muted);
 }
 .dev-bar label {
   margin-left: auto;
   gap: 7px;
 }
 .dev-bar select {
-  color: white;
-  background: var(--nav);
-  border-color: #658092;
-  color-scheme: dark;
+  color: var(--ink);
+  border-color: var(--nav-muted);
+}
+.dev-bar select:focus-visible {
+  outline-color: var(--nav-accent);
 }
 .dev-header {
   justify-content: space-between;
@@ -102,7 +103,7 @@
   color: var(--muted);
 }
 .dev-tabs button[aria-pressed="true"] {
-  border-color: var(--primary-bg);
+  border-color: var(--primary-line);
   color: var(--accent);
 }
 .dev-tabs button:hover {

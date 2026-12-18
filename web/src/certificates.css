@@ -477,8 +477,8 @@
 }
 
 .certificate-log-lines {
-  background: #152f41;
-  color: #e9f3f8;
+  background: var(--subtle);
+  color: var(--ink);
   border-radius: 6px;
   font:
     0.78rem/1.6 ui-monospace,
@@ -491,11 +491,11 @@
 }
 
 .certificate-log-lines time {
-  color: #9ec9df;
+  color: var(--muted);
 }
 
 .certificate-log-lines strong {
-  color: #cae9f7;
+  color: var(--accent);
 }
 
 @media (max-width: 1020px) {

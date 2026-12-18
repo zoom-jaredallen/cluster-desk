@@ -86,7 +86,7 @@
   border: 0;
 }
 .lh-nav a[aria-current] {
-  border-color: var(--primary-bg);
+  border-color: var(--primary-line, var(--accent));
   color: var(--accent);
 }
 .lh-tabs a {
@@ -432,7 +432,7 @@
   overflow-wrap: anywhere;
 }
 .lh-dialog::backdrop {
-  background: rgb(7 28 41 / 0.5);
+  background: var(--scrim, color-mix(in srgb, var(--nav) 50%, transparent));
 }
 .lh-dialog form {
   display: grid;

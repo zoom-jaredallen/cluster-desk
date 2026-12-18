@@ -69,14 +69,14 @@ dialog footer button svg {
   min-width: 0;
   max-width: 100%;
   font-size: 13px;
-  color: var(--ink, #183246);
+  color: var(--ink);
 }
 .grid-tools .search input {
   width: 100%;
   padding-inline-start: 35px;
 }
 .grid-tools input::placeholder {
-  color: var(--muted, #576c7b);
+  color: var(--muted);
   opacity: 1;
 }
 .grid-tools .search svg {
@@ -88,7 +88,7 @@ dialog footer button svg {
   max-width: min(100%, 17rem);
 }
 .grid-tools .clear-filters {
-  color: var(--accent, #08678e);
+  color: var(--accent);
   border-color: transparent;
 }
 .resource-grid .compact-order,
@@ -119,17 +119,17 @@ dialog footer button svg {
   text-align: left;
   font-size: 12px;
   font-weight: 630;
-  color: var(--muted, #405b6d);
+  color: var(--muted);
   white-space: nowrap;
 }
 .resource-grid th button svg {
-  color: var(--muted, #647b8a);
+  color: var(--muted);
   flex: none;
 }
 .resource-grid th button:hover,
 .resource-grid th[aria-sort] button {
-  color: var(--accent, #006993);
-  background: var(--wash, #e8f4f9);
+  color: var(--accent);
+  background: var(--wash);
 }
 .resource-grid th[aria-sort] svg {
   color: inherit;
@@ -158,7 +158,7 @@ dialog footer button svg {
   min-width: 0;
 }
 .resource-grid tbody tr:focus-within {
-  background: var(--wash, #f0f8fc);
+  background: var(--wash);
 }
 .grid-foot.table-foot {
   justify-content: flex-start;
@@ -399,7 +399,7 @@ dialog footer button svg {
   max-width: 48ch;
 }
 .inventory-empty svg {
-  color: var(--muted, #618296);
+  color: var(--muted);
 }
 .resource-kind {
   display: inline-block;
@@ -446,8 +446,8 @@ dialog footer button svg {
   flex: none;
 }
 .ns-option[aria-pressed="true"] {
-  background: var(--wash, #e5f4fc);
-  color: var(--accent, #08658b);
+  background: var(--wash);
+  color: var(--accent);
 }
 .ns-option span {
   overflow-wrap: anywhere;
@@ -548,7 +548,7 @@ dialog footer button svg {
   color: var(--muted);
 }
 .table-actions button[aria-pressed="true"] {
-  color: var(--accent, #ad7304);
+  color: var(--accent);
 }
 .inventory-status {
   display: flex;

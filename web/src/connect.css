@@ -9,12 +9,17 @@
   justify-content: center;
   gap: 9px;
   background: var(--primary-bg);
-  border: 1px solid var(--primary-bg);
-  color: white;
+  border: 1px solid var(--primary-line, var(--primary-bg));
+  color: var(--on-primary, white);
   padding: 10px 15px;
   border-radius: 5px;
   font-weight: 600;
   text-decoration: none;
+}
+.connect-box .connect-toggle:hover,
+.connection-options .launch-native:hover {
+  background: var(--primary-hover);
+  color: var(--primary-hover-text, white);
 }
 .connect-toggle[aria-expanded="true"] svg:last-child {
   transform: rotate(180deg);
@@ -94,8 +99,8 @@
   align-items: center;
   gap: 10px;
   padding: 10px;
-  background: #102c40;
-  color: #eefaff;
+  background: var(--subtle);
+  color: var(--ink);
   border-radius: 6px;
 }
 .command-line code {
@@ -109,9 +114,7 @@
 .command-line button {
   display: grid;
   place-items: center;
-  background: #204459;
-  color: white;
-  border-color: #496678;
+  color: var(--ink);
   min-width: 40px;
   min-height: 40px;
 }

@@ -110,8 +110,8 @@ fieldset.sg-stack {
   overflow: auto;
   max-height: 24rem;
   padding: 12px;
-  background: #102638;
-  color: #e7f4ff;
+  background: var(--subtle);
+  color: var(--ink);
   border-radius: 6px;
   font-size: 12px;
 }
@@ -135,7 +135,7 @@ fieldset.sg-stack {
   width: 17px;
   height: 17px;
   flex: none;
-  accent-color: var(--primary-bg);
+  accent-color: var(--accent);
 }
 .sg-choice:has(input:checked),
 .sg-network[aria-pressed="true"],

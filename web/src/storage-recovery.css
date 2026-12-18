@@ -33,8 +33,8 @@
 
 button.storage-recovery-delete {
   background: var(--danger-button);
-  border-color: var(--danger-button);
-  color: white;
+  border-color: var(--danger-text);
+  color: var(--on-danger);
 }
 
 button.storage-recovery-delete:not(:disabled):hover {

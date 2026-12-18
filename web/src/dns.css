@@ -93,7 +93,7 @@
   color: inherit;
 }
 .dns-form textarea:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .dns-form pre {
@@ -112,8 +112,9 @@
   color: var(--accent);
 }
 button.dns-danger {
-  color: white;
+  color: var(--on-danger);
   background: var(--danger-button);
+  border-color: var(--danger-text);
 }
 button.dns-danger:hover {
   background: var(--danger-hover);

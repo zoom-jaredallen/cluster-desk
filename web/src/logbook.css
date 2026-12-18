@@ -19,8 +19,8 @@
 
 .logbook-sources button[aria-pressed="true"] {
   background: var(--nav);
-  border-color: var(--nav);
-  color: white;
+  border-color: var(--accent);
+  color: var(--on-nav);
 }
 
 .logbook-sensitive {
@@ -130,7 +130,7 @@
 }
 
 .logbook-lines:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: -3px;
 }
 

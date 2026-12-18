@@ -12,8 +12,9 @@
 }
 .launch-primary,
 .launch-primary:visited {
-  color: white;
+  color: var(--on-primary);
   background: var(--primary-bg);
+  border: 1px solid var(--primary-line);
   padding: 9px 16px;
   min-height: 40px;
   border-radius: 9px;
@@ -23,7 +24,7 @@
 }
 .launch-primary:hover {
   background: var(--primary-hover);
-  color: white;
+  color: var(--primary-hover-text);
 }
 .launch-heading {
   justify-content: space-between;

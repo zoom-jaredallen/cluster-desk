@@ -54,8 +54,8 @@
 }
 .snapshot-review .snapshot-confirm:not(:disabled) {
   background: var(--danger-button);
-  color: white;
-  border-color: var(--danger-button);
+  color: var(--on-danger, white);
+  border-color: var(--danger-text);
 }
 .recovery-disk-details summary {
   padding: 8px 0;

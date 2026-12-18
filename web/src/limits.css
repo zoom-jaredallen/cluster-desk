@@ -87,12 +87,12 @@
 }
 button.policy-danger {
   background: var(--danger-button);
-  color: white;
-  border-color: var(--danger-button);
+  color: var(--on-danger);
+  border-color: var(--danger-text);
 }
 button.policy-danger:hover:not(:disabled) {
   background: var(--danger-hover);
-  color: white;
+  color: var(--on-danger);
 }
 @media (max-width: 410px) {
   .policy-draft-row {

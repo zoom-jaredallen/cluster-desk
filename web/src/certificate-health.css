@@ -190,7 +190,7 @@
 .cert-metrics a:focus-visible,
 .cert-line:focus-visible,
 .cert-weeks a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: -3px;
 }
 @media (max-width: 1000px) {

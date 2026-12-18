@@ -52,7 +52,8 @@
 }
 .pod-terminal {
   min-width: 0;
-  background: #102536;
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
   padding: 8px;
   height: 320px;
   border-radius: 6px;

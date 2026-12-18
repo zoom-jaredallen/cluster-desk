@@ -70,7 +70,7 @@
   width: auto;
 }
 .bridge-actions .bridge-remove:not(:disabled) {
-  color: white;
+  color: var(--on-danger, white);
   background: var(--danger-button);
-  border-color: var(--danger-button);
+  border-color: var(--danger-text);
 }
