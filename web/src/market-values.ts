@@ -143,7 +143,7 @@ export function decodeValues(
       if (f.type === "existingFilesystemClaim") {
         const claim = claims.find((c) => c.name === v && c.uid);
         if (!claim)
-          fail(value, "Choose an existing bound volume in this namespace.");
+          fail(value, "Choose an existing volume in this namespace.");
         const old = original[f.id];
         if (old?.name === v && old.uid !== claim.uid)
           fail(value, "This volume was replaced. Select it again in Settings.");

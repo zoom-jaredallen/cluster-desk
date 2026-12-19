@@ -304,7 +304,7 @@ export function GuidanceFields({
                   value={selection?.uid || ""}
                   onChange={(e) => update(f.id, e.target.value)}
                 >
-                  <option value="">Choose a bound volume</option>
+                  <option value="">Choose a volume</option>
                   {claims.map((c) => (
                     <option
                       key={c.uid}
@@ -314,6 +314,7 @@ export function GuidanceFields({
                       )}
                     >
                       {c.name} · {c.capacity || c.requested}
+                      {c.phase === "Pending" ? " · Pending" : ""}
                     </option>
                   ))}
                 </select>

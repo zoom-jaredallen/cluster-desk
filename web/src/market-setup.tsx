@@ -390,7 +390,7 @@ function SetupForm({
       (c) =>
         c.namespace === ns &&
         c.uid &&
-        c.phase === "Bound" &&
+        (c.phase === "Bound" || c.phase === "Pending") &&
         c.volumeMode !== "Block",
     ) ?? [];
   const validClaims =
@@ -844,7 +844,7 @@ function SetupForm({
                     </p>
                   ) : !claims.length ? (
                     <p role="alert" className="guide-note">
-                      No bound filesystem volumes in {ns}.{" "}
+                      No available filesystem claims in {ns}.{" "}
                       <a
                         href={
                           "#/storage?" + new URLSearchParams({ namespace: ns })

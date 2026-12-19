@@ -54,6 +54,16 @@ export async function nativeInstall(page, base) {
   );
   page.setDefaultTimeout(20000);
   // The real local session also enables preferences and background VM tasks.
+  await page.route("**/api/v1/desk/appearance", (r) =>
+    r.fulfill({
+      json: {
+        revision: "1",
+        defaultId: "classic",
+        approved: ["classic"],
+        themes: [],
+      },
+    }),
+  );
   await page.route("**/api/v1/desk/profile", (r) =>
     r.fulfill({
       json: { revision: "0", columns: [], views: [], favourites: [] },
@@ -78,7 +88,9 @@ export async function nativeInstall(page, base) {
                 {
                   namespace: ns,
                   name: "settings",
-                  phase: "Bound",
+                  phase: process.env.DESK_INSTALL_DELAYED_CLASS_UID
+                    ? "Pending"
+                    : "Bound",
                   uid,
                   capacity: "2Gi",
                   volumeMode: "Filesystem",
@@ -156,6 +168,12 @@ export async function nativeInstall(page, base) {
     .locator("select")
     .filter({ has: page.locator('option[value="' + uid + '"]') });
   if (id !== "renovate") await volume.first().selectOption(uid);
+  if (process.env.DESK_INSTALL_DELAYED_CLASS_UID) {
+    assert.match(
+      await volume.first().locator("option:checked").innerText(),
+      /Pending/,
+    );
+  }
   if (id === "rustfs") {
     assert.equal(await volume.count(), 2);
     await volume.last().selectOption(process.env.DESK_BROWSER_LOGS);
