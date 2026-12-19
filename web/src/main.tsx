@@ -14,7 +14,8 @@ import { lbLocation, lbBack } from "./load-balancer-route";
 import { routeFor, groupURL, libraryURL } from "./group-route";
 import { NamespaceDiscovery, canReadInstallations } from "./access";
 import { NamespaceScope } from "./namespace-scope";
-import { Platform, sections, guidance } from "./platform";
+import { sections, guidance } from "./platform-sections";
+import "./platform.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
@@ -122,6 +123,9 @@ function onDemand<T extends object>(
     );
   };
 }
+const Platform = onDemand<Parameters<typeof import("./platform").Platform>[0]>(
+  () => import("./platform").then((m) => ({ default: m.Platform })),
+);
 const CreateWorkload = onDemand<
   Parameters<typeof import("./workloads").CreateWorkload>[0]
 >(() => import("./workloads").then((m) => ({ default: m.CreateWorkload })));

@@ -11,22 +11,12 @@ import type {
   ManagedList,
   WorkloadResult,
 } from "./api/generated";
-import "./platform.css";
-export const sections = {
-  helmreleases: "Helm releases",
-  configmaps: "ConfigMaps",
-  secrets: "Secrets",
-};
-type Kind = keyof typeof sections;
+import { sections, type Kind } from "./platform-sections";
+
 const noun = {
   helmreleases: "release",
   configmaps: "ConfigMap",
   secrets: "Secret",
-};
-export const guidance: Record<Kind, string> = {
-  helmreleases: "Install pinned charts and follow Flux reconciliation.",
-  configmaps: "Manage text configuration for workloads in one namespace.",
-  secrets: "Manage Opaque Secrets. Stored values stay hidden.",
 };
 export function Platform({
   deliveryEnabled,

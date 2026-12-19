@@ -7,7 +7,7 @@ export function performanceTests(test, fixture, base, directory) {
   if (process.env.DESK_TABLE_PROFILE === "1") tableProfile(test, fixture, base);
   const captures = process.env.DESK_PERF_CAPTURES;
   const routes = [
-    ["dashboard", "", 180000],
+    ["dashboard", "", 178000],
     ["fallback", "marketplace", 205000],
     ["signed", "marketplace", 215000],
     ["installed", "marketplace?view=directory", 225000],
