@@ -1,40 +1,27 @@
 import { useEffect, useState } from "react";
 import type { DNSRecords } from "./api/generated";
+import { requestJSON } from "./json-request";
 
-export async function request<T>(
+export function request<T>(
   path: string,
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch(
+  return requestJSON<T>(
     path === "marketplace"
       ? "/api/v1/marketplace/external-dns"
       : "/api/v1/dns/" + path,
     {
       method: body ? "POST" : "GET",
-      cache: "no-store",
       signal,
-      headers: body
-        ? { "Content-Type": "application/json", "X-ClusterDesk-Request": "1" }
-        : { Accept: "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
+      body,
+      failure(status, message) {
+        if (status === 403)
+          return Error(["Access denied. Check DNS permissions.", message].filter(Boolean).join(" "));
+        return Error(message || "DNS request failed.");
+      },
     },
   );
-  if (response.status === 401)
-    window.dispatchEvent(new Event("clusterdesk-session-expired"));
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    const reason =
-      response.status === 403
-        ? "Access denied. Check DNS permissions."
-        : error.message || error.error?.message
-          ? ""
-          : "DNS request failed.";
-    throw Error(
-      [reason, error.message || error.error?.message].filter(Boolean).join(" "),
-    );
-  }
-  return response.json();
 }
 
 // Load one destination at a time. Local search and sorting span all returned pages.
