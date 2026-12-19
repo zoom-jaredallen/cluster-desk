@@ -11,6 +11,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,6 +34,7 @@ func acceptsGzip(header string) bool {
 }
 func assets(files fs.FS, desk *Desk) http.Handler {
 	serve := http.FileServerFS(files)
+	entries := map[string]*htmlGzipMemo{"index.html": {}, "console.html": {}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "HEAD" {
 			http.Error(w, "Method not allowed", 405)
@@ -64,8 +66,8 @@ func assets(files fs.FS, desk *Desk) http.Handler {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 		compress := acceptsGzip(r.Header.Get("Accept-Encoding")) && r.Header.Get("Range") == ""
-		if desk != nil && (name == "index.html" || name == "console.html") {
-			serveDeskHTML(w, r, files, desk, name, compress)
+		if entry := entries[name]; desk != nil && entry != nil {
+			entry.serveDeskHTML(w, r, files, desk, name, compress)
 			return
 		}
 		if compress {
@@ -82,9 +84,30 @@ func assets(files fs.FS, desk *Desk) http.Handler {
 	})
 }
 
+// Each entry point retains only its latest public document. Both slices
+// are immutable so a slow response can finish after a branding change.
+type htmlGzipMemo struct {
+	mu           sync.Mutex
+	body, zipped []byte
+}
+
+func (m *htmlGzipMemo) compress(body []byte) []byte {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.zipped != nil && bytes.Equal(m.body, body) {
+		return m.zipped
+	}
+	var buf bytes.Buffer
+	writer, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+	_, _ = writer.Write(body)
+	_ = writer.Close()
+	m.body, m.zipped = body, buf.Bytes()
+	return m.zipped
+}
+
 // Only the name, active asset references and default palette may cross the
 // sign-in boundary. Base64 keeps the JSON out of the HTML parser.
-func serveDeskHTML(w http.ResponseWriter, r *http.Request, files fs.FS, desk *Desk, name string, compress bool) {
+func (m *htmlGzipMemo) serveDeskHTML(w http.ResponseWriter, r *http.Request, files fs.FS, desk *Desk, name string, compress bool) {
 	body, err := fs.ReadFile(files, name)
 	if err != nil {
 		http.NotFound(w, r)
@@ -104,9 +127,7 @@ func serveDeskHTML(w http.ResponseWriter, r *http.Request, files fs.FS, desk *De
 		if r.Method == "HEAD" {
 			return
 		}
-		writer, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
-		defer writer.Close()
-		_, _ = writer.Write(body)
+		_, _ = w.Write(m.compress(body))
 		return
 	}
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
