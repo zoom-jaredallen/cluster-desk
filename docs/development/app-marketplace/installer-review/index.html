@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Compare installers · Cluster Desk</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="review.css"></head>
+<body><header><strong>Cluster Desk</strong><span>Marketplace design review</span></header><main class="compare"><h1>Install Grafana</h1><p>Compare three ways to configure the same private release on Kubelab. All cluster actions are simulated.</p>
+<nav><a href="A/index.html"><b>A</b><span>Review defaults<small>Change one setting in place and keep the rest in view.</small></span></a>
+<a href="B/index.html"><b>B</b><span>Guided steps<small>Make one decision at a time, starting with access.</small></span></a>
+<a href="C/index.html"><b>C</b><span>Live Helm inspector<small>See each change in the install file as you work.</small></span></a></nav>
+<h2>Try the same task in each design</h2>
+<ol><li>Keep access private and generate the admin password. Choose 12 GiB on SSD.</li><li>Try two replicas. Resolve the conflict, then open Helm values. Change <code>existingClaim</code> to <code>saved-data</code>. Check the manifest and return to new storage.</li><li>Review, go back, then simulate a failed install using the review checkbox. Recover and inspect the release. Try a second pass with Cancel.</li></ol>
+<p>Use Tab, Enter or Space, arrow keys across tabs and Escape to close a dialog. Reset starts over. The theme button switches between light and dark.</p>
+<p>Grafana 13.4.0 · Helm chart 15.4.0 · Synthetic resources · No credentials stored</p></main></body></html>

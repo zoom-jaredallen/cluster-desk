@@ -113,7 +113,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	prepared.installObjects = raw
 	templates := map[string]a.TemplateClaim{}
 	pod, replicas, services, ok := workloadWithClaims(raw, templates)
-	if !ok || replicas != 1 || len(services) != len(p.Networking.Endpoints) {
+	if !ok || !privateReplicaCount(p, intent, grant.Reconciler, pod, replicas) || len(services) != len(p.Networking.Endpoints) {
 		return emptyAssessment("unverified", "workload", "Verify placement rules and replica count for this workload.")
 	}
 	if paired {
@@ -380,6 +380,11 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	out := assessment(plan, p, report)
 	if plan.Status == a.Eligible {
 		out.ManifestPreview = applicationPreview(raw)
+		// Values are assembled exclusively from the signed public package, typed
+		// answers, approved reference names and placement. No live object data.
+		if grant.Reconciler == "k3s" {
+			out.HelmValuesJson = string(prepared.values)
+		}
 		if paired {
 			out.Warnings = append(out.Warnings, client.ApplicationReason{Check: "mqtt", State: "advisory", Remedy: fmt.Sprintf("Allow trusted clients on TCP %d only. Block other ports on both Services. MQTT has no TLS.", privateMQTTPort(p))})
 		}
@@ -604,8 +609,7 @@ func workloadWithClaims(raw []byte, templates map[string]a.TemplateClaim) (core.
 	return result, count, names, found && supported && scheduled == (len(names) == 0) && len(spec.TopologySpreadConstraints) == 0
 }
 
-// The private adapter has exactly one replica of one workload. A guaranteed
-// request must cover a hard minimum even when the node has spare capacity.
+// Sizing is per pod. Quota and placement check the complete replica count.
 func fitsApplicationSize(pod core.Pod, storage resource.Quantity, size *a.Size) bool {
 	r := requests.PodRequests(&pod, requests.PodResourcesOptions{})
 	return r.Cpu().Cmp(resource.MustParse(size.CPU)) >= 0 && r.Memory().Cmp(resource.MustParse(size.Memory)) >= 0 && storage.Cmp(resource.MustParse(size.Storage)) >= 0

@@ -1,4 +1,11 @@
-import { isMap, isScalar, LineCounter, parseDocument, stringify } from "yaml";
+import {
+  isMap,
+  isSeq,
+  isScalar,
+  LineCounter,
+  parseDocument,
+  stringify,
+} from "yaml";
 import type {
   ApplicationField,
   ApplicationAnswer,
@@ -50,6 +57,18 @@ export function encodeValues(
   source = "{}",
 ) {
   const out = parseDocument(source);
+  // Controller valuesContent is JSON. Convert the whole tree to block YAML
+  // without discarding comments in subsequent hand-edited drafts.
+  if (source.startsWith("{")) {
+    function block(node: unknown) {
+      if (isMap(node) || isSeq(node)) {
+        node.flow = false;
+        if (isSeq(node)) for (const child of node.items) block(child);
+        else for (const item of node.items) block(item.value);
+      }
+    }
+    block(out.contents);
+  }
   if (!isMap(out.contents)) throw Error("Expected mapping");
   out.contents.flow = false;
   for (const f of editable(fields)) {
@@ -78,6 +97,7 @@ export function decodeValues(
   fields: ApplicationField[],
   original: Answers,
   claims: StorageClaim[],
+  approvedValuesJson?: string,
 ) {
   const counter = new LineCounter();
   if (
@@ -106,7 +126,54 @@ export function decodeValues(
     const pos = (node as { range?: number[] } | null)?.range?.[0] ?? 0;
     throw new ValueError(counter.linePos(pos).line, message);
   }
-  function walk(node: unknown, path: string[]) {
+  const baseline = approvedValuesJson ? JSON.parse(approvedValuesJson) : {};
+  const locked = "Keep the approved setting. This path is locked.";
+  // Never send an arbitrary values tree. Validate locked subtrees against
+  // the plan and return only typed answers for the server to plan again.
+  function unchanged(node: unknown, expected: unknown, depth: number): void {
+    if (
+      depth > 32 ||
+      !(isMap(node) || isSeq(node) || isScalar(node)) ||
+      node.anchor ||
+      node.tag
+    )
+      fail(node, locked);
+    if (isScalar(node)) {
+      if (!Object.is(node.value, expected)) fail(node, locked);
+      return;
+    }
+    if (isSeq(node)) {
+      if (!Array.isArray(expected) || expected.length !== node.items.length)
+        fail(node, locked);
+      node.items.forEach((child, index) =>
+        unchanged(child, expected[index], depth + 1),
+      );
+      return;
+    }
+    if (
+      !expected ||
+      typeof expected !== "object" ||
+      Array.isArray(expected) ||
+      Object.keys(expected).length !== node.items.length
+    )
+      fail(node, locked);
+    for (const { key, value } of node.items) {
+      if (
+        !isScalar(key) ||
+        key.anchor ||
+        key.tag ||
+        typeof key.value !== "string" ||
+        !Object.hasOwn(expected, key.value)
+      )
+        fail(key, locked);
+      unchanged(
+        value,
+        (expected as Record<string, unknown>)[key.value],
+        depth + 1,
+      );
+    }
+  }
+  function walk(node: unknown, path: string[], fixed: Record<string, unknown>) {
     if (
       path.length > 16 ||
       !isMap(node) ||
@@ -115,6 +182,18 @@ export function decodeValues(
       (!node.items.length && path.length)
     )
       fail(node, "Use a mapping of approved settings.");
+    for (const name of Object.keys(fixed)) {
+      if (node.has(name)) continue;
+      const next = [...path, name];
+      if (
+        !approved.some(
+          (f) =>
+            f.helmPath!.length === next.length &&
+            next.every((k, i) => f.helmPath![i] === k),
+        )
+      )
+        fail(node, locked);
+    }
     for (const { key, value } of node.items) {
       if (
         !isScalar(key) ||
@@ -127,6 +206,10 @@ export function decodeValues(
       const matches = approved.filter((f) =>
         next.every((k, i) => f.helmPath![i] === k),
       );
+      if (!matches.length && Object.hasOwn(fixed, key.value)) {
+        unchanged(value, fixed[key.value], next.length);
+        continue;
+      }
       if (!matches.length)
         fail(
           key,
@@ -134,7 +217,7 @@ export function decodeValues(
         );
       const f = matches.find((f) => f.helmPath!.length === next.length);
       if (!f) {
-        walk(value, next);
+        walk(value, next, (fixed[key.value] ?? {}) as Record<string, unknown>);
         continue;
       }
       if (!isScalar(value) || value.anchor || value.tag)
@@ -142,8 +225,7 @@ export function decodeValues(
       const v = value.value;
       if (f.type === "existingFilesystemClaim") {
         const claim = claims.find((c) => c.name === v && c.uid);
-        if (!claim)
-          fail(value, "Choose an existing volume in this namespace.");
+        if (!claim) fail(value, "Choose an existing volume in this namespace.");
         const old = original[f.id];
         if (old?.name === v && old.uid !== claim.uid)
           fail(value, "This volume was replaced. Select it again in Settings.");
@@ -175,7 +257,7 @@ export function decodeValues(
       answers[f.id] = { value: String(v) };
     }
   }
-  walk(doc.contents, []);
+  walk(doc.contents, [], baseline);
   for (const f of approved)
     if (f.required && !answers[f.id])
       fail(doc.contents, "Provide " + f.helmPath!.join(".") + ".");

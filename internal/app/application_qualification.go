@@ -157,28 +157,57 @@ func (s *Server) qualifiedInput(p preparedApplication, in client.ApplicationInte
 		input.archive = update.Archive
 		return input, deskDigest([]byte(a.Digest([]any{proof, p.source, p.grant, p.archiveDigest, update.Proof}))), nil
 	}
-	root, err := os.OpenRoot(s.ApplicationPolicyDir)
+	q, data, archive, err := s.readSignedQualification(p.grant, in)
 	if err != nil {
 		return empty, "", denied
 	}
-	defer root.Close()
-	stem := applicationStem(p.grant.Cluster, p.grant.Namespace, in)
-	data := readApprovalFile(root, stem+".qualification.json", 96<<10)
-	sig := readApprovalFile(root, stem+".qualification.sig", ed25519.SignatureSize)
-	if len(data) == 0 || !ed25519.Verify(key, data, sig) {
-		return empty, "", denied
+	grant := q.Grant
+	if len(grant.Provision) > 0 {
+		var ok bool
+		grant, ok = s.bindProvisioned(grant)
+		if !ok {
+			return empty, "", denied
+		}
 	}
-	var q installationQualification
-	problems, err := strict.UnmarshalStrict(data, &q)
-	if err != nil || len(problems) > 0 || !q.validController() || a.Digest(q.Grant) != a.Digest(p.grant) ||
-		q.RootDigest != p.source.RootDigest || q.RootRevision != p.source.RootRevision || q.Snapshot != snapshot ||
-		!qualificationDigest.MatchString(q.Renderer) || q.Release != in.Name ||
-		q.Archive != p.archiveDigest || q.Values != "sha256:"+deskDigest(p.values) || q.Grant.RenderDigest != "sha256:"+deskDigest(p.render) {
-		return empty, "", denied
-	}
-	archive := readApprovalFile(root, stem+".tgz", 512<<10)
-	if len(archive) == 0 || "sha256:"+deskDigest(archive) != q.Archive {
+	if a.Digest(grant) != a.Digest(p.grant) || q.RootDigest != p.source.RootDigest || q.RootRevision != p.source.RootRevision || q.Snapshot != snapshot || q.Archive != p.archiveDigest || q.Values != "sha256:"+deskDigest(p.values) || q.Grant.RenderDigest != "sha256:"+deskDigest(p.render) {
 		return empty, "", denied
 	}
 	return controllerInput{archive: archive, image: q.Installer}, deskDigest(data), nil
+}
+
+// Staging resources and applying Helm require the same trusted namespace
+// policy. Only qualifiedInput can return an executable controller input.
+func (s *Server) readSignedQualification(g applicationApproval, in client.ApplicationIntent) (installationQualification, []byte, []byte, error) {
+	var q installationQualification
+	denied := kube.E(409, "Check the signed installation approval.")
+	key, err := hex.DecodeString(s.ApplicationQualificationKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return q, nil, nil, denied
+	}
+	root, err := os.OpenRoot(s.ApplicationPolicyDir)
+	if err != nil {
+		return q, nil, nil, denied
+	}
+	defer root.Close()
+	stem := applicationStem(g.Cluster, g.Namespace, in)
+	if g.Variant {
+		if !qualificationDigest.MatchString(g.IntentDigest) {
+			return q, nil, nil, denied
+		}
+		stem += "." + g.IntentDigest[7:]
+	}
+	data := readApprovalFile(root, stem+".qualification.json", 96<<10)
+	sig := readApprovalFile(root, stem+".qualification.sig", ed25519.SignatureSize)
+	if len(data) == 0 || !ed25519.Verify(key, data, sig) {
+		return q, nil, nil, denied
+	}
+	problems, err := strict.UnmarshalStrict(data, &q)
+	if err != nil || len(problems) > 0 || !q.validController() || !qualificationDigest.MatchString(q.Renderer) || q.Release != in.Name {
+		return q, nil, nil, denied
+	}
+	archive := readApprovalFile(root, stem+".tgz", 512<<10)
+	if len(archive) == 0 || "sha256:"+deskDigest(archive) != q.Archive {
+		return q, nil, nil, denied
+	}
+	return q, data, archive, nil
 }

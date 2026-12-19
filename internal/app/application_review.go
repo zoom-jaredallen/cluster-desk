@@ -30,6 +30,7 @@ type installationEngine struct {
 func (e *installationEngine) register(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
 	route("GET /api/v1/management/app-installs", false, e.inventory)
 	route("GET "+installationBase+"/operations/{id}/update-plan", false, e.updatePlan)
+	route("POST "+installationBase+"/resources", true, e.resources)
 	route("POST "+installationBase+"/review", true, e.change(false))
 	route("POST "+installationBase+"/confirm", true, e.change(true))
 	for _, suffix := range []string{"", "/{name}", "/operations/{id}"} {

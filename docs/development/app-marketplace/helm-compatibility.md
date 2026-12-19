@@ -94,6 +94,8 @@ Run the host checks with `go test ./...`, `python3 api/generate.py --check` and 
 
 ### Test the installed product
 
+See the [guided installer review and implementation notes](installer-review/implementation.md) for the signed preparation contract, editable Helm file, replica limits, recovery tests and remaining live checks.
+
 Use a fresh namespace and an approved test profile. Record pass, blocked, skipped or inapplicable for each step on every target. Preserve the reason and distinguish a prerequisite the product documents from a step the UI promises to perform.
 
 1. Sign in through the deployed host. Select the real signed catalog entry. Check the default release name, namespace, version and architecture. Exercise the installed host's permissions and storage inventory.

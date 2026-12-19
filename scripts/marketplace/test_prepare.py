@@ -25,6 +25,15 @@ class QualificationRequest(unittest.TestCase):
                            installer="docker.io/rancher/klipper-helm@" + digest(b"image"),
                            revision=1)
 
+    def test_variant_uses_its_own_approved_intent(self):
+        stem, _ = prepare(**self.inputs)
+        self.grant["variant"] = True
+        alt, _ = prepare(**self.inputs)
+        self.assertEqual(alt, stem + "." + self.grant["intentDigest"][7:])
+        self.grant["intentDigest"] = "../other"
+        with self.assertRaises(ValueError):
+            prepare(**self.inputs)
+
     def test_explicit_storage_and_timeout(self):
         grant = self.grant
         binding = {"class": "local-path", "classUID": "one", "provisioner": "rancher.io/local-path"}
@@ -124,3 +133,26 @@ class QualificationRequest(unittest.TestCase):
             prepare(**self.inputs)
         self.inputs["evidence"]["placement"] = rule
         self.assertEqual(prepare(**self.inputs)[1]["grant"]["placement"], rule)
+
+class ProvisioningApproval(unittest.TestCase):
+    def test_provisioning_is_explicit_and_bounded(self):
+        base = QualificationRequest()
+        base.setUp()
+        grant = base.grant
+        disk = {"class": "ssd", "classUID": "unique", "provisioner": "lab.local/ssd"}
+        choice = {"class": disk, "sizeGi": 8, "delayed": True}
+        grant.update(claimUIDs={"data": "create"},
+                     attachments={"keys": {"name": "admin", "kind": "Secret", "uid": "create",
+                                           "resourceVersion": "create", "keys": ["admin-user", "admin-password"]}},
+                     provision={"keys": {"name": "admin", "kind": "Secret"},
+                                "data": {"name": "data", "kind": "PersistentVolumeClaim", "volumes": [choice]}})
+        prepare(**base.inputs)
+        for change in (dict(sizeGi=0), dict(sizeGi=True), dict(sizeGi=1025), dict(delayed="yes"),
+                       {"class": dict(disk, classUID="")}, dict(extra=True)):
+            grant["provision"]["data"]["volumes"] = [dict(choice, **change)]
+            with self.assertRaises(ValueError):
+                prepare(**base.inputs)
+        grant["provision"]["data"]["volumes"] = [choice]
+        grant["attachments"]["keys"]["uid"] = "already-exists"
+        with self.assertRaises(ValueError):
+            prepare(**base.inputs)

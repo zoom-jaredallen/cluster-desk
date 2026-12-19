@@ -329,14 +329,44 @@ func TestApplicationBoundScalar(t *testing.T) {
 		}
 		return result
 	}
-	if got := plan(); got.assessment.State != "eligible" || !bytes.Contains(got.values, []byte(`"quality":"original"`)) || got.assessment.ManifestPreview == "" {
+	if got := plan(); got.assessment.State != "eligible" || !bytes.Contains(got.values, []byte(`"quality":"original"`)) || got.assessment.ManifestPreview == "" || got.assessment.HelmValuesJson != string(got.values) {
 		t.Fatalf("approved scalar missing: %+v", got.assessment)
 	}
 	for _, bad := range []client.ApplicationAnswer{{Value: "low"}, {Value: "other"}, {Name: "original", UID: "uid"}} {
 		f.in.Answers["quality"] = bad
 		got := plan()
-		if got.assessment.State == "eligible" || got.assessment.ManifestPreview != "" || len(got.values) > 0 {
+		if got.assessment.State == "eligible" || got.assessment.ManifestPreview != "" || got.assessment.HelmValuesJson != "" || len(got.values) > 0 {
 			t.Fatal("different inputs reused render")
 		}
+	}
+}
+
+func TestIndependentApplicationVariant(t *testing.T) {
+	f := applicationFixture(t)
+	dir := t.TempDir()
+	f.approve(t, dir)
+	server := Server{ApplicationPolicyDir: dir, ClusterName: "fixture"}
+	p := f.pkg.Template.Spec.Deployment.Profiles[0]
+	p.Configuration.Inputs = append(p.Configuration.Inputs, a.Input{ID: "quality", Type: "enum", Choices: []string{"original", "low"}, ValuesPath: []string{"playback", "quality"}})
+	f.in.Answers["quality"] = client.ApplicationAnswer{Value: "low"}
+	alternate := f.grant
+	alternate.Variant = true
+	alternate.IntentDigest = a.Digest(plannerIntent(f.in, alternate, p))
+	stem := filepath.Join(dir, applicationStem("fixture", "media", f.in)+"."+alternate.IntentDigest[7:])
+	data, _ := json.Marshal(alternate)
+	if err := os.WriteFile(stem+".json", data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stem+".yaml", f.render, 0600); err != nil {
+		t.Fatal(err)
+	}
+	grant, _, ok := server.approvedRender("media", f.in, f.grant.Signer, p)
+	if !ok || !grant.Variant || grant.IntentDigest != alternate.IntentDigest {
+		t.Fatal("variant not selected")
+	}
+	f.in.Answers["quality"] = client.ApplicationAnswer{Value: "original"}
+	grant, _, ok = server.approvedRender("media", f.in, f.grant.Signer, p)
+	if !ok || grant.Variant || grant.IntentDigest == alternate.IntentDigest {
+		t.Fatal("different values reused variant")
 	}
 }

@@ -50,10 +50,54 @@ def validate_storage(grant):
             raise ValueError("expected explicit dynamic storage class")
 
 
+def validate_provision(grant):
+    """Only sign explicitly bounded create instructions. Never adopt missing UIDs."""
+    rules = grant.get("provision", {})
+    if not isinstance(rules, dict) or len(rules) > 16 or rules and grant["reconciler"] != "k3s":
+        raise ValueError("expected a bounded native provisioning policy")
+    refs = grant.get("attachments", {})
+    claims = grant.get("claimUIDs", {})
+    secret_ids = {k for k, v in refs.items() if "create" in (v["uid"], v["resourceVersion"])}
+    volume_ids = {k for k, v in claims.items() if v == "create"}
+    if secret_ids & volume_ids or set(rules) != secret_ids | volume_ids:
+        raise ValueError("each new binding needs exactly one creation rule")
+    names = set()
+    for field, rule in rules.items():
+        if (not isinstance(rule, dict) or not isinstance(rule.get("name"), str)
+                or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", rule["name"])
+                or rule["name"] in names):
+            raise ValueError("expected a unique resource name")
+        names.add(rule["name"])
+        if field in secret_ids:
+            ref = refs[field]
+            generated = set(ref["keys"]) - {"admin-user"}
+            if (rule != {"kind": "Secret", "name": ref["name"]} or ref["kind"] != "Secret"
+                    or ref["uid"] != "create" or ref["resourceVersion"] != "create"
+                    or not generated or not generated <= {"admin-password", "password", "token", "secret-key"}):
+                raise ValueError("unsupported generated credential")
+            continue
+        if (set(rule) != {"kind", "name", "volumes"} or rule["kind"] != "PersistentVolumeClaim"
+                or field in grant.get("delayedClaims", {}) or not isinstance(rule["volumes"], list)
+                or not 1 <= len(rule["volumes"]) <= 16):
+            raise ValueError("expected explicit volume choices")
+        choices = set()
+        for v in rule["volumes"]:
+            if (not isinstance(v, dict) or set(v) - {"class", "sizeGi", "delayed"}
+                    or type(v.get("sizeGi")) is not int or not 1 <= v["sizeGi"] <= 1024
+                    or type(v.get("delayed", False)) is not bool or "class" not in v):
+                raise ValueError("invalid provisioning option")
+            validate_storage({"reconciler": "k3s", "templateClasses": {field: v["class"]}})
+            key = (v["class"]["class"], v["sizeGi"])
+            if key in choices:
+                raise ValueError("ambiguous volume option")
+            choices.add(key)
+
+
 def prepare(grant, evidence, render, archive, root, revision, installer):
     validate_storage(grant)
     if "attachments" in grant:
         validate_attachments(grant["attachments"])
+    validate_provision(grant)
     if grant.get("placement") != evidence.get("placement"):
         raise ValueError("placement does not match the render")
     if "placement" in grant:
@@ -89,6 +133,11 @@ def prepare(grant, evidence, render, archive, root, revision, installer):
         if not re.fullmatch("sha256:[0-9a-f]{64}", value):
             raise ValueError("missing immutable input")
     stem = digest(canonical([grant["cluster"], grant["namespace"], grant["package"], grant["profile"]]))[7:]
+    if "variant" in grant:
+        if (grant["variant"] is not True or controller != "k3s" or grant.get("provision")
+                or not re.fullmatch(sha, grant["intentDigest"])):
+            raise ValueError("expected an exact native variant using existing resources")
+        stem += "." + grant["intentDigest"][7:]
     request = {k: evidence[k] for k in ("renderer", "snapshot", "archive", "values", "release")}
     request.update(format=f"clusterdesk/{controller}-private-install-v1", grant=grant,
                    rootDigest=root, rootRevision=revision, installer=installer)

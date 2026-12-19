@@ -150,6 +150,32 @@ type ApplicationAlternative struct {
 	Reasons  []ApplicationReason `json:"reasons"`
 }
 
+type ApplicationVolumeOption struct {
+	Id           string `json:"id"`
+	StorageClass string `json:"storageClass"`
+	SizeGi       int    `json:"sizeGi"`
+}
+
+type ApplicationResourceRequest struct {
+	Intent      ApplicationIntent         `json:"intent"`
+	Volumes     []ApplicationVolumeOption `json:"volumes"`
+	ReviewToken string                    `json:"reviewToken,omitempty"`
+}
+
+type ApplicationResourceItem struct {
+	Id      string                    `json:"id"`
+	Kind    string                    `json:"kind"`
+	Name    string                    `json:"name"`
+	UID     string                    `json:"uid"`
+	Options []ApplicationVolumeOption `json:"options"`
+}
+
+type ApplicationResourceReview struct {
+	Resources   []ApplicationResourceItem `json:"resources"`
+	Volumes     []ApplicationVolumeOption `json:"volumes"`
+	ReviewToken string                    `json:"reviewToken,omitempty"`
+}
+
 type ApplicationAssessment struct {
 	State           string                   `json:"state"`
 	PlanDigest      string                   `json:"planDigest,omitempty"`
@@ -160,6 +186,7 @@ type ApplicationAssessment struct {
 	Pending         []string                 `json:"pending"`
 	Permissions     []string                 `json:"permissions"`
 	Evidence        []string                 `json:"evidence"`
+	HelmValuesJson  string                   `json:"helmValuesJson,omitempty"`
 	ManifestPreview string                   `json:"manifestPreview,omitempty"`
 }
 

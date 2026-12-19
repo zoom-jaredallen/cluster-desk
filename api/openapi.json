@@ -438,6 +438,53 @@
         }
       }
     },
+    "/api/v1/namespaces/{ns}/management/app-installs/resources": {
+      "post": {
+        "operationId": "prepareApplicationResources",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationResourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review or create the approved retained resources. Never returns credential data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResourceReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/namespaces/{ns}/management/app-installs/plan": {
       "post": {
         "operationId": "planApplicationInstallation",
@@ -11249,6 +11296,104 @@
         ],
         "additionalProperties": false
       },
+      "ApplicationVolumeOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "sizeGi": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "storageClass",
+          "sizeGi"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationResourceRequest": {
+        "type": "object",
+        "properties": {
+          "intent": {
+            "$ref": "#/components/schemas/ApplicationIntent"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationVolumeOption"
+            }
+          },
+          "reviewToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "volumes"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationResourceItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationVolumeOption"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "uid",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "ApplicationResourceReview": {
+        "type": "object",
+        "properties": {
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationResourceItem"
+            }
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationVolumeOption"
+            }
+          },
+          "reviewToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resources",
+          "volumes"
+        ],
+        "additionalProperties": false
+      },
       "ApplicationAssessment": {
         "type": "object",
         "properties": {
@@ -11299,6 +11444,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "helmValuesJson": {
+            "type": "string",
+            "description": "Exact K3s valuesContent for this eligible plan, encoded as JSON. Contains approved resource names only for Secret and ConfigMap references. Replan typed edits before review."
           },
           "manifestPreview": {
             "type": "string",

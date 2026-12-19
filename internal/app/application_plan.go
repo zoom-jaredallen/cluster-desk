@@ -23,6 +23,8 @@ const planRoute = "POST /api/v1/namespaces/{ns}/management/app-installs/plan"
 // An operator may stage a separately reviewed private render. It is never
 // obtained from the publisher mount, the template or the requesting browser.
 type applicationApproval struct {
+	Variant            bool                               `json:"variant,omitempty"`
+	Provision          map[string]applicationResourceRule `json:"provision,omitempty"`
 	TemplateClasses    map[string]applicationDelayedClaim `json:"templateClasses,omitempty"`
 	HelmTimeoutSeconds int                                `json:"helmTimeoutSeconds,omitempty"`
 	Delayed            map[string]applicationDelayedClaim `json:"delayedClaims,omitempty"`
@@ -150,12 +152,12 @@ func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolv
 	if !ok {
 		return result, kube.E(400, "Unknown application profile")
 	}
-	approval, render, ok := s.approvedRender(ns, in, source.Signer)
+	approval, render, ok := s.approvedRender(ns, in, source.Signer, prof)
 	if update := source.Equivalent; !ok && s.PreviewEquivalent && update != nil && ns == in.Package.Id && in.Name == ns {
 		baseline := in
 		baseline.Package = update.Pin
-		old, raw, allowed := s.approvedRender(ns, baseline, update.Source.Signer)
-		if allowed && old.Reconciler == "k3s" && len(old.Attachments) == 0 && old.RenderDigest == "sha256:"+deskDigest(raw) &&
+		old, raw, allowed := s.approvedRender(ns, baseline, update.Source.Signer, prof)
+		if allowed && !old.Variant && old.Reconciler == "k3s" && len(old.Attachments) == 0 && len(old.Provision) == 0 && old.RenderDigest == "sha256:"+deskDigest(raw) &&
 			bytes.Equal(bytes.ReplaceAll(raw, []byte(update.OldLabel), []byte(update.NewLabel)), update.Render) {
 			result.previous = &preparedApplication{grant: old, source: update.Source, render: raw, archiveDigest: update.BaseArchive}
 			approval, render, ok = old, update.Render, true
@@ -169,6 +171,14 @@ func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolv
 		result.assessment = emptyAssessment("blocked", "policy", "Ask the administrator to qualify this package and private profile for the namespace.")
 		return result, nil
 	}
+	if len(approval.Provision) > 0 {
+		bound, created := s.bindProvisioned(approval)
+		if !approval.validProvision(prof) || !created {
+			result.assessment = emptyAssessment("needsInput", "resources", "Review and create the approved Secret or volume before planning this install.")
+			return result, nil
+		}
+		approval = bound
+	}
 	result.source = source
 	result.render = render
 	result.grant = approval
@@ -181,7 +191,7 @@ func (s *Server) prepareApplication(ctx context.Context, k *kube.Clients, resolv
 	return result, nil
 }
 
-func (s *Server) approvedRender(ns string, in client.ApplicationIntent, signer string) (applicationApproval, []byte, bool) {
+func (s *Server) approvedRender(ns string, in client.ApplicationIntent, signer string, profile a.Profile) (applicationApproval, []byte, bool) {
 	var grant applicationApproval
 	if s.ApplicationPolicyDir == "" || s.ClusterName == "" || signer == "" {
 		return grant, nil, false
@@ -196,9 +206,31 @@ func (s *Server) approvedRender(ns string, in client.ApplicationIntent, signer s
 	if a.Decode(readApprovalFile(root, stem+".json", 64<<10), &grant) != nil {
 		return grant, nil, false
 	}
-	until, err := time.Parse(time.RFC3339, grant.ValidUntil)
-	if grant.Reconciler == "k3s" && grant.Flux != nil || err != nil || !until.After(time.Now()) || grant.Revision == "" || grant.Signer != signer || grant.Pin != in.Package || grant.Profile != in.Profile || grant.Cluster != s.ClusterName || grant.Namespace != ns || grant.NamespaceUID == "" || !slices.Contains([]string{"k3s", "flux"}, grant.Reconciler) {
+	// An alternate values file has its own render, signature and archive.
+	// Derive its suffix only from a canonical typed intent. The default
+	// grant supplies the operator-owned reference names used in that intent.
+	valid := func(grant applicationApproval) bool {
+		until, err := time.Parse(time.RFC3339, grant.ValidUntil)
+		if grant.Reconciler == "k3s" && grant.Flux != nil || err != nil || !until.After(time.Now()) || grant.Revision == "" || grant.Signer != signer || grant.Pin != in.Package || grant.Profile != in.Profile || grant.Cluster != s.ClusterName || grant.Namespace != ns || grant.NamespaceUID == "" || !slices.Contains([]string{"k3s", "flux"}, grant.Reconciler) {
+			return false
+		}
+		return true
+	}
+	if grant.Variant || !valid(grant) {
 		return grant, nil, false
+	}
+	if grant.Reconciler == "k3s" && len(grant.Provision) == 0 {
+		digest := a.Digest(plannerIntent(in, grant, profile))
+		if digest != grant.IntentDigest {
+			path := stem + "." + digest[7:]
+			if candidate := readApprovalFile(root, path+".json", 64<<10); len(candidate) > 0 {
+				var other applicationApproval
+				if a.Decode(candidate, &other) != nil || !other.Variant || !valid(other) || other.IntentDigest != digest || other.Reconciler != "k3s" || len(other.Provision) > 0 || other.NamespaceUID != grant.NamespaceUID || a.Digest(other.Attachments) != a.Digest(grant.Attachments) {
+					return grant, nil, false
+				}
+				grant, stem = other, path
+			}
+		}
 	}
 	return grant, readApprovalFile(root, stem+".yaml", 4<<20), true
 }

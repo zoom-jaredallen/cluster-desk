@@ -149,6 +149,32 @@ export type ApplicationAlternative = {
   reasons: Array<ApplicationReason>;
 };
 
+export type ApplicationVolumeOption = {
+  id: string;
+  storageClass: string;
+  sizeGi: number;
+};
+
+export type ApplicationResourceRequest = {
+  intent: ApplicationIntent;
+  volumes: Array<ApplicationVolumeOption>;
+  reviewToken?: string;
+};
+
+export type ApplicationResourceItem = {
+  id: string;
+  kind: string;
+  name: string;
+  uid: string;
+  options: Array<ApplicationVolumeOption>;
+};
+
+export type ApplicationResourceReview = {
+  resources: Array<ApplicationResourceItem>;
+  volumes: Array<ApplicationVolumeOption>;
+  reviewToken?: string;
+};
+
 export type ApplicationAssessment = {
   state: string;
   planDigest?: string;
@@ -159,6 +185,7 @@ export type ApplicationAssessment = {
   pending: Array<string>;
   permissions: Array<string>;
   evidence: Array<string>;
+  helmValuesJson?: string;
   manifestPreview?: string;
 };
 

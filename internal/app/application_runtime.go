@@ -379,7 +379,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 				obj = d
 				deployment = d
 				fingerprint = workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)
-				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.AvailableReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1
+				ready = ready && deploymentConverged(d)
 			}
 		case "Service":
 			service, e := api.Services(ns).Get(ctx, name, meta.GetOptions{})
@@ -467,7 +467,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			return rec, kube.E(503, "Endpoint inventory incomplete")
 		}
 		hasReady := false
-		verifiedPod := ""
+		verifiedPods := map[string]*core.Pod{}
 		for i := range list.Items {
 			set := &list.Items[i]
 			if len(services) == 2 && !meta.IsControlledBy(set, service) {
@@ -486,10 +486,14 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 					}
 					if deployment != nil {
 						ref := ep.TargetRef
-						if ref == nil || ref.Kind != "Pod" || ref.Namespace != ns || ref.UID == "" || !kube.Name(ref.Name) || verifiedPod != "" && verifiedPod != string(ref.UID) {
+						if ref == nil || ref.Kind != "Pod" || ref.Namespace != ns || ref.UID == "" || !kube.Name(ref.Name) {
 							return drift("Service/" + service.Name)
 						}
-						if verifiedPod == "" {
+						uid := string(ref.UID)
+						if verifiedPods[uid] == nil {
+							if len(verifiedPods) >= int(desiredPrivateReplicas(deployment)) {
+								return drift("Service/" + service.Name)
+							}
 							pod, e := api.Pods(ns).Get(ctx, ref.Name, meta.GetOptions{})
 							if e != nil {
 								return rec, kube.SDKError(e)
@@ -505,14 +509,18 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 							if rs.UID == "" || rs.UID != replica.UID || replica.DeletionTimestamp != nil || !meta.IsControlledBy(replica, deployment) {
 								return drift("Service/" + service.Name)
 							}
-							verifiedPod = string(ref.UID)
+							verifiedPods[uid] = pod
+						}
+						pod := verifiedPods[uid]
+						if pod.Name != ref.Name || desiredPrivateReplicas(deployment) > 1 && (ep.Conditions.Terminating != nil && *ep.Conditions.Terminating || !matchesPodAddresses(ep.Addresses, pod)) {
+							return drift("Service/" + service.Name)
 						}
 					}
 					hasReady = true
 				}
 			}
 		}
-		if !hasReady {
+		if !hasReady || deployment != nil && len(verifiedPods) != int(desiredPrivateReplicas(deployment)) {
 			rec.updateProgress("readiness", time.Now())
 			return rec, nil
 		}

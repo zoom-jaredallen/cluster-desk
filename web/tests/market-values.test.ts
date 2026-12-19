@@ -1,3 +1,4 @@
+import { stringify } from "yaml";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -140,4 +141,36 @@ test("chart choices use signed package pins, not package chronology", () => {
     ),
     [],
   );
+});
+test("full install file preserves locked siblings, lists and references", () => {
+  const baseline = JSON.stringify({
+    worker: { count: 3, image: "verified" },
+    enabled: false,
+    persistence: { existingClaim: "movies", enabled: true },
+    admin: { existingSecret: "admin" },
+    tolerations: [{ effect: "NoSchedule" }],
+  });
+  const yaml = encodeValues(
+    fields,
+    draft,
+    false,
+    stringify(JSON.parse(baseline)),
+  );
+  const decode = (v: string) =>
+    decodeValues(v, fields, draft, claims, baseline);
+  assert.match(yaml, /NoSchedule/);
+  assert.deepEqual(decode(yaml.replace("count: 3", "count: 2")).answers, {
+    ...draft,
+    size: { value: "2" },
+  });
+  for (const text of [
+    yaml.replace("verified", "other"),
+    yaml.replace("admin", "new"),
+    yaml.replace("NoSchedule", "PreferNoSchedule"),
+    yaml.replace("verified", "&ref verified"),
+    yaml.replace("image: verified", ""),
+    yaml + "extra: true\n",
+    encodeValues(fields, draft),
+  ])
+    assert.throws(() => decode(text), /locked|approved/);
 });
