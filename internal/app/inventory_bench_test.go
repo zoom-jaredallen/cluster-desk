@@ -17,7 +17,8 @@ import (
 
 // Exercise the complete HTTP handler against pre-encoded loopback pages.
 // Copy this file to an older release to compare identical work and list counts.
-func BenchmarkInventoryReaders(b *testing.B) {
+func inventoryFixture(t testing.TB) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
 	pages := map[string]string{}
 	for kind, count := range map[string]int{"virtualmachines": 100, "persistentvolumeclaims": 300} {
 		for offset := 0; offset < count; offset += 100 {
@@ -49,14 +50,57 @@ func BenchmarkInventoryReaders(b *testing.B) {
 		}
 		io.WriteString(w, page)
 	}))
-	defer up.Close()
+	t.Cleanup(up.Close)
 	// Keep one HTTP/1.1 connection per concurrent fixture list. With five
 	// independent readers the default idle pool exhausts loopback ports in
 	// sustained runs. This is a benchmark setting, not a cluster tuning knob.
 	up.Client().Transport.(*http.Transport).MaxIdleConnsPerHost = 5 * 6
 	api := httptest.NewServer((&Server{Mode: "cluster", Cluster: &kube.Connection{Base: up.URL, Transport: up.Client().Transport}}).Handler())
-	defer api.Close()
+	t.Cleanup(api.Close)
 	api.Client().Transport.(*http.Transport).MaxIdleConnsPerHost = 5
+	return api, &lists
+}
+
+// Cover the dashboard and event-driven partial reads with the same upstream
+// fixture. A count-only API or repeated page must not silently add extra lists.
+func TestInventoryListBudget(t *testing.T) {
+	api, lists := inventoryFixture(t)
+	for _, tc := range []struct {
+		section string
+		want    int64
+	}{{"", 8}, {"compute", 4}, {"disks", 4}} {
+		t.Run("section="+tc.section, func(t *testing.T) {
+			lists.Store(0)
+			req, err := http.NewRequestWithContext(t.Context(), "GET", api.URL+"/api/v1/inventory?namespace=lab&section="+tc.section, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer fixture")
+			resp, err := api.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			var snap struct {
+				VMs          []json.RawMessage
+				BoundStorage []json.RawMessage
+				Warnings     []string
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&snap); err != nil {
+				t.Fatal(err)
+			}
+			if resp.StatusCode != 200 || len(snap.Warnings) > 0 || (tc.section != "disks" && len(snap.VMs) != 100) || (tc.section != "compute" && len(snap.BoundStorage) != 1) {
+				t.Fatalf("HTTP %d, VMs %d, storage classes %d, warnings %v", resp.StatusCode, len(snap.VMs), len(snap.BoundStorage), snap.Warnings)
+			}
+			if got := lists.Load(); got != tc.want {
+				t.Errorf("got %d lists, expected %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func BenchmarkInventoryReaders(b *testing.B) {
+	api, lists := inventoryFixture(b)
 	for _, tc := range []struct {
 		name     string
 		readers  int
