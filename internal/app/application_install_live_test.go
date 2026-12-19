@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -331,14 +332,26 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		t.Log("one accepted owner after duplicate confirmation", review.ChartDigest, review.ValuesDigest)
 
 	}
+	// Match the operation view's read-only recheck. Disk contention can
+	// time out a GET after the controller has already accepted the install.
+	// Never replay the write or consider an unreadable operation ready.
+	timeouts := 0
 	for range 260 {
 		req := httptest.NewRequest("GET", "/operations/"+op.Id, nil)
 		req.SetPathValue("ns", ns)
 		req.SetPathValue("id", op.Id)
 		w := httptest.NewRecorder()
 		if err := engine.read(w, req, c); err != nil {
+			var timed net.Error
+			if timeouts < 3 && errors.As(err, &timed) && timed.Timeout() && t.Context().Err() == nil {
+				timeouts++
+				t.Log("operation read timed out, rechecking the same identity")
+				time.Sleep(time.Duration(timeouts) * time.Second)
+				continue
+			}
 			t.Fatal("observe", err)
 		}
+		timeouts = 0
 		var current client.ApplicationOperation
 		if json.Unmarshal(w.Body.Bytes(), &current) != nil || current.UID != op.UID {
 			t.Fatal("lost controller owner")

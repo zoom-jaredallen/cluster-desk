@@ -9,6 +9,9 @@
         "path": {
           "type": "string"
         },
+        "requireReadinessProbe": {
+          "type": "boolean"
+        },
         "type": {
           "type": "string"
         }

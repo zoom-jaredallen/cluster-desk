@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -130,9 +129,4 @@ func waitingStage(ctx context.Context, k *kube.Clients, ns string, d *apps.Deplo
 		}
 	}
 	return "readiness"
-}
-
-func jellyfinReady(raw []byte) bool {
-	var info struct{ ProductName, Id, Version string }
-	return len(raw) <= 64<<10 && json.Unmarshal(raw, &info) == nil && info.ProductName == "Jellyfin Server" && info.Id != "" && info.Version != ""
 }

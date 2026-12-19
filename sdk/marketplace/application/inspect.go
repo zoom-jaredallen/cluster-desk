@@ -15,6 +15,7 @@ import (
 	batch "k8s.io/api/batch/v1"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
 )
@@ -365,7 +366,13 @@ func (inv inventory) inspectService(svc core.Service, p Profile) ([]Exposure, er
 				if target == 0 {
 					target = b.ServicePort
 				}
-				if !inv.resolves(s.Selector, port, target, proto) {
+				var paths []string
+				for _, check := range p.Health.Checks {
+					if check.RequireReadinessProbe && check.Endpoint == e.ID {
+						paths = append(paths, check.Path)
+					}
+				}
+				if !inv.resolves(s.Selector, port, target, proto, paths...) {
 					return nil, invalid
 				}
 				for _, o := range e.Options {
@@ -385,7 +392,7 @@ func (inv inventory) inspectService(svc core.Service, p Profile) ([]Exposure, er
 	}
 	return out, nil
 }
-func (inv inventory) resolves(selector map[string]string, port core.ServicePort, target int, proto string) bool {
+func (inv inventory) resolves(selector map[string]string, port core.ServicePort, target int, proto string, paths ...string) bool {
 	matches := 0
 	for _, pod := range inv.pods {
 		selected := true
@@ -406,10 +413,28 @@ func (inv inventory) resolves(selector map[string]string, port core.ServicePort,
 					continue
 				}
 				if port.TargetPort.StrVal != "" && cp.Name == port.TargetPort.StrVal || port.TargetPort.StrVal == "" && (port.TargetPort.IntVal == cp.ContainerPort || port.TargetPort.IntVal == 0 && cp.ContainerPort == port.Port) {
+					for _, path := range paths {
+						if !matchesHTTPReadiness(c.ReadinessProbe, cp, path) {
+							return false
+						}
+					}
 					matches++
 				}
 			}
 		}
 	}
 	return matches == 1
+}
+
+// Require an upstream kubelet probe on the actual serving container. Do not
+// accept a header, alternate host or sidecar that changes the destination.
+func matchesHTTPReadiness(p *core.Probe, port core.ContainerPort, path string) bool {
+	if p == nil || p.HTTPGet == nil || p.Exec != nil || p.TCPSocket != nil || p.GRPC != nil {
+		return false
+	}
+	h := p.HTTPGet
+	if h.Host != "" || len(h.HTTPHeaders) > 0 || h.Path != path || h.Scheme != "" && h.Scheme != core.URISchemeHTTP {
+		return false
+	}
+	return h.Port.Type == intstr.Int && h.Port.IntVal == port.ContainerPort && port.ContainerPort > 0 || h.Port.Type == intstr.String && port.Name != "" && h.Port.StrVal == port.Name
 }

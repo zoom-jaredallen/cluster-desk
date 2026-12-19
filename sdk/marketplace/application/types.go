@@ -211,9 +211,10 @@ type Workload struct {
 }
 
 type Check struct {
-	Endpoint string `json:"endpoint,omitempty"`
-	Type     string `json:"type"`
-	Path     string `json:"path,omitempty"`
+	RequireReadinessProbe bool   `json:"requireReadinessProbe,omitempty"`
+	Endpoint              string `json:"endpoint,omitempty"`
+	Type                  string `json:"type"`
+	Path                  string `json:"path,omitempty"`
 }
 
 type Lifecycle struct {

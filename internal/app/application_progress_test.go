@@ -38,17 +38,6 @@ func TestApplicationBudgets(t *testing.T) {
 	}
 }
 
-func TestJellyfinPublicInfo(t *testing.T) {
-	for _, bad := range []string{"Healthy", "{}", `{"ProductName":"other","Id":"abc","Version":"10.0"}`, `{"ProductName":"Jellyfin Server"}`} {
-		if jellyfinReady([]byte(bad)) {
-			t.Fatal("missing identity")
-		}
-	}
-	if !jellyfinReady([]byte(`{"ProductName":"Jellyfin Server","Id":"abc","Version":"10.11.0","StartupWizardCompleted":false}`)) {
-		t.Fatal("fresh server")
-	}
-}
-
 func TestApplicationPodStages(t *testing.T) {
 	p := &core.Pod{}
 	expect := func(stage string) {

@@ -95,6 +95,9 @@ func (p Profile) endpoints() error {
 		dest[d.ID] = true
 	}
 	for _, h := range p.Health.Checks {
+		if h.RequireReadinessProbe && (h.Type != "http" || protocols[h.Endpoint] != "http" || !slices.ContainsFunc(p.Networking.Endpoints, func(e Endpoint) bool { return e.ID == h.Endpoint && len(e.Ports) == 1 && e.Ports[0].Transport == "TCP" })) {
+			return fmt.Errorf("required readiness needs one HTTP port")
+		}
 		if !one(h.Type, "http", "tcp", "udp", "dns", "jobSuccess", "ready") || h.Type == "http" && (!local(h.Path) || !one(protocols[h.Endpoint], "http", "https")) || !one(h.Type, "jobSuccess", "ready") && protocols[h.Endpoint] == "" {
 			return fmt.Errorf("invalid health check")
 		}
