@@ -58,3 +58,53 @@ Keep sensitive material outside Git. Run identical, bounded fixtures on Pi5 for 
 ## Final endurance and decision
 
 Start a new independent 24-hour Pi5 window only after the last candidate and fixtures settle. Require 2,881 samples including both endpoints at 30 seconds, 289 deeper checks every five minutes, stable host and pod identities, no OOM, restarts, lease loss or time gaps, and healthy ingress with protected endpoints. Compare first and last hour working-set medians, sustained growth, peak memory, SSD activity, temperature and idle CPU. Investigate growth above 16 MiB and peak at or above 192 MiB. Report ten-minute idle targets below 5 mCPU and 64 MiB separately. Record partial, started and passed states distinctly. Do not resume Marketplace qualification based only on a running observer.
+
+## Pi5 implementation record
+
+### Method and limits
+
+Replaced only the console image for each phase on the authorized NVMe Pi5. Kept the original deployment, role bindings, TLS, data claim and settings. The private ARM64 builds use Go 1.26.4 and the same frontend build pipeline as the release. The initial local image check rolled back because the runtime identified a locally imported image by its config digest. The corrected verifier checks the imported manifest and the exact running config referenced by it. Preserve both when reproducing a rollout.
+
+Three kinds of evidence answer different questions.
+
+1. **Running console.** Check the actual deployment, Ready pods, restarts, leases and bound claim. Probe HTTPS for the entry page, health endpoint and unauthorized inventory. Seven requests per path are a smoke test. Network timings include fresh connections.
+2. **Native Pi5 measurements.** Run Linux ARM64 test binaries outside the deployment with two Go processors, a synthetic inventory and disposable databases. Use three runs and medians. Compare work per operation and allocated bytes. Resident memory and idle CPU require a separate observation window.
+3. **Browser.** Load the actual Pi5 HTML and assets in isolated desktop Chrome. Intercept API requests with deterministic fixtures and block unexpected writes. Use the same fixture across builds. These tests do not install apps or measure live authenticated cluster latency.
+
+### Phase 1 · 1e88c23
+
+Reproduced all three failures against RC76. The second overlapping disk or Pod refresh widened to a full read. Workload completion reloaded session and capabilities. All five targeted cases passed after rollout, including role change and reconnect. The completion fixture now requests two resources instead of four. The managed workload fixture with ten namespaces, six lists per namespace and a 1 ms simulated delay took 68.14 ms with one slot and 33.59 ms with two. Both issued 60 lists. This compares two settings on the same build.
+
+### Phase 2 · bb6dc81
+
+| Native fixture | Phase 1 | Phase 2 | Invariant |
+|---|---:|---:|---|
+| Full inventory | 736,144 B | 568,603 B | Eight lists |
+| Compute inventory | 446,152 B | 286,776 B | Four lists |
+| Disk read | 3.36 ms | 3.35 ms | Four lists |
+| Empty power queue with 2,000 unrelated installations | 192,640 B | 632 B | Corrupt matching rows still fail |
+| Branded gzip entry | 577 µs | 30 µs | Exact public bytes only |
+
+Inventory uses 12 iterations per run. A short disk sample looked slower, so the disk row uses three alternating 150-iteration runs per build. Disk bytes stayed near 302 KB and allocations fell from 3,028 to 2,835. The gzip sample includes one cold compression in 60 requests. Its average allocations fell from 1,224,288 to 34,631 bytes per request. The ingress root median stayed around 12 ms. All 12 signed and fallback Discover captures matched the RC76 fixtures byte for byte at 390, 1440 and 2880 pixels in both themes.
+
+### Phase 3 · 9b4ad32
+
+The new index keeps only primary keys and release identities in memory. It reads matching authoritative records inside the same snapshot. Journal writes invalidate it. Restarts rebuild it, and the persisted schema is unchanged. A journal larger than 16,384 entries falls back to validated scans.
+
+| Native fixture | Before | Phase 3 |
+|---|---:|---:|
+| Find one operation among 2,000 | 39.63 ms | 0.029 ms |
+| List ten current operations among 2,000 | 20.40 ms | 0.278 ms |
+| Find one operation among 10,000 | 198.08 ms | 0.031 ms |
+| List ten current operations among 10,000 | 178.24 ms | 0.293 ms |
+| Unrelated write plus current lookup among 10,000 | 178.44 ms | 0.339 ms |
+| Mixed catalog browsing | 40% misses, 440 µs | 22% misses, 253 µs |
+| Sequential catalog browsing | 100% misses, 1.093 ms | 100% misses, 1.119 ms |
+
+RC76 is the 2,000-record and catalog reference. The 10,000-record reference uses phase 2 journal code. Keep ten active records, seed the rest as superseded and report warm reads. A single ID lookup at 10,000 records went from 15,361,256 to 3,120 allocated bytes. The first read after rewriting an installation still pays for full validation and indexing. Including the rewrite took 245 ms and 16.7 MB at 10,000 records. This remains costly for a write-heavy console. Normal reads skip unchanged observations. Revisit incremental maintenance if churn becomes material.
+
+The catalog uses 200 requests across 100 signed fixture identities. The mixed workload visits four favorites then one rotating identity. Serial scans gained nothing and showed a small per-miss overhead. The cache stays at eight entries, shares identical in-flight reads and never supplies install authority.
+
+A delayed initial plan followed by four edits 275 ms apart made five requests on phase 2 and two on phase 3. The first plan retains its 200 ms delay. Edits now wait 450 ms while local validation remains immediate. The deployed Apps and setup fixtures passed, including stale response rejection. In targeted Go tests overlapping launch and installation reads went from three namespace GETs to one. Ineligible routes avoided their two unnecessary checks. Ownership, address and readiness verification remain mandatory.
+
+Loading platform editors only on demand reduced dashboard gzip from 179,923 to 176,884 bytes. The new budget is 178,000. All 12 Discover captures again matched RC76.
