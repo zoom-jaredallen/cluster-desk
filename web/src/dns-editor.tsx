@@ -188,7 +188,7 @@ function Handoff({ review, core }: { review: DNSReview; core: boolean }) {
       <p role="status">{message}</p>
       <p>
         Publication is pending until the source reconciles. Refresh Records and
-        check the answer in Lookup.
+        check the answer in Diagnostics.
       </p>
     </>
   );
@@ -331,7 +331,7 @@ export function Editor({
       fail(
         (e instanceof Error ? e.message : "DNS request failed.") +
           (review
-            ? " Check the source and Activity before trying again. The previous ticket is no longer usable."
+            ? " Check the source and Activity before trying again. Review your draft again before saving."
             : ""),
       );
       setReview(undefined);
@@ -423,7 +423,7 @@ export function Editor({
                     fail("");
                   }}
                 >
-                  Use refreshed revision
+                  Keep draft and use latest source
                 </button>
               </>
             ) : (

@@ -1,0 +1,181 @@
+.dns-setup,
+.dns-offer {
+  padding: 1.3rem;
+  overflow-wrap: anywhere;
+}
+.dns-offer,
+.dns-setup-row,
+.dns-setup-actions,
+.dns-options button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.dns-offer {
+  margin-block: 1rem;
+}
+.dns-offer > div,
+.dns-setup-row > div,
+.dns-options span {
+  flex: 1;
+  min-width: min(14rem, 100%);
+}
+.dns-setup-row {
+  border-top: 1px solid var(--line);
+  padding: 1.15rem 0;
+}
+.dns-setup {
+  max-width: 58rem;
+}
+.dns-setup :is(h2, h3),
+.dns-offer h3 {
+  margin: 0;
+}
+.dns-setup p,
+.dns-offer p {
+  color: var(--muted);
+  max-width: 68ch;
+  margin: 0.3rem 0 1rem;
+}
+.dns-offer p,
+.dns-setup-row p {
+  margin-bottom: 0;
+}
+.dns-setup fieldset {
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: 0;
+}
+.dns-setup .field {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 30rem;
+  margin: 1rem 0;
+}
+.dns-setup :is(select, input) {
+  width: 100%;
+  margin: 0;
+  min-width: 0;
+}
+.dns-setup-actions {
+  justify-content: flex-end;
+  margin-top: 1.4rem;
+}
+.dns-setup-actions button:first-child {
+  margin-right: auto;
+}
+.dns-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: 0.85rem;
+  margin: 0.75rem 0 1.5rem;
+}
+.dns-options button {
+  text-align: left;
+  padding: 1rem;
+  flex-wrap: nowrap;
+}
+.dns-options span {
+  min-width: 0;
+  white-space: normal;
+}
+.dns-options small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 0.25rem;
+}
+.dns-setup details {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.dns-setup summary {
+  cursor: pointer;
+}
+.dns-setup code {
+  white-space: normal;
+}
+
+.dns-setup p[role="status"] {
+  overflow-wrap: anywhere;
+}
+.dns-setup .dns-flux {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.dns-setup .dns-flux input {
+  width: auto;
+}
+.dns-offer code {
+  display: block;
+  margin-block: 1rem;
+  white-space: normal;
+}
+.dns-offer .field {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+.dns-progress {
+  display: flex;
+  gap: 0.5rem 1.1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0 0 1.25rem;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.dns-progress li {
+  padding-bottom: 0.32rem;
+  border-bottom: 2px solid transparent;
+}
+.dns-progress li[aria-current] {
+  font-weight: 650;
+  color: var(--text);
+  border-color: currentColor;
+}
+.dns-guide {
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  max-width: 40rem;
+  margin: 1rem 0;
+}
+.dns-guide ol {
+  margin: 0.7rem 0;
+  padding-left: 1.4rem;
+}
+.dns-guide li {
+  padding-left: 0.25rem;
+  margin-bottom: 0.6rem;
+  line-height: 1.5;
+}
+.dns-guide p:last-child {
+  margin-bottom: 0;
+}
+.dns-setup .dns-verification h3 {
+  margin-top: 1.5rem;
+}
+.dns-domain > details {
+  flex-basis: 100%;
+  padding: 0;
+  border: 0;
+}
+.dns-domain summary {
+  color: var(--muted);
+  width: fit-content;
+}
+.dns-domain .dns-setup-actions {
+  justify-content: flex-start;
+}
+.dns-domain .dns-setup-actions button:first-child {
+  margin: 0;
+}
+.dns-setup .dns-add {
+  margin: 1.5rem 0 1rem;
+}

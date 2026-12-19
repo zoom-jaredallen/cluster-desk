@@ -991,7 +991,10 @@
             "description": "Read only compute (nodes, metrics, VMs and instances) or disks (DataVolumes and claims). Omitted sections have empty arrays. Warnings cover only the requested section.",
             "schema": {
               "type": "string",
-              "enum": ["compute", "disks"]
+              "enum": [
+                "compute",
+                "disks"
+              ]
             },
             "required": false
           },
@@ -1038,7 +1041,9 @@
             "description": "Select workload kind invalidations instead of inventory invalidations.",
             "schema": {
               "type": "string",
-              "enum": ["workloads"]
+              "enum": [
+                "workloads"
+              ]
             },
             "required": false
           },
@@ -1079,15 +1084,40 @@
       "get": {
         "operationId": "moduleInventory",
         "parameters": [
-          {"name":"page","in":"query","description":"Use bounded viewer pages. Filters apply to the current page.","schema":{"type":"string","enum":["viewer"]}},
-          {"name":"cursor","in":"query","description":"Position from a prior viewer page.","schema":{"type":"string","maxLength":8192}},
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Use bounded viewer pages. Filters apply to the current page.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "viewer"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Position from a prior viewer page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          },
           {
             "name": "kind",
             "in": "query",
             "description": "For workloads, return only this built-in kind and its warnings.",
             "schema": {
               "type": "string",
-              "enum": ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"]
+              "enum": [
+                "Deployment",
+                "StatefulSet",
+                "DaemonSet",
+                "Job",
+                "CronJob",
+                "Pod"
+              ]
             },
             "required": false
           },
@@ -1948,19 +1978,61 @@
         "description": "Consume a standalone review and start the pinned cert-manager installation or maintenance operation. Requires an enabled private installer and a write-enabled local or managed cluster administrator.",
         "requestBody": {
           "required": true,
-          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageInstallRequest"}}}
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageInstallRequest"
+              }
+            }
+          }
         },
         "responses": {
-          "202": {"description": "Installation accepted, not yet verified", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageInstallation"}}}},
-          "default": {"description": "Request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+          "202": {
+            "description": "Installation accepted, not yet verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageInstallation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       },
       "get": {
         "operationId": "certificateInstallationStatus",
         "description": "Read the current administrator's latest installation in this server process. After restart, review the live catalog plan.",
         "responses": {
-          "200": {"description": "Latest operation", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PackageInstallation"}}}},
-          "default": {"description": "Request failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+          "200": {
+            "description": "Latest operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageInstallation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -1969,7 +2041,18 @@
         "operationId": "marketplacePlan",
         "description": "Read a package plan and GitOps manifest for operator review.",
         "parameters": [
-          {"name": "action", "in": "query", "schema": {"type": "string", "enum": ["upgrade", "rollback", "remove"]}},
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "upgrade",
+                "rollback",
+                "remove"
+              ]
+            }
+          },
           {
             "in": "path",
             "name": "package",
@@ -10723,6 +10806,134 @@
           }
         ]
       }
+    },
+    "/api/v1/marketplace/external-dns": {
+      "get": {
+        "operationId": "externalDNSMarketplaceGet",
+        "description": "Inspect signed ExternalDNS Marketplace delivery.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSSetupState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "externalDNSMarketplacePost",
+        "description": "Review or apply installation or uninstall of the selected signed ExternalDNS digest.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSSetupState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNSSetupInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dns/setup": {
+      "get": {
+        "operationId": "dnsSetupStatus",
+        "description": "Check the signed ExternalDNS package and cluster installation.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSSetupState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "dnsSetupChange",
+        "description": "Review or apply ExternalDNS provider profile changes or set up a built-in CoreDNS zone.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNSSetupState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNSSetupInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -12723,7 +12934,9 @@
       "ModuleResult": {
         "type": "object",
         "properties": {
-          "next": {"type":"string"},
+          "next": {
+            "type": "string"
+          },
           "module": {
             "type": "string"
           },
@@ -13197,8 +13410,12 @@
           "review": {
             "type": "string"
           },
-          "kustomizationNamespace": {"type":"string"},
-          "kustomizationName": {"type":"string"},
+          "kustomizationNamespace": {
+            "type": "string"
+          },
+          "kustomizationName": {
+            "type": "string"
+          },
           "commit": {
             "type": "string"
           }
@@ -13211,33 +13428,82 @@
           "before",
           "after",
           "review",
-          "kustomizationNamespace", "kustomizationName",
+          "kustomizationNamespace",
+          "kustomizationName",
           "commit"
         ]
       },
       "PackageInstallRequest": {
-        "type":"object",
-        "additionalProperties":false,
-        "properties":{
-          "action":{"type": "string", "enum": ["upgrade", "rollback", "remove"]},
-          "review":{"type":"string"},
-          "confirmName":{"type":"string"},
-          "approveClusterScope":{"type":"boolean"}
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "upgrade",
+              "rollback",
+              "remove"
+            ]
+          },
+          "review": {
+            "type": "string"
+          },
+          "confirmName": {
+            "type": "string"
+          },
+          "approveClusterScope": {
+            "type": "boolean"
+          }
         },
-        "required":["review","confirmName","approveClusterScope"]
+        "required": [
+          "review",
+          "confirmName",
+          "approveClusterScope"
+        ]
       },
       "PackageInstallation": {
-        "type":"object",
-        "properties":{
-          "action":{"type": "string", "enum": ["upgrade", "rollback", "remove"]},
-          "state":{"type":"string","enum":["review","running","ready","failed","unknown","unavailable"]},
-          "message":{"type":"string"},
-          "id":{"type":"string"},
-          "clusterUID":{"type":"string"},
-          "review":{"type":"string"},
-          "expiresAt":{"type":"string","format":"date-time"}
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "upgrade",
+              "rollback",
+              "remove"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "review",
+              "running",
+              "ready",
+              "failed",
+              "unknown",
+              "unavailable"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "clusterUID": {
+            "type": "string"
+          },
+          "review": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         },
-        "required":["state","message"]
+        "required": [
+          "state",
+          "message"
+        ]
       },
       "PackagePlan": {
         "type": "object",
@@ -13272,7 +13538,10 @@
           },
           "change": {
             "type": "string",
-            "enum": ["upgrade", "rollback"],
+            "enum": [
+              "upgrade",
+              "rollback"
+            ],
             "description": "Reviewed controller version change under the existing owner."
           },
           "manifest": {
@@ -22779,7 +23048,9 @@
       "ExtensionRequest": {
         "type": "object",
         "properties": {
-          "accessNamespace": {"type": "string"},
+          "accessNamespace": {
+            "type": "string"
+          },
           "action": {
             "type": "string",
             "enum": [
@@ -22809,27 +23080,67 @@
         "type": "object",
         "description": "A signed namespaced list requirement checked for all namespaces at review time. A missing API is not proof of an absent controller. Only the server may suggest a curated setup plan.",
         "properties": {
-          "group": { "type": "string" },
-          "version": { "type": "string" },
-          "resource": { "type": "string" },
-          "kind": { "type": "string" },
-          "state": { "type": "string", "enum": ["allowed", "denied", "missing", "unknown"] },
-          "controller": { "type": "string", "enum": ["cert-manager", "flux"] }
+          "group": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "denied",
+              "missing",
+              "unknown"
+            ]
+          },
+          "controller": {
+            "type": "string",
+            "enum": [
+              "cert-manager",
+              "flux"
+            ]
+          }
         },
-        "required": ["group", "version", "resource", "kind", "state"]
+        "required": [
+          "group",
+          "version",
+          "resource",
+          "kind",
+          "state"
+        ]
       },
       "ExtensionPlan": {
         "type": "object",
         "properties": {
-          "accessNamespace": {"type": "string"},
-          "accessSubject": {"type": "string"},
-          "accessRisk": {"type": "string"},
-          "rbacYaml": {"type": "string"},
-          "retireGrant": {"type": "string"},
+          "accessNamespace": {
+            "type": "string"
+          },
+          "accessSubject": {
+            "type": "string"
+          },
+          "accessRisk": {
+            "type": "string"
+          },
+          "rbacYaml": {
+            "type": "string"
+          },
+          "retireGrant": {
+            "type": "string"
+          },
           "dependencies": {
             "type": "array",
             "maxItems": 4,
-            "items": { "$ref": "#/components/schemas/ApplicationDependency" }
+            "items": {
+              "$ref": "#/components/schemas/ApplicationDependency"
+            }
           },
           "action": {
             "type": "string",
@@ -22931,9 +23242,15 @@
       "ExtensionReviewRecord": {
         "type": "object",
         "properties": {
-          "accessNamespace": {"type": "string"},
-          "accessSubject": {"type": "string"},
-          "accessRisk": {"type": "string"},
+          "accessNamespace": {
+            "type": "string"
+          },
+          "accessSubject": {
+            "type": "string"
+          },
+          "accessRisk": {
+            "type": "string"
+          },
           "action": {
             "type": "string"
           },
@@ -25064,6 +25381,9 @@
           },
           "sourceName": {
             "type": "string"
+          },
+          "verification": {
+            "type": "boolean"
           }
         }
       },
@@ -25680,6 +26000,250 @@
           "metricsState"
         ],
         "additionalProperties": false
+      },
+      "DNSManagedProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider",
+          "zone"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "flux": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "testName": {
+            "type": "string"
+          },
+          "authMethod": {
+            "type": "string"
+          },
+          "consoleId": {
+            "type": "string"
+          },
+          "secretNamespace": {
+            "type": "string"
+          },
+          "secretName": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSSetupInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "testName": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "accessKey": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "resolver": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "upgrade",
+              "rollbackPackage",
+              "core",
+              "probe",
+              "inspect",
+              "verifyRecords",
+              "finishTest",
+              "discover",
+              "connect",
+              "rotate",
+              "retire",
+              "rollback",
+              "remove",
+              "uninstall",
+              "consoles"
+            ]
+          },
+          "digest": {
+            "type": "string"
+          },
+          "flux": {
+            "type": "string"
+          },
+          "authMethod": {
+            "type": "string"
+          },
+          "consoleId": {
+            "type": "string"
+          },
+          "secretNamespace": {
+            "type": "string"
+          },
+          "secretName": {
+            "type": "string"
+          },
+          "stackZone": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSProviderChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "suffix": {
+            "type": "string"
+          },
+          "resolver": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DNSSetupState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "installed",
+          "choices"
+        ],
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "installedVersion": {
+            "type": "string"
+          },
+          "installedDigest": {
+            "type": "string"
+          },
+          "rollbackVersion": {
+            "type": "string"
+          },
+          "pendingVersion": {
+            "type": "string"
+          },
+          "targetVersion": {
+            "type": "string"
+          },
+          "targetDigest": {
+            "type": "string"
+          },
+          "podProfile": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "warning": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DNSProviderChoice"
+            }
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DNSManagedProfile"
+            }
+          },
+          "gitRepository": {
+            "type": "string"
+          },
+          "authentication": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   }

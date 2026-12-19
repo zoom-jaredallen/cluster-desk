@@ -1,0 +1,50 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "One programmatic IAM user for Cluster Desk ExternalDNS. Select a public zone. Create a key separately in IAM after reviewing the stack.",
+  "Parameters": {
+    "HostedZone": {
+      "Type": "AWS::Route53::HostedZone::Id",
+      "Description": "Public hosted zone for A and TXT writes. Use a dedicated subdomain where possible."
+    }
+  },
+  "Resources": {
+    "ExternalDNSUser": {
+      "Type": "AWS::IAM::User",
+      "Properties": {
+        "Policies": [{
+          "PolicyName": "ExternalDNS",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {"Effect":"Allow","Action":"route53:ListHostedZones","Resource":"*"},
+              {
+                "Effect":"Allow",
+                "Action":["route53:ListResourceRecordSets","route53:ListTagsForResources"],
+                "Resource":{"Fn::Sub":"arn:aws:route53:::hostedzone/${HostedZone}"}
+              },
+              {
+                "Effect":"Allow",
+                "Action":"route53:ChangeResourceRecordSets",
+                "Resource":{"Fn::Sub":"arn:aws:route53:::hostedzone/${HostedZone}"},
+                "Condition":{
+                  "ForAllValues:StringEquals":{
+                    "route53:ChangeResourceRecordSetsRecordTypes":["A","TXT"],
+                    "route53:ChangeResourceRecordSetsActions":["CREATE","UPSERT"]
+                  },
+                  "Null":{
+                    "route53:ChangeResourceRecordSetsRecordTypes":"false",
+                    "route53:ChangeResourceRecordSetsActions":"false"
+                  }
+                }
+              }
+            ]
+          }
+        }]
+      }
+    }
+  },
+  "Outputs": {
+    "IAMUserName": {"Value":{"Ref":"ExternalDNSUser"}},
+    "PublicZoneId": {"Value":{"Ref":"HostedZone"}}
+  }
+}

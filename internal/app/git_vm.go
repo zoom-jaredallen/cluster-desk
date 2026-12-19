@@ -107,6 +107,13 @@ func fluxSource(ctx context.Context, c *kube.Clients, owner, ns, name, op string
 
 // Inventory and branch checks are shared by all Git-backed changes.
 func fluxSourceFor(ctx context.Context, c *kube.Clients, owner string, prune bool, g gitvm.Git, required map[string]string) (gitSource, error) {
+	if len(required) == 0 {
+		return gitSource{}, kube.E(409, "An existing Flux resource is required.")
+	}
+	return verifiedFluxSource(ctx, c, owner, prune, g, required)
+}
+
+func verifiedFluxSource(ctx context.Context, c *kube.Clients, owner string, prune bool, g gitvm.Git, required map[string]string) (gitSource, error) {
 	var empty gitSource
 	deny := kube.E(409, "Verify Flux ownership, pruning, source and branch. Wait for a ready, reconciled Git revision before reviewing again.")
 	kn, km, ok := strings.Cut(owner, "/")
@@ -137,7 +144,7 @@ func fluxSourceFor(ctx context.Context, c *kube.Clients, owner string, prune boo
 			found[id] = true
 		}
 	}
-	if len(required) == 0 || len(found) != len(required) || gitText(k.Object, "spec", "sourceRef", "kind") != "GitRepository" {
+	if len(found) != len(required) || gitText(k.Object, "spec", "sourceRef", "kind") != "GitRepository" {
 		return empty, deny
 	}
 	sn := gitText(k.Object, "spec", "sourceRef", "namespace")

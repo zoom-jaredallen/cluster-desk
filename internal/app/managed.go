@@ -171,7 +171,7 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
 		return false
 	}
-	if strings.HasPrefix(pattern, "POST /api/v1/dns/") {
+	if strings.HasPrefix(pattern, "POST /api/v1/dns/") || pattern == "POST "+dnsMarketPath {
 		return s.dnsAdmin(r)
 	}
 	if strings.HasPrefix(pattern, "POST /api/v1/pki/") {

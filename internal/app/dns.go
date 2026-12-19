@@ -156,12 +156,22 @@ func dnsPlan(ctx context.Context, c *kube.Clients, all []DNSBinding, b DNSBindin
 	default:
 		return x, zero, kube.E(409, "Review the source and destination before making a change.")
 	}
+	if in.Verification != nil && *in.Verification {
+		if err := trackDNSTest(ctx, c, b, in, &x); err != nil {
+			return x, zero, err
+		}
+	}
 	data, err := json.Marshal([]any{all, in, x.Bind, x.Review, x.Destination})
 	return x, sha256.Sum256(data), err
 }
 
 func (s *Server) registerDNS(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
 	grants := newDNSGrants()
+	setup := s.dnsSetup(newDNSGrants())
+	route("GET "+dnsMarketPath, false, setup)
+	route("POST "+dnsMarketPath, true, setup)
+	route("GET /api/v1/dns/setup", false, setup)
+	route("POST /api/v1/dns/setup", true, setup)
 	for _, method := range []string{"GET destinations", "GET records", "POST review", "POST apply", "POST lookup"} {
 		verb, op, _ := strings.Cut(method, " ")
 		route(verb+" /api/v1/dns/"+op, op == "apply" || op == "review", func(w http.ResponseWriter, r *http.Request, h *http.Client) error {
@@ -170,12 +180,15 @@ func (s *Server) registerDNS(route func(string, bool, func(http.ResponseWriter, 
 				return kube.E(403, "DNS requires a cluster administrator.")
 			}
 			w.Header().Set("Cache-Control", "no-store")
+			ctx := r.Context()
+			c := kube.NewClients(s.Cluster.Base, h)
 			all, err := parseDNS(os.Getenv("CLUSTERDESK_DNS"))
+			if admin {
+				all, err = dnsAdminBindings(ctx, c)
+			}
 			if err != nil {
 				return err
 			}
-			ctx := r.Context()
-			c := kube.NewClients(s.Cluster.Base, h)
 			actor := s.principal(r).actor
 			switch op {
 			case "destinations":

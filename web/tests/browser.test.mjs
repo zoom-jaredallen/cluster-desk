@@ -9572,6 +9572,8 @@ async function dnsFixture(
   await page.route("**/api/v1/dns/**", async (r) => {
     const url = new URL(r.request().url()),
       op = url.pathname.split("/").at(-1);
+    if (op === "setup" && r.request().method() === "GET")
+      return r.fulfill({ json: { installed: false, choices: [] } });
     if (op === "destinations")
       return r.fulfill({ json: { items: [destination] } });
     if (op === "records") {
@@ -9659,7 +9661,7 @@ test("DNS directory spans pages, preserves search and shows sampled answers on d
   await page.getByText("No resources match these filters.").waitFor();
   await search.fill("build");
   await page.getByRole("link", { name }).press("Enter");
-  await page.getByText(/operator · POST/).waitFor();
+  await page.getByText(/Request accepted · operator/).waitFor();
   assert.equal(await page.locator("main h1").innerText(), name);
   assert.equal(await page.getByText("Back to records").count(), 0);
   assert.equal(await page.getByRole("button", {name:"Check answer"}).locator("svg").count(), 1);
@@ -9695,9 +9697,9 @@ test("DNS direct conflict keeps targets, rereads identity and requires a new rev
   await dialog.getByLabel("Targets").fill("192.0.2.88");
   await dialog.getByRole("button", { name: "Review change" }).click();
   await dialog.getByRole("button", { name: "Apply record" }).click();
-  await dialog.getByText(/previous ticket/).waitFor();
+  await dialog.getByText(/Review your draft again/).waitFor();
   assert.equal(await dialog.getByLabel("Targets").inputValue(), "192.0.2.88");
-  await dialog.getByRole("button", { name: "Use refreshed revision" }).click();
+  await dialog.getByRole("button", { name: "Keep draft and use latest source" }).click();
   await dialog.getByRole("button", { name: "Review change" }).click();
   await dialog.getByRole("button", { name: "Apply record" }).click();
   await page.getByText(/Source saved/).waitFor();
@@ -9715,6 +9717,12 @@ test("DNS direct conflict keeps targets, rereads identity and requires a new rev
   await page.getByText("Waiting for a resolver check.").waitFor();
   await page.getByRole("button", { name: "Check answer" }).click();
   await page.getByText("Mismatch", { exact: true }).waitFor();
+  if (process.env.DNS_SCREENSHOTS)
+    await page.screenshot({path: process.env.DNS_SCREENSHOTS + "/comparison.png", fullPage: true});
+  const comparison = page.locator(".dns-outcome");
+  assert.match(await comparison.innerText(), /192\.0\.2\.88/);
+  assert.match(await comparison.innerText(), /192\.0\.2\.9/);
+  assert.equal(await page.getByText(/Verify the result in Lookup/).count(), 0);
 });
 
 test("DNS ExternalDNS removal requires the exact name and preserves source identity", async (t) => {
@@ -9734,7 +9742,7 @@ test("DNS ExternalDNS removal requires the exact name and preserves source ident
   assert.equal(await apply.isDisabled(), true);
   await confirm.fill(name);
   await apply.click();
-  await page.getByText(/Source saved/).waitFor();
+  await page.getByText(/Source removed/).waitFor();
   const { sourceKind, owner, editable, ...identity } = row;
   assert.deepEqual(requests[0].body, { ...identity, action: "delete" });
   assert.deepEqual(requests[1].body, { ticket: "review-7", confirm: name });
@@ -9940,7 +9948,7 @@ test("DNS namespace readers must select an enrolled scope before listing", async
   );
   await page.goto(base + "/#/dns");
   await page
-    .getByText(/Choose a namespace listed under Destinations/)
+    .getByText(/Choose a namespace listed under Domains/)
     .waitFor();
   assert.equal(queries.length, 0);
   assert.equal(
@@ -9948,7 +9956,7 @@ test("DNS namespace readers must select an enrolled scope before listing", async
     0,
   );
   assert.equal(
-    await page.getByRole("link", { name: "Lookup", exact: true }).count(),
+    await page.getByRole("link", { name: "Diagnostics", exact: true }).count(),
     0,
   );
 });
@@ -13865,13 +13873,13 @@ test("Enter prefers a valid typed namespace over a sole substring during incompl
 test("ready external DNS separates provider status from controller diagnostics", async (t) => {
   const { page } = await dnsFixture(t, { external: true, mode: "git", count: 0 });
   await page.goto(base + "/#/dns");
-  await page.getByText(/Publication unverified/).waitFor();
+  await page.getByText(/Provider publication has not been checked/).waitFor();
   const diagnostic = page.getByText("Watching all namespaces", { exact: false });
   assert.equal(await diagnostic.isVisible(), false);
   await page.getByText("Controller details", { exact: true }).click();
   await diagnostic.waitFor();
   await page.locator(".dns-records a").first().click();
-  await page.waitForURL(/tab=destinations/);
+  await page.waitForURL(/tab=domains/);
 });
 
 test("phone rollouts surface off-page failures and retain clear scope and pagination", async (t) => {
@@ -14099,3 +14107,9 @@ longhornWorkspaceTests(storageFixture, () => base);
 
 import { registerAppearanceTests } from "./appearance.mjs";
 registerAppearanceTests(fixture, () => base);
+
+import { dnsSetupTests } from "./dns-setup.mjs";
+dnsSetupTests(dnsFixture, () => base);
+
+import { dnsExperienceTests } from "./dns-experience.mjs";
+dnsExperienceTests(dnsFixture, () => base);

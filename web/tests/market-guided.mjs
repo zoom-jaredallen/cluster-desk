@@ -182,6 +182,11 @@ export function guidedTests(test, fixture, base) {
 
   test("Guided catalog · preserves illustrated Discover in both themes", async (t) => {
     const { page } = await fixture(t);
+    let dnsRequests = 0;
+    await page.route("**/api/v1/marketplace/external-dns", (r) => {
+      dnsRequests++;
+      return r.fulfill({ json: { digest: "sha256:" + "b".repeat(64), version: "1.4.0" } });
+    });
     let scope = {},
       mounted = false,
       requests = 0;
@@ -194,6 +199,7 @@ export function guidedTests(test, fixture, base) {
           clusterName: "Home lab",
           applicationCatalog: mounted,
           applicationAdmin: true,
+          dnsAdmin: true,
           ...scope,
           persistentState: true,
           loginURL: "",
@@ -316,6 +322,7 @@ export function guidedTests(test, fixture, base) {
         enabled ? ["Jellyfin", "Plex"] : [],
       );
       await button("Infrastructure").waitFor();
+      assert.equal(await home.locator(".dns-offer").count(), 0);
       await page.addStyleTag({
         content:
           "* { transition: none !important; animation: none !important; }",
@@ -429,6 +436,7 @@ export function guidedTests(test, fixture, base) {
         }
       }
     }
+    assert.equal(dnsRequests, 0, "Discover should not query the DNS installer");
     assert.ok(requests > 0);
     assert.equal(await home.locator(".market-shelf a").count(), 1);
     assert.equal(

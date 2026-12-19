@@ -1,4 +1,5 @@
 import { applicationName } from "./brand";
+import { DNSSetup } from "./dns-setup";
 import { Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -9,7 +10,14 @@ import type {
   DNSIntent,
   DNSRecord,
 } from "./api/generated";
-import { NameList, PageActions, Pair, ResourceContext, Status, Warnings } from "./components";
+import {
+  NameList,
+  PageActions,
+  Pair,
+  ResourceContext,
+  Status,
+  Warnings,
+} from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
 import { useRecords } from "./dns-api";
@@ -133,8 +141,15 @@ function History({ row, revision }: { row: DNSRecord; revision: number }) {
         <ul>
           {entries.slice(0, 10).map((e) => (
             <li key={e.requestId}>
-              {new Date(e.time).toLocaleString()} · {e.actor} · {e.action} ·
-              HTTP {e.status}
+              <details>
+                <summary>
+                  {e.status >= 200 && e.status < 300
+                    ? "Request accepted"
+                    : "Request unsuccessful"}{" "}
+                  · {e.actor} · {new Date(e.time).toLocaleString()}
+                </summary>
+                {e.action} · HTTP {e.status}
+              </details>
             </li>
           ))}
         </ul>
@@ -171,6 +186,8 @@ function Directory({
     share: true,
     sharePage: true,
     initialOrder: "name:asc",
+    initialSize: 25,
+    collapseFacets: "phone",
     placeholder: "Search names, targets or sources",
     extra: (r) => [r.owner],
     facets: [
@@ -194,6 +211,9 @@ function Directory({
         value: (r) => r.name,
         render: (r) => (
           <a
+            aria-label={
+              r.name + " · " + r.type + " · " + r.sourceKind + " " + source(r)
+            }
             data-dns-key={recordKey(r)}
             href={dnsLink({
               destination: d.id,
@@ -218,7 +238,7 @@ function Directory({
             "Controller selected"
           ),
       },
-      { key: "audience", label: "Audience", value: () => audience(d) },
+
       {
         key: "source",
         label: "Source",
@@ -253,13 +273,24 @@ function Directory({
         view={view}
         rowKey={recordKey}
         empty={
-          partial
-            ? "No records could be shown from the available sources. Check the warnings and refresh."
-            : <>
-                No requested records.{" "}
-                <a href={dnsLink({ tab: "destinations", page: "" })}>Check destinations</a>
-                {d.canLookup && <> or <a href={dnsLink({ tab: "lookup", page: "" })}>look up a name</a></>}.
-              </>
+          partial ? (
+            "No records could be shown from the available sources. Check the warnings and refresh."
+          ) : (
+            <>
+              No requested records.{" "}
+              <a href={dnsLink({ tab: "domains", page: "" })}>Check domains</a>
+              {d.canLookup && (
+                <>
+                  {" "}
+                  or{" "}
+                  <a href={dnsLink({ tab: "diagnostics", page: "" })}>
+                    look up a name
+                  </a>
+                </>
+              )}
+              .
+            </>
+          )
         }
       />
     </div>
@@ -280,7 +311,13 @@ export default function DNS({
   vms: boolean;
 }) {
   const q = new URLSearchParams(location.hash.split("?")[1]);
-  const tab = q.get("tab") || "records",
+  const view = q.get("tab");
+  const tab =
+      view === "providers" || view === "destinations"
+        ? "domains"
+        : view === "lookup"
+          ? "diagnostics"
+          : view || "records",
     detail = q.get("record"),
     sourceKey = q.get("source");
   const [tick, refresh] = useState(0),
@@ -345,11 +382,24 @@ export default function DNS({
   function rescan() {
     refresh((n) => n + 1);
   }
+  const renderDetails = (item: DNSDestination) => (
+    <DestinationDetails
+      key={item.id}
+      d={item}
+      setup={
+        item.policy === "bootstrap" && reviewAllowed(item, writable)
+          ? () => edit({ action: "bootstrap", destination: item.id })
+          : undefined
+      }
+    />
+  );
   const canChange = d && reviewAllowed(d, writable) && d.policy !== "bootstrap";
   const lookup = {
     samples,
     now,
     observe: (key: string, answer: Samples[string]) => {
+      if (saved && queryKey(saved.destination, saved.name, saved.type) === key)
+        notify("");
       setNow(Date.now());
       setSamples((old) => ({ ...old, [key]: answer }));
     },
@@ -369,8 +419,8 @@ export default function DNS({
       {!detail && (
         <nav className="dns-tabs" aria-label="DNS views">
           {(admin
-            ? ["Records", "Destinations", "Lookup"]
-            : ["Records", "Destinations"]
+            ? ["Records", "Domains", "Diagnostics"]
+            : ["Records", "Domains"]
           ).map((label) => (
             <a
               key={label}
@@ -391,14 +441,29 @@ export default function DNS({
           {notice} <button onClick={() => notify("")}>Dismiss</button>
         </div>
       )}
-      {!items.length ? (
+      {tab === "domains" && admin && writable ? (
+        <DNSSetup
+          revision={revision}
+          items={items}
+          details={renderDetails}
+          done={(message) => {
+            notify(message);
+            rescan();
+          }}
+        />
+      ) : !items.length ? (
         <section className="panel dns-section">
           <h2>No enrolled destinations</h2>
           {admin ? (
             <>
               <p>
-                Configure a pod zone or an ExternalDNS destination in the
-                {applicationName()} deployment, then refresh.
+                {writable ? (
+                  <a href={dnsLink({ tab: "domains" })}>
+                    Set up CoreDNS or install ExternalDNS
+                  </a>
+                ) : (
+                  `Ask a ${applicationName()} administrator to enroll a DNS destination.`
+                )}
               </p>
               <button
                 onClick={() => {
@@ -421,24 +486,12 @@ export default function DNS({
             </p>
           )}
         </section>
-      ) : tab === "destinations" ? (
-        <div className="network-detail">
-          {items.map((item) => (
-            <DestinationDetails
-              key={item.id}
-              d={item}
-              setup={
-                item.policy === "bootstrap" && reviewAllowed(item, writable)
-                  ? () => edit({ action: "bootstrap", destination: item.id })
-                  : undefined
-              }
-            />
-          ))}
-        </div>
+      ) : tab === "domains" ? (
+        <div className="network-detail">{items.map(renderDetails)}</div>
       ) : !d ? (
         <p role="alert">
           This destination is unavailable.{" "}
-          <a href={dnsLink({ tab: "destinations", destination: "" })}>
+          <a href={dnsLink({ tab: "domains", destination: "" })}>
             Choose a destination
           </a>
           .
@@ -477,19 +530,27 @@ export default function DNS({
             d.message && <p role="status">{d.message}</p>
           ) : (
             <div className="dns-state">
-              {d.kind === "external" && <span>Publication unverified · Kubernetes requests only</span>}
+              {d.kind === "external" && (
+                <span>Provider publication has not been checked.</span>
+              )}
               <details key={d.id}>
-                <summary>{d.kind === "external" ? "Controller details" : "Zone details"}</summary>
+                <summary>
+                  {d.kind === "external"
+                    ? "Controller details"
+                    : "Zone details"}
+                </summary>
                 {d.message && <p>{d.message}</p>}
-                <p>{d.kind === "core"
-                  ? "Pods use cluster DNS. Custom resolvers may return different answers."
-                  : "This list excludes records created directly at the provider."}</p>
+                <p>
+                  {d.kind === "core"
+                    ? "Pods use cluster DNS. Custom resolvers may return different answers."
+                    : "This list excludes records created directly at the provider."}
+                </p>
               </details>
             </div>
           )}
           {needsScope ? (
-            <p role="status">Choose a namespace listed under Destinations.</p>
-          ) : admin && tab === "lookup" ? (
+            <p role="status">Choose a namespace listed under Domains.</p>
+          ) : admin && tab === "diagnostics" ? (
             <Lookup
               key={d.id}
               destination={d}
@@ -501,8 +562,8 @@ export default function DNS({
           ) : d.policy === "bootstrap" ? (
             <p>
               Set up this zone in{" "}
-              <a href={dnsLink({ tab: "destinations" })}>Destinations</a> before
-              adding records.
+              <a href={dnsLink({ tab: "domains" })}>Domains</a> before adding
+              records.
             </p>
           ) : (
             <>
@@ -530,7 +591,6 @@ export default function DNS({
                         <IconButton
                           name="Edit record"
                           icon={<Pencil />}
-                          className="primary"
                           onClick={() =>
                             edit({ action: "update", destination: d.id, row })
                           }
@@ -550,7 +610,9 @@ export default function DNS({
                       kind={row.type + " record"}
                       namespace={row.namespace}
                     >
-                      <span>Destination <strong>{title(d)}</strong></span>
+                      <span>
+                        Destination <strong>{title(d)}</strong>
+                      </span>
                     </ResourceContext>
                     <section className="panel dns-section">
                       <h2>Requested record</h2>
@@ -643,12 +705,13 @@ export default function DNS({
           vms={vms}
           refresh={rescan}
           close={() => edit(undefined)}
-          done={(message, intent) => {
+          done={(_message, intent) => {
             edit(undefined);
             setSaved(intent);
             notify(
-              message +
-                " Allow time for reconciliation and cache expiry. Verify the result in Lookup.",
+              intent.action === "delete"
+                ? "Source removed. Provider records and cached answers may remain."
+                : "Source saved.",
             );
             rescan();
             setSamples((old) => {
@@ -660,7 +723,7 @@ export default function DNS({
             });
             location.hash = dnsLink({
               destination: intent.destination,
-              tab: "lookup",
+              tab: "diagnostics",
               lookup: intent.name,
               type: intent.type,
             });

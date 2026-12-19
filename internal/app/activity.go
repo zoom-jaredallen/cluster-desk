@@ -234,7 +234,7 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if pattern == "POST /api/v1/desk/workspaces" && w.action != "" {
 		pattern += "/" + w.action
 	}
-	dns := strings.HasPrefix(pattern, "POST /api/v1/dns/")
+	dns := strings.HasPrefix(pattern, "POST /api/v1/dns/") || pattern == "POST "+dnsMarketPath
 	if dns {
 		ns = w.scope
 		if w.action != "" {

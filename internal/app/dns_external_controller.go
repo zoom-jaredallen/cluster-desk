@@ -144,6 +144,8 @@ func (x *externalController) parse(c *core.Container) {
 	x.ignoreRules = get("ignore-ingress-rules-spec", "false") == "true"
 	x.internal = get("publish-internal-services", "false") == "true"
 	switch get("provider", "") {
+	case "cloudflare":
+		x.provider = "Cloudflare"
 	case "aws":
 		x.provider = "Route 53"
 	case "webhook":

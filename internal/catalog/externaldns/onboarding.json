@@ -1,0 +1,1088 @@
+{
+  "crd": {
+    "apiVersion": "apiextensions.k8s.io/v1",
+    "kind": "CustomResourceDefinition",
+    "metadata": {
+      "annotations": {
+        "api-approved.kubernetes.io": "https://github.com/kubernetes-sigs/external-dns/pull/2007"
+      },
+      "name": "dnsendpoints.externaldns.k8s.io"
+    },
+    "spec": {
+      "group": "externaldns.k8s.io",
+      "names": {
+        "kind": "DNSEndpoint",
+        "listKind": "DNSEndpointList",
+        "plural": "dnsendpoints",
+        "singular": "dnsendpoint"
+      },
+      "scope": "Namespaced",
+      "versions": [
+        {
+          "name": "v1alpha1",
+          "schema": {
+            "openAPIV3Schema": {
+              "description": "DNSEndpoint is a contract that a user-specified CRD must implement to be used as a source for external-dns.\nThe user-specified CRD should also have the status sub-resource.",
+              "properties": {
+                "apiVersion": {
+                  "description": "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Kind is a string value representing the REST resource this object represents.\nServers may infer this from the endpoint the client submits requests to.\nCannot be updated.\nIn CamelCase.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+                  "type": "string"
+                },
+                "metadata": {
+                  "type": "object"
+                },
+                "spec": {
+                  "description": "DNSEndpointSpec defines the desired state of DNSEndpoint",
+                  "properties": {
+                    "endpoints": {
+                      "items": {
+                        "description": "Endpoint is a high-level way of a connection between a service and an IP",
+                        "properties": {
+                          "dnsName": {
+                            "description": "The hostname of the DNS record",
+                            "type": "string"
+                          },
+                          "labels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "Labels stores labels defined for the Endpoint",
+                            "type": "object"
+                          },
+                          "providerSpecific": {
+                            "description": "ProviderSpecific stores provider specific config",
+                            "items": {
+                              "description": "ProviderSpecificProperty holds the name and value of a configuration which is specific to individual DNS providers",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "recordTTL": {
+                            "description": "TTL for the record",
+                            "format": "int64",
+                            "type": "integer"
+                          },
+                          "recordType": {
+                            "description": "RecordType type of record, e.g. CNAME, A, AAAA, SRV, TXT etc",
+                            "type": "string"
+                          },
+                          "setIdentifier": {
+                            "description": "Identifier to distinguish multiple records with the same name and type (e.g. Route53 records with routing policies other than 'simple')",
+                            "type": "string"
+                          },
+                          "targets": {
+                            "description": "The targets the DNS record points to",
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "status": {
+                  "description": "DNSEndpointStatus defines the observed state of DNSEndpoint",
+                  "properties": {
+                    "observedGeneration": {
+                      "description": "The generation observed by the external-dns controller.",
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "served": true,
+          "storage": true,
+          "subresources": {
+            "status": {}
+          }
+        }
+      ]
+    }
+  },
+  "lock": {
+    "archiveDigest": "sha256:6d149b9b04db1dc9e46b3693a4eca4ac90d6bba5e3b2a0fdd067ce3f7bfbc31e",
+    "helm": "v3.19.0",
+    "images": [
+      {
+        "platforms": {
+          "amd64": "sha256:1b79327d4100023c0996471aec07dca7520a6adbc9bac0b08bb75ecaa1618c24",
+          "arm64": "sha256:496aebe04c71de57dac4ffc0125aa1a8a6278e99725011fe71ec911ee3c1168d"
+        },
+        "ref": "ghcr.io/zoom-jaredallen/cluster-desk-external-dns:v0.23.0-cd.2@sha256:6cd881dfd58e69677c6bd6f4edda7be0ff2f98b27fd1c85eda75994aca68b8c7"
+      },
+      {
+        "platforms": {
+          "amd64": "sha256:556ded5adc534df0fda3a6d277bcf91710e64e62e0cc0b84b6300e295ea9b0ea",
+          "arm64": "sha256:a5220a7379096373eaac2406972e95ebf5ec55eeb86ae1b8011397c4883404c2"
+        },
+        "ref": "ghcr.io/zoom-jaredallen/cluster-desk-unifi-webhook:0.10.14-cd.1@sha256:4d60c9007087252522e63f8ff49ce575146746c8b8dc4b3e983c11cba08d8590"
+      }
+    ],
+    "kubernetes": "1.34.0"
+  },
+  "renders": {
+    "route53": [
+      {
+        "apiVersion": "v1",
+        "automountServiceAccountToken": true,
+        "kind": "ServiceAccount",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns",
+          "namespace": "nsplaceholder"
+        }
+      },
+      {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "Role",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              "externaldns.k8s.io"
+            ],
+            "resources": [
+              "dnsendpoints"
+            ],
+            "verbs": [
+              "get",
+              "watch",
+              "list"
+            ]
+          },
+          {
+            "apiGroups": [
+              "externaldns.k8s.io"
+            ],
+            "resources": [
+              "dnsendpoints/status"
+            ],
+            "verbs": [
+              "update"
+            ]
+          }
+        ]
+      },
+      {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "RoleBinding",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns-viewer"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Role",
+          "name": "external-dns"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "external-dns",
+            "namespace": "nsplaceholder"
+          }
+        ]
+      },
+      {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns",
+          "namespace": "nsplaceholder"
+        },
+        "spec": {
+          "replicas": 1,
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/instance": "external-dns",
+              "app.kubernetes.io/name": "external-dns"
+            }
+          },
+          "strategy": {
+            "type": "Recreate"
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/instance": "external-dns",
+                "app.kubernetes.io/name": "external-dns"
+              }
+            },
+            "spec": {
+              "automountServiceAccountToken": true,
+              "containers": [
+                {
+                  "args": [
+                    "--log-level=info",
+                    "--log-format=text",
+                    "--interval=1m",
+                    "--source=crd",
+                    "--policy=upsert-only",
+                    "--registry=txt",
+                    "--txt-owner-id=ownerplaceholder",
+                    "--txt-prefix=k8s.",
+                    "--namespace=nsplaceholder",
+                    "--domain-filter=zone.placeholder",
+                    "--label-filter=clusterdesk.local/dns-profile=ownerplaceholder",
+                    "--managed-record-types=A",
+                    "--provider=aws",
+                    "--aws-zone-type=public",
+                    "--zone-id-filter=siteplaceholder"
+                  ],
+                  "env": [
+                    {
+                      "name": "AWS_ACCESS_KEY_ID",
+                      "valueFrom": {
+                        "secretKeyRef": {
+                          "key": "AWS_ACCESS_KEY_ID",
+                          "name": "provider"
+                        }
+                      }
+                    },
+                    {
+                      "name": "AWS_SECRET_ACCESS_KEY",
+                      "valueFrom": {
+                        "secretKeyRef": {
+                          "key": "AWS_SECRET_ACCESS_KEY",
+                          "name": "provider"
+                        }
+                      }
+                    },
+                    {
+                      "name": "AWS_REGION",
+                      "value": "us-east-1"
+                    }
+                  ],
+                  "image": "ghcr.io/zoom-jaredallen/cluster-desk-external-dns:v0.23.0-cd.2@sha256:6cd881dfd58e69677c6bd6f4edda7be0ff2f98b27fd1c85eda75994aca68b8c7",
+                  "imagePullPolicy": "IfNotPresent",
+                  "livenessProbe": {
+                    "failureThreshold": 6,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http"
+                    },
+                    "initialDelaySeconds": 10,
+                    "periodSeconds": 10,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  },
+                  "name": "external-dns",
+                  "ports": [
+                    {
+                      "containerPort": 7979,
+                      "name": "http",
+                      "protocol": "TCP"
+                    }
+                  ],
+                  "readinessProbe": {
+                    "failureThreshold": 2,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http"
+                    },
+                    "initialDelaySeconds": 5,
+                    "periodSeconds": 5,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "250m",
+                      "memory": "128Mi"
+                    },
+                    "requests": {
+                      "cpu": "25m",
+                      "memory": "64Mi"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    },
+                    "privileged": false,
+                    "readOnlyRootFilesystem": true,
+                    "runAsGroup": 65532,
+                    "runAsNonRoot": true,
+                    "runAsUser": 65532
+                  },
+                  "startupProbe": {
+                    "failureThreshold": 60,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http"
+                    },
+                    "periodSeconds": 5,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  }
+                }
+              ],
+              "securityContext": {
+                "fsGroup": 65534,
+                "runAsNonRoot": true,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "serviceAccountName": "external-dns"
+            }
+          }
+        }
+      }
+    ],
+    "unifi": [
+      {
+        "apiVersion": "v1",
+        "automountServiceAccountToken": true,
+        "kind": "ServiceAccount",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns",
+          "namespace": "nsplaceholder"
+        }
+      },
+      {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "Role",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              "externaldns.k8s.io"
+            ],
+            "resources": [
+              "dnsendpoints"
+            ],
+            "verbs": [
+              "get",
+              "watch",
+              "list"
+            ]
+          },
+          {
+            "apiGroups": [
+              "externaldns.k8s.io"
+            ],
+            "resources": [
+              "dnsendpoints/status"
+            ],
+            "verbs": [
+              "update"
+            ]
+          }
+        ]
+      },
+      {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "RoleBinding",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns-viewer"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Role",
+          "name": "external-dns"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "external-dns",
+            "namespace": "nsplaceholder"
+          }
+        ]
+      },
+      {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "external-dns",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "external-dns",
+            "app.kubernetes.io/version": "0.23.0",
+            "helm.sh/chart": "external-dns-1.23.0"
+          },
+          "name": "external-dns",
+          "namespace": "nsplaceholder"
+        },
+        "spec": {
+          "replicas": 1,
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/instance": "external-dns",
+              "app.kubernetes.io/name": "external-dns"
+            }
+          },
+          "strategy": {
+            "type": "Recreate"
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/instance": "external-dns",
+                "app.kubernetes.io/name": "external-dns"
+              }
+            },
+            "spec": {
+              "automountServiceAccountToken": true,
+              "containers": [
+                {
+                  "args": [
+                    "--log-level=info",
+                    "--log-format=text",
+                    "--interval=1m",
+                    "--source=crd",
+                    "--policy=upsert-only",
+                    "--registry=txt",
+                    "--txt-owner-id=ownerplaceholder",
+                    "--txt-prefix=k8s.",
+                    "--namespace=nsplaceholder",
+                    "--domain-filter=zone.placeholder",
+                    "--label-filter=clusterdesk.local/dns-profile=ownerplaceholder",
+                    "--managed-record-types=A",
+                    "--provider=webhook"
+                  ],
+                  "image": "ghcr.io/zoom-jaredallen/cluster-desk-external-dns:v0.23.0-cd.2@sha256:6cd881dfd58e69677c6bd6f4edda7be0ff2f98b27fd1c85eda75994aca68b8c7",
+                  "imagePullPolicy": "IfNotPresent",
+                  "livenessProbe": {
+                    "failureThreshold": 6,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http"
+                    },
+                    "initialDelaySeconds": 10,
+                    "periodSeconds": 10,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  },
+                  "name": "external-dns",
+                  "ports": [
+                    {
+                      "containerPort": 7979,
+                      "name": "http",
+                      "protocol": "TCP"
+                    }
+                  ],
+                  "readinessProbe": {
+                    "failureThreshold": 2,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http"
+                    },
+                    "initialDelaySeconds": 5,
+                    "periodSeconds": 5,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "250m",
+                      "memory": "128Mi"
+                    },
+                    "requests": {
+                      "cpu": "25m",
+                      "memory": "64Mi"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    },
+                    "privileged": false,
+                    "readOnlyRootFilesystem": true,
+                    "runAsGroup": 65532,
+                    "runAsNonRoot": true,
+                    "runAsUser": 65532
+                  },
+                  "startupProbe": {
+                    "failureThreshold": 60,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http"
+                    },
+                    "periodSeconds": 5,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  }
+                },
+                {
+                  "env": [
+                    {
+                      "name": "UNIFI_API_KEY",
+                      "valueFrom": {
+                        "secretKeyRef": {
+                          "key": "UNIFI_API_KEY",
+                          "name": "provider"
+                        }
+                      }
+                    },
+                    {
+                      "name": "UNIFI_HOST",
+                      "value": "https://host.placeholder"
+                    },
+                    {
+                      "name": "UNIFI_SITE",
+                      "value": "siteplaceholder"
+                    },
+                    {
+                      "name": "UNIFI_SKIP_TLS_VERIFY",
+                      "value": "false"
+                    }
+                  ],
+                  "image": "ghcr.io/zoom-jaredallen/cluster-desk-unifi-webhook:0.10.14-cd.1@sha256:4d60c9007087252522e63f8ff49ce575146746c8b8dc4b3e983c11cba08d8590",
+                  "imagePullPolicy": "IfNotPresent",
+                  "livenessProbe": {
+                    "failureThreshold": 6,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http-webhook"
+                    },
+                    "initialDelaySeconds": 10,
+                    "periodSeconds": 10,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  },
+                  "name": "webhook",
+                  "ports": [
+                    {
+                      "containerPort": 8080,
+                      "name": "http-webhook",
+                      "protocol": "TCP"
+                    }
+                  ],
+                  "readinessProbe": {
+                    "failureThreshold": 2,
+                    "httpGet": {
+                      "path": "/readyz",
+                      "port": "http-webhook"
+                    },
+                    "initialDelaySeconds": 5,
+                    "periodSeconds": 5,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "100m",
+                      "memory": "64Mi"
+                    },
+                    "requests": {
+                      "cpu": "10m",
+                      "memory": "32Mi"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    },
+                    "readOnlyRootFilesystem": true,
+                    "runAsGroup": 65534,
+                    "runAsNonRoot": true,
+                    "runAsUser": 65534
+                  },
+                  "startupProbe": {
+                    "failureThreshold": 60,
+                    "httpGet": {
+                      "path": "/healthz",
+                      "port": "http-webhook"
+                    },
+                    "periodSeconds": 5,
+                    "successThreshold": 1,
+                    "timeoutSeconds": 5
+                  }
+                }
+              ],
+              "securityContext": {
+                "fsGroup": 65534,
+                "runAsNonRoot": true,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "serviceAccountName": "external-dns"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "template": {
+    "apiVersion": "marketplace.clusterdesk.local/v1alpha1",
+    "kind": "ApplicationTemplate",
+    "metadata": {
+      "categories": [
+        "Networking"
+      ],
+      "description": "Connect UniFi and Route 53, discover destinations and verify DNS records.",
+      "documentation": "https://kubernetes-sigs.github.io/external-dns/",
+      "id": "external-dns",
+      "title": "ExternalDNS",
+      "version": "1.1.0"
+    },
+    "spec": {
+      "compatibility": {
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "os": "linux",
+        "reconcilers": [
+          "k3s"
+        ]
+      },
+      "deployment": {
+        "namespace": {
+          "choices": [
+            "create"
+          ],
+          "preferredIsolation": "dedicated",
+          "suggestedName": "external-dns"
+        },
+        "profiles": [
+          {
+            "configuration": {
+              "distinctInputs": [],
+              "fixedValues": {
+                "deploymentStrategy": {
+                  "type": "Recreate"
+                },
+                "domainFilters": [
+                  "zone.placeholder"
+                ],
+                "fullnameOverride": "external-dns",
+                "image": {
+                  "repository": "ghcr.io/zoom-jaredallen/cluster-desk-external-dns",
+                  "tag": "v0.23.0-cd.2@sha256:6cd881dfd58e69677c6bd6f4edda7be0ff2f98b27fd1c85eda75994aca68b8c7"
+                },
+                "labelFilter": "clusterdesk.local/dns-profile=ownerplaceholder",
+                "livenessProbe": {
+                  "failureThreshold": 6,
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": "http"
+                  },
+                  "periodSeconds": 10,
+                  "timeoutSeconds": 5
+                },
+                "managedRecordTypes": [
+                  "A"
+                ],
+                "namespaced": true,
+                "policy": "upsert-only",
+                "provider": {
+                  "name": "webhook",
+                  "webhook": {
+                    "env": [
+                      {
+                        "name": "UNIFI_API_KEY",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "UNIFI_API_KEY",
+                            "name": "provider"
+                          }
+                        }
+                      },
+                      {
+                        "name": "UNIFI_HOST",
+                        "value": "https://host.placeholder"
+                      },
+                      {
+                        "name": "UNIFI_SITE",
+                        "value": "siteplaceholder"
+                      },
+                      {
+                        "name": "UNIFI_SKIP_TLS_VERIFY",
+                        "value": "false"
+                      }
+                    ],
+                    "image": {
+                      "repository": "ghcr.io/zoom-jaredallen/cluster-desk-unifi-webhook",
+                      "tag": "0.10.14-cd.1@sha256:4d60c9007087252522e63f8ff49ce575146746c8b8dc4b3e983c11cba08d8590"
+                    },
+                    "livenessProbe": {
+                      "failureThreshold": 6,
+                      "httpGet": {
+                        "path": "/healthz",
+                        "port": "http-webhook"
+                      },
+                      "periodSeconds": 10,
+                      "timeoutSeconds": 5
+                    },
+                    "readinessProbe": {
+                      "failureThreshold": 2,
+                      "httpGet": {
+                        "path": "/readyz",
+                        "port": "http-webhook"
+                      },
+                      "periodSeconds": 5,
+                      "timeoutSeconds": 5
+                    },
+                    "resources": {
+                      "limits": {
+                        "cpu": "100m",
+                        "memory": "64Mi"
+                      },
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false,
+                      "capabilities": {
+                        "drop": [
+                          "ALL"
+                        ]
+                      },
+                      "readOnlyRootFilesystem": true,
+                      "runAsGroup": 65534,
+                      "runAsNonRoot": true,
+                      "runAsUser": 65534
+                    }
+                  }
+                },
+                "readinessProbe": {
+                  "failureThreshold": 2,
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": "http"
+                  },
+                  "periodSeconds": 5,
+                  "timeoutSeconds": 5
+                },
+                "registry": "txt",
+                "resources": {
+                  "limits": {
+                    "cpu": "250m",
+                    "memory": "128Mi"
+                  },
+                  "requests": {
+                    "cpu": "25m",
+                    "memory": "64Mi"
+                  }
+                },
+                "service": {
+                  "enabled": false
+                },
+                "sources": [
+                  "crd"
+                ],
+                "txtOwnerId": "ownerplaceholder",
+                "txtPrefix": "k8s."
+              },
+              "inputs": []
+            },
+            "credentials": [],
+            "dependencies": [],
+            "experience": {
+              "destinations": [],
+              "onboarding": [
+                "Configure a provider in Networking \u2192 DNS."
+              ]
+            },
+            "health": {
+              "checks": [
+                {
+                  "type": "ready"
+                }
+              ],
+              "workloads": [
+                {
+                  "count": 1,
+                  "kind": "Deployment"
+                }
+              ]
+            },
+            "id": "unifi",
+            "lifecycle": {
+              "backupInputs": [],
+              "retainExistingClaims": []
+            },
+            "networking": {
+              "endpoints": []
+            },
+            "permissions": {
+              "elevatedAccess": [
+                "dnsendpoints"
+              ],
+              "hostReads": [
+                "deployments.apps",
+                "dnsendpoints.externaldns.k8s.io"
+              ],
+              "installerResources": [
+                "serviceaccounts",
+                "roles",
+                "rolebindings",
+                "deployments.apps",
+                "secrets",
+                "namespaces",
+                "customresourcedefinitions",
+                "configmaps"
+              ],
+              "runtimeApiAccess": true
+            },
+            "qualification": {
+              "exclusions": [
+                "sync"
+              ],
+              "scenarios": [
+                "private-site"
+              ]
+            },
+            "resources": {
+              "minimum": null,
+              "recommended": null,
+              "workload": "Deployment"
+            },
+            "storage": [],
+            "tls": []
+          },
+          {
+            "configuration": {
+              "distinctInputs": [],
+              "fixedValues": {
+                "deploymentStrategy": {
+                  "type": "Recreate"
+                },
+                "domainFilters": [
+                  "zone.placeholder"
+                ],
+                "env": [
+                  {
+                    "name": "AWS_ACCESS_KEY_ID",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "key": "AWS_ACCESS_KEY_ID",
+                        "name": "provider"
+                      }
+                    }
+                  },
+                  {
+                    "name": "AWS_SECRET_ACCESS_KEY",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "key": "AWS_SECRET_ACCESS_KEY",
+                        "name": "provider"
+                      }
+                    }
+                  },
+                  {
+                    "name": "AWS_REGION",
+                    "value": "us-east-1"
+                  }
+                ],
+                "extraArgs": [
+                  "--aws-zone-type=public",
+                  "--zone-id-filter=siteplaceholder"
+                ],
+                "fullnameOverride": "external-dns",
+                "image": {
+                  "repository": "ghcr.io/zoom-jaredallen/cluster-desk-external-dns",
+                  "tag": "v0.23.0-cd.2@sha256:6cd881dfd58e69677c6bd6f4edda7be0ff2f98b27fd1c85eda75994aca68b8c7"
+                },
+                "labelFilter": "clusterdesk.local/dns-profile=ownerplaceholder",
+                "livenessProbe": {
+                  "failureThreshold": 6,
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": "http"
+                  },
+                  "periodSeconds": 10,
+                  "timeoutSeconds": 5
+                },
+                "managedRecordTypes": [
+                  "A"
+                ],
+                "namespaced": true,
+                "policy": "upsert-only",
+                "provider": {
+                  "name": "aws"
+                },
+                "readinessProbe": {
+                  "failureThreshold": 2,
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": "http"
+                  },
+                  "periodSeconds": 5,
+                  "timeoutSeconds": 5
+                },
+                "registry": "txt",
+                "resources": {
+                  "limits": {
+                    "cpu": "250m",
+                    "memory": "128Mi"
+                  },
+                  "requests": {
+                    "cpu": "25m",
+                    "memory": "64Mi"
+                  }
+                },
+                "service": {
+                  "enabled": false
+                },
+                "sources": [
+                  "crd"
+                ],
+                "txtOwnerId": "ownerplaceholder",
+                "txtPrefix": "k8s."
+              },
+              "inputs": []
+            },
+            "credentials": [],
+            "dependencies": [],
+            "experience": {
+              "destinations": [],
+              "onboarding": [
+                "Configure a provider in Networking \u2192 DNS."
+              ]
+            },
+            "health": {
+              "checks": [
+                {
+                  "type": "ready"
+                }
+              ],
+              "workloads": [
+                {
+                  "count": 1,
+                  "kind": "Deployment"
+                }
+              ]
+            },
+            "id": "route53",
+            "lifecycle": {
+              "backupInputs": [],
+              "retainExistingClaims": []
+            },
+            "networking": {
+              "endpoints": []
+            },
+            "permissions": {
+              "elevatedAccess": [
+                "dnsendpoints"
+              ],
+              "hostReads": [
+                "deployments.apps",
+                "dnsendpoints.externaldns.k8s.io"
+              ],
+              "installerResources": [
+                "serviceaccounts",
+                "roles",
+                "rolebindings",
+                "deployments.apps",
+                "secrets",
+                "namespaces",
+                "customresourcedefinitions",
+                "configmaps"
+              ],
+              "runtimeApiAccess": true
+            },
+            "qualification": {
+              "exclusions": [
+                "sync"
+              ],
+              "scenarios": [
+                "public-zone"
+              ]
+            },
+            "resources": {
+              "minimum": null,
+              "recommended": null,
+              "workload": "Deployment"
+            },
+            "storage": [],
+            "tls": []
+          }
+        ]
+      },
+      "distribution": {
+        "archiveDigest": "sha256:6d149b9b04db1dc9e46b3693a4eca4ac90d6bba5e3b2a0fdd067ce3f7bfbc31e",
+        "name": "external-dns",
+        "repository": "https://kubernetes-sigs.github.io/external-dns/",
+        "version": "1.23.0"
+      }
+    }
+  }
+}

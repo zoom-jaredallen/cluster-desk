@@ -1,0 +1,10 @@
+# Synthetic input for DNS_PI_AUTH=1 in the disposable fixture namespace.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: dns-import
+  namespace: cd-dns-fixture-qtyui
+type: Opaque
+stringData:
+  CF_API_TOKEN: fixture-key-1
+  unused: do-not-copy

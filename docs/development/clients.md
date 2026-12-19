@@ -59,6 +59,8 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `github.com/bitnami/sealed-secrets` | Official strict-scope hybrid encryption for the GitHub credential. The 0.38.4 module matches the Kubernetes 0.36.2 baseline. GitHub branch changes use a fixed HTTPS GraphQL endpoint and an expected head revision. |
 | `go.yaml.in/yaml/v3` | YAML node parsing and validation for templates and read-only drift comparisons. |
 | `github.com/aws/aws-sdk-go-v2` | Official AWS request signing, static credential provider interface and SDK options for remote archives. |
+| Cloudflare DNS REST v4 | Bounded, read-only HTTPS calls to list [zones](https://developers.cloudflare.com/api/zones/methods/list/), check the selected zone and inspect DNS records. The small response projections use Go’s HTTP client to keep credentials request-specific, disable redirects and avoid adding a second provider SDK to the host. The signed controller performs writes. |
+| `github.com/aws/aws-sdk-go-v2/service/route53` | Official Route 53 client v1.73.0 for paginated public hosted zone discovery and a bounded record read. Uses explicit credentials for the request. ExternalDNS performs reconciliation. |
 | `github.com/aws/aws-sdk-go-v2/service/s3` | Official S3 client for AWS and MinIO, including pagination and conditional object operations. |
 | `go.etcd.io/bbolt` | Embedded transactional application storage, maintained by the etcd project. |
 | `github.com/robfig/cron/v3` | Parse and evaluate bounded UTC backup schedules inside the single writer. |

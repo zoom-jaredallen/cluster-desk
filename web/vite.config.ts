@@ -1,3 +1,4 @@
+import { quickCreate } from "./scripts/route53.mjs";
 import { defineConfig } from "vite";
 import { packages, writePackages } from "./scripts/workspaces.mjs";
 
@@ -5,7 +6,12 @@ export default defineConfig(async ({ command }) => {
   const { index, assets } =
     command === "build" ? await packages() : { index: {}, assets: {} };
   return {
-    define: { __WORKSPACES__: JSON.stringify(index) },
+    define: {
+      __ROUTE53_CREATE__: JSON.stringify(
+        await quickCreate(process.env.CLUSTERDESK_ROUTE53_TEMPLATE_URL),
+      ),
+      __WORKSPACES__: JSON.stringify(index),
+    },
     // Write exact library bytes after the shell CSS pipeline. A second minification breaks SRI.
     plugins: [
       {

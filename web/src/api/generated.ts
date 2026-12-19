@@ -3549,6 +3549,7 @@ export type DNSIntent = {
   uid?: string;
   revision?: string;
   sourceName?: string;
+  verification?: boolean;
 };
 
 export type DNSReview = {
@@ -3718,4 +3719,74 @@ export type MarketRuntime = {
   metricsState: string;
   restarts?: number;
   usage?: ResourceHistoryCurrent;
+};
+
+export type DNSManagedProfile = {
+  id: string;
+  provider: string;
+  zone: string;
+  host?: string;
+  flux?: string;
+  commit?: string;
+  previous?: string;
+  phase?: string;
+  testName?: string;
+  authMethod?: string;
+  consoleId?: string;
+  secretNamespace?: string;
+  secretName?: string;
+};
+
+export type DNSSetupInput = {
+  testName?: string;
+  account?: string;
+  provider?: string;
+  id?: string;
+  host?: string;
+  accessKey?: string;
+  secret?: string;
+  target?: string;
+  zone?: string;
+  resolver?: string;
+  ticket?: string;
+  confirm?: string;
+  action: "install" | "upgrade" | "rollbackPackage" | "core" | "probe" | "inspect" | "verifyRecords" | "finishTest" | "discover" | "connect" | "rotate" | "retire" | "rollback" | "remove" | "uninstall" | "consoles";
+  digest?: string;
+  flux?: string;
+  authMethod?: string;
+  consoleId?: string;
+  secretNamespace?: string;
+  secretName?: string;
+  stackZone?: string;
+};
+
+export type DNSProviderChoice = {
+  account?: string;
+  id: string;
+  hint?: string;
+  suffix?: string;
+  resolver?: string;
+  name: string;
+};
+
+export type DNSSetupState = {
+  providers?: Array<string>;
+  installedVersion?: string;
+  installedDigest?: string;
+  rollbackVersion?: string;
+  pendingVersion?: string;
+  targetVersion?: string;
+  targetDigest?: string;
+  podProfile?: string;
+  version?: string;
+  digest?: string;
+  ticket?: string;
+  summary?: string;
+  warning?: string;
+  message?: string;
+  installed: boolean;
+  choices: Array<DNSProviderChoice>;
+  profiles?: Array<DNSManagedProfile>;
+  gitRepository?: string;
+  authentication?: Array<string>;
 };

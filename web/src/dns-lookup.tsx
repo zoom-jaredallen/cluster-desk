@@ -1,5 +1,4 @@
 import { ScanSearch, RefreshCw } from "lucide-react";
-import { IconButton } from "./vm-tool-button";
 import { useEffect, useRef, useState } from "react";
 import type {
   DNSAnswer,
@@ -8,7 +7,7 @@ import type {
   DNSIntent,
   DNSRecord,
 } from "./api/generated";
-import { Pair, Status } from "./components";
+import { Status } from "./components";
 import { request } from "./dns-api";
 import { fullName, observation, queryKey } from "./dns-model";
 
@@ -80,13 +79,19 @@ export function Lookup({
         <div className="network-check">
           <h2>Resolver check</h2>
           {d.canLookup && (
-            <IconButton
-              name={action}
-              icon={answer ? <RefreshCw /> : <ScanSearch />}
+            <button
+              type="button"
               className="primary"
               disabled={busy || !fqdn}
               onClick={() => void check()}
-            />
+            >
+              {answer ? (
+                <RefreshCw size={16} aria-hidden />
+              ) : (
+                <ScanSearch size={16} aria-hidden />
+              )}
+              {action}
+            </button>
           )}
         </div>
       ) : (
@@ -95,7 +100,7 @@ export function Lookup({
       {!d.canLookup ? (
         <p>
           Lookup is unavailable. Check the resolver and destination settings in
-          Destinations.
+          Domains.
         </p>
       ) : (
         <>
@@ -156,42 +161,107 @@ export function Lookup({
               {error} Retry the check. Any previous result is shown below.
             </p>
           )}
-          {lastChange && (
-            <p>
-              {lastChange.action === "delete"
-                ? "The source was removed. Check whether the resolver still returns an answer."
-                : "Saved targets · " + lastChange.values.join(", ")}
-            </p>
-          )}
-          <div role="status">
-            {lastChange && !answer && <p>Waiting for a resolver check.</p>}
-            {answer && (
+          <div role="status" className="dns-outcome">
+            {lastChange && !answer && (
               <>
-                <Pair name="Last result">
-                  <Status value={observation(expected, answer, now)} />
-                </Pair>
-                <Pair name="Answer">
-                  {answer.values?.join(", ") || "No values returned"}
-                </Pair>
-                <Pair name="Resolver">{answer.resolver || "Unavailable"}</Pair>
-                <Pair name="Checked">
-                  {new Date(answer.observedAt).toLocaleString()}
-                </Pair>
-                {answer.status === "answer" && (
-                  <Pair name="Remaining TTL at lookup">{answer.ttl} s</Pair>
-                )}
-                {answer.message && <p>{answer.message}</p>}
-                {answer.status !== "answer" && (
-                  <p>
-                    Check the source and resolver access, then retry after
-                    reconciliation and cache expiry.
-                  </p>
+                <strong>
+                  {lastChange.action === "delete"
+                    ? "Check for a remaining answer."
+                    : "Waiting for a resolver check."}
+                </strong>
+                {!!expected.length && (
+                  <span>Saved target · {expected.join(", ")}</span>
                 )}
               </>
+            )}
+            {answer && (
+              <AnswerComparison
+                answer={answer}
+                expected={expected}
+                removed={lastChange?.action === "delete"}
+                now={now}
+                failed={!!error}
+              />
             )}
           </div>
         </>
       )}
     </section>
+  );
+}
+
+function AnswerComparison({
+  answer,
+  expected,
+  removed,
+  now,
+  failed,
+}: {
+  answer: DNSAnswer;
+  expected: string[];
+  removed: boolean;
+  now: number;
+  failed: boolean;
+}) {
+  const state = observation(expected, answer, now);
+  const resolved = answer.status === "answer";
+  const absent = answer.status === "nxdomain" || answer.status === "nodata";
+  const differing =
+    state === "Mismatch" || (removed && resolved && state !== "Stale");
+  const verdict =
+    state === "Stale"
+      ? "This answer has expired"
+      : removed && absent
+        ? "This resolver no longer returns the record"
+        : removed && resolved
+          ? "This resolver still returns an answer"
+          : state === "Observed"
+            ? "The DNS answer matches"
+            : differing
+              ? "The DNS answer differs"
+              : absent && expected.length
+                ? "No matching answer yet"
+                : state;
+  return (
+    <>
+      <h3>{failed ? "Previous check" : verdict}</h3>
+      <div className="dns-values">
+        {(removed || !!expected.length) && (
+          <div>
+            Expected
+            <strong>{removed ? "No answer" : expected.join(", ")}</strong>
+          </div>
+        )}
+        <div>
+          {answer.resolver || "Resolver"} returned
+          <strong>
+            {resolved ? answer.values?.join(", ") || "No values" : state}
+          </strong>
+        </div>
+      </div>
+      <small>
+        {(state === "Observed" || differing) && (
+          <>
+            <Status value={state} /> ·{" "}
+          </>
+        )}
+        Checked {new Date(answer.observedAt).toLocaleString()}
+        {resolved && " · " + answer.ttl + " s TTL at lookup"}
+      </small>
+      {answer.message && <p>{answer.message}</p>}
+      {state === "Stale" ? (
+        <p>Check again for a current answer.</p>
+      ) : differing ? (
+        <p>
+          Check again after the controller updates and cached answers expire. If
+          the difference persists, check the source in Records.
+        </p>
+      ) : (
+        !resolved &&
+        !(removed && absent) && (
+          <p>Check the source and resolver access, then try again.</p>
+        )
+      )}
+    </>
   );
 }

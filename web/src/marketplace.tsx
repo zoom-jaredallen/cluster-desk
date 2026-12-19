@@ -38,6 +38,9 @@ import "./marketplace.css";
 
 // An optional, locally cleared asset belongs to this built-in controller only.
 const certManagerMark = import.meta.glob<string>("./launch-art/cert-manager.png", {eager:true,query:"?url",import:"default"})["./launch-art/cert-manager.png"] ?? defaultControllerMark;
+const ExternalDNSListing = lazy(() =>
+  import("./dns-setup").then(({ ExternalDNSListing }) => ({ default: ExternalDNSListing })),
+);
 const CodePane = lazy(() => import("./market-helm").then(m=>({default:m.CodePane})));
 const ExtensionDirectory = lazy(() => import("./extensions"));
 const PackageSetup = lazy(() =>
@@ -105,6 +108,9 @@ export function Marketplace({
   const home = !viewers && !params.has("package") && !explicit && !query.trim();
   const catalog = guided && ((!viewers && !params.has("package")) ||
     (viewers === "applications" && !params.has("release")));
+  const dnsSearch = !viewers && !params.has("package") && !!query.trim() &&
+    ["externaldns", "external dns", "external-dns", "route 53", "route53", "unifi", "cloudflare", "networking"]
+      .some(term => term.includes(query.trim().toLowerCase()));
   const registry = useData<ExtensionInventory>(
     (catalog && !home) || viewers === "infrastructure" || viewers === "history" || viewers === "applications" ? "" : "/api/v1/extensions",
     revision,
@@ -195,6 +201,12 @@ export function Marketplace({
           </label>, searchTarget
         )}
       </div>
+      {identity?.dnsAdmin && identity.writable &&
+        (viewers === "infrastructure" || viewers === "directory" || dnsSearch) && (
+          <Suspense fallback={null}>
+            <ExternalDNSListing key={viewers ?? "search"} revision={revision} installedOnly={viewers === "directory"} />
+          </Suspense>
+        )}
       {canReadInstallations(identity) && (viewers === "directory" || viewers === "history") && <Suspense fallback={null}>
         <GuidedCatalog key={namespace} namespace={namespace} identity={identity} revision={revision} query={query} setQuery={setQuery} journal />
       </Suspense>}

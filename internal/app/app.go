@@ -33,6 +33,7 @@ import (
 
 type Server struct {
 	ApplicationRoutes           []ApplicationRoute
+	dnsProviderTransport        http.RoundTripper
 	ApplicationPolicyDir        string
 	ApplicationQualificationKey string
 	PreviewEquivalent           bool

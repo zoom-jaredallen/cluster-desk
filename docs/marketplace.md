@@ -1,5 +1,9 @@
 # Marketplace
 
+## ExternalDNS
+
+A write-enabled cluster administrator can open **Marketplace → Infrastructure → ExternalDNS** or search for ExternalDNS and return to the installed app from **Installed**. The [DNS setup wizard](dns.md#set-up-dns-in-the-admin-ui) supports multiple UniFi, Route 53 and Cloudflare profiles. It deploys directly by default without Git, Flux or Sealed Secrets. Administrators with a configured Git connection can opt into **Advanced GitOps settings** per profile. The 1.0.3 development images are [available offline for qualification](development/app-marketplace/external-dns-images.md) and must be preloaded on the target nodes until publication. This bundled development package uses a dedicated verifier and a fixed controller installer. It does not enable general catalog dispatch. CoreDNS remains built in.
+
 ## Guided application installation
 
 From RC68, **Discover** shows the signed [Marketplace Preview](development/app-marketplace/helm-automation.md) by default. Select **Applications** or search by name or category. The host checks the shared catalog at startup and every six hours. A persistent host keeps its last verified copy when offline. Administrators can turn off public checks with the Helm value `marketplace.preview=false`.

@@ -5,6 +5,8 @@ Baseline: RC57, code at `0897bca` and qualification notes at `78201e6`. Implemen
 
 ## Decision and definition of done
 
+ExternalDNS is a separate controller package. Keep Discover unchanged. Offer setup through Infrastructure, Marketplace search and DNS → Domains. See the [ExternalDNS plan](app-marketplace/external-dns.md), [provider onboarding](app-marketplace/external-dns-provider-onboarding.md) and [qualification record](app-marketplace/external-dns-qualification.md).
+
 Build the Marketplace around versioned application templates. An operator should be able to find Jellyfin, select two existing volumes, understand who can reach it, install it, play a test video and remove it without losing media. A maintainer should be able to deliver the next app through a catalog pull request without changing or rebuilding Cluster Desk, provided it uses supported controls and permissions.
 
 The [Deployment Planning and Compatibility Engine](#deployment-planning-and-compatibility-engine) turns [application requirements](#application-template-schema), verified chart capabilities, live cluster evidence, administrator policy and user preferences into a reviewable deployment. Success means an operator can explain why the proposed configuration fits, identify any limitations and confirm that the intended task works afterwards.

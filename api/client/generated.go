@@ -3540,16 +3540,17 @@ type DNSRecords struct {
 }
 
 type DNSIntent struct {
-	Destination string   `json:"destination"`
-	Action      string   `json:"action"`
-	Name        string   `json:"name"`
-	Type        string   `json:"type"`
-	Values      []string `json:"values"`
-	Ttl         int      `json:"ttl"`
-	Namespace   string   `json:"namespace,omitempty"`
-	UID         string   `json:"uid,omitempty"`
-	Revision    string   `json:"revision,omitempty"`
-	SourceName  string   `json:"sourceName,omitempty"`
+	Destination  string   `json:"destination"`
+	Action       string   `json:"action"`
+	Name         string   `json:"name"`
+	Type         string   `json:"type"`
+	Values       []string `json:"values"`
+	Ttl          int      `json:"ttl"`
+	Namespace    string   `json:"namespace,omitempty"`
+	UID          string   `json:"uid,omitempty"`
+	Revision     string   `json:"revision,omitempty"`
+	SourceName   string   `json:"sourceName,omitempty"`
+	Verification *bool    `json:"verification,omitempty"`
 }
 
 type DNSReview struct {
@@ -3719,4 +3720,74 @@ type MarketRuntime struct {
 	MetricsState string                  `json:"metricsState"`
 	Restarts     *int                    `json:"restarts,omitempty"`
 	Usage        *ResourceHistoryCurrent `json:"usage,omitempty"`
+}
+
+type DNSManagedProfile struct {
+	Id              string `json:"id"`
+	Provider        string `json:"provider"`
+	Zone            string `json:"zone"`
+	Host            string `json:"host,omitempty"`
+	Flux            string `json:"flux,omitempty"`
+	Commit          string `json:"commit,omitempty"`
+	Previous        string `json:"previous,omitempty"`
+	Phase           string `json:"phase,omitempty"`
+	TestName        string `json:"testName,omitempty"`
+	AuthMethod      string `json:"authMethod,omitempty"`
+	ConsoleId       string `json:"consoleId,omitempty"`
+	SecretNamespace string `json:"secretNamespace,omitempty"`
+	SecretName      string `json:"secretName,omitempty"`
+}
+
+type DNSSetupInput struct {
+	TestName        string `json:"testName,omitempty"`
+	Account         string `json:"account,omitempty"`
+	Provider        string `json:"provider,omitempty"`
+	Id              string `json:"id,omitempty"`
+	Host            string `json:"host,omitempty"`
+	AccessKey       string `json:"accessKey,omitempty"`
+	Secret          string `json:"secret,omitempty"`
+	Target          string `json:"target,omitempty"`
+	Zone            string `json:"zone,omitempty"`
+	Resolver        string `json:"resolver,omitempty"`
+	Ticket          string `json:"ticket,omitempty"`
+	Confirm         string `json:"confirm,omitempty"`
+	Action          string `json:"action"`
+	Digest          string `json:"digest,omitempty"`
+	Flux            string `json:"flux,omitempty"`
+	AuthMethod      string `json:"authMethod,omitempty"`
+	ConsoleId       string `json:"consoleId,omitempty"`
+	SecretNamespace string `json:"secretNamespace,omitempty"`
+	SecretName      string `json:"secretName,omitempty"`
+	StackZone       string `json:"stackZone,omitempty"`
+}
+
+type DNSProviderChoice struct {
+	Account  string `json:"account,omitempty"`
+	Id       string `json:"id"`
+	Hint     string `json:"hint,omitempty"`
+	Suffix   string `json:"suffix,omitempty"`
+	Resolver string `json:"resolver,omitempty"`
+	Name     string `json:"name"`
+}
+
+type DNSSetupState struct {
+	Providers        []string            `json:"providers,omitempty"`
+	InstalledVersion string              `json:"installedVersion,omitempty"`
+	InstalledDigest  string              `json:"installedDigest,omitempty"`
+	RollbackVersion  string              `json:"rollbackVersion,omitempty"`
+	PendingVersion   string              `json:"pendingVersion,omitempty"`
+	TargetVersion    string              `json:"targetVersion,omitempty"`
+	TargetDigest     string              `json:"targetDigest,omitempty"`
+	PodProfile       string              `json:"podProfile,omitempty"`
+	Version          string              `json:"version,omitempty"`
+	Digest           string              `json:"digest,omitempty"`
+	Ticket           string              `json:"ticket,omitempty"`
+	Summary          string              `json:"summary,omitempty"`
+	Warning          string              `json:"warning,omitempty"`
+	Message          string              `json:"message,omitempty"`
+	Installed        bool                `json:"installed"`
+	Choices          []DNSProviderChoice `json:"choices"`
+	Profiles         []DNSManagedProfile `json:"profiles,omitempty"`
+	GitRepository    string              `json:"gitRepository,omitempty"`
+	Authentication   []string            `json:"authentication,omitempty"`
 }
