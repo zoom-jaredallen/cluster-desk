@@ -33,7 +33,7 @@ export function mergeWorkloads(old: ModuleList, next: ModuleList, kind: string) 
 
 // A full read is the recovery path for gaps, mixed batches and unknown keys.
 // Workload polling only backs off once all six watches have bootstrapped.
-export function useInventoryEvents(url: string, workloads = false, pollOnly = false) {
+export function useInventoryEvents(url: string, scope: string, workloads = false, pollOnly = false) {
   const [change, setChange] = useState({ revision: 0, filter: "" });
   useEffect(() => {
     if (!url) return;
@@ -123,6 +123,6 @@ export function useInventoryEvents(url: string, workloads = false, pollOnly = fa
       window.removeEventListener("online", visibility);
       window.removeEventListener("offline", visibility);
     };
-  }, [url, workloads, pollOnly]);
-  return change;
+  }, [url, scope, workloads, pollOnly]);
+  return { ...change, scope };
 }

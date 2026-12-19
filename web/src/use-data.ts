@@ -8,6 +8,7 @@ type Result<T> = {
   busy: boolean;
 };
 type Incremental<T> = {
+  scope: string;
   revision: number;
   filter: string;
   parameter: "section" | "kind";
@@ -21,7 +22,10 @@ export function useData<T>(
   timeoutMs = 0,
   retryGateway = false,
 ): Result<T> {
-  const [result, setResult] = useState<Result<T>>({ url, busy: true });
+  const scope = change?.scope;
+  const [result, setResult] = useState<Result<T> & { scope?: string }>({
+    url, scope, busy: true,
+  });
   const refresh = useRef<((filter: string) => void) | undefined>(undefined);
   const last = useRef({ url: "", revision: -1, event: -1 });
   useEffect(() => {
@@ -29,21 +33,23 @@ export function useData<T>(
       setResult({ url: "", busy: false });
       return;
     }
-    let pending = false;
+    // undefined means idle. An empty filter requests a full read and wins
+    // over any queued section or kind, regardless of arrival order.
+    let pending: string | undefined;
     let running = false;
     let current: T | undefined;
     const controller = new AbortController();
     async function read(filter = "") {
       if (controller.signal.aborted) return;
       if (running) {
-        pending = true;
+        pending = pending === undefined || pending === filter ? filter : "";
         return;
       }
       running = true;
       setResult((old) =>
-        old.url === url
+        old.url === url && old.scope === scope
           ? { ...old, error: undefined, busy: true }
-          : { url, busy: true },
+          : { url, scope, busy: true },
       );
       let status: number | undefined;
       try {
@@ -77,8 +83,8 @@ export function useData<T>(
         if (!response.ok) {
           if (partial && [403, 404].includes(response.status)) {
             current = undefined;
-            setResult({ url, busy: true });
-            pending = true;
+            setResult({ url, scope, busy: true });
+            pending = "";
             return;
           }
           if (
@@ -104,28 +110,30 @@ export function useData<T>(
             ? change.merge(current, next, filter)
             : next;
         if (data === undefined) {
-          if (!controller.signal.aborted) setResult({ url, busy: true });
+          if (!controller.signal.aborted) setResult({ url, scope, busy: true });
           current = undefined;
-          pending = true;
+          pending = "";
           return;
         }
         current = data;
         if (!controller.signal.aborted)
-          setResult({ url, data, busy: false, sampled: new Date() });
+          setResult({ url, scope, data, busy: false, sampled: new Date() });
       } catch (e) {
         current = undefined;
         if (!controller.signal.aborted)
           setResult({
             url,
+            scope,
             busy: false,
             status,
             error: e instanceof Error ? e.message : "Request failed",
           });
       } finally {
         running = false;
-        if (pending && !controller.signal.aborted) {
-          pending = false;
-          void read();
+        if (pending !== undefined && !controller.signal.aborted) {
+          const next = pending;
+          pending = undefined;
+          void read(next);
         }
       }
     }
@@ -134,7 +142,7 @@ export function useData<T>(
       refresh.current = undefined;
       controller.abort();
     };
-  }, [url, change?.merge, change?.parameter, timeoutMs, retryGateway]);
+  }, [url, scope, change?.merge, change?.parameter, timeoutMs, retryGateway]);
   useEffect(() => {
     const event = change?.revision ?? 0;
     const old = last.current;
@@ -146,6 +154,7 @@ export function useData<T>(
     );
   }, [
     url,
+    scope,
     revision,
     change?.revision,
     change?.merge,
@@ -153,5 +162,5 @@ export function useData<T>(
     timeoutMs,
     retryGateway,
   ]);
-  return result.url === url ? result : { url, busy: !!url };
+  return result.url === url && result.scope === scope ? result : { url, busy: !!url };
 }

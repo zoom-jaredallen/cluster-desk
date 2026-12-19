@@ -128,8 +128,7 @@ export function performanceTests(test, fixture, base, directory) {
 }
 
 export function refreshTests(test, fixture, base) {
-  test("inventory refresh isolates metrics warnings, reconciles gaps and suspends hidden streams", async (t) => {
-    const { page } = await fixture(t);
+  async function mockStreams(page) {
     await page.addInitScript(() => {
       window.streams = [];
       window.EventSource = class extends EventTarget {
@@ -161,6 +160,137 @@ export function refreshTests(test, fixture, base) {
           }),
         );
     });
+  }
+
+  for (const [endpoint, parameter, key] of [
+    ["inventory", "section", "disks"],
+    ["modules/workloads", "kind", "Pod"],
+  ]) {
+    test("overlapping " + endpoint + " reads retain the pending " + parameter, async (t) => {
+      const { page } = await fixture(t);
+      await page.clock.install();
+      await mockStreams(page);
+      const workloads = parameter === "kind";
+      const reads = [];
+      let gate;
+      const path = "/api/v1/" + endpoint;
+      const matches = (r) => new URL(r.url()).pathname === path;
+      await page.route("**" + path + "*", async (r) => {
+        reads.push(new URL(r.request().url()).searchParams.get(parameter));
+        if (gate) await gate.promise;
+        const json = workloads
+          ? { module: "workloads", items: [], warnings: [] }
+          : { nodes: [], disks: [], vms: [], warnings: [] };
+        await r.fulfill({ json });
+      });
+      const initial = page.waitForResponse(matches);
+      await page.goto(base() + "/#/" + (workloads ? "workloads?namespace=lab" : ""));
+      await (await initial).finished();
+      const invalidate = async (resource) => {
+        await page.evaluate((resource) => {
+          if (resource) return window.invalidate([resource]);
+          const source = window.streams.at(-1);
+          source.onerror();
+          source.onopen();
+        }, resource);
+        // Advance past the stream's debounce while the response is held.
+        await page.clock.fastForward(workloads ? 5100 : 800);
+      };
+      async function overlap(...pending) {
+        gate = Promise.withResolvers();
+        const started = page.waitForRequest(matches);
+        await invalidate(key);
+        await started;
+        for (const resource of pending) await invalidate(resource);
+        const followUp = page.waitForRequest(matches);
+        gate.resolve();
+        gate = undefined;
+        const response = await (await followUp).response();
+        await response.finished();
+      }
+      await overlap(key);
+      assert.deepEqual(reads, [null, key, key]);
+      if (!workloads) {
+        await overlap("nodes", "disks");
+        assert.deepEqual(reads.slice(-2), ["disks", null]);
+        await overlap(null, "disks"); // Reconnect requires a full read.
+        assert.deepEqual(reads.slice(-2), ["disks", null]);
+      }
+    });
+  }
+
+  test("workload refresh recovers fully from a changed role or mismatched kind", async (t) => {
+    const { page } = await fixture(t);
+    await mockStreams(page);
+    let role = "administrator";
+    const reads = [];
+    await page.route("**/api/v1/session", (r) =>
+      r.fulfill({ json: {
+        authenticated: true, mode: "managed", username: "operator",
+        role, writable: role === "administrator", writeNamespaces: ["lab"],
+      } }),
+    );
+    await page.route("**/api/v1/modules/workloads*", (r) => {
+      const kind = new URL(r.request().url()).searchParams.get("kind");
+      reads.push(kind);
+      const name = role + "-" + reads.length;
+      return r.fulfill({ json: {
+        module: "workloads", warnings: [],
+        items: [{ namespace: "lab", kind: "Pod", name, status: "Running", detail: "", fields: {} }],
+      } });
+    });
+    await page.goto(base() + "/#/workloads?namespace=lab");
+    await page.getByRole("button", { name: "administrator-1" }).waitFor();
+    role = "viewer";
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button", { name: "viewer-2" }).waitFor();
+    await page.evaluate(() => window.invalidate(["Job"]));
+    await page.getByRole("button", { name: "viewer-4" }).waitFor();
+    assert.deepEqual(reads, [null, null, "Job", null]);
+  });
+
+  test("workload completion refreshes only the projection and action review", async (t) => {
+    const { page } = await fixture(t);
+    const item = {
+      namespace: "lab", kind: "Deployment", name: "sample",
+      uid: "original", status: "Ready", detail: "", fields: {},
+    };
+    const reads = [];
+    page.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (r.method() === "GET" && /\/(session|capabilities|modules\/workloads|deployments\/sample)$/.test(path))
+        reads.push(path.split("/").at(-1));
+    });
+    await page.route("**/api/v1/modules/workloads*", (r) =>
+      r.fulfill({ json: { module: "workloads", warnings: [], items: [item] } }),
+    );
+    await page.route("**/workloads/deployments/sample", (r) =>
+      r.fulfill({ json: {
+        ...item, resourceVersion: "1", actions: ["scale"], replicas: 1,
+        containers: [{ name: "main", image: "nginx" }], revisions: [],
+      } }),
+    );
+    await page.route("**/workloads/deployments/sample/actions", (r) =>
+      r.fulfill({ json: { name: "sample" } }),
+    );
+    await page.goto(base() + "/#/workloads?namespace=lab");
+    await page.getByRole("button", { name: "sample" }).click();
+    await page.getByRole("button", { name: "Scale", exact: true }).click();
+    await page.getByLabel(/Desired replicas/).fill("2");
+    reads.length = 0;
+    await page.getByRole("button", { name: "Confirm scale" }).click();
+    await page.getByText(/accepted for lab\/sample/).waitFor();
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(reads.sort(), ["sample", "workloads"]);
+    reads.length = 0;
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(reads.sort(), ["capabilities", "session", "workloads"]);
+  });
+
+  test("inventory refresh isolates metrics warnings, reconciles gaps and suspends hidden streams", async (t) => {
+    const { page } = await fixture(t);
+    await mockStreams(page);
     const reads = [];
     let deny = false;
     const message = "Node metrics: API is not installed";

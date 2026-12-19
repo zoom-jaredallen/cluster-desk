@@ -645,15 +645,34 @@ function App() {
     !personal &&
     page !== "settings" &&
     !activityPage;
+  const clusterID = session.data?.clusterName || location.hostname;
+  const actor = enabled
+    ? JSON.stringify([
+        session.data?.mode,
+        session.data?.profileID,
+        session.data?.username,
+      ])
+    : "";
+  const sessionKey = JSON.stringify([clusterID, actor]);
+  const readScope = JSON.stringify([
+    sessionKey,
+    session.data?.role,
+    session.data?.writable,
+    session.data?.allNamespaceAdmin,
+    session.data?.writeNamespaces,
+  ]);
   const inventoryChange = useInventoryEvents(
     needsInventory ? "/api/v1/events" + namespaced(namespace) : "",
+    readScope,
   );
   const watchRevision = inventoryChange.revision;
+  const [workloadRevision, refreshWorkloads] = useState(0);
   const workloadChange = useInventoryEvents(
     enabled && page === "workloads" && known.has("workloads") && !sheet
       ? "/api/v1/events?topic=workloads" +
           (namespace ? "&namespace=" + encodeURIComponent(namespace) : "")
       : "",
+    readScope,
     true,
     session.data?.mode === "managed" &&
       !session.data.allNamespaceAdmin &&
@@ -694,7 +713,7 @@ function App() {
           namespaced(namespace) +
           viewerPage
       : "",
-    revision,
+    revision + (page === "workloads" ? workloadRevision : 0),
     page === "workloads"
       ? {
           ...workloadChange,
@@ -792,7 +811,11 @@ function App() {
       writable &&
       featureEnabled("disks") &&
       session.data?.uploadConfigured === true;
-  const workloadDone = (message: string) => {
+  const workloadDone = (message: string, removed = false) => {
+    refreshWorkloads((v) => v + 1);
+    navigate(removed ? parentURL : location.hash, message);
+  };
+  const vmDone = (message: string) => {
     setSheet(null);
     setNotice(message);
     setRev((v) => v + 1);
@@ -813,15 +836,6 @@ function App() {
       ? "/api/v1/launcher" + namespaced(namespace)
       : "";
   const launcher = useData<LauncherInventory>(launcherURL, revision);
-  const clusterID = session.data?.clusterName || location.hostname;
-  const actor = enabled
-    ? JSON.stringify([
-        session.data?.mode,
-        session.data?.profileID,
-        session.data?.username,
-      ])
-    : "";
-  const sessionKey = JSON.stringify([clusterID, actor]);
   // Keep the display name when navigating away from the launcher. Never use
   // a changing node label to identify the account or its saved preferences.
   const [nodeHint, setNodeHint] = useState({ key: "", name: "" });
@@ -1833,13 +1847,7 @@ function App() {
                         refresh={() => setRev((v) => v + 1)}
                         edit={setSheet}
                         diskDone={diskDone}
-                        workloadDone={(message, removed) => {
-                          setRev((v) => v + 1);
-                          navigate(
-                            removed ? parentURL : location.hash,
-                            message,
-                          );
-                        }}
+                        workloadDone={workloadDone}
                       />
                     ) : (
                       <section className="panel empty">
@@ -1896,7 +1904,7 @@ function App() {
                           admin={admin}
                           showGuestAdministration={showGuestAdministration}
                           disks={featureEnabled("disks")}
-                          notify={workloadDone}
+                          notify={vmDone}
                         />
                       )}
                     />
