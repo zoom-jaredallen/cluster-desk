@@ -179,7 +179,8 @@ export async function nativeInstall(page, base) {
     await button("Edit storage").click();
     await region.getByLabel("Size (GiB)").selectOption("2");
     await button("Review resources").click();
-    await region.getByText(/2 GiB on longhorn/).waitFor();
+    const storageClass = process.env.DESK_TEST_X86_CLASS || "longhorn";
+    await region.getByText(`2 GiB on ${storageClass}`).waitFor();
     await button("Create resources").click();
     await region.getByText("Created", { exact: true }).first().waitFor();
     await region

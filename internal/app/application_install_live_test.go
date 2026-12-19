@@ -132,6 +132,10 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		var pin string
 		if expanded {
 			pin = extra.digest
+			if profile == "jellyfin" && os.Getenv("DESK_TEST_JELLYFIN_NONROOT") == "1" {
+				// Separate lab candidate. Do not qualify the root-running Preview package with this result.
+				pin = "06a51f15443d3ecddc5aa8e5a172d1ff9285b89702f76606e64845a267b4a818"
+			}
 			expected = os.Getenv("DESK_INSTALL_TEST_RENDER")
 			f.in.Name = profile
 			f.in.Access = []client.ApplicationAccess{{Endpoint: "web", Audience: "cluster"}}
@@ -279,15 +283,30 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if profile == "valkey" {
 		f.grant.Attachments = map[string]applicationAttachment{"acl": {Kind: "Secret", Name: "credentials", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"default"}}}
 	}
+	class := applicationDelayedClaim{Class: "longhorn", ClassUID: os.Getenv("DESK_TEST_SSD_UID"), Provisioner: "driver.longhorn.io"}
+	x86 := os.Getenv("DESK_TEST_X86_CLASS")
+	if x86 != "" {
+		if !strings.HasPrefix(x86, "cd-mkt-test-ssd-") || class.ClassUID == "" || f.grant.Placement == nil || f.grant.Placement.Architecture != "amd64" {
+			t.Fatal("expected isolated AMD64 storage and placement")
+		}
+		class.Class, class.Provisioner = x86, "j4red4llen.com/x86-local-path"
+		sc, err := class.class(t.Context(), k)
+		if err != nil || !class.matches(sc) || sc.Labels["marketplace.clusterdesk.local/fixture"] != "temporary" ||
+			sc.ReclaimPolicy == nil || *sc.ReclaimPolicy != core.PersistentVolumeReclaimDelete ||
+			sc.Annotations["storageclass.kubernetes.io/is-default-class"] == "true" ||
+			sc.Annotations["storageclass.beta.kubernetes.io/is-default-class"] == "true" {
+			t.Fatal("expected temporary non-default AMD64 storage class")
+		}
+		f.grant.HelmTimeoutSeconds = 1200
+	}
 	if provision {
-		class := applicationDelayedClaim{Class: "longhorn", ClassUID: os.Getenv("DESK_TEST_SSD_UID"), Provisioner: "driver.longhorn.io"}
 		if class.ClassUID == "" {
 			t.Fatal("isolated SSD class required")
 		}
 		f.grant.ClaimUIDs["config"] = "create"
 		f.grant.Attachments = map[string]applicationAttachment{"keys": {Kind: "Secret", Name: "admin", UID: "create", Revision: "create", Keys: []string{"admin-user", "admin-password"}}}
 		f.grant.Provision = map[string]applicationResourceRule{
-			"config": {Kind: "PersistentVolumeClaim", Name: "settings", Volumes: []applicationVolumeRule{{Class: class, SizeGi: 1}, {Class: class, SizeGi: 2}}},
+			"config": {Kind: "PersistentVolumeClaim", Name: "settings", Volumes: []applicationVolumeRule{{Class: class, Delayed: x86 != "", SizeGi: 1}, {Class: class, Delayed: x86 != "", SizeGi: 2}}},
 			"keys":   {Kind: "Secret", Name: "admin"},
 		}
 	}
@@ -302,7 +321,15 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		answer.UID = string(pvc.UID)
 		f.in.Answers[key] = answer
 		f.grant.ClaimUIDs[key] = answer.UID
-		if class := os.Getenv("DESK_INSTALL_DELAYED_CLASS_UID"); class != "" {
+		if x86 != "" && (pvc.Spec.StorageClassName == nil || *pvc.Spec.StorageClassName != x86) {
+			t.Fatal("fixture volume uses a different storage class")
+		}
+		if x86 != "" && pvc.Status.Phase == core.ClaimPending {
+			if f.grant.Delayed == nil {
+				f.grant.Delayed = map[string]applicationDelayedClaim{}
+			}
+			f.grant.Delayed[key] = class
+		} else if class := os.Getenv("DESK_INSTALL_DELAYED_CLASS_UID"); class != "" {
 			if profile != "seerr" || legacyFlux || key != "config" || pvc.Status.Phase != core.ClaimPending {
 				t.Fatal("unexpected delayed claim fixture")
 			}
