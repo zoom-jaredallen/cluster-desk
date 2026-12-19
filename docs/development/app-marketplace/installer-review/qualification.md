@@ -1,37 +1,57 @@
 # Guided installer qualification
 
-19 December 2026 UTC · [Integration review](integrated.md) · [Sanitized run records](evidence/browser-trials.json)
+19 December 2026 UTC · [Integration review](integrated.md) · [Initial trials](evidence/browser-trials.json) · [Retests](evidence/browser-retests.json)
+
+## Browser results
+
+Kubelab has a working test configuration for 12 of 12 eligible apps on both architectures, including one suspended schedule. ARM64 needs the separate Jellyfin candidate. Pi5 has three clean workload checks, one successful health check followed by controller instability and eight apps without a completed workload check. **Pi5 testing is paused.** Plex remains pending and automatic upgrades are off.
+
+| Application | Chart | Kubelab ARM64 | Kubelab AMD64 | Pi5 ARM64 | Check |
+| --- | --- | --- | --- | --- | --- |
+| EMQX | 6.3.3 | Ready | Ready | Paused | Broker and discovery endpoints. MQTT login pending |
+| Grafana | 15.4.0 | Ready | Ready | Paused | Browser generated immutable credentials and provisioned 2 GiB. Admin login and HTTP health passed |
+| Headlamp | 0.46.0 | Ready | Ready | Ready | HTTP health, no storage |
+| Jellyfin | 3.7.0 | Candidate only | Both passed | Paused | Preview failed on ARM64. Non-root candidate passed twice at /health on each Kubelab architecture |
+| Open WebUI | 19.0.0 | Ready | Ready | Paused | Offline profile, HTTP health |
+| Renovate | 47.31.1 | Suspended | Suspended | No confirmation | Suspended CronJob. No repository access or execution |
+| RustFS | 1.0.7 | Ready | Ready | Paused | Two claims and HTTP readiness. S3 authentication pending |
+| Seerr | 3.11.1 | Ready | Ready | Ready | Actual settings mount and HTTP response. Kubelab ARM64 also exercised a YAML claim change |
+| Stirling PDF | 4.1.0 | Ready | Ready | Paused | HTTP health. Document conversion pending |
+| Valkey | 1.1.1 | Ready | Ready | Paused | Authenticated readiness and owned TCP endpoints. Independent client pending |
+| VictoriaLogs | 0.13.15 | Ready | Ready | Ready | HTTP health |
+| VictoriaMetrics | 0.53.0 | Ready | Ready | Hold | HTTP health passed. Pi5 controllers restarted during cleanup |
+| Plex | Pending | Blocked | Blocked | Blocked | No account claim or playback |
 
 ## What the runs establish
 
-The browser submitted 12 eligible packages to Kubelab ARM64. Ten reached ready service endpoints. Renovate installed suspended as intended. Jellyfin failed to start. Two of three attempted AMD64 profiles passed their workload check. The Pi5 trial is incomplete. Plex stays pending. Automatic upgrades remain off.
+Chromium used the production UI on a local, isolated Cluster Desk server based on `2dca2e3`. Each run used a signed, single-package test catalog, its own namespace, network policy and journal. The browser reviewed and confirmed the installation. The server submitted native K3s Helm installs to the real clusters. Installed and Apps showed the accepted operations, and Apps linked back to the correct operation after reload. Browser tests used simulated background desktop data and launcher addresses. HTTP checks used independent local port forwarding.
 
-These are **isolated browser trials**. No application has completed acceptance on the deployed Cluster Desk consoles in this round. The host was built locally from the changes leading to `2dca2e3` over `489f4c5`. The tests evolved during the run. The final local checks ran at `2dca2e3`. The candidate packages came from `cluster-desk-apps` revision `df3576b`. The test server verified a disposable signed catalog containing one pinned package at a time. Each target used its own namespace, network isolation, installation journal and qualification. The browser sent real requests to the local Cluster Desk host, which submitted native K3s Helm installs to the target cluster. Background desktop data and launcher addresses were simulated.
+The harness supplied empty claims and credentials except for Grafana, where the browser created both. The first Seerr run on Kubelab ARM64 selected a different settings claim in YAML. Pi5’s retry used a single claim and verified the one mounted by the live pod. An unused, detached draft volume does not establish a running storage replica. Every recorded fixture was cleaned up. The records retain the original failures and selected reruns. Intermediate diagnostics are described below. No deployed-console acceptance or catalog promotion is implied.
 
-The harness created namespace boundaries and, except for the Grafana creation case, any required empty volumes and test credentials. The operator used the browser to select existing volumes. Seerr used two test claims to prove that a change in the editor affects the real mount. Grafana used the browser for generation and provisioning and an independent client to check the generated administrator login. The other web checks used local port forwarding. All accepted operations appeared in Installed and Apps. The evidence includes one recorded run per attempted target and the standalone Jellyfin retry. It excludes intermediate runs used while fixing the admission and browser tests. Apps was reloaded and linked back to the correct operation. A production launcher destination remains unverified.
+## Retest findings
 
-## Results
+### Jellyfin
 
-| Application | Chart | Kubelab ARM64 | Kubelab AMD64 | Pi5 ARM64 | ARM64 check on Kubelab |
-| --- | --- | --- | --- | --- | --- |
-| EMQX | 6.3.3 | Ready | SSD blocked | Paused | Broker and discovery endpoints. MQTT login pending |
-| Grafana | 15.4.0 | Ready | SSD blocked | Paused | New immutable admin Secret, 2 GiB Longhorn SSD claim, admin authentication and HTTP health |
-| Headlamp | 0.46.0 | Ready | Ready | Paused | HTTP health, no storage |
-| Jellyfin | 3.7.0 | Failed startup | SSD blocked | Paused | Browser accepted. Failed startup with an inotify or open-file limit |
-| Open WebUI | 19.0.0 | Ready | SSD blocked | Paused | Offline profile, HTTP health |
-| Renovate | 47.31.1 | Suspended | Suspended | Paused | Suspended CronJob. No repository access or execution |
-| RustFS | 1.0.7 | Ready | SSD blocked | Paused | Two claims and HTTP readiness. S3 authentication pending |
-| Seerr | 3.11.1 | Ready | Mount blocked | Paused during checks | Revised the claim in YAML. Verified the actual mount and HTTP settings response |
-| Stirling PDF | 4.1.0 | Ready | SSD blocked | Paused | HTTP health. Document conversion pending |
-| Valkey | 1.1.1 | Ready | SSD blocked | Paused | Authenticated readiness and owned TCP endpoints. Independent client pending |
-| VictoriaLogs | 0.13.15 | Ready | SSD blocked | Paused | HTTP health |
-| VictoriaMetrics | 0.53.0 | Ready | SSD blocked | Paused | HTTP health |
-| Plex | Pending | Blocked | Blocked | Blocked | No account claim or playback |
+The original package repeatedly hit the 128-instance inotify or process descriptor limit on the same ARM64 worker. Running Jellyfin under a dedicated UID exposed a second error. A formatted 2 GiB Longhorn settings claim had only 1.9 GiB free. An intermediate run with 4 GiB reached readiness but the independent HTTP connection closed. The final check requires two successful responses ten seconds apart from the same pod with zero restarts.
 
-## Findings and retest criteria
+The lab candidate uses the official chart and image, UID and GID 16542, the same filesystem group, no privilege escalation, all capabilities dropped and a read-only media mount. It declares a 4 GiB minimum for settings. Capacity alone cannot guarantee the required 2 GiB of free space on reused storage. Verify ownership and available space before reusing any data. No host limit or existing volume was changed. Both Kubelab targets returned HTTP 200 and `Healthy` twice, including the worker that reproduced the error.
 
-- **Storage placement.** Kubelab’s AMD64 node lacks the Longhorn CSI driver. The Seerr claim could bind but could not attach to that node. The local x86 SSD class retains data and restricts topology. No existing class was modified. Check the actual target driver and topology before offering a class. Repeat the ten storage-dependent profiles with a compatible disposable SSD policy.
-- **Pi5 stability.** Seerr reached owned endpoints and mounted the revised claim. Three monitored CDI and KubeVirt controller restart counters increased by one each. The SSD evidence check could not confirm a unique running replica for each claim. Testing paused, the fixture was removed and seven consecutive observation checks passed. Keep the runtime on its current disk and use only SSD-backed claims. Re-establish stability and prove storage placement before resuming one app at a time.
-- **Jellyfin.** The application reported the 128-instance inotify limit or a process file-descriptor limit and entered a restart loop. A fresh retry on the same worker with all other test workloads removed reproduced the exception. The test stopped after confirming the repeat failure. Isolate which limit was exhausted before changing any host setting. Require a ready workload and a successful health request on rerun.
-- **Grafana.** Admission filled the downward API version on the pod IP reference. The host now normalizes an omitted version to v1 while retaining the field path and explicit versions in the fingerprint. The browser trial passed with a new immutable Secret and a selected 2 GiB claim. The generated login worked.
-- **Release acceptance.** Repeat against signed-in deployed hosts using actual console permissions, catalog and routes. Confirm review, operation identity after reload in both lists, direct Open where supported, protocol-specific tasks, safe recovery and retained data. A successful HTTP probe alone does not meet these criteria.
+Use the catalog repo’s `intake/labs/jellyfin-nonroot.patch` in an isolated copy. The host fixture accepts only the separate package digest `sha256:06a51f15443d3ecddc5aa8e5a172d1ff9285b89702f76606e64845a267b4a818` when `DESK_TEST_JELLYFIN_NONROOT=1` is set. The public Preview digest remains unchanged.
+
+### Kubelab SSD
+
+The AMD64 node lacks the Longhorn CSI driver. The temporary non-default class used the dedicated x86 local provisioner, WaitForFirstConsumer binding and Delete reclamation. The fixture pinned its name and UID with `DESK_TEST_X86_CLASS` and `DESK_TEST_SSD_UID`. The reserved node toleration applied only to the test placement. The read-only library was bound by a disposable unprivileged consumer before selection. Grafana tested creating a delayed claim directly in the browser.
+
+All ten storage profiles passed. Each check matched the mounted PVC UID, PV class, reclaim policy, SSD directory, node affinity and actual workload architecture. Local directory capacity is not evidence of a per-volume quota. The temporary class was removed after all associated PVCs and PVs disappeared. The fixture later gained additional class-label, default and retention checks in `3597fef`. Those checks passed local compilation after the live runs. The original retaining class, taints and defaults were unchanged. Future AMD64 installs need their own approved storage path.
+
+### Pi5
+
+The Seerr retry validated the active replica on NVMe and returned the public settings response. Headlamp and VictoriaLogs also passed. Renovate returned a successful resource request but the browser stopped before confirmation. Capture the browser failure on retry. No CronJob was counted.
+
+VictoriaMetrics recovered from a read timeout without replaying the install. Its HTTP check passed. During cleanup at 07:13 UTC, six controllers restarted after losing leadership. K3s logged slow SQL and deadline failures. Full I/O pressure reached 48% over ten seconds. The runtime and database remained on microSD. These observations correlate with storage stalls but do not isolate a single cause. The guard stopped Valkey before namespace creation.
+
+Require healthy controller replicas and unchanged restart counts through cleanup. The expanded guard checks all eight pods across six deployments, including virt-controller, virt-operator, virt-template-controller, cdi-deployment, cdi-operator and csi-attacher. Keep one app at a time with SSD-backed PVCs. Seven subsequent read-only checks from 07:15:41 to 07:18:48 UTC found all eight controller pods ready with unchanged UIDs and restart counts. This verifies recovery at idle. Testing remains paused.
+
+## Remaining acceptance
+
+Repeat against signed-in deployed hosts using actual console permissions, catalog and routes. Check operation identity after reload in both lists, direct Open where supported, protocol-specific tasks, safe recovery and retained data. Preserve separate results for CLI chart tests, browser installation and deployed acceptance.
