@@ -508,6 +508,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	var reads inventoryReads
 	var moduleReads activeReads[modules.Result]
+	workloadSlots := make(chan struct{}, 2)
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		key := r.Context().Value(inventoryScopeKey{}).(readScope)
 		snapshot, err := reads.load(r.Context(), key, func(ctx context.Context) (inventory.Snapshot, error) {
@@ -524,41 +525,26 @@ func (s *Server) Handler() http.Handler {
 	})
 	register("GET /api/v1/modules/{module}/capabilities", false, s.moduleCapabilities(reviews))
 	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
+		module := r.PathValue("module")
 		kind := r.URL.Query().Get("kind")
-		if kind != "" && r.PathValue("module") != "workloads" {
+		if kind != "" && module != "workloads" {
 			return kube.E(400, "Kind filter requires workloads")
-		}
-		if s.Mode == "managed" && !s.allNamespaceAdmin(r) && r.PathValue("module") == "workloads" && r.URL.Query().Get("namespace") == "" {
-			result := modules.Result{Module: "workloads", Items: []modules.Item{}, Warnings: []string{}}
-			for _, ns := range s.Managed.namespaces {
-				part, err := s.Modules.ReadKind(r.Context(), c, s.Cluster.Base, ns, "workloads", kind)
-				if err != nil {
-					var e *modules.APIError
-					if errors.As(err, &e) && e.StatusCode == 403 {
-						result.Warnings = append(result.Warnings, ns+" access denied")
-						continue
-					}
-					return err
-				}
-				result.Items = append(result.Items, part.Items...)
-				for _, warning := range part.Warnings {
-					result.Warnings = append(result.Warnings, ns+" · "+warning)
-				}
-			}
-			output(w, 200, result)
-			return nil
 		}
 		key := r.Context().Value(inventoryScopeKey{}).(readScope)
 		key.section = r.URL.RequestURI()
+		restricted := module == "workloads" && key.namespace == "" && s.Mode == "managed" && !s.allNamespaceAdmin(r)
 		page, cursor := r.URL.Query().Get("page"), r.URL.Query().Get("cursor")
-		if page != "" && page != "viewer" || cursor != "" && page == "" {
+		if !restricted && (page != "" && page != "viewer" || cursor != "" && page == "") {
 			return kube.E(400, "Invalid viewer page request")
 		}
 		result, err := moduleReads.load(r.Context(), key, func(ctx context.Context) (modules.Result, error) {
-			if page == "viewer" {
-				return s.Modules.ReadPage(ctx, c, s.Cluster.Base, key.namespace, r.PathValue("module"), cursor)
+			if restricted {
+				return s.readManagedWorkloads(ctx, c, kind, workloadSlots)
 			}
-			return s.Modules.ReadKind(ctx, c, s.Cluster.Base, key.namespace, r.PathValue("module"), kind)
+			if page == "viewer" {
+				return s.Modules.ReadPage(ctx, c, s.Cluster.Base, key.namespace, module, cursor)
+			}
+			return s.Modules.ReadKind(ctx, c, s.Cluster.Base, key.namespace, module, kind)
 		})
 		if err == nil {
 			output(w, 200, result)
