@@ -26,6 +26,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
+	typed "k8s.io/client-go/kubernetes/typed/core/v1"
 	requests "k8s.io/component-helpers/resource"
 	"sigs.k8s.io/yaml"
 )
@@ -252,58 +253,17 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	if len(prepared.templates) != len(templates) || len(templates) != len(grant.TemplateClasses) || len(prepared.delayed) != len(grant.Delayed) {
 		return emptyAssessment("blocked", "storage", "Review the approved storage bindings.")
 	}
-	list := meta.ListOptions{Limit: 500}
-	limits, e := api.LimitRanges(grant.Namespace).List(ctx, list)
-	if e == nil && len(limits.Items) == 0 && limits.Continue == "" {
-		quotas, e := api.ResourceQuotas(grant.Namespace).List(ctx, list)
-		if e == nil && quotas.Continue == "" {
-			if fits, known := kube.ApplicationQuota(quotas.Items, pod, replicas); known {
-				state := a.Satisfied
-				if !fits {
-					state = a.Incompatible
-				}
-				ids := []string{}
-				for _, q := range quotas.Items {
-					ids = append(ids, string(q.UID)+"/"+q.ResourceVersion)
-				}
-				slices.Sort(ids)
-				facts["quota"] = a.Evidence{State: state, Identity: a.Digest(ids)}
-			}
-		} else {
-			facts["quota"] = applicationDiscoveryFailure(e)
-		}
-	} else {
-		facts["quota"] = applicationDiscoveryFailure(e)
+	facts["quota"] = applicationQuotaEvidence(ctx, api, grant.Namespace, pod, replicas)
+	claims := make(map[string]bool)
+	for name := range prepared.templates {
+		claims[name] = true
 	}
-	nodes, e := api.Nodes().List(ctx, list)
-	if e == nil && nodes.Continue == "" {
-		pods, e := api.Pods("").List(ctx, list)
-		if e == nil && pods.Continue == "" {
-			state := a.Satisfied
-			if !kube.CanPlaceApplication(nodes.Items, pods.Items, volumes, pod, replicas) {
-				state = a.Incompatible
-			}
-			for _, pod := range pods.Items {
-				if pod.Namespace != grant.Namespace || pod.Status.Phase == core.PodSucceeded || pod.Status.Phase == core.PodFailed {
-					continue
-				}
-				for _, v := range pod.Spec.Volumes {
-					if v.PersistentVolumeClaim != nil {
-						for _, m := range p.Storage {
-							if _, matched := prepared.templates[v.PersistentVolumeClaim.ClaimName]; matched || in.Answers[m.Input].Name == v.PersistentVolumeClaim.ClaimName {
-								state = a.Incompatible
-							}
-						}
-					}
-				}
-			}
-			facts["placement"] = a.Evidence{State: state}
-		} else {
-			facts["placement"] = applicationDiscoveryFailure(e)
+	for _, m := range p.Storage {
+		if name := in.Answers[m.Input].Name; name != "" {
+			claims[name] = true
 		}
-	} else {
-		facts["placement"] = applicationDiscoveryFailure(e)
 	}
+	facts["placement"] = applicationPlacementEvidence(ctx, api, grant.Namespace, claims, volumes, pod, replicas)
 	availability := a.Evidence{State: a.Satisfied}
 	for _, service := range services {
 		_, err = api.Services(grant.Namespace).Get(ctx, service, meta.GetOptions{})
@@ -419,6 +379,73 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 	}
 	out.Evidence = append(out.Evidence, "Caller-scoped Kubernetes discovery at "+time.Now().UTC().Format(time.RFC3339), access, "Placement is an estimate. Recheck before any change.")
 	return out
+}
+
+func applicationQuotaEvidence(ctx context.Context, api typed.CoreV1Interface, namespace string, pod core.Pod, replicas int) a.Evidence {
+	hasLimits := false
+	err := evidencePages(ctx, api.LimitRanges(namespace).List, func(l *core.LimitRangeList) []core.LimitRange { return l.Items }, func(rows []core.LimitRange) {
+		hasLimits = hasLimits || len(rows) > 0
+	})
+	if err != nil {
+		return applicationDiscoveryFailure(err)
+	}
+	if hasLimits {
+		return a.Evidence{State: a.Unknown}
+	}
+	ids := []string{}
+	state := a.Satisfied
+	err = evidencePages(ctx, api.ResourceQuotas(namespace).List, func(l *core.ResourceQuotaList) []core.ResourceQuota { return l.Items }, func(rows []core.ResourceQuota) {
+		for i := range rows {
+			q := &rows[i]
+			ids = append(ids, string(q.UID)+"/"+q.ResourceVersion)
+		}
+		if state != a.Satisfied {
+			return
+		}
+		if fits, known := kube.ApplicationQuota(rows, pod, replicas); !known {
+			state = a.Unknown
+		} else if !fits {
+			state = a.Incompatible
+		}
+	})
+	if err != nil {
+		return applicationDiscoveryFailure(err)
+	}
+	if state == a.Unknown {
+		return a.Evidence{State: state}
+	}
+	slices.Sort(ids)
+	return a.Evidence{State: state, Identity: a.Digest(ids)}
+}
+
+func applicationPlacementEvidence(ctx context.Context, api typed.CoreV1Interface, namespace string, claims map[string]bool, volumes []core.PersistentVolume, pod core.Pod, replicas int) a.Evidence {
+	placement := kube.NewApplicationPlacement(pod, volumes)
+	err := evidencePages(ctx, api.Nodes().List, func(l *core.NodeList) []core.Node { return l.Items }, placement.AddNodes)
+	if err != nil {
+		return applicationDiscoveryFailure(err)
+	}
+	conflict := false
+	err = evidencePages(ctx, api.Pods("").List, func(l *core.PodList) []core.Pod { return l.Items }, func(rows []core.Pod) {
+		placement.AddPods(rows)
+		for i := range rows {
+			p := &rows[i]
+			if p.Namespace != namespace || p.Status.Phase == core.PodSucceeded || p.Status.Phase == core.PodFailed {
+				continue
+			}
+			for _, v := range p.Spec.Volumes {
+				if pvc := v.PersistentVolumeClaim; pvc != nil && claims[pvc.ClaimName] {
+					conflict = true
+				}
+			}
+		}
+	})
+	if err != nil {
+		return applicationDiscoveryFailure(err)
+	}
+	if conflict || !placement.Fits(replicas) {
+		return a.Evidence{State: a.Incompatible}
+	}
+	return a.Evidence{State: a.Satisfied}
 }
 
 // The signed template names the private listener and a separate discovery

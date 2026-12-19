@@ -46,12 +46,26 @@ func consume(free, need core.ResourceList) bool {
 // CanPlaceApplication estimates homogeneous replicas after scheduled requests.
 // Eligibility is not a reservation. Do not sum free memory across nodes.
 func CanPlaceApplication(nodes []core.Node, pods []core.Pod, volumes []core.PersistentVolume, pod core.Pod, replicas int) bool {
-	if replicas < 1 || replicas > 128 {
-		return false
-	}
-	placement := nodeaffinity.GetRequiredNodeAffinity(&pod)
-	need := demand(&pod)
-	remaining := map[string]core.ResourceList{}
+	placement := NewApplicationPlacement(pod, volumes)
+	placement.AddNodes(nodes)
+	placement.AddPods(pods)
+	return placement.Fits(replicas)
+}
+
+// ApplicationPlacement keeps per-node capacity without retaining listed pods.
+// Add all node pages first, then all pod pages, then call Fits once.
+type ApplicationPlacement struct {
+	pod       core.Pod
+	volumes   []core.PersistentVolume
+	remaining map[string]core.ResourceList
+}
+
+func NewApplicationPlacement(pod core.Pod, volumes []core.PersistentVolume) *ApplicationPlacement {
+	return &ApplicationPlacement{pod: pod, volumes: volumes, remaining: make(map[string]core.ResourceList)}
+}
+
+func (p *ApplicationPlacement) AddNodes(nodes []core.Node) {
+	placement := nodeaffinity.GetRequiredNodeAffinity(&p.pod)
 	for i := range nodes {
 		node := &nodes[i]
 		info := node.Status.NodeInfo
@@ -65,24 +79,35 @@ func CanPlaceApplication(nodes []core.Node, pods []core.Pod, volumes []core.Pers
 			continue
 		}
 		if slices.ContainsFunc(node.Spec.Taints, func(t core.Taint) bool {
-			return t.Effect != core.TaintEffectPreferNoSchedule && !slices.ContainsFunc(pod.Spec.Tolerations, func(v core.Toleration) bool { return v.ToleratesTaint(klog.Background(), &t, false) })
+			return t.Effect != core.TaintEffectPreferNoSchedule && !slices.ContainsFunc(p.pod.Spec.Tolerations, func(v core.Toleration) bool { return v.ToleratesTaint(klog.Background(), &t, false) })
 		}) {
 			continue
 		}
-		if slices.ContainsFunc(volumes, func(v core.PersistentVolume) bool { return volume.CheckNodeAffinity(&v, node.Labels) != nil }) {
+		if slices.ContainsFunc(p.volumes, func(v core.PersistentVolume) bool { return volume.CheckNodeAffinity(&v, node.Labels) != nil }) {
 			continue
 		}
 		if node.Status.Allocatable != nil {
-			remaining[node.Name] = node.Status.Allocatable.DeepCopy()
+			p.remaining[node.Name] = node.Status.Allocatable.DeepCopy()
 		}
 	}
+}
+
+func (p *ApplicationPlacement) AddPods(pods []core.Pod) {
 	for i := range pods {
-		p := &pods[i]
-		if free := remaining[p.Spec.NodeName]; free != nil && p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
-			consume(free, demand(p))
+		pod := &pods[i]
+		if free := p.remaining[pod.Spec.NodeName]; free != nil && pod.Status.Phase != core.PodSucceeded && pod.Status.Phase != core.PodFailed {
+			consume(free, demand(pod))
 		}
 	}
-	for _, free := range remaining {
+}
+
+// Fits consumes the available capacity while assigning replicas.
+func (p *ApplicationPlacement) Fits(replicas int) bool {
+	if replicas < 1 || replicas > 128 {
+		return false
+	}
+	need := demand(&p.pod)
+	for _, free := range p.remaining {
 		for consume(free, need) {
 			replicas--
 			if replicas == 0 {
