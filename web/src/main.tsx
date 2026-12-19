@@ -78,6 +78,7 @@ import { AttachDrawer, UploadDrawer } from "./guest-packages";
 import type { KnownDisk } from "./actions";
 import {
   useInventoryEvents,
+  canRefreshSection,
   mergeInventory,
   mergeWorkloads,
 } from "./use-inventory-events";
@@ -628,24 +629,24 @@ function App() {
       ? networkQuery.get("context") || ""
       : namespace;
   const personal = page === "favourites" || page === "recent";
-  const inventoryChange = useInventoryEvents(
+  const needsInventory =
     enabled &&
-      !observePage &&
-      !operationsPage &&
-      !storagePage &&
-      page !== "load-balancers" &&
-      page !== "dns" &&
-      page !== "ingresses" &&
-      page !== "security-groups" &&
-      page !== "namespaces" &&
-      !platform &&
-      !optional &&
-      !store &&
-      !personal &&
-      page !== "settings" &&
-      !activityPage
-      ? "/api/v1/events" + namespaced(namespace)
-      : "",
+    !observePage &&
+    !operationsPage &&
+    !storagePage &&
+    page !== "load-balancers" &&
+    page !== "dns" &&
+    page !== "ingresses" &&
+    page !== "security-groups" &&
+    page !== "namespaces" &&
+    !platform &&
+    !optional &&
+    !store &&
+    !personal &&
+    page !== "settings" &&
+    !activityPage;
+  const inventoryChange = useInventoryEvents(
+    needsInventory ? "/api/v1/events" + namespaced(namespace) : "",
   );
   const watchRevision = inventoryChange.revision;
   const workloadChange = useInventoryEvents(
@@ -659,28 +660,12 @@ function App() {
       !namespace,
   );
   const inv = useData<Snapshot>(
-    enabled &&
-      !observePage &&
-      !operationsPage &&
-      !storagePage &&
-      page !== "load-balancers" &&
-      page !== "dns" &&
-      page !== "ingresses" &&
-      page !== "security-groups" &&
-      page !== "namespaces" &&
-      !platform &&
-      !optional &&
-      !store &&
-      !personal &&
-      page !== "settings" &&
-      !activityPage
-      ? "/api/v1/inventory" + namespaced(namespace)
-      : "",
+    needsInventory ? "/api/v1/inventory" + namespaced(namespace) : "",
     revision,
     {
       ...inventoryChange,
       parameter: "section",
-      canMerge: (old) => !old.warnings.length,
+      canMerge: canRefreshSection,
       merge: mergeInventory,
     },
   );

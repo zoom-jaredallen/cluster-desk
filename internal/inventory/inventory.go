@@ -22,11 +22,12 @@ type StorageClassUsage struct {
 	RequestedGiB *float64 `json:"requestedGiB"`
 }
 type Snapshot struct {
-	BoundStorage *[]StorageClassUsage `json:"boundStorage,omitempty"`
-	Nodes        []Node               `json:"nodes"`
-	VMs          []VM                 `json:"vms"`
-	Disks        []Disk               `json:"disks"`
-	Warnings     []string             `json:"warnings"`
+	WarningDetails []client.InventoryWarning `json:"warningDetails,omitempty"`
+	BoundStorage   *[]StorageClassUsage      `json:"boundStorage,omitempty"`
+	Nodes          []Node                    `json:"nodes"`
+	VMs            []VM                      `json:"vms"`
+	Disks          []Disk                    `json:"disks"`
+	Warnings       []string                  `json:"warnings"`
 }
 type Node struct {
 	CapacityBasis string   `json:"capacityBasis"`
@@ -126,7 +127,7 @@ func ReadSection(ctx context.Context, client *http.Client, base, namespace strin
 	return readSnapshot(ctx, client, base, namespace, enabled, section, false)
 }
 
-func readSnapshot(ctx context.Context, client *http.Client, base, namespace string, enabled func(string) bool, section string, metricsOnly bool) (Snapshot, error) {
+func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace string, enabled func(string) bool, section string, metricsOnly bool) (Snapshot, error) {
 	if namespace != "" && (len(namespace) > 63 || !dnsLabel.MatchString(namespace)) {
 		return Snapshot{}, &APIError{400, "invalid namespace"}
 	}
@@ -162,10 +163,10 @@ func readSnapshot(ctx context.Context, client *http.Client, base, namespace stri
 		go func() {
 			defer wg.Done()
 			if i == 5 {
-				results[i] = claims.read(ctx, client, base+l.path, namespace, metricsOnly)
+				results[i] = claims.read(ctx, httpClient, base+l.path, namespace, metricsOnly)
 				return
 			}
-			results[i] = list(ctx, client, base+l.path)
+			results[i] = list(ctx, httpClient, base+l.path)
 		}()
 	}
 	wg.Wait()
@@ -177,6 +178,15 @@ func readSnapshot(ctx context.Context, client *http.Client, base, namespace stri
 	for i, r := range results {
 		if r.status == 0 && r.err == nil {
 			continue
+		}
+		warn := func(cause, text string) {
+			scope := "compute"
+			if lists[i].feature == "disks" {
+				scope = "disks"
+			}
+			message := lists[i].name + ": " + text
+			s.Warnings = append(s.Warnings, message)
+			s.WarningDetails = append(s.WarningDetails, client.InventoryWarning{Message: message, Section: scope, Cause: cause})
 		}
 		label := lists[i].name
 		if r.status == http.StatusUnauthorized {
@@ -190,11 +200,11 @@ func readSnapshot(ctx context.Context, client *http.Client, base, namespace stri
 			available = true
 		case r.status == http.StatusForbidden:
 			denied = true
-			s.Warnings = append(s.Warnings, label+": access denied")
+			warn("denied", "access denied")
 		case lists[i].optional && r.status == http.StatusNotFound:
-			s.Warnings = append(s.Warnings, label+": API is not installed")
+			warn("missing", "API is not installed")
 		case lists[i].optional && r.status == http.StatusServiceUnavailable:
-			s.Warnings = append(s.Warnings, label+": service unavailable")
+			warn("unavailable", "service unavailable")
 		default:
 			return Snapshot{}, &APIError{502, fmt.Sprintf("%s: Kubernetes returned HTTP %d", label, r.status)}
 		}

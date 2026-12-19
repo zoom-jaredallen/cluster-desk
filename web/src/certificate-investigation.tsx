@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { zoneFor } from "./certificate-health-model";
 import {
   ArrowRight,
@@ -7,7 +8,7 @@ import {
   GitBranch,
   Search,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type {
   Certificate,
   PKILog,
@@ -632,13 +633,7 @@ export function CertificateLogs({
     allowed && load ? "/api/v1/pki/logs?" + p : "",
     revision + tick,
   );
-  useEffect(() => {
-    if (!load || !live || result.error || !allowed) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) refresh((n) => n + 1);
-    }, 15_000);
-    return () => clearInterval(timer);
-  }, [allowed, live, load, result.error]);
+  useVisibleRefresh(load && live && !result.error && allowed ? 15000 : 0, () => refresh(n => n + 1));
 
   const rows = (result.data?.items || []).filter(
     (log) =>

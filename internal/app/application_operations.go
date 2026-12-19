@@ -3,7 +3,7 @@ package app
 import (
 	"encoding/json"
 	"maps"
-	"strings"
+
 	"sync"
 	"time"
 
@@ -110,21 +110,25 @@ func acceptApplication(db state.Store, rec applicationRecord) (applicationRecord
 }
 
 func readApplications(db state.Store, scope applicationScope, name, id string) ([]applicationRecord, error) {
-	return matchingApplications(db, func(rec applicationRecord) bool {
+	return matchingApplications(db, nil, func(rec applicationRecord) bool {
 		return (id != "" || rec.Operation.State != "superseded") && rec.Scope == scope && (name == "" || name == rec.Operation.Name) && (id == "" || id == rec.Operation.Id)
 	})
 }
 
-func matchingApplications(db state.Store, match func(applicationRecord) bool) ([]applicationRecord, error) {
+func matchingApplications(db state.Store, retired *retiredApplications, match func(applicationRecord) bool) ([]applicationRecord, error) {
 	rows := []applicationRecord{}
 	err := db.View(func(tx state.Tx) error {
-		return tx.Each(state.Meta, func(k string, v []byte) error {
-			if !strings.HasPrefix(k, applicationPrefix) {
+		return tx.EachPrefix(state.Meta, applicationPrefix, func(k string, v []byte) error {
+			if retired.unchanged(k, v) {
 				return nil
 			}
 			var rec applicationRecord
 			if json.Unmarshal(v, &rec) != nil || applicationPrefix+rec.Key != k {
 				return kube.E(503, "Installation records unavailable")
+			}
+			if retired != nil && rec.Operation.State == "superseded" {
+				retired.remember(k, v)
+				return nil
 			}
 			if match(rec) {
 				rows = append(rows, rec)

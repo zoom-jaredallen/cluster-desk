@@ -68,3 +68,29 @@ func BenchmarkSmallNode(b *testing.B) {
 		})
 	}
 }
+
+func TestSnapshotClassifiesWarnings(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "metrics.k8s.io"):
+			w.WriteHeader(404)
+		case strings.HasSuffix(r.URL.Path, "/persistentvolumeclaims"):
+			w.WriteHeader(403)
+		case strings.HasSuffix(r.URL.Path, "/datavolumes"):
+			w.WriteHeader(503)
+		default:
+			fmt.Fprint(w, `{"items":[]}`)
+		}
+	}))
+	defer up.Close()
+	s, err := Read(t.Context(), up.Client(), up.URL, "lab")
+	if err != nil || len(s.Warnings) != 3 || len(s.WarningDetails) != 3 {
+		t.Fatalf("snapshot %+v: %v", s, err)
+	}
+	for i, want := range []string{"compute/missing", "disks/unavailable", "disks/denied"} {
+		w := s.WarningDetails[i]
+		if w.Section+"/"+w.Cause != want || w.Message != s.Warnings[i] {
+			t.Errorf("got %+v, want %s", w, want)
+		}
+	}
+}

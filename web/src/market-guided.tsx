@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { CatalogIcon } from "./market-icon";
 import type { ReactNode } from "react";
@@ -19,10 +19,13 @@ import {
   operationStatus,
   samePin,
 } from "./market-intent";
-import { OperationView } from "./market-operation";
-import { chartOptions } from "./market-values";
-import { GuidedSetup, Website } from "./market-setup";
+import { chartOptions } from "./market-versions";
+import { Website } from "./market-website";
 import "./market-guided.css";
+
+const loadSetup = () => import("./market-setup");
+const GuidedSetup = lazy(() => loadSetup().then(m => ({ default: m.GuidedSetup })));
+const OperationView = lazy(() => import("./market-operation").then(m => ({ default: m.OperationView })));
 
 type Props = {
   query: string;
@@ -463,6 +466,8 @@ function Discover({
               {items.map((item, index) => {
                 const open = () => {
                   position.current = { key: key(item), y: window.scrollY };
+                  // Start the chunk alongside the detail read. React handles load errors on render.
+                  void loadSetup().catch(() => {});
                   choose(item);
                 };
                 const tags = [

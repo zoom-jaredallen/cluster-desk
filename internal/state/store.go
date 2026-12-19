@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -41,6 +42,7 @@ var ErrSchema = errors.New("unsupported or incomplete Cluster Desk database sche
 type Tx interface {
 	Get(bucket, key string) []byte
 	Each(bucket string, visit func(string, []byte) error) error
+	EachPrefix(bucket, prefix string, visit func(string, []byte) error) error
 	Newest(bucket string, visit func(string, []byte) bool)
 	Put(bucket, key string, value []byte) error
 	Delete(bucket, key string) error
@@ -61,6 +63,17 @@ func (t transaction) Delete(b, k string) error        { return t.b(b).Delete([]b
 func (t transaction) Each(b string, f func(string, []byte) error) error {
 	return t.b(b).ForEach(func(k, v []byte) error { return f(string(k), v) })
 }
+func (t transaction) EachPrefix(b, prefix string, visit func(string, []byte) error) error {
+	c := t.b(b).Cursor()
+	p := []byte(prefix)
+	for k, v := c.Seek(p); k != nil && bytes.HasPrefix(k, p); k, v = c.Next() {
+		if err := visit(string(k), v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t transaction) Newest(b string, visit func(string, []byte) bool) {
 	c := t.b(b).Cursor()
 	for k, v := c.Last(); k != nil; k, v = c.Prev() {
@@ -175,7 +188,17 @@ type ramTx struct {
 
 func (t ramTx) Get(b, k string) []byte { return bytes.Clone(t.data[b][k]) }
 func (t ramTx) Each(b string, f func(string, []byte) error) error {
-	for _, k := range slices.Sorted(maps.Keys(t.data[b])) {
+	return t.EachPrefix(b, "", f)
+}
+func (t ramTx) EachPrefix(b, prefix string, f func(string, []byte) error) error {
+	var keys []string
+	for k := range t.data[b] {
+		if strings.HasPrefix(k, prefix) {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
 		if e := f(k, t.Get(b, k)); e != nil {
 			return e
 		}

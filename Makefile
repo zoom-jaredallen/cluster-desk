@@ -72,3 +72,8 @@ developer-check:
 
 developer-kit: developer-check
 	bash scripts/package-developer.sh
+
+.PHONY: performance-local
+performance-local:
+	GOMAXPROCS=2 go test -p 1 -run '^$$' -bench 'Benchmark(InventoryReaders|ApplicationJournal)$$' -benchtime=30x -count=3 -benchmem ./internal/app
+	cd web && npm run build:ui && node --test --test-name-pattern='performance budget' tests/browser.test.mjs

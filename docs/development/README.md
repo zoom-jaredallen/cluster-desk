@@ -14,6 +14,8 @@ Use the [review template](../../.github/pull_request_template.md) for contributi
 
 See the [App Marketplace design and delivery plan](app-marketplace.md) for application templates, UI reviews, the official catalog and phased qualification.
 
+See the [performance and reliability plan](performance-reliability.md) for RC76 budgets, regression checks and small-node qualification.
+
 ## Project roles
 
 [Codex custom agents](https://developers.openai.com/codex/subagents) live in [.codex/agents](../../.codex/agents). Open a fresh session rooted in this trusted repository to pick up project instructions. The parent session retains its selected model. Choose Astra High as coordinator or Astra Extra High for planning. Name the roles explicitly when requesting delegation. If the client only exposes generic agents, supply the matching profile's instructions, model and effort explicitly where supported, or execute the roles sequentially. Record substitutions.

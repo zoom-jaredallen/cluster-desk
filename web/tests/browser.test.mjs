@@ -14113,3 +14113,7 @@ dnsSetupTests(dnsFixture, () => base);
 
 import { dnsExperienceTests } from "./dns-experience.mjs";
 dnsExperienceTests(dnsFixture, () => base);
+
+import { performanceTests, refreshTests } from "./performance.mjs";
+performanceTests(test, fixture, () => base, directory);
+refreshTests(test, fixture, () => base);

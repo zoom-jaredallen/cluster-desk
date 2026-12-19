@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.75",
+    "version": "1.5.0-rc.76",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -12852,6 +12852,15 @@
           "uid"
         ]
       },
+      "InventoryWarning": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string" },
+          "section": { "type": "string", "enum": ["compute", "disks"] },
+          "cause": { "type": "string", "enum": ["missing", "unavailable", "denied"] }
+        },
+        "required": ["message", "section", "cause"]
+      },
       "Snapshot": {
         "type": "object",
         "properties": {
@@ -12878,6 +12887,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "warningDetails": {
+            "type": "array",
+            "description": "Section and cause in the same order as warnings. Use a full refresh when absent or inconsistent with nonempty warnings.",
+            "items": { "$ref": "#/components/schemas/InventoryWarning" }
           },
           "boundStorage": {
             "type": "array",

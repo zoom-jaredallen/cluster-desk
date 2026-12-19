@@ -1,9 +1,10 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { ArrowUpCircle, Settings2, Trash2, Undo2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { marketParams, marketURL } from "./market-navigation";
 import { ApplicationWorkspace } from "./application-workspace";
-import { lazy, Suspense, useState, useEffect } from "react";
+import { lazy, Suspense, useState } from "react";
 import { AppIcon } from "./app-icon";
 import { apps } from "./market-charts";
 import { Drawer, Pair } from "./components";
@@ -51,13 +52,7 @@ export default function Applications({
     detail && url
       ? url + "?" + new URLSearchParams({ name: release, uid })
       : url;
-  useEffect(() => {
-    if (!detail || draft || !url) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) refresh((n) => n + 1);
-    }, 20000);
-    return () => clearInterval(timer);
-  }, [detail, draft, url]);
+  useVisibleRefresh(detail && !draft && url ? 20000 : 0, () => refresh(n => n + 1));
   const query = useData<ManagedList>(readURL, revision + tick);
   const list = query.url === readURL ? query.data : undefined;
   function edit(item: ManagedItem, action: string) {

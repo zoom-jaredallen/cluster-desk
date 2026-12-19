@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { Library } from "./desk-navigation";
 import { GitSettings } from "./git-vm";
@@ -226,11 +227,7 @@ function Tasks({ revision }: { revision: number }) {
   const running = r.data?.items.some((t) =>
     ["Queued", "Sending", "Requested"].includes(t.state),
   );
-  useEffect(() => {
-    if (!running) return;
-    const i = setInterval(() => set((x) => x + 1), 5000);
-    return () => clearInterval(i);
-  }, [running]);
+  useVisibleRefresh(running ? 5000 : 0, () => set(x => x + 1));
   const view = useRows({
     name: "power tasks",
     rows: r.data?.items ?? [],

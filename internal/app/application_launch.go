@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -111,11 +113,8 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 	if err != nil {
 		return
 	}
-	for i, rec := range rows {
-		if len(out.Items) >= 100 || ctx.Err() != nil {
-			out.Partial = true
-			return
-		}
+	checks := checkLaunchRoutes(ctx, len(rows), func(i int) client.LauncherApp {
+		rec := rows[i]
 		ns := rec.Scope.Namespace
 		v := routes[ns+"/"+rec.Operation.Name]
 		// Never choose between conflicting current records for a release.
@@ -123,21 +122,58 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 			return other.Scope == rec.Scope && other.Operation.Name == rec.Operation.Name
 		}
 		if i > 0 && matches(rows[i-1]) || i+1 < len(rows) && matches(rows[i+1]) {
-			continue
+			return client.LauncherApp{}
 		}
 		if rec.Operation.Package.Digest != v.PackageDigest || rec.Operation.UID == "" || rec.Operation.State != "endpointsReady" {
-			continue
+			return client.LauncherApp{}
 		}
 		live, err := observeApplication(ctx, k, rec)
 		if err != nil || live.observedService == "" {
-			continue
+			return client.LauncherApp{}
 		}
 		ingress, err := network.Ingresses(ns).Get(ctx, v.Ingress, meta.GetOptions{})
 		if err != nil {
-			continue
+			return client.LauncherApp{}
 		}
 		if url := v.address(live, ingress); url != "" {
-			out.Items = append(out.Items, client.LauncherApp{Namespace: ns, Name: v.Release, UID: live.Operation.UID, Chart: live.Operation.Package.Id, Status: "Ready", Address: url})
+			return client.LauncherApp{Namespace: ns, Name: v.Release, UID: live.Operation.UID, Chart: live.Operation.Package.Id, Status: "Ready", Address: url}
 		}
+
+		return client.LauncherApp{}
+	})
+	for _, app := range checks {
+		if app.Address == "" {
+			continue
+		}
+		if len(out.Items) >= 100 {
+			out.Partial = true
+			break
+		}
+		out.Items = append(out.Items, app)
 	}
+	if ctx.Err() != nil {
+		out.Partial = true
+	}
+}
+
+// Preserve namespace/release order, even when later checks finish first.
+// A slow controller shares one deadline with its peers. Never start one
+// goroutine per registered application.
+func checkLaunchRoutes(ctx context.Context, count int, check func(int) client.LauncherApp) []client.LauncherApp {
+	results := make([]client.LauncherApp, count)
+	var next atomic.Int64
+	var workers sync.WaitGroup
+	for range min(2, count) {
+		workers.Go(func() {
+			for ctx.Err() == nil {
+				i := int(next.Add(1) - 1)
+				if i >= count {
+					return
+				}
+				results[i] = check(i)
+			}
+		})
+	}
+	workers.Wait()
+	return results
 }

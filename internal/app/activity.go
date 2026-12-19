@@ -33,6 +33,7 @@ type ActivityEntry struct {
 	RequestID      string                        `json:"requestId"`
 }
 type Activity struct {
+	retired retiredApplications
 	db      state.Store
 	pending map[string]ActivityEntry
 	mu      sync.Mutex

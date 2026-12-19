@@ -11,7 +11,7 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 
-type Value = string | number | null | undefined;
+import { collator, orderedRows, statusCounts, type Value } from "./table-order";
 export type Column<T> = {
   initiallyHidden?: boolean;
   key: string;
@@ -29,22 +29,6 @@ export type Facet<T> = {
   options?: string[];
 };
 type Settings = Record<string, string>;
-const collator = new Intl.Collator(undefined, {
-  numeric: true,
-  sensitivity: "base",
-});
-const missing = (v: Value) =>
-  v == null || v === "" || (typeof v === "number" && !Number.isFinite(v));
-function compare(a: Value, b: Value, desc: boolean) {
-  if (missing(a) || missing(b)) return Number(missing(a)) - Number(missing(b));
-  return (
-    (desc ? -1 : 1) *
-    (typeof a === "number" && typeof b === "number"
-      ? a - b
-      : collator.compare(String(a), String(b)))
-  );
-}
-
 // Measure a page once per layout, never while scrolling or paging between
 // differently sized rows. Wrapped rows can scroll inside the same budget.
 function usePageFit(enabled: boolean, layoutKey: string, start: number) {
@@ -257,21 +241,8 @@ export function useRows<T>({
       .toLowerCase();
     return words.every((word) => text.includes(word));
   }
-  const matches = active
-    ? rows.filter((row) => matchesFilters(row))
-    : col ? rows.slice() : rows;
-
-  if (col) {
-    const key = col.sort ?? col.value;
-    const values = new Map<T, Value>();
-    for (const row of matches) values.set(row, key(row));
-    matches.sort((a, b) =>
-      compare(values.get(a), values.get(b), direction === "desc"),
-    );
-  }
   const group = groups.find((g) => g.key === settings.groupBy);
-  if (group)
-    matches.sort((a, b) => collator.compare(group.value(a), group.value(b)));
+  const matches = orderedRows(rows, active ? matchesFilters : undefined, col, direction, group);
   const sizes = [10, 25, 50, 100];
   const fixed = sizes.includes(Number(settings.size))
     ? Number(settings.size)
@@ -302,16 +273,11 @@ export function useRows<T>({
   const status = quickStatus
     ? facets.find((f) => f.key === "status")
     : undefined;
-  const quick = status && (
+  const totals = status && statusCounts(rows, status.value);
+  const quick = totals && (
     <div role="group" aria-label="VM status" className="inventory-status">
-      {["", "Running", "Stopped", "Other"].map((value) => {
-        const count = rows.filter(
-          (row) =>
-            !value ||
-            (value === "Other"
-              ? !["Running", "Stopped"].includes(status.value(row))
-              : status.value(row) === value),
-        ).length;
+      {(["", "Running", "Stopped", "Other"] as const).map((value) => {
+        const count = totals[value];
         return (
           <button
             type="button"

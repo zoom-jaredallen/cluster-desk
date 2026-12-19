@@ -1,3 +1,4 @@
+import { reviewState, validReview, type DraftReview } from "./market-review-state";
 import { useEffect, useRef, useState } from "react";
 import type {
   ApplicationAssessment,
@@ -28,40 +29,18 @@ import { useData } from "./use-data";
 import { OperationView } from "./market-operation";
 import { validNamespace } from "./model";
 import { CatalogIcon } from "./market-icon";
-import { ArrowLeft, CodeXml, ExternalLink, Server } from "lucide-react";
+import { Website } from "./market-website";
+import { chartOptions, newerStable } from "./market-versions";
+import { ArrowLeft, CodeXml, Server } from "lucide-react";
 import {
-  chartOptions,
   decodeValues,
   editable,
   encodeValues,
-  newerStable,
 } from "./market-values";
 import { stringify } from "yaml";
 import { ResourceSettings, useResources } from "./market-resources";
 import { CodePane, HelmEditor, Manifest } from "./market-helm";
 
-export function Website({ url }: { url?: string }) {
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    if (
-      u.protocol !== "https:" ||
-      u.username ||
-      u.password ||
-      u.hash ||
-      u.search
-    )
-      return null;
-    return (
-      <a target="_blank" rel="noopener noreferrer" href={u.href}>
-        {u.host}
-        <ExternalLink size={14} aria-hidden />
-      </a>
-    );
-  } catch {
-    return null;
-  }
-}
 function ChartVersion({
   detail,
   select,
@@ -349,7 +328,7 @@ function SetupForm({
     requestAnimationFrame(() => editButton.current?.focus());
   }
   const [tick, refresh] = useState(0);
-  const [review, setReview] = useState<ApplicationReview>();
+  const [review, setReview] = useState<DraftReview>();
   const [op, setOp] = useState<ApplicationOperation>();
   const [recover, recoverFrom] = useState<string | undefined>(
     saved?.recover ?? recovery?.id,
@@ -483,14 +462,9 @@ function SetupForm({
     ) &&
     draft.name.length <= 53;
   const key = JSON.stringify([ns, serialized, revision, tick]);
-  const assessment = plan?.key === key && complete ? plan.result : undefined;
-  const eligible = assessment?.state === "eligible" && !!assessment.planDigest;
-  const current =
-    review &&
-    eligible &&
-    assessment?.planDigest === review.assessment.planDigest
-      ? review
-      : undefined;
+  const { assessment, eligible, current } = reviewState(
+    key, complete, plan, review, recover, Date.now(),
+  );
   // Refresh the claim inventory while a reviewed volume binds.
   // Delayed binding is eligible immediately. Never repeat resource creation.
   const pendingClaim = resources.ready?.resources.find(
@@ -553,13 +527,13 @@ function SetupForm({
       setError("Review expired or inputs changed. Check settings again.");
       refresh((t) => t + 1);
     }
-    if (!current || !Number.isFinite(Date.parse(review.expiresAt))) {
+    if (!current) {
       invalidate();
       return;
     }
     const timer = setTimeout(
       invalidate,
-      Math.max(0, Date.parse(review.expiresAt) - Date.now()),
+      Math.max(0, Date.parse(current.expiresAt) - Date.now()),
     );
     return () => clearTimeout(timer);
   }, [review, current]);
@@ -637,14 +611,9 @@ function SetupForm({
         planDigest: assessment.planDigest,
         recoverOperation: recover,
       });
-      if (
-        next.assessment.state !== "eligible" ||
-        next.assessment.planDigest !== assessment.planDigest ||
-        !next.reviewToken ||
-        next.recoverOperation !== recover
-      )
+      if (!validReview(next, assessment.planDigest, recover, Date.now()))
         throw Error("The plan changed. Review it again.");
-      setReview(next);
+      setReview({ key, result: next });
     } catch (e) {
       stale(e);
     } finally {
@@ -654,7 +623,7 @@ function SetupForm({
   }
   async function confirm(replay?: ApplicationConfirmation) {
     if (lock.current || (!replay && !current)) return;
-    if (!replay && current && Date.parse(current.expiresAt) <= Date.now()) {
+    if (!replay && current && !validReview(current, assessment?.planDigest, recover, Date.now())) {
       stale(Error("Review expired. Check settings again."));
       return;
     }

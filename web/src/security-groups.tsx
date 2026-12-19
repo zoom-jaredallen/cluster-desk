@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { GroupHistory } from "./group-history";
 import { starters } from "./group-templates";
 import { useEvidence } from "./group-evidence";
@@ -722,18 +723,7 @@ function Workspace({
   const state = edit?.state || result.data;
   const monitor =
     route?.view === "Interfaces" && !route.id && !edit && !review && !busy;
-  useEffect(() => {
-    if (!monitor) return;
-    const update = () => {
-      if (!document.hidden) refresh((n) => n + 1);
-    };
-    const timer = setInterval(update, 30000);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [monitor]);
+  useVisibleRefresh(monitor ? 30000 : 0, () => refresh(n => n + 1));
   useEffect(() => {
     setReview(undefined);
     setEdit(undefined);

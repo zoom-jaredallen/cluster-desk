@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"fmt"
+	"io"
 	"io/fs"
 	"k8s.io/apimachinery/pkg/util/version"
 	"log"
@@ -78,6 +81,7 @@ type previewFeed struct {
 	host         *Discovery
 	key          ed25519.PublicKey
 	path, digest string
+	size         int64
 	body         previewBody
 	source       *source
 }
@@ -107,10 +111,7 @@ func (d *Discovery) SubscribePreview(ctx context.Context, path string) {
 	go func() {
 		for ctx.Err() == nil {
 			check, cancel := context.WithTimeout(ctx, 90*time.Second)
-			data, err := fetchPreview(check)
-			if err == nil {
-				err = feed.accept(check, data)
-			}
+			err := feed.syncPreview(check, registryRead)
 			cancel()
 			if err != nil {
 				log.Printf("Marketplace Preview refresh failed, retaining verified catalog: %v", err)
@@ -124,6 +125,38 @@ func (d *Discovery) SubscribePreview(ctx context.Context, path string) {
 	}()
 }
 
+func (f *previewFeed) syncPreview(ctx context.Context, read registryReader) error {
+	data, err := previewLayer(ctx, read, f.available)
+	if err != nil || data == nil {
+		return err
+	}
+	return f.accept(ctx, data)
+}
+
+// An unchanged manifest alone is insufficient. Check both the accepted
+// in-memory layer and, when configured, the restart copy. Stream the digest
+// without retaining a second catalog or holding the publication lock.
+func (f *previewFeed) available(digest string, size int64) bool {
+	f.host.refresh.Lock()
+	verified := f.source != nil && f.digest == digest && f.size == size
+	f.host.refresh.Unlock()
+	if !verified || f.path == "" {
+		return verified
+	}
+	info, err := os.Lstat(f.path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+		return false
+	}
+	file, err := os.Open(f.path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	sum := sha256.New()
+	n, err := io.Copy(sum, io.LimitReader(file, size+1))
+	return err == nil && n == size && fmt.Sprintf("sha256:%x", sum.Sum(nil)) == digest
+}
+
 func (f *previewFeed) accept(ctx context.Context, data []byte) error {
 	return f.update(ctx, data, true)
 }
@@ -135,6 +168,10 @@ func (f *previewFeed) update(ctx context.Context, data []byte, persist bool) err
 	}
 	digest := hash(data)
 	if digest == f.digest {
+		// syncPreview fetched this verified layer again to repair the restart copy.
+		if persist && f.path != "" {
+			return savePreview(f.path, data)
+		}
 		return nil
 	}
 	var e envelope
@@ -188,7 +225,7 @@ func (f *previewFeed) update(ctx context.Context, data []byte, persist bool) err
 			return err
 		}
 	}
-	f.source, f.body, f.digest = src, b, digest
+	f.source, f.body, f.digest, f.size = src, b, digest, int64(len(data))
 	f.merge(f.local.current())
 	log.Printf("Marketplace Preview revision %d verified (%d apps, %d qualified profiles)", b.Revision, len(src.rows), checked)
 	return nil

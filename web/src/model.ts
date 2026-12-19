@@ -137,10 +137,11 @@ export function quantityGiB(value: string): number | null {
   return Number.isFinite(bytes) ? bytes / 1024 ** 3 : null;
 }
 export const arch = (name: string) => (name ? name.toUpperCase() : "Unknown");
+const metricNumber = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 1,
+});
 export const fmt = (n: number | null | undefined) =>
-  n == null
-    ? "Unavailable"
-    : Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
+  n == null ? "Unavailable" : metricNumber.format(n);
 
 const sizeNumber = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 2,

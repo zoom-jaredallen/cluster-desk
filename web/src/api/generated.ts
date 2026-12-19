@@ -495,11 +495,18 @@ export type Disk = {
   provisioningNode?: string;
 };
 
+export type InventoryWarning = {
+  message: string;
+  section: "compute" | "disks";
+  cause: "missing" | "unavailable" | "denied";
+};
+
 export type Snapshot = {
   nodes: Array<Node>;
   vms: Array<VM>;
   disks: Array<Disk>;
   warnings: Array<string>;
+  warningDetails?: Array<InventoryWarning>;
   boundStorage?: Array<StorageClassUsage>;
 };
 

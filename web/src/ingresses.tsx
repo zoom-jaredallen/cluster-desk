@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { ArrowRight, Plus, RefreshCw, Route, Unplug } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
@@ -291,16 +292,7 @@ export function Ingresses({
     pending?.namespace === route.ns && pending?.name === route.name;
   const row = details.data;
 
-  useEffect(() => {
-    if (editing) return;
-    const timer = window.setInterval(
-      () => {
-        if (!document.hidden) refresh((n) => n + 1);
-      },
-      isPending ? 3000 : 30000,
-    );
-    return () => window.clearInterval(timer);
-  }, [editing, isPending]);
+  useVisibleRefresh(editing ? 0 : isPending ? 3000 : 30000, () => refresh(n => n + 1));
 
   useEffect(() => {
     if (!isPending || details.busy) return;

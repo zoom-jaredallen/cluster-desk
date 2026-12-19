@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import {
   decodeValues,
   encodeValues,
-  chartOptions,
-  newerStable,
 } from "../src/market-values.ts";
+import { chartOptions, newerStable } from "../src/market-versions.ts";
 const fields = [
   {
     profile: "p",

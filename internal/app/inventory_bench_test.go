@@ -50,14 +50,21 @@ func BenchmarkInventoryReaders(b *testing.B) {
 		io.WriteString(w, page)
 	}))
 	defer up.Close()
+	// Keep one HTTP/1.1 connection per concurrent fixture list. With five
+	// independent readers the default idle pool exhausts loopback ports in
+	// sustained runs. This is a benchmark setting, not a cluster tuning knob.
+	up.Client().Transport.(*http.Transport).MaxIdleConnsPerHost = 5 * 6
 	api := httptest.NewServer((&Server{Mode: "cluster", Cluster: &kube.Connection{Base: up.URL, Transport: up.Client().Transport}}).Handler())
 	defer api.Close()
+	api.Client().Transport.(*http.Transport).MaxIdleConnsPerHost = 5
 	for _, tc := range []struct {
 		name     string
 		readers  int
 		distinct bool
+		section  string
 	}{
-		{"solo", 1, false}, {"shared", 5, false}, {"distinct", 5, true},
+		{"solo", 1, false, ""}, {"shared", 5, false, ""}, {"distinct", 5, true, ""},
+		{"compute", 1, false, "&section=compute"}, {"disks", 1, false, "&section=disks"},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			lists.Store(0)
@@ -66,7 +73,7 @@ func BenchmarkInventoryReaders(b *testing.B) {
 				var wg sync.WaitGroup
 				for i := range tc.readers {
 					wg.Go(func() {
-						req, _ := http.NewRequestWithContext(b.Context(), "GET", api.URL+"/api/v1/inventory?namespace=lab", nil)
+						req, _ := http.NewRequestWithContext(b.Context(), "GET", api.URL+"/api/v1/inventory?namespace=lab"+tc.section, nil)
 						token := "fixture"
 						if tc.distinct {
 							token += strconv.Itoa(i)
@@ -79,7 +86,7 @@ func BenchmarkInventoryReaders(b *testing.B) {
 						}
 						defer resp.Body.Close()
 						n, err := io.Copy(io.Discard, resp.Body)
-						if resp.StatusCode != 200 || n < 10000 || err != nil {
+						if resp.StatusCode != 200 || n < 100 || (tc.section == "" && n < 10000) || err != nil {
 							b.Errorf("inventory: %d %d %v", resp.StatusCode, n, err)
 						}
 					})

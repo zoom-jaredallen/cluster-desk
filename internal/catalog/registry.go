@@ -46,8 +46,16 @@ func registryRead(ctx context.Context, url, token string, limit int64) ([]byte, 
 	return data, nil
 }
 
+type registryReader func(context.Context, string, string, int64) ([]byte, error)
+
 func fetchPreview(ctx context.Context) ([]byte, error) {
-	data, err := registryRead(ctx, "https://ghcr.io/token?service=ghcr.io&scope=repository:"+previewRepo+":pull", "", 16<<10)
+	return previewLayer(ctx, registryRead, nil)
+}
+
+// A nil layer is returned only after the caller confirms that the exact
+// descriptor is already available from its verified snapshot.
+func previewLayer(ctx context.Context, read registryReader, available func(string, int64) bool) ([]byte, error) {
+	data, err := read(ctx, "https://ghcr.io/token?service=ghcr.io&scope=repository:"+previewRepo+":pull", "", 16<<10)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +63,7 @@ func fetchPreview(ctx context.Context) ([]byte, error) {
 	if json.Unmarshal(data, &auth) != nil || auth.Token == "" {
 		return nil, ErrSource
 	}
-	data, err = registryRead(ctx, previewBase+"/manifests/preview", auth.Token, 64<<10)
+	data, err = read(ctx, previewBase+"/manifests/preview", auth.Token, 64<<10)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +82,10 @@ func fetchPreview(ctx context.Context) ([]byte, error) {
 	if layer.MediaType != "application/vnd.clusterdesk.preview.v1+json" || !sumID.MatchString(layer.Digest) || layer.Size < 1 || layer.Size > previewLimit {
 		return nil, ErrSource
 	}
-	data, err = registryRead(ctx, previewBase+"/blobs/"+layer.Digest, auth.Token, layer.Size)
+	if available != nil && available(layer.Digest, layer.Size) {
+		return nil, nil
+	}
+	data, err = read(ctx, previewBase+"/blobs/"+layer.Digest, auth.Token, layer.Size)
 	if err != nil {
 		return nil, err
 	}

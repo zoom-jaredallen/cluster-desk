@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useVisibleRefresh } from "./use-visible-refresh";
+import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type {
   ManagedItem,
@@ -57,13 +58,7 @@ export default function Recovery({
     (j) => j.detail === "catalog" && j.source === repo,
   );
   const pending = jobs.some((j) => ["Pending", "Running"].includes(j.status));
-  useEffect(() => {
-    if (!pending || draft) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) bump((n) => n + 1);
-    }, 8000);
-    return () => clearInterval(timer);
-  }, [pending, draft]);
+  useVisibleRefresh(pending && !draft ? 8000 : 0, () => bump(n => n + 1));
   function start(action: string) {
     const source = ["backup", "schedule"].includes(action)
       ? item

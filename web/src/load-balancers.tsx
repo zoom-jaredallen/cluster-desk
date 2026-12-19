@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import {
   Check,
@@ -573,16 +574,7 @@ export function LoadBalancers({
       history.replaceState(history.state, "", lbBack());
   }
 
-  useEffect(() => {
-    if (!name) return;
-    const id = setInterval(
-      () => {
-        if (!document.hidden && !editor) set((n) => n + 1);
-      },
-      withdrawing ? 3000 : 30000,
-    );
-    return () => clearInterval(id);
-  }, [editor, name, withdrawing]);
+  useVisibleRefresh(!name || editor ? 0 : withdrawing ? 3000 : 30000, () => set(n => n + 1));
   const detail = useData<LBService>(
     name && ns ? lbPath(ns) + "/" + encodeURIComponent(name) : "",
     revision + tick,

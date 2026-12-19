@@ -11,7 +11,7 @@ type Incremental<T> = {
   revision: number;
   filter: string;
   parameter: "section" | "kind";
-  canMerge: (old: T) => boolean;
+  canMerge: (old: T, filter: string) => boolean;
   merge: (old: T, next: T, filter: string) => T | undefined;
 };
 export function useData<T>(
@@ -48,7 +48,7 @@ export function useData<T>(
       let status: number | undefined;
       try {
         const partial =
-          change && current !== undefined && filter && change.canMerge(current);
+          change && current !== undefined && filter && change.canMerge(current, filter);
         const target = partial
           ? `${url}${url.includes("?") ? "&" : "?"}${change.parameter}=${encodeURIComponent(filter)}`
           : url;
@@ -72,10 +72,12 @@ export function useData<T>(
           options.signal?.throwIfAborted();
           response = await fetch(target, options);
         }
+        if (controller.signal.aborted) return;
         status = response.status;
         if (!response.ok) {
           if (partial && [403, 404].includes(response.status)) {
             current = undefined;
+            setResult({ url, busy: true });
             pending = true;
             return;
           }
@@ -102,6 +104,7 @@ export function useData<T>(
             ? change.merge(current, next, filter)
             : next;
         if (data === undefined) {
+          if (!controller.signal.aborted) setResult({ url, busy: true });
           current = undefined;
           pending = true;
           return;

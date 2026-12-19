@@ -25,11 +25,11 @@ func (e *installationEngine) accessibleApplications(r *http.Request, k *kube.Cli
 		return nil, false, kube.E(503, "A persistent installation journal and cluster identity are required")
 	}
 	actor := s.principal(r).actor
-	rows, err := matchingApplications(s.Activity.db, func(rec applicationRecord) bool {
+	rows, err := s.Activity.retired.current(s.Activity.db, func(rec applicationRecord) bool {
 		scope := rec.Scope
 		ns := scope.Namespace
 		return scope.Actor == actor && scope.Cluster == s.ClusterName && scope.Mode == s.Mode &&
-			rec.Operation.State != "superseded" && rec.Operation.Namespace == ns && kube.Label(ns) && !reservedNamespace(ns) &&
+			rec.Operation.Namespace == ns && kube.Label(ns) && !reservedNamespace(ns) &&
 			(s.Mode == "local" || s.managesNamespace(r, ns)) && (include == nil || include(rec))
 	})
 	if err != nil {

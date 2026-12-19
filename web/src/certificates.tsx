@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { IconButton } from "./vm-tool-button";
 import {useVisitedResource} from "./visited-resource";
@@ -220,10 +221,7 @@ function CertificateDirectory({
   const health = query.get("tab") === "health",
     risk = query.get("risk") || "";
   const [clock, setClock] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setClock(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
+  useVisibleRefresh(30000, () => setClock(Date.now()));
   const now = Math.max(clock, result.sampled?.getTime() || 0);
   const next = items
     .flatMap((c) =>
@@ -1103,13 +1101,7 @@ function CertificateDetail({
       c.status === "pending" ||
       c.renewal === "renewing" ||
       (c.status === "unknown" && c.source === "clusterDesk"));
-  useEffect(() => {
-    if (!observing || result.error || view === "logs") return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) refresh((n) => n + 1);
-    }, 8000);
-    return () => clearInterval(timer);
-  }, [observing, result.error, view]);
+  useVisibleRefresh(observing && !result.error && view !== "logs" ? 8000 : 0, () => refresh(n => n + 1));
   if (replaced)
     return (
       <p role="alert">

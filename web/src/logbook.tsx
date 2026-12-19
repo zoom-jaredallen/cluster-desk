@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import {
   useCallback,
   useEffect,
@@ -140,13 +141,9 @@ function useLogSearch() {
   }
 
   useEffect(() => () => request.current?.abort(), []);
-  useEffect(() => {
-    if (!applied || !auto) return;
-    const timer = window.setInterval(() => {
-      if (!request.current && !document.hidden) void read(applied, true);
-    }, refreshInterval);
-    return () => window.clearInterval(timer);
-  }, [applied, auto, read]);
+  useVisibleRefresh(applied && auto ? refreshInterval : 0, () => {
+    if (applied && !request.current) void read(applied, true);
+  });
 
   return {
     result,

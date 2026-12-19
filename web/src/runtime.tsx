@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { PermissionButton } from "./permission-button";
 import { useEffect, useRef, useState } from "react";
@@ -105,20 +106,11 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
 
   // Keep reviewed revisions stable while the operator decides. Poll only while
   // a transfer is active or we are waiting for KubeVirt to publish its state.
-  useEffect(() => {
-    if (
-      busy ||
-      cancelling ||
-      confirm ||
-      error ||
-      (!review?.migration?.active && Date.now() > watchUntil)
-    )
-      return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden && !readInFlight.current) refresh((n) => n + 1);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [busy, cancelling, confirm, error, review, watchUntil]);
+  const tracking = !busy && !cancelling && !confirm && !error &&
+    (review?.migration?.active || Date.now() <= watchUntil);
+  useVisibleRefresh(tracking ? 5000 : 0, () => {
+    if (!readInFlight.current) refresh(n => n + 1);
+  });
 
   async function cancelTransfer() {
     const m = review?.migration;

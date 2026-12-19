@@ -496,12 +496,19 @@ type Disk struct {
 	ProvisioningNode string `json:"provisioningNode,omitempty"`
 }
 
+type InventoryWarning struct {
+	Message string `json:"message"`
+	Section string `json:"section"`
+	Cause   string `json:"cause"`
+}
+
 type Snapshot struct {
-	Nodes        []Node              `json:"nodes"`
-	VMs          []VM                `json:"vms"`
-	Disks        []Disk              `json:"disks"`
-	Warnings     []string            `json:"warnings"`
-	BoundStorage []StorageClassUsage `json:"boundStorage,omitempty"`
+	Nodes          []Node              `json:"nodes"`
+	VMs            []VM                `json:"vms"`
+	Disks          []Disk              `json:"disks"`
+	Warnings       []string            `json:"warnings"`
+	WarningDetails []InventoryWarning  `json:"warningDetails,omitempty"`
+	BoundStorage   []StorageClassUsage `json:"boundStorage,omitempty"`
 }
 
 type ModuleItem struct {

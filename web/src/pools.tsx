@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { PermissionButton } from "./permission-button";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
@@ -74,13 +75,7 @@ export function PoolsDrawer({
   const pool = result.data?.items.find((p) => p.uid === selected);
   const write =
     canAdminister(session) && canWrite(session, ns) && !!result.data?.available;
-  useEffect(() => {
-    if (!url || review || view === "create") return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) tick((n) => n + 1);
-    }, 10000);
-    return () => window.clearInterval(timer);
-  }, [url, review, view]);
+  useVisibleRefresh(url && !review && view !== "create" ? 10000 : 0, () => tick(n => n + 1));
   useEffect(() => {
     heading.current?.focus();
   }, [view, review]);

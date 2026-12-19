@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { Actions } from "./longhorn-actions";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -115,17 +116,12 @@ export function Workspace({
     rev,
   );
   const [pulse, poll] = useState(0);
-  useEffect(() => {
-    if (!enabled || (!dashboard && kind !== "events" && kind !== "tasks"))
-      return;
-    const id = setInterval(
-      () => {
-        if (!document.hidden) poll((v) => v + 1);
-      },
-      kind === "tasks" ? 5000 : 30000,
-    );
-    return () => clearInterval(id);
-  }, [enabled, dashboard, kind]);
+  useVisibleRefresh(
+    enabled && (dashboard || kind === "events" || kind === "tasks")
+      ? kind === "tasks" ? 5000 : 30000
+      : 0,
+    () => poll(v => v + 1),
+  );
   const events = useCollection(
     read(dashboard || kind === "events" ? "events" : ""),
     rev + pulse,

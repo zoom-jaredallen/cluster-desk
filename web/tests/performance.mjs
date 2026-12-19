@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import { mkdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+
+// Use the production assets and the same in-memory API as the navigation suite.
+export function performanceTests(test, fixture, base, directory) {
+  if (process.env.DESK_TABLE_PROFILE === "1") tableProfile(test, fixture, base);
+  const captures = process.env.DESK_PERF_CAPTURES;
+  const routes = [
+    ["dashboard", "", 180000],
+    ["fallback", "marketplace", 205000],
+    ["signed", "marketplace", 215000],
+    ["installed", "marketplace?view=directory", 225000],
+  ];
+  for (const [name, path, budget] of routes) {
+    test("performance budget " + name, async (t) => {
+      const { page } = await fixture(t);
+      const signed = name === "signed" || name === "installed";
+      if (signed) {
+        await page.route("**/api/v1/session", (r) =>
+          r.fulfill({
+            json: {
+              authenticated: true,
+              mode: "local",
+              writable: true,
+              clusterName: "Test",
+              applicationCatalog: true,
+              applicationAdmin: true,
+              persistentState: true,
+              loginURL: "",
+              uploadConfigured: false,
+            },
+          }),
+        );
+        await page.route("**/api/v1/marketplace/applications?*", (r) =>
+          r.fulfill({
+            json: {
+              items: Array.from({ length: 25 }, (_, i) => ({
+                id: "item-" + i,
+                title: "Tool " + i,
+                version: "1.0.0",
+                digest: "sha256:" + i.toString(16).padStart(64, "0"),
+                publisher: "lab",
+                repository: "pilot",
+                architectures: ["arm64", "amd64"],
+                categories: ["Home"],
+                website: "https://example.com/",
+                description: "A test application.",
+              })),
+              warnings: [],
+              categories: ["Home"],
+            },
+          }),
+        );
+        await page.route("**/api/v1/management/app-installs", (r) =>
+          r.fulfill({ json: { items: [], partial: false } }),
+        );
+      }
+      const failed = [];
+      page.on("response", (r) => {
+        if (/\.(css|js)$/.test(r.url()) && !r.ok()) failed.push(r.url());
+      });
+      await page.goto(base() + "/#/" + path);
+      if (name === "dashboard")
+        await page
+          .getByRole("heading", { name: "Dashboard", exact: true })
+          .waitFor();
+      if (name === "signed")
+        await page.getByRole("button", { name: "View Tool 24" }).waitFor();
+      if (name === "fallback")
+        await page.getByText(/No signed applications/).waitFor();
+      if (name === "installed")
+        await page.getByText("Cluster controllers", { exact: true }).waitFor();
+      await page.waitForLoadState("networkidle");
+      assert.deepEqual(failed, []);
+      const paths = await page.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .map((r) => new URL(r.name))
+          .filter(
+            (u) =>
+              u.origin === location.origin && /\.(js|css)$/.test(u.pathname),
+          )
+          .map((u) => u.pathname),
+      );
+      const files = [...new Set(paths)];
+      assert.ok(
+        files.some((p) => p.startsWith("/assets/app-") && p.endsWith(".js")),
+      );
+      const sizes = await Promise.all(
+        files.map((p) => stat(join(directory, p + ".gz"))),
+      );
+      const bytes = sizes.reduce((sum, f) => sum + f.size, 0);
+      t.diagnostic(name + " gzip bytes " + bytes + " requests " + paths.length);
+      if (captures && (name === "signed" || name === "fallback")) {
+        await mkdir(captures, { recursive: true });
+        for (const width of [390, 1440, 2880]) {
+          await page.setViewportSize({ width, height: 1000 });
+          for (const colorScheme of ["light", "dark"]) {
+            await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+            await page.evaluate(() =>
+              document.fonts.ready.then(
+                () =>
+                  new Promise((resolve) =>
+                    requestAnimationFrame(() =>
+                      requestAnimationFrame(() => resolve()),
+                    ),
+                  ),
+              ),
+            );
+            await page.locator("main").screenshot({
+              path: join(
+                captures,
+                name + "-" + width + "-" + colorScheme + ".png",
+              ),
+              animations: "disabled",
+            });
+          }
+        }
+      }
+      assert.ok(bytes <= budget, name + " exceeded " + budget + " bytes");
+      assert.deepEqual(
+        files.filter((p) => /\/market-(helm|setup|operation)-/.test(p)),
+        [],
+      );
+    });
+  }
+}
+
+export function refreshTests(test, fixture, base) {
+  test("inventory refresh isolates metrics warnings, reconciles gaps and suspends hidden streams", async (t) => {
+    const { page } = await fixture(t);
+    await page.addInitScript(() => {
+      window.streams = [];
+      window.EventSource = class extends EventTarget {
+        constructor() {
+          super();
+          window.streams.push(this);
+        }
+        close() {
+          this.closed = true;
+        }
+      };
+      window.availability = (hidden, online) => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          value: hidden,
+        });
+        Object.defineProperty(navigator, "onLine", {
+          configurable: true,
+          value: online,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event(online ? "online" : "offline"));
+        window.dispatchEvent(new Event("focus"));
+      };
+      window.invalidate = (resources) =>
+        window.streams.at(-1).dispatchEvent(
+          new MessageEvent("invalidate", {
+            data: JSON.stringify({ resources }),
+          }),
+        );
+    });
+    const reads = [];
+    let deny = false;
+    const message = "Node metrics: API is not installed";
+    await page.route("**/api/v1/inventory*", async (r) => {
+      const section = new URL(r.request().url()).searchParams.get("section");
+      reads.push(section);
+      if (deny && section)
+        return r.fulfill({ status: 403, json: { message: "denied" } });
+      return r.fulfill({
+        json: {
+          nodes: [],
+          disks: [],
+          vms: [],
+          warnings: section ? [] : [message],
+          warningDetails: section
+            ? []
+            : [{ section: "compute", cause: "missing", message }],
+        },
+      });
+    });
+    await page.goto(base() + "/#/");
+    const warning = page.getByText(message, { exact: true });
+    await warning.waitFor({ state: "attached" });
+    const event = async (resources) => {
+      const reply = page.waitForResponse((r) =>
+        r.url().includes("/api/v1/inventory"),
+      );
+      await page.evaluate((keys) => window.invalidate(keys), resources);
+      await (await reply).finished();
+    };
+    for (let i = 0; i < 3; i++) await event(["disks"]);
+    assert.deepEqual(reads, [null, "disks", "disks", "disks"]);
+    assert.equal(await warning.count(), 1);
+    await event(["nodes", "disks"]);
+    assert.equal(reads.at(-1), null);
+    deny = true;
+    const full = page.waitForResponse((r) =>
+      r.url().endsWith("/api/v1/inventory"),
+    );
+    await event(["disks"]);
+    await full;
+    assert.deepEqual(reads.slice(-2), ["disks", null]);
+    await page.evaluate(() => {
+      window.invalidate(["disks"]);
+      window.availability(true, false);
+      window.availability(false, false);
+      window.invalidate(["disks"]);
+    });
+    await page.waitForTimeout(900);
+    assert.equal(reads.length, 7);
+    const resumed = page.waitForResponse((r) =>
+      r.url().endsWith("/api/v1/inventory"),
+    );
+    await page.evaluate(() => window.availability(false, true));
+    await resumed;
+    assert.equal(await page.evaluate(() => window.streams.length), 2);
+    assert.equal(reads.length, 8);
+    await page.goto(base() + "/#/marketplace");
+    await page.waitForFunction(() => window.streams.every((s) => s.closed));
+    assert.equal(await page.evaluate(() => window.streams.length), 2);
+  });
+}
+
+// Optional timing experiment. Keep noisy wall-clock observations out of CI.
+// Two animation frames include a paint opportunity after the input handler.
+// This measures the local table update and is not a field INP measurement.
+function tableProfile(test, fixture, base) {
+  for (const count of [100, 1000, 5000]) {
+    test("table profile " + count, async (t) => {
+      const { page, nodes } = await fixture(t);
+      for (let i = 1; i < count; i++)
+        nodes.push({ ...nodes[0], name: "host-" + i, cpuUsedCores: i });
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await page.goto(base());
+      const hosts = page.getByRole("table", { name: "dashboard hosts" });
+      const sort = hosts.getByRole("button", {
+        name: "Sort by CPU",
+        exact: true,
+      });
+      await sort.press("Enter");
+      await sort.press("Space");
+      const search = page.getByLabel("Search dashboard hosts");
+      const last = "host-" + (count - 1);
+      assert.equal(
+        await hosts.locator("tbody .resource-name").first().innerText(),
+        last,
+      );
+      const samples = [];
+      for (let i = 0; i < 22; i++) {
+        await search.evaluate((el) => {
+          window.tableUpdated = new Promise((resolve) => {
+            el.addEventListener(
+              "input",
+              () => {
+                const start = performance.now();
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() =>
+                    resolve(performance.now() - start),
+                  ),
+                );
+              },
+              { once: true },
+            );
+          });
+        });
+        await search.fill(i % 2 ? "" : last);
+        const ms = await page.evaluate(() => window.tableUpdated);
+        const rows = await hosts.locator("tbody tr").count();
+        assert.ok(i % 2 ? rows > 1 && rows <= 100 : rows === 1);
+        if (i >= 2) samples.push(ms);
+      }
+      samples.sort((a, b) => a - b);
+      t.diagnostic(
+        "4x CPU, 20 inputs, ms p50 " +
+          samples[9].toFixed(1) +
+          " p95 " +
+          samples[18].toFixed(1),
+      );
+    });
+  }
+}
