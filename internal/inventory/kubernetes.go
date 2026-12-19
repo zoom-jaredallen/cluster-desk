@@ -23,7 +23,7 @@ type volume struct {
 type storageSpec struct {
 	VolumeMode       string
 	StorageClassName string
-	Resources        struct{ Requests map[string]string }
+	Resources        struct{ Requests struct{ Storage string } }
 }
 
 // Decode only the fields the UI may return, never the whole object to a generic
@@ -39,8 +39,7 @@ type object struct {
 		}
 		OwnerReferences []ownerReference
 		Annotations     struct {
-			Format       string `json:"clusterdesk.local/format"`
-			SelectedNode string `json:"volume.kubernetes.io/selected-node"`
+			Format string `json:"clusterdesk.local/format"`
 		}
 	}
 	Spec struct {
@@ -58,10 +57,8 @@ type object struct {
 				Domain  bootDomain
 			}
 		}
-		StorageClassName string
-		Resources        struct{ Requests map[string]string }
-		Storage, PVC     *storageSpec
-		Source           struct{ Blank, HTTP, Registry, PVC *struct{} }
+		Storage, PVC *storageSpec
+		Source       struct{ Blank, HTTP, Registry, PVC *struct{} }
 	}
 	Status struct {
 		NodeName, Phase, PrintableStatus, Progress string
@@ -79,13 +76,21 @@ type object struct {
 type listResult struct {
 	cursor string
 	status int
-	items  []object
+	items  []*object
 	err    error
 }
 
 func listPage(ctx context.Context, c *http.Client, endpoint, cursor string, limit int) listResult {
-	var items []object
+	// Let the decoder grow a slice of pointers instead of repeatedly copying
+	// every wide object. Empty and short pages pay only for actual rows.
+	var items []*object
 	r := decodePage(ctx, c, endpoint, cursor, limit, &items)
+	for i, item := range items {
+		if item == nil {
+			// Preserve the zero value previously decoded for a JSON null.
+			items[i] = &object{}
+		}
+	}
 	r.items = items
 	return r
 }
@@ -127,7 +132,7 @@ func decodePage[T any](ctx context.Context, c *http.Client, endpoint, cursor str
 }
 
 func list(ctx context.Context, c *http.Client, endpoint string) listResult {
-	items := []object{}
+	items := []*object{}
 	cursor := ""
 	for page := 0; page < 100; page++ {
 		result := listPage(ctx, c, endpoint, cursor, 100)
@@ -151,17 +156,25 @@ var quantityRE = regexp.MustCompile(`^([+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[e
 var units = map[string]float64{"": 1, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15, "E": 1e18, "Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50, "Ei": 1 << 60}
 
 func quantity(q string, divisor float64) *float64 {
+	value, ok := quantityValue(q, divisor)
+	if !ok {
+		return nil
+	}
+	return &value
+}
+
+func quantityValue(q string, divisor float64) (float64, bool) {
 	m := quantityRE.FindStringSubmatch(q)
 	if m == nil {
-		return nil
+		return 0, false
 	}
 	n, err := strconv.ParseFloat(m[1], 64)
 	if err != nil {
-		return nil
+		return 0, false
 	}
 	result := n * units[m[2]] / divisor
 	if math.IsInf(result, 0) || math.IsNaN(result) {
-		return nil
+		return 0, false
 	}
-	return &result
+	return result, true
 }

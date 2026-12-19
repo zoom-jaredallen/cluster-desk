@@ -94,3 +94,53 @@ func TestSnapshotClassifiesWarnings(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryPageOmissions(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next := r.URL.Query().Get("continue") != ""
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/virtualmachines"):
+			if !next {
+				fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[{"metadata":{"name":"a","namespace":"lab","uid":"vm"},"spec":{"template":{"spec":{"architecture":"arm64"}}}}]}`)
+				return
+			}
+			// Unused top-level requests must not affect template projection.
+			fmt.Fprint(w, `{"items":[{"metadata":{"name":"b","namespace":"lab"},"spec":{"resources":{"requests":{"unrelated":{}}}}}]}`)
+		case strings.HasSuffix(r.URL.Path, "/persistentvolumeclaims"):
+			if !next {
+				fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[{"metadata":{"namespace":"lab"},"spec":{"storageClassName":"fast","resources":{"requests":{"storage":"2Gi"}}},"status":{"phase":"Bound"}}]}`)
+				return
+			}
+			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab"}},null]}`)
+		default:
+			fmt.Fprint(w, `{"items":[]}`)
+		}
+	}))
+	defer up.Close()
+	s, err := Read(t.Context(), up.Client(), up.URL, "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.VMs) != 2 || s.VMs[0].GuestArch != "arm64" || s.VMs[1].GuestArch != "" || s.VMs[1].UID != "" {
+		t.Fatalf("VMs across pages: %+v", s.VMs)
+	}
+	if s.BoundStorage == nil || len(*s.BoundStorage) != 1 || (*s.BoundStorage)[0].Claims != 1 {
+		t.Fatalf("claims across pages: %+v", s.BoundStorage)
+	}
+}
+
+func TestInventoryPageCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("continue") == "next" {
+			cancel()
+			return
+		}
+		fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[{}]}`)
+	}))
+	defer up.Close()
+	if _, err := Read(ctx, up.Client(), up.URL, "lab"); err != context.Canceled {
+		t.Fatalf("expected cancellation, got %v", err)
+	}
+}

@@ -21,7 +21,7 @@ func TestNetworkReferences(t *testing.T) {
 		if err := json.Unmarshal([]byte(`{"metadata":{"namespace":"lab","name":"guest"},"spec":{"template":{"spec":`+tc.spec+`}}}`), &o); err != nil {
 			t.Fatal(err)
 		}
-		v := projectVMs([]object{o}, nil, nil)[0]
+		v := projectVMs([]*object{&o}, nil, nil)[0]
 		if v.PodNetwork != tc.pod || !slices.Equal(v.NetworkRefs, tc.refs) {
 			t.Fatalf("%s: pod %v, references %v", tc.spec, v.PodNetwork, v.NetworkRefs)
 		}

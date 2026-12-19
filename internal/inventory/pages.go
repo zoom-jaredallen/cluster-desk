@@ -57,7 +57,7 @@ func VMPage(ctx context.Context, c *http.Client, base, ns string, q url.Values) 
 	}
 	out.Cursor = result.cursor
 	out.Warnings = []string{}
-	placement := func(path, label string) ([]object, error) {
+	placement := func(path, label string) ([]*object, error) {
 		joined := list(ctx, c, path)
 		if joined.err != nil {
 			return nil, joined.err

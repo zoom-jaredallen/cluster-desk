@@ -93,7 +93,7 @@ func TestMigrationUsesObservedInstancePlacement(t *testing.T) {
 	nodes := map[string]string{"source": "arm64", "destination": "arm64"}
 	check := func(node, hostArch string) {
 		t.Helper()
-		row := projectVMs([]object{vm}, []object{instance}, nodes)[0]
+		row := projectVMs([]*object{&vm}, []*object{&instance}, nodes)[0]
 		if (row.InstanceUID == "live-instance") != (node != "") {
 			t.Fatal("unexpected console identity")
 		}
@@ -157,12 +157,12 @@ func TestWorkspaceProjection(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"metadata":{"namespace":"lab","uid":"i","ownerReferences":[{"controller":true,"kind":"VirtualMachine","apiVersion":"kubevirt.io/v1","uid":"v"}]},"spec":{"domain":{"devices":{"autoattachGraphicsDevice":false,"autoattachSerialConsole":true}}},"status":{"interfaces":[{"name":"lan","ipAddress":"192.0.2.1","infoSource":"guest-agent"}]}}`), &instance); err != nil {
 		t.Fatal(err)
 	}
-	row := projectVMs([]object{vm}, []object{instance}, nil)[0]
+	row := projectVMs([]*object{&vm}, []*object{&instance}, nil)[0]
 	if !row.GraphicsDisabled || row.SerialDisabled || row.Application != "gateway" || row.VCPUs != 4 || row.GuestMemory != "4Gi" || !row.Ready || len(row.Interfaces) != 1 || row.Interfaces[0].Address != "192.0.2.1" {
 		t.Fatalf("missing inventory evidence %+v", row)
 	}
 	vm.Status.PrintableStatus = "Stopped"
-	if got := projectVMs([]object{vm}, []object{instance}, nil)[0]; got.GraphicsDisabled || got.SerialDisabled || len(got.Interfaces) != 0 || got.InstanceUID != "" {
+	if got := projectVMs([]*object{&vm}, []*object{&instance}, nil)[0]; got.GraphicsDisabled || got.SerialDisabled || len(got.Interfaces) != 0 || got.InstanceUID != "" {
 		t.Fatal("stale instance exposed")
 	}
 }
@@ -173,7 +173,7 @@ func TestHaltedGuestWaitingForDisk(t *testing.T) {
 	vm.Status.PrintableStatus = "Provisioning"
 	check := func(want string) {
 		t.Helper()
-		if row := projectVMs([]object{vm}, nil, nil)[0]; row.Status != want {
+		if row := projectVMs([]*object{&vm}, nil, nil)[0]; row.Status != want {
 			t.Fatal(row)
 		}
 	}

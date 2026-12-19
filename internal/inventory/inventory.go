@@ -212,11 +212,11 @@ func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace 
 	if !available && denied {
 		return Snapshot{}, &APIError{403, "access denied to cluster inventory"}
 	}
-	objects := func(i int) []object { return results[i].items }
+	objects := func(i int) []*object { return results[i].items }
 	nodeByName := map[string]string{}
-	metrics := map[string]object{}
+	metrics := map[string]map[string]string{}
 	for _, m := range objects(1) {
-		metrics[m.Metadata.Name] = m
+		metrics[m.Metadata.Name] = m.Usage
 	}
 	for _, n := range objects(0) {
 		name := n.Metadata.Name
@@ -228,7 +228,7 @@ func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace 
 			capacity = n.Status.Capacity
 		}
 		m := metrics[name]
-		s.Nodes = append(s.Nodes, Node{basis, name, n.Status.NodeInfo.Architecture, quantity(capacity["cpu"], 1), quantity(capacity["memory"], 1<<30), quantity(m.Usage["cpu"], 1), quantity(m.Usage["memory"], 1<<30)})
+		s.Nodes = append(s.Nodes, Node{basis, name, n.Status.NodeInfo.Architecture, quantity(capacity["cpu"], 1), quantity(capacity["memory"], 1<<30), quantity(m["cpu"], 1), quantity(m["memory"], 1<<30)})
 	}
 	s.VMs = vmRows(objects(2), objects(3), nodeByName, metricsOnly)
 	s.Disks = diskRows(objects(4), metricsOnly)
@@ -264,17 +264,25 @@ type claimSummary struct {
 }
 
 func (a *claimSummary) read(ctx context.Context, c *http.Client, path, ns string, metricsOnly bool) listResult {
-	items := make([]claim, 0, 100)
+	var items []*claim
 	cursor := ""
 	for range 100 {
-		clear(items)
+		// Reuse decoded claims without carrying omitted fields across pages.
+		for _, p := range items {
+			if p != nil {
+				*p = claim{}
+			}
+		}
 		r := decodePage(ctx, c, path, cursor, 100, &items)
 		if r.err != nil || r.status != 200 {
 			return r
 		}
 		for _, p := range items {
+			if p == nil {
+				continue
+			}
 			if !metricsOnly {
-				a.link(p)
+				a.link(*p)
 			}
 			if p.Status.Phase != "Bound" || p.Metadata.Namespace == "" || ns != "" && p.Metadata.Namespace != ns {
 				continue
@@ -286,11 +294,11 @@ func (a *claimSummary) read(ctx context.Context, c *http.Client, path, ns string
 				a.usage[class] = row
 			}
 			row.Claims++
-			value := quantity(p.Spec.Resources.Requests.Storage, 1<<30)
-			if value == nil {
+			value, ok := quantityValue(p.Spec.Resources.Requests.Storage, 1<<30)
+			if !ok {
 				row.RequestedGiB = nil
 			} else if row.RequestedGiB != nil {
-				*row.RequestedGiB += *value
+				*row.RequestedGiB += value
 			}
 		}
 		if r.cursor == "" {
@@ -316,14 +324,13 @@ func (a *claimSummary) rows() []StorageClassUsage {
 	return rows
 }
 
-func projectVMs(vmObjects, instanceObjects []object, nodeByName map[string]string) []VM {
+func projectVMs(vmObjects, instanceObjects []*object, nodeByName map[string]string) []VM {
 	return vmRows(vmObjects, instanceObjects, nodeByName, false)
 }
-func vmRows(vmObjects, instanceObjects []object, nodeByName map[string]string, metricsOnly bool) []VM {
+func vmRows(vmObjects, instanceObjects []*object, nodeByName map[string]string, metricsOnly bool) []VM {
 	rows := make([]VM, 0, len(vmObjects))
 	instances := make(map[string]*object, len(instanceObjects))
-	for idx := range instanceObjects {
-		i := &instanceObjects[idx]
+	for _, i := range instanceObjects {
 		for _, owner := range i.Metadata.OwnerReferences {
 			if owner.Controller && owner.Kind == "VirtualMachine" && strings.HasPrefix(owner.APIVersion, "kubevirt.io/") && owner.UID != "" {
 				instances[i.Metadata.Namespace+"/"+owner.UID] = i
@@ -332,8 +339,7 @@ func vmRows(vmObjects, instanceObjects []object, nodeByName map[string]string, m
 		}
 	}
 	var absent object
-	for idx := range vmObjects {
-		o := &vmObjects[idx]
+	for _, o := range vmObjects {
 		i := instances[o.Metadata.Namespace+"/"+o.Metadata.UID]
 		if i == nil {
 			i = &absent
@@ -450,10 +456,10 @@ func (a *claimSummary) attach(disks []Disk) {
 
 var transferPercent = regexp.MustCompile(`^([0-9]{1,2}|100)(\.[0-9]{1,4})?%$`)
 
-func projectDisks(diskObjects []object) []Disk {
+func projectDisks(diskObjects []*object) []Disk {
 	return diskRows(diskObjects, false)
 }
-func diskRows(diskObjects []object, metricsOnly bool) []Disk {
+func diskRows(diskObjects []*object, metricsOnly bool) []Disk {
 	rows := make([]Disk, 0, len(diskObjects))
 	for _, o := range diskObjects {
 		storage := o.Spec.Storage
@@ -462,7 +468,7 @@ func diskRows(diskObjects []object, metricsOnly bool) []Disk {
 		}
 		d := Disk{Name: o.Metadata.Name, Namespace: o.Metadata.Namespace, Phase: o.Status.Phase}
 		if !metricsOnly {
-			d.FluxOwner, d.Blank, d.UID = fluxOwner(&o), o.Spec.Source.Blank != nil, o.Metadata.UID
+			d.FluxOwner, d.Blank, d.UID = fluxOwner(o), o.Spec.Source.Blank != nil, o.Metadata.UID
 			switch {
 			case o.Spec.Source.HTTP != nil:
 				d.ImageSource = "Web image"
@@ -487,7 +493,7 @@ func diskRows(diskObjects []object, metricsOnly bool) []Disk {
 		}
 		if storage != nil {
 			d.VolumeMode = storage.VolumeMode
-			d.Capacity = storage.Resources.Requests["storage"]
+			d.Capacity = storage.Resources.Requests.Storage
 			d.StorageClass = storage.StorageClassName
 		}
 		rows = append(rows, d)
