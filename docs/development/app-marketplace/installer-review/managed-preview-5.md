@@ -1,5 +1,7 @@
 # Preview 5 on an isolated Kubelab deployment
 
+[Subsequent shared RC75 qualification](kubelab-rc75.md) records the deployed console checks separately from this architecture matrix.
+
 19 December 2026 UTC · [Per-install evidence](evidence/managed-preview-5.json) · [Shared console baseline](deployed-preview-5.md) · [Earlier fixtures and Pi5](qualification.md)
 
 **23 of 24 installation checks passed.** The managed UI accepted all 24 combinations. AMD64 passed 12 of 12. ARM64 passed 11 of 12. Open WebUI on ARM64 stopped before readiness. The passing results comprise 21 ready services and two suspended schedules. Two additional installs repeated Grafana on AMD64 and VictoriaLogs on ARM64 for functional checks. The test left the shared console untouched.

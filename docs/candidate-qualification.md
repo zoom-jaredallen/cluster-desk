@@ -4,6 +4,8 @@ The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plan
 
 ## 1.5 RC75 Kubelab
 
+Follow-up [shared Marketplace qualification](development/app-marketplace/installer-review/kubelab-rc75.md) covered all 12 eligible apps after recovery. The initial rollout checks below preceded those installations.
+
 [Artifacts and recovery](validation.md#15-rc75-guided-marketplace-installer) · [Earlier isolated installation trials](development/app-marketplace/installer-review/managed-preview-5.md)
 
 On 19 December 2026, `make verify-development` passed locally with Node 26, including 283 browser tests. GitHub verified the UI with Node 24 and the native images on ARM64 and AMD64. Kubelab controllers restarted before deployment on RC73. Rollout waited for stable readiness and leases. The chart retained the existing permissions, storage and scheduling preferences. Live roles and bindings matched the render, the activity claim retained its identity and unauthenticated ingress returned 401.

@@ -2,6 +2,8 @@
 
 ## 1.5 RC75 guided Marketplace installer
 
+[Shared Kubelab verification](development/app-marketplace/installer-review/kubelab-rc75.md) continued through Helm revision 173, including restoration of the standard policy and verification of installed apps.
+
 19 December 2026 UTC · [Verified build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50474976110) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/bfc164f4023157088436986960dc85641f9d56bd) · [Test scope](candidate-qualification.md#15-rc75-kubelab)
 
 The release verifier matched the tag workflow’s report for all eight files and the multi-architecture image. Kubelab applied GitOps revision `5f66a79f` through Flux. Helm revision 169 used chart `1.5.0-rc.75+bfc164f40231`. The ARM64 console ran the verified index with no restarts. The scheduled verification job completed on the same image.
