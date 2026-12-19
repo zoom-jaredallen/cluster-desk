@@ -208,5 +208,28 @@ export async function nativeInstall(page, base) {
     { timeout: 45000 },
   );
   await button("Install " + title).click();
-  assert.ok((await confirmation).ok());
+  const response = await confirmation;
+  assert.ok(response.ok());
+  const accepted = await response.json();
+  // Launcher addresses stay stubbed. Both lists read the signed install
+  // from the real isolated journal, with no top-bar namespace selected.
+  await page.goto(base + "/#/marketplace?view=directory");
+  const journal = page.getByRole("region", {
+    name: "Application installations",
+  });
+  await journal.getByRole("button").filter({ hasText: ns }).waitFor();
+  assert.equal(await journal.getByRole("button").count(), 1);
+  await page.goto(base + "/#/apps");
+  const installed = page.getByRole("region", {
+    name: "Marketplace installations",
+  });
+  await installed.getByRole("link").filter({ hasText: ns }).waitFor();
+  await page.reload();
+  const manage = installed.getByRole("link").filter({ hasText: ns });
+  await manage.waitFor();
+  const target = new URLSearchParams(
+    (await manage.getAttribute("href")).split("?")[1],
+  );
+  assert.equal(target.get("namespace"), ns);
+  assert.equal(target.get("operation"), accepted.id);
 }

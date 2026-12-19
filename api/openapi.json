@@ -320,6 +320,34 @@
         }
       }
     },
+    "/api/v1/management/app-installs": {
+      "get": {
+        "operationId": "listAccessibleApplicationInstallations",
+        "responses": {
+          "200": {
+            "description": "Scoped private application result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationOperations"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Current installation records for this actor and cluster in authorized, live namespaces. Status is the last recorded observation. Refresh a scoped operation before taking action."
+      }
+    },
     "/api/v1/namespaces/{ns}/management/app-installs": {
       "get": {
         "operationId": "listApplicationInstallations",
@@ -10956,6 +10984,14 @@
       "ApplicationOperation": {
         "type": "object",
         "properties": {
+          "title": {
+            "type": "string",
+            "description": "Display name from a matching catalog pin on inventory reads."
+          },
+          "iconDigest": {
+            "type": "string",
+            "description": "Optional approved local artwork for the exact package."
+          },
           "privateService": {
             "type": "string",
             "description": "Observed cluster-only HTTP Service. Available only on a fresh ready observation."
@@ -11022,6 +11058,10 @@
             "items": {
               "$ref": "#/components/schemas/ApplicationOperation"
             }
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "One or more namespaces could not be verified within the inventory budget."
           }
         },
         "required": [

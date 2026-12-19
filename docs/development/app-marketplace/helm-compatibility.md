@@ -94,6 +94,16 @@ Run the host checks with `go test ./...`, `python3 api/generate.py --check` and 
 
 ## 26. Verify access and prepare an optional handoff
 
+### Find a managed installation
+
+Open **Administration → Marketplace → Installed**. All namespaces shows your recorded installations in accessible, active namespaces. Selecting a namespace narrows the list. The list shows the last recorded state. Select a row to recheck its live controller and service. **Workspace → Apps** shows launchable destinations and links to check access for releases with a controller identity but no verified browser address. Recheck a private release from its installation details. No new ingress is created by viewing an app.
+
+The read-only `GET /api/v1/management/app-installs` endpoint filters by cluster, mode, actor and allowed namespaces before checking live namespace UIDs. It checks at most four namespaces concurrently, up to 100 per request, with a six-second budget. A partial response means the operator should select a namespace and retry. A missing catalog card can remove the display title or artwork while the record remains visible. Opening a link requires a verified identity and route or an explicitly configured shortcut. Failed requests without a controller UID remain in the journal.
+
+An isolated lab trial uses a disposable journal and namespace. A chart installed directly with Helm, an unrelated user's release, or a removed qualification fixture does not create a managed installation in the running host's journal. Never adopt a chart by name. Verify this boundary with `TestApplicationInventoryAcrossNamespaces`, the Marketplace and Apps reload browser test, and the opt-in isolated signed install test. The latter uses the real journal and stubs browser addresses. Test the actual private destination separately.
+
+### Check private access
+
 For an approved existing private HTTPS destination use `handoff.py verify-lan PLAN` with a JSON object containing `host`, `ip`, `path` and `expectedStatus`. It requires one private address, a valid certificate for that hostname and the expected 2xx status. It never follows redirects or bypasses authentication.
 
 For a single-host root ingress, `ingress.py PLAN --kubeconfig PATH --context NAME` additionally checks the current namespace, ingress, certificate and service before and after the request. The plan contains `destination` as above plus `namespace`, `ingress`, `certificate` and `service`, each with a name and UID. Other ingress topologies require separate review. Verify the endpoint belongs to the application and test Open again after refreshing the signed-in browser. A 401 or 403 still needs an authenticated check.

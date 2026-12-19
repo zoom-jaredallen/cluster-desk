@@ -12,7 +12,12 @@ import type {
 } from "./api/generated";
 import { useData } from "./use-data";
 import { marketParams, marketURL } from "./market-navigation";
-import { installPath, owner, operationStatus, samePin } from "./market-intent";
+import {
+  installationListPath,
+  owner,
+  operationStatus,
+  samePin,
+} from "./market-intent";
 import { OperationView } from "./market-operation";
 import { chartOptions } from "./market-values";
 import { GuidedSetup, Website } from "./market-setup";
@@ -99,17 +104,13 @@ function Journal({ namespace, revision, identity }: Props) {
     history.replaceState(history.state, "", marketURL({ operation: "" }));
   }
   const result = useData<ApplicationOperations>(
-    namespace ? installPath(namespace) : "",
+    installationListPath(namespace),
     revision + tick,
+    undefined,
+    10000,
   );
-  if (!namespace)
-    return (
-      <p className="hint">
-        Select a namespace to see application installations.
-      </p>
-    );
   const selected = result.data?.items.find(
-    (o) => o.id === id && o.namespace === namespace,
+    (o) => o.id === id && (!namespace || o.namespace === namespace),
   );
   if (selected && recovering)
     return (
@@ -131,7 +132,13 @@ function Journal({ namespace, revision, identity }: Props) {
         recover={() => recover(true)}
       />
     );
-  if (id && result.data && !result.busy)
+  if (
+    id &&
+    result.data &&
+    !result.busy &&
+    !result.error &&
+    !result.data.partial
+  )
     return (
       <div>
         <p role="alert">
@@ -141,28 +148,50 @@ function Journal({ namespace, revision, identity }: Props) {
       </div>
     );
   return (
-    <section aria-label="Application installations">
-      <h2>Application installations in {namespace}</h2>
+    <section className="guide-section" aria-label="Application installations">
+      <h2>Application installations{namespace && " in " + namespace}</h2>
+      {result.data?.partial && (
+        <p role="status">
+          Some namespaces could not be checked. Select a namespace to retry.
+        </p>
+      )}
       {result.error ? (
-        <p role="alert">{result.error}</p>
+        <p role="alert">
+          {result.error}{" "}
+          <button onClick={() => reload((t) => t + 1)}>Retry</button>
+        </p>
       ) : !result.data ? (
         <p role="status">Checking installations…</p>
       ) : result.data.items.length ? (
-        result.data.items.map((op) => (
-          <button
-            className="guide-row"
-            key={op.id}
-            onClick={() => select(op.id)}
-          >
-            <strong>{op.name}</strong>
-            <span>
-              {owner(op.delivery)} · {operationStatus(op.state)}
-            </span>
-            <ChevronRight aria-hidden />
-          </button>
-        ))
+        <div className="guide-list">
+          {result.data.items.map((op) => (
+            <button
+              className="guide-row installation-row"
+              key={op.id}
+              onClick={() => select(op.id)}
+            >
+              <CatalogIcon digest={op.iconDigest} />
+              <span>
+                <strong>{op.title || op.name}</strong>
+                <small>
+                  {op.namespace}
+                  {op.title && op.name !== op.package.id && " · " + op.name}
+                  <span className="guide-meta"> · {owner(op.delivery)}</span>
+                </small>
+              </span>
+              <span>{operationStatus(op.state)}</span>
+              <ChevronRight aria-hidden />
+            </button>
+          ))}
+        </div>
       ) : (
-        <p>No recorded installations in this namespace.</p>
+        !result.data.partial && (
+          <p>
+            {namespace
+              ? "No recorded installations in this namespace."
+              : "No Marketplace installations recorded for your account."}
+          </p>
+        )
       )}
     </section>
   );

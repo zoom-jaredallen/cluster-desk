@@ -110,6 +110,12 @@ func acceptApplication(db state.Store, rec applicationRecord) (applicationRecord
 }
 
 func readApplications(db state.Store, scope applicationScope, name, id string) ([]applicationRecord, error) {
+	return matchingApplications(db, func(rec applicationRecord) bool {
+		return (id != "" || rec.Operation.State != "superseded") && rec.Scope == scope && (name == "" || name == rec.Operation.Name) && (id == "" || id == rec.Operation.Id)
+	})
+}
+
+func matchingApplications(db state.Store, match func(applicationRecord) bool) ([]applicationRecord, error) {
 	rows := []applicationRecord{}
 	err := db.View(func(tx state.Tx) error {
 		return tx.Each(state.Meta, func(k string, v []byte) error {
@@ -120,7 +126,7 @@ func readApplications(db state.Store, scope applicationScope, name, id string) (
 			if json.Unmarshal(v, &rec) != nil || applicationPrefix+rec.Key != k {
 				return kube.E(503, "Installation records unavailable")
 			}
-			if (id != "" || rec.Operation.State != "superseded") && rec.Scope == scope && (name == "" || name == rec.Operation.Name) && (id == "" || id == rec.Operation.Id) {
+			if match(rec) {
 				rows = append(rows, rec)
 			}
 			return nil

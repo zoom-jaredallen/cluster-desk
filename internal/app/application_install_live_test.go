@@ -458,6 +458,8 @@ func pilotRoutes(s *Server, ns string) http.Handler {
 	mux := http.NewServeMux()
 	for _, pattern := range []string{
 		"GET /api/v1/session",
+		// Only the isolated test server's fresh, single-fixture journal.
+		"GET /api/v1/management/app-installs",
 		"GET /api/v1/marketplace/applications",
 		"GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}",
 		planRoute, "POST " + installationBase + "/review", "POST " + installationBase + "/confirm",
@@ -496,7 +498,7 @@ func browserInstall(t *testing.T, s *Server, ns string, in client.ApplicationInt
 	if err != nil || json.Unmarshal(data, &op) != nil || op.Id == "" || op.UID == "" || op.State != "reconciling" {
 		t.Fatal("no accepted browser operation")
 	}
-	t.Log("browser confirmed the reviewed release and replayed confirmation with one owner")
+	t.Log("browser confirmed one owner and found it in Installed and Apps after refresh")
 	return op
 }
 
@@ -522,6 +524,7 @@ func TestPilotRouteBoundary(t *testing.T) {
 	}{
 		{"GET", "/api/v1/session", 200},
 		{"GET", "/api/v1/marketplace/applications", 200},
+		{"GET", "/api/v1/management/app-installs", 200},
 		{"GET", "/api/v1/namespaces", 404},
 		{"POST", "/api/v1/namespaces/other/management/app-installs/review", 404},
 		{"POST", "/api/v1/namespaces/" + ns + "/management/app-installs/confirm", 403},

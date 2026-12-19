@@ -79,17 +79,17 @@ func (v ApplicationRoute) address(rec applicationRecord, in *networking.Ingress)
 // Only resolve signed releases on a scoped launcher read. Do not rely on
 // the last journal state or issue HTTP requests to a workload-provided URL.
 func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns string, out *client.LauncherInventory) {
-	if ns == "" || out.Partial || len(s.ApplicationRoutes) == 0 {
+	if out.Partial || len(s.ApplicationRoutes) == 0 {
 		return
 	}
 	host := r.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	var routes []ApplicationRoute
+	routes := map[string]ApplicationRoute{}
 	for _, v := range s.ApplicationRoutes {
-		if v.Namespace == ns && !strings.EqualFold(strings.TrimSuffix(host, "."), v.Host) && !strings.EqualFold(strings.TrimSuffix(s.PublicURL, "/"), "https://"+v.Host) {
-			routes = append(routes, v)
+		if (ns == "" || v.Namespace == ns) && !strings.EqualFold(strings.TrimSuffix(host, "."), v.Host) && !strings.EqualFold(strings.TrimSuffix(s.PublicURL, "/"), "https://"+v.Host) {
+			routes[v.Namespace+"/"+v.Release] = v
 		}
 	}
 	if len(routes) == 0 {
@@ -97,27 +97,34 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	request := r.Clone(ctx)
-	request.SetPathValue("ns", ns)
 	engine := installationEngine{server: s}
-	scope, err := engine.scope(request, k)
+	rows, partial, err := engine.accessibleApplications(r.WithContext(ctx), k, func(rec applicationRecord) bool {
+		op := rec.Operation
+		_, ok := routes[op.Namespace+"/"+op.Name]
+		return ok
+	})
 	if err != nil {
 		return
 	}
+	out.Partial = partial
 	network, err := k.NetworkingV1()
 	if err != nil {
 		return
 	}
-	for _, v := range routes {
-		if len(out.Items) >= 100 {
+	for i, rec := range rows {
+		if len(out.Items) >= 100 || ctx.Err() != nil {
 			out.Partial = true
 			return
 		}
-		rows, err := readApplications(s.Activity.db, scope, v.Release, "")
-		if err != nil || len(rows) != 1 {
+		ns := rec.Scope.Namespace
+		v := routes[ns+"/"+rec.Operation.Name]
+		// Never choose between conflicting current records for a release.
+		matches := func(other applicationRecord) bool {
+			return other.Scope == rec.Scope && other.Operation.Name == rec.Operation.Name
+		}
+		if i > 0 && matches(rows[i-1]) || i+1 < len(rows) && matches(rows[i+1]) {
 			continue
 		}
-		rec := rows[0]
 		if rec.Operation.Package.Digest != v.PackageDigest || rec.Operation.UID == "" || rec.Operation.State != "endpointsReady" {
 			continue
 		}

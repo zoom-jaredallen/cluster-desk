@@ -3,6 +3,7 @@ import { Download, X, Info, History, Activity as Health } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { createPortal } from "react-dom";
 import defaultControllerMark from "./launch-art/cert.svg";
+import { canReadInstallations } from "./access";
 import { AppIcon } from "./app-icon";
 import { MarketShowcase } from "./market-showcase";
 import { discover, DiscoverPackages, normalize } from "./market-discovery";
@@ -194,7 +195,7 @@ export function Marketplace({
           </label>, searchTarget
         )}
       </div>
-      {guided && (viewers === "directory" || viewers === "history") && <Suspense fallback={null}>
+      {canReadInstallations(identity) && (viewers === "directory" || viewers === "history") && <Suspense fallback={null}>
         <GuidedCatalog key={namespace} namespace={namespace} identity={identity} revision={revision} query={query} setQuery={setQuery} journal />
       </Suspense>}
       {catalog && <Suspense fallback={<p role="status">Loading application catalog…</p>}>

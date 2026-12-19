@@ -76,6 +76,8 @@ type ApplicationUpdatePlan struct {
 }
 
 type ApplicationOperation struct {
+	Title          string         `json:"title,omitempty"`
+	IconDigest     string         `json:"iconDigest,omitempty"`
 	PrivateService string         `json:"privateService,omitempty"`
 	PrivatePort    *int           `json:"privatePort,omitempty"`
 	Delivery       string         `json:"delivery,omitempty"`
@@ -93,7 +95,8 @@ type ApplicationOperation struct {
 }
 
 type ApplicationOperations struct {
-	Items []ApplicationOperation `json:"items"`
+	Items   []ApplicationOperation `json:"items"`
+	Partial *bool                  `json:"partial,omitempty"`
 }
 
 type ApplicationPin struct {

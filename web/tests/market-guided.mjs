@@ -40,6 +40,146 @@ async function sameHome(page, first, second) {
   );
 }
 export function guidedTests(test, fixture, base) {
+  test("Marketplace and Apps show installations across authorized namespaces after reload", async (t) => {
+    const { page } = await fixture(t);
+    const items = [
+      {
+        name: "seerr",
+        namespace: "media",
+        state: "endpointsReady",
+        uid: "live",
+      },
+      {
+        name: "memos",
+        namespace: "notes",
+        state: "endpointsReady",
+        uid: "private",
+      },
+      {
+        name: "memos",
+        namespace: "work",
+        state: "reconciling",
+        uid: "pending",
+      },
+    ].map((a, i) => ({
+      ...a,
+      id: String(i + 1).repeat(32),
+      delivery: "k3s",
+      title: i === 0 ? "Seerr" : "Memos",
+      package: { id: a.name },
+    }));
+    let mounted = true;
+    await page.route("**/api/v1/session", (r) =>
+      r.fulfill({
+        json: {
+          authenticated: true,
+          mode: "local",
+          writable: true,
+          clusterName: "Home lab",
+          applicationCatalog: mounted,
+          applicationAdmin: true,
+          persistentState: true,
+          loginURL: "",
+          uploadConfigured: false,
+        },
+      }),
+    );
+    let partial = false;
+    await page.route("**/api/v1/management/app-installs", (r) =>
+      r.fulfill({ json: { items, partial } }),
+    );
+    await page.route(
+      "**/api/v1/namespaces/notes/management/app-installs",
+      (r) => r.fulfill({ json: { items: [items[1]] } }),
+    );
+    await page.route("**/api/v1/launcher*", (r) =>
+      r.fulfill({
+        json: {
+          partial: false,
+          items: [
+            {
+              ...items[0],
+              chart: "seerr",
+              status: "Ready",
+              address: "https://media.example.test/",
+            },
+          ],
+        },
+      }),
+    );
+    const check = async (stage) => {
+      for (const width of [320, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const dark of [true, false]) {
+          await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+          await page.waitForFunction(
+            (d) =>
+              document.documentElement.style.colorScheme ===
+              (d ? "dark" : "light"),
+            dark,
+            { timeout: 3000 },
+          );
+          await page.evaluate(() => document.fonts.ready);
+          assert(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          if (process.env.INVENTORY_SHOTS)
+            await page.screenshot({
+              path:
+                process.env.INVENTORY_SHOTS +
+                "/" +
+                stage +
+                width +
+                dark +
+                ".png",
+            });
+        }
+      }
+    };
+    await page.goto(base() + "/#/marketplace?view=directory");
+    const journal = page.getByRole("region", {
+      name: "Application installations",
+    });
+    await journal
+      .getByRole("button", { name: /seerr.*media/i })
+      .waitFor({ timeout: 5000 });
+    assert.equal(await journal.getByRole("button").count(), 3);
+    await check("installed");
+    partial = true;
+    await page.reload();
+    await journal.getByText(/Some namespaces/).waitFor();
+    await journal.getByRole("button", { name: /memos.*work/i }).waitFor();
+    partial = false;
+    await page.goto(base() + "/#/apps");
+    await page.reload();
+    await page.getByRole("link", { name: /Open seerr.*media/i }).waitFor();
+    const privateApps = page.getByRole("region", {
+      name: "Marketplace installations",
+    });
+    const link = privateApps.getByRole("link", {
+      name: /Check access for memos.*notes/i,
+    });
+    await link.waitFor();
+    assert.match(
+      await link.getAttribute("href"),
+      /namespace=notes.*operation=2222/,
+    );
+    assert.equal(await privateApps.getByRole("link").count(), 2);
+    await privateApps.getByText(/Waiting for the controller/).waitFor();
+    await check("apps");
+    mounted = false;
+    await page.reload();
+    await link.waitFor();
+    await page.goto(base() + "/#/marketplace?view=directory");
+    await journal.getByRole("button", { name: /seerr.*media/i }).waitFor();
+    await page.goto(base() + "/#/marketplace?view=directory&namespace=notes");
+    await journal.getByRole("heading", { name: /in notes/ }).waitFor();
+    await journal.getByRole("button", { name: /memos/i }).waitFor();
+    assert.equal(await journal.getByRole("button").count(), 1);
+  });
+
   test("Guided catalog · preserves illustrated Discover in both themes", async (t) => {
     const { page } = await fixture(t);
     let mounted = false,
@@ -898,7 +1038,9 @@ export function guidedTests(test, fixture, base) {
         .waitFor();
       // The conflict appears before the refreshed claim list. Check the
       // cleared selection against the replacement UID, never the old list.
-      await volume.locator('option[value="new"]').waitFor({ state: "attached" });
+      await volume
+        .locator('option[value="new"]')
+        .waitFor({ state: "attached" });
       assert.equal(await volume.locator('option[value="old"]').count(), 0);
       assert.equal(await volume.inputValue(), "");
       await volume.selectOption({ label: "settings · 5Gi" });

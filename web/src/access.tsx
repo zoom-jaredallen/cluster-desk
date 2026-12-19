@@ -29,6 +29,16 @@ export function canAdminister(user: Identity | undefined) {
   return user?.role === undefined || user.role === "administrator";
 }
 
+// A journal survives a catalog outage. The API checks the actor and
+// live namespace identity independently of permission to make changes.
+export function canReadInstallations(user?: Identity) {
+  return !!(
+    (user?.applicationCatalog || (user?.persistentState && user.clusterName)) &&
+    (user.mode === "local" ||
+      (user.mode === "managed" && user.role === "administrator"))
+  );
+}
+
 export function NamespaceField({
   value,
   onChange,

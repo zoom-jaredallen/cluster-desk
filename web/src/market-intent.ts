@@ -37,6 +37,10 @@ export function allowed(identity: Identity | undefined, namespace: string) {
   );
 }
 
+export function installationListPath(namespace: string) {
+  return namespace ? installPath(namespace) : "/api/v1/management/app-installs";
+}
+
 export function installPath(namespace: string) {
   return (
     "/api/v1/namespaces/" +

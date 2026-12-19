@@ -20,7 +20,11 @@ import {
 import { PageActions, Drawer } from "./components";
 import type { ApplicationOperations, LauncherInventory } from "./api/generated";
 import { namespaced } from "./model";
-import { installPath, operationURL } from "./market-intent";
+import {
+  installationListPath,
+  operationStatus,
+  operationURL,
+} from "./market-intent";
 import { useData } from "./use-data";
 import { preferenceKey, isSharedLogin } from "./preference-key";
 import { useTab } from "./tab-memory";
@@ -32,6 +36,7 @@ import {
   type Tile,
   type LinkRecord,
 } from "./launch-model";
+import { CatalogIcon } from "./market-icon";
 import { AppIcon } from "./app-icon";
 import "./launcher.css";
 
@@ -108,18 +113,15 @@ export default function Launcher({
       )
     : [];
   const installations = useData<ApplicationOperations>(
-    guided && url && namespace ? installPath(namespace) : "",
+    guided ? installationListPath(namespace) : "",
     revision,
     undefined,
     10000,
   );
-  const privateApps =
-    installations.data?.items.filter(
-      (op) =>
-        op.namespace === namespace &&
-        op.uid &&
-        matchesApp([op.name, op.package.id, op.namespace], query),
-    ) ?? [];
+  const operations = installations.error
+    ? []
+    : (installations.data?.items ?? []);
+  const launched = new Set<string>();
   const tiles: Tile[] = [];
 
   for (const a of inventory?.items ?? []) {
@@ -128,19 +130,38 @@ export default function Launcher({
     const manual = records.find((r) => r.key === key);
     const url = launchAddress(manual?.url || a.address);
     if (!url || (namespace && namespace !== a.namespace)) continue;
+    const operation = operations.find(
+      (op) =>
+        op.namespace === a.namespace &&
+        op.uid === a.uid &&
+        op.name === a.name &&
+        op.package.id === a.chart,
+    );
+    if (operation) launched.add(operation.id);
     const title = chartNames[a.chart] || a.chart;
     tiles.push({
       key,
-      name: a.name === "desk-" + a.chart ? title : a.name,
+      name: operation?.title || (a.name === "desk-" + a.chart ? title : a.name),
+      iconDigest: operation?.iconDigest,
       release: a.name,
       icon: a.chart,
       space: a.namespace,
-      subtitle: a.namespace,
+      subtitle:
+        operation?.title && a.name !== a.chart
+          ? a.namespace + " · " + a.name
+          : a.namespace,
       url,
       status: a.status,
-      manage: releasePage(a),
+      manage: operation ? operationURL(operation) : releasePage(a),
     });
   }
+  const privateApps = operations.filter(
+    (op) =>
+      (!namespace || op.namespace === namespace) &&
+      op.uid &&
+      !launched.has(op.id) &&
+      matchesApp([op.title || "", op.name, op.package.id, op.namespace], query),
+  );
   for (const custom of records.filter((a) => a.key.startsWith("shortcut:"))) {
     if (namespace && custom.namespace !== namespace) continue;
     tiles.push({
@@ -240,7 +261,11 @@ export default function Launcher({
           title={label + " · " + t.url + " · Opens in a new tab"}
           {...newTab}
         >
-          <AppIcon id={t.icon} />
+          {t.iconDigest ? (
+            <CatalogIcon digest={t.iconDigest} />
+          ) : (
+            <AppIcon id={t.icon} />
+          )}
           <strong>
             {t.name}
             <ExternalLink size={13} aria-hidden />
@@ -324,22 +349,19 @@ export default function Launcher({
           <button onClick={retry}>Retry</button>
         </p>
       )}
-      {!!privateApps.length && (
-        <section aria-label="Marketplace installations">
-          <h2>Marketplace installations</h2>
-          {privateApps.map((op) => (
-            <p key={op.id}>
-              <a href={operationURL(op)}>
-                Check access for {op.name} · {op.namespace}
-              </a>
-            </p>
-          ))}
-        </section>
+      {installations.data?.partial && (
+        <p role="status">
+          Some namespaces could not be checked. Select a namespace to retry.
+        </p>
       )}
       {tiles.length > 0 && (
         <div className="launch-heading">
           <h2>
-            {query ? "Results" : "All apps"}{" "}
+            {query
+              ? "Results"
+              : privateApps.length
+                ? "Ready to open"
+                : "All apps"}{" "}
             <small aria-live="polite">
               {query ? results.length : tiles.length}
             </small>
@@ -414,9 +436,13 @@ export default function Launcher({
             </div>
           </section>
         )}
-        {busy && <p role="status">Checking apps…</p>}
+        {(busy || installations.busy) && <p role="status">Checking apps…</p>}
         {!error &&
           !busy &&
+          !installations.busy &&
+          !installations.error &&
+          !installations.data?.partial &&
+          !inventory?.partial &&
           !results.length &&
           !privateApps.length &&
           (query || !tiles.length) &&
@@ -433,10 +459,10 @@ export default function Launcher({
             </p>
           ) : (
             <p>
-              Apps appear here once they have a web address. Set up access under{" "}
+              No apps to show. Check{" "}
               <a
                 href={
-                  "#/marketplace?view=applications" +
+                  "#/marketplace?view=directory" +
                   (namespace
                     ? "&namespace=" + encodeURIComponent(namespace)
                     : "")
@@ -451,6 +477,35 @@ export default function Launcher({
           {results.map(tile)}
         </div>
       </div>
+      {!!privateApps.length && (
+        <section
+          className="launch-installations"
+          aria-label="Marketplace installations"
+        >
+          <h2>Marketplace installations</h2>
+          {privateApps.map((op) => (
+            <a
+              key={op.id}
+              href={operationURL(op)}
+              aria-label={`Check access for ${op.title || op.name} · ${op.namespace} · ${operationStatus(op.state)}`}
+            >
+              <CatalogIcon digest={op.iconDigest} />
+              <span>
+                <strong>{op.title || op.name}</strong>
+                <small>
+                  {op.namespace}
+                  {op.title && op.name !== op.package.id && " · " + op.name}
+                </small>
+              </span>
+              <span>
+                {op.state === "endpointsReady"
+                  ? "Check access"
+                  : operationStatus(op.state)}
+              </span>
+            </a>
+          ))}
+        </section>
+      )}
       <label className="launch-home">
         <input
           type="checkbox"
@@ -466,7 +521,9 @@ export default function Launcher({
             home(!landing);
             notify(
               (landing ? "Dashboard" : "Apps") +
-                " will open when you visit " + applicationName() + ".",
+                " will open when you visit " +
+                applicationName() +
+                ".",
             );
           }}
         />

@@ -98,6 +98,21 @@ func (k ApplicationIdentity) resolve(state *directoryState) (client.ApplicationS
 	return client.ApplicationSummary{}, ErrDetail
 }
 
+// PresentInstallations adds display data only to the response copy. An
+// offline or rotated catalog must never hide a recorded installation.
+func (d *Discovery) PresentInstallations(items []client.ApplicationOperation) {
+	state := d.current()
+	for i := range items {
+		pin := items[i].Package
+		key := ApplicationIdentity{Publisher: pin.Publisher, Repository: pin.Repository, ID: pin.Id, Version: pin.Version, Digest: pin.Digest}
+		row, err := key.resolve(state)
+		if err == nil {
+			items[i].Title = row.Title
+			items[i].IconDigest = row.IconDigest
+		}
+	}
+}
+
 // Load a bounded history for one detail, without returning raw documents,
 // credential contents, fixed settings or simulation answers.
 func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.ApplicationDetail, error) {

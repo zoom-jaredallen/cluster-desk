@@ -38,6 +38,7 @@ export type Tile = {
   key: string;
   name: string;
   icon: string;
+  iconDigest?: string;
   space: string;
   subtitle: string;
   url: string;

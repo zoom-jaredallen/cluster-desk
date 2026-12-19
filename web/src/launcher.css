@@ -305,3 +305,48 @@ main[data-page="apps"] .pagehead p {
     top: -20px;
   }
 }
+.launch-installations {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+.launch-installations h2 {
+  font-size: 21px;
+  margin: 0 0 10px;
+}
+.launch-installations a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  text-decoration: none;
+}
+.launch-installations strong {
+  color: var(--ink);
+}
+.launch-installations small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.launch-installations a:hover span:last-child {
+  text-decoration: underline;
+}
+.launch-installations .app-emblem {
+  width: 38px;
+  flex: none;
+}
+.launch-installations a > :last-child {
+  margin-left: auto;
+  text-align: right;
+}
+.launcher .market-mark {
+  background: var(--panel);
+  overflow: hidden;
+}
+.launcher .market-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

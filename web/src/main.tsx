@@ -12,7 +12,7 @@ import { dnsLink } from "./dns-navigation";
 import { diagnosticBack } from "./diagnostics-navigation";
 import { lbLocation, lbBack } from "./load-balancer-route";
 import { routeFor, groupURL, libraryURL } from "./group-route";
-import { NamespaceDiscovery } from "./access";
+import { NamespaceDiscovery, canReadInstallations } from "./access";
 import { NamespaceScope } from "./namespace-scope";
 import { Platform, sections, guidance } from "./platform";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -1741,9 +1741,10 @@ function App() {
                 )
               ) : enabled && page === "apps" ? (
                 <Launcher
-                  guided={session.data?.applicationCatalog}
+                  guided={operationsEnabled && canReadInstallations(session.data)}
                   revision={revision}
-                  key={sessionKey + ":" + namespace}
+                  key={JSON.stringify([sessionKey, namespace, session.data?.role,
+                    session.data?.allNamespaceAdmin, session.data?.writeNamespaces])}
                   searchTarget={appSearch}
                   namespace={namespace}
                   apps={launcher}

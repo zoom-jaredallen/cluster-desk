@@ -75,6 +75,8 @@ export type ApplicationUpdatePlan = {
 };
 
 export type ApplicationOperation = {
+  title?: string;
+  iconDigest?: string;
   privateService?: string;
   privatePort?: number;
   delivery?: string;
@@ -93,6 +95,7 @@ export type ApplicationOperation = {
 
 export type ApplicationOperations = {
   items: Array<ApplicationOperation>;
+  partial?: boolean;
 };
 
 export type ApplicationPin = {

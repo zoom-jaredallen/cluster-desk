@@ -8,6 +8,8 @@ import (
 	"image/png"
 	"testing"
 	"testing/fstest"
+
+	"clusterdesk.local/clusterdesk/api/client"
 )
 
 func TestSignedPresentation(t *testing.T) {
@@ -45,6 +47,13 @@ func TestSignedPresentation(t *testing.T) {
 	}
 	if _, err := d.Icon(icon); err != nil {
 		t.Fatal(err)
+	}
+	pin := client.ApplicationPin{Publisher: row.Publisher, Repository: row.Repository, Id: row.Id, Version: row.Version, Digest: row.Digest}
+	items := []client.ApplicationOperation{{Package: pin}, {Package: pin}}
+	items[1].Package.Digest = hash([]byte("unrelated"))
+	d.PresentInstallations(items)
+	if items[0].IconDigest != icon || items[0].Title != row.Title || items[1].Title != "" || items[1].IconDigest != "" {
+		t.Fatal("incorrect installation branding")
 	}
 	fs[blob(icon)].Data = []byte("tampered")
 	if _, err := d.Icon(icon); err == nil {

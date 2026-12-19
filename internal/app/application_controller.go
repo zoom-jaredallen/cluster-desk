@@ -200,6 +200,9 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 		for _, row := range rows {
 			out.Items = append(out.Items, row.Operation)
 		}
+		if e.server.Modules.ApplicationCatalogMounted() {
+			e.server.Modules.ApplicationDiscovery().PresentInstallations(out.Items)
+		}
 		output(w, 200, out)
 		return nil
 	}
