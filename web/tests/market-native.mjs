@@ -1,4 +1,4 @@
-// Opt-in isolated lab test. Only session, catalog and install APIs use the private
+// Opt-in isolated lab test. Only session, catalog, scoped claims and install APIs use the private
 // Go test socket. No kubeconfig or browser-accessible cluster proxy.
 import assert from "node:assert/strict";
 import { request } from "node:http";
@@ -78,40 +78,6 @@ export async function nativeInstall(page, base) {
   await page.route("**/api/v1/launcher**", (r) =>
     r.fulfill({ json: { items: [], partial: false } }),
   );
-  await page.route("**/api/v1/storage/claims?*", (r) =>
-    r.fulfill({
-      json: {
-        state: "available",
-        items:
-          new URL(r.request().url()).searchParams.get("namespace") === ns
-            ? [
-                {
-                  namespace: ns,
-                  name: "settings",
-                  phase: process.env.DESK_INSTALL_DELAYED_CLASS_UID
-                    ? "Pending"
-                    : "Bound",
-                  uid,
-                  capacity: "2Gi",
-                  volumeMode: "Filesystem",
-                },
-                ...(id === "rustfs"
-                  ? [
-                      {
-                        namespace: ns,
-                        name: "logs",
-                        phase: "Bound",
-                        uid: process.env.DESK_BROWSER_LOGS,
-                        capacity: "2Gi",
-                        volumeMode: "Filesystem",
-                      },
-                    ]
-                  : []),
-              ]
-            : [],
-      },
-    }),
-  );
   const send = async (route) => {
     const r = route.request(),
       url = new URL(r.url()),
@@ -133,6 +99,10 @@ export async function nativeInstall(page, base) {
       );
       const confirmed = JSON.parse(r.postData());
       assert.equal(confirmed.confirmationName, id);
+      if (id === "seerr") {
+        assert.equal(confirmed.intent.answers.config.name, "settings");
+        assert.equal(confirmed.intent.answers.config.uid, uid);
+      }
       if (id === "valkey" || id === "emqx") {
         assert.deepEqual(Object.keys(confirmed.intent.answers), ["config"]);
       }
@@ -151,6 +121,7 @@ export async function nativeInstall(page, base) {
     }
     await route.fulfill(result);
   };
+  await page.route("**/api/v1/storage/claims?*", send);
   await page.route("**/api/v1/session", send);
   await page.route("**/api/v1/marketplace/applications**", send);
   await page.route("**/management/app-installs**", send);
@@ -163,16 +134,54 @@ export async function nativeInstall(page, base) {
   const field = region.getByLabel("Namespace", { exact: true });
   assert.equal(await field.inputValue(), id);
   // The harness must replace the suggested namespace with the disposable one.
+  let draftUID;
+  const claimRead =
+    id === "renovate"
+      ? undefined
+      : page.waitForResponse((response) =>
+          response.url().endsWith("/storage/claims?namespace=" + ns),
+        );
   await field.fill(ns);
+  if (claimRead) {
+    const response = await claimRead;
+    assert.ok(response.ok());
+    const inventory = await response.json();
+    assert.equal(inventory.state, "available");
+    assert(inventory.items.every((c) => c.namespace === ns));
+    assert(inventory.items.some((c) => c.uid === uid));
+    if (id === "seerr")
+      draftUID = inventory.items.find((c) => c.name === "draft")?.uid;
+    if (process.env.DESK_TEST_EDIT_CLAIM) assert(draftUID && draftUID !== uid);
+  }
   const volume = region
     .locator("select")
     .filter({ has: page.locator('option[value="' + uid + '"]') });
-  if (id !== "renovate") await volume.first().selectOption(uid);
+  if (id !== "renovate") await volume.first().selectOption(draftUID || uid);
   if (process.env.DESK_INSTALL_DELAYED_CLASS_UID) {
     assert.match(
       await volume.first().locator("option:checked").innerText(),
       /Pending/,
     );
+  }
+  if (id === "seerr") {
+    await button("Edit Helm values").click();
+    const editor = page.getByLabel("Helm values (YAML)", { exact: true });
+    const original = await editor.inputValue();
+    const initial = draftUID
+      ? "existingClaim: draft"
+      : "existingClaim: settings";
+    assert(original.includes(initial));
+    await editor.fill(original + "\nreplicaCount: 2\n");
+    await region.getByText(/path is locked or unknown/).waitFor();
+    assert(await button("Apply values").isDisabled());
+    await editor.fill(original.replace(initial, "existingClaim: absent"));
+    await region
+      .getByText(/Choose an existing volume in this namespace/)
+      .waitFor();
+    assert(await button("Apply values").isDisabled());
+    await editor.fill(original.replace(initial, 'existingClaim: "settings"'));
+    await button("Apply values").click();
+    assert.equal(await volume.first().inputValue(), uid);
   }
   if (id === "rustfs") {
     assert.equal(await volume.count(), 2);

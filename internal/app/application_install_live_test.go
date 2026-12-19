@@ -456,6 +456,15 @@ func TestSignedPilotRevalidatesPublisher(t *testing.T) {
 func pilotRoutes(s *Server, ns string) http.Handler {
 	handler := s.Handler()
 	mux := http.NewServeMux()
+	// Only expose the test namespace's claims. The setup screen initially
+	// requests its suggested namespace before the test selects the fixture.
+	mux.HandleFunc("GET /api/v1/storage/claims", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "namespace="+ns {
+			http.NotFound(w, r)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
 	for _, pattern := range []string{
 		"GET /api/v1/session",
 		// Only the isolated test server's fresh, single-fixture journal.
@@ -525,6 +534,9 @@ func TestPilotRouteBoundary(t *testing.T) {
 		{"GET", "/api/v1/session", 200},
 		{"GET", "/api/v1/marketplace/applications", 200},
 		{"GET", "/api/v1/management/app-installs", 200},
+		{"GET", "/api/v1/storage/claims", 404},
+		{"GET", "/api/v1/storage/claims?namespace=other", 404},
+		{"GET", "/api/v1/storage/claims?namespace=" + ns + "&namespace=other", 404},
 		{"GET", "/api/v1/namespaces", 404},
 		{"POST", "/api/v1/namespaces/other/management/app-installs/review", 404},
 		{"POST", "/api/v1/namespaces/" + ns + "/management/app-installs/confirm", 403},

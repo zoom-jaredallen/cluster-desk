@@ -92,6 +92,18 @@ Record the version, immutable inputs, native architecture, cluster, storage, use
 
 Run the host checks with `go test ./...`, `python3 api/generate.py --check` and `python3 -B -m unittest discover -s scripts/marketplace`. The opt-in Seerr browser test uses `DESK_INSTALL_DELAYED_CLASS_UID` for a fresh pending local-path claim. It uses isolated session and storage fixtures with real application handlers. Do not infer a production login, LAN route or managed upgrade from this test.
 
+### Test the installed product
+
+Use a fresh namespace and an approved test profile. Record pass, blocked, skipped or inapplicable for each step on every target. Preserve the reason and distinguish a prerequisite the product documents from a step the UI promises to perform.
+
+1. Sign in through the deployed host. Select the real signed catalog entry. Check the default release name, namespace, version and architecture. Exercise the installed host's permissions and storage inventory.
+2. For credentials, distinguish **generate** and **use existing**. When generation is offered, confirm the reviewed Secret exists, required keys are populated, and generation is idempotent. Validate authentication without recording the secret. Check references, events, previews, logs and history for disclosure. A pre-created test Secret covers only reuse. Apply equivalent reference and drift checks to ConfigMaps.
+3. For persistence, test the default StorageClass and a supported alternate, requested size, access mode, binding and restart behavior. Confirm the mounted PV and replica placement. Selecting an existing claim tests reuse only. Pi5 trials must use the SSD.
+4. For profiles that support scaling, choose a safe non-default replica count and inspect the live workload, readiness, anti-affinity and data ownership. Verify unsupported changes are blocked before submission. Rejection proves the guard, never scaling support.
+5. Change one approved setting in the form and another through YAML where available. Verify round-trip edits, type errors, locked values and the read-only manifest. Check the reviewed values against the live resources. A precomputed render alone cannot prove arbitrary value changes.
+6. Submit once through the UI, verify the controller identity, finish readiness and perform a useful task. Check Installed, Apps, refresh, recovery, and a real browser launch where supported. Test cleanup and data retention. Keep automatic upgrades disabled.
+7. Use a separate **partial** result for an isolated browser connected to real Kubernetes. In the Seerr test, `DESK_TEST_EDIT_CLAIM=1` requires two dedicated empty claims named `draft` and `settings`. The approved target remains `settings`. Verify the editor rejects a missing claim and an unapproved replica setting, accepts the mapped claim change, and binds the correct UID. Inspect the running pod independently. The private setup does not exercise the public catalog, login, automatic provisioning or an actual browser route.
+
 ## 26. Verify access and prepare an optional handoff
 
 ### Find a managed installation
