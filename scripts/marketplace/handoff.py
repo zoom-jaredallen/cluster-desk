@@ -68,7 +68,10 @@ def https_check(spec, ca):
             tls.sendall(f"GET {spec['path']} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii"))
             with http.client.HTTPResponse(tls) as response:
                 response.begin()
-                check(response.status == spec["expectedStatus"])
+                if response.status in (401, 403):
+                    raise ValueError("Access requires authentication. Verify Open in an authorized browser.")
+                if response.status != spec["expectedStatus"]:
+                    raise ValueError("Unexpected HTTPS response. Check the backend and its endpoints.")
     return {"dns":"matched","tls":"verified","status":spec["expectedStatus"]}
 
 
@@ -91,5 +94,7 @@ def main():
 if __name__ == "__main__":
     try:
         print(json.dumps(main(),indent=2))
-    except (KeyError, TypeError, ValueError, OSError, http.client.HTTPException):
+    except ValueError as error:
+        raise SystemExit(str(error) if type(error) is ValueError else "Invalid review input.")
+    except (KeyError, TypeError, OSError, http.client.HTTPException):
         raise SystemExit("Review failed. Verify the approved inputs and private destination.")
