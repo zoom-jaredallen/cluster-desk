@@ -340,6 +340,7 @@ function SetupForm({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [error, setError] = useState("");
+  const pendingEdit = useRef(false);
   const [plan, setPlan] = useState<{
     key: string;
     result?: ApplicationAssessment;
@@ -501,8 +502,11 @@ function SetupForm({
   );
   useEffect(() => {
     if (!complete || op || unknown || review) return;
+    // Keep local validation immediate. Wait for a pause between edits before
+    // reading live cluster state, and discard any superseded assessment.
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      pendingEdit.current = false;
       request<ApplicationAssessment>(
         url + "/plan",
         JSON.parse(serialized),
@@ -514,7 +518,7 @@ function SetupForm({
         .catch((err) => {
           if (!controller.signal.aborted) setPlan({ key, error: message(err) });
         });
-    }, 200);
+    }, pendingEdit.current ? 450 : 200);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -568,6 +572,7 @@ function SetupForm({
     resources.reviewing,
   ]);
   function edit(next: ApplicationIntent) {
+    pendingEdit.current = true;
     setAuthored(
       authored &&
         encodeValues(

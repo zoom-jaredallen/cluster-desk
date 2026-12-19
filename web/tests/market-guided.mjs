@@ -784,6 +784,7 @@ export function guidedTests(test, fixture, base) {
       let created = 0,
         credential = false;
       const scalable = id === "stateless";
+      const releaseInitialPlan = Promise.withResolvers();
       if (scalable) {
         stale = false;
         current.fields = [
@@ -906,7 +907,7 @@ export function guidedTests(test, fixture, base) {
           },
         }),
       );
-      await page.route("**/management/app-installs**", (r) => {
+      await page.route("**/management/app-installs**", async (r) => {
         const path = new URL(r.request().url()).pathname;
         if (r.request().method() === "GET") {
           if (path.endsWith("app-installs"))
@@ -1018,6 +1019,10 @@ export function guidedTests(test, fixture, base) {
         assert.ok(path.includes("/namespaces/" + ns + "/"));
         if (path.endsWith("/plan")) {
           plans++;
+          if (scalable && plans === 1) {
+            await releaseInitialPlan.promise;
+            return r.fulfill({ json: { ...assessment, state: "blocked" } });
+          }
           if (scalable)
             assessment.helmValuesJson = JSON.stringify({
               replicaCount: Number(b.answers.replicas.value),
@@ -1116,6 +1121,7 @@ export function guidedTests(test, fixture, base) {
         assert.equal(await chart.inputValue(), pin.digest);
         assert.equal(plans, 0);
       }
+      const initialPlan = scalable && page.waitForRequest("**/plan");
       await button("Configure " + title).click();
       const region = page.getByRole("region", { name: "Application setup" });
       assert.equal(
@@ -1127,8 +1133,23 @@ export function guidedTests(test, fixture, base) {
         exact: true,
       });
       if (scalable) {
-        await region.getByRole("spinbutton").fill("2");
+        // Keep the first request in flight as typing starts.
+        const delayed = await initialPlan;
+        const aborted = page.waitForEvent("requestfailed", {
+          predicate: (request) => request === delayed,
+          timeout: 5000,
+        });
+        const replicas = region.getByRole("spinbutton");
+        for (const value of ["3", "1", "3", "2"]) {
+          await replicas.fill(value);
+          assert(await button("Review installation").isDisabled());
+          await page.waitForTimeout(275);
+        }
         await region.getByText("Ready for review").waitFor();
+        assert.equal(plans, 2, "one initial plan and one for the final draft");
+        releaseInitialPlan.resolve();
+        await aborted;
+        assert(await button("Review installation").isEnabled());
         await button("Edit Helm values").click();
         const editor = page.getByLabel("Helm values (YAML)");
         const yaml = await editor.inputValue();

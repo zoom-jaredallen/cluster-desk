@@ -8,14 +8,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -244,10 +247,8 @@ func TestDiscoveryScale(t *testing.T) {
 	}
 }
 
-func TestDiscoveryDetail(t *testing.T) {
-	src := authority("pilot", 1)
-	files := fstest.MapFS{}
-	d := NewDiscovery(nil)
+func detailPackage(t *testing.T) VerifiedApplication {
+	t.Helper()
 	root := "../../examples/marketplace/jellyfin/"
 	var tpl app.Template
 	var lock app.Lock
@@ -260,9 +261,18 @@ func TestDiscoveryDetail(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	sample := bytesOf(map[string]any{"template": tpl, "lock": lock, "documentation": "untrusted raw text",
-		"report":     app.Report{Effects: app.Effects{Resources: []string{}, Elevated: []string{}, Workloads: []app.Workload{}, Ports: []app.Exposure{}}, Objects: []string{}, Installer: []app.Rule{}},
-		"simulation": app.Plan{Selected: map[string]string{}, Reasons: []app.Reason{}, Warnings: []app.Reason{}, Pending: []string{}, Alternatives: []app.Alternative{}, Simulation: true, Status: app.Eligible}})
+	return VerifiedApplication{Template: tpl, Lock: lock, Documentation: "untrusted raw text",
+		Report: app.Report{Effects: app.Effects{Resources: []string{}, Elevated: []string{}, Workloads: []app.Workload{}, Ports: []app.Exposure{}}, Objects: []string{}, Installer: []app.Rule{}},
+		Plan:   app.Plan{Selected: map[string]string{}, Reasons: []app.Reason{}, Warnings: []app.Reason{}, Pending: []string{}, Alternatives: []app.Alternative{}, Simulation: true, Status: app.Eligible}}
+}
+
+func TestDiscoveryDetail(t *testing.T) {
+	src := authority("pilot", 1)
+	files := fstest.MapFS{}
+	d := NewDiscovery(nil)
+	pkg := detailPackage(t)
+	tpl := pkg.Template
+	sample := bytesOf(pkg)
 	digest := hash(sample)
 	src.write(files, 1, func(rows []Listing) {
 		rows[0] = Listing{"jellyfin", "Jellyfin", []string{"Media"}, []client.ApplicationVersion{{Version: "1.0.0", Digest: digest}}}
@@ -455,4 +465,131 @@ func TestUpdateChartContinuity(t *testing.T) {
 			t.Error("missed unsafe release transition")
 		}
 	}
+}
+
+func detailCatalog(t *testing.T, count int) (testSource, fstest.MapFS, []ApplicationIdentity) {
+	t.Helper()
+	pkg := detailPackage(t)
+	src := authority("pilot", count)
+	files := fstest.MapFS{}
+	var queries []ApplicationIdentity
+	src.write(files, 1, func(rows []Listing) {
+		for i := range rows {
+			id := rows[i].ID
+			pkg.Template.Metadata.ID = id
+			data := bytesOf(pkg)
+			digest := hash(data)
+			files[blob(digest)] = &fstest.MapFile{Data: data}
+			rows[i].Title = pkg.Template.Metadata.Title
+			rows[i].Versions = []client.ApplicationVersion{{Version: "1.0.0", Digest: digest}}
+			queries = append(queries, ApplicationIdentity{"pilot", "pilot", id, "1.0.0", digest})
+		}
+	})
+	return src, files, queries
+}
+
+func TestDiscoveryDetailLRU(t *testing.T) {
+	src, files, qs := detailCatalog(t, 9)
+	d := NewDiscovery(nil)
+	if err := d.Refresh(t.Context(), files, grants(src)); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 1, 2, 3, 4, 5, 6, 7, 0, 8} {
+		if _, err := d.Detail(t.Context(), qs[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, q := range qs {
+		delete(files, blob(q.Digest))
+		_, err := d.Detail(t.Context(), q)
+		if i == 1 && !errors.Is(err, ErrDetail) || i != 1 && err != nil {
+			t.Errorf("only the least recently read item 1 should be evicted, item %d: %v", i, err)
+		}
+	}
+	if _, _, err := d.Resolve(t.Context(), qs[0]); !errors.Is(err, ErrDetail) {
+		t.Fatal("installation trusted cached detail")
+	}
+}
+
+type pausedDetailFS struct {
+	fs.FS
+	path   string
+	resume chan struct{}
+	opens  atomic.Int32
+}
+
+func (p *pausedDetailFS) Open(path string) (fs.File, error) {
+	if p.path == path {
+		p.opens.Add(1)
+		<-p.resume
+	}
+	return p.FS.Open(path)
+}
+
+func TestDiscoveryDetailConcurrent(t *testing.T) {
+	src, files, qs := detailCatalog(t, 1)
+	q := qs[0]
+	synctest.Test(t, func(t *testing.T) {
+		mount := &pausedDetailFS{FS: files, path: blob(q.Digest), resume: make(chan struct{})}
+		d := NewDiscovery(nil)
+		if err := d.Refresh(t.Context(), mount, grants(src)); err != nil {
+			t.Fatal(err)
+		}
+		load := func(ctx context.Context) <-chan error {
+			result := make(chan error, 1)
+			go func() { _, err := d.Detail(ctx, q); result <- err }()
+			return result
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		first := load(ctx)
+		synctest.Wait()
+		second := load(t.Context())
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-first:
+			if !errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
+		default:
+			t.Error("cancelled reader waited for disk")
+		}
+		close(mount.resume)
+		if err := <-second; err != nil {
+			t.Fatal(err)
+		}
+		if n := mount.opens.Load(); n != 1 {
+			t.Fatalf("opened package %d times", n)
+		}
+	})
+}
+
+func TestDiscoveryDetailRefreshDuringRead(t *testing.T) {
+	src, files, qs := detailCatalog(t, 1)
+	q := qs[0]
+	synctest.Test(t, func(t *testing.T) {
+		mount := &pausedDetailFS{FS: files, path: blob(q.Digest), resume: make(chan struct{})}
+		d := NewDiscovery(nil)
+		if err := d.Refresh(t.Context(), mount, grants(src)); err != nil {
+			t.Fatal(err)
+		}
+		old := make(chan error, 1)
+		go func() { _, err := d.Detail(t.Context(), q); old <- err }()
+		synctest.Wait()
+		// Revoke and restore the signer while the old package is open.
+		if err := d.Refresh(t.Context(), files, grants()); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Refresh(t.Context(), files, grants(src)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Detail(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+		close(mount.resume)
+		if err := <-old; !errors.Is(err, ErrCursor) {
+			t.Fatalf("stale read crossed catalog refresh: %v", err)
+		}
+	})
 }

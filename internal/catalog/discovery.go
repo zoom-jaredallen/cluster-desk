@@ -82,6 +82,8 @@ type Discovery struct {
 	roots     map[string]string
 	legacy    []client.MarketPackage
 	cache     map[string]client.ApplicationDetail
+	recent    []string
+	reads     map[ApplicationIdentity]*detailRead
 }
 
 var (
@@ -356,7 +358,12 @@ func (d *Discovery) replace(state *directoryState) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.state == nil || state.revision != d.state.revision {
+		for _, call := range d.reads {
+			call.cancel()
+		}
 		d.cache = map[string]client.ApplicationDetail{}
+		d.recent = make([]string, 0, detailLimit)
+		d.reads = make(map[ApplicationIdentity]*detailRead)
 	}
 	d.state = state
 }

@@ -113,25 +113,103 @@ func (d *Discovery) PresentInstallations(items []client.ApplicationOperation) {
 	}
 }
 
-// Load a bounded history for one detail, without returning raw documents,
-// credential contents, fixed settings or simulation answers.
+const detailLimit = 8
+
+type detailRead struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	waiters int
+	result  client.ApplicationDetail
+	err     error
+}
+
+// The recency list is at most eight keys, oldest first. Caller holds d.mu.
+func (d *Discovery) touchDetail(key string) {
+	if i := slices.Index(d.recent, key); i >= 0 {
+		d.recent = slices.Delete(d.recent, i, i+1)
+	} else if len(d.recent) == detailLimit {
+		delete(d.cache, d.recent[0])
+		d.recent = slices.Delete(d.recent, 0, 1)
+	}
+	d.recent = append(d.recent, key)
+}
+
+// Detail loads a bounded history without exposing raw documents, credential
+// contents, fixed settings or simulation answers.
 func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.ApplicationDetail, error) {
 	var detail client.ApplicationDetail
+	if err := ctx.Err(); err != nil {
+		return detail, err
+	}
 	state := d.current()
 	row, err := k.resolve(state)
 	if err != nil {
 		return detail, err
 	}
 	key := fmt.Sprintf("%s/%s/%s", k.Publisher, k.Repository, k.Digest)
-	d.mu.RLock()
-	cached, ok := d.cache[key]
-	d.mu.RUnlock()
-	if ok && cached.Summary.Id == k.ID && cached.Summary.Version == k.Version {
+	d.mu.Lock()
+	if d.state.revision != state.revision {
+		d.mu.Unlock()
+		return detail, ErrCursor
+	}
+	if cached, ok := d.cache[key]; ok && cached.Summary.Id == k.ID && cached.Summary.Version == k.Version {
+		d.touchDetail(key)
+		d.mu.Unlock()
 		return cached, nil
 	}
-	if err := ctx.Err(); err != nil {
-		return detail, err
+	call := d.reads[k]
+	if call == nil {
+		// Bound shared work as well as completed entries. Excess distinct
+		// misses run synchronously under the caller's own context.
+		if len(d.reads) >= detailLimit {
+			d.mu.Unlock()
+			result, err := loadDetail(ctx, state, k, row)
+			if d.current().revision != state.revision {
+				return detail, ErrCursor
+			}
+			return result, err
+		}
+		work, cancel := context.WithCancel(context.Background())
+		call = &detailRead{done: make(chan struct{}), cancel: cancel}
+		d.reads[k] = call
+		go func() {
+			defer cancel()
+			call.result, call.err = loadDetail(work, state, k, row)
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			// Refresh and final cancellation detach old reads. Never publish
+			// into their replacements, even for the same package digest.
+			if d.reads[k] != call {
+				call.result, call.err = client.ApplicationDetail{}, ErrCursor
+			} else {
+				delete(d.reads, k)
+				if call.err == nil {
+					d.touchDetail(key)
+					d.cache[key] = call.result
+				}
+			}
+			close(call.done)
+		}()
 	}
+	call.waiters++
+	d.mu.Unlock()
+	select {
+	case <-call.done:
+		return call.result, call.err
+	case <-ctx.Done():
+		d.mu.Lock()
+		call.waiters--
+		if call.waiters == 0 && d.reads[k] == call {
+			delete(d.reads, k)
+			call.cancel()
+		}
+		d.mu.Unlock()
+		return detail, ctx.Err()
+	}
+}
+
+func loadDetail(ctx context.Context, state *directoryState, k ApplicationIdentity, row client.ApplicationSummary) (client.ApplicationDetail, error) {
+	var detail client.ApplicationDetail
 	pkg, err := readApplication(state, k, row)
 	if err != nil {
 		return detail, err
@@ -171,15 +249,6 @@ func (d *Discovery) Detail(ctx context.Context, k ApplicationIdentity) (client.A
 	if err := ctx.Err(); err != nil {
 		return client.ApplicationDetail{}, err
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.state.revision != state.revision {
-		return client.ApplicationDetail{}, ErrCursor
-	}
-	if len(d.cache) >= 8 {
-		clear(d.cache)
-	}
-	d.cache[key] = detail
 	return detail, nil
 }
 
