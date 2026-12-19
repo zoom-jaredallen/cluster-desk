@@ -104,6 +104,7 @@ func OpenDesk(path, legacy, key string) (*Desk, *Activity, error) {
 	if e != nil {
 		return nil, nil, e
 	}
+	db = applicationIndex.Wrap(db)
 	d := &Desk{db: db, path: path, keyFile: key, reviews: map[string]restoreGrant{}, wake: make(chan struct{}, 1)}
 	a := &Activity{path: path, db: db}
 	if path == "" && legacy != "" {

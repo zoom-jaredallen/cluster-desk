@@ -11,20 +11,24 @@ import (
 
 // Keep ten active operations while the amount of retained history grows.
 func BenchmarkApplicationJournal(b *testing.B) {
-	for _, count := range []int{10, 100, 1000} {
+	for _, count := range []int{10, 100, 1000, 2000, 10000} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
 			desk, activity, err := OpenDesk(filepath.Join(b.TempDir(), "desk"), "", "")
 			if err != nil {
 				b.Fatal(err)
 			}
 			defer desk.Close()
+			scope := applicationScope{"home", "lab", "uid", "actor", "managed"}
+			var id string
 			err = activity.db.Update(func(tx state.Tx) error {
 				for i := 0; i < count; i++ {
-					scope := applicationScope{"home", "lab", "uid", "actor", "managed"}
 					rec := newApplicationRecord(scope, client.ApplicationConfirmation{
 						Intent:         client.ApplicationIntent{Name: fmt.Sprintf("app-%d", i)},
 						IdempotencyKey: deskID(),
 					})
+					if i == 0 {
+						id = rec.Operation.Id
+					}
 					if i >= 10 {
 						rec.Operation.State = "superseded"
 					}
@@ -37,19 +41,27 @@ func BenchmarkApplicationJournal(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			var index retiredApplications
-			if _, err := index.current(activity.db, func(applicationRecord) bool { return true }); err != nil {
+			if _, err := currentApplications(activity.db, scope, nil); err != nil {
 				b.Fatal(err)
 			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for range b.N {
-				rows, e := index.current(activity.db, func(applicationRecord) bool { return true })
-				if e != nil || len(rows) != 10 {
-					b.Fatal(e, len(rows))
+			b.Run("byID", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					rows, err := readApplications(activity.db, scope, "", id)
+					if err != nil || len(rows) != 1 {
+						b.Fatal(err, len(rows))
+					}
 				}
-			}
-			b.StopTimer()
+			})
+			b.Run("current", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					rows, err := currentApplications(activity.db, scope, nil)
+					if err != nil || len(rows) != 10 {
+						b.Fatal(err, len(rows))
+					}
+				}
+			})
 		})
 	}
 }

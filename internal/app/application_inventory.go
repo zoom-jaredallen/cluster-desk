@@ -33,7 +33,8 @@ func (e *installationEngine) accessibleApplications(r *http.Request, k *kube.Cli
 		return nil, false, kube.E(503, "A persistent installation journal and cluster identity are required")
 	}
 	actor := s.principal(r).actor
-	rows, err := s.Activity.retired.current(s.Activity.db, func(rec applicationRecord) bool {
+	viewer := applicationScope{Cluster: s.ClusterName, Actor: actor, Mode: s.Mode}
+	rows, err := currentApplications(s.Activity.db, viewer, func(rec applicationRecord) bool {
 		scope := rec.Scope
 		ns := scope.Namespace
 		return scope.Actor == actor && scope.Cluster == s.ClusterName && scope.Mode == s.Mode &&
