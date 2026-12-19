@@ -5,6 +5,7 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"testing"
 
+	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -213,5 +214,46 @@ func TestDiscoveryAddressMustBelongToPod(t *testing.T) {
 	pod := &core.Pod{Status: core.PodStatus{PodIPs: []core.PodIP{{IP: "10.0.0.1"}, {IP: "fd00::a"}}}}
 	if !matchesPodAddresses([]string{"fd00::a"}, pod) || matchesPodAddresses([]string{"10.0.0.1", "10.0.0.2"}, pod) || matchesPodAddresses(nil, pod) || matchesPodAddresses([]string{"10.0.0.1"}, nil) {
 		t.Fatal("unverified discovery address")
+	}
+}
+
+func TestApplicationRetainedTemplateInventory(t *testing.T) {
+	f := applicationFixture(t)
+	raw := bytes.ReplaceAll(f.render, []byte("kind: Deployment"), []byte("kind: StatefulSet"))
+	raw = bytes.ReplaceAll(raw, []byte("  replicas: 1"), []byte(`  replicas: 1
+  serviceName: test
+  volumeClaimTemplates:
+    - metadata: {name: config}
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources: {requests: {storage: 1Gi}}`))
+	raw = bytes.ReplaceAll(raw, []byte("        - {name: config, persistentVolumeClaim: {claimName: settings}}"), nil)
+	if _, _, _, ok := privateWorkload(raw); ok {
+		t.Fatal("implicit storage approval")
+	}
+	claims := map[string]a.TemplateClaim{}
+	pod, _, _, ok := workloadWithClaims(raw, claims)
+	if !ok || len(claims) != 1 || claims["config-test-0"].Class != "local-path" {
+		t.Fatal("expected retained claim")
+	}
+	swapped := pod.Spec.DeepCopy()
+	swapped.Volumes[0], swapped.Volumes[1] = swapped.Volumes[1], swapped.Volumes[0]
+	if !matchesPrivateExecution(pod.Spec, *swapped) {
+		t.Fatal("volume ordering is not a mount change")
+	}
+	swapped.Volumes[0].PersistentVolumeClaim.ClaimName = "unapproved"
+	if matchesPrivateExecution(pod.Spec, *swapped) {
+		t.Fatal("substituted volume")
+	}
+	hashes, err := runtimeFingerprints(raw)
+	if err != nil || hashes["StatefulSet/test"] == "" {
+		t.Fatal("missing template fingerprint")
+	}
+	for _, edit := range []string{"2Gi", "3Gi"} {
+		changed, err := runtimeFingerprints(bytes.ReplaceAll(raw, []byte("1Gi"), []byte(edit)))
+		if err != nil || changed["StatefulSet/test"] == hashes["StatefulSet/test"] {
+			t.Fatal("unobserved storage change")
+		}
 	}
 }

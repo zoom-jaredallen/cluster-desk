@@ -30,6 +30,7 @@ type Rule struct {
 	Verbs    []string `json:"verbs"`
 }
 type inventory struct {
+	templates map[string]TemplateClaim
 	schedule  string
 	configs   map[string][]string
 	accounts  map[string]bool
@@ -189,9 +190,17 @@ func (inv *inventory) add(doc []byte, i Intent) (string, error) {
 		return "deployments.apps", nil
 	case "apps/v1/StatefulSet":
 		var d apps.StatefulSet
-		if yaml.UnmarshalStrict(doc, &d) != nil || len(d.Spec.VolumeClaimTemplates) > 0 {
+		if yaml.UnmarshalStrict(doc, &d) != nil {
 			return "", invalid
 		}
+		pod, claims, ok := StatefulClaims(&d)
+		if !ok || len(claims) > 0 && inv.templates != nil {
+			return "", invalid
+		}
+		if len(claims) > 0 {
+			inv.templates = claims
+		}
+		d.Spec.Template.Spec = pod
 		inv.pods = append(inv.pods, d.Spec.Template)
 		inv.workloads[head.Kind]++
 		return "statefulsets.apps", nil
@@ -308,7 +317,14 @@ func (inv inventory) inspectPod(pod core.PodSpec, p Profile, i Intent, images, m
 			}
 			claim := v.PersistentVolumeClaim
 			idx := slices.IndexFunc(p.Storage, func(b Mount) bool {
-				return b.SubPath == m.SubPath && b.Mount == m.MountPath && i.Answers[b.Input] == claim.ClaimName && b.ReadOnly == (m.ReadOnly || claim.ReadOnly)
+				if b.SubPath != m.SubPath || b.Mount != m.MountPath || b.ReadOnly != (m.ReadOnly || claim.ReadOnly) {
+					return false
+				}
+				template, managed := inv.templates[claim.ClaimName]
+				if !managed {
+					return b.ClaimTemplate == "" && i.Answers[b.Input] == claim.ClaimName
+				}
+				return v.Name == template.Template && b.ClaimTemplate == v.Name && b.MinimumCapacity == template.Size
 			})
 			if idx < 0 {
 				return errors.New("unapproved claim or mount mode")

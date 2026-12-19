@@ -111,7 +111,8 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 		}
 	}
 	prepared.installObjects = raw
-	pod, replicas, services, ok := privateWorkload(raw)
+	templates := map[string]a.TemplateClaim{}
+	pod, replicas, services, ok := workloadWithClaims(raw, templates)
 	if !ok || replicas != 1 || len(services) != len(p.Networking.Endpoints) {
 		return emptyAssessment("unverified", "workload", "Verify placement rules and replica count for this workload.")
 	}
@@ -165,6 +166,36 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			continue
 		}
 		seenClaims[m.Input] = true
+		if m.ClaimTemplate != "" {
+			rule := grant.TemplateClasses[m.Input]
+			if !kube.Name(rule.Class) || grant.Reconciler != "k3s" {
+				return emptyAssessment("blocked", "storage", "Approve the exact storage class for this StatefulSet.")
+			}
+			var name string
+			for candidate, descriptor := range templates {
+				if descriptor.Template == m.ClaimTemplate && descriptor.Class == rule.Class && descriptor.Size == m.MinimumCapacity {
+					name = candidate
+				}
+			}
+			if name == "" {
+				return emptyAssessment("blocked", "storage", "Verify the chart's retained claim template.")
+			}
+			if _, err := api.PersistentVolumeClaims(grant.Namespace).Get(ctx, name, meta.GetOptions{}); err == nil || applicationDiscoveryFailure(err).State != a.Missing {
+				return emptyAssessment("blocked", "storage", "Verify the chart will create a new volume without adopting existing data.")
+			}
+			class, err := rule.class(ctx, k)
+			if err != nil || !rule.templateClass(class) {
+				return emptyAssessment("unverified", "storage", "Verify the approved provisioner and storage class.")
+			}
+			if prepared.templates == nil {
+				prepared.templates = map[string]observedDelayedClaim{}
+			}
+			prepared.templates[name] = observedDelayedClaim{rule, m}
+			facts["template/"+name] = a.Evidence{State: a.Satisfied, Identity: a.Digest([]any{class.UID, class.ResourceVersion, templates[name]})}
+			writableClaims++
+			writable.Add(resource.MustParse(m.MinimumCapacity))
+			continue
+		}
 		answer := in.Answers[m.Input]
 		if answer.Name == "" || answer.UID == "" {
 			return emptyAssessment("needsInput", "storage", "Choose an existing claim and its current identity.")
@@ -218,7 +249,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 			writable.Add(claim.Status.Capacity[core.ResourceStorage])
 		}
 	}
-	if len(prepared.delayed) != len(grant.Delayed) {
+	if len(prepared.templates) != len(templates) || len(templates) != len(grant.TemplateClasses) || len(prepared.delayed) != len(grant.Delayed) {
 		return emptyAssessment("blocked", "storage", "Review the approved storage bindings.")
 	}
 	list := meta.ListOptions{Limit: 500}
@@ -259,7 +290,7 @@ func assessApplication(ctx context.Context, k *kube.Clients, in client.Applicati
 				for _, v := range pod.Spec.Volumes {
 					if v.PersistentVolumeClaim != nil {
 						for _, m := range p.Storage {
-							if in.Answers[m.Input].Name == v.PersistentVolumeClaim.ClaimName {
+							if _, matched := prepared.templates[v.PersistentVolumeClaim.ClaimName]; matched || in.Answers[m.Input].Name == v.PersistentVolumeClaim.ClaimName {
 								state = a.Incompatible
 							}
 						}
@@ -486,6 +517,9 @@ func controllerEvidence(ctx context.Context, k *kube.Clients, g applicationAppro
 	return verified, a.Evidence{State: a.Satisfied}
 }
 func privateWorkload(raw []byte) (core.Pod, int, []string, bool) {
+	return workloadWithClaims(raw, nil)
+}
+func workloadWithClaims(raw []byte, templates map[string]a.TemplateClaim) (core.Pod, int, []string, bool) {
 	var result core.Pod
 	count := 0
 	var services []core.Service
@@ -513,12 +547,17 @@ func privateWorkload(raw []byte) (core.Pod, int, []string, bool) {
 			count = 1
 		case "StatefulSet":
 			var d apps.StatefulSet
-			if found || yaml.UnmarshalStrict(doc, &d) != nil || len(d.Spec.VolumeClaimTemplates) != 0 || d.Spec.ServiceName == "" || d.Spec.Ordinals != nil && d.Spec.Ordinals.Start != 0 {
+			if found || yaml.UnmarshalStrict(doc, &d) != nil || len(d.Spec.VolumeClaimTemplates) != 0 && templates == nil || d.Spec.ServiceName == "" || d.Spec.Ordinals != nil && d.Spec.Ordinals.Start != 0 {
 				return core.Pod{}, 0, nil, false
 			}
+			expanded, claims, valid := a.StatefulClaims(&d)
+			if !valid {
+				return core.Pod{}, 0, nil, false
+			}
+			maps.Copy(templates, claims)
 			governing = d.Spec.ServiceName
 			found = true
-			result.Spec = d.Spec.Template.Spec
+			result.Spec = expanded
 			count = 1
 			if d.Spec.Replicas != nil {
 				count = int(*d.Spec.Replicas)

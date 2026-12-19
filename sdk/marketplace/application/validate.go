@@ -264,7 +264,14 @@ func (p Profile) storage(fields map[string]Input) error {
 	claims := map[string]Mount{}
 	mounts := map[string]bool{}
 	for _, m := range p.Storage {
-		if fields[m.Input].Type != "existingFilesystemClaim" || mounts[m.Mount] || m.SubPath != "" && !id(m.SubPath) || !local(m.Mount) || m.Mount == "/" || m.Purpose == "" || !one(m.AccessMode, "", "ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod") {
+		if m.ClaimTemplate != "" {
+			if !id(m.ClaimTemplate) || m.Input != m.ClaimTemplate || fields[m.Input].ID != "" || m.MinimumCapacity == "" || m.AccessMode != "ReadWriteOnce" || m.ReadOnly {
+				return fmt.Errorf("invalid retained template")
+			}
+		} else if fields[m.Input].Type != "existingFilesystemClaim" {
+			return fmt.Errorf("expected existing claim")
+		}
+		if mounts[m.Mount] || m.SubPath != "" && !id(m.SubPath) || !local(m.Mount) || m.Mount == "/" || m.Purpose == "" || !one(m.AccessMode, "", "ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod") {
 			return fmt.Errorf("invalid storage binding")
 		}
 		if m.MinimumCapacity != "" {
@@ -297,7 +304,7 @@ func (p Profile) storage(fields map[string]Input) error {
 			return fmt.Errorf("duplicate lifecycle input")
 		}
 		for _, v := range group {
-			if fields[v].ID == "" {
+			if fields[v].ID == "" && claims[v].ClaimTemplate == "" {
 				return fmt.Errorf("unknown lifecycle input")
 			}
 		}

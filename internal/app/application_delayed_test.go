@@ -1,12 +1,13 @@
 package app
 
 import (
+	"testing"
+
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 	core "k8s.io/api/core/v1"
 	storage "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"testing"
 )
 
 func TestApplicationDelayedClaim(t *testing.T) {
@@ -47,5 +48,14 @@ func TestApplicationDelayedClaim(t *testing.T) {
 		if binding.allowed(c, other, mount) {
 			t.Fatal("unsafe storage class")
 		}
+	}
+
+	mode = storage.VolumeBindingImmediate
+	if !binding.templateClass(sc) || binding.allowed(c, sc, mount) {
+		t.Fatal("immediate class applies only to a retained template")
+	}
+	mode = "unknown"
+	if binding.templateClass(sc) || binding.templateClass(nil) {
+		t.Fatal("unknown binding")
 	}
 }

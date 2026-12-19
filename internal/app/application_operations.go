@@ -15,6 +15,7 @@ import (
 
 type applicationScope struct{ Cluster, Namespace, NamespaceUID, Actor, Mode string }
 type applicationRecord struct {
+	Templates                         map[string]observedDelayedClaim `json:",omitempty"`
 	Progress                          installationProgress
 	Delayed                           map[string]observedDelayedClaim `json:",omitempty"`
 	HTTPPort                          int

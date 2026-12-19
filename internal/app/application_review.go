@@ -206,6 +206,7 @@ func (e *installationEngine) change(confirm bool) func(http.ResponseWriter, *htt
 			rec.ArchiveDigest = prepared.archiveDigest
 			rec.Attachments = prepared.grant.Attachments
 			rec.Delayed = prepared.delayed
+			rec.Templates = prepared.templates
 			rec.ClaimUIDs = map[string]string{}
 			for _, answer := range in.Intent.Answers {
 				if answer.Name != "" {
@@ -249,6 +250,9 @@ func (e *installationEngine) preview(w http.ResponseWriter, in client.Applicatio
 		if answer.Name != "" {
 			claims = append(claims, answer.Name)
 		}
+	}
+	for name := range prepared.templates {
+		claims = append(claims, name)
 	}
 	slices.Sort(claims)
 	output(w, 200, client.ApplicationReview{Delivery: rec.Operation.Delivery, RecoverOperation: rec.Recover, Assessment: prepared.assessment, Objects: rec.Objects, RetainClaims: claims, ChartDigest: prepared.archiveDigest, ValuesDigest: "sha256:" + deskDigest(prepared.values), RenderDigest: prepared.grant.RenderDigest, InstallerImage: input.image, ReviewToken: token, ExpiresAt: until.UTC().Format(time.RFC3339)})

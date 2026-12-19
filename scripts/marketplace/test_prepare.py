@@ -25,6 +25,20 @@ class QualificationRequest(unittest.TestCase):
                            installer="docker.io/rancher/klipper-helm@" + digest(b"image"),
                            revision=1)
 
+    def test_explicit_storage_and_timeout(self):
+        grant = self.grant
+        binding = {"class": "local-path", "classUID": "one", "provisioner": "rancher.io/local-path"}
+        grant.update(delayedClaims={"config": binding}, claimUIDs={"config": "approved"},
+                     templateClasses={"data": binding}, helmTimeoutSeconds=1200)
+        self.assertEqual(prepare(**self.inputs)[1]["grant"], grant)
+        for change in (dict(helmTimeoutSeconds=True), dict(helmTimeoutSeconds=3001),
+                       dict(helmTimeoutSeconds=1), dict(claimUIDs={}), dict(reconciler="flux"),
+                       dict(templateClasses={"config": binding}),
+                       dict(templateClasses={"data": dict(binding, unknown=True)}),
+                       dict(delayedClaims={"config": dict(binding, classUID="")})):
+            with self.assertRaises(ValueError):
+                prepare(**dict(self.inputs, grant=grant | change))
+
     def test_attachment_metadata_only(self):
         ref = dict(kind="Secret", name="auth", uid="one", resourceVersion="3", keys=["default"])
         self.grant["attachments"] = {"login": ref}

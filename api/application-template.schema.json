@@ -532,6 +532,9 @@
         "accessMode": {
           "type": "string"
         },
+        "claimTemplate": {
+          "type": "string"
+        },
         "input": {
           "type": "string"
         },

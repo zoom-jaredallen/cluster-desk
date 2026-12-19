@@ -28,7 +28,30 @@ def validate_attachments(refs):
             raise ValueError("expected attachment identity and key names only")
 
 
+def validate_storage(grant):
+    timeout = grant.get("helmTimeoutSeconds", 0)
+    if type(timeout) is not int or timeout != 0 and not 300 <= timeout <= 3000:
+        raise ValueError("invalid controller timeout")
+    delayed = grant.get("delayedClaims", {})
+    templates = grant.get("templateClasses", {})
+    uids = grant.get("claimUIDs", {})
+    if not all(isinstance(x, dict) and len(x) <= 64 for x in (delayed, templates, uids)):
+        raise ValueError("expected named storage inputs")
+    if (timeout or delayed or templates) and grant["reconciler"] != "k3s":
+        raise ValueError("native Helm approval required")
+    if templates.keys() & (uids.keys() | delayed.keys()) or any(not uids.get(k) for k in delayed):
+        raise ValueError("overlapping or missing claim identity")
+    for key, binding in (delayed | templates).items():
+        if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", key) or not isinstance(binding, dict)
+                or set(binding) != {"class", "classUID", "provisioner"}
+                or not all(isinstance(v, str) and v.strip() for v in binding.values())
+                or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", binding["class"])
+                or binding["provisioner"] == "kubernetes.io/no-provisioner"):
+            raise ValueError("expected explicit dynamic storage class")
+
+
 def prepare(grant, evidence, render, archive, root, revision, installer):
+    validate_storage(grant)
     if "attachments" in grant:
         validate_attachments(grant["attachments"])
     if grant.get("placement") != evidence.get("placement"):

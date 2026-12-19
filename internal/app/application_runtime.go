@@ -112,6 +112,21 @@ func statefulFingerprint(d *apps.StatefulSet) string {
 	if d.Spec.Ordinals != nil {
 		start = d.Spec.Ordinals.Start
 	}
+	if len(d.Spec.VolumeClaimTemplates) > 0 {
+		if _, _, valid := a.StatefulClaims(d); !valid {
+			return ""
+		}
+		d = d.DeepCopy()
+		for i := range d.Spec.VolumeClaimTemplates {
+			t := &d.Spec.VolumeClaimTemplates[i]
+			if t.Spec.VolumeMode == nil {
+				mode := core.PersistentVolumeFilesystem
+				t.Spec.VolumeMode = &mode
+			}
+			t.Status = core.PersistentVolumeClaimStatus{}
+			t.TypeMeta = meta.TypeMeta{}
+		}
+	}
 	return a.Digest([]any{start, d.Spec.ServiceName, d.Spec.VolumeClaimTemplates, workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas)})
 }
 
@@ -317,6 +332,45 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 				obj = d
 				fingerprint = statefulFingerprint(d)
 				stateful = d
+				_, templates, valid := a.StatefulClaims(d)
+				if !valid || len(templates) != len(rec.Templates) {
+					return drift(id)
+				}
+				for claimName, decl := range templates {
+					b, approved := rec.Templates[claimName]
+					claimID := "PersistentVolumeClaim/" + claimName
+					if !approved || b.Grant.Class != decl.Class || b.Mount.ClaimTemplate != decl.Template {
+						return drift(claimID)
+					}
+					claim, e := api.PersistentVolumeClaims(ns).Get(ctx, claimName, meta.GetOptions{})
+					if e != nil {
+						if rec.UIDs[claimID] == "" && applicationDiscoveryFailure(e).State == a.Missing {
+							rec.updateProgress("storage", time.Now())
+							return rec, nil
+						}
+						return drift(claimID)
+					}
+					if claim.UID == "" || claim.DeletionTimestamp != nil || len(claim.OwnerReferences) != 0 || claim.Spec.StorageClassName == nil ||
+						*claim.Spec.StorageClassName != decl.Class || claim.CreationTimestamp.Before(&d.CreationTimestamp) ||
+						rec.UIDs[claimID] != "" && rec.UIDs[claimID] != string(claim.UID) || claim.Spec.DataSource != nil || claim.Spec.DataSourceRef != nil {
+						return drift(claimID)
+					}
+					rec.UIDs[claimID] = string(claim.UID)
+					volumeID := "VolumeFor/" + claimName
+					if claim.Status.Phase == core.ClaimPending && rec.UIDs[volumeID] == "" {
+						rec.updateProgress("storage", time.Now())
+						return rec, nil
+					}
+					sc, e := b.Grant.class(ctx, k)
+					if e != nil || !b.Grant.templateClass(sc) || !acceptableClaim(claim, b.Mount) || !kube.Name(claim.Spec.VolumeName) {
+						return drift(claimID)
+					}
+					volume, e := api.PersistentVolumes().Get(ctx, claim.Spec.VolumeName, meta.GetOptions{})
+					if e != nil || !validVolume(volume, claim) || volume.Spec.StorageClassName != decl.Class || rec.UIDs[volumeID] != "" && rec.UIDs[volumeID] != string(volume.UID) {
+						return drift(claimID)
+					}
+					rec.UIDs[volumeID] = string(volume.UID)
+				}
 				ready = ready && d.Status.ObservedGeneration >= d.Generation && d.Status.ReadyReplicas == 1 && d.Status.UpdatedReplicas == 1 && d.Status.Replicas == 1 && d.Status.CurrentRevision != "" && d.Status.CurrentRevision == d.Status.UpdateRevision
 			}
 		case "Deployment":
@@ -381,7 +435,8 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			}
 			return rec, kube.SDKError(err)
 		}
-		if pod.UID == "" || pod.DeletionTimestamp != nil || !meta.IsControlledBy(pod, stateful) || !matchesPrivateExecution(stateful.Spec.Template.Spec, pod.Spec) || pod.Labels["controller-revision-hash"] != stateful.Status.CurrentRevision {
+		want, _, valid := a.StatefulClaims(stateful)
+		if !valid || pod.UID == "" || pod.DeletionTimestamp != nil || !meta.IsControlledBy(pod, stateful) || !matchesPrivateExecution(want, pod.Spec) || pod.Labels["controller-revision-hash"] != stateful.Status.CurrentRevision {
 			return drift("Pod/" + pod.Name)
 		}
 		expected = pod
@@ -472,7 +527,11 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		}
 		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		raw, err := api.Services(ns).ProxyGet("http", service.Name, strconv.Itoa(rec.HTTPPort), "System/Info/Public", nil).DoRaw(probe)
+		port := service.Spec.Ports[0].Name
+		if port == "" {
+			port = strconv.Itoa(rec.HTTPPort)
+		}
+		raw, err := api.Services(ns).ProxyGet("http", service.Name, port, "System/Info/Public", nil).DoRaw(probe)
 		if err != nil || !jellyfinReady(raw) {
 			rec.updateProgress("migration", time.Now())
 			if err != nil && applicationDiscoveryFailure(err).State == a.Denied {
@@ -570,7 +629,10 @@ func matchesPrivateExecution(want, got core.PodSpec) bool {
 		}
 	}
 	execution := func(p *core.PodSpec) string {
-		return a.Digest([]any{p.ServiceAccountName, p.AutomountServiceAccountToken, p.ImagePullSecrets, p.SecurityContext, p.ShareProcessNamespace, p.RuntimeClassName, p.Volumes, p.ResourceClaims, p.Resources, p.InitContainers, p.Containers})
+		// StatefulSet controllers can reorder synthesized claims.
+		volumes := slices.Clone(p.Volumes)
+		slices.SortFunc(volumes, func(a, b core.Volume) int { return strings.Compare(a.Name, b.Name) })
+		return a.Digest([]any{p.ServiceAccountName, p.AutomountServiceAccountToken, p.ImagePullSecrets, p.SecurityContext, p.ShareProcessNamespace, p.RuntimeClassName, volumes, p.ResourceClaims, p.Resources, p.InitContainers, p.Containers})
 	}
 	digest := execution(expected)
 	return digest != "" && digest == execution(&got)

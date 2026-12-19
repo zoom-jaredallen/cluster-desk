@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 	"time"
+
+	core "k8s.io/api/core/v1"
 )
 
 func TestApplicationBudgets(t *testing.T) {
@@ -45,4 +47,23 @@ func TestJellyfinPublicInfo(t *testing.T) {
 	if !jellyfinReady([]byte(`{"ProductName":"Jellyfin Server","Id":"abc","Version":"10.11.0","StartupWizardCompleted":false}`)) {
 		t.Fatal("fresh server")
 	}
+}
+
+func TestApplicationPodStages(t *testing.T) {
+	p := &core.Pod{}
+	expect := func(stage string) {
+		t.Helper()
+		if got := podStage(p); got != stage {
+			t.Fatalf("expected %s got %s", stage, got)
+		}
+	}
+	expect("readiness")
+	p.Status.Conditions = []core.PodCondition{{Type: core.PodScheduled, Status: core.ConditionFalse}}
+	expect("storage")
+	p.Status.Conditions[0].Type = core.PodInitialized
+	expect("init")
+	p.Status.InitContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "ImagePullBackOff"}}}}
+	expect("image")
+	p.Status = core.PodStatus{Phase: core.PodRunning}
+	expect("migration")
 }

@@ -23,6 +23,7 @@ const planRoute = "POST /api/v1/namespaces/{ns}/management/app-installs/plan"
 // An operator may stage a separately reviewed private render. It is never
 // obtained from the publisher mount, the template or the requesting browser.
 type applicationApproval struct {
+	TemplateClasses    map[string]applicationDelayedClaim `json:"templateClasses,omitempty"`
 	HelmTimeoutSeconds int                                `json:"helmTimeoutSeconds,omitempty"`
 	Delayed            map[string]applicationDelayedClaim `json:"delayedClaims,omitempty"`
 	Attachments        map[string]applicationAttachment   `json:"attachments,omitempty"`
@@ -117,6 +118,7 @@ func (s *Server) applicationPlan(resolver applicationResolver) func(http.Respons
 }
 
 type preparedApplication struct {
+	templates      map[string]observedDelayedClaim
 	delayed        map[string]observedDelayedClaim
 	previous       *preparedApplication
 	httpPort       int

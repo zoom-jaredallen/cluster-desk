@@ -1,9 +1,10 @@
 package app
 
 import (
+	"context"
+
 	"clusterdesk.local/clusterdesk/internal/kube"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
-	"context"
 	core "k8s.io/api/core/v1"
 	storage "k8s.io/api/storage/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -40,9 +41,13 @@ func (g applicationDelayedClaim) class(ctx context.Context, k *kube.Clients) (*s
 }
 
 func (g applicationDelayedClaim) matches(sc *storage.StorageClass) bool {
-	return kube.Name(g.Class) && g.ClassUID != "" && g.Provisioner != "" && g.Provisioner != "kubernetes.io/no-provisioner" &&
+	return g.templateClass(sc) && *sc.VolumeBindingMode == storage.VolumeBindingWaitForFirstConsumer
+}
+
+func (g applicationDelayedClaim) templateClass(sc *storage.StorageClass) bool {
+	return sc != nil && kube.Name(g.Class) && g.ClassUID != "" && g.Provisioner != "" && g.Provisioner != "kubernetes.io/no-provisioner" &&
 		sc.Name == g.Class && string(sc.UID) == g.ClassUID && sc.ResourceVersion != "" && sc.DeletionTimestamp == nil &&
-		sc.Provisioner == g.Provisioner && sc.VolumeBindingMode != nil && *sc.VolumeBindingMode == storage.VolumeBindingWaitForFirstConsumer && len(sc.AllowedTopologies) == 0
+		sc.Provisioner == g.Provisioner && sc.VolumeBindingMode != nil && (*sc.VolumeBindingMode == storage.VolumeBindingWaitForFirstConsumer || *sc.VolumeBindingMode == storage.VolumeBindingImmediate) && len(sc.AllowedTopologies) == 0
 }
 
 func (g applicationDelayedClaim) allowed(c *core.PersistentVolumeClaim, sc *storage.StorageClass, m a.Mount) bool {

@@ -23,6 +23,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/modules"
 	"clusterdesk.local/clusterdesk/sdk/marketplace"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -257,6 +258,13 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 		answer.UID = string(pvc.UID)
 		f.in.Answers[key] = answer
 		f.grant.ClaimUIDs[key] = answer.UID
+		if class := os.Getenv("DESK_INSTALL_DELAYED_CLASS_UID"); class != "" {
+			if profile != "seerr" || legacyFlux || key != "config" || pvc.Status.Phase != core.ClaimPending {
+				t.Fatal("unexpected delayed claim fixture")
+			}
+			f.grant.Delayed = map[string]applicationDelayedClaim{key: {Class: "local-path", ClassUID: class, Provisioner: "rancher.io/local-path"}}
+			f.grant.HelmTimeoutSeconds = 1200
+		}
 	}
 	f.grant.IntentDigest = a.Digest(plannerIntent(f.in, f.grant, f.pkg.Template.Spec.Deployment.Profiles[0]))
 	dir := t.TempDir()
