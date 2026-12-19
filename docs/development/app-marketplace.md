@@ -592,6 +592,8 @@ The following phases extend phase 11. Each phase has its own negative test. Reco
 
 ## Upstream Helm chart compatibility
 
+See the [implementation and verification guide](app-marketplace/helm-compatibility.md) for supported profiles, operator commands and remaining restrictions.
+
 This extension follows phase 19. Keep Discover and the existing guided workflow intact. Use the original upstream archive, chart defaults and reviewed overrides. Keep manifests read-only. Do not fork charts or run package-supplied post-renderers. Plex remains pending. Catalog checks, planning, recovery, and optional Flux export must never opt an installed release into automatic upgrades.
 
 Use the [catalog matrix](https://github.com/zoom-jaredallen/cluster-desk-apps/tree/main/intake/labs) and its compatibility log as separate evidence from signed Preview. Of 53 intake profiles with only preflight results in the December 18 run, 49 flagged service accounts and 40 created claims or Secrets. The groups overlap by 37. These are review signals. A supported Kubernetes resource kind does not qualify an app.
