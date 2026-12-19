@@ -1,6 +1,6 @@
 # Guided installer qualification
 
-19 December 2026 UTC · [Integration review](integrated.md) · [Initial trials](evidence/browser-trials.json) · [Retests](evidence/browser-retests.json)
+19 December 2026 UTC · [Integration review](integrated.md) · [Initial trials](evidence/browser-trials.json) · [Retests](evidence/browser-retests.json) · [Deployed console checks](deployed-preview-5.md)
 
 ## Browser results
 
@@ -36,7 +36,7 @@ The original package repeatedly hit the 128-instance inotify or process descript
 
 The lab candidate uses the official chart and image, UID and GID 16542, the same filesystem group, no privilege escalation, all capabilities dropped and a read-only media mount. It declares a 4 GiB minimum for settings. Capacity alone cannot guarantee the required 2 GiB of free space on reused storage. Verify ownership and available space before reusing any data. No host limit or existing volume was changed. Both Kubelab targets returned HTTP 200 and `Healthy` twice, including the worker that reproduced the error.
 
-Use the catalog repo’s `intake/labs/jellyfin-nonroot.patch` in an isolated copy. The host fixture accepts only the separate package digest `sha256:06a51f15443d3ecddc5aa8e5a172d1ff9285b89702f76606e64845a267b4a818` when `DESK_TEST_JELLYFIN_NONROOT=1` is set. The public Preview digest remains unchanged.
+Use the catalog repo’s `intake/labs/jellyfin-nonroot.patch` in an isolated copy. The host fixture accepts only the separate package digest `sha256:06a51f15443d3ecddc5aa8e5a172d1ff9285b89702f76606e64845a267b4a818` when `DESK_TEST_JELLYFIN_NONROOT=1` is set. This test digest was never published. Preview revision 5 subsequently published the same configuration as package 1.0.2 under a new digest.
 
 ### Kubelab SSD
 

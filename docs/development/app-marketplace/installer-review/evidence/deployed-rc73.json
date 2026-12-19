@@ -1,0 +1,129 @@
+{
+  "observedAt": "2026-12-19T07:29:00.317Z",
+  "cluster": "Kubelab",
+  "host": "1.5.0-rc.73",
+  "revision": "sha256:e3ba28d06661244f4c88978e08835efd0c73a949476f25a7ffd5e6efe56ae432",
+  "plexPending": true,
+  "results": [
+    {
+      "app": "emqx",
+      "package": "1.0.0",
+      "digest": "sha256:db95ce3067840efc30e2364bda64dc37b11753b1b8a594fc63c27f68f1c6e42a",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    },
+    {
+      "app": "grafana",
+      "package": "1.0.0",
+      "digest": "sha256:a561e66020de803e0f8dce346c4e7841815023d111b3c8906b23e2cc11c51684",
+      "planStatus": 200,
+      "reviewStatus": null,
+      "installButtonEnabled": false,
+      "submitted": false,
+      "observation": "No matching approval for this namespace."
+    },
+    {
+      "app": "headlamp",
+      "package": "1.0.0",
+      "digest": "sha256:1d1f59b8256219824762f926ed64b548896c3859be5bc0d7bc6934a27abb7fc5",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    },
+    {
+      "app": "jellyfin",
+      "package": "1.0.1",
+      "digest": "sha256:98636bc8c23440983685f523918b8e13160d4e8c08c3470cf2980cca99ca4c73",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Old package and 2 GiB settings claim. Does not verify 1.0.2."
+    },
+    {
+      "app": "open-webui",
+      "package": "1.0.0",
+      "digest": "sha256:d13e39c77c66070b5234020722ac56d36e1b2f475e48b5ba91f5d8520013f5b3",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    },
+    {
+      "app": "renovate",
+      "package": "1.0.0",
+      "digest": "sha256:45b005d1c8b73bd1086b1a426c5dd22fe8a03143c33603a85e5716f5a465b185",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    },
+    {
+      "app": "rustfs",
+      "package": "1.0.0",
+      "digest": "sha256:15dffdd9fbff2749dae3b1ff9bf6a9e7178fe436ff431ece9e059fbd14c9e2ba",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    },
+    {
+      "app": "seerr",
+      "package": "1.0.1",
+      "digest": "sha256:70ed2d51d48124d73ae09dd9f50699f4e7a2e63eefaa12907921c2f9c2abf79d",
+      "planStatus": 200,
+      "reviewStatus": null,
+      "installButtonEnabled": false,
+      "submitted": false,
+      "observation": "Existing release ready. Open passed twice. New plan blocked."
+    },
+    {
+      "app": "stirling-pdf",
+      "package": "1.0.1",
+      "digest": "sha256:ffb44c2ada3089930454d2aef8c49dac8b9c0850d3e29b355ae6a081602cb73a",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    },
+    {
+      "app": "valkey",
+      "package": "1.0.0",
+      "digest": "sha256:9c6be81c7bc6e3fca4dd9f3b12f5e8d862342c52f48de423e39f517dc22adeac",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    },
+    {
+      "app": "victoria-logs-single",
+      "package": "1.0.0",
+      "digest": "sha256:2ce3b843ca9b15c28f400a36046a88343c273cca3b8b88ea3bd8ec0cfd666e84",
+      "planStatus": 200,
+      "reviewStatus": null,
+      "installButtonEnabled": false,
+      "submitted": false,
+      "observation": "No matching approval for this namespace."
+    },
+    {
+      "app": "victoria-metrics-single",
+      "package": "1.0.0",
+      "digest": "sha256:816d5eb7108ac7c34d5408691de7833e7328e6f5d3b86d4507dc2281e7e334c8",
+      "planStatus": 200,
+      "reviewStatus": 200,
+      "installButtonEnabled": true,
+      "submitted": false,
+      "observation": "Review reached. No installation submitted."
+    }
+  ]
+}
