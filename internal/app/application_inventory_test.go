@@ -4,14 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
 )
 
 func TestApplicationInventoryAcrossNamespaces(t *testing.T) {
@@ -46,6 +50,7 @@ func TestApplicationInventoryAcrossNamespaces(t *testing.T) {
 	add := func(ns, name, actor, cluster, mode, uid, status string) {
 		scope := applicationScope{cluster, ns, uid, actor, mode}
 		rec := newApplicationRecord(scope, client.ApplicationConfirmation{Intent: client.ApplicationIntent{Name: name}, IdempotencyKey: deskID()})
+		rec.HTTPPort = 80
 		rec.Operation.State = status
 		rec.Operation.UID = "release-" + name
 		rec.Operation.Package.Digest = "approved"
@@ -97,9 +102,20 @@ func TestApplicationInventoryAcrossNamespaces(t *testing.T) {
 	// supply a destination, including in the all-namespace launcher.
 	s.ApplicationRoutes = []ApplicationRoute{
 		{Namespace: "media", Release: "seerr", PackageDigest: "approved", Host: "seerr.example.test"},
+		{Namespace: "work", Release: "tools", PackageDigest: "approved", Host: "pending.example.test"},
 		{Namespace: "outside", Release: "private", PackageDigest: "approved", Host: "other.example.test"},
 	}
 	k := kube.NewClients(up.URL, up.Client())
+	// A rotated package digest cannot produce a launch address.
+	s.ApplicationRoutes[0].PackageDigest = "changed"
+	req := httptest.NewRequest("GET", "/api/v1/launcher", nil)
+	req = req.WithContext(context.WithValue(req.Context(), principalKey{}, principal{actor: "sam", role: "administrator"}))
+	calls.Store(0)
+	s.appendApplicationRoutes(req, k, "", &client.LauncherInventory{})
+	if n := calls.Load(); n != 0 {
+		t.Errorf("stale and pending routes made %d Kubernetes calls, want zero", n)
+	}
+	s.ApplicationRoutes[0].PackageDigest = "approved"
 	for _, tc := range []struct {
 		actor, ns string
 		checks    int32
@@ -116,4 +132,87 @@ func TestApplicationInventoryAcrossNamespaces(t *testing.T) {
 			t.Fatalf("unverified route %+v: %d calls, %d owners, %d items", tc, calls.Load(), ownerChecks.Load(), len(inv.Items))
 		}
 	}
+}
+
+func TestLauncherOverlappingNamespaceChecks(t *testing.T) {
+	desk, activity, err := OpenDesk(filepath.Join(t.TempDir(), "desk"), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer desk.Close()
+	scope := applicationScope{"home", "media", "media-uid", "local", "local"}
+	rec := newApplicationRecord(scope, client.ApplicationConfirmation{Intent: client.ApplicationIntent{Name: "demo"}, IdempotencyKey: deskID()})
+	rec.Operation.State = "endpointsReady"
+	rec.Operation.UID = "release"
+	rec.Operation.Package.Digest = "approved"
+	rec.HTTPPort = 80
+	rec.UIDs = map[string]string{"Service/demo": "service-uid"}
+	if _, won, e := acceptApplication(activity.db, rec); e != nil || !won {
+		t.Fatal(e)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		var calls, exits atomic.Int32
+		transport := workloadTransport(func(r *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(r.URL.Path, "/helmreleases") {
+				return &http.Response{
+					StatusCode: 200,
+					Header:     http.Header{"Content-Type": {"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"apiVersion":"helm.toolkit.fluxcd.io/v2","kind":"HelmReleaseList","items":[]}`)),
+				}, nil
+			}
+			if r.URL.Path != "/api/v1/namespaces/media" {
+				t.Errorf("unexpected request %s", r.URL.Path)
+			}
+			calls.Add(1)
+			<-r.Context().Done()
+			exits.Add(1)
+			return nil, r.Context().Err()
+		})
+		reg, _ := modules.New("")
+		s := Server{
+			Mode: "local", ClusterName: "home", Modules: reg, Activity: activity, Desk: desk,
+			Cluster: &kube.Connection{Base: "https://cluster.invalid", Transport: transport},
+			ApplicationRoutes: []ApplicationRoute{{
+				Namespace: "media", Release: "demo", PackageDigest: "approved", Host: "demo.example.test", Ingress: "web",
+			}},
+		}
+		h := s.Handler()
+		const list = "/api/v1/namespaces/media/management/app-installs"
+		start := func(path, actor, token string) context.CancelFunc {
+			ctx, cancel := context.WithCancel(context.WithValue(t.Context(), principalKey{}, principal{actor: actor}))
+			req := httptest.NewRequestWithContext(ctx, "GET", "http://localhost"+path, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			go h.ServeHTTP(httptest.NewRecorder(), req)
+			synctest.Wait()
+			return cancel
+		}
+		check := func(started, ended int32) {
+			t.Helper()
+			synctest.Wait()
+			if calls.Load() != started || exits.Load() != ended {
+				t.Fatalf("namespace GETs %d exits %d, want %d and %d", calls.Load(), exits.Load(), started, ended)
+			}
+		}
+		route := start("/api/v1/launcher?namespace=media", "local", "one")
+		defer route()
+		check(1, 0)
+		all := start("/api/v1/management/app-installs", "local", "one")
+		defer all()
+		same := start(list, "local", "one")
+		defer same()
+		route()
+		check(1, 0)
+		defer start(list, "other", "one")()
+		defer start(list, "local", "two")()
+		check(3, 0)
+		// Even a denied write advances the handler generation.
+		write := httptest.NewRequest("POST", "http://localhost"+list+"/confirm", nil)
+		write.Header.Set("X-ClusterDesk-Request", "1")
+		h.ServeHTTP(httptest.NewRecorder(), write)
+		defer start(list, "local", "one")()
+		check(4, 0)
+		same()
+		all()
+		check(4, 1)
+	})
 }

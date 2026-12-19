@@ -13,6 +13,14 @@ import (
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 )
 
+// Only list and launcher requests may share a live namespace identity.
+// The handler owns the table and binds each read to the caller and write generation.
+type namespaceCheckKey struct{}
+type namespaceCheck struct {
+	reads *activeReads[applicationScope]
+	key   readScope
+}
+
 // A journal listing is an observation, never authority to mutate a release.
 // Read the store once, then check only relevant namespace identities outside
 // the transaction. A replacement namespace must never inherit the old records.

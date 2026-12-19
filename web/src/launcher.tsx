@@ -30,6 +30,8 @@ import { preferenceKey, isSharedLogin } from "./preference-key";
 import { useTab } from "./tab-memory";
 import {
   launchAddress,
+  launchOwners,
+  uniqueIndex,
   releaseKey,
   releasePage,
   matchesApp,
@@ -101,7 +103,12 @@ export default function Launcher({
   const grid = useRef<HTMLDivElement>(null);
   const busy = !!url && (apps.busy || apps.url !== url);
   const error = apps.url === url ? apps.error : undefined;
-  const inventory = !error && url && apps.url === url ? apps.data : undefined;
+  // A pending refresh may still carry the previous destinations.
+  const inventory =
+    !busy && !error && url && apps.url === url ? apps.data : undefined;
+  const directory =
+    "#/marketplace?view=directory" +
+    (namespace ? "&namespace=" + encodeURIComponent(namespace) : "");
   const records = Array.isArray(links)
     ? links.filter(
         (a) =>
@@ -121,22 +128,19 @@ export default function Launcher({
   const operations = installations.error
     ? []
     : (installations.data?.items ?? []);
+  const ownerFor = launchOwners(operations);
+  const manualLinks = uniqueIndex(records, (link) => link.key);
+  const releases = uniqueIndex(inventory?.items ?? [], releaseKey);
   const launched = new Set<string>();
   const tiles: Tile[] = [];
 
-  for (const a of inventory?.items ?? []) {
-    const key = releaseKey(a);
-
-    const manual = records.find((r) => r.key === key);
+  for (const [key, a] of releases) {
+    if (!a?.uid) continue;
+    const manual = manualLinks.get(key);
     const url = launchAddress(manual?.url || a.address);
     if (!url || (namespace && namespace !== a.namespace)) continue;
-    const operation = operations.find(
-      (op) =>
-        op.namespace === a.namespace &&
-        op.uid === a.uid &&
-        op.name === a.name &&
-        op.package.id === a.chart,
-    );
+    const operation = ownerFor(a);
+    if (operation === null) continue;
     if (operation) launched.add(operation.id);
     const title = chartNames[a.chart] || a.chart;
     tiles.push({
@@ -175,14 +179,15 @@ export default function Launcher({
     (a, b) => a.name.localeCompare(b.name) || a.space.localeCompare(b.space),
   );
   const preferred = pins ?? [];
-  const dock = preferred.flatMap((key) => tiles.filter((t) => t.key === key));
+  const byKey = uniqueIndex(tiles, (tile) => tile.key);
+  const dock = preferred.flatMap((key) => byKey.get(key) ?? []);
   const results = tiles.filter(
     (t) =>
       (!!query || !preferred.includes(t.key)) &&
       matchesApp([t.name, t.space, t.release || "", t.icon, t.subtitle], query),
   );
   const selected = dialog?.key
-    ? tiles.find((t) => t.key === dialog.key)
+    ? byKey.get(dialog.key)
     : blank;
   function persist(key: string, value: string) {
     try {
@@ -196,11 +201,7 @@ export default function Launcher({
   function pin(tile: Tile) {
     const current =
       inventory && !inventory.partial && !namespace
-        ? preferred.filter(
-            (k) =>
-              tiles.some((t) => t.key === k) ||
-              inventory.items.some((a) => releaseKey(a) === k),
-          )
+        ? preferred.filter((k) => byKey.has(k) || releases.has(k))
         : preferred;
     const keys = current.includes(tile.key)
       ? current.filter((k) => k !== tile.key)
@@ -437,6 +438,13 @@ export default function Launcher({
           </section>
         )}
         {(busy || installations.busy) && <p role="status">Checking apps…</p>}
+        {(busy ||
+          error ||
+          inventory?.partial ||
+          installations.error ||
+          installations.data?.partial) && (
+          <a href={directory}>Installed applications</a>
+        )}
         {!error &&
           !busy &&
           !installations.busy &&
@@ -460,17 +468,7 @@ export default function Launcher({
           ) : (
             <p>
               No apps to show. Check{" "}
-              <a
-                href={
-                  "#/marketplace?view=directory" +
-                  (namespace
-                    ? "&namespace=" + encodeURIComponent(namespace)
-                    : "")
-                }
-              >
-                Installed applications
-              </a>{" "}
-              or add a shortcut.
+              <a href={directory}>Installed applications</a> or add a shortcut.
             </p>
           ))}
         <div className={list ? "launch-list" : "launch-grid"}>
@@ -533,7 +531,7 @@ export default function Launcher({
         <LaunchDialog
           tile={selected}
           mode={dialog.mode}
-          manual={records.find((a) => a.key === selected.key)}
+          manual={manualLinks.get(selected.key) ?? undefined}
           close={() => show(undefined)}
           change={change}
           pin={pin}

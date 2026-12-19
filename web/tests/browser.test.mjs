@@ -13456,6 +13456,60 @@ async function settleLayout(page) {
   );
 }
 
+test("Apps keeps scoped installations available while refreshing routes and rejects stale joins", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({ json: {
+      authenticated: true, mode: "local", writable: true,
+      persistentState: true, clusterName: "Home lab",
+    } }),
+  );
+  const op = {
+    id: "a".repeat(32), namespace: "lab", name: "notes", uid: "live",
+    title: "Notes", package: { id: "notes" }, state: "endpointsReady",
+  };
+  let lists = 0, routes = 0;
+  let items = [op];
+  await page.route("**/api/v1/namespaces/lab/management/app-installs", (r) => {
+    lists++;
+    return r.fulfill({ json: { items } });
+  });
+  const slow = Promise.withResolvers();
+  await page.route("**/api/v1/launcher?namespace=lab", async (r) => {
+    if (++routes === 2) await slow.promise;
+    return r.fulfill({ json: { items: [
+      { ...op, chart: "notes", address: "https://notes.example.test/" },
+    ] } });
+  });
+  await page.goto(base + "/#/apps?namespace=lab");
+  const open = page.getByRole("link", { name: /Open Notes/ });
+  const access = page.getByRole("link", { name: /Check access for Notes/ });
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+  await open.waitFor();
+  items = [{ ...op, uid: "replacement" }];
+  await refresh.click();
+  await access.waitFor();
+  assert.match(await access.getAttribute("href"), /namespace=lab.*operation=aaaa/);
+  assert.equal(
+    await page.getByRole("link", { name: "Installed applications" }).getAttribute("href"),
+    "#/marketplace?view=directory&namespace=lab",
+  );
+  assert.equal(await page.locator(".launch-item").count(), 0);
+  slow.resolve();
+  const settled = () => page.getByText("Checking apps…").waitFor({ state: "hidden" });
+  await settled();
+  assert.equal(await page.locator(".launch-item").count(), 0);
+  items = [op, { ...op, id: "b".repeat(32) }];
+  await refresh.click();
+  await access.nth(1).waitFor();
+  await settled();
+  assert.equal(await page.locator(".launch-item").count(), 0);
+  items = [op];
+  await refresh.click();
+  await open.waitFor();
+  assert.deepEqual([lists, routes], [4, 4]);
+});
+
 test("Apps separates launch, pinning, private access, and release management", async (t) => {
   const { page, calls } = await fixture(t);
   const app = { chart: "nginx", name: "desk-nginx", status: "Ready" };

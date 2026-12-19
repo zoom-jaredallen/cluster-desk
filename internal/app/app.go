@@ -143,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	type action = func(http.ResponseWriter, *http.Request, *http.Client) error
 	allowedMethods := map[string][]string{}
 	var generation atomic.Uint64
+	var namespaceChecks activeReads[applicationScope]
 	registerFor := func(required ...string) func(string, bool, action) {
 		return func(pattern string, write bool, a action) {
 			method, path, _ := strings.Cut(pattern, " ")
@@ -184,7 +185,12 @@ func (s *Server) Handler() http.Handler {
 					}
 				}
 				ctx := r.Context()
-				if pattern == "GET /api/v1/inventory" || pattern == "GET /api/v1/modules/{module}" {
+				switch pattern {
+				case "GET /api/v1/launcher", "GET /api/v1/management/app-installs", "GET " + installationBase:
+					key := s.readKey(r, token, "")
+					key.generation = generation.Load()
+					ctx = context.WithValue(ctx, namespaceCheckKey{}, namespaceCheck{&namespaceChecks, key})
+				case "GET /api/v1/inventory", "GET /api/v1/modules/{module}":
 					// Bind the key to the exact credential used for the client, even
 					// if the session expires while this request is in progress.
 					key := s.readKey(r, token, r.URL.Query().Get("section"))

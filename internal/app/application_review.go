@@ -49,18 +49,31 @@ func (e *installationEngine) scope(r *http.Request, k *kube.Clients) (applicatio
 	if s.ClusterName == "" || s.Activity == nil || s.Activity.db == nil || s.Activity.path == "" {
 		return scope, kube.E(503, "A persistent installation journal and cluster identity are required")
 	}
-	core, err := k.CoreV1()
-	if err != nil {
-		return scope, kube.E(503, "Namespace verification unavailable")
+	actor := s.principal(r).actor
+	verify := func(ctx context.Context) (applicationScope, error) {
+		core, err := k.CoreV1()
+		if err != nil {
+			return scope, kube.E(503, "Namespace verification unavailable")
+		}
+		obj, err := core.Namespaces().Get(ctx, ns, meta.GetOptions{})
+		if err != nil {
+			return scope, kube.SDKError(err)
+		}
+		if obj.UID == "" || obj.DeletionTimestamp != nil || obj.Status.Phase != "Active" {
+			return scope, kube.E(409, "Choose an active namespace")
+		}
+		return applicationScope{Cluster: s.ClusterName, Namespace: ns, NamespaceUID: string(obj.UID), Mode: s.Mode, Actor: actor}, nil
 	}
-	obj, err := core.Namespaces().Get(r.Context(), ns, meta.GetOptions{})
-	if err != nil {
-		return scope, kube.SDKError(err)
+	if check, ok := r.Context().Value(namespaceCheckKey{}).(namespaceCheck); ok {
+		check.key.namespace = ns
+		return check.reads.load(r.Context(), check.key, func(ctx context.Context) (applicationScope, error) {
+			// Bound the shared GET even if new readers keep joining it.
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return verify(ctx)
+		})
 	}
-	if obj.UID == "" || obj.DeletionTimestamp != nil || obj.Status.Phase != "Active" {
-		return scope, kube.E(409, "Choose an active namespace")
-	}
-	return applicationScope{Cluster: s.ClusterName, Namespace: ns, NamespaceUID: string(obj.UID), Mode: s.Mode, Actor: s.principal(r).actor}, nil
+	return verify(r.Context())
 }
 
 func applicationSubmission(w http.ResponseWriter, r *http.Request, confirm bool) (client.ApplicationConfirmation, error) {

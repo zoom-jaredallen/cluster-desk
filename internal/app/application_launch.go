@@ -100,12 +100,24 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	engine := installationEngine{server: s}
+	// Count conflicting current owners before filtering out pending or stale
+	// records. A recreated namespace has a different scope.
+	type release struct {
+		scope applicationScope
+		name  string
+	}
+	owners := make(map[release]int)
 	rows, partial, err := engine.accessibleApplications(r.WithContext(ctx), k, func(rec applicationRecord) bool {
 		op := rec.Operation
-		_, ok := routes[op.Namespace+"/"+op.Name]
-		return ok
+		route, ok := routes[op.Namespace+"/"+op.Name]
+		if !ok {
+			return false
+		}
+		owners[release{rec.Scope, op.Name}]++
+		return op.State == "endpointsReady" && op.UID != "" && op.Package.Digest == route.PackageDigest && rec.HTTPPort > 0 && rec.HTTPPort <= 65535
 	})
 	if err != nil {
+		out.Partial = true
 		return
 	}
 	out.Partial = partial
@@ -117,14 +129,7 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 		rec := rows[i]
 		ns := rec.Scope.Namespace
 		v := routes[ns+"/"+rec.Operation.Name]
-		// Never choose between conflicting current records for a release.
-		matches := func(other applicationRecord) bool {
-			return other.Scope == rec.Scope && other.Operation.Name == rec.Operation.Name
-		}
-		if i > 0 && matches(rows[i-1]) || i+1 < len(rows) && matches(rows[i+1]) {
-			return client.LauncherApp{}
-		}
-		if rec.Operation.Package.Digest != v.PackageDigest || rec.Operation.UID == "" || rec.Operation.State != "endpointsReady" {
+		if owners[release{rec.Scope, rec.Operation.Name}] != 1 {
 			return client.LauncherApp{}
 		}
 		live, err := observeApplication(ctx, k, rec)
