@@ -2,6 +2,27 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC76 Kubelab
+
+[Artifacts and recovery](validation.md#15-rc76-performance-and-reliability) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50494903003) · [Performance plan](development/performance-reliability.md)
+
+On 19 December 2026, `make verify-development` passed at `dde4389912b36b470945bbc152ea73ce1df9df62` including 300 browser tests. Native ARM64 and AMD64 checks passed in CI. The live console ran on ARM64. All 12 Marketplace home fixture images matched the reference byte for byte across both themes, both catalog states and three widths. Live layout matched RC75 with small differences confined to icon rendering.
+
+The GitOps render and admission checks passed. Four live RBAC objects matched the render. The service account could get pods and retained its existing ability to list secrets across namespaces. It could neither delete nodes nor create cluster role bindings. The protected session endpoint returned 401 without login. The rollout preserved 97 claim identities, bindings and phases, 14 K3s HelmChart identities and the identities and restart counts of 25 monitored controller pods.
+
+Authenticated browser checks found 13 listings including pending Plex. Installed retained 12 entries after reload. Workspace Apps retained 11 private entries and one Open Seerr action after reload. These were read-only checks. No applications were installed or upgraded. Automatic upgrades remained disabled and Pi5 stayed paused.
+
+### Inventory timing
+
+Four rounds per concurrency level used one authenticated operator via ingress. Times are client milliseconds per inventory request. The first RC76 trial was excluded because another workload fell below its desired replica count during the health check. The repeat passed all checks.
+
+| Concurrent readers | Requests per build | RC75 median | RC76 median | RC75 p95 | RC76 p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4 | 184.55 | 175.15 | 310.4 | 194.1 |
+| 5 | 20 | 166.50 | 155.75 | 412.9 | 192.2 |
+
+These small sequential runs cannot establish a sustained improvement. A separate 24-hour observation began at 14:14:19 UTC on 19 December, ending at 14:14:19 UTC on 20 December 2026. At rollout the result was pending. Review 30-second metrics for CPU, working set, RSS, restarts, readiness, storage, leases, verification jobs and node health alongside five-minute ingress and pod checks. Report gaps and compare the first and last hour before concluding.
+
 ## 1.5 RC75 Kubelab
 
 Follow-up [shared Marketplace qualification](development/app-marketplace/installer-review/kubelab-rc75.md) covered all 12 eligible apps after recovery. The initial rollout checks below preceded those installations.

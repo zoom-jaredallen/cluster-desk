@@ -1,5 +1,27 @@
 # Cluster Desk qualification · 19 December 2026
 
+## 1.5 RC76 performance and reliability
+
+19 December 2026 UTC · [Verified build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50495933185) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/dde4389912b36b470945bbc152ea73ce1df9df62) · [Test scope](candidate-qualification.md#15-rc76-kubelab)
+
+Independent verification matched the signed image, both platform digests and all eight files for `v1.5.0-rc.76`. Flux applied Kubelab revision `708e9d200c3ee0c1561d7209b004e0df970b89e8`. Helm revision 175 used chart `1.5.0-rc.76+dde4389912b3`. The ARM64 console was ready with zero restarts. The scheduled verification job succeeded on the same image index.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `ada4473fb18aa9bb8659764d042623414a79c5cef9396b83ffa12a725049e2e1` |
+| amd64 | `335848da75d3825f78e513888def23319db6c9ae9c3e4142864fb99658917aad` |
+| arm64 | `a1e64405e36246f26f54069a34a451ba213b87b845d651f760392617b8f0d12f` |
+| cluster-desk-1.5.0-rc.76.tgz | `09a4239ee0ca99c6149617dd5f1e62b39c997c5c2d1d60610ed00f0d1d4fd3de` |
+| cluster-desk-values.yaml | `ff512402a12ef2b79a89fd46c265f8bd8747b5427ff274545244bc43aad05b64` |
+| deskapp-darwin-amd64.tar.gz | `fcce7274f43e206d1f36fcb846629a924534103373bf0d1cf473727a7d4aef5e` |
+| deskapp-darwin-arm64.tar.gz | `6b57bc4618c5c010e7401609f69f4ce92791b83cbc7f2b82d1d28216177f2a6c` |
+| deskapp-linux-amd64.tar.gz | `6f29fa9900a6b7821b0dc7dcc55cf88d7fdd3b8f60f5fd5d2ce9336c549ffa06` |
+| deskapp-linux-arm64.tar.gz | `a573e43adf1ac363e53eeb08fe07b0a4c0892fd0062493b4729f39113176c72e` |
+| offline-amd64.tar.gz | `80431e3d1d7803e4a2b4006428e5719d99def8c914149a7cab4b7181e31c1d68` |
+| offline-arm64.tar.gz | `e6d7eed43045f5e200d0ba5dc8d13f3cd2992673e5f44980f76d65f1d306ce82` |
+
+For recovery, revert the paired GitOps change to the pins in `3761b713ee0e6cb6d79a0a4b8d2c0c13468021e8`. Helm revision 173 used [RC75](#15-rc75-guided-marketplace-installer) chart commit `bfc164f4023157088436986960dc85641f9d56bd` and index `sha256:9913deaa61da0cc0df508a13dbc5f14793adfd73ddc9c94fbee08d511e5e173f`. Skip transitional revision 174, which paired the previous chart with the new image. Preserve activity data and application volumes, reconcile Flux and verify both pins and authenticated access.
+
 ## 1.5 RC75 guided Marketplace installer
 
 [Shared Kubelab verification](development/app-marketplace/installer-review/kubelab-rc75.md) continued through Helm revision 173, including restoration of the standard policy and verification of installed apps.
