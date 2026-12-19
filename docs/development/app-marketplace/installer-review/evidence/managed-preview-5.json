@@ -1,0 +1,817 @@
+{
+  "cluster": "Kubelab",
+  "catalog": {
+    "channel": "Preview",
+    "revision": 5,
+    "envelope": "sha256:af9066878626772cb2fce9053cda6dc9ac03df6d9ad19071c31d4f11dde673a6"
+  },
+  "delivery": "k3s",
+  "mode": "managed",
+  "hostArchitecture": "arm64",
+  "runs": [
+    {
+      "application": "emqx",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:db95ce3067840efc30e2364bda64dc37b11753b1b8a594fc63c27f68f1c6e42a",
+      "chartVersion": "6.3.3",
+      "archive": "sha256:ebe17db8a4a1ed7fdd76a8e7b05d21f5b9b2fe31362a17437f6220e08e1e2ae9",
+      "values": "sha256:ed07023bc65eccea14146179cc52bb327e8a4aaaaf8ec435fc0af8cba172df9b",
+      "render": "sha256:cd08e8359236ec66206bae8ebc8c7173b118f027613290d6f8af3d86000c3ae1",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:24:23.688217306Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "mqttRetainedMessage"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "emqx",
+      "architecture": "arm64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:db95ce3067840efc30e2364bda64dc37b11753b1b8a594fc63c27f68f1c6e42a",
+      "chartVersion": "6.3.3",
+      "archive": "sha256:ebe17db8a4a1ed7fdd76a8e7b05d21f5b9b2fe31362a17437f6220e08e1e2ae9",
+      "values": "sha256:bac15b77b4ee464d2de9d1dc8f23b3d7b7ceb7f42431d5562042f314878d5507",
+      "render": "sha256:da42d424b89cdd8d2f6f378c13cbecd35239a94e73b5c002ac6751b10dbcb5eb",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:26:47.49902687Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "mqttRetainedMessage"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "grafana",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:a561e66020de803e0f8dce346c4e7841815023d111b3c8906b23e2cc11c51684",
+      "chartVersion": "15.4.0",
+      "archive": "sha256:f3f25dab2ff3123f6c2ecce3d7f3699b493d8aaa84f8e302758413794effdd34",
+      "values": "sha256:f878a042fe3aa59909a505911ef9ddfdbf91654621c58024e367fbd02d083837",
+      "render": "sha256:874a9a40a6b734da3b5d4b184bec0b36b441b88efff0eec55a7bab51b1073bc3",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:23:23.977308833Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth",
+        "grafanaAdminLogin",
+        "generatedSecret",
+        "selected2Gi",
+        "lockedSecretRejected"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "grafana",
+      "architecture": "amd64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:a561e66020de803e0f8dce346c4e7841815023d111b3c8906b23e2cc11c51684",
+      "chartVersion": "15.4.0",
+      "archive": "sha256:f3f25dab2ff3123f6c2ecce3d7f3699b493d8aaa84f8e302758413794effdd34",
+      "values": "sha256:f878a042fe3aa59909a505911ef9ddfdbf91654621c58024e367fbd02d083837",
+      "render": "sha256:caaa7f13aff630a9584504d45dbcaa8ee7e17e78c0f99654d69676333f35bc3a",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:27:56.09816782Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "grafanaDashboard",
+        "httpHealth",
+        "grafanaAdminLogin",
+        "generatedSecret",
+        "selected2Gi",
+        "lockedSecretRejected"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "grafana",
+      "architecture": "arm64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:a561e66020de803e0f8dce346c4e7841815023d111b3c8906b23e2cc11c51684",
+      "chartVersion": "15.4.0",
+      "archive": "sha256:f3f25dab2ff3123f6c2ecce3d7f3699b493d8aaa84f8e302758413794effdd34",
+      "values": "sha256:f8d2bc6b644a126b29e6a3a6bce90c0f0d65de3e06fc26493e99423b90f751ad",
+      "render": "sha256:cf0937086d9c1fc28ed65ef1ccacdf8f9abadafe74a6f227fa2d67299f3f293f",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:23:41.775961016Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "grafanaDashboard",
+        "httpHealth",
+        "grafanaAdminLogin",
+        "generatedSecret",
+        "selected2Gi",
+        "lockedSecretRejected"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "headlamp",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:1d1f59b8256219824762f926ed64b548896c3859be5bc0d7bc6934a27abb7fc5",
+      "chartVersion": "0.46.0",
+      "archive": "sha256:faa471a8c5c55125b3dceed1cf73000e1ced18f07e2088e5e12e75292fb9ae62",
+      "values": "sha256:b412a0866ba63f253a46fedce49cfee7d2ad82d021f06872ea40696e9341e6c9",
+      "render": "sha256:fc208fd1e04cbafdd53167d951fd25de9ea6e0421a04c872a770f8899353cdb5",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:21:27.021708596Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth"
+      ],
+      "storage": "none",
+      "retainedClaims": 0,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "headlamp",
+      "architecture": "arm64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:1d1f59b8256219824762f926ed64b548896c3859be5bc0d7bc6934a27abb7fc5",
+      "chartVersion": "0.46.0",
+      "archive": "sha256:faa471a8c5c55125b3dceed1cf73000e1ced18f07e2088e5e12e75292fb9ae62",
+      "values": "sha256:8603800a47421a46b422bad9c17d063b05894ae227ab12afbb611961105c7bd7",
+      "render": "sha256:c6e548dd1e18eb2118926d199b78fa8043c94c2aa905d81d7e1c39dee2a993e3",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:21:54.574873396Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth"
+      ],
+      "storage": "none",
+      "retainedClaims": 0,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "jellyfin",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.2",
+      "package": "sha256:9f068a55658724eab8726cd3ad428395cdfcae86072133c5c05f63728920c718",
+      "chartVersion": "3.7.0",
+      "archive": "sha256:d649534398b4e04f08ab6a38f7344f09ac7d6d9767dc000820c7e61d9f7a8b8b",
+      "values": "sha256:b8d1f590a8dae74fbb2d86b92bb27bfaa88582996c519eef28132bf8ae638356",
+      "render": "sha256:34e3ee9bf7a3a5ba15ebce4e01d4a7e0ac5aff8101175b6404bfec727c06c9a9",
+      "profile": "direct-play",
+      "confirmation": "2026-12-19T09:22:04.26239784Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth",
+        "repeatHealthZeroRestarts"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 2,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "jellyfin",
+      "architecture": "arm64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.2",
+      "package": "sha256:9f068a55658724eab8726cd3ad428395cdfcae86072133c5c05f63728920c718",
+      "chartVersion": "3.7.0",
+      "archive": "sha256:d649534398b4e04f08ab6a38f7344f09ac7d6d9767dc000820c7e61d9f7a8b8b",
+      "values": "sha256:0442b56900f1798813a5b557858e9a3be245bc8678d39500e731b25aea7d83e0",
+      "render": "sha256:65d0565f8d49d74730b20fd71e2dac7137ad0bbbaa39e172b82ade6edd437224",
+      "profile": "direct-play",
+      "confirmation": "2026-12-19T09:21:41.962007383Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth",
+        "repeatHealthZeroRestarts"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 2,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "open-webui",
+      "architecture": "amd64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:d13e39c77c66070b5234020722ac56d36e1b2f475e48b5ba91f5d8520013f5b3",
+      "chartVersion": "19.0.0",
+      "archive": "sha256:7fcd078bb6bd4259725f866b8c2adbea4c3b06b0ef23681313f111b5555027dc",
+      "values": "sha256:53fe060ef3cdfdef197a39457d1ce2a75e53d397fd1295ca2290790d38cbeea6",
+      "render": "sha256:68aac5749c0f5ab7c0737a99ac22c037e74ec4e14f8b590fdd9afeb12c39015c",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:26:45.687807369Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth",
+        "privatePageReload"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed",
+      "recovery": "controller retry after fixture network policy correction"
+    },
+    {
+      "application": "open-webui",
+      "architecture": "arm64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:d13e39c77c66070b5234020722ac56d36e1b2f475e48b5ba91f5d8520013f5b3",
+      "chartVersion": "19.0.0",
+      "archive": "sha256:7fcd078bb6bd4259725f866b8c2adbea4c3b06b0ef23681313f111b5555027dc",
+      "values": "sha256:46408fa209ce18f8655118a54d9c5928fa32f8efa38f9615a6534a43b5f4990f",
+      "render": "sha256:006bcbd8b1bda6d33939ef646093a49b17da0ed73a58761735bcec3f964e37bf",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:31:03.468944291Z",
+      "controllerState": "reconciling",
+      "inventoryAfterReload": [],
+      "checks": [],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "paused",
+      "observation": "Image pulled after 144 seconds. Initialization finished. Browser timed out before readiness during worker heartbeat delays and controller restarts. Helm removal and PVC retention verified. No new install attempted."
+    },
+    {
+      "application": "renovate",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:45b005d1c8b73bd1086b1a426c5dd22fe8a03143c33603a85e5716f5a465b185",
+      "chartVersion": "47.31.1",
+      "archive": "sha256:4a21d811b12a7a0a4fec2a66910c8ff79ac74330db467b5dc07918402de52198",
+      "values": "sha256:5e4fc52e0bc1b6f773ffd9057233accc32638726471632fbc5a444d0d76b8b5a",
+      "render": "sha256:8a10bfaeb82c8dd73179c87b2dc0550a9f00dd2fc98b48f1f259627cdd5aba3f",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:25:34.155032429Z",
+      "controllerState": "suspended",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [],
+      "storage": "none",
+      "retainedClaims": 0,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "renovate",
+      "architecture": "arm64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:45b005d1c8b73bd1086b1a426c5dd22fe8a03143c33603a85e5716f5a465b185",
+      "chartVersion": "47.31.1",
+      "archive": "sha256:4a21d811b12a7a0a4fec2a66910c8ff79ac74330db467b5dc07918402de52198",
+      "values": "sha256:57821ace6755f491787c3020b3dd70eba2fc787291fa291de5a9e71761a1aff3",
+      "render": "sha256:b27e67025a53fa7485652bb3d610a1a28a989e7b3651909f33d4429b03f5585b",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:22:34.344568989Z",
+      "controllerState": "suspended",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [],
+      "storage": "none",
+      "retainedClaims": 0,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "rustfs",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:15dffdd9fbff2749dae3b1ff9bf6a9e7178fe436ff431ece9e059fbd14c9e2ba",
+      "chartVersion": "1.0.7",
+      "archive": "sha256:f4ae63a21922549300fb4ed8a5f60c3068860ab1bb2b26f89e191b898c2dcbe5",
+      "values": "sha256:e9689f69d7b61d5414860fb7408b080eced9ca36f490fd09aa193884dccc6634",
+      "render": "sha256:d782a5df7065bfa668415b0191bab6a4f247fb235f6a66381ca2c0388af2ae5f",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:25:35.537857271Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "s3Object",
+        "httpHealth"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 2,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "rustfs",
+      "architecture": "arm64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:15dffdd9fbff2749dae3b1ff9bf6a9e7178fe436ff431ece9e059fbd14c9e2ba",
+      "chartVersion": "1.0.7",
+      "archive": "sha256:f4ae63a21922549300fb4ed8a5f60c3068860ab1bb2b26f89e191b898c2dcbe5",
+      "values": "sha256:296a9b9d1de01542f15306007942de7628d2d84aeab44407021dd46b3a868910",
+      "render": "sha256:05215ead91f0366ce0973245e26ec2db760b0734a3a0b3249453ac1c4c4c7687",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:29:15.932404074Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "s3Object",
+        "httpHealth"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 2,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "seerr",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.1",
+      "package": "sha256:70ed2d51d48124d73ae09dd9f50699f4e7a2e63eefaa12907921c2f9c2abf79d",
+      "chartVersion": "3.11.1",
+      "archive": "sha256:1cb1afb188503bcbbd453f7f2b982b65cd6813c5bd5d97ef3f595d0e9bb643fc",
+      "values": "sha256:962dccc76d9b75845fd5a33ab6b61f54b32d01ee7d1802d9d71e780e062d4fd9",
+      "render": "sha256:c84ec114e465e2dd2ea65cb4158256a9f050c7b4b3022cb289aca82e2466b7f7",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:22:04.913049703Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth",
+        "mappedClaimYAML",
+        "lockedReplicaRejected",
+        "missingClaimRejected"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "seerr",
+      "architecture": "arm64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.1",
+      "package": "sha256:70ed2d51d48124d73ae09dd9f50699f4e7a2e63eefaa12907921c2f9c2abf79d",
+      "chartVersion": "3.11.1",
+      "archive": "sha256:1cb1afb188503bcbbd453f7f2b982b65cd6813c5bd5d97ef3f595d0e9bb643fc",
+      "values": "sha256:4ce549b323a55f7aa23736969b232459425b2fa9bfa9357afe371195f56f60a5",
+      "render": "sha256:a892c7709c6a9c3e6734b6d855730e2cde4c6ae3caa951687597034f0c844f6c",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:25:59.508447073Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth",
+        "privatePageReload",
+        "mappedClaimYAML",
+        "lockedReplicaRejected",
+        "missingClaimRejected"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "stirling-pdf",
+      "architecture": "amd64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.1",
+      "package": "sha256:ffb44c2ada3089930454d2aef8c49dac8b9c0850d3e29b355ae6a081602cb73a",
+      "chartVersion": "4.1.0",
+      "archive": "sha256:53f5107f371380e8b25789bd79fa22bd9c0ad8baabb0409eec578e71c10c998c",
+      "values": "sha256:ed50a948eca0f6d78ef23a6c13d16ba617448e59304e7a4825cb61dc64864d8d",
+      "render": "sha256:09c2cd52448c2f115742143425cf1045d73155f57172c2c17fe3655f40311192",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:30:50.460504738Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed",
+      "supplementary": {
+        "anonymousPdfRotation": 401,
+        "authenticatedRotation": "unverified"
+      }
+    },
+    {
+      "application": "stirling-pdf",
+      "architecture": "arm64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.1",
+      "package": "sha256:ffb44c2ada3089930454d2aef8c49dac8b9c0850d3e29b355ae6a081602cb73a",
+      "chartVersion": "4.1.0",
+      "archive": "sha256:53f5107f371380e8b25789bd79fa22bd9c0ad8baabb0409eec578e71c10c998c",
+      "values": "sha256:972f3e79e4b8fd4931db2e83100266cd11dbf357c65c806060b2af84faf01f42",
+      "render": "sha256:2f74eb175c742bd2e3afd5548406e49e1b4e40f9a27c0512afd9a5c5a1a5dbdf",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:29:46.824811692Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed",
+      "supplementary": {
+        "anonymousPdfRotation": 401,
+        "authenticatedRotation": "unverified"
+      }
+    },
+    {
+      "application": "valkey",
+      "architecture": "amd64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:9c6be81c7bc6e3fca4dd9f3b12f5e8d862342c52f48de423e39f517dc22adeac",
+      "chartVersion": "1.1.1",
+      "archive": "sha256:89b798eca9e9aac3a7cd5e168bd4c79131210fbcffb10a8548f8ac46665bf106",
+      "values": "sha256:ee283f72de9c3e28f2ecd6e62b3c25f525b859868a92f3e1207ec2c02e5e7ca0",
+      "render": "sha256:4d8f2867116f16f134a019a8208044b3b1056dc588d5c86c564afbddd8063df7",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:24:21.944249552Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "valkeyACLReadWrite"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "valkey",
+      "architecture": "arm64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:9c6be81c7bc6e3fca4dd9f3b12f5e8d862342c52f48de423e39f517dc22adeac",
+      "chartVersion": "1.1.1",
+      "archive": "sha256:89b798eca9e9aac3a7cd5e168bd4c79131210fbcffb10a8548f8ac46665bf106",
+      "values": "sha256:b52bee19ad5bed06f06fe44cb35634556549b4aca93ffbcfd2840057c606ca14",
+      "render": "sha256:c407ab1923dd7766e11cecbd3c492e86ffe4707f22576d0875790a881625eb21",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:28:13.293834884Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "valkeyACLReadWrite"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "victoria-logs-single",
+      "architecture": "amd64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:2ce3b843ca9b15c28f400a36046a88343c273cca3b8b88ea3bd8ec0cfd666e84",
+      "chartVersion": "0.13.15",
+      "archive": "sha256:34e7f0a2ea03bc5c7669d2ea53707050f83ae9192619b744431dd255e431d4d3",
+      "values": "sha256:bc29375088fe1959a938df843e04a54d3191bc47a962239a51a6c1242e05d2ab",
+      "render": "sha256:ba3df52f140d867b716b6da0790f7403ccae9444536a41cae82c529bcfb66c28",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:26:15.197919266Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "logIngestQuery",
+        "httpHealth"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "victoria-logs-single",
+      "architecture": "arm64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:2ce3b843ca9b15c28f400a36046a88343c273cca3b8b88ea3bd8ec0cfd666e84",
+      "chartVersion": "0.13.15",
+      "archive": "sha256:34e7f0a2ea03bc5c7669d2ea53707050f83ae9192619b744431dd255e431d4d3",
+      "values": "sha256:bc25109024dbebde2d29ff1d82f041ea865701574d34ddcf945b16fc562c57ff",
+      "render": "sha256:a27712d967d6fb6d28952c53b1147864cd68910ec71db74e9b8cc548c265956f",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:23:17.858033376Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "httpHealth"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "victoria-logs-single",
+      "architecture": "arm64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:2ce3b843ca9b15c28f400a36046a88343c273cca3b8b88ea3bd8ec0cfd666e84",
+      "chartVersion": "0.13.15",
+      "archive": "sha256:34e7f0a2ea03bc5c7669d2ea53707050f83ae9192619b744431dd255e431d4d3",
+      "values": "sha256:bc25109024dbebde2d29ff1d82f041ea865701574d34ddcf945b16fc562c57ff",
+      "render": "sha256:1e6ef79b6c3722e5cc0b68575080b35bb9edfb58e04bb2cfab4aa945666624c5",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:25:59.716967781Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "logIngestQuery",
+        "httpHealth"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "victoria-metrics-single",
+      "architecture": "amd64",
+      "hostCommit": "13efe4f",
+      "hostBinary": "sha256:7ca77c4d66f1c938a1057f1709258be39bc1d7f38e0932b9d24adbda79ffe561",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:816d5eb7108ac7c34d5408691de7833e7328e6f5d3b86d4507dc2281e7e334c8",
+      "chartVersion": "0.53.0",
+      "archive": "sha256:c45a0756bf0e263e72f1f8edb8bc07792ae7c1d68ffbe862443c96e00c4b494c",
+      "values": "sha256:f32e1a8a03807e780c08d0bcd120bd56995ff170649c18235dc02f99652a38f7",
+      "render": "sha256:2506db44f87e61caac96cf461429a54cd288918ea326f71a49c3dfafe5c8f0b2",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:27:53.624511602Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "metricIngestQuery",
+        "httpHealth"
+      ],
+      "storage": "temporary-x86-ssd",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    },
+    {
+      "application": "victoria-metrics-single",
+      "architecture": "arm64",
+      "hostCommit": "452072b",
+      "hostBinary": "sha256:40f11ef1bdd9526589cf6e7d28aaa606f5a985bee55f012b71c4ec34e8d76070",
+      "catalogRoot": "sha256:2efa918e0e6b82107d0472700ff08920084f203bcc6d0350ee1b4f1fd1746d1f",
+      "packageVersion": "1.0.0",
+      "package": "sha256:816d5eb7108ac7c34d5408691de7833e7328e6f5d3b86d4507dc2281e7e334c8",
+      "chartVersion": "0.53.0",
+      "archive": "sha256:c45a0756bf0e263e72f1f8edb8bc07792ae7c1d68ffbe862443c96e00c4b494c",
+      "values": "sha256:20c9d502485e9f1947a0c422919404c8bc9805091b34bbf10b6c8c806a72cc4e",
+      "render": "sha256:3f43808af3508773b0c98ae5096a4d13f70d6aa9a5b1d8d2dfaf06906d88102d",
+      "profile": "private",
+      "confirmation": "2026-12-19T09:25:09.724142014Z",
+      "controllerState": "endpointsReady",
+      "inventoryAfterReload": [
+        "Marketplace Installed",
+        "Workspace Apps"
+      ],
+      "checks": [
+        "metricIngestQuery",
+        "httpHealth"
+      ],
+      "storage": "longhorn-nvme",
+      "retainedClaims": 1,
+      "cleanupVerified": true,
+      "installationResult": "passed"
+    }
+  ],
+  "recovery": {
+    "date": "2026-12-19",
+    "scope": "Kubelab deployments, StatefulSets and DaemonSets outside the test namespaces, node conditions and leases",
+    "terminationWindowStartUTC": "09:15:00",
+    "latestObservedTerminationUTC": "09:36:20",
+    "samples": [
+      {
+        "utc": "09:37:00",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 9.1,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:37:15",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 7.9,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:37:31",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 9.0,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:37:46",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 8.0,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:38:01",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 9.1,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:38:17",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 7.9,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:38:32",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 6.5,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:38:48",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 7.9,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      },
+      {
+        "utc": "09:39:03",
+        "unreadyWorkloads": 0,
+        "maxNodeLeaseAgeSeconds": 7.0,
+        "recentContainerTerminations": 13,
+        "unreadyOrPressuredNodes": 0
+      }
+    ]
+  }
+}

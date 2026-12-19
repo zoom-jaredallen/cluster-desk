@@ -2,6 +2,8 @@
 
 19 December 2026 UTC · [Integration review](integrated.md) · [Initial trials](evidence/browser-trials.json) · [Retests](evidence/browser-retests.json) · [Deployed console checks](deployed-preview-5.md)
 
+**Follow-up** · [Managed Preview 5 verification](managed-preview-5.md) covers fresh installation attempts of all 12 eligible apps on both Kubelab architectures, including Jellyfin 1.0.2. Open WebUI on ARM64 remains paused. The results below describe the earlier run.
+
 ## Browser results
 
 Kubelab has a working test configuration for 12 of 12 eligible apps on both architectures, including one suspended schedule. ARM64 needs the separate Jellyfin candidate. Pi5 has three clean workload checks, one successful health check followed by controller instability and eight apps without a completed workload check. **Pi5 testing is paused.** Plex remains pending and automatic upgrades are off.

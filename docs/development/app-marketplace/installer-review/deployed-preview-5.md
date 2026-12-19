@@ -2,6 +2,8 @@
 
 19 December 2026 UTC · [Browser records](evidence/deployed-rc73.json) · [Isolated tests](qualification.md)
 
+**Follow-up** · [Managed Preview 5 verification](managed-preview-5.md) covers fresh installation attempts of all 12 eligible apps on both Kubelab architectures, including Jellyfin 1.0.2. Open WebUI on ARM64 remains paused. The results below describe the earlier run.
+
 ## Published catalog
 
 [Preview revision 5](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/50459500119) passed fresh native Jellyfin jobs on AMD64 and ARM64. The two GHCR tags `preview` and `preview-r5` returned identical signed envelopes with SHA-256 `af9066878626772cb2fce9053cda6dc9ac03df6d9ad19071c31d4f11dde673a6`. The release retains the prior version in history. Only Jellyfin changed. Ten other services and the suspended Renovate profile have unchanged proofs. Plex remains pending.
