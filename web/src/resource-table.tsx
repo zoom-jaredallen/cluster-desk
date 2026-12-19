@@ -8,7 +8,7 @@ import {
   usePresentation,
   type ControlledPresentation,
 } from "./table-presentation";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 
 import { collator, orderedRows, statusCounts, type Value } from "./table-order";
@@ -105,6 +105,8 @@ type Options<T> = {
   presentation?: ControlledPresentation;
   groups?: Facet<T>[];
   quickStatus?: boolean;
+  // Opt in only for immutable snapshots with pure, stable value selectors.
+  stableSelectors?: boolean;
 };
 export function useRows<T>({
   name,
@@ -125,6 +127,7 @@ export function useRows<T>({
   presentation: controlled,
   groups = facets,
   quickStatus = false,
+  stableSelectors = false,
 }: Options<T>) {
   const [expanded, setExpanded] = useState(false);
   const breakpoint = collapsible === "drawer" ? "(max-width: 900px)" : "(max-width: 610px)";
@@ -221,6 +224,23 @@ export function useRows<T>({
   const col = columns.find(
     (c) => c.key === sort && (direction === "asc" || direction === "desc"),
   );
+  // Keep one snapshot, never a history of search queries. Build text lazily
+  // so opening a table or using a facet alone does no formatting work.
+  const searchText = useMemo(
+    () => stableSelectors ? new Map<T, string>() : undefined,
+    [stableSelectors, rows, columns, facets, extra],
+  );
+  function rowText(row: T) {
+    const cached = searchText?.get(row);
+    if (cached !== undefined) return cached;
+    const text = [
+      ...columns.map((c) => c.value(row)),
+      ...facets.map((f) => f.value(row)),
+      ...(extra?.(row) ?? []),
+    ].join(" ").toLowerCase();
+    searchText?.set(row, text);
+    return text;
+  }
   function matchesFilters(row: T, except?: string) {
     const excluded = facets.some((f) => {
       if (f.key === except) return false;
@@ -232,17 +252,17 @@ export function useRows<T>({
     });
     if (excluded) return false;
     if (!words.length) return true;
-    const text = [
-      ...columns.map((c) => c.value(row)),
-      ...facets.map((f) => f.value(row)),
-      ...(extra?.(row) ?? []),
-    ]
-      .join(" ")
-      .toLowerCase();
+    const text = rowText(row);
     return words.every((word) => text.includes(word));
   }
   const group = groups.find((g) => g.key === settings.groupBy);
-  const matches = orderedRows(rows, active ? matchesFilters : undefined, col, direction, group);
+  const ordered = useMemo(
+    () => stableSelectors ? orderedRows(rows, undefined, col, direction, group) : rows,
+    [stableSelectors, rows, col, direction, group],
+  );
+  const matches = stableSelectors
+    ? active ? ordered.filter((row) => matchesFilters(row)) : ordered
+    : orderedRows(rows, active ? matchesFilters : undefined, col, direction, group);
   const sizes = [10, 25, 50, 100];
   const fixed = sizes.includes(Number(settings.size))
     ? Number(settings.size)

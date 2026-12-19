@@ -14171,3 +14171,112 @@ dnsExperienceTests(dnsFixture, () => base);
 import { performanceTests, refreshTests } from "./performance.mjs";
 performanceTests(test, fixture, () => base, directory);
 refreshTests(test, fixture, () => base);
+
+test("dashboard reuses formatted search text until the host snapshot changes", async (t) => {
+  const { page, nodes } = await fixture(t);
+  // Count projection of a value outside the visible page, independent of timing.
+  await page.addInitScript(() => {
+    window.projections = 0;
+    const proto = Intl.NumberFormat.prototype;
+    const getter = Object.getOwnPropertyDescriptor(proto, "format").get;
+    Object.defineProperty(proto, "format", {
+      get() {
+        const format = getter.call(this);
+        return (value) => {
+          if (value === 0.123456) window.projections++;
+          return format(value);
+        };
+      },
+    });
+  });
+  for (let i = 1; i < 5000; i++)
+    nodes.push({ ...nodes[0], name: "host-" + i, cpuUsedCores: 0.123456, memoryUsedGiB: 1 });
+  await page.goto(base);
+  const search = page.getByLabel("Search dashboard hosts");
+  await search.fill("missing");
+  const projected = await page.evaluate(() => window.projections);
+  assert.ok(projected >= 4999);
+  await search.fill("missing again");
+  assert.equal(await page.evaluate(() => window.projections), projected);
+  nodes[1].name = "missing again";
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByRole("button", { name: "missing again", exact: true }).waitFor();
+});
+
+test("custom viewer keeps batch filters but resets local paging and namespace cursors", async (t) => {
+  const { page } = await fixture(t);
+  const requests = [];
+  await page.route("**/api/v1/modules/custom-widget**", (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const namespace = q.get("namespace"), cursor = q.get("cursor");
+    requests.push(Object.fromEntries(q));
+    const items = Array.from({ length: 14 }, (_, i) => ({
+      uid: String(i), name: namespace + (cursor ? "-second-" : "-first-") + i,
+      namespace, kind: "Widget", status: i ? "Ready" : "Pending", fields: {}, detail: "",
+    }));
+    return r.fulfill({ json: {
+      module: "custom-widget", warnings: [], items, next: cursor ? undefined : "a+/=",
+    } });
+  });
+  const url = base + "/#/module/custom-widget?namespace=";
+  await page.goto(url + "lab");
+  await page.getByLabel("Rows per page for resources").selectOption("10");
+  await page.getByLabel("Search resources").fill("lab");
+  await page.getByLabel("Filter status").selectOption("Ready");
+  await page.getByRole("button", { name: "Sort by Resource", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByText("Page 2 of 2").waitFor();
+  await page.getByRole("button", { name: "Next batch" }).press("Enter");
+  const first = page.locator("tbody .resource-name").first();
+  await first.waitFor();
+  assert.equal(await first.innerText(), "lab-second-1");
+  assert.equal(await page.getByLabel("Search resources").inputValue(), "lab");
+  assert.equal(await page.getByLabel("Filter status").inputValue(), "Ready");
+  assert.equal(await page.locator("th[aria-sort]").getAttribute("aria-sort"), "ascending");
+  await page.goto(url + "other");
+  await page.getByRole("button", { name: "other-first-0", exact: true }).waitFor();
+  await page.goto(url + "lab");
+  await first.waitFor();
+  assert.equal(await first.innerText(), "lab-first-0");
+  assert.deepEqual(requests, [
+    { namespace: "lab", page: "viewer" },
+    { namespace: "lab", page: "viewer", cursor: "a+/=" },
+    { namespace: "other", page: "viewer" },
+    { namespace: "lab", page: "viewer" },
+  ]);
+});
+
+test("Discover sends all selectors with a cursor and restarts when search changes", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/session", (r) => r.fulfill({ json: {
+    authenticated: true, mode: "local", writable: true, applicationCatalog: true,
+    applicationAdmin: true, persistentState: true, clusterName: "Home",
+  } }));
+  const requests = [];
+  await page.route("**/api/v1/marketplace/applications?*", (r) => {
+    const q = Object.fromEntries(new URL(r.request().url()).searchParams);
+    requests.push(q);
+    const title = q.q + (q.cursor ? " second" : " first");
+    return r.fulfill({ json: {
+      items: [{
+        title, id: "sample", version: "1.0.0", publisher: "lab", repository: "lab",
+        digest: "sha256:" + "a".repeat(64), categories: ["Home"], architectures: ["arm64"],
+      }],
+      warnings: [], categories: ["Home"], nextCursor: q.cursor ? undefined : "p+/=",
+    } });
+  });
+  await page.goto(base + "/#/marketplace");
+  const catalog = page.getByRole("region", { name: "Application catalog" });
+  await catalog.getByLabel("Category").selectOption("Home");
+  await catalog.getByLabel("Architecture").selectOption("arm64");
+  const search = page.getByRole("searchbox", { name: "Search apps" });
+  await search.fill("server");
+  await catalog.getByRole("button", { name: "View server first" }).waitFor();
+  await catalog.getByRole("button", { name: "Next", exact: true }).press("Enter");
+  await catalog.getByRole("button", { name: "View server second" }).waitFor();
+  const filters = { signed: "true", limit: "25", architecture: "arm64", category: "Home" };
+  assert.deepEqual(requests.at(-1), { ...filters, q: "server", cursor: "p+/=" });
+  await search.fill("data");
+  await catalog.getByRole("button", { name: "View data first" }).waitFor();
+  assert.deepEqual(requests.at(-1), { ...filters, q: "data" });
+});

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useRows, RowTable } from "./resource-table";
 import { arch } from "./model";
 import { Monitoring } from "./monitoring";
@@ -18,6 +19,69 @@ import { Badge, Jump, Meter } from "./components";
 function storageSize(gib: number) {
   return gib >= 1024 ? fmt(gib / 1024) + " TiB" : fmt(gib) + " GiB";
 }
+function HostTable({ rows, nodeDetail }: {
+  rows: Host[];
+  nodeDetail: (h: Host) => void;
+}) {
+  const options = useMemo(() => ({
+    stableSelectors: true,
+    name: "dashboard hosts",
+    rows,
+    initialSize: 10,
+    placeholder: "Search hosts…",
+    columns: [
+      {
+        key: "name",
+        label: "Host node",
+        value: (h: Host) => h.name,
+        render: (h: Host) => (
+          <button className="resource-name" onClick={() => nodeDetail(h)}>
+            {h.name}
+          </button>
+        ),
+      },
+      {
+        key: "arch",
+        label: "Architecture",
+        value: (h: Host) => arch(h.arch),
+        render: (h: Host) => <Badge value={h.arch} />,
+      },
+      {
+        key: "cpu",
+        label: "CPU",
+        value: (h: Host) => h.cpuUsedCores,
+        render: (h: Host) =>
+          h.cpuUsedCores == null ? "—" : fmt(h.cpuUsedCores) + " cores",
+      },
+      {
+        key: "memory",
+        label: "Memory",
+        value: (h: Host) => h.memoryUsedGiB,
+        render: (h: Host) =>
+          h.memoryUsedGiB == null ? "—" : fmt(h.memoryUsedGiB) + " GiB",
+      },
+    ],
+    facets: [
+      {
+        key: "arch",
+        label: "Filter host architecture",
+        all: "All architectures",
+        value: (h: Host) => h.arch,
+        display: arch,
+      },
+    ],
+    extra: (h: Host) => [fmt(h.cpuUsedCores), fmt(h.memoryUsedGiB)],
+  }), [rows, nodeDetail]);
+  const hosts = useRows(options);
+  return (
+    <RowTable
+      view={hosts}
+      rowKey={(h) => h.name}
+      empty="No visible host nodes."
+    />
+  );
+}
+
 export function Dashboard({
   monitoring,
   history,
@@ -39,54 +103,6 @@ export function Dashboard({
 }) {
   const s = snapshot,
     n = s.nodes;
-  const hosts = useRows({
-    name: "dashboard hosts",
-    rows: n,
-    initialSize: 10,
-    placeholder: "Search hosts…",
-    columns: [
-      {
-        key: "name",
-        label: "Host node",
-        value: (h) => h.name,
-        render: (h) => (
-          <button className="resource-name" onClick={() => nodeDetail(h)}>
-            {h.name}
-          </button>
-        ),
-      },
-      {
-        key: "arch",
-        label: "Architecture",
-        value: (h) => arch(h.arch),
-        render: (h) => <Badge value={h.arch} />,
-      },
-      {
-        key: "cpu",
-        label: "CPU",
-        value: (h) => h.cpuUsedCores,
-        render: (h) =>
-          h.cpuUsedCores == null ? "—" : fmt(h.cpuUsedCores) + " cores",
-      },
-      {
-        key: "memory",
-        label: "Memory",
-        value: (h) => h.memoryUsedGiB,
-        render: (h) =>
-          h.memoryUsedGiB == null ? "—" : fmt(h.memoryUsedGiB) + " GiB",
-      },
-    ],
-    facets: [
-      {
-        key: "arch",
-        label: "Filter host architecture",
-        all: "All architectures",
-        value: (h) => h.arch,
-        display: arch,
-      },
-    ],
-    extra: (h) => [fmt(h.cpuUsedCores), fmt(h.memoryUsedGiB)],
-  });
   const storage = useRows({
     name: "storage classes",
     rows: s.boundStorage || [],
@@ -232,11 +248,7 @@ export function Dashboard({
               View all
             </button>
           </div>
-          <RowTable
-            view={hosts}
-            rowKey={(h) => h.name}
-            empty="No visible host nodes."
-          />
+          <HostTable rows={n} nodeDetail={nodeDetail} />
         </section>
         <section className="panel summary-panel">
           <div className="panel-head">

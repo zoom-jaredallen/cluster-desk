@@ -34,3 +34,16 @@ test("VM status totals classify each row once", () => {
   assert.deepEqual(counts, { "": 4, Running: 1, Stopped: 1, Other: 2 });
   assert.equal(calls, 4);
 });
+
+test("grouping and sorting each project a large inventory only once", () => {
+  const rows = Array.from({ length: 5000 }, (_, i) => i);
+  let groups = 0, sorts = 0;
+  const ordered = orderedRows(rows, undefined, {
+    value: (row) => { sorts++; return row; },
+  }, "desc", {
+    value: (row) => { groups++; return String(row % 3); },
+  });
+  assert.deepEqual(ordered.slice(0, 3), [4998, 4995, 4992]);
+  assert.equal(sorts, rows.length);
+  assert.equal(groups, rows.length);
+});

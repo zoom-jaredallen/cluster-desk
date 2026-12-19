@@ -37,8 +37,11 @@ export function orderedRows<T>(
       compare(values.get(a), values.get(b), direction === "desc"),
     );
   }
-  if (group)
-    matches.sort((a, b) => collator.compare(group.value(a), group.value(b)));
+  if (group) {
+    const keys = new Map<T, string>();
+    for (const row of matches) keys.set(row, group.value(row));
+    matches.sort((a, b) => collator.compare(keys.get(a)!, keys.get(b)!));
+  }
   return matches;
 }
 

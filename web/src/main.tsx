@@ -697,7 +697,26 @@ function App() {
     tokens: string[];
   }>({ scope: "", tokens: [] });
   const pagedViewer = page.startsWith("module/");
-  const viewerScope = JSON.stringify([page, namespace, revision]);
+  const viewerScope = JSON.stringify([page, namespace, readScope, revision]);
+  // Leaving a viewer invalidates its cursor even if we later return.
+  useEffect(() => {
+    if (viewerPosition.tokens.length && viewerPosition.scope !== viewerScope)
+      setViewerPosition({ scope: viewerScope, tokens: [] });
+  }, [viewerScope, viewerPosition]);
+  function moveBatch(tokens: string[]) {
+    // Keep the batch-local filters and sort, start at its first local page.
+    const [path, query] = location.hash.split("?");
+    const params = new URLSearchParams(query);
+    if (params.has("page")) {
+      params.delete("page");
+      window.history.replaceState(
+        window.history.state,
+        "",
+        path + (params.size ? "?" + params : ""),
+      );
+    }
+    setViewerPosition({ scope: viewerScope, tokens });
+  }
   const tokens =
     viewerPosition.scope === viewerScope ? viewerPosition.tokens : [];
   const token = tokens[tokens.length - 1] || "";
@@ -1788,13 +1807,7 @@ function App() {
                   </b>
                   <p>{error}</p>
                   {pagedViewer && tokens.length > 0 && !session.error && (
-                    <button
-                      onClick={() =>
-                        setViewerPosition({ scope: viewerScope, tokens: [] })
-                      }
-                    >
-                      First batch
-                    </button>
+                    <button onClick={() => moveBatch([])}>First batch</button>
                   )}
                   <button onClick={() => setRev((v) => v + 1)}>Retry</button>
                 </div>
@@ -1920,28 +1933,18 @@ function App() {
                           aria-label="Kubernetes result pages"
                         >
                           <span>
-                            Batch {tokens.length + 1} · Search and sorting apply
-                            to this batch
+                            Batch {tokens.length + 1} · Search, filters and sorting
+                            apply to this batch
                           </span>
                           <button
                             disabled={!tokens.length}
-                            onClick={() =>
-                              setViewerPosition({
-                                scope: viewerScope,
-                                tokens: [],
-                              })
-                            }
+                            onClick={() => moveBatch([])}
                           >
                             First batch
                           </button>
                           <button
                             disabled={!tokens.length}
-                            onClick={() =>
-                              setViewerPosition({
-                                scope: viewerScope,
-                                tokens: tokens.slice(0, -1),
-                              })
-                            }
+                            onClick={() => moveBatch(tokens.slice(0, -1))}
                           >
                             Previous batch
                           </button>
@@ -1949,10 +1952,7 @@ function App() {
                             disabled={!mod.data?.next || mod.busy}
                             onClick={() => {
                               if (mod.data?.next)
-                                setViewerPosition({
-                                  scope: viewerScope,
-                                  tokens: [...tokens, mod.data.next],
-                                });
+                                moveBatch([...tokens, mod.data.next]);
                             }}
                           >
                             Next batch
