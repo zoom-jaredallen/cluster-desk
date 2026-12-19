@@ -26,14 +26,23 @@ export function initialNamespace(d: ApplicationDetail) {
   return chart && validNamespace(chart) ? chart : d.summary.id.toLowerCase();
 }
 
-export function allowed(identity: Identity | undefined, namespace: string) {
+// Discovery has no target yet. Setup must check the chosen namespace again.
+export function canConfigureApplication(identity: Identity | undefined) {
   return (
     !!identity?.writable &&
     (identity.mode === "local" ||
       (identity.mode === "managed" &&
         identity.role === "administrator" &&
-        (identity.allNamespaceAdmin ||
-          !!identity.writeNamespaces?.includes(namespace))))
+        (identity.allNamespaceAdmin || !!identity.writeNamespaces?.length)))
+  );
+}
+
+export function allowed(identity: Identity | undefined, namespace: string) {
+  return (
+    canConfigureApplication(identity) &&
+    (identity?.mode === "local" ||
+      identity?.allNamespaceAdmin ||
+      !!identity?.writeNamespaces?.includes(namespace))
   );
 }
 

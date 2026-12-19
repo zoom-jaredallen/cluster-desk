@@ -182,7 +182,8 @@ export function guidedTests(test, fixture, base) {
 
   test("Guided catalog · preserves illustrated Discover in both themes", async (t) => {
     const { page } = await fixture(t);
-    let mounted = false,
+    let scope = {},
+      mounted = false,
       requests = 0;
     await page.route("**/api/v1/session", (r) =>
       r.fulfill({
@@ -193,6 +194,7 @@ export function guidedTests(test, fixture, base) {
           clusterName: "Home lab",
           applicationCatalog: mounted,
           applicationAdmin: true,
+          ...scope,
           persistentState: true,
           loginURL: "",
           uploadConfigured: false,
@@ -455,6 +457,21 @@ export function guidedTests(test, fixture, base) {
     await home.getByText("Apps for your cluster").waitFor();
     await button("Infrastructure").click();
     await page.waitForURL(/view=infrastructure/);
+
+    // The installer uses namespace grants, independently of Desk settings.
+    for (const [role, writeNamespaces, install] of [
+      ["administrator", ["media"], true],
+      ["administrator", [], false],
+      ["operator", ["media"], false],
+    ]) {
+      scope = { mode: "managed", role, writeNamespaces, applicationAdmin: false };
+      await page.goto(base() + "/#/marketplace");
+      await page.reload();
+      await button("View Jellyfin").waitFor();
+      const action = install ? "Install Jellyfin" : "Details for Jellyfin";
+      assert.equal(await button(action).count(), 1, role + " " + writeNamespaces);
+      assert.equal(await button("Install Plex").count(), 0);
+    }
   });
   for (const [id, title, chartDefault] of [
     ["jellyfin", "Jellyfin", ""],

@@ -13,6 +13,7 @@ import type {
 import { useData } from "./use-data";
 import { marketParams, marketURL } from "./market-navigation";
 import {
+  canConfigureApplication,
   installationListPath,
   owner,
   operationStatus,
@@ -467,9 +468,7 @@ function Discover({
                 const tags = [
                   ...new Set([...item.categories, ...(item.tags ?? [])]),
                 ];
-                const canInstall =
-                  identity?.writable &&
-                  (identity.mode === "local" || identity.applicationAdmin);
+                const canInstall = canConfigureApplication(identity);
                 return (
                   <article className="market-offer" key={key(item)}>
                     <button
