@@ -1,4 +1,26 @@
-# Cluster Desk qualification · 18 December 2026
+# Cluster Desk qualification · 19 December 2026
+
+## 1.5 RC75 guided Marketplace installer
+
+19 December 2026 UTC · [Verified build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50474976110) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/bfc164f4023157088436986960dc85641f9d56bd) · [Test scope](candidate-qualification.md#15-rc75-kubelab)
+
+The release verifier matched the tag workflow’s report for all eight files and the multi-architecture image. Kubelab applied GitOps revision `5f66a79f` through Flux. Helm revision 169 used chart `1.5.0-rc.75+bfc164f40231`. The ARM64 console ran the verified index with no restarts. The scheduled verification job completed on the same image.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `9913deaa61da0cc0df508a13dbc5f14793adfd73ddc9c94fbee08d511e5e173f` |
+| amd64 | `85f0b4082ca1c19385a8ed07ee755627c8971d654775456b9790785b44cd0174` |
+| arm64 | `ca7e0c3b68bd7c8789cefcd5482ad4c1248e22b2c59e6e37ebffe4b70f85478e` |
+| cluster-desk-1.5.0-rc.75.tgz | `2878b480a3258e115bd1a5b1974474e326dd1f201690967cccb5dbcfc9cc5b9a` |
+| cluster-desk-values.yaml | `80031f5b515d714cec5e64e6a02007360e4590982f37c13021c027f8c803a03e` |
+| deskapp-darwin-amd64.tar.gz | `40f95ed0fac2d0da0e29016b5705c745e901777575fb196c718f044a13c995f3` |
+| deskapp-darwin-arm64.tar.gz | `debfdecc8916f561a9bb3c46fd404b5774db010e15d3d1b5f0449b8aa271a925` |
+| deskapp-linux-amd64.tar.gz | `0f2c034157c1c0d088bcb5d0a2e4ef43f460ae372bc7657711adda8814dab22b` |
+| deskapp-linux-arm64.tar.gz | `6e10911c97c88dbc5fecf017b9ec22de9a285beca3c1cbf2d5f5d03952ddec21` |
+| offline-amd64.tar.gz | `9109d85f80e77262b8dcb85ed50d68ad92fed32d12bbcdebd4899e20c8aab050` |
+| offline-arm64.tar.gz | `6417cd585bb793b563c0df07ee7e99ee759441424d325f20ebb95f507b490646` |
+
+Recovery starts from Kubelab revision `f563832e` and Helm revision 167. Revert the paired chart and image change in GitOps to restore RC73 chart commit `8b2b19092847f8ab8f0e04aa1a80497730a4635d` and image index `sha256:71d2f57b52256a6d0ee4aad5a43e410fa61aec2bbca27bc469fd262e5ead8e60`. Preserve the existing activity volume and review any installations made since rollout before reverting.
 
 ## 1.5 RC71 · Seerr installation and private access
 

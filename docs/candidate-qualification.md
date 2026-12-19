@@ -2,6 +2,16 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC75 Kubelab
+
+[Artifacts and recovery](validation.md#15-rc75-guided-marketplace-installer) · [Earlier isolated installation trials](development/app-marketplace/installer-review/managed-preview-5.md)
+
+On 19 December 2026, `make verify-development` passed locally with Node 26, including 283 browser tests. GitHub verified the UI with Node 24 and the native images on ARM64 and AMD64. Kubelab controllers restarted before deployment on RC73. Rollout waited for stable readiness and leases. The chart retained the existing permissions, storage and scheduling preferences. Live roles and bindings matched the render, the activity claim retained its identity and unauthenticated ingress returned 401.
+
+Authenticated Chrome showed 13 signed Preview 5 listings and 12 Install controls. Plex stayed pending. Jellyfin package 1.0.2 opened setup with namespace `jellyfin`. After reload, Seerr appeared in both Marketplace → Installed and Workspace → Apps. No provisioning or install confirmation was submitted. Namespace approval and storage requirements still apply. Existing K3s HelmChart identities and generations were unchanged.
+
+Pi5 stayed paused and automatic application upgrades stayed off. Open WebUI on ARM64 and authenticated Stirling PDF processing remain outside the verified scope.
+
 ## 1.5 RC69 Longhorn task and volume reviews
 
 [Published artifacts and recovery](validation.md#15-rc69-longhorn-task-and-volume-reviews) · [Longhorn operator guide](longhorn.md)
