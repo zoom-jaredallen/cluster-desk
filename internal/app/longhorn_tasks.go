@@ -41,22 +41,32 @@ func (s *Server) lhScope(actor, ns string) string {
 }
 func (t lhTask) key() string  { return lhPrefix + t.Scope + "/" + t.ID }
 func (t lhTask) active() bool { return t.State == "Submitting" || t.State == "Pending" }
+
 func lhRows(tx state.Tx, scope string) ([]lhTask, error) {
+	rows, err := lhScanRows(tx, scope, false)
+	slices.SortFunc(rows, func(a, b lhTask) int { return b.At.Compare(a.At) })
+	return rows, err
+}
+
+func lhActiveRows(tx state.Tx) ([]lhTask, error) {
+	return lhScanRows(tx, "", true)
+}
+
+func lhScanRows(tx state.Tx, scope string, activeOnly bool) ([]lhTask, error) {
 	var rows []lhTask
-	err := tx.Each(state.Meta, func(k string, b []byte) error {
-		if !strings.HasPrefix(k, lhPrefix+scope) {
-			return nil
-		}
+	err := tx.EachPrefix(state.Meta, lhPrefix+scope, func(k string, b []byte) error {
 		var t lhTask
 		if json.Unmarshal(b, &t) != nil || t.key() != k {
 			return fmt.Errorf("invalid Longhorn task record")
 		}
-		rows = append(rows, t)
+		if !activeOnly || t.active() {
+			rows = append(rows, t)
+		}
 		return nil
 	})
-	slices.SortFunc(rows, func(a, b lhTask) int { return b.At.Compare(a.At) })
 	return rows, err
 }
+
 func (s *Server) lhBegin(r *http.Request, p *lhPlan, key string, in client.LonghornIntent, cmd client.LonghornCommand) (lhTask, error) {
 	actor := s.principal(r).actor
 	t := lhTask{ID: deskID(), Actor: actor, Scope: s.lhScope(actor, p.providerNamespace), Namespace: p.providerNamespace, Kind: key, Name: in.Name, UID: in.UID, Revision: in.Revision, Action: in.Action, Title: cmd.Title, Source: in.Name, SourceUID: in.UID, Intent: lhDigest([]any{key, in}), At: time.Now().UTC(), State: "Submitting", Reason: "Submission has not been acknowledged.", Expected: map[string]string{}, Flux: p.flux, Release: p.release, Identity: p.identity}
@@ -234,14 +244,14 @@ func (s *Server) runLonghorn(ctx context.Context) {
 			continue
 		}
 		var rows []lhTask
-		if s.Desk.db.View(func(tx state.Tx) error { var e error; rows, e = lhRows(tx, ""); return e }) != nil {
+		if s.Desk.db.View(func(tx state.Tx) error { var e error; rows, e = lhActiveRows(tx); return e }) != nil {
 			continue
 		}
 		for _, t := range rows {
 			if ctx.Err() != nil {
 				return
 			}
-			if !t.active() || time.Since(t.Checked) < 10*time.Second || s.lhScope(t.Actor, t.Namespace) != t.Scope {
+			if time.Since(t.Checked) < 10*time.Second || s.lhScope(t.Actor, t.Namespace) != t.Scope {
 				continue
 			}
 			who := principal{actor: t.Actor}

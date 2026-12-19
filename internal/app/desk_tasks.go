@@ -65,11 +65,9 @@ func storeTask(t state.Tx, p powerRecord) error {
 }
 func pendingTasks(t state.Tx) ([]powerRecord, error) {
 	var rows []powerRecord
-	err := t.Each(state.Meta, func(k string, _ []byte) error {
-		id, ok := strings.CutPrefix(k, "pending/")
-		if !ok {
-			return nil
-		}
+	const prefix = "pending/"
+	err := t.EachPrefix(state.Meta, prefix, func(k string, _ []byte) error {
+		id := strings.TrimPrefix(k, prefix)
 		var p powerRecord
 		if json.Unmarshal(t.Get(state.Tasks, id), &p) != nil || p.Task.Id != id {
 			return errors.New("invalid pending task")
