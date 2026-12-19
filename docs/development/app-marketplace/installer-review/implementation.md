@@ -2,7 +2,7 @@
 
 December 19, 2026 · Base revision `63d5840` · [Compare the designs](index.html) · [Owner decision](decision.md) · [Impeccable](critique.md) · [Keynote critique](keynote.md)
 
-The production backend and YAML validation changes are local. The three browser demos use synthetic resources. No application has passed the new end-to-end flow. Existing CLI runs and the earlier isolated Seerr test remain separate evidence.
+The [integrated installer](integrated.md) is on the local compatibility branch. The three demos use synthetic resources. [Browser trials](qualification.md) use a local host connected to isolated lab namespaces. Acceptance on the deployed consoles remains open.
 
 ## What is being reviewed
 
@@ -62,6 +62,6 @@ For a second verified combination on an existing-resource profile, set variant t
 
 ## Acceptance still required
 
-- Select a design and integrate the React flow. Exercise keyboard and mobile paths, refresh after success, partial provisioning, invalid values and a lost response. Confirm the reviewed request and actual installed spec agree. Distinguish generated and existing credentials, provisioned and reused volumes, and supported and locked replicas. Block a changed identity between review and write.
+- Repeat keyboard and mobile checks against each deployed console, including refresh after success, partial provisioning, invalid values and a lost response. Confirm the reviewed request and actual installed spec agree. Distinguish generated and existing credentials, provisioned and reused volumes, and supported and locked replicas. Block a changed identity between review and write.
 - Run through the signed-in Cluster Desk browser on Kubelab ARM64, Kubelab AMD64 and Pi5 ARM64. Isolate each release. Use one app at a time on Pi5 with SSD claims only. Pause on controller instability. No runtime migration. Use cluster reads only for independent evidence after browser actions. Keep Plex pending and automatic upgrades off.
 - For each release, record host revision, chart digest, namespace, architecture, selected values, resource generation path, readiness, functional authentication, mounted volume, result after refresh in Installed and Apps, and cleanup. Record access by protocol. A web app needs an actual browser destination. A local port-forward alone cannot establish deployed-console Open. Track blocked and unsupported profiles separately in the [workflow register](https://github.com/zoom-jaredallen/cluster-desk-apps/blob/main/intake/labs/WORKFLOWS.md).
