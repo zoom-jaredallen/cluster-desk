@@ -335,3 +335,64 @@
 .guide .helm-error {
   max-width: none;
 }
+.guide .resource-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-block: 14px 6px;
+}
+.guide .resource-row p {
+  color: var(--muted);
+  margin-top: 4px;
+}
+.guide .resource-options,
+.guide .helm-doc,
+.guide .helm-pair {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.guide .resource-options {
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.guide .guide-grid.paired {
+  grid-template-columns: minmax(0, 1fr);
+}
+.guide .helm-live {
+  align-content: start;
+  min-inline-size: 0;
+  margin: 0;
+}
+.guide .helm-live .guide-section {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.guide .helm-live:has(> strong + small) {
+  display: none;
+}
+.guide .paired small.helm-mobile-target {
+  display: block;
+}
+@container (min-width:740px) {
+  .guide .helm-pair:has(.helm-live .guide-section) {
+    grid-template-columns: minmax(218px, 28%) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+@container (min-width:740px) {
+  .guide .helm-live > strong {
+    display: flex;
+    align-items: center;
+    min-height: 41px;
+    border-bottom: 1px solid var(--line);
+  }
+  .guide .helm-live > strong + .guide-section {
+    border-top: 0;
+    padding-top: 0;
+  }
+}

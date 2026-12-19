@@ -257,3 +257,19 @@ func TestApplicationRetainedTemplateInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestDownwardAPIAdmissionDefaults(t *testing.T) {
+	fingerprint := func(version, path string) string {
+		field := &core.ObjectFieldSelector{APIVersion: version, FieldPath: path}
+		env := core.EnvVar{Name: "POD_IP", ValueFrom: &core.EnvVarSource{FieldRef: field}}
+		template := core.PodTemplateSpec{Spec: core.PodSpec{Containers: []core.Container{{Name: "grafana", Env: []core.EnvVar{env}}}}}
+		return workloadFingerprint(template, nil, nil)
+	}
+	actual := fingerprint("v1", "status.podIP")
+	if actual != fingerprint("", "status.podIP") {
+		t.Fatal("API default changed the reviewed field reference")
+	}
+	if actual == fingerprint("v2", "status.podIP") || actual == fingerprint("v1", "status.hostIP") {
+		t.Fatal("lost the reviewed field identity")
+	}
+}

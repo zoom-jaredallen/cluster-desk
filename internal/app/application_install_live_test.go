@@ -113,60 +113,88 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if !legacyFlux && (controller != "" && controller != "k3s" || os.Getenv("DESK_INSTALL_TEST_SOURCE_UID") != "") {
 		t.Fatal("unexpected fixture controller or source")
 	}
-	browser := profile == "emqx" || profile == "renovate" || profile == "rustfs" || profile == "valkey" || profile == "seerr" || profile == "open-webui"
+	// Browser qualification always pins the exact source package, including the
+	// expected private service. Legacy fixtures retain their historical names.
+	extra, expanded := map[string]struct{ digest, service string }{
+		"grafana":                 {"a561e66020de803e0f8dce346c4e7841815023d111b3c8906b23e2cc11c51684", "grafana"},
+		"headlamp":                {"1d1f59b8256219824762f926ed64b548896c3859be5bc0d7bc6934a27abb7fc5", "headlamp"},
+		"victoria-logs-single":    {"2ce3b843ca9b15c28f400a36046a88343c273cca3b8b88ea3bd8ec0cfd666e84", "victoria-logs-single-server"},
+		"victoria-metrics-single": {"816d5eb7108ac7c34d5408691de7833e7328e6f5d3b86d4507dc2281e7e334c8", "victoria-metrics-single-server"},
+		"jellyfin":                {"98636bc8c23440983685f523918b8e13160d4e8c08c3470cf2980cca99ca4c73", "jellyfin"},
+		"stirling-pdf":            {"ffb44c2ada3089930454d2aef8c49dac8b9c0850d3e29b355ae6a081602cb73a", "stirling-pdf-stirling-pdf-chart"},
+	}[profile]
+	expanded = expanded && os.Getenv("DESK_INSTALL_TEST_BROWSER") == "isolated"
+	provision := expanded && profile == "grafana"
+	browser := expanded || profile == "emqx" || profile == "renovate" || profile == "rustfs" || profile == "valkey" || profile == "seerr" || profile == "open-webui"
 	var resolver *catalog.Discovery
 	var registry *modules.Registry
 	if profile != "" {
 		var pin string
-		switch profile {
-		case "emqx", "open-webui", "seerr", "valkey", "rustfs", "renovate":
-			if os.Getenv("DESK_INSTALL_TEST_BROWSER") != "isolated" {
-				t.Fatal("explicit browser fixture required")
-			}
-			delete(f.in.Answers, "media")
-			delete(f.grant.ClaimUIDs, "media")
+		if expanded {
+			pin = extra.digest
+			expected = os.Getenv("DESK_INSTALL_TEST_RENDER")
 			f.in.Name = profile
 			f.in.Access = []client.ApplicationAccess{{Endpoint: "web", Audience: "cluster"}}
-			expected = os.Getenv("DESK_INSTALL_TEST_RENDER")
-			if profile == "emqx" {
-				pin = "db95ce3067840efc30e2364bda64dc37b11753b1b8a594fc63c27f68f1c6e42a"
-				f.in.Access = []client.ApplicationAccess{{Endpoint: "broker", Audience: "cluster"}, {Endpoint: "discovery", Audience: "cluster"}}
-			} else if profile == "renovate" {
-				pin = "45b005d1c8b73bd1086b1a426c5dd22fe8a03143c33603a85e5716f5a465b185"
-				f.in.Access = []client.ApplicationAccess{}
+			healthPath = "http:" + extra.service + ":http"
+			if profile != "jellyfin" {
+				delete(f.in.Answers, "media")
+				delete(f.grant.ClaimUIDs, "media")
+			}
+			if profile == "headlamp" {
 				delete(f.in.Answers, "config")
 				delete(f.grant.ClaimUIDs, "config")
-			} else if profile == "rustfs" {
-				pin = "15dffdd9fbff2749dae3b1ff9bf6a9e7178fe436ff431ece9e059fbd14c9e2ba"
-				f.in.Access[0].Endpoint = "s3"
-				f.in.Answers["logs"] = client.ApplicationAnswer{Name: "logs"}
-			} else if profile == "valkey" {
-				pin = "9c6be81c7bc6e3fca4dd9f3b12f5e8d862342c52f48de423e39f517dc22adeac"
-				f.in.Access[0].Endpoint = "database"
-			} else if profile == "seerr" {
-				pin = "70ed2d51d48124d73ae09dd9f50699f4e7a2e63eefaa12907921c2f9c2abf79d"
-				if legacyFlux {
-					pin = "d45bee10afe524bfc672dbd3c697a75bb6da8ba9f2574dbb90cba54a236faa28"
-				}
-				healthPath = "http:seerr-seerr-chart:http/proxy/api/v1/settings/public"
-			} else {
-				pin = "d13e39c77c66070b5234020722ac56d36e1b2f475e48b5ba91f5d8520013f5b3"
-				healthPath = "http:open-webui:http/proxy/health"
 			}
-		case "jellyfin":
-			pin = "98636bc8c23440983685f523918b8e13160d4e8c08c3470cf2980cca99ca4c73"
-		case "stirling-pdf":
-			pin = "ffb44c2ada3089930454d2aef8c49dac8b9c0850d3e29b355ae6a081602cb73a"
-			expected = "6d406530045fb183c1201a54085c990fc536d4d4e77195203996f752321a30f3"
-			delete(f.in.Answers, "media")
-			delete(f.grant.ClaimUIDs, "media")
-			healthPath = "http:test-stirling-pdf-chart:http/proxy/api/v1/info/status"
-		case "plex":
-			pin = "f8da000d06f848c0d11b836012f86bfaf8cb93802a9b934ac565fc61c8c48f75"
-			expected = "f99efe99f6df9a1885a725d964a4c1ddd825ce569f005484dc9c76b815881436"
-			healthPath = "http:test-plex-media-server:pms/proxy/identity"
-		default:
-			t.Fatal("unknown test application")
+		} else {
+			switch profile {
+			case "emqx", "open-webui", "seerr", "valkey", "rustfs", "renovate":
+				if os.Getenv("DESK_INSTALL_TEST_BROWSER") != "isolated" {
+					t.Fatal("explicit browser fixture required")
+				}
+				delete(f.in.Answers, "media")
+				delete(f.grant.ClaimUIDs, "media")
+				f.in.Name = profile
+				f.in.Access = []client.ApplicationAccess{{Endpoint: "web", Audience: "cluster"}}
+				expected = os.Getenv("DESK_INSTALL_TEST_RENDER")
+				if profile == "emqx" {
+					pin = "db95ce3067840efc30e2364bda64dc37b11753b1b8a594fc63c27f68f1c6e42a"
+					f.in.Access = []client.ApplicationAccess{{Endpoint: "broker", Audience: "cluster"}, {Endpoint: "discovery", Audience: "cluster"}}
+				} else if profile == "renovate" {
+					pin = "45b005d1c8b73bd1086b1a426c5dd22fe8a03143c33603a85e5716f5a465b185"
+					f.in.Access = []client.ApplicationAccess{}
+					delete(f.in.Answers, "config")
+					delete(f.grant.ClaimUIDs, "config")
+				} else if profile == "rustfs" {
+					pin = "15dffdd9fbff2749dae3b1ff9bf6a9e7178fe436ff431ece9e059fbd14c9e2ba"
+					f.in.Access[0].Endpoint = "s3"
+					f.in.Answers["logs"] = client.ApplicationAnswer{Name: "logs"}
+				} else if profile == "valkey" {
+					pin = "9c6be81c7bc6e3fca4dd9f3b12f5e8d862342c52f48de423e39f517dc22adeac"
+					f.in.Access[0].Endpoint = "database"
+				} else if profile == "seerr" {
+					pin = "70ed2d51d48124d73ae09dd9f50699f4e7a2e63eefaa12907921c2f9c2abf79d"
+					if legacyFlux {
+						pin = "d45bee10afe524bfc672dbd3c697a75bb6da8ba9f2574dbb90cba54a236faa28"
+					}
+					healthPath = "http:seerr-seerr-chart:http/proxy/api/v1/settings/public"
+				} else {
+					pin = "d13e39c77c66070b5234020722ac56d36e1b2f475e48b5ba91f5d8520013f5b3"
+					healthPath = "http:open-webui:http/proxy/health"
+				}
+			case "jellyfin":
+				pin = "98636bc8c23440983685f523918b8e13160d4e8c08c3470cf2980cca99ca4c73"
+			case "stirling-pdf":
+				pin = "ffb44c2ada3089930454d2aef8c49dac8b9c0850d3e29b355ae6a081602cb73a"
+				expected = "6d406530045fb183c1201a54085c990fc536d4d4e77195203996f752321a30f3"
+				delete(f.in.Answers, "media")
+				delete(f.grant.ClaimUIDs, "media")
+				healthPath = "http:test-stirling-pdf-chart:http/proxy/api/v1/info/status"
+			case "plex":
+				pin = "f8da000d06f848c0d11b836012f86bfaf8cb93802a9b934ac565fc61c8c48f75"
+				expected = "f99efe99f6df9a1885a725d964a4c1ddd825ce569f005484dc9c76b815881436"
+				healthPath = "http:test-plex-media-server:pms/proxy/identity"
+			default:
+				t.Fatal("unknown test application")
+			}
 		}
 		raw, e := os.ReadFile(filepath.Join(filepath.Dir(socket), "package.json"))
 		f.pkg = catalog.VerifiedApplication{}
@@ -191,7 +219,7 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if err != nil || deskDigest(f.render) != expected {
 		t.Fatal("private qualification render changed")
 	}
-	if profile == "plex" || profile == "stirling-pdf" {
+	if !browser && (profile == "plex" || profile == "stirling-pdf") {
 		// Only the three namespace fields of this exact deterministic
 		// render vary across temporary targets.
 		if bytes.Count(f.render, []byte("  namespace: media\n")) != 3 {
@@ -251,7 +279,22 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	if profile == "valkey" {
 		f.grant.Attachments = map[string]applicationAttachment{"acl": {Kind: "Secret", Name: "credentials", UID: os.Getenv("DESK_INSTALL_TEST_SECRET_UID"), Revision: os.Getenv("DESK_INSTALL_TEST_SECRET_VERSION"), Keys: []string{"default"}}}
 	}
+	if provision {
+		class := applicationDelayedClaim{Class: "longhorn", ClassUID: os.Getenv("DESK_TEST_SSD_UID"), Provisioner: "driver.longhorn.io"}
+		if class.ClassUID == "" {
+			t.Fatal("isolated SSD class required")
+		}
+		f.grant.ClaimUIDs["config"] = "create"
+		f.grant.Attachments = map[string]applicationAttachment{"keys": {Kind: "Secret", Name: "admin", UID: "create", Revision: "create", Keys: []string{"admin-user", "admin-password"}}}
+		f.grant.Provision = map[string]applicationResourceRule{
+			"config": {Kind: "PersistentVolumeClaim", Name: "settings", Volumes: []applicationVolumeRule{{Class: class, SizeGi: 1}, {Class: class, SizeGi: 2}}},
+			"keys":   {Kind: "Secret", Name: "admin"},
+		}
+	}
 	for key, answer := range f.in.Answers {
+		if provision {
+			continue
+		}
 		pvc, err := api.PersistentVolumeClaims(ns).Get(t.Context(), answer.Name, meta.GetOptions{})
 		if err != nil || pvc.Labels["marketplace.clusterdesk.local/fixture"] != "temporary" {
 			t.Fatal("unexpected claim")
@@ -277,9 +320,25 @@ func TestIsolatedApplicationInstall(t *testing.T) {
 	defer desk.Close()
 	s := &Server{ClusterName: "fixture", Cluster: &kube.Connection{Base: base, Transport: transport}, Modules: registry, Mode: "local", Writes: true, ApplicationPolicyDir: dir, Desk: desk, Activity: activity}
 	engine := installationEngine{server: s, resolver: resolver}
-	prepared, err := s.prepareApplication(t.Context(), k, resolver, ns, f.in)
-	if err != nil || prepared.assessment.PlanDigest == "" {
-		t.Fatal("planner rejected controlled fixture", prepared.assessment.Blockers)
+	var prepared preparedApplication
+	if provision {
+		// There are no objects to resolve before the browser approves creation.
+		// Bind the offline chart input. The live planner verifies it again after creation.
+		pin := f.in.Package
+		_, source, e := resolver.Resolve(t.Context(), catalog.ApplicationIdentity{Publisher: pin.Publisher, Repository: pin.Repository, ID: pin.Id, Version: pin.Version, Digest: pin.Digest})
+		if e != nil {
+			t.Fatal(e)
+		}
+		values, e := os.ReadFile(filepath.Join(filepath.Dir(socket), "values.json"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		prepared = preparedApplication{grant: f.grant, source: source, values: values, render: f.render, archiveDigest: f.pkg.Lock.ArchiveDigest}
+	} else {
+		prepared, err = s.prepareApplication(t.Context(), k, resolver, ns, f.in)
+		if err != nil || prepared.assessment.PlanDigest == "" {
+			t.Fatal("planner rejected controlled fixture", prepared.assessment.Blockers)
+		}
 	}
 	version := "v1.37.3+k3s1"
 	if browser {
@@ -471,7 +530,7 @@ func pilotRoutes(s *Server, ns string) http.Handler {
 		"GET /api/v1/management/app-installs",
 		"GET /api/v1/marketplace/applications",
 		"GET /api/v1/marketplace/applications/{publisher}/{repo}/{id}/versions/{version}",
-		planRoute, "POST " + installationBase + "/review", "POST " + installationBase + "/confirm",
+		planRoute, "POST " + installationBase + "/resources", "POST " + installationBase + "/review", "POST " + installationBase + "/confirm",
 	} {
 		mux.Handle(strings.Replace(pattern, "{ns}", ns, 1), handler)
 	}
@@ -498,7 +557,7 @@ func browserInstall(t *testing.T, s *Server, ns string, in client.ApplicationInt
 
 	cmd := exec.CommandContext(t.Context(), "node", "--test", "--test-name-pattern=^Isolated signed Marketplace install$", "tests/browser.test.mjs")
 	cmd.Dir = "../../web"
-	cmd.Env = append(os.Environ(), "DESK_BROWSER_SOCKET="+socket, "DESK_BROWSER_NAMESPACE="+ns, "DESK_BROWSER_CLAIM="+in.Answers["config"].UID, "DESK_BROWSER_APP="+in.Name, "DESK_BROWSER_LOGS="+in.Answers["logs"].UID)
+	cmd.Env = append(os.Environ(), "DESK_BROWSER_SOCKET="+socket, "DESK_BROWSER_NAMESPACE="+ns, "DESK_BROWSER_CLAIM="+in.Answers["config"].UID, "DESK_BROWSER_APP="+in.Name, "DESK_BROWSER_LOGS="+in.Answers["logs"].UID, "DESK_BROWSER_MEDIA="+in.Answers["media"].UID)
 	if err := cmd.Run(); err != nil {
 		t.Fatal("guided installation failed", err)
 	}

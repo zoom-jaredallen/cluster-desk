@@ -42,6 +42,12 @@ export async function nativeInstall(page, base) {
     uid = process.env.DESK_BROWSER_CLAIM,
     id = process.env.DESK_BROWSER_APP;
   const title = {
+    grafana: "Grafana",
+    headlamp: "Headlamp",
+    "victoria-logs-single": "VictoriaLogs",
+    "victoria-metrics-single": "VictoriaMetrics",
+    jellyfin: "Jellyfin",
+    "stirling-pdf": "Stirling PDF",
     emqx: "EMQX",
     renovate: "Renovate",
     rustfs: "RustFS",
@@ -50,7 +56,9 @@ export async function nativeInstall(page, base) {
     "open-webui": "Open WebUI",
   }[id];
   assert.ok(
-    title && (uid || id === "renovate") && ns.startsWith("cd-mkt-check-"),
+    title &&
+      (uid || id === "headlamp" || id === "renovate") &&
+      ns.startsWith("cd-mkt-check-"),
   );
   page.setDefaultTimeout(20000);
   // The real local session also enables preferences and background VM tasks.
@@ -88,6 +96,17 @@ export async function nativeInstall(page, base) {
     )
       return route.fulfill({ status: 403, json: { message: "fixture only" } });
     const result = await call(socketPath, r, path);
+    if (url.pathname.endsWith("/resources") && result.status < 300) {
+      const data = JSON.parse(result.body);
+      for (const r of data.resources)
+        assert.deepEqual(Object.keys(r).sort(), [
+          "id",
+          "kind",
+          "name",
+          "options",
+          "uid",
+        ]);
+    }
     if (url.pathname.endsWith("/confirm") && result.status < 300) {
       const record = JSON.parse(result.body);
       const again = JSON.parse((await call(socketPath, r, path)).body);
@@ -136,7 +155,7 @@ export async function nativeInstall(page, base) {
   // The harness must replace the suggested namespace with the disposable one.
   let draftUID;
   const claimRead =
-    id === "renovate"
+    !uid || id === "grafana"
       ? undefined
       : page.waitForResponse((response) =>
           response.url().endsWith("/storage/claims?namespace=" + ns),
@@ -156,7 +175,33 @@ export async function nativeInstall(page, base) {
   const volume = region
     .locator("select")
     .filter({ has: page.locator('option[value="' + uid + '"]') });
-  if (id !== "renovate") await volume.first().selectOption(draftUID || uid);
+  if (id === "grafana") {
+    await button("Edit storage").click();
+    await region.getByLabel("Size (GiB)").selectOption("2");
+    await button("Review resources").click();
+    await region.getByText(/2 GiB on longhorn/).waitFor();
+    await button("Create resources").click();
+    await region.getByText("Created", { exact: true }).first().waitFor();
+    await region
+      .getByText("Ready for review", { exact: true })
+      .waitFor({ timeout: 65000 });
+    await button("Edit Helm values").click();
+    const editor = page.getByLabel("Helm values (YAML)");
+    const doc = await editor.inputValue();
+    assert.match(doc, /existingSecret: admin/);
+    assert.match(doc, /existingClaim: settings/);
+    assert(!doc.includes("admin-password"));
+    await editor.fill(
+      doc.replace("existingSecret: admin", "existingSecret: other"),
+    );
+    assert(await button("Apply values").isDisabled());
+    await editor.fill(doc);
+    await button("Apply values").click();
+  } else if (uid) {
+    if (id === "jellyfin")
+      await volume.last().selectOption(process.env.DESK_BROWSER_MEDIA);
+    await volume.first().selectOption(draftUID || uid);
+  }
   if (process.env.DESK_INSTALL_DELAYED_CLASS_UID) {
     assert.match(
       await volume.first().locator("option:checked").innerText(),
@@ -241,4 +286,5 @@ export async function nativeInstall(page, base) {
   );
   assert.equal(target.get("namespace"), ns);
   assert.equal(target.get("operation"), accepted.id);
+  await page.unrouteAll({ behavior: "wait" });
 }

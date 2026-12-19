@@ -461,6 +461,8 @@ export function guidedTests(test, fixture, base) {
     ["plex", "Plex", ""],
     ["stirling-pdf", "Stirling PDF", ""],
     ["my-app", "My App", "docs-home"],
+    ["grafana", "Grafana", ""],
+    ["stateless", "Stateless demo", ""],
   ]) {
     test("Guided catalog · " + id, async (t) => {
       const { page } = await fixture(t, {
@@ -468,7 +470,11 @@ export function guidedTests(test, fixture, base) {
         deviceScaleFactor: id === "stirling-pdf" ? 2 : 1,
       });
       async function capture(stage) {
-        if (!process.env.GUIDE_CAPTURE || id !== "jellyfin") return;
+        if (
+          !process.env.GUIDE_CAPTURE ||
+          (id !== "jellyfin" && id !== "grafana")
+        )
+          return;
         const out = process.env.GUIDE_CAPTURE;
         for (const width of [
           320, 390, 430, 768, 1024, 1366, 1440, 1920, 2560, 3440, 3840, 5120,
@@ -487,10 +493,15 @@ export function guidedTests(test, fixture, base) {
           );
           if (width !== 390 && width !== 1440) continue;
           for (const dark of [true, false]) {
-            await page.evaluate((dark) => {
-              document.documentElement.classList.toggle("vm-dark", dark);
-              window.scrollTo(0, 0);
-            }, dark);
+            const scheme = dark ? "dark" : "light";
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.waitForFunction(
+              (s) =>
+                getComputedStyle(document.documentElement).colorScheme === s,
+              scheme,
+              { timeout: 3000 },
+            );
+            await page.evaluate(() => window.scrollTo(0, 0));
             if (process.env.GUIDE_AXE) {
               if (!(await page.evaluate(() => !!window.axe)))
                 await page.addScriptTag({ path: process.env.GUIDE_AXE });
@@ -745,6 +756,68 @@ export function guidedTests(test, fixture, base) {
       changes.endpoints[0].options[0].audience = "lan";
       changes.endpoints[0].options[0].serviceType = "LoadBalancer";
       changes.runtimeApiAccess = true;
+      let created = 0,
+        credential = false;
+      const scalable = id === "stateless";
+      if (scalable) {
+        stale = false;
+        current.fields = [
+          {
+            id: "replicas",
+            profile: "private",
+            label: "Replicas",
+            type: "integer",
+            minimum: 1,
+            maximum: 3,
+            helmPath: ["replicaCount"],
+            defaultJson: "1",
+            required: true,
+            help: "Up to three copies.",
+          },
+        ];
+        current.guidance.profiles[0].storage = [];
+      }
+      const provision = id === "grafana";
+      if (provision) {
+        stale = false;
+        empty = true;
+        current.website = "https://grafana.com/";
+        current.guidance.chartVersion = "15.4.0";
+        current.appVersion = "13.4.0";
+        current.fields[0] = {
+          ...current.fields[0],
+          id: "theme",
+          helmPath: ["env", "GF_USERS_DEFAULT_THEME"],
+          label: "Default theme",
+          choices: ["light", "dark"],
+          chartDefaultJson: '"dark"',
+          defaultJson: '"light"',
+        };
+        current.fields.find((f) => f.id === "config").helmPath = [
+          "persistence",
+          "existingClaim",
+        ];
+        current.fields.push({
+          id: "keys",
+          profile: "private",
+          label: "Admin account",
+          type: "existingSecret",
+          required: true,
+          help: "",
+        });
+        current.fields.push({
+          id: "replicas",
+          profile: "private",
+          label: "Replicas",
+          type: "integer",
+          minimum: 1,
+          maximum: 1,
+          helmPath: ["replicas"],
+          defaultJson: "1",
+          required: true,
+          help: "SQLite requires one replica.",
+        });
+      }
       let updateReads = 0;
       await page.route("**/api/v1/marketplace/applications**", (r) =>
         r.fulfill({
@@ -867,9 +940,76 @@ export function guidedTests(test, fixture, base) {
           });
         }
         const b = r.request().postDataJSON();
+        if (path.endsWith("/resources")) {
+          if (!provision)
+            return r.fulfill({ json: { resources: [], volumes: [] } });
+          const options = [
+            { id: "config", storageClass: "ssd", sizeGi: 8 },
+            { id: "config", storageClass: "ssd", sizeGi: 12 },
+          ];
+          const volumes = b.volumes.length
+            ? b.volumes
+            : [options[created ? 1 : 0]];
+          if (b.reviewToken) {
+            assert.equal(b.reviewToken, credential ? "retry12" : "ticket12");
+            // A Secret was created before a failed claim creation. The next
+            // request has to read it again and review only the missing claim.
+            if (!credential) {
+              credential = true;
+              return r.fulfill({
+                status: 409,
+                json: { message: "The volume could not be created." },
+              });
+            }
+            assert.equal(volumes[0].sizeGi, 12);
+            assert.equal(++created, 1);
+            empty = false;
+          }
+          return r.fulfill({
+            json: {
+              resources: [
+                {
+                  id: "keys",
+                  name: "admin",
+                  kind: "Secret",
+                  options: [],
+                  uid: credential ? "secret-uid" : "",
+                },
+                {
+                  id: "config",
+                  kind: "PersistentVolumeClaim",
+                  name: "settings",
+                  uid: created ? "new" : "",
+                  options,
+                },
+              ],
+              volumes,
+              reviewToken: !b.reviewToken
+                ? (credential ? "retry" : "ticket") + volumes[0].sizeGi
+                : undefined,
+            },
+          });
+        }
         assert.ok(path.includes("/namespaces/" + ns + "/"));
         if (path.endsWith("/plan")) {
           plans++;
+          if (scalable)
+            assessment.helmValuesJson = JSON.stringify({
+              replicaCount: Number(b.answers.replicas.value),
+              service: { type: "ClusterIP" },
+            });
+          if (provision) {
+            assert.equal(created, 1);
+            assessment.helmValuesJson = JSON.stringify({
+              admin: { existingSecret: "admin" },
+              persistence: { existingClaim: "settings" },
+              env: {
+                GF_USERS_DEFAULT_THEME: b.answers.theme.value,
+              },
+              replicas: 1,
+              rbac: { create: false },
+            });
+          }
           return r.fulfill({ json: assessment });
         }
         if (path.endsWith("/review")) {
@@ -898,7 +1038,9 @@ export function guidedTests(test, fixture, base) {
             },
           });
         }
-        assert.equal(b.intent.answers.config.uid, "new");
+        if (scalable)
+          assert.deepEqual(b.intent.answers, { replicas: { value: "3" } });
+        else assert.equal(b.intent.answers.config.uid, "new");
         assert.equal(b.confirmationName, id);
         assert.deepEqual(b.intent.package, pin);
         assert.equal(b.intent.name, id);
@@ -959,6 +1101,74 @@ export function guidedTests(test, fixture, base) {
         name: "Settings volume",
         exact: true,
       });
+      if (scalable) {
+        await region.getByRole("spinbutton").fill("2");
+        await region.getByText("Ready for review").waitFor();
+        await button("Edit Helm values").click();
+        const editor = page.getByLabel("Helm values (YAML)");
+        const yaml = await editor.inputValue();
+        assert.match(yaml, /replicaCount: 2/);
+        await editor.fill(yaml.replace("2", "4"));
+        assert(await button("Apply values").isDisabled());
+        await editor.fill(yaml.replace("2", "3"));
+        assert.equal(await region.getByRole("spinbutton").inputValue(), "3");
+        await button("Apply values").click();
+        await button("Review installation").click();
+        await button("Install " + title).click();
+        await region.waitFor({ state: "hidden" });
+        assert.equal(confirms, 1);
+        return;
+      }
+      if (provision) {
+        await button("Review resources").waitFor({ timeout: 4000 });
+        await capture("storage");
+        await button("Edit storage").click();
+        await region.getByLabel("Size (GiB)").selectOption("12");
+        await button("Review resources").click();
+        assert.equal(created, 0);
+        await region
+          .getByText(/12 GiB on ssd/)
+          .first()
+          .waitFor();
+        await button("Back").click();
+        assert.equal(credential, false);
+        await button("Review resources").click();
+        await button("Create resources").click();
+        await region.getByText("The volume could not be created.").waitFor();
+        await region.getByText("Created", { exact: true }).waitFor();
+        assert.equal(created, 0);
+        await button("Review resources").click();
+        await button("Create resources").click();
+        await region.getByText(/12 GiB on ssd/).waitFor();
+        await button("Review installation").waitFor();
+        await region.getByText("Ready for review").waitFor();
+        await button("Edit Helm values").click();
+        const editor = page.getByLabel("Helm values (YAML)");
+        await capture("synchronized");
+        const full = await editor.inputValue();
+        assert.match(full, /existingSecret: admin/);
+        assert.match(full, /create: false/);
+        await editor.fill(full.replace("create: false", "create: true"));
+        assert(await button("Apply values").isDisabled());
+        await editor.fill(full.replace("light", "dark"));
+        const select = region.getByRole("combobox", {
+          name: "Default theme",
+          exact: true,
+        });
+        assert.equal(await select.inputValue(), "dark");
+        await select.selectOption("light");
+        assert.match(
+          await editor.inputValue(),
+          /GF_USERS_DEFAULT_THEME: light/,
+        );
+        await button("Apply values").click();
+        await button("Review installation").click();
+        await button("Install Grafana").click();
+        await region.waitFor({ state: "hidden" });
+        assert.equal(confirms, 1);
+        assert.equal(created, 1);
+        return;
+      }
       if (empty) {
         await page.getByRole("link", { name: "View storage claims" }).waitFor();
         assert.equal(plans, 0);

@@ -16,7 +16,12 @@ import type {
   ApplicationIntent,
   StorageClaim,
 } from "./api/generated";
-import { decodeValues, encodeValues, ValueError } from "./market-values";
+import {
+  editable,
+  decodeValues,
+  encodeValues,
+  ValueError,
+} from "./market-values";
 import { cleanIntent } from "./market-intent";
 import "./market-helm.css";
 
@@ -160,6 +165,11 @@ type Props = {
   draft: ApplicationIntent;
   claims: StorageClaim[];
   original: string;
+  baseline?: string;
+  settings: (
+    intent: ApplicationIntent,
+    edit: (intent: ApplicationIntent) => void,
+  ) => React.ReactNode;
   initialTab: number;
   preview?: string;
   apply: (intent: ApplicationIntent, text: string, tab: number) => void;
@@ -171,6 +181,8 @@ export function HelmEditor({
   draft,
   claims,
   original,
+  baseline,
+  settings,
   initialTab,
   preview,
   apply,
@@ -178,7 +190,7 @@ export function HelmEditor({
 }: Props) {
   const [text, update] = useState(original),
     [tab, select] = useState(initialTab),
-    [split, compare] = useState(true),
+    [split, compare] = useState(false),
     [full, expand] = useState(false),
     [feedback, report] = useState(""),
     [search, find] = useState(false);
@@ -189,11 +201,12 @@ export function HelmEditor({
     offset = useRef(0);
   const id = useId();
   const defaults = encodeValues(fields, {}, true);
+  const writable = editable(fields).length > 0;
   const dirty = text !== original;
   let problem: ValueError | undefined,
     parsed: ReturnType<typeof decodeValues> | undefined;
   try {
-    parsed = decodeValues(text, fields, draft.answers, claims);
+    parsed = decodeValues(text, fields, draft.answers, claims, baseline);
     const clean = cleanIntent(allFields, { ...draft, answers: parsed.answers });
     if (
       Object.keys(parsed.answers).some((k) => !Object.hasOwn(clean.answers, k))
@@ -248,7 +261,7 @@ export function HelmEditor({
       if (full && e.key === "Tab") {
         const focusable = Array.from(
           root.current.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),textarea,input,pre[tabindex="0"]',
+            'button:not(:disabled),textarea,input:not(:disabled),select:not(:disabled),pre[tabindex="0"]',
           ),
         ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0);
         const first = focusable[0],
@@ -355,202 +368,242 @@ export function HelmEditor({
         aria-label={full ? "Helm editor" : undefined}
         onCancel={toggleExpanded}
       >
-        <div role="tablist" aria-label="Helm documents">
-          {tabs.map((name, i) => (
-            <button
-              key={i}
-              role="tab"
-              type="button"
-              id={id + "-tab-" + i}
-              aria-selected={i === tab}
-              tabIndex={tab === i ? 0 : -1}
-              aria-controls={id + "-panel"}
-              aria-disabled={disabled(i)}
-              aria-describedby={
-                i === 2 && unavailable && !problem ? id + "-why" : id + "-help"
-              }
-              onClick={() => switchTo(i)}
-              onKeyDown={(e) => {
-                if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key))
-                  return;
-                e.preventDefault();
-                const opts = [0, 1, 2].filter((n) => !disabled(n));
-                const j = opts.indexOf(i);
-                switchTo(
-                  e.key === "Home"
-                    ? 0
-                    : e.key === "End"
-                      ? opts.at(-1)!
-                      : opts[
-                          (j + (e.key === "ArrowLeft" ? -1 : 1) + opts.length) %
-                            opts.length
-                        ],
-                );
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <div
-          role="tabpanel"
-          id={id + "-panel"}
-          aria-labelledby={id + "-tab-" + tab}
-        >
-          <div className="helm-tools">
-            {tab === 0 && (
-              <>
-                <Tool
-                  label="Format YAML"
-                  icon={AlignLeft}
-                  disabled={!!problem}
-                  onClick={() => {
-                    if (parsed) change(parsed.formatted);
-                  }}
-                />
-                <Tool
-                  label="Reset edits"
-                  icon={RotateCcw}
-                  disabled={!dirty}
-                  onClick={() => {
+        <div className="helm-pair">
+          <fieldset
+            className="guide-section helm-live"
+            disabled={!!problem || tab !== 0}
+          >
+            <strong>Settings</strong>
+            {settings(
+              parsed && !problem
+                ? { ...draft, answers: parsed.answers }
+                : draft,
+              (next) => change(encodeValues(fields, next.answers, false, text)),
+            )}
+            <small>
+              {baseline
+                ? "The full install file includes locked chart settings."
+                : "Only mapped settings are available until the plan is verified."}
+            </small>
+          </fieldset>
+          <div className="helm-doc">
+            <div role="tablist" aria-label="Helm documents">
+              {tabs.map((name, i) => (
+                <button
+                  key={i}
+                  role="tab"
+                  type="button"
+                  id={id + "-tab-" + i}
+                  aria-selected={i === tab}
+                  tabIndex={tab === i ? 0 : -1}
+                  aria-controls={id + "-panel"}
+                  aria-disabled={disabled(i)}
+                  aria-describedby={
+                    i === 2 && unavailable && !problem
+                      ? id + "-why"
+                      : id + "-help"
+                  }
+                  onClick={() => switchTo(i)}
+                  onKeyDown={(e) => {
                     if (
-                      window.confirm(
-                        "Reset Helm values to the current form settings?",
+                      !["Home", "End", "ArrowLeft", "ArrowRight"].includes(
+                        e.key,
                       )
                     )
-                      change(original);
+                      return;
+                    e.preventDefault();
+                    const opts = [0, 1, 2].filter((n) => !disabled(n));
+                    const j = opts.indexOf(i);
+                    switchTo(
+                      e.key === "Home"
+                        ? 0
+                        : e.key === "End"
+                          ? opts.at(-1)!
+                          : opts[
+                              (j +
+                                (e.key === "ArrowLeft" ? -1 : 1) +
+                                opts.length) %
+                                opts.length
+                            ],
+                    );
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <div
+              role="tabpanel"
+              id={id + "-panel"}
+              aria-labelledby={id + "-tab-" + tab}
+            >
+              <div className="helm-tools">
+                {tab === 0 && writable && (
+                  <>
+                    <Tool
+                      label="Format YAML"
+                      icon={AlignLeft}
+                      disabled={!!problem}
+                      onClick={() => {
+                        if (parsed) change(parsed.formatted);
+                      }}
+                    />
+                    <Tool
+                      label="Reset edits"
+                      icon={RotateCcw}
+                      disabled={!dirty}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Reset Helm values to the current form settings?",
+                          )
+                        )
+                          change(original);
+                      }}
+                    />
+                    {reference && (
+                      <Tool
+                        label="Compare with defaults"
+                        icon={Columns2}
+                        pressed={split}
+                        onClick={() => compare(!split)}
+                      />
+                    )}
+                  </>
+                )}
+                <span style={{ flex: 1 }} />
+                <Tool
+                  label="Find text"
+                  icon={Search}
+                  pressed={search}
+                  onClick={() => find(!search)}
+                />
+                <Tool
+                  label="Copy YAML"
+                  icon={Copy}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(current);
+                      report("Copied");
+                    } catch {
+                      report(
+                        "Clipboard unavailable. Select and copy the text.",
+                      );
+                    }
                   }}
                 />
-                {reference && (
-                  <Tool
-                    label="Compare with defaults"
-                    icon={Columns2}
-                    pressed={split}
-                    onClick={() => compare(!split)}
-                  />
-                )}
-              </>
-            )}
-            <span style={{ flex: 1 }} />
-            <Tool
-              label="Find text"
-              icon={Search}
-              pressed={search}
-              onClick={() => find(!search)}
-            />
-            <Tool
-              label="Copy YAML"
-              icon={Copy}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(current);
-                  report("Copied");
-                } catch {
-                  report("Clipboard unavailable. Select and copy the text.");
-                }
-              }}
-            />
-            <Tool
-              label={full ? "Exit expanded editor" : "Expand editor"}
-              icon={full ? Minimize2 : Maximize2}
-              onClick={toggleExpanded}
-            />
-          </div>
-          {search && (
-            <div className="helm-tools">
-              <input
-                aria-label="Find in document"
-                type="search"
-                ref={query}
-                onChange={() => (offset.current = 0)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    locate();
-                  }
-                }}
-              />
-              <button onClick={locate}>Next</button>
-              <Tool label="Close search" icon={X} onClick={() => find(false)} />
-            </div>
-          )}
-          {unavailable && !problem && (
-            <small id={id + "-why"}>{unavailable}</small>
-          )}
-          <div className="helm-panes">
-            <CodePane
-              key={tab}
-              text={current}
-              surface={surface}
-              label={
-                ["values.yaml", "Chart defaults", "Manifest · Excerpt"][tab]
-              }
-              change={tab === 0 ? change : undefined}
-              invalid={tab === 0 ? problem?.line : undefined}
-              help={id + "-help"}
-            />
-            {tab === 0 && reference && split && (
-              <CodePane label="Chart defaults" text={defaults} />
-            )}
-          </div>
-          <div id={id + "-help"}>
-            {problem ? (
-              <p role="alert" className="helm-error">
-                {tab !== 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      switchTo(0);
-                      requestAnimationFrame(() => {
-                        const input =
-                          surface.current?.querySelector("textarea");
-                        const start = text
-                          .split("\n")
-                          .slice(0, problem.line - 1)
-                          .reduce(
-                            (length, line) => length + line.length + 1,
-                            0,
-                          );
-                        input?.focus();
-                        input?.setSelectionRange(start, start);
-                        if (input)
-                          input.scrollTop = Math.max(
-                            0,
-                            (problem.line - 3) * 22,
-                          );
-                      });
+                <Tool
+                  label={full ? "Exit expanded editor" : "Expand editor"}
+                  icon={full ? Minimize2 : Maximize2}
+                  onClick={toggleExpanded}
+                />
+              </div>
+              {search && (
+                <div className="helm-tools">
+                  <input
+                    aria-label="Find in document"
+                    type="search"
+                    ref={query}
+                    onChange={() => (offset.current = 0)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        locate();
+                      }
                     }}
-                  >
-                    Edit values.yaml
-                  </button>
-                )}{" "}
-                Line {problem.line} · {problem.message}
-              </p>
-            ) : null}
-            {!reference && (
-              <small>No public defaults supplied for these settings.</small>
-            )}
-            {tab === 1 && (
-              <small>Public settings from the selected chart.</small>
-            )}
+                  />
+                  <button onClick={locate}>Next</button>
+                  <Tool
+                    label="Close search"
+                    icon={X}
+                    onClick={() => find(false)}
+                  />
+                </div>
+              )}
+              {unavailable && !problem && (
+                <small id={id + "-why"}>{unavailable}</small>
+              )}
+              <div className="helm-panes">
+                <CodePane
+                  key={tab}
+                  text={current}
+                  surface={surface}
+                  label={
+                    ["values.yaml", "Chart defaults", "Manifest · Excerpt"][tab]
+                  }
+                  change={writable && tab === 0 ? change : undefined}
+                  invalid={tab === 0 ? problem?.line : undefined}
+                  help={id + "-help"}
+                />
+                {tab === 0 && reference && split && (
+                  <CodePane label="Chart defaults" text={defaults} />
+                )}
+              </div>
+              <div id={id + "-help"}>
+                {problem ? (
+                  <p role="alert" className="helm-error">
+                    {tab !== 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          switchTo(0);
+                          requestAnimationFrame(() => {
+                            const input =
+                              surface.current?.querySelector("textarea");
+                            const start = text
+                              .split("\n")
+                              .slice(0, problem.line - 1)
+                              .reduce(
+                                (length, line) => length + line.length + 1,
+                                0,
+                              );
+                            input?.focus();
+                            input?.setSelectionRange(start, start);
+                            if (input)
+                              input.scrollTop = Math.max(
+                                0,
+                                (problem.line - 3) * 22,
+                              );
+                          });
+                        }}
+                      >
+                        Edit values.yaml
+                      </button>
+                    )}{" "}
+                    Line {problem.line} · {problem.message}
+                  </p>
+                ) : null}
+                {!reference && (
+                  <small>No public defaults supplied for these settings.</small>
+                )}
+                {tab === 1 && (
+                  <small>Public settings from the selected chart.</small>
+                )}
+              </div>
+              <span role="status">{feedback}</span>
+            </div>
           </div>
-          <span role="status">{feedback}</span>
         </div>
         <div className="guide-actions">
-          <button
-            className="primary"
-            disabled={!!problem}
-            onClick={() => {
-              if (parsed)
-                apply(
-                  cleanIntent(allFields, { ...draft, answers: parsed.answers }),
-                  text,
-                  tab,
-                );
-            }}
-          >
-            Apply values
-          </button>
+          {writable && (
+            <button
+              className="primary"
+              disabled={!!problem}
+              onClick={() => {
+                if (parsed)
+                  apply(
+                    cleanIntent(allFields, {
+                      ...draft,
+                      answers: parsed.answers,
+                    }),
+                    text,
+                    tab,
+                  );
+              }}
+            >
+              Apply values
+            </button>
+          )}
           <button onClick={cancel}>Back to settings</button>
         </div>
       </Wrapper>

@@ -31,11 +31,14 @@ import { CatalogIcon } from "./market-icon";
 import { ArrowLeft, CodeXml, ExternalLink, Server } from "lucide-react";
 import {
   chartOptions,
+  decodeValues,
   editable,
   encodeValues,
   newerStable,
 } from "./market-values";
-import { HelmEditor, Manifest } from "./market-helm";
+import { stringify } from "yaml";
+import { ResourceSettings, useResources } from "./market-resources";
+import { CodePane, HelmEditor, Manifest } from "./market-helm";
 
 export function Website({ url }: { url?: string }) {
   if (!url) return null;
@@ -334,12 +337,15 @@ function SetupForm({
   const [draft, setDraft] = useState(
     () => saved?.intent ?? initialIntent(detail, profile),
   );
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<{
+    original: string;
+    baseline?: string;
+  }>();
   const [authored, setAuthored] = useState(saved?.yaml);
   const [lastTab, setLastTab] = useState(0);
   const editButton = useRef<HTMLButtonElement>(null);
   function closeEditor() {
-    setEditing(false);
+    setEditing(undefined);
     requestAnimationFrame(() => editButton.current?.focus());
   }
   const [tick, refresh] = useState(0);
@@ -413,7 +419,56 @@ function SetupForm({
         draft.access.find((a) => a.endpoint === ep.endpoint)?.audience,
     ),
   );
+  const intent = cleanIntent(detail.fields, draft);
+  const serialized = JSON.stringify(intent);
+  const url = installPath(ns);
+  const resources = useResources(
+    url,
+    serialized,
+    revision + tick,
+    canWrite &&
+      !op &&
+      !unknown &&
+      !review &&
+      fields.some(
+        (f) =>
+          f.type === "existingSecret" || f.type === "existingFilesystemClaim",
+      ),
+  );
+  const managed = new Set(resources.data?.resources.map((r) => r.id));
+  useEffect(() => {
+    const claims = resources.ready?.resources.filter(
+      (r) =>
+        r.kind === "PersistentVolumeClaim" &&
+        r.uid &&
+        !draft.answers[r.id]?.uid,
+    );
+    if (!claims?.length || editing || busy) return;
+    setDraft((old) => {
+      if (old !== draft) return old;
+      const answers = { ...old.answers };
+      for (const c of claims) answers[c.id] = { name: c.name, uid: c.uid };
+      return { ...old, answers };
+    });
+  }, [resources.ready, draft, editing, busy]);
+  async function provision() {
+    if (lock.current || !resources.reviewing) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await resources.create();
+      refresh((t) => t + 1);
+    } catch (e) {
+      stale(e);
+    } finally {
+      resources.show(undefined);
+      setBusy(false);
+      lock.current = false;
+    }
+  }
   const complete =
+    !resources.needed &&
     canWrite &&
     supported &&
     validClaims &&
@@ -427,9 +482,6 @@ function SetupForm({
         draft.answers[f.id]?.uid,
     ) &&
     draft.name.length <= 53;
-  const intent = cleanIntent(detail.fields, draft);
-  const serialized = JSON.stringify(intent);
-  const url = installPath(ns);
   const key = JSON.stringify([ns, serialized, revision, tick]);
   const assessment = plan?.key === key && complete ? plan.result : undefined;
   const eligible = assessment?.state === "eligible" && !!assessment.planDigest;
@@ -439,7 +491,40 @@ function SetupForm({
     assessment?.planDigest === review.assessment.planDigest
       ? review
       : undefined;
-  const stage = useStage(current ? "review" : op ? "operation" : "setup");
+  // Refresh the claim inventory while a reviewed volume binds.
+  // Delayed binding is eligible immediately. Never repeat resource creation.
+  const pendingClaim = resources.ready?.resources.find(
+    (r) =>
+      r.kind === "PersistentVolumeClaim" &&
+      r.uid &&
+      claims.some((c) => c.uid === r.uid && c.phase === "Pending"),
+  );
+  const [binding, setBinding] = useState<{ uid: string; attempt: number }>();
+  const attempt =
+    pendingClaim && binding?.uid === pendingClaim.uid ? binding.attempt : 0;
+  const waiting =
+    !!pendingClaim &&
+    !eligible &&
+    attempt < 8 &&
+    !editing &&
+    !review &&
+    !op &&
+    !unknown &&
+    !busy;
+  useEffect(() => {
+    if (!waiting || !pendingClaim) return;
+    const timer = setTimeout(
+      () => {
+        setBinding({ uid: pendingClaim.uid, attempt: attempt + 1 });
+        refresh((t) => t + 1);
+      },
+      Math.min(3000 * (attempt + 1), 12000),
+    );
+    return () => clearTimeout(timer);
+  }, [waiting, pendingClaim?.uid, attempt]);
+  const stage = useStage(
+    current || resources.reviewing ? "review" : op ? "operation" : "setup",
+  );
   useEffect(() => {
     if (!complete || op || unknown || review) return;
     const controller = new AbortController();
@@ -488,13 +573,26 @@ function SetupForm({
         !unknown &&
         !(e.target instanceof HTMLSelectElement)
       ) {
-        if (review) setReview(undefined);
+        if (resources.reviewing) resources.show(undefined);
+        else if (review) setReview(undefined);
         else returnToDetails();
       }
     }
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [review, busy, op, unknown, back, ns, draft, recover, editing, authored]);
+  }, [
+    review,
+    busy,
+    op,
+    unknown,
+    back,
+    ns,
+    draft,
+    recover,
+    editing,
+    authored,
+    resources.reviewing,
+  ]);
   function edit(next: ApplicationIntent) {
     setAuthored(
       authored &&
@@ -506,11 +604,13 @@ function SetupForm({
         ),
     );
     setReview(undefined);
-    setPlan(undefined);
+    if (JSON.stringify(cleanIntent(detail.fields, next)) !== serialized)
+      setPlan(undefined);
     setError("");
     setDraft(next);
   }
   function changeNamespace(value: string) {
+    setBinding(undefined);
     setNs(value);
     recoverFrom(undefined);
     edit({
@@ -644,7 +744,13 @@ function SetupForm({
     );
   return (
     <section
-      className={current ? "guide-readback" : "guide-grid"}
+      className={
+        current || resources.reviewing
+          ? "guide-readback"
+          : editing
+            ? "guide-grid paired"
+            : "guide-grid"
+      }
       aria-label="Application setup"
     >
       <article className="guide-panel">
@@ -652,7 +758,11 @@ function SetupForm({
           <CatalogIcon digest={summary.iconDigest} />
           <div>
             <h2 tabIndex={-1} ref={stage}>
-              {current ? "Review changes" : "Configure " + summary.title}
+              {resources.reviewing
+                ? "Review resources"
+                : current
+                  ? "Review changes"
+                  : "Configure " + summary.title}
             </h2>
             <Website url={detail.website} />
           </div>
@@ -663,7 +773,18 @@ function SetupForm({
             {error}
           </p>
         )}
-        {current ? (
+        {resources.reviewing ? (
+          <>
+            <p>
+              {identity?.clusterName || "Current cluster"} · Namespace {ns}
+            </p>
+            <ResourceSettings resources={resources} />
+            <p>
+              New resources stay in this namespace if you cancel or remove the
+              app. You’ll review the installation separately.
+            </p>
+          </>
+        ) : current ? (
           <>
             <h3>
               {summary.title} · {profile.profile}
@@ -743,6 +864,18 @@ function SetupForm({
                 <Manifest text={current.assessment.manifestPreview} />
               </details>
             )}
+            {current.assessment.helmValuesJson && (
+              <details>
+                <summary>Helm values</summary>
+                <CodePane
+                  label="values.yaml"
+                  text={stringify(
+                    JSON.parse(current.assessment.helmValuesJson),
+                    { lineWidth: 0 },
+                  )}
+                />
+              </details>
+            )}
             <details>
               <summary>Reviewed resources and source</summary>
               <p>Package {summary.version}</p>
@@ -770,7 +903,24 @@ function SetupForm({
                 allFields={detail.fields}
                 draft={draft}
                 claims={claims}
-                original={authored ?? encodeValues(fields, draft.answers)}
+                original={editing.original}
+                baseline={editing.baseline}
+                settings={(live, change) => (
+                  <GuidanceFields
+                    profile={{ ...profile, endpoints: [] }}
+                    detail={detail}
+                    include={
+                      new Set(
+                        editable(fields)
+                          .filter((f) => !managed.has(f.id))
+                          .map((f) => f.id),
+                      )
+                    }
+                    intent={live}
+                    edit={change}
+                    claims={claims}
+                  />
+                )}
                 initialTab={
                   lastTab === 2 && !assessment?.manifestPreview ? 0 : lastTab
                 }
@@ -826,7 +976,14 @@ function SetupForm({
                     and select current volumes before reviewing again.
                   </p>
                 )}
+                <ResourceSettings resources={resources} key={ns} />
+                {resources.error && <p role="alert">{resources.error}</p>}
                 <GuidanceFields
+                  include={
+                    new Set(
+                      fields.filter((f) => !managed.has(f.id)).map((f) => f.id),
+                    )
+                  }
                   profile={profile}
                   detail={detail}
                   intent={draft}
@@ -834,7 +991,9 @@ function SetupForm({
                   claims={claims}
                 />
                 {canWrite &&
-                  !!volumes.length &&
+                  volumes.some((f) => !managed.has(f.id)) &&
+                  !resources.pending &&
+                  !resources.error &&
                   (storage.busy ? (
                     <p role="status">Checking volumes…</p>
                   ) : storage.error || storage.data?.state !== "available" ? (
@@ -876,27 +1035,57 @@ function SetupForm({
                     This application ID exceeds the Helm release name limit.
                   </p>
                 )}
+                {resources.needed && !!editable(fields).length && (
+                  <small>Create the resources above to edit Helm values.</small>
+                )}
                 <div className="helm-secondary">
-                  {!!editable(fields).length && (
+                  {(!!editable(fields).length ||
+                    assessment?.helmValuesJson) && (
                     <button
                       ref={editButton}
                       disabled={
                         !canWrite ||
-                        (editable(fields).every(
-                          (f) => f.type === "existingFilesystemClaim",
-                        ) &&
+                        resources.needed ||
+                        resources.pending ||
+                        (!assessment?.helmValuesJson &&
+                          editable(fields).every(
+                            (f) => f.type === "existingFilesystemClaim",
+                          ) &&
                           !validClaims)
                       }
-                      onClick={() => setEditing(true)}
+                      onClick={() => {
+                        const baseline = assessment?.helmValuesJson;
+                        let original = baseline
+                          ? stringify(JSON.parse(baseline), { lineWidth: 0 })
+                          : encodeValues(fields, draft.answers);
+                        if (authored) {
+                          try {
+                            decodeValues(
+                              authored,
+                              fields,
+                              draft.answers,
+                              claims,
+                              baseline,
+                            );
+                            original = authored;
+                          } catch {
+                            /* Rebuild from current bindings. */
+                          }
+                        }
+                        setEditing({ baseline, original });
+                      }}
                     >
                       <CodeXml size={16} aria-hidden />
-                      Edit Helm values
+                      {editable(fields).length
+                        ? "Edit Helm values"
+                        : "View Helm values"}
                     </button>
                   )}
 
                   {canWrite && (
                     <button
                       onClick={() => {
+                        setBinding(undefined);
                         setPlan(undefined);
                         refresh((t) => t + 1);
                       }}
@@ -905,7 +1094,11 @@ function SetupForm({
                     </button>
                   )}
                 </div>
-                {assessment ? (
+                {waiting ? (
+                  <p role="status">
+                    Waiting for storage. Checking again automatically…
+                  </p>
+                ) : assessment ? (
                   <Findings assessment={assessment} profile={profile} />
                 ) : (
                   complete && (
@@ -921,7 +1114,24 @@ function SetupForm({
         )}
         {!editing && (
           <div className="guide-actions">
-            {current ? (
+            {resources.needed ? (
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  !resources.ready?.reviewToken ||
+                  unsupported ||
+                  !supported
+                }
+                onClick={() =>
+                  resources.reviewing
+                    ? provision()
+                    : resources.show(resources.ready?.reviewToken)
+                }
+              >
+                {resources.reviewing ? "Create resources" : "Review resources"}
+              </button>
+            ) : current ? (
               <button
                 className="primary"
                 disabled={busy}
@@ -943,7 +1153,11 @@ function SetupForm({
             <button
               disabled={busy}
               onClick={() =>
-                current ? setReview(undefined) : returnToDetails()
+                resources.reviewing
+                  ? resources.show(undefined)
+                  : current
+                    ? setReview(undefined)
+                    : returnToDetails()
               }
             >
               Back
@@ -966,7 +1180,7 @@ function SetupForm({
           </p>
         )}
       </article>
-      {!current && (
+      {!current && !editing && !resources.reviewing && (
         <section className="guide-panel">
           <h2 className="helm-target">
             <Server size={19} aria-hidden />

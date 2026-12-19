@@ -67,6 +67,12 @@ func workloadFingerprint(template core.PodTemplateSpec, selector *meta.LabelSele
 			if c.TerminationMessagePolicy == "" {
 				c.TerminationMessagePolicy = core.TerminationMessageReadFile
 			}
+			// Admission fills the version on downward API references.
+			for j := range c.Env {
+				if src := c.Env[j].ValueFrom; src != nil && src.FieldRef != nil && src.FieldRef.APIVersion == "" {
+					src.FieldRef.APIVersion = "v1"
+				}
+			}
 			for j := range c.Ports {
 				if c.Ports[j].Protocol == "" {
 					c.Ports[j].Protocol = core.ProtocolTCP

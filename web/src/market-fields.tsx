@@ -156,6 +156,7 @@ type Props = {
   profile: ApplicationProfileGuide;
   intent: ApplicationIntent;
   edit: (i: ApplicationIntent) => void;
+  include?: Set<string>;
   claims: StorageClaim[];
 };
 export function GuidanceFields({
@@ -164,6 +165,7 @@ export function GuidanceFields({
   intent,
   edit,
   claims,
+  include,
 }: Props) {
   function update(id: string, value: string) {
     const claim = claims.find((c) => c.uid === value);
@@ -267,105 +269,110 @@ export function GuidanceFields({
           </div>
         );
       })}
-      {visibleFields(detail.fields, intent).map((f) => {
-        const answer = intent.answers[f.id];
-        if (f.type === "existingSecret" || f.type === "configMapRef") {
-          const kind = f.type === "existingSecret" ? "Secret" : "ConfigMap";
+      {visibleFields(detail.fields, intent)
+        .filter((f) => !include || include.has(f.id))
+        .map((f) => {
+          const answer = intent.answers[f.id];
+          if (f.type === "existingSecret" || f.type === "configMapRef") {
+            const kind = f.type === "existingSecret" ? "Secret" : "ConfigMap";
+            return (
+              <div className="guide-section" key={f.id}>
+                <strong>{f.label}</strong>
+                <p>The plan checks the {kind} approved for this namespace.</p>
+              </div>
+            );
+          }
+          const mount = profile.storage.find((m) => m.input === f.id);
+          const value = answer?.value ?? "";
+          const volume = f.type === "existingFilesystemClaim";
+          const selection = claims.find(
+            (c) => c.uid === answer?.uid && c.name === answer?.name,
+          );
+          const supported = [
+            "enum",
+            "text",
+            "quantity",
+            "integer",
+            "boolean",
+          ].includes(f.type);
           return (
             <div className="guide-section" key={f.id}>
-              <strong>{f.label}</strong>
-              <p>The plan checks the {kind} approved for this namespace.</p>
+              <label>
+                <span>
+                  {f.label}
+                  {f.required && <span aria-hidden="true"> · Required</span>}
+                </span>
+                {volume ? (
+                  <select
+                    required={f.required}
+                    value={selection?.uid || ""}
+                    onChange={(e) => update(f.id, e.target.value)}
+                  >
+                    <option value="">Choose a volume</option>
+                    {claims.map((c) => (
+                      <option
+                        key={c.uid}
+                        value={c.uid}
+                        disabled={Object.entries(intent.answers).some(
+                          ([id, a]) => id !== f.id && a.uid === c.uid,
+                        )}
+                      >
+                        {c.name} · {c.capacity || c.requested}
+                        {c.phase === "Pending" ? " · Pending" : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : !supported ? (
+                  <span className="guide-note">
+                    This reference needs a supported binding. Do not enter
+                    credentials here.
+                  </span>
+                ) : f.type === "enum" || f.type === "boolean" ? (
+                  <select
+                    required={f.required}
+                    value={value}
+                    onChange={(e) => update(f.id, e.target.value)}
+                  >
+                    <option value="">Choose a value</option>
+                    {(f.choices ?? ["true", "false"]).map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    required={f.required}
+                    type={f.type === "integer" ? "number" : "text"}
+                    value={value}
+                    readOnly={
+                      f.minimum !== undefined && f.minimum === f.maximum
+                    }
+                    min={f.minimum}
+                    max={f.maximum}
+                    maxLength={256}
+                    onChange={(e) => update(f.id, e.target.value)}
+                  />
+                )}
+              </label>
+              <p>
+                {f.help}{" "}
+                {mount && (
+                  <strong>
+                    {mount.mount} · {mount.readOnly ? "read-only" : "writable"}
+                  </strong>
+                )}
+              </p>
+              {volume && selection && (
+                <small>Volume identity · {selection.uid}</small>
+              )}
+              {volume && answer?.uid && !selection && (
+                <p className="guide-note" role="alert">
+                  Volume {answer.name} changed. Previously {answer.uid}. Select
+                  its replacement explicitly.
+                </p>
+              )}
             </div>
           );
-        }
-        const mount = profile.storage.find((m) => m.input === f.id);
-        const value = answer?.value ?? "";
-        const volume = f.type === "existingFilesystemClaim";
-        const selection = claims.find(
-          (c) => c.uid === answer?.uid && c.name === answer?.name,
-        );
-        const supported = [
-          "enum",
-          "text",
-          "quantity",
-          "integer",
-          "boolean",
-        ].includes(f.type);
-        return (
-          <div className="guide-section" key={f.id}>
-            <label>
-              <span>
-                {f.label}
-                {f.required && <span aria-hidden="true"> · Required</span>}
-              </span>
-              {volume ? (
-                <select
-                  required={f.required}
-                  value={selection?.uid || ""}
-                  onChange={(e) => update(f.id, e.target.value)}
-                >
-                  <option value="">Choose a volume</option>
-                  {claims.map((c) => (
-                    <option
-                      key={c.uid}
-                      value={c.uid}
-                      disabled={Object.entries(intent.answers).some(
-                        ([id, a]) => id !== f.id && a.uid === c.uid,
-                      )}
-                    >
-                      {c.name} · {c.capacity || c.requested}
-                      {c.phase === "Pending" ? " · Pending" : ""}
-                    </option>
-                  ))}
-                </select>
-              ) : !supported ? (
-                <span className="guide-note">
-                  This reference needs a supported binding. Do not enter
-                  credentials here.
-                </span>
-              ) : f.type === "enum" || f.type === "boolean" ? (
-                <select
-                  required={f.required}
-                  value={value}
-                  onChange={(e) => update(f.id, e.target.value)}
-                >
-                  <option value="">Choose a value</option>
-                  {(f.choices ?? ["true", "false"]).map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  required={f.required}
-                  type={f.type === "integer" ? "number" : "text"}
-                  value={value}
-                  min={f.minimum}
-                  max={f.maximum}
-                  maxLength={256}
-                  onChange={(e) => update(f.id, e.target.value)}
-                />
-              )}
-            </label>
-            <p>
-              {f.help}{" "}
-              {mount && (
-                <strong>
-                  {mount.mount} · {mount.readOnly ? "read-only" : "writable"}
-                </strong>
-              )}
-            </p>
-            {volume && selection && (
-              <small>Volume identity · {selection.uid}</small>
-            )}
-            {volume && answer?.uid && !selection && (
-              <p className="guide-note" role="alert">
-                Volume {answer.name} changed. Previously {answer.uid}. Select
-                its replacement explicitly.
-              </p>
-            )}
-          </div>
-        );
-      })}
+        })}
     </>
   );
 }
