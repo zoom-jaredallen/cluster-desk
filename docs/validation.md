@@ -1,4 +1,26 @@
-# Cluster Desk qualification · 19 December 2026
+# Cluster Desk qualification · 21 December 2026
+
+## 1.5 RC77 performance and Pi5 endurance
+
+21 December 2026 AEDT · [Verified build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50695737637) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/ae2300728523da97368d670c05d56f28aebe4b8d) · [Test scope](candidate-qualification.md#15-rc77-performance-and-pi5-endurance)
+
+Independent attestation, chart, platform and offline checks matched the workflow report for `v1.5.0-rc.77`. The immutable image is `ghcr.io/zoom-jaredallen/cluster-desk@sha256:601df263878ffe6f1a3f8997774be2052e32cee3effbb9a6d15fb472157f83b7`. This promotion published the GHCR image and workflow artifacts only. This promotion made no changes to Kubelab. Pi5 uses a separate private test image. The Stable catalog and installed applications are unchanged.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `601df263878ffe6f1a3f8997774be2052e32cee3effbb9a6d15fb472157f83b7` |
+| amd64 | `db29a586d07efecf15538a405ab21ce7f1d504400c69704bd7fbbd5ee10528e0` |
+| arm64 | `e0d7f40542466687f72db58b4b02604fa887797323e64572692863b4a3f31892` |
+| cluster-desk-1.5.0-rc.77.tgz | `8ade6fe38d946a3596216b88f4c31d71b167c224dc5187fb684d67cb012a7e88` |
+| cluster-desk-values.yaml | `23ea89eb62d2543b5909f88c5db635b8a8e4db598a2157288631fcb364da74c0` |
+| deskapp-darwin-amd64.tar.gz | `0bae6b0de5ab92e10b611a161537a1267764c4f3a0033046294975f5cf417360` |
+| deskapp-darwin-arm64.tar.gz | `bb6eb447946b1071d9568ace921b7fcbcc52bf35d1b1d6a88febf070f9331573` |
+| deskapp-linux-amd64.tar.gz | `8b32808a88c0e6237c6f2734fc2668bdfe61330038052d32ba7d1788eea9dd85` |
+| deskapp-linux-arm64.tar.gz | `fa69aa22d775a3837573ddd56a7fc05824be6ef5352d5f8471015001facbbc5e` |
+| offline-amd64.tar.gz | `1d6b479c3053990dafdfdbf39867f2d8c82b94113e81020262138f841642e4c9` |
+| offline-arm64.tar.gz | `178aa3cf45de248105c7fcd9539f86f6c0b1a3e6e2a7420b6ed59457afb6d8eb` |
+
+Keep the previous [RC76 image and chart](#15-rc76-performance-and-reliability) together for rollback. No GitHub Release was created.
 
 ## 1.5 RC76 performance and reliability
 

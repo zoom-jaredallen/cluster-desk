@@ -2,6 +2,28 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC77 performance and Pi5 endurance
+
+[Artifact verification](validation.md#15-rc77-performance-and-pi5-endurance) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50694566958) · [Performance methodology](development/performance-after-rc76.md)
+
+The standalone Pi5 ran [9301eeb](https://github.com/zoom-jaredallen/cluster-desk/commit/9301eeb799b0d98e62febfcaadd1ed8159710b37) from 20 December 2026 at 10:18:20 AEDT to 21 December at 10:18:20 AEDT. RC77 commit `ae23007` differs only in version metadata and documentation. The integrated local verification passed Go race tests, vet, API and Helm checks, 61 web unit tests, 308 main browser tests and the certificate and developer suites.
+
+All 2,881 readings were continuous and all 289 pairs of HTTPS checks returned 200 for health and 401 for anonymous inventory. The NVMe system, boot and claim checks passed. All six pods stayed ready across the checks with unchanged identities and restart counts. No alerts, OOM kills, lost leases or slow SQL were recorded. The earlier interrupted RC76 test is excluded.
+
+| Idle observation | Mean | Peak |
+|---|---:|---:|
+| Console CPU | 0.163 mCPU | 0.499 mCPU |
+| Console working set | 12.627 MiB | 16.906 MiB |
+| Pi5 temperature | 47.0 °C | 50.7 °C |
+
+First-hour and last-hour working-set medians were 12.516 and 12.699 MiB, an increase of 0.183 MiB. Health latency was 18.0 ms at p95. This window measured idle stability. It did not exercise logged-in workflows or the published image.
+
+### Private RC78 smoke test
+
+After archiving that window, Pi5 switched only the console image to `f9d591b`. The ARM64 manifest, deployment, ingress, PVC, controllers and lease checks passed, with zero console restarts. All 11 browser checks passed on deployed assets with fixture API responses. The initial 2880-pixel light fallback capture differed by one red-channel level in one pixel. The unchanged rerun matched all twelve Discover baselines exactly. The authenticated two-hour run is separate.
+
+The native Pi5 placement fixture used three sets of twelve iterations with two Go processors. Medians for 500 and 501 Pods were 3.19 ms and 3.10 ms, respectively, with two and three Kubernetes lists. For 500 Pods with larger annotations and environment data, the median was 32.98 ms and 2,029,804 allocated bytes per operation. These are fixture results, independent of live cluster latency. Restore the previous private `9301eeb` image if the RC78 rollout regresses, then verify readiness, storage, ingress and controller continuity.
+
 ## 1.5 RC76 Kubelab
 
 [Artifacts and recovery](validation.md#15-rc76-performance-and-reliability) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50494903003) · [Performance plan](development/performance-reliability.md)
