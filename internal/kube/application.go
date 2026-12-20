@@ -1,8 +1,9 @@
 package kube
 
 import (
-	"k8s.io/klog/v2"
 	"slices"
+
+	"k8s.io/klog/v2"
 
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -12,24 +13,46 @@ import (
 )
 
 func demand(pod *core.Pod) core.ResourceList {
-	effective := pod.DeepCopy()
-	for _, containers := range [][]core.Container{effective.Spec.Containers, effective.Spec.InitContainers} {
-		for i := range containers {
-			r := &containers[i].Resources
-			for key, limit := range r.Limits {
-				if r.Requests == nil {
-					r.Requests = core.ResourceList{}
-				}
-				if _, set := r.Requests[key]; !set {
-					r.Requests[key] = limit.DeepCopy()
-				}
-			}
-		}
-	}
-	list := requests.PodRequests(effective, requests.PodResourcesOptions{})
-	list[core.ResourcePods] = resource.MustParse("1")
+	// Admitted Pods normally already have requests. Only copy containers
+	// whose missing defaults would require mutating the caller's maps.
+	effective := *pod
+	effective.Spec.Resources = pod.Spec.Resources.DeepCopy()
+	effective.Spec.Containers = defaultRequests(pod.Spec.Containers)
+	effective.Spec.InitContainers = defaultRequests(pod.Spec.InitContainers)
+	list := requests.PodRequests(&effective, requests.PodResourcesOptions{})
+	list[core.ResourcePods] = *resource.NewQuantity(1, resource.DecimalSI)
 	return list
 }
+
+func defaultRequests(src []core.Container) []core.Container {
+	var out []core.Container
+	for i := range src {
+		r := &src[i].Resources
+		copied := false
+		for key, limit := range r.Limits {
+			if _, set := r.Requests[key]; set {
+				continue
+			}
+			if out == nil {
+				out = slices.Clone(src)
+			}
+			dst := &out[i].Resources
+			if !copied {
+				dst.Requests = r.Requests.DeepCopy()
+				if dst.Requests == nil {
+					dst.Requests = core.ResourceList{}
+				}
+				copied = true
+			}
+			dst.Requests[key] = limit.DeepCopy()
+		}
+	}
+	if out == nil {
+		return src
+	}
+	return out
+}
+
 func consume(free, need core.ResourceList) bool {
 	fits := true
 	for k, v := range need {

@@ -12,6 +12,7 @@ type Incremental<T> = {
   revision: number;
   filter: string;
   parameter: "section" | "kind";
+  sample?: (previous?: T, next?: T) => void;
   canMerge: (old: T, filter: string) => boolean;
   merge: (old: T, next: T, filter: string) => T | undefined;
 };
@@ -115,10 +116,12 @@ export function useData<T>(
           pending = "";
           return;
         }
+        if (controller.signal.aborted) return;
+        change?.sample?.(current, data);
         current = data;
-        if (!controller.signal.aborted)
-          setResult({ url, scope, data, busy: false, sampled: new Date() });
+        setResult({ url, scope, data, busy: false, sampled: new Date() });
       } catch (e) {
+        if (!controller.signal.aborted) change?.sample?.();
         current = undefined;
         if (!controller.signal.aborted)
           setResult({
@@ -142,7 +145,7 @@ export function useData<T>(
       refresh.current = undefined;
       controller.abort();
     };
-  }, [url, scope, change?.merge, change?.parameter, timeoutMs, retryGateway]);
+  }, [url, scope, change?.merge, change?.sample, change?.parameter, timeoutMs, retryGateway]);
   useEffect(() => {
     const event = change?.revision ?? 0;
     const old = last.current;
@@ -158,6 +161,7 @@ export function useData<T>(
     revision,
     change?.revision,
     change?.merge,
+    change?.sample,
     change?.parameter,
     timeoutMs,
     retryGateway,

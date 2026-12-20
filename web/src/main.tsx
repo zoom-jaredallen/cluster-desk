@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { marketTab, marketURL } from "./market-navigation";
 import type { LauncherInventory } from "./api/generated";
 import { DeskMark } from "./desk-mark";
@@ -439,16 +440,11 @@ function App() {
     };
   }, [menu]);
   const [sessionRevision, checkSession] = useState(0);
+  useVisibleRefresh(60_000, () => checkSession(v => v + 1), true);
   useEffect(() => {
-    const check = () => checkSession((v) => v + 1);
-    const interval = window.setInterval(check, 60_000);
-    window.addEventListener("focus", check);
+    const check = () => checkSession(v => v + 1);
     window.addEventListener("clusterdesk-session-expired", check);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", check);
-      window.removeEventListener("clusterdesk-session-expired", check);
-    };
+    return () => window.removeEventListener("clusterdesk-session-expired", check);
   }, []);
   const session = useData<Session>(
     "/api/v1/session",

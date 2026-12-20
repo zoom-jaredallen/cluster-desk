@@ -37,3 +37,16 @@ test("an unrelated optional API warning allows a scoped refresh", () => {
   }
   assert.equal(mergeInventory(clean, old, "disks"), undefined);
 });
+
+test("node and VM updates rejoin host architecture and preserve unrelated data", () => {
+  const old = { disks: [], nodes: [{ name: "pi", arch: "arm64" }],
+    vms: [{ name: "one", node: "pi", hostArch: "arm64" }], warnings: [] };
+  const empty = { disks: [], nodes: [], vms: [], warnings: [] };
+  const moved = mergeInventory(old, { ...empty, nodes: [{ name: "pi", arch: "amd64" }] }, "nodes");
+  assert.equal(moved?.vms[0].hostArch, "amd64");
+  assert.equal(old.vms[0].hostArch, "arm64");
+  assert.equal(mergeInventory(old, empty, "nodes")?.vms[0].hostArch, "");
+  assert.equal(mergeInventory(old, { ...empty, vms: [{ node: "pi", hostArch: "" }] }, "vms")?.vms[0].hostArch, "arm64");
+  assert.equal(mergeInventory(old, empty, "vms")?.nodes, old.nodes);
+  assert.equal(mergeInventory(old, { ...empty, warnings: ["denied"] }, "nodes"), undefined);
+});

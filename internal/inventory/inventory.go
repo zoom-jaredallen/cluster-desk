@@ -118,10 +118,10 @@ func ReadMetrics(ctx context.Context, client *http.Client, base, namespace strin
 }
 
 func ReadSection(ctx context.Context, client *http.Client, base, namespace string, enabled func(string) bool, section string) (Snapshot, error) {
-	if section != "" && section != "compute" && section != "disks" {
+	if section != "" && section != "compute" && section != "nodes" && section != "vms" && section != "disks" {
 		return Snapshot{}, &APIError{400, "invalid inventory section"}
 	}
-	if section == "disks" && !enabled("disks") {
+	if (section == "disks" || section == "vms") && !enabled(section) {
 		return Snapshot{}, &APIError{404, "Feature disabled"}
 	}
 	return readSnapshot(ctx, client, base, namespace, enabled, section, false)
@@ -142,8 +142,8 @@ func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace 
 		name, path, feature string
 		optional            bool
 	}{
-		{"Nodes", "/api/v1/nodes", "", false},
-		{"Node metrics", "/apis/metrics.k8s.io/v1beta1/nodes", "", true},
+		{"Nodes", "/api/v1/nodes", "nodes", false},
+		{"Node metrics", "/apis/metrics.k8s.io/v1beta1/nodes", "nodes", true},
 		{"Virtual machines", "/apis/kubevirt.io/v1" + scope + "/virtualmachines", "vms", true},
 		{"Virtual machine instances", "/apis/kubevirt.io/v1" + scope + "/virtualmachineinstances", "vms", true},
 		{"DataVolumes", "/apis/cdi.kubevirt.io/v1beta1" + scope + "/datavolumes", "disks", true},
@@ -153,10 +153,10 @@ func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace 
 	claims := claimSummary{usage: map[string]*StorageClassUsage{}}
 	var wg sync.WaitGroup
 	for i, l := range lists {
-		if section == "disks" && l.feature != "disks" || section == "compute" && l.feature == "disks" {
+		if section != "" && section != l.feature && !(section == "compute" && l.feature != "disks") {
 			continue
 		}
-		if l.feature != "" && !enabled(l.feature) {
+		if l.feature != "nodes" && !enabled(l.feature) {
 			continue
 		}
 		wg.Add(1)

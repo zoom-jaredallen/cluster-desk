@@ -66,9 +66,10 @@ func inventoryFixture(t testing.TB) (*httptest.Server, *atomic.Int64) {
 func TestInventoryListBudget(t *testing.T) {
 	api, lists := inventoryFixture(t)
 	for _, tc := range []struct {
-		section string
-		want    int64
-	}{{"", 8}, {"compute", 4}, {"disks", 4}} {
+		section      string
+		want         int64
+		vms, storage int
+	}{{"", 8, 100, 1}, {"compute", 4, 100, 0}, {"nodes", 2, 0, 0}, {"vms", 2, 100, 0}, {"disks", 4, 0, 1}} {
 		t.Run("section="+tc.section, func(t *testing.T) {
 			lists.Store(0)
 			req, err := http.NewRequestWithContext(t.Context(), "GET", api.URL+"/api/v1/inventory?namespace=lab&section="+tc.section, nil)
@@ -89,7 +90,7 @@ func TestInventoryListBudget(t *testing.T) {
 			if err := json.NewDecoder(resp.Body).Decode(&snap); err != nil {
 				t.Fatal(err)
 			}
-			if resp.StatusCode != 200 || len(snap.Warnings) > 0 || (tc.section != "disks" && len(snap.VMs) != 100) || (tc.section != "compute" && len(snap.BoundStorage) != 1) {
+			if resp.StatusCode != 200 || len(snap.Warnings) > 0 || len(snap.VMs) != tc.vms || len(snap.BoundStorage) != tc.storage {
 				t.Fatalf("HTTP %d, VMs %d, storage classes %d, warnings %v", resp.StatusCode, len(snap.VMs), len(snap.BoundStorage), snap.Warnings)
 			}
 			if got := lists.Load(); got != tc.want {

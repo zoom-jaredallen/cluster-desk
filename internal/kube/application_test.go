@@ -63,3 +63,19 @@ func TestDemandDefaultsRequestsFromLimits(t *testing.T) {
 		t.Fatal("limits-only workload undercounted or input mutated")
 	}
 }
+
+func TestDemandPreservesExplicitRequestsAndInitDefaults(t *testing.T) {
+	r := core.ResourceRequirements{
+		Limits:   core.ResourceList{core.ResourceCPU: resource.MustParse("2"), core.ResourceMemory: resource.MustParse("64Mi")},
+		Requests: core.ResourceList{core.ResourceCPU: resource.MustParse("250m")},
+	}
+	pod := core.Pod{Spec: core.PodSpec{
+		Containers:     []core.Container{{Resources: r}},
+		InitContainers: []core.Container{{Resources: r, RestartPolicy: new(core.ContainerRestartPolicyAlways)}},
+		Overhead:       core.ResourceList{core.ResourceMemory: resource.MustParse("8Mi")},
+	}}
+	got := demand(&pod)
+	if got.Cpu().MilliValue() != 500 || got.Memory().Cmp(resource.MustParse("136Mi")) != 0 || len(r.Requests) != 1 {
+		t.Fatalf("wrong resource accounting or input mutation: %v, %v", got, r)
+	}
+}

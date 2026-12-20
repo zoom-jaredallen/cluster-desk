@@ -124,3 +124,33 @@ The integrated development target passed on revision 9301eeb, including Go race 
 The original RC76 observation stopped after 176 samples over 87½ minutes with zero alerts. Its separate archives on Pi5 and the development machine were compared before changing the image. This is a partial result. The fresh observer for 9301eeb started 20 December 2026 at 10:18:20 AEDT and is due 21 December at 10:18:20 AEDT. The result is pending. The Pi5 service `pi5-perf-observe` records a separate window in `/var/lib/pi5-perf-observation`. Check `result.json` against the criteria above when the window closes. The observer does not start qualifications or upgrade applications.
 
 Keep the private phase 3 image as the immediate rollback target and the original RC76 deployment snapshot for full rollback. Verify the Pi5 host and cluster identity and current image before a change. Replace only the console image, recheck readiness, leases, storage, ingress and private API protection. A rollout invalidates the current observation. Archive it separately before restarting a fresh window.
+
+## RC78 · Kubernetes reads and deployment planning
+
+These changes follow the Pi5 phase 4 build above. The running endurance window evaluates 9301eeb. Its results must stay separate from RC78 testing.
+
+### Refresh behaviour
+
+- For a restricted managed account viewing workloads across namespaces, a cluster-wide watch would exceed the user's scope. Keep the two-reader limit and the same per-namespace authorisation. Start with a 15-second poll. After identical, warning-free responses use intervals of 30 and then 60 seconds. Changes, errors and warnings reset the interval. An external change on a quiet dashboard may therefore take about a minute to appear. Manual refresh and workload actions still request fresh data immediately.
+- Stop periodic session and inventory work when hidden or offline. Reconcile when the tab returns. An explicit session-expired event still triggers a check immediately. Keep live authorisation for every server operation. Single-namespace workload streams still need all six watches before they reduce polling.
+- Refresh nodes and their metrics separately from VMs and instances. Join host architecture by node name whenever either side changes. Keep the existing compute and disk sections and full reconciliation after gaps, mixed events, ambiguous warnings or a scope change. No new cluster permissions are needed.
+- Read each Pod through the caller's bounded client-go transport and discard unrelated fields during decoding. Keep node assignment, phase, namespace, volumes, Pod and container resources, init sidecar policy and overhead. Reuse Kubernetes resource accounting. Default absent requests without mutating the source. Reject malformed pages and continue checking every page for claim conflicts. Confirmation still checks fresh evidence. No cross-user or cross-plan cache is introduced.
+
+### Local acceptance evidence
+
+| Scenario | RC77 candidate | RC78 candidate |
+|---|---:|---:|
+| Unchanged restricted workload view, simulated hour, refreshes after initial load | 240 | 61 |
+| Node or VM event, Kubernetes lists per isolated clean refresh in the fixture | 4 | 2 |
+| 500 larger Pods, allocated bytes per planning check | 13,448,128 | 2,029,801 |
+| 500 larger Pods, median time per planning check | 29.10 ms | 14.03 ms |
+
+The browser comparison uses local production bundles, a mocked API, one foreground tab, an unchanged workload and a virtual clock. Both runs checked the session 61 times including initial load. Six single-page lists across ten managed namespaces translate to 14,400 versus 3,660 list calls after initial load. This estimate excludes pagination, other users and concurrent read sharing. No cluster traffic was generated.
+
+The placement comparison uses an in-memory transport on Apple M1 with GOMAXPROCS=2, three runs of twelve iterations, 4 KiB of annotations and 32 environment variables per Pod. Allocated bytes measure allocation volume, not resident memory. Both candidates performed two lists for 500 Pods. RC78 used three lists for 501 Pods. Reproduce with `go test ./internal/app -run '^Test(PlacementPodProjection|InventoryListBudget|ApplicationEvidencePages.*)$' -bench '^BenchmarkApplicationEvidence(Pages|Heavy)$' -benchmem -benchtime=12x -count=3`. The browser regressions are in `web/tests/performance.mjs`. All twelve local signed and fallback Discover captures matched the previous Pi5 fixtures exactly.
+
+### Pi5 rollout boundary
+
+Only replace the console after archiving and independently validating the complete 24-hour observation. Check the old image, Pi5 and deployment identities, storage, leases, controllers, ingress and permissions. Import the locally tested ARM64 image, verify its manifest, and conditionally replace only the deployment image. Confirm the running image, zero restarts, health and protected API responses. Repeat the placement benchmark on Pi5 with local fixtures and test the deployed frontend using simulated API responses. Restore the phase 4 image on a failed rollout. Keep Kubelab, application installations and automatic upgrade settings unchanged.
+
+Local verification on 20 December 2026 passed `make verify-development` with Go 1.26.4 and Node 26.3.0. This covered race detection, vet, contracts, Helm, 62 frontend unit tests, 309 main browser tests and the certificate and developer suites. The compressed dashboard measured 177,353 bytes against its 178,000-byte budget. The Linux AMD64 build is a cross-compile check. Native Pi5 results and the preceding 24-hour test are pending.

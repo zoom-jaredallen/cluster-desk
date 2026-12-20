@@ -30,6 +30,11 @@ func TestApplicationEvidencePages(t *testing.T) {
 		name, last, want string
 		status           int
 	}{
+		{"missing items", `{"kind":"Status"}`, "unverified", 200},
+		{"null items", `{"items":null}`, "unverified", 200},
+		{"trailing bytes", `{"items":[]}x`, "unverified", 200},
+		{"duplicate items", `{"items":[],"items":[]}`, "unverified", 200},
+		{"null row", `{"items":[null]}`, "unverified", 200},
 		{"501 pods", `{"items":[{"metadata":{"namespace":"other"},"spec":{"volumes":[{"persistentVolumeClaim":{"claimName":"library"}}]}}]}`, "eligible", 200},
 		{"claim on page two", `{"items":[{"metadata":{"namespace":"media"},"spec":{"volumes":[{"persistentVolumeClaim":{"claimName":"library"}}]}}]}`, "blocked", 200},
 		{"requests on page two", `{"items":[{"spec":{"nodeName":"node","containers":[{"resources":{"limits":{"cpu":"2"}}}]}}]}`, "blocked", 200},
@@ -161,7 +166,18 @@ type evidenceTransport func(*http.Request) (*http.Response, error)
 func (f evidenceTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func BenchmarkApplicationEvidencePages(b *testing.B) {
-	const row = `{"spec":{"nodeName":"node","containers":[{"name":"app"}]}}`
+	benchmarkPlacement(b, `{"spec":{"nodeName":"node","containers":[{"name":"app"}]}}`)
+}
+
+func BenchmarkApplicationEvidenceHeavy(b *testing.B) {
+	env := make([]string, 32)
+	for i := range env {
+		env[i] = fmt.Sprintf(`{"name":"VAR%d","value":"synthetic"}`, i)
+	}
+	benchmarkPlacement(b, `{"metadata":{"annotations":{"lab.example/note":"`+strings.Repeat("x", 4096)+`"}},"spec":{"nodeName":"node","containers":[{"name":"app","env":[`+strings.Join(env, ",")+`]}]}}`)
+}
+
+func benchmarkPlacement(b *testing.B, row string) {
 	for _, count := range []int{500, 501} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
 			first := `{"items":[`
@@ -197,5 +213,27 @@ func BenchmarkApplicationEvidencePages(b *testing.B) {
 			}
 			b.ReportMetric(float64(calls)/float64(b.N), "lists/op")
 		})
+	}
+}
+
+func TestPlacementPodProjection(t *testing.T) {
+	page, err := decodePlacementPods(t.Context(), strings.NewReader(`{"kind":"PodList","apiVersion":"v1","items":[{
+ "metadata":{"namespace":"media","annotations":{"unused":"ignored"}},
+ "spec":{"nodeName":"pi","resources":{"requests":{"cpu":"1"}},"overhead":{"memory":"2Mi"},
+ "containers":[{"env":[{"name":"UNUSED","value":"ignored"}],"resources":{"limits":{"cpu":"2"}}}],
+ "initContainers":[{"restartPolicy":"Always","resources":{"requests":{"cpu":"100m"}}}],
+ "volumes":[{"persistentVolumeClaim":{"claimName":"library"}}]},"status":{"phase":"Running"}
+ }],"metadata":{"continue":"next"}}`))
+	if err != nil || page.Continue != "next" || len(page.Items) != 1 {
+		t.Fatal(err)
+	}
+	p := page.Items[0]
+	if p.Namespace != "media" || p.Spec.NodeName != "pi" || p.Status.Phase != core.PodRunning ||
+		p.Spec.Resources.Requests.Cpu().MilliValue() != 1000 || p.Spec.Overhead.Memory().Value() != 2<<20 ||
+		p.Spec.Containers[0].Resources.Limits.Cpu().MilliValue() != 2000 ||
+		p.Spec.InitContainers[0].Resources.Requests.Cpu().MilliValue() != 100 ||
+		*p.Spec.InitContainers[0].RestartPolicy != core.ContainerRestartPolicyAlways ||
+		p.Spec.Volumes[0].PersistentVolumeClaim.ClaimName != "library" || p.Annotations != nil || p.Spec.Containers[0].Env != nil {
+		t.Fatal("incorrect scheduling projection")
 	}
 }

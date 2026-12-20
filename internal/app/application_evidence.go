@@ -425,7 +425,7 @@ func applicationPlacementEvidence(ctx context.Context, api typed.CoreV1Interface
 		return applicationDiscoveryFailure(err)
 	}
 	conflict := false
-	err = evidencePages(ctx, api.Pods("").List, func(l *core.PodList) []core.Pod { return l.Items }, func(rows []core.Pod) {
+	err = evidencePages(ctx, placementPods(api), func(l *core.PodList) []core.Pod { return l.Items }, func(rows []core.Pod) {
 		placement.AddPods(rows)
 		for i := range rows {
 			p := &rows[i]

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ModuleList, Snapshot } from "./model";
 
 const kinds = ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"];
@@ -6,7 +6,7 @@ const kinds = ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"
 // Only optional failures in the untouched section survive a partial refresh.
 // Older servers omit warningDetails. Do not parse localized messages.
 export function canRefreshSection(old: Snapshot, section: string) {
-  if (section !== "disks" && section !== "compute") return false;
+  if (!["disks", "compute", "nodes", "vms"].includes(section)) return false;
   const details = old.warningDetails ?? [];
   const other = section === "disks" ? "compute" : "disks";
   return Array.isArray(details) && details.length === old.warnings.length &&
@@ -17,9 +17,15 @@ export function canRefreshSection(old: Snapshot, section: string) {
 
 export function mergeInventory(old: Snapshot, next: Snapshot, section: string) {
   if (!canRefreshSection(old, section) || next.warnings.length || next.warningDetails?.length) return undefined;
-  return section === "disks"
-    ? { ...old, disks: next.disks, boundStorage: next.boundStorage }
-    : { ...old, nodes: next.nodes, vms: next.vms };
+  if (section === "disks") return { ...old, disks: next.disks, boundStorage: next.boundStorage };
+  if (section === "compute") return { ...old, nodes: next.nodes, vms: next.vms };
+  const nodes = section === "nodes" ? next.nodes : old.nodes;
+  const arch = new Map(nodes.map(n => [n.name, n.arch]));
+  const vms = (section === "vms" ? next.vms : old.vms).map(vm => {
+    const hostArch = arch.get(vm.node) ?? "";
+    return vm.hostArch === hostArch ? vm : { ...vm, hostArch };
+  });
+  return { ...old, nodes, vms };
 }
 
 export function mergeWorkloads(old: ModuleList, next: ModuleList, kind: string) {
@@ -32,8 +38,26 @@ export function mergeWorkloads(old: ModuleList, next: ModuleList, kind: string) 
 }
 
 // A full read is the recovery path for gaps, mixed batches and unknown keys.
-// Workload polling only backs off once all six watches have bootstrapped.
+// Restricted all-namespace views cannot open a cluster-wide watch. Only
+// back off after complete, identical reads. Retain no copy of the response.
+function pollingCadence() {
+  let every = 1, ticks = 0;
+  return {
+    due() {
+      if (++ticks < every) return false;
+      ticks = 0;
+      return true;
+    },
+    sample(previous?: Pick<ModuleList, "warnings">, next?: Pick<ModuleList, "warnings">) {
+      every = previous && next && !next.warnings.length && JSON.stringify(previous) === JSON.stringify(next)
+        ? Math.min(4, every * 2) : 1;
+      ticks = 0;
+    },
+  };
+}
+
 export function useInventoryEvents(url: string, scope: string, workloads = false, pollOnly = false) {
+  const cadence = useMemo(() => pollOnly ? pollingCadence() : undefined, [url, scope, pollOnly]);
   const [change, setChange] = useState({ revision: 0, filter: "" });
   useEffect(() => {
     if (!url) return;
@@ -58,7 +82,7 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
       }, workloads ? Math.max(700, 5000 - (Date.now() - lastRead)) : 700);
     }
     function connect() {
-      if (pollOnly) return;
+      if (cadence) return;
       const source = new EventSource(url);
       stream = source;
       let reconnecting = false;
@@ -82,7 +106,7 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
               seen.add(key);
               queue(key);
             } else if (!workloads && ["nodes", "vms", "disks"].includes(key)) {
-              queue(key === "disks" ? "disks" : "compute");
+              queue(key);
             } else queue();
           }
         } catch { queue(); }
@@ -101,9 +125,12 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
     }
     function start() {
       active = true;
+      cadence?.sample();
       connect();
       interval = window.setInterval(() => {
-        if (!workloads || seen.size !== kinds.length || Date.now() - lastFull >= 59000) queue();
+        if (cadence) {
+          if (cadence.due()) queue();
+        } else if (!workloads || seen.size !== kinds.length || Date.now() - lastFull >= 59000) queue();
       }, workloads ? 15000 : 60000);
     }
     function visibility() {
@@ -123,6 +150,6 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
       window.removeEventListener("online", visibility);
       window.removeEventListener("offline", visibility);
     };
-  }, [url, scope, workloads, pollOnly]);
-  return { ...change, scope };
+  }, [url, scope, workloads, cadence]);
+  return { ...change, scope, sample: cadence?.sample };
 }

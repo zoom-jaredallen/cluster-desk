@@ -211,6 +211,12 @@ export function refreshTests(test, fixture, base) {
       await overlap(key);
       assert.deepEqual(reads, [null, key, key]);
       if (!workloads) {
+        for (const resource of ["nodes", "vms"]) {
+          const refreshed = page.waitForResponse(matches);
+          await invalidate(resource);
+          await (await refreshed).finished();
+          assert.equal(reads.at(-1), resource);
+        }
         await overlap("nodes", "disks");
         assert.deepEqual(reads.slice(-2), ["disks", null]);
         await overlap(null, "disks"); // Reconnect requires a full read.
@@ -218,6 +224,50 @@ export function refreshTests(test, fixture, base) {
       }
     });
   }
+
+  test("managed workload polling slows only for unchanged healthy views and resumes promptly", async (t) => {
+    const { page } = await fixture(t);
+    await page.clock.install();
+    await mockStreams(page);
+    let name = "steady", reads = 0, sessions = 0;
+    await page.route("**/api/v1/session", (r) => {
+      sessions++;
+      return r.fulfill({ json: {
+        authenticated: true, mode: "managed", username: "operator",
+        role: "viewer", writable: false, writeNamespaces: ["lab"],
+      } });
+    });
+    await page.route("**/api/v1/modules/workloads*", (r) => {
+      reads++;
+      return r.fulfill({ json: {
+        module: "workloads", warnings: [],
+        items: [{ namespace: "lab", kind: "Pod", name, status: "Running", detail: "", fields: {} }],
+      } });
+    });
+    await page.goto(base() + "/#/workloads");
+    const visible = () => page.getByRole("button", { name, exact: true }).waitFor();
+    await visible();
+    async function advance(ms, expected) {
+      await page.clock.runFor(ms);
+      await page.waitForTimeout(100);
+      assert.equal(reads, expected);
+    }
+    await advance(16000, 2);
+    await advance(15000, 2);
+    await advance(15000, 3);
+    name = "changed";
+    await advance(45000, 3);
+    await advance(15000, 4);
+    await visible();
+    await advance(15000, 5);
+    await page.evaluate(() => window.availability(true, true));
+    const before = sessions;
+    await advance(65000, 5);
+    assert.equal(sessions, before);
+    await page.evaluate(() => window.availability(false, true));
+    await advance(1000, 6);
+    assert.equal(sessions, before + 1);
+  });
 
   test("workload refresh recovers fully from a changed role or mismatched kind", async (t) => {
     const { page } = await fixture(t);
@@ -278,13 +328,18 @@ export function refreshTests(test, fixture, base) {
     await page.getByRole("button", { name: "Scale", exact: true }).click();
     await page.getByLabel(/Desired replicas/).fill("2");
     reads.length = 0;
+    const expectReads = (...paths) => Promise.all(paths.map(path =>
+      page.waitForResponse(r => r.request().method() === "GET" &&
+        new URL(r.url()).pathname.endsWith("/" + path))));
+    const afterScale = expectReads("sample", "workloads");
     await page.getByRole("button", { name: "Confirm scale" }).click();
     await page.getByText(/accepted for lab\/sample/).waitFor();
-    await page.waitForLoadState("networkidle");
+    await afterScale;
     assert.deepEqual(reads.sort(), ["sample", "workloads"]);
     reads.length = 0;
+    const afterRefresh = expectReads("capabilities", "session", "workloads");
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await page.waitForLoadState("networkidle");
+    await afterRefresh;
     assert.deepEqual(reads.sort(), ["capabilities", "session", "workloads"]);
   });
 
