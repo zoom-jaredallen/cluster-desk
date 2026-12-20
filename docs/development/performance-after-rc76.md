@@ -191,3 +191,30 @@ Use a two-hour smoke and endurance run for routine development builds. Retain a 
 ### Verification
 
 On 21 December 2026, `make verify-development` passed with Go 1.26.4 and Node 26.3.0. This included Go race detection and vet, contract and chart checks, 64 frontend unit tests, 310 main browser tests and the certificate and developer suites. The Linux AMD64 cross-compile passed. RC79 has no live performance results yet.
+
+## RC78 two-hour Pi5 qualification
+
+Run this check after the earlier 24-hour observation, RC78 image verification and deployed smoke tests have passed. The observer uses its own systemd unit, directory and clock. Keep all lab configuration and archives outside Git. Check the current context, node, SSD mounts, cluster UID, deployment UID, image digest, controller baseline and bound PVC before and after. Allow no additional pod replacements, restarts, pressure, expired leases, slow SQL, OOM events or failed ingress checks. Preserve historical controller restart counts.
+
+| Elapsed time | Activity |
+|---|---|
+| 0–10 minutes | Observe idle CPU and memory. |
+| Minutes 10, 15, …, 105 | Run 20 cycles in one isolated Chrome session. Refresh Dashboard, switch Workloads from a specific namespace to all namespaces, page if possible, disconnect and reconnect the browser, then open Marketplace Discover, Installed and Discover again. |
+| 110–120 minutes | Close Chrome and compare recovery with the idle baseline. |
+| After 120 minutes | Collect the raw records and independently check the full window before allowing RC79. |
+
+Use a dedicated test identity that can read inventory, workloads in the target namespace and across namespaces, and the Marketplace. It needs no write access. Use the real HTTPS origin and the expected versioned browser entry script. A local login file must contain string fields `username` and `password`, belong to the running user and have mode 0600. Keep it out of the checkout. The alternative `interactive` opens a temporary browser for one sign-in. The runner blocks cross-origin requests and all writes except one password sign-in. Browser reports contain timings and counts. Session cookies disappear when the isolated context closes.
+
+The lab coordinator supplies a unique private evidence directory, a pinned host observer and the following commands. Run Chrome from the workstation with `CHROME_BIN` set. Begin the browser runner immediately after the host creates its window. It waits for the scheduled offset. Keep the workstation awake and connected.
+
+```sh
+node web/scripts/run-endurance.mjs "$ORIGIN" "$RUN" "$LOGIN_FILE" "$EXPECTED_ASSET" "$NAMESPACE"
+# After collecting the completed host window, result and samples in the same directory
+python3 -B scripts/endurance/gate.py "$RUN" "$EXPECTED_COMMIT"
+```
+
+Require 241 consecutive 30-second samples including both endpoints, 25 five-minute checks with HTTP 200 for health and 401 for unauthenticated inventory, and 20 on-time cycles with successful API responses and UI assertions. Stop on an activity gap, changed identity, incorrect build, unexpected write, browser error or invalid response. Require working set below 192 MiB and at most 16 MiB median growth between hours. Keep the 80 °C limit, 512 MiB minimum available memory and 5 GiB minimum free space. Only the live runner qualifies. Fixture smoke results cannot promote a build.
+
+After a pass, verify that the observed RC78 pod is still running. Recheck the private RC79 image archive and manifest, then conditionally patch only the console image. Verify readiness, protected access, controller and PVC continuity, deployed assets and the unchanged Marketplace captures. Restore RC78 if the new console fails rollout. Preserve both test archives. No app changes or public release are part of this step.
+
+For local checks use `python3 -B -m unittest discover -s scripts/endurance` and, from the built web directory, `node --test --test-name-pattern='endurance browser' tests/browser.test.mjs`. Fixture runs cover authentication and repeated journeys on both RC78 and RC79. They provide no live endurance evidence.
