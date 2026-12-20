@@ -38,7 +38,6 @@ import {
   title,
   type Power,
 } from "./vm-operations";
-import "./vm-toolbar.css";
 
 type Props = {
   hidden?: number;

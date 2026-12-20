@@ -52,6 +52,7 @@ type Props = {
   inventory?: Snapshot;
   workloads?: ModuleList;
   revision: number;
+  readScope: string;
   enabled: boolean;
   actions: Hit[];
   children: ReactNode;
@@ -115,6 +116,7 @@ function useDeskNavigation({
   inventory,
   workloads,
   revision,
+  readScope,
   enabled,
   actions,
 }: Props) {
@@ -149,7 +151,7 @@ function useDeskNavigation({
       ? "/api/v1/inventory" + suffix
       : "",
     revision,
-    undefined,
+    readScope,
     12000,
   );
   const apps = useData<ModuleList>(
@@ -157,25 +159,25 @@ function useDeskNavigation({
       ? "/api/v1/modules/workloads" + suffix
       : "",
     revision,
-    undefined,
+    readScope,
     12000,
   );
   const pvc = useData<StorageClaimList>(
     requested("storage") ? "/api/v1/storage/claims" + suffix : "",
     revision,
-    undefined,
+    readScope,
     12000,
   );
   const cert = useData<CertificateList>(
     requested("certificates") ? "/api/v1/certificates" + suffix : "",
     revision,
-    undefined,
+    readScope,
     12000,
   );
   const namespaces = useData<ManagedList>(
     requested("namespaces") ? scopeURL : "",
     revision,
-    undefined,
+    readScope,
     12000,
   );
   const providers = [inv, apps, pvc, cert, namespaces];

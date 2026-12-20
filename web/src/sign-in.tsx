@@ -1,3 +1,4 @@
+import { welcomeCode, clearWelcomeCode } from "./welcome-code";
 import { applicationName } from "./brand";
 import { DeskMark } from "./desk-mark";
 import { useEffect, useRef, useState } from "react";
@@ -35,17 +36,6 @@ function codeFrom(value: string) {
   const m = /#code=([A-Za-z0-9-]+)\s*$/.exec(v);
   return m ? m[1] : v;
 }
-
-// The welcome link carries the one-time code in the fragment, which the
-// browser never sends. Read it once at load and clear the address so the code
-// stays out of history, bookmarks and the hash router.
-function takeWelcomeCode() {
-  if (typeof location === "undefined") return "";
-  const m = /^#code=(cd-setup-[A-Za-z0-9-]+)$/.exec(location.hash);
-  if (location.pathname === "/welcome" || m) history.replaceState(null, "", "/");
-  return m ? m[1] : "";
-}
-let welcomeCode = takeWelcomeCode();
 
 type Failure = { status: number; message: string; retry: number };
 type Alert =
@@ -507,7 +497,7 @@ function Welcome({
         username: username.trim(),
         password,
       });
-      welcomeCode = "";
+      clearWelcomeCode();
       if (r) onCreated(r);
     } catch (err) {
       const f = failure(err);
@@ -517,7 +507,7 @@ function Welcome({
       } else if (f.status === 403 && !askCode && !codeFrom(code)) {
         setExpired(true);
       } else if (f.status === 403) {
-        welcomeCode = "";
+        clearWelcomeCode();
         setCode("");
         setAskCode(true);
         setAlert({
@@ -627,7 +617,7 @@ function SetupForm({
         username: username.trim(),
         password,
       });
-      welcomeCode = "";
+      clearWelcomeCode();
       if (r) onCreated(r);
     } catch (err) {
       const f = failure(err);

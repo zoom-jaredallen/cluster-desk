@@ -1,11 +1,13 @@
 type Options = {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
+  vmUID?: string;
+  timeoutMs?: number;
   body?: unknown;
   signal?: AbortSignal;
   failure: (status: number, message: string) => Error;
 };
 
-function errorMessage(data: unknown): string {
+export function errorMessage(data: unknown): string {
   if (!data || typeof data !== "object") return "";
   const nested = "error" in data ? data.error : undefined;
   const message = "message" in data ? data.message : undefined;
@@ -24,10 +26,10 @@ function unavailable(read: boolean, reason: string) {
 }
 
 // Single attempt. A lost response does not mean the change failed.
-export async function requestJSON<T>(url: string, options: Options): Promise<T> {
+async function exchange(url: string, options: Options, acknowledgement: boolean) {
   const { method, body, signal, failure } = options;
   signal?.throwIfAborted();
-  const deadline = AbortSignal.timeout(30_000);
+  const deadline = AbortSignal.timeout(options.timeoutMs ?? 30_000);
   const read = method === "GET";
   const init: RequestInit = {
     method,
@@ -35,9 +37,11 @@ export async function requestJSON<T>(url: string, options: Options): Promise<T> 
     cache: "no-store",
     redirect: "error",
     signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-    headers: read
-      ? { Accept: "application/json" }
-      : { "Content-Type": "application/json", "X-ClusterDesk-Request": "1" },
+    headers: {
+      Accept: "application/json",
+      ...(options.vmUID !== undefined && { "X-ClusterDesk-VM-UID": options.vmUID }),
+      ...(!read && { "Content-Type": "application/json", "X-ClusterDesk-Request": "1" }),
+    },
     body: read ? undefined : JSON.stringify(body),
   };
   let response: Response;
@@ -48,6 +52,10 @@ export async function requestJSON<T>(url: string, options: Options): Promise<T> 
     deadline.throwIfAborted();
     if (response.status === 401)
       window.dispatchEvent(new Event("clusterdesk-session-expired"));
+    if (response.ok && acknowledgement) {
+      await response.body?.cancel().catch(() => {});
+      return;
+    }
     data = await response.json().catch(() => null);
     signal?.throwIfAborted();
     deadline.throwIfAborted();
@@ -58,5 +66,17 @@ export async function requestJSON<T>(url: string, options: Options): Promise<T> 
   if (!response.ok) throw failure(response.status, errorMessage(data));
   if (!data || typeof data !== "object" || Array.isArray(data))
     throw unavailable(read, "The server returned an invalid response.");
-  return data as T;
+  return data;
+}
+
+// Callers that need a result must never accept an empty success response.
+export async function requestJSON<T>(url: string, options: Options): Promise<T> {
+  return await exchange(url, options, false) as T;
+}
+
+export async function sendChange(
+  url: string,
+  options: Options & { method: "POST" | "PATCH" | "DELETE" },
+): Promise<void> {
+  await exchange(url, options, true);
 }

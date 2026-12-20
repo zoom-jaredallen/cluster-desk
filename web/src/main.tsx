@@ -1,4 +1,6 @@
-import { useVisibleRefresh } from "./use-visible-refresh";
+import "./welcome-code";
+import { useConsoleSession } from "./use-console-session";
+import { useConsoleInventory, useModuleInventory } from "./use-console-inventory";
 import { marketTab, marketURL } from "./market-navigation";
 import type { LauncherInventory } from "./api/generated";
 import { DeskMark } from "./desk-mark";
@@ -18,7 +20,6 @@ import { NamespaceScope } from "./namespace-scope";
 import { sections, guidance } from "./platform-sections";
 import "./platform.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ModuleAccess } from "./module-access";
 import { createRoot } from "react-dom/client";
 import {
   LayoutGrid,
@@ -60,13 +61,10 @@ import {
   X,
 } from "lucide-react";
 import { HeaderTarget, Warnings } from "./components";
-import { useHistory } from "./history-view";
 import { snapshotDirectoryLink } from "./storage-navigation";
-import { totalOrUnknown } from "./model";
 import { BlankDiskDrawer } from "./guest-packages";
 import { ImportDrawer } from "./guest-packages";
 import { Dashboard } from "./dashboard";
-import { Catalog } from "./catalog";
 import {
   inventoryURL,
   resolveResource,
@@ -78,22 +76,14 @@ import { CreateVM } from "./guest-packages";
 import { PoolsDrawer } from "./guest-packages";
 import { AttachDrawer, UploadDrawer } from "./guest-packages";
 import type { KnownDisk } from "./actions";
-import {
-  useInventoryEvents,
-  canRefreshSection,
-  mergeInventory,
-  mergeWorkloads,
-} from "./use-inventory-events";
 import { useData } from "./use-data";
-import { SignIn, SignInBar, Handover } from "./sign-in";
-import type { SignInNotice } from "./sign-in";
-import type { TemporaryPassword } from "./api/generated";
 import { pages, namespaced } from "./model";
-import type { Snapshot, Page, Disk, ModuleList } from "./model";
+import type { Page, Disk } from "./model";
+// Tool buttons and their portal tooltips are shared across workspaces.
+import "./vm-toolbar.css";
 import "./style.css";
 import type {
   Capabilities,
-  Identity as Session,
   ActivityReport,
 } from "./api/generated";
 import { canWrite, canAdminister } from "./access";
@@ -124,6 +114,21 @@ function onDemand<T extends object>(
     );
   };
 }
+const SignIn = onDemand<Parameters<typeof import("./sign-in").SignIn>[0]>(
+  () => import("./sign-in").then((m) => ({ default: m.SignIn })),
+);
+const SignInBar = onDemand<Record<string, never>>(
+  () => import("./sign-in").then((m) => ({ default: m.SignInBar })),
+);
+const Handover = onDemand<Parameters<typeof import("./sign-in").Handover>[0]>(
+  () => import("./sign-in").then((m) => ({ default: m.Handover })),
+);
+const Catalog = onDemand<Parameters<typeof import("./catalog").Catalog>[0]>(
+  () => import("./catalog").then((m) => ({ default: m.Catalog })),
+);
+const ModuleAccess = onDemand<Parameters<typeof import("./module-access").ModuleAccess>[0]>(
+  () => import("./module-access").then((m) => ({ default: m.ModuleAccess })),
+);
 const Platform = onDemand<Parameters<typeof import("./platform").Platform>[0]>(
   () => import("./platform").then((m) => ({ default: m.Platform })),
 );
@@ -244,7 +249,6 @@ function networkBack(page: "ingresses") {
     q.delete(k);
   return "#/" + page + (q.size ? "?" + q : "");
 }
-const empty: Snapshot = { vms: [], nodes: [], disks: [], warnings: [] };
 const DeskSettings = lazy(() => import("./desk-settings"));
 const descriptions: Partial<Record<Page, string>> = {
   settings: "Personal preferences and application storage",
@@ -439,49 +443,10 @@ function App() {
       if (narrow.matches) openNav.current?.focus();
     };
   }, [menu]);
-  const [sessionRevision, checkSession] = useState(0);
-  useVisibleRefresh(60_000, () => checkSession(v => v + 1), true);
-  useEffect(() => {
-    const check = () => checkSession(v => v + 1);
-    window.addEventListener("clusterdesk-session-expired", check);
-    return () => window.removeEventListener("clusterdesk-session-expired", check);
-  }, []);
-  const session = useData<Session>(
-    "/api/v1/session",
-    revision + sessionRevision,
-  );
-  // Built-in accounts sign in inside the shell. Remember how a session ended.
-  const [ended, setEnded] = useState<SignInNotice>(() => {
-    try {
-      return sessionStorage.getItem("cd-signed-out") ? "signedout" : null;
-    } catch {
-      return null;
-    }
-  });
-  const [handover, setHandover] = useState<TemporaryPassword[]>([]);
-  const [arrive, setArrive] = useState(false);
-  const signedIn = useRef(false);
-  useEffect(() => {
-    const now = session.data?.authenticated;
-    if (now === true) {
-      try {
-        sessionStorage.removeItem("cd-signed-out");
-      } catch {}
-      signedIn.current = true;
-    } else if (now === false && signedIn.current) {
-      signedIn.current = false;
-      if (session.data?.authMethod === "password") setEnded("expired");
-    }
-  }, [session.data?.authenticated]);
-  const enabled =
-    !!session.data &&
-    session.data.authenticated !== false &&
-    handover.length === 0;
-  useEffect(() => {
-    if (!arrive || !enabled) return;
-    const t = window.setTimeout(() => setArrive(false), 1000);
-    return () => window.clearTimeout(t);
-  }, [arrive, enabled]);
+  const {
+    session, sessionRevision, enabled, arrive, handover, ended, signIn, finishHandover,
+    sessionKey, readScope, clusterID, actor,
+  } = useConsoleSession(revision);
   useEffect(() => {
     if (!enabled) {
       setSheet(null);
@@ -490,7 +455,7 @@ function App() {
   }, [enabled]);
   const cap = useData<Capabilities>(
     enabled ? "/api/v1/capabilities" : "",
-    revision,
+    revision, readScope,
   );
   const platform = Object.hasOwn(sections, page)
     ? (page as keyof typeof sections)
@@ -499,7 +464,7 @@ function App() {
   const activityPage = page === "activity";
   const activity = useData<ActivityReport>(
     enabled && activityPage ? "/api/v1/activity" : "",
-    revision + sessionRevision,
+    revision + sessionRevision, readScope,
   );
   const moduleID = page.startsWith("module/") ? page.slice(7) : page;
   const optional =
@@ -645,118 +610,17 @@ function App() {
     !personal &&
     page !== "settings" &&
     !activityPage;
-  const clusterID = session.data?.clusterName || location.hostname;
-  const actor = enabled
-    ? JSON.stringify([
-        session.data?.mode,
-        session.data?.profileID,
-        session.data?.username,
-      ])
-    : "";
-  const sessionKey = JSON.stringify([clusterID, actor]);
-  const readScope = JSON.stringify([
-    sessionKey,
-    session.data?.role,
-    session.data?.writable,
-    session.data?.allNamespaceAdmin,
-    session.data?.writeNamespaces,
-  ]);
-  const inventoryChange = useInventoryEvents(
-    needsInventory ? "/api/v1/events" + namespaced(namespace) : "",
-    readScope,
-  );
-  const watchRevision = inventoryChange.revision;
-  const [workloadRevision, refreshWorkloads] = useState(0);
-  const workloadChange = useInventoryEvents(
-    enabled && page === "workloads" && known.has("workloads") && !sheet
-      ? "/api/v1/events?topic=workloads" +
-          (namespace ? "&namespace=" + encodeURIComponent(namespace) : "")
-      : "",
-    readScope,
-    true,
-    session.data?.mode === "managed" &&
-      !session.data.allNamespaceAdmin &&
-      !namespace,
-  );
-  const inv = useData<Snapshot>(
-    needsInventory ? "/api/v1/inventory" + namespaced(namespace) : "",
-    revision,
-    {
-      ...inventoryChange,
-      parameter: "section",
-      canMerge: canRefreshSection,
-      merge: mergeInventory,
-    },
-  );
-  const [viewerPosition, setViewerPosition] = useState<{
-    scope: string;
-    tokens: string[];
-  }>({ scope: "", tokens: [] });
-  const pagedViewer = page.startsWith("module/");
-  const viewerScope = JSON.stringify([page, namespace, readScope, revision]);
-  // Leaving a viewer invalidates its cursor even if we later return.
-  useEffect(() => {
-    if (viewerPosition.tokens.length && viewerPosition.scope !== viewerScope)
-      setViewerPosition({ scope: viewerScope, tokens: [] });
-  }, [viewerScope, viewerPosition]);
-  function moveBatch(tokens: string[]) {
-    // Keep the batch-local filters and sort, start at its first local page.
-    const [path, query] = location.hash.split("?");
-    const params = new URLSearchParams(query);
-    if (params.has("page")) {
-      params.delete("page");
-      window.history.replaceState(
-        window.history.state,
-        "",
-        path + (params.size ? "?" + params : ""),
-      );
-    }
-    setViewerPosition({ scope: viewerScope, tokens });
-  }
-  const tokens =
-    viewerPosition.scope === viewerScope ? viewerPosition.tokens : [];
-  const token = tokens[tokens.length - 1] || "";
-  const viewerPage = pagedViewer
-    ? (namespace ? "&" : "?") +
-      "page=viewer" +
-      (token ? "&cursor=" + encodeURIComponent(token) : "")
-    : "";
-  const mod = useData<ModuleList>(
-    enabled &&
-      optional &&
-      (!observePage || proxyViewer) &&
-      !certificateWorkspace &&
-      known.has(moduleID)
-      ? "/api/v1/modules/" +
-          encodeURIComponent(moduleID) +
-          namespaced(namespace) +
-          viewerPage
-      : "",
-    revision + (page === "workloads" ? workloadRevision : 0),
-    page === "workloads"
-      ? {
-          ...workloadChange,
-          parameter: "kind",
-          canMerge: (old) => !old.warnings.length,
-          merge: mergeWorkloads,
-        }
-      : undefined,
-  );
-  const result = activityPage ? activity : optional ? mod : inv,
-    s = inv.data || empty;
-  const history = useHistory(
-    enabled && inv.data && !inv.error ? "inventory/" + namespace : "",
-    inv.sampled?.getTime() ?? NaN,
-    [
-      totalOrUnknown(s.nodes.map((n) => n.cpuUsedCores)),
-      totalOrUnknown(s.nodes.map((n) => n.memoryUsedGiB)),
-      s.boundStorage?.length
-        ? totalOrUnknown(s.boundStorage.map((row) => row.requestedGiB))
-        : s.boundStorage
-          ? 0
-          : null,
-    ],
-  );
+  const { inv, snapshot: s, history, totals, refreshInventory, inventoryRevision } =
+    useConsoleInventory(needsInventory, namespace, readScope, revision);
+  const { mod, tokens, token, pagedViewer, moveBatch, refreshModule, moduleRevision } =
+    useModuleInventory({
+      page, namespace, readScope, revision,
+      moduleID: enabled && optional && (!observePage || proxyViewer) &&
+        !certificateWorkspace && known.has(moduleID) ? moduleID : "",
+      watch: !sheet,
+      pollOnly: session.data?.mode === "managed" && !session.data.allNamespaceAdmin && !namespace,
+    });
+  const result = activityPage ? activity : optional ? mod : inv;
   const activeItem = itemPage
     ? resolveResource(page, networkQuery, s, mod.data?.items || [])
     : undefined;
@@ -800,7 +664,7 @@ function App() {
     navigate(resourceURL(destination, selection, q), message);
   };
   function diskDone(message: string, disk?: KnownDisk, removed = false) {
-    setRev((v) => v + 1);
+    refreshInventory();
     let q =
       page === "disks"
         ? new URLSearchParams(location.hash.split("?")[1])
@@ -831,13 +695,13 @@ function App() {
       featureEnabled("disks") &&
       session.data?.uploadConfigured === true;
   const workloadDone = (message: string, removed = false) => {
-    refreshWorkloads((v) => v + 1);
+    refreshModule();
     navigate(removed ? parentURL : location.hash, message);
   };
   const vmDone = (message: string) => {
     setSheet(null);
     setNotice(message);
-    setRev((v) => v + 1);
+    refreshInventory();
   };
   const sourceDisk = sheet?.type === "create" ? sheet.source : undefined;
   const login = session.data?.authenticated === false,
@@ -854,7 +718,7 @@ function App() {
     (session.data?.mode !== "managed" || manageApps)
       ? "/api/v1/launcher" + namespaced(namespace)
       : "";
-  const launcher = useData<LauncherInventory>(launcherURL, revision);
+  const launcher = useData<LauncherInventory>(launcherURL, revision, readScope);
   // Keep the display name when navigating away from the launcher. Never use
   // a changing node label to identify the account or its saved preferences.
   const [nodeHint, setNodeHint] = useState({ key: "", name: "" });
@@ -1282,10 +1146,7 @@ function App() {
             handover.length > 0 ? (
               <Handover
                 accounts={handover}
-                onDone={() => {
-                  setHandover([]);
-                  setArrive(true);
-                }}
+                onDone={finishHandover}
               />
             ) : (
               <SignIn
@@ -1297,20 +1158,7 @@ function App() {
                     ? [pageName, namespace].filter(Boolean).join(" in ")
                     : undefined
                 }
-                onSetup={(accounts) => {
-                  setEnded(null);
-                  setHandover(accounts);
-                  checkSession((v) => v + 1);
-                }}
-                onDone={() => {
-                  setEnded(null);
-                  setArrive(true);
-                  checkSession((v) => v + 1);
-                }}
-                onSignOut={() => {
-                  setEnded("signedout");
-                  checkSession((v) => v + 1);
-                }}
+                {...signIn}
               />
             )
           ) : (
@@ -1658,7 +1506,7 @@ function App() {
                 <VirtualNetworks
                   key={namespace}
                   namespace={namespace}
-                  revision={revision + watchRevision}
+                  revision={inventoryRevision}
                   vms={inv.data?.vms}
                   partial={
                     !!inv.error ||
@@ -1856,8 +1704,8 @@ function App() {
                         storageEnabled={storageEnabled}
                         guestsEnabled={featureEnabled("vms")}
                         canUpload={session.data?.uploadConfigured === true}
-                        revision={revision}
-                        refresh={() => setRev((v) => v + 1)}
+                        revision={optional ? moduleRevision : inventoryRevision}
+                        refresh={optional ? refreshModule : refreshInventory}
                         edit={setSheet}
                         diskDone={diskDone}
                         workloadDone={workloadDone}
@@ -1883,6 +1731,7 @@ function App() {
                     <Dashboard
                       monitoring={operationsEnabled}
                       history={history}
+                      totals={totals}
                       vmDetail={(vm) => pick({ type: "vms", item: vm })}
                       featureEnabled={featureEnabled}
                       snapshot={s}
@@ -1903,7 +1752,7 @@ function App() {
                       canManage={(ns) =>
                         canWrite(session.data, ns) && !moduleMissing
                       }
-                      refresh={() => setRev((v) => v + 1)}
+                      refresh={refreshInventory}
                       panel={(vm, pane) => (
                         <VMPanels
                           vm={vm}
@@ -1962,7 +1811,7 @@ function App() {
                         items={mod.data?.items || []}
                         select={pick}
                         canManage={(ns) => canWrite(session.data, ns)}
-                        refresh={() => setRev((v) => v + 1)}
+                        refresh={optional ? refreshModule : refreshInventory}
                       />
                     </>
                   )}
@@ -1979,7 +1828,7 @@ function App() {
           namespace={namespace}
           choices={s.vms.map((v) => v.namespace)}
           close={() => setSheet(null)}
-          refresh={() => setRev((n) => n + 1)}
+          refresh={refreshInventory}
         />
       )}
       {enabled && !moduleMissing && sheet?.type === "access" && (
@@ -2084,7 +1933,7 @@ function App() {
                   ? "#/vms" + namespaced(ns)
                   : location.hash;
               navigate(destination, name + " created in " + ns + ".");
-              setRev((v) => v + 1);
+              refreshInventory();
             }}
           />
         )}
@@ -2127,7 +1976,7 @@ function App() {
             resume={sheet.resume}
             onClose={() => {
               setSheet(null);
-              setRev((v) => v + 1);
+              refreshInventory();
             }}
             onDone={(d, ready) =>
               diskDone(ready ? d.name + " is ready." : "", d)
@@ -2144,7 +1993,7 @@ function App() {
             onClose={() => setSheet(null)}
             onDone={(v) => {
               const diskName = sheet.disk.name;
-              setRev((r) => r + 1);
+              refreshInventory();
               pick(
                 {
                   type: "vms",
@@ -2168,6 +2017,9 @@ function App() {
       >
         <AppearanceProvider enabled={enabled} revision={session.data?.appearanceRevision}>
         <VMTasks
+          inventory={inv}
+          refreshInventory={refreshInventory}
+          readScope={readScope}
           background={enabled && featureEnabled("vms") && session.data?.backgroundPower}
           persistent={session.data?.persistentState}
           key={
@@ -2184,6 +2036,7 @@ function App() {
           longhorn={enabled && page === "longhorn" && (session.data?.mode === "local" || !!session.data?.allNamespaceAdmin)}
         >
           <DeskNavigation
+            readScope={readScope}
             enabled={enabled}
             page={page}
             ns={context}

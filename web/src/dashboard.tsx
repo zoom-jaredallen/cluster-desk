@@ -14,7 +14,7 @@ import {
   Server,
 } from "lucide-react";
 import type { Host, Snapshot, Page } from "./model";
-import { fmt, totalOrUnknown } from "./model";
+import { fmt } from "./model";
 import { Badge, Jump, Meter } from "./components";
 function storageSize(gib: number) {
   return gib >= 1024 ? fmt(gib / 1024) + " TiB" : fmt(gib) + " GiB";
@@ -85,6 +85,7 @@ function HostTable({ rows, nodeDetail }: {
 export function Dashboard({
   monitoring,
   history,
+  totals,
   snapshot,
   featureEnabled,
   go,
@@ -94,6 +95,7 @@ export function Dashboard({
 }: {
   monitoring?: boolean;
   history: Sample[];
+  totals: Record<"cpu" | "cores" | "memory" | "capacity" | "requested", number | null>;
   snapshot: Snapshot;
   featureEnabled: (id: string) => boolean;
   go: (p: Page) => void;
@@ -139,15 +141,7 @@ export function Dashboard({
     : n.every((h) => h.capacityBasis === "capacity")
       ? "node capacity"
       : "reported capacity";
-  const cpu = totalOrUnknown(n.map((h) => h.cpuUsedCores)),
-    cores = totalOrUnknown(n.map((h) => h.cpuCores));
-  const memory = totalOrUnknown(n.map((h) => h.memoryUsedGiB)),
-    capacity = totalOrUnknown(n.map((h) => h.memoryGiB));
-  const requested = s.boundStorage?.length
-    ? totalOrUnknown(s.boundStorage.map((row) => row.requestedGiB))
-    : s.boundStorage
-      ? 0
-      : null;
+  const { cpu, cores, memory, capacity, requested } = totals;
   const run = s.vms.filter((v) => v.status === "Running").length;
   return (
     <>

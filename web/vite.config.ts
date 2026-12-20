@@ -26,7 +26,13 @@ export default defineConfig(async ({ command }) => {
         output: {
           codeSplitting: {
             groups: [
-              { name: "icons", test: /node_modules\/lucide-react\// },
+              // Keep the standalone console independent of the React application.
+              {
+                name: "appearance-runtime",
+                test: /src\/(?:preference-key|appearance-runtime)\.ts$|vite\/preload-helper/,
+                priority: 20,
+              },
+              { name: "app", test: /src\/main\.tsx$/, priority: 10 },
               {
                 name: "navigation",
                 test: /src\/(?:vm-route|resource-route|group-route|certificate-navigation|dns-navigation|diagnostics-navigation|load-balancer-route|storage-navigation)\.ts$/,

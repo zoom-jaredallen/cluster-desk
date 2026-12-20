@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { PermissionButton } from "./permission-button";
 import {
   RecoveryDiskEvidence,
@@ -25,28 +26,15 @@ async function request(
   change?: RecoveryRequest,
   signal?: AbortSignal,
 ) {
-  const response = await fetch(url, {
-    method: change ? "POST" : "GET",
-    signal,
-    cache: "no-store",
-    headers: {
-      "X-ClusterDesk-VM-UID": uid,
-      ...(change && {
-        "X-ClusterDesk-Request": "1",
-        "Content-Type": "application/json",
-      }),
-    },
-    body: change && JSON.stringify(change),
-  });
-  if (!response.ok) {
-    if (response.status === 401)
-      window.dispatchEvent(new Event("clusterdesk-session-expired"));
-    const error = await response.json().catch(() => ({}));
-    throw Error(
-      error.message || `Recovery request failed (${response.status})`,
-    );
+  const options = {
+    vmUID: uid, signal,
+    failure: (status: number, message: string) => Error(message || `Recovery request failed (${status})`),
+  };
+  if (change) {
+    await sendChange(url, { ...options, method: "POST", body: change });
+    return;
   }
-  return response;
+  return requestJSON<VMRecovery>(url, { ...options, method: "GET" });
 }
 
 export function Recovery({ vm, writable, admin }: Props) {
@@ -82,14 +70,13 @@ function RecoveryPanel({ vm, writable, admin }: Props) {
     async function read() {
       try {
         if (!document.hidden) {
-          const response = await request(
+          const data = await request(
             url,
             vm.uid,
             undefined,
             controller.signal,
           );
-          const data: VMRecovery = await response.json();
-          if (!controller.signal.aborted) {
+          if (data && !controller.signal.aborted) {
             setReport(data);
             setLoadError("");
           }

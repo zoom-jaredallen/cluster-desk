@@ -1,10 +1,13 @@
+import { errorMessage } from "./json-request";
 import { useEffect, useRef, useState } from "react";
-type Result<T> = {
+export type Result<T> = {
   url: string;
   data?: T;
   error?: string;
   status?: number;
   sampled?: Date;
+  // A partial update can retain older rows. Only certify a complete read.
+  fullReadStarted?: number;
   busy: boolean;
 };
 type Incremental<T> = {
@@ -19,11 +22,12 @@ type Incremental<T> = {
 export function useData<T>(
   url: string,
   revision: number,
-  change?: Incremental<T>,
+  source?: Incremental<T> | string,
   timeoutMs = 0,
   retryGateway = false,
 ): Result<T> {
-  const scope = change?.scope;
+  const change = typeof source === "string" ? undefined : source;
+  const scope = typeof source === "string" ? source : source?.scope;
   const [result, setResult] = useState<Result<T> & { scope?: string }>({
     url, scope, busy: true,
   });
@@ -47,6 +51,7 @@ export function useData<T>(
         return;
       }
       running = true;
+      const started = Date.now();
       setResult((old) =>
         old.url === url && old.scope === scope
           ? { ...old, error: undefined, busy: true }
@@ -95,10 +100,7 @@ export function useData<T>(
           )
             window.dispatchEvent(new Event("clusterdesk-session-expired"));
           const detail = await response.json().catch(() => ({}));
-          const message =
-            detail.message ||
-            detail.error?.message ||
-            (typeof detail.error === "string" ? detail.error : "");
+          const message = errorMessage(detail);
           throw new Error(
             [response.status + " " + response.statusText, message]
               .filter(Boolean)
@@ -119,7 +121,10 @@ export function useData<T>(
         if (controller.signal.aborted) return;
         change?.sample?.(current, data);
         current = data;
-        setResult({ url, scope, data, busy: false, sampled: new Date() });
+        setResult({
+          url, scope, data, busy: false, sampled: new Date(),
+          fullReadStarted: partial ? undefined : started,
+        });
       } catch (e) {
         if (!controller.signal.aborted) change?.sample?.();
         current = undefined;

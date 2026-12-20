@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { PersistentEFI, firmwareLabels, useStateStorage } from "./boot";
 import { useEffect, useState } from "react";
 import type { VM, VMSettings, VMSettingsChange } from "./api/generated";
@@ -9,25 +10,15 @@ async function request(
   signal?: AbortSignal,
 ) {
   const url = `/api/v1/namespaces/${encodeURIComponent(vm.namespace)}/vms/${encodeURIComponent(vm.name)}/settings`;
-  const response = await fetch(url, {
-    method: change ? "PATCH" : "GET",
-    signal,
-    headers: {
-      "X-ClusterDesk-VM-UID": vm.uid,
-      ...(change && {
-        "X-ClusterDesk-Request": "1",
-        "Content-Type": "application/json",
-      }),
-    },
-    body: change && JSON.stringify(change),
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw Error(
-      body.message || `VM settings request failed (${response.status})`,
-    );
+  const options = {
+    vmUID: vm.uid, signal,
+    failure: (status: number, message: string) => Error(message || `VM settings request failed (${status})`),
+  };
+  if (change) {
+    await sendChange(url, { ...options, method: "PATCH", body: change });
+    return;
   }
-  return response;
+  return requestJSON<VMSettings>(url, { ...options, method: "GET" });
 }
 
 type Props = {
@@ -43,7 +34,6 @@ export function VMSettingsEditor(props: Props) {
   useEffect(() => {
     const controller = new AbortController();
     void request({ namespace, name, uid }, undefined, controller.signal)
-      .then((response) => response.json())
       .then(setSettings)
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);

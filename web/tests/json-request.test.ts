@@ -10,6 +10,7 @@ const resolver = registerHooks({
 });
 const { request, readInventory } = await import("../src/dns-api.ts");
 const { submit, WorkloadValidationError } = await import("../src/workload-api.ts");
+const { post: commit } = await import("../src/git-request.ts");
 resolver.deregister();
 
 test("DNS reads and reviewed changes keep paths, headers and confirmation", async (t) => {
@@ -123,4 +124,32 @@ test("an empty or malformed success cannot confirm a change", async (t) => {
   fetch.mock.mockImplementation(async () => new Response("<html>proxy</html>"));
   await assert.rejects(submit("/actions", {}), /Outcome unknown.*before retrying/);
   assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("VM changes accept empty acknowledgements and preserve identity without replay", async t => {
+  const { sendChange, requestJSON } = await import("../src/json-request.ts");
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    new Response(null, { status: 204 }));
+  const failure = (status, message) => Error(status + " " + message);
+  for (const method of ["PATCH", "DELETE"]) {
+    await sendChange("/vm", { method, body: { name: "test" }, vmUID: "original", failure });
+    const init = fetch.mock.calls.at(-1).arguments[1];
+    assert.equal(init.method, method);
+    assert.equal(init.headers["X-ClusterDesk-VM-UID"], "original");
+    assert.equal(init.headers["X-ClusterDesk-Request"], "1");
+    assert.equal(init.redirect, "error");
+  }
+  await assert.rejects(requestJSON("/vm", { method:"GET", vmUID:"original", failure }), /invalid response/);
+  assert.equal(fetch.mock.calls.at(-1).arguments[1].headers["X-ClusterDesk-VM-UID"], "original");
+  fetch.mock.mockImplementation(async () => { throw Error("lost"); });
+  await assert.rejects(sendChange("/vm", { method:"DELETE", body: {}, failure }), /Outcome unknown/);
+  assert.equal(fetch.mock.callCount(), 4);
+});
+
+test("Git changes preserve VM identity and surface nested failures", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: { message: "Branch moved" } }, {status:409}));
+  await assert.rejects(commit("/git", {}, "original"), /Branch moved/);
+  assert.equal(fetch.mock.calls[0].arguments[1].headers["X-ClusterDesk-VM-UID"], "original");
+  assert.equal(fetch.mock.callCount(), 1);
 });

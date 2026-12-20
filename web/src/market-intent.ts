@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import type {
   ApplicationAnswer,
   ApplicationDetail,
@@ -180,30 +181,12 @@ export async function request<T>(
   body: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-ClusterDesk-Request": "1",
-    },
-    credentials: "same-origin",
-    cache: "no-store",
-    body: JSON.stringify(body),
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
-      : AbortSignal.timeout(30000),
+  return requestJSON<T>(url, {
+    method: "POST", body, signal,
+    failure: (status, message) => new ResponseError(
+      status, message || "Could not verify this request. Check the cluster and try again.",
+    ),
   });
-  const result = await response.json().catch(() => null);
-  if (response.status === 401)
-    window.dispatchEvent(new Event("clusterdesk-session-expired"));
-  if (!response.ok || !result)
-    throw new ResponseError(
-      response.status,
-      result?.message ||
-        result?.error?.message ||
-        "Could not verify this request. Check the cluster and try again.",
-    );
-  return result;
 }
 export class ResponseError extends Error {
   status: number;

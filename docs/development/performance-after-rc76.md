@@ -154,3 +154,40 @@ The placement comparison uses an in-memory transport on Apple M1 with GOMAXPROCS
 Only replace the console after archiving and independently validating the complete 24-hour observation. Check the old image, Pi5 and deployment identities, storage, leases, controllers, ingress and permissions. Import the locally tested ARM64 image, verify its manifest, and conditionally replace only the deployment image. Confirm the running image, zero restarts, health and protected API responses. Repeat the placement benchmark on Pi5 with local fixtures and test the deployed frontend using simulated API responses. Restore the phase 4 image on a failed rollout. Keep Kubelab, application installations and automatic upgrade settings unchanged.
 
 Local verification on 20 December 2026 passed `make verify-development` with Go 1.26.4 and Node 26.3.0. This covered race detection, vet, contracts, Helm, 62 frontend unit tests, 309 main browser tests and the certificate and developer suites. The compressed dashboard measured 177,353 bytes against its 178,000-byte budget. The Linux AMD64 build is a cross-compile check. Native Pi5 results and the preceding 24-hour test are pending.
+
+## RC79 · Console startup and refreshes
+
+This candidate builds on RC78 at `f9d591b`. It stays local during the current Pi5 observation and the scheduled RC78 rollout. It requires no API migration, new packages, permissions or changes to installed apps.
+
+### Implementation
+
+1. Separate session, dashboard inventory and module inventory state. Give each refresh its own scope. Keep preference identity stable through role changes while expiring inventory, search results and viewer cursors when access changes. Derive dashboard totals once per input change and reuse them for history.
+2. Share the JSON transport across VM settings, live operations, service access, recovery, Git and Marketplace requests. Carry VM identity, cancellation and deadlines through each request. Distinguish a successful acknowledgement from a required JSON result. Never replay a write after an uncertain response. Leave streaming and binary transfers on their dedicated paths.
+3. Load sign-in forms, catalog controls, module permissions and signed workspace bindings on demand. Clear welcome codes from the address bar before routing. Keep the workspace integrity checks and the standalone console independent of the main bundle. Keep shared action and tooltip styles available even when a VM page has never opened.
+
+### Local browser evidence
+
+The production bundle was served to Chromium with fixture APIs. Bytes cover unique gzip-compressed JavaScript and CSS assets. Request counts cover those asset types. These measurements do not estimate Pi5 RAM or wall-clock latency.
+
+| Cold page | RC78 bytes | RC79 bytes | Requests before → after |
+|---|---:|---:|---:|
+| Dashboard | 177,353 | 141,555 | 37 → 6 |
+| Discover with fallback catalog | 195,490 | 160,232 | 43 → 15 |
+| Discover with 25 signed apps | 203,411 | 168,149 | 48 → 21 |
+| Installed | 211,932 | 176,578 | 51 → 24 |
+
+The dashboard budget is now 150,000 bytes. For visual comparison, set `DESK_PERF_CAPTURES` to a separate directory for each build and run `node --test --test-name-pattern='performance budget' tests/browser.test.mjs` from the built web directory. The twelve Discover captures matched RC78 byte for byte at 390, 1440 and 2880 pixels, with light and dark themes and both catalog states.
+
+Stopping one VM in the same namespace previously triggered two inventory reads, a session read and a capability read. The regression tests now require one inventory read for both Starting and CrashLoopBackOff. The task tracker can share a full inventory read started after submission. It reads independently when the namespace differs or the page no longer needs inventory. The five-minute observation limit still applies.
+
+### Proposed endurance policy for future builds
+
+Use a two-hour smoke and endurance run for routine development builds. Retain a 24-hour run for release milestones, changes to watches, caches, background jobs or storage, and periodic checks for slow growth. Escalate an unexplained trend to a full run. Preserve the existing 24-hour test and RC78 deployment gate.
+
+- Keep the existing identity, restart, OOM, controller, storage and access checks. At 30-second intervals a complete two-hour observation has 241 readings including both endpoints and 25 five-minute checks. A short run cannot satisfy the 24-hour gate.
+- Include repeatable read-only browser activity during the shorter run. Exercise dashboard, workload paging, namespace changes, Marketplace navigation, backgrounding and reconnect. Measure request counts and latency during activity, then check recovery at idle. Compare builds under the same workload.
+- The current Pi5 observation of `9301eeb` is an idle baseline. Through 20 h 54 min 30 s, it recorded 2,510 continuous samples, no alerts or OOM events, and 251 successful pairs of health (200) and unauthenticated inventory (401) probes. Comparing the first two hours with the remainder, mean CPU was 0.1629 vs 0.1630 mCPU, mean working set 12.589 vs 12.615 MiB, and median health latency 12.1 ms in both windows. First-hour and last-hour median working sets were 12.516 and 12.742 MiB. This small change warrants periodic long runs. These partial data cannot establish daily stability or active-use performance.
+
+### Verification
+
+On 21 December 2026, `make verify-development` passed with Go 1.26.4 and Node 26.3.0. This included Go race detection and vet, contract and chart checks, 64 frontend unit tests, 310 main browser tests and the certificate and developer suites. The Linux AMD64 cross-compile passed. RC79 has no live performance results yet.

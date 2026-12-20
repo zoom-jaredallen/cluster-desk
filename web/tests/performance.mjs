@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 // Use the production assets and the same in-memory API as the navigation suite.
 export function performanceTests(test, fixture, base, directory) {
   if (process.env.DESK_TABLE_PROFILE === "1") tableProfile(test, fixture, base);
   const captures = process.env.DESK_PERF_CAPTURES;
+  test("standalone console never preloads the main application", async () => {
+    const html = await readFile(join(directory, "console.html"), "utf8");
+    assert.doesNotMatch(html, /\/assets\/(app|shell|workspace-bindings)-/);
+  });
+
   const routes = [
-    ["dashboard", "", 178000],
+    ["dashboard", "", 150000],
     ["fallback", "marketplace", 205000],
     ["signed", "marketplace", 215000],
     ["installed", "marketplace?view=directory", 225000],
@@ -73,6 +78,11 @@ export function performanceTests(test, fixture, base, directory) {
         await page.getByText("Cluster controllers", { exact: true }).waitFor();
       await page.waitForLoadState("networkidle");
       assert.deepEqual(failed, []);
+      // Shared toolbar styles must work even if no VM workspace has loaded.
+      if (name === "signed") {
+        const icon = page.locator(".market-actions .vm-tool svg").first();
+        assert.equal(await icon.evaluate(el => getComputedStyle(el).flexShrink), "0");
+      }
       const paths = await page.evaluate(() =>
         performance
           .getEntriesByType("resource")
@@ -118,6 +128,8 @@ export function performanceTests(test, fixture, base, directory) {
           }
         }
       }
+      assert.deepEqual(files.filter(path =>
+        /\/(workspace-bindings|sign-in|vm-toolbar|vm-delete|module-access)-/.test(path)), []);
       assert.ok(bytes <= budget, name + " exceeded " + budget + " bytes");
       assert.deepEqual(
         files.filter((p) => /\/market-(helm|setup|operation)-/.test(p)),

@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { applicationName } from "./brand";
 import { PermissionButton } from "./permission-button";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -13,28 +14,16 @@ import "./service-access.css";
 
 type Change = VMPublishService | VMWithdrawService;
 async function request(vm: VM, change?: Change) {
-  const response = await fetch(
-    `/api/v1/namespaces/${encodeURIComponent(vm.namespace)}/vms/${encodeURIComponent(vm.name)}/services`,
-    {
-      method: !change ? "GET" : "serviceUID" in change ? "DELETE" : "POST",
-      headers: {
-        "X-ClusterDesk-VM-UID": vm.uid,
-        ...(change && {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        }),
-      },
-      body: change && JSON.stringify(change),
-    },
-  );
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw Error(
-      error.message ||
-        `Service request failed (${response.status}). Refresh access and check permissions.`,
-    );
+  const url = `/api/v1/namespaces/${encodeURIComponent(vm.namespace)}/vms/${encodeURIComponent(vm.name)}/services`;
+  const options = {
+    vmUID: vm.uid,
+    failure: (status: number, message: string) => Error(message || `Service request failed (${status}). Refresh access and check permissions.`),
+  };
+  if (change) {
+    await sendChange(url, { ...options, method: "serviceUID" in change ? "DELETE" : "POST", body: change });
+    return;
   }
-  return response;
+  return requestJSON<VMServices>(url, { ...options, method: "GET" });
 }
 const address = (host: string, port: number) =>
   `${host.includes(":") ? "[" + host + "]" : host}:${port}`;
@@ -484,8 +473,7 @@ export function ServiceAccess({ vm, writable }: { vm: VM; writable: boolean }) {
             : "Service created. Refresh to check endpoint readiness.",
         );
       }
-      const response = await request(vm);
-      setData(await response.json());
+      setData(await request(vm));
     } catch (e) {
       setData(undefined);
       setError(

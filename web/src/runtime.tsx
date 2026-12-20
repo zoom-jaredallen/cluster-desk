@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { PermissionButton } from "./permission-button";
@@ -24,26 +25,17 @@ async function request(
   uid: string,
   signal?: AbortSignal,
   body?: MigrationRequest | HotplugRequest | CancelMigration,
-  method = body ? "POST" : "GET",
+  method: "POST" | "DELETE" = "POST",
 ) {
-  const response = await fetch(url, {
-    method,
-    signal,
-    cache: "no-store",
-    headers: {
-      "X-ClusterDesk-VM-UID": uid,
-      ...(body && {
-        "Content-Type": "application/json",
-        "X-ClusterDesk-Request": "1",
-      }),
-    },
-    body: body && JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw Error(error.message || `Live operation failed (${response.status})`);
+  const options = {
+    vmUID: uid, signal,
+    failure: (status: number, message: string) => Error(message || `Live operation failed (${status})`),
+  };
+  if (body) {
+    await sendChange(url, { ...options, method, body });
+    return;
   }
-  return response;
+  return requestJSON<VMRuntime>(url, { ...options, method: "GET" });
 }
 
 export function RuntimePanel(props: Props) {
@@ -85,9 +77,8 @@ function RuntimeReview({ vm, writable, admin, notify }: Props) {
     const controller = new AbortController();
     readInFlight.current = controller;
     void request(url + "/runtime", vm.uid, controller.signal)
-      .then((r) => r.json())
       .then((data) => {
-        if (!controller.signal.aborted) {
+        if (data && !controller.signal.aborted) {
           setReview(data);
           setError("");
         }

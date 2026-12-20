@@ -15,7 +15,7 @@ import type { Snapshot, VM } from "./model";
 import { guestURL } from "./vm-route";
 import { active, observe, type Task, type State } from "./vm-task-state";
 import { title, type Power } from "./vm-operations";
-import { useData } from "./use-data";
+import { useData, type Result } from "./use-data";
 type Tracker = {
   deleting: (uid: string) => boolean;
   batch?: (action: Power, targets: PowerTarget[]) => Promise<void>;
@@ -60,6 +60,7 @@ function read(key: string): Task[] {
   }
 }
 export function VMTasks({
+  inventory, refreshInventory, readScope,
   actor,
   background,
   persistent,
@@ -67,6 +68,9 @@ export function VMTasks({
   longhorn,
   children,
 }: {
+  inventory: Result<Snapshot>;
+  refreshInventory: () => void;
+  readScope: string;
   actor: string;
   background?: boolean;
   persistent?: boolean;
@@ -173,16 +177,17 @@ export function VMTasks({
       rows.filter((t) => t.state === "Requested").map((t) => t.namespace),
     ),
   ];
-  const snapshot = useData<Snapshot>(
-    watching
-      ? "/api/v1/inventory" +
-          (scopes.length === 1
-            ? "?namespace=" + encodeURIComponent(scopes[0])
-            : "")
-      : "",
-    tick,
-  );
-  useVisibleRefresh(watching ? 5000 : 0, () => advance(n => n + 1));
+  // A task may outlive its page. Only reuse a read for the same namespace
+  // and never confirm an operation with a request started before submission.
+  const url = watching ? "/api/v1/inventory" +
+    (scopes.length === 1 ? "?namespace=" + encodeURIComponent(scopes[0]) : "") : "";
+  const shared = watching && inventory.url === url;
+  const localRead = useData<Snapshot>(shared ? "" : url, tick, readScope);
+  const snapshot = shared ? inventory : localRead;
+  useVisibleRefresh(watching ? 5000 : 0, () => {
+    if (shared) refreshInventory();
+    else advance(n => n + 1);
+  });
   useEffect(() => {
     if (watching)
       update((old) =>
@@ -191,14 +196,14 @@ export function VMTasks({
             t,
             snapshot.error ||
               snapshot.busy ||
-              (snapshot.sampled?.getTime() ?? 0) < (t.requested ?? 0)
+              (snapshot.fullReadStarted ?? 0) < (t.requested ?? 0)
               ? []
               : (snapshot.data?.vms ?? []),
             Date.now(),
           ),
         ),
       );
-  }, [snapshot.sampled, snapshot.error, snapshot.busy, tick, watching]);
+  }, [snapshot.sampled, snapshot.fullReadStarted, snapshot.error, snapshot.busy, tick, watching]);
   function enqueue(v: VM, action: Task["action"]) {
     const id = crypto.getRandomValues(new Uint32Array(4)).join("-"),
       { namespace, name, uid, instanceUID } = v;

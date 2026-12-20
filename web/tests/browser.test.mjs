@@ -353,7 +353,15 @@ for (const status of ["Starting", "CrashLoopBackOff"]) {
     await page.getByRole("button", { name: "Cancel" }).click();
     assert.equal(requests().length, 0);
     await stop.click();
+    const reads = [];
+    page.on("request", r => {
+      if (r.method() === "GET" && /\/(session|capabilities|inventory)$/.test(new URL(r.url()).pathname))
+        reads.push(new URL(r.url()).pathname);
+    });
+    const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/inventory");
     await page.getByRole("button", { name: "Stop 1 VM" }).click();
+    await refreshed;
+    assert.deepEqual(reads, ["/api/v1/inventory"]);
     await page.getByText("Accepted", { exact: true }).waitFor();
     assert.equal(requests().length, 1);
     assert.equal(requests()[0].path, "/api/v1/namespaces/lab/vms/pi-vm/stop");
