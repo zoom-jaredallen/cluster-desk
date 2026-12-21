@@ -157,6 +157,9 @@ func run() error {
 		return err
 	}
 	s := &app.Server{ApplicationRoutes: routes, ApplicationQualificationKey: os.Getenv("CLUSTERDESK_APPLICATION_QUALIFICATION_KEY"), ApplicationPolicyDir: os.Getenv("CLUSTERDESK_APPLICATION_POLICY_DIR"), ClusterName: clusterName, Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Accounts: users, Proxy: proxy, Modules: reg, Files: assets}
+	if err := s.ConfigureUpdates(); err != nil {
+		return err
+	}
 	workers, stopWorkers := context.WithCancel(ctx)
 	if socket := os.Getenv("CLUSTERDESK_INSTALLER_SOCKET"); socket != "" {
 		if !filepath.IsAbs(socket) || !*writes || (*mode != "local" && *mode != "managed") {

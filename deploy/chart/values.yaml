@@ -221,3 +221,13 @@ gitIntegration:
   branch: main
   directory: ""
   certificate: ""
+
+# Administrator-triggered console upgrades. Separate from the app catalog.
+# Use an HTTPS channel index and an independent base64 Ed25519 public key.
+consoleUpdates:
+  url: ""
+  publicKey: ""
+  channel: stable
+  owner: external
+  enrolled: false
+  draftPR: false

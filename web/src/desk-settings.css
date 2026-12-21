@@ -236,3 +236,4 @@
     grid-column: 1 / -1;
   }
 }
+.console-update { max-width: 46rem; }

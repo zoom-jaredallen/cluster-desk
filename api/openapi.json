@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.79",
+    "version": "1.5.0-rc.80",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -10936,6 +10936,216 @@
           }
         }
       }
+    },
+    "/api/v1/desk/updates": {
+      "get": {
+        "operationId": "consoleUpdates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desk/updates/check": {
+      "post": {
+        "operationId": "checkConsoleUpdates",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desk/updates/review": {
+      "post": {
+        "operationId": "reviewConsoleUpdate",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsoleReview"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desk/updates/apply": {
+      "post": {
+        "operationId": "applyConsoleUpdate",
+        "parameters": [
+          {
+            "name": "X-ClusterDesk-Request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleUpdate"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsoleApply"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/desk/updates/operations/{id}": {
+      "get": {
+        "operationId": "consoleUpdateOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -13049,6 +13259,9 @@
           "applicationCatalog": {
             "type": "boolean",
             "description": "The host has an application catalog mount. No installation rights are implied."
+          },
+          "consoleUpdates": {
+            "type": "boolean"
           },
           "applicationAdmin": {
             "type": "boolean"
@@ -26258,6 +26471,109 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "ConsoleUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "current",
+          "channel",
+          "owner",
+          "state"
+        ],
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "pullUrl": {
+            "type": "string"
+          },
+          "current": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "lastCheck": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "chart": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          }
+        }
+      },
+      "ConsoleReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "type": "string"
+          }
+        }
+      },
+      "ConsoleApply": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reviewId",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string"
           }
         }
       }

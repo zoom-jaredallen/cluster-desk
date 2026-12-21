@@ -256,6 +256,9 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		v["profileID"] = s.profileKey(r)
 		v["persistentState"] = s.Desk.path != ""
 		v["applicationAdmin"] = s.deskAdmin(r)
+		if s.Desk.updates != nil && s.deskAdmin(r) {
+			v["consoleUpdates"] = true
+		}
 		v["backgroundPower"] = s.canQueue(r)
 	}
 	output(w, 200, v)

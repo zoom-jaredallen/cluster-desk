@@ -169,6 +169,14 @@ func (s *Server) Handler() http.Handler {
 					}
 				}
 				if write {
+					if s.Desk != nil && s.Desk.updates != nil && !strings.HasPrefix(path, "/api/v1/desk/updates") {
+						guard := &s.Desk.updates.writes
+						if !guard.TryRLock() {
+							fail(w, kube.E(409, "Cluster Desk is restarting. Try again after the upgrade."))
+							return
+						}
+						defer guard.RUnlock()
+					}
 					defer generation.Add(1)
 					recorder := &activityWriter{ResponseWriter: w}
 					defer s.audit(recorder, r, pattern)

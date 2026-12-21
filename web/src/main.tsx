@@ -101,6 +101,7 @@ import { preferenceKey, setPreferenceScope } from "./preference-key";
 import { Appearance, AppearanceProvider } from "./appearance";
 import { useBrand } from "./brand";
 import { Boxes as ClusterIcon } from "lucide-react";
+import { useUpdateNotice } from "./update-notice";
 import { workspace } from "./workspace-host";
 function onDemand<T extends object>(
   load: () => Promise<{ default: import("react").ComponentType<T> }>,
@@ -741,6 +742,11 @@ function App() {
     session.data?.mode !== "local" && session.data?.authMethod !== "password",
   );
 
+  const updateVersion = useUpdateNotice(
+    session.data?.applicationAdmin && session.data.consoleUpdates
+      ? session.data.profileID
+      : undefined,
+  );
   const [fullPath, expandPath] = useState(false);
   useEffect(() => expandPath(false), [route.navKey]);
   const previous = useRef("");
@@ -877,12 +883,15 @@ function App() {
                         aria-label={pages[p] ?? p.slice(7)}
                         title={pages[p] ?? p.slice(7)}
                         className={page === p ? "current" : ""}
-                        href={pageURL(p, context)}
+                        href={p === "settings" && updateVersion ? "#/settings?section=updates" : pageURL(p, context)}
                         aria-current={page === p ? "page" : undefined}
                         onClick={() => setMenu(false)}
                       >
                         <Icon />
                         {pages[p] ?? p.slice(7)}
+                        {p === "settings" && updateVersion && (
+                          <small style={{ color: "var(--nav-accent)" }} title={"Cluster Desk " + updateVersion + " available"}>Update</small>
+                        )}
                       </a>
                     ))}
                   </div>

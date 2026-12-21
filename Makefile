@@ -48,7 +48,7 @@ framework:
 	$(FRAMEWORK_PYTHON) -B scripts/development/check.py
 
 verify-development: export PATH := $(CURDIR)/bin/tools:$(PATH)
-verify-development: framework
+verify-development: framework verify-console-updates
 	@command -v oasdiff >/dev/null || { echo "Run make install-oasdiff first" >&2; exit 1; }
 	$(MAKE) test
 	$(MAKE) lint verify-release
@@ -77,3 +77,9 @@ developer-kit: developer-check
 performance-local:
 	GOMAXPROCS=2 go test -p 1 -run '^$$' -bench 'Benchmark(InventoryReaders|ApplicationJournal)$$' -benchtime=30x -count=3 -benchmem ./internal/app
 	cd web && npm run build:ui && node --test --test-name-pattern='performance budget' tests/browser.test.mjs
+
+.PHONY: verify-console-updates
+verify-console-updates: contracts
+	bash scripts/test-console-updates.sh
+	go test -race ./internal/selfupdate ./internal/gitvm
+	cd integrations/updater && go test ./... && go vet ./...

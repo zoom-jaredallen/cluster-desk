@@ -11,6 +11,7 @@ Use the [review template](../../.github/pull_request_template.md) for contributi
 | Plan a milestone or document an exception | [Feature brief](feature-template.md) and [decision record](decision-template.md) |
 | Choose tests and record evidence | [Testing standard](testing.md) |
 | Verify a tag, publish, deploy or recover | [Release runbook](release.md) |
+| Plan administrator-initiated console upgrades | [Cluster Desk updates proposal](cluster-desk-updates.md) |
 
 See the [App Marketplace design and delivery plan](app-marketplace.md) for application templates, UI reviews, the official catalog and phased qualification.
 

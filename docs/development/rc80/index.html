@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Cluster Desk · Update review</title>
+  <link rel="stylesheet" href="../../../web/src/theme.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        15px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        Segoe UI,
+        sans-serif;
+      background: var(--canvas);
+      color: var(--ink);
+    }
+    header,
+    footer,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 14px 4%;
+      background: var(--nav);
+      color: var(--on-nav);
+      justify-content: space-between;
+    }
+    button {
+      font: inherit;
+      font-weight: 550;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      padding: 9px 15px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: var(--accent);
+    }
+    button:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 3px;
+    }
+    button[aria-pressed="true"],
+    .primary {
+      color: var(--on-primary);
+      background: var(--primary-bg);
+      border-color: var(--primary-line);
+    }
+    main {
+      max-width: 850px;
+      margin: auto;
+      padding: 5vw 18px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0 0 15px;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    h2 {
+      font-size: 21px;
+    }
+    section,
+    dialog {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      padding: clamp(16px, 4vw, 32px);
+    }
+    dialog {
+      width: min(530px, 92%);
+    }
+    dialog::backdrop {
+      background: #071924aa;
+    }
+    .row {
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+      padding: 12px 0;
+    }
+    footer {
+      justify-content: flex-end;
+      margin-top: 24px;
+    }
+    small,
+    .row span {
+      color: var(--muted);
+    }
+    nav {
+      margin-bottom: 28px;
+    }
+    .hint {
+      margin: 18px 0;
+      padding-left: 14px;
+      border-left: 3px solid var(--accent);
+    }
+    details {
+      margin-top: 16px;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--accent);
+    }
+    .steps {
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    strong {
+      color: var(--accent);
+    }
+  </style>
+  <header>
+    <b>Cluster Desk &nbsp; / &nbsp; Settings</b
+    ><button onclick="document.documentElement.classList.toggle('vm-dark')">
+      Switch theme
+    </button>
+  </header>
+  <main>
+    <nav aria-label="Design variants">
+      <button onclick="choose(0)">A · Inline review</button
+      ><button onclick="choose(1)">B · Dialog</button
+      ><button onclick="choose(2)">C · Guided steps</button>
+    </nav>
+    <h1>Cluster Desk updates</h1>
+    <section id="panel"></section>
+    <dialog></dialog>
+    <p style="margin-top: 20px">
+      <small>Interactive demo · Sample release · No cluster connection</small>
+    </p>
+  </main>
+  <script>
+    const dialog = document.querySelector("dialog"),
+      panel = document.querySelector("#panel");
+    let mode = 0;
+    const action = (label, next, primary = true) =>
+      '<button class="' +
+      (primary ? "primary" : "") +
+      '" onclick="show(' +
+      next +
+      ')">' +
+      label +
+      "</button>";
+    const versions =
+      '<div class="row"><span>Installed</span><b>1.5.0</b></div><div class="row"><span>Available</span><strong>1.5.1 · Stable</strong></div>';
+    const backup =
+      '<div class="row"><span>Encrypted backup</span><b>Before restart</b></div><div class="row"><span>Helm release</span><b>desk · Revision 12</b></div>';
+    const notice =
+      '<p class="hint">The console will disconnect briefly. Close terminal sessions before upgrading.</p>';
+    const recovery =
+      "<details><summary>Recovery instructions</summary><p>Check the independent updater in the desk namespace. Original Helm revision 12. Leave the data volume attached.</p></details>";
+    function choose(i) {
+      mode = i;
+      document
+        .querySelectorAll("nav button")
+        .forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+      show(0);
+    }
+    function show(n) {
+      dialog.close();
+      dialog.replaceChildren();
+      const intro =
+        "<h2>Version 1.5.1 available</h2><p>Faster inventory loading and more reliable reconnects.</p>" +
+        versions;
+      const steps =
+        mode === 2
+          ? '<div class="steps">Release &nbsp; / &nbsp; Backup &nbsp; / &nbsp; Restart</div>'
+          : "";
+      let content = [
+        [
+          intro,
+          action("Remind me later", 6, false) +
+            action("Review update", mode === 2 ? 1 : 2),
+        ],
+        [
+          steps + "<h2>Protect your settings</h2>" + backup + recovery,
+          action("Back", 0, false) + action("Continue", 2),
+        ],
+        [
+          steps +
+            "<h2>Upgrade to 1.5.1?</h2>" +
+            versions +
+            (mode === 2 ? "" : backup) +
+            notice +
+            recovery,
+          action("Cancel", 0, false) + action("Upgrade to 1.5.1", 3),
+        ],
+        [
+          "<h2>Waiting for Cluster Desk</h2><p>Backup verified. The console is restarting.</p>" +
+            recovery,
+          action("Simulate failed start", 5, false) +
+            action("Simulate reconnect", 4),
+        ],
+        [
+          "<h2>Running 1.5.1</h2><p>Startup verified. Your settings are available.</p>",
+          action("Restart demo", 0, false),
+        ],
+        [
+          "<h2>Restored 1.5.0</h2><p>The new version failed its startup check. The previous version is running.</p>" +
+            recovery,
+          action("Done", 0),
+        ],
+        [
+          intro + "<p>Reminder paused for seven days.</p>",
+          action("Review update", 2),
+        ],
+      ][n];
+      const target = mode === 1 && n === 2 ? dialog : panel;
+      target.innerHTML = content[0] + "<footer>" + content[1] + "</footer>";
+      if (target === dialog) dialog.showModal();
+      const h = target.querySelector("h2");
+      h.tabIndex = -1;
+      h.focus();
+    }
+    choose(0);
+  </script>
+</html>

@@ -549,6 +549,7 @@ type Identity struct {
 	Preferences         *bool    `json:"preferences,omitempty"`
 	BackgroundPower     *bool    `json:"backgroundPower,omitempty"`
 	ApplicationCatalog  *bool    `json:"applicationCatalog,omitempty"`
+	ConsoleUpdates      *bool    `json:"consoleUpdates,omitempty"`
 	ApplicationAdmin    *bool    `json:"applicationAdmin,omitempty"`
 	PersistentState     *bool    `json:"persistentState,omitempty"`
 	ProfileID           string   `json:"profileID,omitempty"`
@@ -3797,4 +3798,37 @@ type DNSSetupState struct {
 	Profiles         []DNSManagedProfile `json:"profiles,omitempty"`
 	GitRepository    string              `json:"gitRepository,omitempty"`
 	Authentication   []string            `json:"authentication,omitempty"`
+}
+
+type ConsoleUpdate struct {
+	Repository  string `json:"repository,omitempty"`
+	Base        string `json:"base,omitempty"`
+	Summary     string `json:"summary,omitempty"`
+	PullUrl     string `json:"pullUrl,omitempty"`
+	Current     string `json:"current"`
+	Channel     string `json:"channel"`
+	Owner       string `json:"owner"`
+	State       string `json:"state"`
+	LastCheck   string `json:"lastCheck,omitempty"`
+	Target      string `json:"target,omitempty"`
+	Commit      string `json:"commit,omitempty"`
+	Digest      string `json:"digest,omitempty"`
+	Chart       string `json:"chart,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Release     string `json:"release,omitempty"`
+	Namespace   string `json:"namespace,omitempty"`
+	Revision    string `json:"revision,omitempty"`
+	ReviewId    string `json:"reviewId,omitempty"`
+	OperationId string `json:"operationId,omitempty"`
+	Phase       string `json:"phase,omitempty"`
+	Previous    string `json:"previous,omitempty"`
+}
+
+type ConsoleReview struct {
+	Target string `json:"target"`
+}
+
+type ConsoleApply struct {
+	ReviewId       string `json:"reviewId"`
+	IdempotencyKey string `json:"idempotencyKey"`
 }

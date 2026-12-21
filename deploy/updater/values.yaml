@@ -1,0 +1,10 @@
+# Keep this chart in a separate Helm release in the same dedicated namespace.
+# The worker stays absent until explicitly enabled.
+enabled: false
+release: desk
+namespaceUID: ""
+image: ""
+repository: ghcr.io/zoom-jaredallen/cluster-desk
+url: ""
+publicKey: ""
+channel: stable

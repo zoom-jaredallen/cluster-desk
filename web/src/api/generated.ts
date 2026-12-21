@@ -548,6 +548,7 @@ export type Identity = {
   preferences?: boolean;
   backgroundPower?: boolean;
   applicationCatalog?: boolean;
+  consoleUpdates?: boolean;
   applicationAdmin?: boolean;
   persistentState?: boolean;
   profileID?: string;
@@ -3796,4 +3797,37 @@ export type DNSSetupState = {
   profiles?: Array<DNSManagedProfile>;
   gitRepository?: string;
   authentication?: Array<string>;
+};
+
+export type ConsoleUpdate = {
+  repository?: string;
+  base?: string;
+  summary?: string;
+  pullUrl?: string;
+  current: string;
+  channel: string;
+  owner: string;
+  state: string;
+  lastCheck?: string;
+  target?: string;
+  commit?: string;
+  digest?: string;
+  chart?: string;
+  reason?: string;
+  release?: string;
+  namespace?: string;
+  revision?: string;
+  reviewId?: string;
+  operationId?: string;
+  phase?: string;
+  previous?: string;
+};
+
+export type ConsoleReview = {
+  target: string;
+};
+
+export type ConsoleApply = {
+  reviewId: string;
+  idempotencyKey: string;
 };

@@ -1,0 +1,159 @@
+{{- if .Values.enabled }}
+{{- $release := .Values.release }}
+{{- $worker := printf "%s-updates" $release }}
+{{- if or (eq .Release.Name $release) (not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $release)) (gt (len $worker) 55) }}
+{{- fail "Use a separate Helm release and a short DNS label for the target" }}
+{{- end }}
+{{- if or (not (regexMatch "^[a-z0-9./:-]+@sha256:[0-9a-f]{64}$" .Values.image)) (not (regexMatch "^https://[^?#@ ]+$" .Values.url)) (not (regexMatch "^[A-Za-z0-9+/]{43}=$" .Values.publicKey)) (not (has .Values.channel (list "stable" "preview"))) }}
+{{- fail "Pin an updater image and supply the trusted HTTPS channel and public key" }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $worker }}
+{{- range $suffix := list "request" "status" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $worker }}-{{ $suffix }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $worker }}-submit
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ $worker }}-request]
+    verbs: ["get", "update"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ $worker }}-status]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $worker }}-submit
+subjects:
+  - {kind: ServiceAccount, name: {{ $release }}, namespace: {{ .Release.Namespace }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $worker }}-submit}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $worker }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ $worker }}-request]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ $worker }}-status]
+    verbs: ["get", "update"]
+  # Helm 3 release history needs a label-selected list. Isolate this namespace.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: [{{ $release }}]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["services", "serviceaccounts"]
+    resourceNames: [{{ $release }}]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    resourceNames: [{{ $release }}-data]
+    verbs: ["patch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    resourceNames: [{{ $release }}]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $worker }}
+subjects:
+  - {kind: ServiceAccount, name: {{ $worker }}, namespace: {{ .Release.Namespace }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $worker }}}
+---
+{{- $scope := printf "%s-%s" $worker .Release.Namespace }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $scope }}
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: [{{ .Release.Namespace }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $scope }}
+subjects:
+  - {kind: ServiceAccount, name: {{ $worker }}, namespace: {{ .Release.Namespace }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ $scope }}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $worker }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: {{ $worker }}}
+  template:
+    metadata:
+      labels: {app: {{ $worker }}}
+    spec:
+      serviceAccountName: {{ $worker }}
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: updater
+          image: {{ .Values.image | quote }}
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: NAMESPACE, value: {{ .Release.Namespace | quote }}}
+            - {name: NAMESPACE_UID, value: {{ required "Pin namespaceUID" .Values.namespaceUID | quote }}}
+            - {name: RELEASE, value: {{ $release | quote }}}
+            - {name: REPOSITORY, value: {{ .Values.repository | quote }}}
+            - {name: FEED, value: {{ .Values.url | quote }}}
+            - {name: PUBLIC_KEY, value: {{ .Values.publicKey | quote }}}
+            - {name: CHANNEL, value: {{ .Values.channel | quote }}}
+          resources:
+            requests: {cpu: 5m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: cache, mountPath: /tmp}
+      volumes:
+        - name: cache
+          emptyDir: {sizeLimit: 32Mi}
+{{- end }}

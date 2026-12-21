@@ -35,6 +35,9 @@ One row per distinct direct dependency across tracked Go modules. Keep version p
 | `github.com/kubernetes-csi/external-snapshotter/client/v8` | Official Kubernetes CSI typed snapshot v1 client. |
 | `github.com/prometheus/client_golang` | Official Prometheus query client for optional storage metrics and bounded historical queries. |
 | `github.com/prometheus/common` | Prometheus sample and time series types. |
+| `github.com/blang/semver/v4` | Compare signed Stable and Preview console releases using the existing transitive dependency. |
+| `helm.sh/helm/v3` | Isolated updater only. Render, upgrade and roll back a named direct release using native Helm history. |
+| `k8s.io/cli-runtime` | Helm SDK configuration isolated to the independent worker and its service account. |
 | `k8s.io/client-go` | Official Kubernetes typed and dynamic clients, discovery and transports. |
 | `k8s.io/utils` | Kubernetes pointer helpers for optional API fields and log limits. |
 | `sigs.k8s.io/gateway-api` | Official listener and Secret reference types for optional Gateway consumer checks. |

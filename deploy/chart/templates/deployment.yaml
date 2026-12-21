@@ -157,6 +157,29 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            {{- $updates := .Values.consoleUpdates }}
+            {{- if $updates.draftPR }}
+            {{- if or (not $updates.url) (ne $updates.owner "flux") (not .Values.gitIntegration.enabled) }}
+            {{- fail "Draft update proposals require Flux ownership, a feed and Git integration" }}
+            {{- end }}
+            - {name: CLUSTERDESK_UPDATE_DRAFT, value: "true"}
+            {{- end }}
+            {{- if $updates.enrolled }}
+            {{- if or (not $updates.url) (ne $updates.owner "helm") (not .Values.managed.enabled) (not .Values.allowWrites) (not .Values.image.digest) (not $claim) (not .Values.backup.existingSecret) .Values.quickstart.host .Values.verification.enabled .Values.legacyReadinessProbe }}
+            {{- fail "Direct console updates require a managed writable Helm release, persistent backups, signed feed, pinned image and standard readiness without quickstart or verification jobs" }}
+            {{- end }}
+            - {name: CLUSTERDESK_UPDATE_ENROLLED, value: "true"}
+            {{- end }}
+            {{- if $updates.url }}
+            {{- if or (not (regexMatch "^https://[^?#@ ]+$" $updates.url)) (not (regexMatch "^[A-Za-z0-9+/]{43}=$" $updates.publicKey)) (not (has $updates.channel (list "stable" "preview"))) (not (has $updates.owner (list "helm" "flux" "external" "k3s"))) }}
+            {{- fail "Invalid console release channel, URL, owner or public key" }}
+            {{- end }}
+            - {name: CLUSTERDESK_UPDATE_URL, value: {{ $updates.url | quote }}}
+            - {name: CLUSTERDESK_UPDATE_KEY, value: {{ $updates.publicKey | quote }}}
+            - {name: CLUSTERDESK_UPDATE_CHANNEL, value: {{ $updates.channel | quote }}}
+            - {name: CLUSTERDESK_UPDATE_OWNER, value: {{ $updates.owner | quote }}}
+            - {name: CLUSTERDESK_UPDATE_IMAGE, value: {{ .Values.image.digest | quote }}}
+            {{- end }}
             {{- with $market.launchRoutes }}
             - name: CLUSTERDESK_APPLICATION_ROUTES
               value: {{ . | toJson | quote }}

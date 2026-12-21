@@ -26,6 +26,7 @@ import (
 )
 
 type Desk struct {
+	updates           *consoleUpdates
 	appearanceTickets applicationTickets
 	releases          releaseFeed
 	remote            *remoteStore
@@ -257,7 +258,10 @@ func (s *Server) registerDesk(route func(string, bool, deskHandler)) {
 	route("POST /api/v1/desk/tasks", true, s.powerTasks)
 	for pattern, h := range map[string]deskHandler{
 		"GET /api/v1/desk/appearance/admin": s.adminAppearance, "POST /api/v1/desk/appearance/review": s.adminAppearance, "PUT /api/v1/desk/appearance": s.adminAppearance,
-		"GET /api/v1/desk/settings": s.deskSettings, "PUT /api/v1/desk/settings": s.deskSettings,
+		"GET /api/v1/desk/updates": s.consoleUpdate, "POST /api/v1/desk/updates/check": s.consoleUpdate,
+		"POST /api/v1/desk/updates/review": s.consoleUpdate, "POST /api/v1/desk/updates/apply": s.consoleUpdate,
+		"GET /api/v1/desk/updates/operations/{id}": s.consoleUpdate,
+		"GET /api/v1/desk/settings":                s.deskSettings, "PUT /api/v1/desk/settings": s.deskSettings,
 		"PUT /api/v1/desk/remote": s.deskRemote, "POST /api/v1/desk/remote/verify": s.deskRemote, "GET /api/v1/desk/remote/{file}": s.downloadRemote,
 		"POST /api/v1/desk/check": s.checkDesk, "POST /api/v1/desk/backups": s.createBackup,
 		"GET /api/v1/desk/backups/{file}": s.downloadBackup, "POST /api/v1/desk/restore/review": s.restoreDesk, "POST /api/v1/desk/restore/apply": s.restoreDesk,
@@ -334,6 +338,12 @@ func (s *Server) deskProfile(w http.ResponseWriter, r *http.Request, _ *http.Cli
 func (s *Server) RunDesk(ctx context.Context) {
 	if s.Desk == nil {
 		return
+	}
+	if u := s.Desk.updates; u != nil {
+		s.Desk.workers.Go(func() { u.cache.Run(ctx) })
+		if u.store.Client != nil {
+			s.Desk.workers.Go(func() { s.followUpdate(ctx, u) })
+		}
 	}
 	s.resumeInstallations(ctx)
 	s.Desk.workers.Go(func() { s.runPower(ctx) })

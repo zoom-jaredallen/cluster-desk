@@ -2,7 +2,8 @@ import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { Library } from "./desk-navigation";
 import { GitSettings } from "./git-vm";
-import { GitBranch } from "lucide-react";
+import { ConsoleUpdates } from "./console-updates";
+import { RefreshCw, GitBranch } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   Palette,
@@ -997,6 +998,7 @@ export default function DeskSettings({
           { id: "git", label: "Git", icon: GitBranch },
           { id: "storage", label: "Storage", icon: Database },
           { id: "backups", label: "Backup & restore", icon: Archive },
+          { id: "updates", label: "Cluster Desk updates", icon: RefreshCw },
         ]
       : []),
   ];
@@ -1022,7 +1024,9 @@ export default function DeskSettings({
           </a>
         ))}
       </nav>
-      {section === "appearance" && identity.applicationAdmin ? (
+      {section === "updates" && identity.applicationAdmin ? (
+        <ConsoleUpdates key={identity.profileID} />
+      ) : section === "appearance" && identity.applicationAdmin ? (
         <Suspense fallback={<p role="status">Opening appearance settings…</p>}>
           {!identity.persistentState && <p role="alert">This installation uses temporary storage. Changes will be lost on restart.</p>}
           <AppearanceAdmin />

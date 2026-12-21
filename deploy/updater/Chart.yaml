@@ -1,0 +1,4 @@
+apiVersion: v2
+name: cluster-desk-updater
+description: Independent, opt-in console updater for a dedicated release namespace
+version: 0.1.0
