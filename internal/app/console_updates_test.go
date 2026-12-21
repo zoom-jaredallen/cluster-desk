@@ -128,3 +128,73 @@ func TestConsoleUpdateConfirmation(t *testing.T) {
 	deskCall(t, h, "GET", "updates/operations/"+r.Request.ID, nil, 200)
 	deskCall(t, h, "GET", "updates/operations/wrong", nil, 404)
 }
+
+// Simulate an admission outage after the console has sealed its backup.
+type withheldAcknowledgement struct {
+	*operationMaps
+	attempts chan string
+}
+
+func (m *withheldAcknowledgement) Update(ctx context.Context, cm *core.ConfigMap, opts meta.UpdateOptions) (*core.ConfigMap, error) {
+	var req su.Request
+	if cm.Name == "desk-updates-request" && json.Unmarshal([]byte(cm.Data["record"]), &req) == nil && req.Backup != "" {
+		select {
+		case m.attempts <- req.Backup:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("acknowledgement withheld")
+	}
+	return m.operationMaps.Update(ctx, cm, opts)
+}
+
+func TestConsoleUpdateBackupAcknowledgementRetry(t *testing.T) {
+	s := deskFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	maps := &withheldAcknowledgement{operationMaps: &operationMaps{data: map[string]*core.ConfigMap{}}, attempts: make(chan string)}
+	u := &consoleUpdates{store: su.Store{Client: maps, Name: "desk-updates"}, wake: make(chan struct{}, 1)}
+	s.Desk.updates = u
+	rec, err := u.store.Read(ctx)
+	deskOK(t, err)
+	rec.Request = su.Request{ID: "trial", Plan: su.Plan{Installed: su.Current}, Expires: time.Now().Add(5 * time.Minute)}
+	rec.Status = su.Status{ID: "trial", Plan: rec.Request.Plan, Phase: "backup"}
+	deskOK(t, u.store.Submit(ctx, rec))
+	deskOK(t, u.store.Report(ctx, rec))
+	done := make(chan struct{})
+	go func() { defer close(done); s.followUpdate(ctx, u) }()
+	defer func() { cancel(); <-done }()
+	var first string
+	for i := 0; i < 3; i++ {
+		if i > 0 {
+			u.wake <- struct{}{}
+		}
+		select {
+		case name := <-maps.attempts:
+			if !backupName.MatchString(name) || i > 0 && first != name {
+				t.Fatal("retry produced a different backup")
+			}
+			first = name
+		case <-time.After(4 * time.Second):
+			t.Fatal("missing acknowledgement retry")
+		}
+	}
+	files, err := s.Desk.files()
+	deskOK(t, err)
+	if len(files) != 1 {
+		t.Fatalf("got %d archives for one operation", len(files))
+	}
+
+	// If the stored bytes change during the outage the worker must not
+	// receive a success acknowledgement, even with an unchanged filename.
+	path := s.Desk.dir() + "/" + first
+	deskOK(t, os.WriteFile(path, make([]byte, files[0].Bytes), 0600))
+	u.wake <- struct{}{}
+	select {
+	case name := <-maps.attempts:
+		if name != "failed" {
+			t.Fatal("acknowledged a corrupted backup")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("missing backup failure")
+	}
+}

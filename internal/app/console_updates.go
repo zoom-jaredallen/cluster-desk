@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -247,7 +249,13 @@ func (s *Server) consoleUpdate(w http.ResponseWriter, r *http.Request, _ *http.C
 func (s *Server) followUpdate(ctx context.Context, u *consoleUpdates) {
 	delay := time.Duration(0)
 	locked := false
+	// A failed acknowledgement can be retried while writes remain drained.
+	// Reuse the sealed archive only for the exact request under this lock.
+	var sealedFor su.Request
+	var archive string
 	unlock := func() {
+		archive = ""
+		sealedFor = su.Request{}
 		if locked {
 			s.Desk.backupMu.Unlock()
 			u.writes.Unlock()
@@ -278,11 +286,9 @@ func (s *Server) followUpdate(ctx context.Context, u *consoleUpdates) {
 			((su.Current == req.Target && (st.Phase == "updating" || st.Phase == "verifying")) ||
 				(su.Current == req.Plan.Installed && st.Phase == "rollback")) {
 			delay = 4 * time.Second
-			if s.Desk.db.Check() == nil && backupName.MatchString(req.Backup) {
-				if info, err := os.Stat(s.Desk.dir() + "/" + req.Backup); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
-					r.Request.Running = su.Current
-					_ = u.store.Submit(ctx, r)
-				}
+			if s.Desk.db.Check() == nil && s.Desk.validUpgradeBackup(req.Backup) {
+				r.Request.Running = su.Current
+				_ = u.store.Submit(ctx, r)
 			}
 			continue
 		}
@@ -304,17 +310,52 @@ func (s *Server) followUpdate(ctx context.Context, u *consoleUpdates) {
 			}
 			locked = true
 		}
-		file, err := s.upgradeBackup()
-		if err != nil {
+		if archive != "" && sealedFor == req {
+			if !s.Desk.validUpgradeBackup(archive) {
+				r.Request.Backup = "failed"
+				unlock()
+			} else {
+				r.Request.Backup = archive
+			}
+		} else if file, err := s.upgradeBackup(); err != nil {
 			r.Request.Backup = "failed"
 			unlock()
 		} else {
-			r.Request.Backup = file.Name
+			sealedFor, archive = req, file.Name
+			r.Request.Backup = archive
 		}
 		if e = u.store.Submit(ctx, r); e != nil {
 			delay = 10 * time.Second
 		}
 	}
+}
+
+// Recheck the on-disk archive with the currently mounted key on acknowledgement
+// retries and after a pod replacement. A filename alone cannot prove recovery.
+func (d *Desk) validUpgradeBackup(name string) bool {
+	if !backupName.MatchString(name) {
+		return false
+	}
+	key, err := d.key()
+	if err != nil {
+		return false
+	}
+	path := filepath.Join(d.dir(), name)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > state.MaxArchive {
+		return false
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, state.MaxArchive+1))
+	if err != nil {
+		return false
+	}
+	_, err = state.Consume(data, key)
+	return err == nil
 }
 
 // Check other durable jobs after obtaining the write barrier.
