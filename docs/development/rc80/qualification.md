@@ -92,7 +92,7 @@ The full `make verify-development` suite passed on a clean checkout of `49d12a9`
 
 ## Two-hour endurance gate
 
-**ARM64 passed. AMD64 remains blocked by host throttling.** Keep promotion on hold. The [independent verifier](../../../scripts/endurance/gate.py) evaluated the corrected private RC80 index on Kubelab from 04:05:43 to 06:05:43 UTC on 21 December 2026. The browser used live API responses, a scoped test account and pinned external TLS. The observer sampled kubelet pod counters and node temperatures every 30 seconds. Every five minutes it checked protected ingress, console and worker identities, four shared infrastructure pods and four control-plane leases. The log check covered the console and updater, not the cluster datastore.
+**ARM64 passed the initial window. AMD64 passed a [later window under a temporary energy policy](#amd64-energy-preference-trial).** The initial AMD64 run failed on host throttling. The [independent verifier](../../../scripts/endurance/gate.py) evaluated the corrected private RC80 index on Kubelab from 04:05:43 to 06:05:43 UTC on 21 December 2026. The browser used live API responses, a scoped test account and pinned external TLS. The observer sampled kubelet pod counters and node temperatures every 30 seconds. Every five minutes it checked protected ingress, console and worker identities, four shared infrastructure pods and four control-plane leases. The log check covered the console and updater, not the cluster datastore.
 
 | Measurement | ARM64 | AMD64 |
 | --- | ---: | ---: |
@@ -116,8 +116,40 @@ The initial pre-fix pair was retired after the AMD64 host hit 84 °C. On the cor
 | 182 seconds, at most 69 °C | 04:58:11 UTC | Two new throttle events after 90 seconds |
 | 302 seconds, at most 72 °C | 05:19:20 UTC | Three new throttle events after 60 seconds |
 
-Both retries stopped before the first scheduled browser cycle. No uninterrupted ten-minute baseline followed before the ARM64 window ended. The host's cooling, CPU settings, taints and existing workloads were left unchanged. To close this gate, first confirm ten minutes below 80 °C with unchanged package throttle counters on a quiet native AMD64 host. Then run a fresh 241-sample window and 20 live cycles on the same candidate. Stop on renewed throttling. Do not combine partial windows.
+Both retries stopped before the first scheduled browser cycle. No uninterrupted ten-minute baseline followed before the ARM64 window ended. The host's cooling, CPU settings, taints and existing workloads were left unchanged. For each retry, first confirm ten minutes below 80 °C with unchanged package throttle counters on a quiet native AMD64 host. Then run a fresh 241-sample window and 20 live cycles on the same candidate. Stop on renewed throttling. Do not combine partial windows.
 
 ### Cleanup and scope
 
 The temporary ingresses, namespaces, volumes, admission rules, worker grants, HTTPS origins, image tunnels and trial credentials were removed. Private signing seeds remained off-cluster. All seven nodes were Ready. The shared console and three VM instance identities and status were unchanged, as were the K3s HelmChart UIDs and generations. No public feed, release, application upgrade or scheduled deployment was triggered by this qualification.
+
+## AMD64 energy preference trial
+
+On 21 December 2026 the Kubelab AMD64 host passed the full two-hour gate with a temporary `balance_power` preference. The operator restored `balance_performance` after qualification. This result applies to the private pilot at `49d12a9` under the tested conditions. It does not qualify the original power profile or authorize publication.
+
+### Host measurements
+
+All eight CPU policies kept the `powersave` governor, 4.2 GHz ceiling and original turbo setting. A short-lived maintenance pod mounted only the eight preference files, with no service account token, no Linux capabilities and a deny-all network policy. Host reads verified the changes independently. No change persisted in boot configuration. The first ten minutes at four samples per second had a median of 55 °C, a 75 °C peak and zero new package events. The first 30 minutes included the test deployment and peaked at 75 °C.
+
+The two columns use the same host metrics sampled every 15 seconds. The first window ended just before changing the preference. The second is the successful two-hour run. Existing VM activity varied between windows.
+
+| Measurement | Prior two hours | Qualified two hours |
+| --- | ---: | ---: |
+| Package temperature, median / p95 / peak | 66 / 74 / 86 °C | 51 / 53 / 63 °C |
+| Package thermal event counter increase | 114 | 0 |
+| Mean CPU busy, from idle counters | 10.26% | 13.83% |
+| Time with tasks waiting for CPU | 0.386% | 0.496% |
+| Time with tasks waiting for I/O | 0.161% | 0.174% |
+
+A two-minute follow-up after restoring the original preference reached 82 °C and recorded no new thermal events. This exceeded the test ceiling again. More CPU time was consumed at the lower operating frequencies. Host telemetry and VM readiness cannot establish guest response times or voice quality. Verify these separately before making a permanent policy decision.
+
+### Endurance evidence
+
+Verified the original signed private feed and pinned image bytes, including the RC80 index `sha256:8d3e2a9f9a23f65d7384a94c8be982f0e6c4936ed40223a1263aada783188999`. The isolated deployment used a new SSD volume, temporary TLS trust mounted read-only for the test origin and the same scoped account model. No production feed or app changes were needed.
+
+- At 09:01 UTC the first attempt started after a clean baseline. Eight cycles passed. Cycle nine timed out waiting for a live Workloads response after an immediate offline/online transition. No thermal events occurred. This incomplete attempt was excluded.
+- The local browser harness then required delivery of the browser's offline event, held disconnection for one second, checked the browser was still offline and required the online event before accepting the normal Workloads response. Three smoke checks passed. The original short disconnect may race event delivery. Its exact cause remains unconfirmed. The application, API assertions, timeouts, cadence, shared scripts and independent gate stayed unchanged.
+- A further 645 seconds of samples reached 61 °C with flat throttle counters. From **10:05:20 to 12:05:20 UTC**, a fresh window passed the [independent gate](../../../scripts/endurance/gate.py) with 241 samples, 25 health and authentication checks, 20 browser cycles and 350 successful API reads. No sample from the interrupted attempt was reused.
+- All 20 disconnects delivered both events. Median step duration was 115 ms and p95 was 1,799 ms including the deliberate one-second disconnect. Across the 100 other steps, p95 was 405 ms. No pagination was exercised.
+- The console averaged 0.576 mCPU with 65.39 MiB peak working set and a −0.91 MiB change in hourly medians. The worker averaged 0.244 mCPU and peaked at 14.92 MiB. There were no observed restarts, lost leases, OOMs or slow-query log matches in the monitored components.
+
+The temporary releases, PVC, volume, ingress, admission and RBAC objects, namespaces, private servers, tunnel and trial credentials were removed. All seven original running pods on the AMD64 host retained their container IDs and restart counts. The three VMs remained Ready. Existing HelmChart and CronJob identities and generations were unchanged. No release or deployment schedule changed.
