@@ -81,5 +81,5 @@ performance-local:
 .PHONY: verify-console-updates
 verify-console-updates: contracts
 	bash scripts/test-console-updates.sh
-	go test -race ./internal/selfupdate ./internal/gitvm
+	go test -race ./cmd/console-feed ./internal/selfupdate ./internal/gitvm
 	cd integrations/updater && go test ./... && go vet ./...

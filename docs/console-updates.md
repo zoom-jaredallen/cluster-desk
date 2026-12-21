@@ -56,13 +56,37 @@ The RC80 branch provides an offline signer. No signing key or production endpoin
 | Rollback, Withdrawn | Booleans. Require tested backward compatibility before enabling rollback |
 | Summary | Optional plain text release summary, at most 512 bytes |
 
-Sign the reviewed file with a private mode 0600 file holding a base64-encoded 32-byte Ed25519 seed.
+### Prepare the signing identity once
+
+Use a separate protected directory for each trust domain. Keep the seed on the signing machine, outside the repository, distribution directory, Kubernetes and CI. Back it up through the operator’s secret store. Give the verifier the public key through a separate authenticated path. A new identity requires a separate trust change on both the worker and the console.
 
 ```sh
-go run ./cmd/console-feed /secure/console.seed < reviewed.json > signed.json
+set -eu
+umask 077
+keys="$HOME/.local/share/cluster-desk/console-preview"
+mkdir -p "$(dirname "$keys")"
+mkdir -m 700 "$keys"
+go run ./cmd/console-feed init "$keys/seed" > "$keys/preview.pub"
 ```
 
-The public key is printed to standard error. Distribute it independently. Serve the unchanged signed envelope and the verified files named `cluster-desk-<Version>.tgz` from the same directory. Keep old archives available. Issue a higher revision on every change, including a withdrawal. Do not treat a successful tag build as promotion. The first iteration uses an HTTPS distribution endpoint and digest-pinned registry images. Automated distribution of the index through GHCR remains separate.
+The command creates a new private file exclusively with mode 0600. Its only standard output is the base64 public key. Use the same identity for subsequent revisions. Keep Preview and Stable keys separate.
+
+### Stage and verify a revision
+
+Use the reviewed input above. Check the build and both platform manifests against the registry independently. Stage the exact archives named `cluster-desk-<Version>.tgz`, including all supported predecessors. Keep old archives available. On the verifier, set `floor` to the next expected revision and use the independently provisioned public key. The following local example uses the first revision.
+
+```sh
+set -eu
+umask 077
+keys="$HOME/.local/share/cluster-desk/console-preview"
+floor=1
+go run ./cmd/console-feed "$keys/seed" < reviewed.json > candidate.json
+go run ./cmd/console-feed verify "$keys/preview.pub" preview "$floor" stage < candidate.json
+```
+
+Verification checks the signature, channel, expiry, minimum revision, metadata and the compressed bytes of each active chart. An accepted minimum is inclusive. Confirm the displayed revision matches the intended revision. Upload archives before replacing the signed envelope atomically at the configured HTTPS URL. Serve only the envelope and chart files. Record the published revision and envelope digest, then advance the minimum for the next change. Withdraw a failed release by signing a higher revision. Keep the running version listed. A withdrawal never initiates a downgrade.
+
+The [native qualification record](development/rc80/qualification.md) uses a disposable Preview origin and its own trust root. Registry publication, production key custody and approval for a public channel remain separate.
 
 ## Recovery
 

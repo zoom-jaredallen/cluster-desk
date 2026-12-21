@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
-	"helm.sh/helm/v3/pkg/kube"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +16,7 @@ import (
 	"helm.sh/helm/v3/pkg/action"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
+	"helm.sh/helm/v3/pkg/kube"
 	"helm.sh/helm/v3/pkg/kube/fake"
 	"helm.sh/helm/v3/pkg/storage"
 	"helm.sh/helm/v3/pkg/storage/driver"
@@ -31,8 +31,9 @@ import (
 // Full request handoff with an ephemeral TLS release origin, real signed chart
 // bytes, Helm history and an isolated API double. No kubeconfig is consulted.
 func TestWorkerHandoff(t *testing.T) {
-	t.Run("upgrade", func(t *testing.T) { exercise(t, false) })
-	t.Run("failed readiness", func(t *testing.T) { exercise(t, true) })
+	for _, scenario := range []string{"upgrade", "failed readiness", "backup expired", "worker interrupted"} {
+		t.Run(scenario, func(t *testing.T) { exercise(t, scenario) })
+	}
 }
 
 type failOnce struct {
@@ -47,7 +48,8 @@ func (f *failOnce) Wait(_ kube.ResourceList, _ time.Duration) error {
 	}
 	return nil
 }
-func exercise(t *testing.T, fail bool) {
+func exercise(t *testing.T, scenario string) {
+	fail := scenario == "failed readiness"
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
 	old := "sha256:" + strings.Repeat("1", 64)
@@ -144,6 +146,36 @@ func exercise(t *testing.T, fail bool) {
 	first, _ := cfg.Releases.Last("desk")
 	if first.Version != 1 || first.Config["image"].(map[string]any)["digest"] != old {
 		t.Fatal("mutated before backup")
+	}
+	if scenario == "backup expired" || scenario == "worker interrupted" {
+		expected := "blocked"
+		if scenario == "backup expired" {
+			r.Request.Expires = time.Now().Add(-time.Minute)
+			if err := w.store.Submit(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			// Simulate a worker lost after persisting its write intent. A replacement
+			// without access to the channel must preserve state for manual recovery.
+			expected = "recovery"
+			r.Status.Phase = "updating"
+			if err := w.store.Report(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			srv.Close()
+		}
+		restarted := worker{name: w.name, ns: w.ns, uid: w.uid, repo: w.repo, client: api, helm: cfg, store: w.store}
+		restarted.feed.Source = source
+		restarted.tick(ctx)
+		restarted.tick(ctx)
+		if got := read().Status.Phase; got != expected {
+			t.Fatalf("got %s, want %s", got, expected)
+		}
+		last, err := cfg.Releases.Last("desk")
+		if err != nil || last.Version != 1 {
+			t.Fatal("worker replayed an unconfirmed operation")
+		}
+		return
 	}
 	r.Request.Backup = "desk-20261221T000000Z-" + strings.Repeat("a", 32) + ".cdesk"
 	if e = w.store.Submit(ctx, r); e != nil {
