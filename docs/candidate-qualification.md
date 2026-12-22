@@ -14,9 +14,20 @@ Both authenticated Chrome sessions opened **Workspace → Apps → Set up access
 
 The private Service returned HTTP 200 for its page and JavaScript bundle through loopback port forwarding on both labs before and after rollout. The response hashes matched. The Kubernetes resource snapshots and Helm operation identifiers stayed unchanged through review.
 
-### Open check
+### Live LAN verification · 23 December 2026 AEDT
 
-Live route creation, address allocation, private LAN HTTP checks and withdrawal await confirmation. The previews and loopback checks cover admission and backend health only. Kubelab also restricts Headlamp ingress by NetworkPolicy.
+RC83 (`ab83c9a0486a`) passed all four publication and withdrawal checks. The operator used **Apps → Headlamp → Set up access** in Chrome and **Networking → Load balancers → Withdraw** between tests. The existing Helm Service remained private. Both Headlamp backends ran on ARM64.
+
+| Lab | NodePort with Local policy | LoadBalancer with Cluster policy |
+| --- | --- | --- |
+| Kubelab · K3s 1.36.3+k3s1 · kube-vip 1.0.4 | HTTP 200 on the node hosting Headlamp | HTTP 200 on the assigned VIP, port 18083 |
+| Pi5 · K3s 1.37.3+k3s1 · ServiceLB | HTTP 200 on the assigned node port | HTTP 200 on the node address, port 18083 |
+
+From the LAN Mac, `curl --noproxy '*' --fail` (8.7.1) retrieved the HTML and JavaScript through each route. Both SHA-256 hashes matched the corresponding private baseline obtained with `kubectl -n headlamp port-forward --address 127.0.0.1 service/headlamp :80` (kubectl 1.36.2). Both LoadBalancer URLs also reached Headlamp’s cluster chooser in Chrome. Headlamp authentication was outside this connectivity test.
+
+Kubelab initially denied ingress. The temporary policy allowed TCP 4466 to Headlamp from a single /32 at a time. NodePort required the client address. LoadBalancer required the forwarding node’s overlay address. Address assignment and ready endpoints alone did not establish LAN reachability.
+
+After withdrawal, the four routes and both additional LoadBalancer node ports stopped accepting connections. The temporary policy and released kube-vip lease were removed. No test ServiceLB workload remained. Deployment, private Service, ready endpoint, original policy and Helm ownership snapshots matched the baseline. Both private backends still served identical content and both Apps tiles showed **Set up access** after reload.
 
 ## 1.5 RC81 Apps and Preview 6
 

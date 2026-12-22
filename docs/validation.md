@@ -28,7 +28,7 @@ All 318 main Chromium tests, the certificate platform test and the developer pre
 
 Both hosts ran the verified image with zero restarts at inspection. The authenticated Marketplace home retained its Discover artwork, Applications and Infrastructure links and all 13 app icons in bounds. The Kubelab screenshot comparison found no pixel changes outside app icon areas. The original capture used lazy loading and the follow-up capture decoded all icons.
 
-See the [guided access results](candidate-qualification.md#15-rc83-guided-helm-access) for the four successful admission previews and remaining live network checks. To recover, revert the Kubelab GitOps pin or use Pi5 Helm revision 5 and recheck its ingress TLS reference, image digest and persistent claim.
+See the [guided access results](candidate-qualification.md#15-rc83-guided-helm-access) for the four successful live LAN tests and cleanup on 23 December. To recover, revert the Kubelab GitOps pin or use Pi5 Helm revision 5 and recheck its ingress TLS reference, image digest and persistent claim.
 
 ## 1.5 RC82 Apps and guided access
 
