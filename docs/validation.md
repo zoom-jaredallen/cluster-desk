@@ -1,5 +1,35 @@
 # Cluster Desk qualification · 22 December 2026
 
+## 1.5 RC83 guided Helm access
+
+22 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.83) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/ab83c9a0486adf0956295b86b6e88d5a553e27ff) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51048143860) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51048151471)
+
+All 318 main Chromium tests, the certificate platform test and the developer preview test passed locally without skips. The 67 frontend unit tests, Go race checks, contract checks, native AMD64 and ARM64 jobs and developer kit checks passed. Independent verification matched the workflow report and all eight hosted file hashes. The signed catalog stayed at Preview 6.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `f478f2ce79a6d6e496b68615c0d67ce636da3bef4fb416e85237059847aab2db` |
+| amd64 | `9d430c018deadc4538487a6b49553c17e5c33270d86b0a41bdf387b7430d0738` |
+| arm64 | `bd3b7bf859bd79d1d4cd66116f4ee86d5581d97151848dd8212d6a085af6104d` |
+| cluster-desk-1.5.0-rc.83.tgz | `ae006eb77d2dcf11fb5b3e1aec272f5c797fcbe1241e8954a1e5613d90d7eddd` |
+| cluster-desk-values.yaml | `e9d07d728db8dd6a0572510409e8d2d208732a14c47dd37c534a7598374ee835` |
+| deskapp-darwin-amd64.tar.gz | `d4067c78a464f22e1c8cba1298a1a3691585bfb5c05b57ed39cdd7833c2fe141` |
+| deskapp-darwin-arm64.tar.gz | `df7f9e355acb5dd6169cf3b34515baba7df5e9daa7fcf439d5371daeb1c92763` |
+| deskapp-linux-amd64.tar.gz | `a1311e104d7d4943710b44a4ac9de0d6b2ec54344663204948170e63d4fa06f8` |
+| deskapp-linux-arm64.tar.gz | `33061f8bb4f134c2193aa91fe4fa3ca118a8ba8ba9deddab8bc06262a50826b4` |
+| offline-amd64.tar.gz | `a195350e9fdb42b81e22a8b2c3f7226568a2e9a9eee73193222a43e28dab672f` |
+| offline-arm64.tar.gz | `1c09c10c191b2ad8e0d8b7833b0fcc77d9ebf09e86440788bd8c6bd9b12856b0` |
+
+### Lab checks
+
+**Kubelab** passed 17 deployment tests. [GitOps change d15c2b47](https://github.com/zoom-jaredallen/kubelab/commit/d15c2b475ffb389e1ff5fee04af2ccb025d5d8de) deployed Helm revision 181. All 12 installation identities persisted and their Apps tiles rendered after refresh. The first tag run encountered a registry upload error. Retrying the failed publishing job on the same commit succeeded.
+
+**Pi5** deployed the verified chart on ARM64 with Helm revision 6. The upgrade reused the existing values and NVMe claim. The deployment script restored the existing ingress TLS secret reference after Helm omitted it. HTTPS and the authenticated console worked afterwards.
+
+Both hosts ran the verified image with zero restarts at inspection. The authenticated Marketplace home retained its Discover artwork, Applications and Infrastructure links and all 13 app icons in bounds. The Kubelab screenshot comparison found no pixel changes outside app icon areas. The original capture used lazy loading and the follow-up capture decoded all icons.
+
+See the [guided access results](candidate-qualification.md#15-rc83-guided-helm-access) for the four successful admission previews and remaining live network checks. To recover, revert the Kubelab GitOps pin or use Pi5 Helm revision 5 and recheck its ingress TLS reference, image digest and persistent claim.
+
 ## 1.5 RC82 Apps and guided access
 
 22 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.82) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/55d297a4c6826f646900e69dc4d36dde67478bf7) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51024248195) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51024256863)

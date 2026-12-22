@@ -2,6 +2,22 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC83 guided Helm access
+
+22 December 2026 AEDT · [Release evidence and hashes](validation.md#15-rc83-guided-helm-access) · [Ownership checks and procedure](development/app-marketplace/helm-access.md)
+
+The guided workflow creates a separate Service for a verified native K3s Helm web application. The listener port can be changed for LoadBalancer when another service already uses the chart port. Workload identity, selectors, TCP backend and target port remain fixed.
+
+### Headlamp on Kubelab and Pi5
+
+Both authenticated Chrome sessions opened **Workspace → Apps → Set up access** for the native Helm installation. Each lab passed two server dry runs. NodePort requested automatic allocation with local traffic policy and Service port 80. LoadBalancer used cluster traffic policy and Service port 18083 to avoid the Pi5 Traefik listener. Both kept the workload selector and TCP target 4466 fixed. A mismatched name blocked Apply, an exact match enabled it and clearing the field blocked it again.
+
+The private Service returned HTTP 200 for its page and JavaScript bundle through loopback port forwarding on both labs before and after rollout. The response hashes matched. The Kubernetes resource snapshots and Helm operation identifiers stayed unchanged through review.
+
+### Open check
+
+Live route creation, address allocation, private LAN HTTP checks and withdrawal await confirmation. The previews and loopback checks cover admission and backend health only. Kubelab also restricts Headlamp ingress by NetworkPolicy.
+
 ## 1.5 RC81 Apps and Preview 6
 
 22 December 2026 AEDT · [Artifact hashes](validation.md#15-rc81-apps-and-preview-6) · [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50955906803) · [Tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50955914812)
