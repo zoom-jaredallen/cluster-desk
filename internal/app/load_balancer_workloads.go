@@ -180,7 +180,7 @@ func lbAppsOwner(obj m.Object, kind string, parent m.Object) bool {
 		ref.UID == parent.GetUID() && obj.GetNamespace() == parent.GetNamespace()
 }
 
-func (a *lbInventory) workloadBinding(b lbBinding) lbBinding {
+func (a *lbInventory) workloadBinding(b lbBinding, release string) lbBinding {
 	kind, name := b.target.Kind, b.target.Name
 	w, ok := a.deployments[name]
 	if kind == "StatefulSet" {
@@ -191,7 +191,11 @@ func (a *lbInventory) workloadBinding(b lbBinding) lbBinding {
 		return fail("Workload unavailable. Check its identity and list permission.")
 	}
 	b.target.UID, b.target.Version = string(w.UID), w.ResourceVersion
-	if externallyManaged(w.ObjectMeta) || len(w.OwnerReferences) > 0 {
+	if release != "" {
+		if !applicationHelmOwner(w.ObjectMeta, release) {
+			return fail("The Helm release owner changed.")
+		}
+	} else if externallyManaged(w.ObjectMeta) || len(w.OwnerReferences) > 0 {
 		return fail("Workload is being deleted or is managed at its source.")
 	}
 	if w.selector == nil || len(w.selector.MatchLabels) == 0 || len(w.selector.MatchExpressions) != 0 {

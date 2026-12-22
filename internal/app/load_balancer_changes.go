@@ -225,6 +225,10 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 	if e := decodeLimit(w, r, &in, 128<<10); e != nil {
 		return e
 	}
+	guided := in.ApplicationId != "" || in.ServiceUID != ""
+	if guided && !create {
+		return lbOwnershipConflict
+	}
 	if !validServiceName(in.Name) || !create && in.Name != r.PathValue("name") {
 		return kube.E(400, "Choose a valid Service name.")
 	}
@@ -248,7 +252,15 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 		if e != nil {
 			return e
 		}
-		b = a.binding(t.Kind, t.Name, false)
+		if guided {
+			b, e = s.applicationAccess(r, h, in, a)
+			if e != nil {
+				return e
+			}
+			out.Warnings = append(out.Warnings, "Creates a separate Service. The Helm workload and private Service stay unchanged.")
+		} else {
+			b = a.binding(t.Kind, t.Name, false)
+		}
 		if t.UID == "" || t.UID != b.target.UID || t.Version != b.target.Version || t.Instance != b.target.Instance {
 			return kube.E(409, "The target changed. Select it again.")
 		}
@@ -398,7 +410,12 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 			return err
 		}
 		var fresh lbBinding
-		if create {
+		if guided {
+			fresh, err = s.applicationAccess(r, h, in, inventory)
+			if err != nil {
+				return err
+			}
+		} else if create {
 			fresh = inventory.binding(b.target.Kind, b.target.Name, false)
 		} else {
 			fresh, err = inventory.owned(old)
@@ -406,7 +423,7 @@ func (s *Server) lbChange(w http.ResponseWriter, r *http.Request, h *http.Client
 				return err
 			}
 		}
-		if !reflect.DeepEqual(fresh.target, b.target) || !reflect.DeepEqual(fresh.owner, b.owner) || !maps.Equal(fresh.selector, b.selector) || !slices.Equal(fresh.members, b.members) || time.Now().Unix() >= int64(expires) {
+		if !maps.Equal(fresh.labels, b.labels) || !reflect.DeepEqual(fresh.target, b.target) || !reflect.DeepEqual(fresh.owner, b.owner) || !maps.Equal(fresh.selector, b.selector) || !slices.Equal(fresh.members, b.members) || time.Now().Unix() >= int64(expires) {
 			return kube.E(409, "The review expired or the target changed. Review again.")
 		}
 		if e = apply(nil); e != nil {

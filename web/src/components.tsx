@@ -171,13 +171,19 @@ export function Pair({
     </div>
   );
 }
-export function Warnings({ items }: { items: string[] }) {
+export function Warnings({
+  items,
+  summary = "Some cluster data is unavailable",
+}: {
+  items: string[];
+  summary?: string;
+}) {
   if (!items.length) return null;
   return (
     <details className="warnings">
       <summary>
         <AlertTriangle size={16} />
-        Some cluster data is unavailable <span>{items.length}</span>
+        {summary} <span>{items.length}</span>
       </summary>
       <ul>
         {items.map((w, i) => (

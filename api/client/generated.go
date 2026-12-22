@@ -80,6 +80,7 @@ type ApplicationWebBackend struct {
 	Kind       string `json:"kind,omitempty"`
 	Name       string `json:"name,omitempty"`
 	UID        string `json:"uid,omitempty"`
+	Version    string `json:"version,omitempty"`
 	TargetPort *int   `json:"targetPort,omitempty"`
 }
 
@@ -1736,19 +1737,21 @@ type LBTargets struct {
 }
 
 type LBChange struct {
-	Name        string            `json:"name"`
-	UID         string            `json:"uid,omitempty"`
-	Version     string            `json:"version,omitempty"`
-	Type        string            `json:"type,omitempty"`
-	Ports       []LBPort          `json:"ports,omitempty"`
-	Target      *LBTarget         `json:"target,omitempty"`
-	Affinity    string            `json:"affinity,omitempty"`
-	Traffic     string            `json:"traffic,omitempty"`
-	Labels      map[string]string `json:"labels,omitempty"`
-	Note        string            `json:"note,omitempty"`
-	ConfirmName string            `json:"confirmName,omitempty"`
-	Token       string            `json:"token,omitempty"`
-	Expires     *int              `json:"expires,omitempty"`
+	Name          string            `json:"name"`
+	UID           string            `json:"uid,omitempty"`
+	Version       string            `json:"version,omitempty"`
+	Type          string            `json:"type,omitempty"`
+	Ports         []LBPort          `json:"ports,omitempty"`
+	ApplicationId string            `json:"applicationId,omitempty"`
+	ServiceUID    string            `json:"serviceUID,omitempty"`
+	Target        *LBTarget         `json:"target,omitempty"`
+	Affinity      string            `json:"affinity,omitempty"`
+	Traffic       string            `json:"traffic,omitempty"`
+	Labels        map[string]string `json:"labels,omitempty"`
+	Note          string            `json:"note,omitempty"`
+	ConfirmName   string            `json:"confirmName,omitempty"`
+	Token         string            `json:"token,omitempty"`
+	Expires       *int              `json:"expires,omitempty"`
 }
 
 type LBReview struct {

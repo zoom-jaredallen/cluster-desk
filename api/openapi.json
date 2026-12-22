@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.82",
+    "version": "1.5.0-rc.83",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -11461,6 +11461,7 @@
           "kind": { "type": "string", "enum": ["Deployment", "StatefulSet"] },
           "name": { "type": "string" },
           "uid": { "type": "string" },
+          "version": { "type": "string", "description": "Workload resource version for separate, reviewed Service publication." },
           "targetPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
         }
       },
@@ -17993,6 +17994,8 @@
               "$ref": "#/components/schemas/LBPort"
             }
           },
+          "applicationId": { "type": "string", "description": "Current Marketplace operation for guided NodePort or LoadBalancer creation only. Requires serviceUID." },
+          "serviceUID": { "type": "string", "description": "Verified private Service identity for the Marketplace operation." },
           "target": {
             "$ref": "#/components/schemas/LBTarget"
           },

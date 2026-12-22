@@ -79,6 +79,7 @@ export type ApplicationWebBackend = {
   kind?: "Deployment" | "StatefulSet";
   name?: string;
   uid?: string;
+  version?: string;
   targetPort?: number;
 };
 
@@ -1740,6 +1741,8 @@ export type LBChange = {
   version?: string;
   type?: string;
   ports?: Array<LBPort>;
+  applicationId?: string;
+  serviceUID?: string;
   target?: LBTarget;
   affinity?: string;
   traffic?: string;

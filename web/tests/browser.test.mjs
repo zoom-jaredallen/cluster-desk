@@ -14737,6 +14737,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
                 kind: "Deployment",
                 name: "media",
                 uid: "d",
+                version: "17",
                 targetPort: 8096,
               },
             }
@@ -14754,26 +14755,25 @@ test("Apps counts every installation, guides private access and keeps blocked ti
       },
     }),
   );
-  await page.route(root + "load-balancer-targets", (r) =>
-    r.fulfill({
-      json: {
-        items: [
-          {
-            kind: "Deployment",
-            name: "media",
-            uid: "d",
-            version: "1",
-            reason: "",
-          },
-        ],
-        warnings: [],
-      },
-    }),
-  );
+  let genericReads = 0;
+  await page.route(root + "load-balancer-targets", (r) => {
+    genericReads++;
+    return r.fulfill({ json: { items: [], warnings: [] } });
+  });
   const reviews = [];
   for (const path of ["ingresses", "load-balancers"]) {
     await page.route(root + path, (r) => {
-      reviews.push(r.request().postDataJSON());
+      const body = r.request().postDataJSON();
+      reviews.push(body);
+      if (body.type === "LoadBalancer")
+        return r.fulfill({
+          json: {
+            token: "review-only",
+            expires: Math.floor(Date.now() / 1000) + 300,
+            warnings: ["Creates a separate Service."],
+            manifest: "kind: Service",
+          },
+        });
       return r.fulfill({
         status: 409,
         json: { message: "The backend changed. Review again." },
@@ -14848,6 +14848,9 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   await button("Review publication").click();
   await dialog.getByText("The backend changed. Review again.").waitFor();
   assert.equal(reviews.at(-1).target.uid, "d");
+  assert.equal(reviews.at(-1).target.version, "17");
+  assert.equal(reviews.at(-1).applicationId, ops[0].id);
+  assert.equal(reviews.at(-1).serviceUID, "svc");
   assert.equal(reviews.at(-1).type, "NodePort");
   assert.equal(reviews.at(-1).ports[0].target, "8096");
   assert.equal(await dialog.getByLabel("Target port").inputValue(), "8096");
@@ -14858,8 +14861,16 @@ test("Apps counts every installation, guides private access and keeps blocked ti
     "LoadBalancer",
   );
   await button("Review publication").click();
-  await dialog.getByText("The backend changed. Review again.").waitFor();
+  await dialog.getByLabel("Confirm Service name").waitFor();
+  assert.equal(await dialog.getByText(/Some cluster data is unavailable/).count(), 0);
+  await dialog.getByText(/May expose this app outside the cluster/).click();
+  await dialog.getByText("Creates a separate Service.").waitFor();
+  assert.ok(await button("Apply publication").isDisabled());
+  await button("Back").click();
   assert.equal(reviews.at(-1).target.uid, "d");
+  assert.equal(reviews.at(-1).target.version, "17");
+  assert.equal(reviews.at(-1).applicationId, ops[0].id);
+  assert.equal(reviews.at(-1).serviceUID, "svc");
   assert.equal(reviews.at(-1).type, "LoadBalancer");
   assert.equal(reviews.at(-1).ports[0].target, "8096");
   await button("Cancel").click();
@@ -14883,6 +14894,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   await button("Close").click();
   await search.fill("");
   assert.equal(await page.locator(".launch-recent").count(), 0);
+  assert.equal(genericReads, 0);
   assert.equal(writes.length, 3);
   assert.ok(reviews.every((review) => !review.token && !review.confirmName));
 });

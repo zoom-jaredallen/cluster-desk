@@ -125,7 +125,7 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 	b := lbBinding{target: client.LBTarget{Kind: kind, Name: name}, labels: map[string]string{serviceManager: "cluster-desk"}}
 	fail := func(reason string) lbBinding { b.target.Reason = reason; return b }
 	if lbWorkloadKind(kind) {
-		return a.workloadBinding(b)
+		return a.workloadBinding(b, "")
 	}
 	var p *pool.VirtualMachinePool
 	var vm *virt.VirtualMachine
@@ -347,7 +347,17 @@ func (a *lbInventory) owned(s *v1.Service) (lbBinding, error) {
 	if kind == "VirtualMachineInstance" {
 		kind = "VirtualMachine"
 	}
-	b := a.binding(kind, ref.Name, ref.Kind == "VirtualMachine")
+	var b lbBinding
+	if release := s.Labels[accessRelease]; release != "" && lbWorkloadKind(kind) {
+		// A separate access Service can be withdrawn, never repurposed to
+		// publish other ports through the ordinary Service editor.
+		b = a.accessBinding(kind, ref.Name, release)
+		if b.target.Reason == "" {
+			b.target.Reason = "Withdraw this access Service and use Apps to publish a replacement."
+		}
+	} else {
+		b = a.binding(kind, ref.Name, ref.Kind == "VirtualMachine")
+	}
 	if ref.UID == "" || ref.UID != b.owner.UID || ref.Kind != b.owner.Kind || ref.APIVersion != b.owner.APIVersion || ref.Controller != nil && *ref.Controller || len(b.selector) == 0 || !maps.Equal(s.Spec.Selector, b.selector) {
 		return b, lbOwnershipConflict
 	}

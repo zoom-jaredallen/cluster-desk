@@ -1,6 +1,6 @@
 {
   "name": "cluster-desk-web",
-  "version": "1.5.0-rc.82",
+  "version": "1.5.0-rc.83",
   "private": true,
   "type": "module",
   "scripts": {

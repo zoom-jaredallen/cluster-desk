@@ -4,6 +4,7 @@ import type {
   LBReview,
   LBService,
   LBPort,
+  LBTarget,
   LBTargets,
 } from "./api/generated";
 import { NamespaceField } from "./access";
@@ -31,7 +32,9 @@ export function ServiceEditor({
   remove: boolean;
   selection: string;
   web?: {
-    uid: string;
+    applicationId: string;
+    serviceUID: string;
+    workload: LBTarget;
     type: "NodePort" | "LoadBalancer";
     port: number;
     target: number;
@@ -68,19 +71,19 @@ export function ServiceEditor({
     [busy, wait] = useState(false);
   const root = "/api/v1/namespaces/" + encodeURIComponent(ns);
   const targets = useData<LBTargets>(
-    !initial && ns && validNamespace(ns) ? root + "/load-balancer-targets" : "",
+    !initial && !web && ns && validNamespace(ns)
+      ? root + "/load-balancer-targets"
+      : "",
     0,
   );
-  const target = targets.data?.items.find(
-    (t) => t.kind + "/" + t.name === key && (!web || t.uid === web.uid),
+  const target = web?.workload ?? targets.data?.items.find(
+    (t) => t.kind + "/" + t.name === key,
   );
   const action = remove ? "withdrawal" : initial ? "changes" : "publication";
   function edit(i: number, patch: Partial<LBPort>) {
     setPorts(ports.map((p, j) => (i === j ? { ...p, ...patch } : p)));
   }
   async function submit() {
-    if (web && (!target || target.reason || targets.busy || targets.error))
-      return;
     wait(true);
     fail("");
     try {
@@ -110,6 +113,8 @@ export function ServiceEditor({
             ...(!remove
               ? {
                   target,
+                  applicationId: web?.applicationId,
+                  serviceUID: web?.serviceUID,
                   type,
                   ports,
                   traffic: type === "ClusterIP" ? "" : traffic,
@@ -206,7 +211,14 @@ export function ServiceEditor({
             <strong>
               {ns} / {name}
             </strong>
-            <Warnings items={review.result.warnings} />
+            <Warnings
+              items={review.result.warnings}
+              summary={
+                web
+                  ? "May expose this app outside the cluster"
+                  : "Review network changes"
+              }
+            />
             {review.result.previous && (
               <>
                 <h3>Current routing</h3>
@@ -293,16 +305,13 @@ export function ServiceEditor({
                     </select>
                   </label>
                 )}
-                {web && !targets.busy && !targets.error && !target && (
-                  <p role="alert">
-                    The verified backend is unavailable. Check the installation
-                    again.
-                  </p>
+                {web && (
+                  <small>Creates a separate Service. {web.name} stays private.</small>
                 )}
                 {targets.busy && <p role="status">Loading targets…</p>}
                 {targets.error && <p role="alert">{targets.error}</p>}
                 <Warnings items={targets.data?.warnings || []} />
-                {target && <small>{target.reason || target.summary}</small>}
+                {!web && target && <small>{target.reason || target.summary}</small>}
                 {targets.data?.items.length === 0 &&
                   targets.data.warnings.length === 0 && (
                     <p>No supported backend targets in this namespace.</p>

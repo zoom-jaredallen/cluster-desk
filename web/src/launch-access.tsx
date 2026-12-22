@@ -58,9 +58,18 @@ export default function LaunchAccess({
   const backend =
     canPublish && web?.webBackend?.serviceUID ? web.webBackend : undefined;
   const workload =
-    backend?.uid && backend.name && backend.kind && backend.targetPort
+    backend?.uid && backend.version && backend.name && backend.kind && backend.targetPort
       ? {
-          uid: backend.uid,
+          serviceUID: backend.serviceUID,
+          workload: {
+            kind: backend.kind,
+            name: backend.name,
+            uid: backend.uid,
+            version: backend.version,
+            instance: "",
+            reason: "",
+            summary: "",
+          },
           key: backend.kind + "/" + backend.name,
           target: backend.targetPort,
         }
@@ -88,7 +97,9 @@ export default function LaunchAccess({
         selection={workload.key}
         remove={false}
         web={{
-          uid: workload.uid,
+          applicationId: web.id,
+          serviceUID: workload.serviceUID,
+          workload: workload.workload,
           type: method,
           port: web.privatePort,
           target: workload.target,

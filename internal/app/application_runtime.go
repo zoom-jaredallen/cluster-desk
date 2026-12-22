@@ -537,6 +537,9 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	rec.observedService = privateServiceName(rec, service)
 	if rec.observedService != "" {
 		rec.observedBackend = observedWebBackend(service, deployment, stateful)
+		if rec.Flux != nil {
+			rec.observedBackend.Version = ""
+		}
 	}
 	rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
 	if len(services) == 2 {
@@ -594,13 +597,14 @@ func reviewedHTTPPort(p a.Profile, selected []client.ApplicationMethod) int {
 func observedWebBackend(s *core.Service, deployment *apps.Deployment, stateful *apps.StatefulSet) *client.ApplicationWebBackend {
 	b := &client.ApplicationWebBackend{ServiceUID: string(s.UID)}
 	var kind string
-	var obj meta.Object
+	var obj *meta.ObjectMeta
+	var selector *meta.LabelSelector
 	var pod *core.PodTemplateSpec
 	switch {
 	case deployment != nil && stateful == nil:
-		kind, obj, pod = "Deployment", deployment, &deployment.Spec.Template
+		kind, obj, pod, selector = "Deployment", &deployment.ObjectMeta, &deployment.Spec.Template, deployment.Spec.Selector
 	case stateful != nil && deployment == nil:
-		kind, obj, pod = "StatefulSet", stateful, &stateful.Spec.Template
+		kind, obj, pod, selector = "StatefulSet", &stateful.ObjectMeta, &stateful.Spec.Template, stateful.Spec.Selector
 	default:
 		return b
 	}
@@ -630,6 +634,10 @@ func observedWebBackend(s *core.Service, deployment *apps.Deployment, stateful *
 		return b
 	}
 	b.Kind, b.Name, b.UID, b.TargetPort = kind, obj.GetName(), string(obj.GetUID()), &n
+	release := s.Annotations["meta.helm.sh/release-name"]
+	if applicationHelmOwner(s.ObjectMeta, release) && applicationHelmOwner(*obj, release) && selector != nil && len(selector.MatchExpressions) == 0 && maps.Equal(selector.MatchLabels, s.Spec.Selector) {
+		b.Version = obj.ResourceVersion
+	}
 	return b
 }
 
