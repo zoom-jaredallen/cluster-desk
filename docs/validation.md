@@ -1,5 +1,37 @@
 # Cluster Desk qualification · 22 December 2026
 
+## 1.5 RC82 Apps and guided access
+
+22 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.82) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/55d297a4c6826f646900e69dc4d36dde67478bf7) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51024248195) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51024256863)
+
+All 318 main Chromium tests, the certificate platform test and the developer preview test passed locally without skips. The 67 frontend unit tests, Go race checks, contract checks, native AMD64 and ARM64 jobs and developer kit checks passed. Independent verification matched the workflow report and all eight hosted file hashes. The signed catalog stayed at Preview 6.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `6cd0b15cd369d239cdd470626cb7f7c74d40636a3c9d9f02b32582397fd4a63a` |
+| amd64 | `9903c34e16bd647c1381ee00d410c00eecdf7275769e696c3aa3c4f8963157fd` |
+| arm64 | `080afb15201de8c88ea69537d0c697e2b9c3fe8219b4eb1164b02498a02b5db3` |
+| cluster-desk-1.5.0-rc.82.tgz | `f5cd33ed32d400afc48a2e13cb7b2842c7d17c7ad660cce3a68ac4ec1fd323a3` |
+| cluster-desk-values.yaml | `9113fd5b07f761a78a8b056315448e4505a6c40718063e4826bba2687ea47755` |
+| deskapp-darwin-amd64.tar.gz | `d330713a1c5bae0333cf823a2b8816a96e3c24d17a09dfcd0fa2134d1ee678ed` |
+| deskapp-darwin-arm64.tar.gz | `3bad2470b1a0d0d21440752d6abda0142c3cd429edf26d45a91fedfa2d5671ef` |
+| deskapp-linux-amd64.tar.gz | `ca9c489bc0cf6ea0411c56d1095e2747a497318944819a0c1f9b63502f8b39b3` |
+| deskapp-linux-arm64.tar.gz | `817d5e88ffcf4c10e4483fdefd04ed106603671b6cacf59526086eb6b5658d7a` |
+| offline-amd64.tar.gz | `d5cb2403c2566b8804e3800bc8f1442e9032e02da13b2b4d525fc64bb81fc4d8` |
+| offline-arm64.tar.gz | `d3082ea3c82ffa02ed3b22121708df354c79229f35d08aa7f6253f3d284f999f` |
+
+### Lab checks
+
+**Kubelab** passed 17 deployment tests. [GitOps change e5c5936b](https://github.com/zoom-jaredallen/kubelab/commit/e5c5936b347fc524e4abcd2fa530647210b94da7) deployed Helm revision 179. All 12 existing installation IDs survived the upgrade. Apps displayed 12 tiles after reload in both themes. Jellyfin returned one search result. Enter opened its guide. Seerr retained its launch link, Valkey showed TCP port 6379 without web publishing controls and Renovate remained suspended. The illustrated Marketplace layout matched the RC81 capture outside app artwork, and all 13 signed icon digests verified.
+
+**Pi5** deployed Helm revision 5 with its existing NVMe claim and browser TLS secret. The rebuilt lab started without installations. A lab-only approval and admission rule allowed the pinned private Headlamp chart and rejected modified values in a server dry run. An administrator installed Headlamp 0.46.0 through the signed Marketplace. A startup readiness check failed once before the endpoints became ready. Apps showed one tile in the application namespace and across all namespaces, including after refresh. Search showed one result. Both themes displayed the icon and guide. The private test installation remains available.
+
+**Guided access** passed live Ingress dry runs for Jellyfin and Headlamp with no route applied. Loopback forwarding reached both web interfaces with HTTP 200. Both services remained ClusterIP. No automatic upgrades were enabled. Plex remained pending.
+
+**Known limitation.** The guide lists NodePort and LoadBalancer for both deployments. The service editor blocks review because Helm manages the workloads. Neither path qualified for publication. Check managed target eligibility before offering these choices, retain server ownership checks and cover Helm-managed targets in browser fixtures.
+
+**Recovery.** For Kubelab, restore the paired RC81 chart and image pins through GitOps. For Pi5, Helm revision 4 predates the test approval mounts. Verify ingress TLS after rollback and retain the data volume. A console rollback does not uninstall Headlamp.
+
 ## 1.5 RC81 Apps and Preview 6
 
 22 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.81) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50955914812) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/af48d7c25b6a056c911755f74c30ebdca8b94feb) · [Lab checks and recovery](candidate-qualification.md#15-rc81-apps-and-preview-6)
