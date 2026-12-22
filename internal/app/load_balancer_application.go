@@ -73,7 +73,8 @@ func (a *lbInventory) webBinding(in client.LBChange, rec applicationRecord, pinn
 		web == nil || web.ServiceUID != in.ServiceUID || web.TargetPort == nil ||
 		web.Kind != t.Kind || web.Name != t.Name || web.UID == "" || web.UID != t.UID || web.Version == "" || web.Version != t.Version ||
 		pinned["Service/"+rec.observedService] != in.ServiceUID || pinned[t.Kind+"/"+t.Name] != t.UID ||
-		in.Ports[0].Protocol != "TCP" || in.Ports[0].Port != rec.HTTPPort || in.Ports[0].Target != strconv.Itoa(*web.TargetPort) {
+		in.Ports[0].Protocol != "TCP" || in.Ports[0].Target != strconv.Itoa(*web.TargetPort) ||
+		(in.Type != "LoadBalancer" && in.Ports[0].Port != rec.HTTPPort) {
 		return lbBinding{}, accessChanged
 	}
 	b := a.accessBinding(t.Kind, t.Name, rec.Operation.Name)

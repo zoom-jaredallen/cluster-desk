@@ -9,11 +9,11 @@ Start in **Workspace → Apps → Set up access**. The general load balancer tar
 | Installation | One ready native K3s Helm operation, matching controller UID, operation marker and spec digest, no HelmChartConfig override, matching fingerprints and ready endpoints |
 | Private Service | Recorded UID, single TCP web port on a private ClusterIP, exact workload selector and matching release annotations |
 | Workload | Recorded Deployment or StatefulSet UID, current resource version, exact Helm owner, no other controller or protection marker, unambiguous pod membership |
-| Publication | New Service name, NodePort or LoadBalancer, same TCP port and resolved backend port. The new Service carries Cluster Desk’s manager and release labels and a non-controller reference to the workload UID. |
+| Publication | New Service name, NodePort or LoadBalancer, same TCP protocol and resolved backend port. Only the LoadBalancer listener can use a different Service port, bound to the confirmation. The new Service carries Cluster Desk’s manager and release labels and a non-controller reference to the workload UID. |
 
 The server rechecks the binding on review, confirmation and after confirmation admission, before writing. Kubernetes cannot make a cross-object check and creation atomic. An intervening change can still occur after the final read. Recheck the Service and its endpoints before relying on the address.
 
-Cluster Desk can withdraw the separate Service after verifying its ownership, selector, UID and revision. To change the published port or backend, withdraw the publication and start a new review. Changes to a chart-owned object stay with Helm. Flux-managed releases remain excluded.
+Cluster Desk can withdraw the separate Service after verifying its ownership, selector, UID and revision. To change a published listener, withdraw the publication and start a new review. Changes to a chart-owned object stay with Helm. Flux-managed releases remain excluded.
 
 ## Regression checks
 

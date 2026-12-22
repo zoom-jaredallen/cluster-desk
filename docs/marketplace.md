@@ -25,7 +25,7 @@ Start with the newest compatible, verified stable chart and its reviewed default
 - Select a tile with a verified URL to open the app in a new tab. The tile menu also links to its installation.
 - Choose **Set up access** to check a private web app. **Port forwarding** gives a loopback-only command. Verify the kubectl context before using it.
 - With write access, choose **Ingress** for a hostname. Choose a certificate or TLS Secret and point DNS to the assigned address.
-- For an eligible private K3s Helm app, choose **NodePort** to use a port on the nodes or **LoadBalancer** to request an address from your provider. Review the proposed Service and who can reach it. A successful dry run checks admission. Your provider still needs to assign the address after confirmation.
+- For an eligible private K3s Helm app, choose **NodePort** to use a port on the nodes or **LoadBalancer** to request an address from your provider. For K3s ServiceLB, choose an unused **Service port** if another app or the ingress controller already uses the default. The target port stays fixed. Review the proposed Service and who can reach it. A successful dry run checks admission. Your provider still needs to assign the address after confirmation.
 - Cluster Desk publishes the verified web port through a separate Service. The chart keeps its private Service and workload. To change the publication, withdraw the separate Service under **Load balancers**, then return to **Apps**.
 
 NodePort and LoadBalancer require a ready installation with a matching Helm release, one Deployment or StatefulSet, and a verified Service selector and web port. If the backend changes during review, reopen **Set up access**. For Flux or another external owner, manage publication at its source.

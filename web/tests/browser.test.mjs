@@ -14845,6 +14845,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
     .first()
     .waitFor();
   assert.equal(await dialog.getByLabel("Exposure").inputValue(), "NodePort");
+  assert.ok(await dialog.getByLabel("Service port").isDisabled());
   await button("Review publication").click();
   await dialog.getByText("The backend changed. Review again.").waitFor();
   assert.equal(reviews.at(-1).target.uid, "d");
@@ -14860,8 +14861,15 @@ test("Apps counts every installation, guides private access and keeps blocked ti
     await dialog.getByLabel("Exposure").inputValue(),
     "LoadBalancer",
   );
+  const listener = dialog.getByLabel("Service port");
+  assert.equal(await listener.inputValue(), "80");
+  assert.ok(await listener.isEditable());
+  assert.ok(await dialog.getByLabel("Target port").isDisabled());
+  assert.ok(await dialog.getByLabel("Protocol").isDisabled());
+  await listener.fill("18080");
   await button("Review publication").click();
   await dialog.getByLabel("Confirm Service name").waitFor();
+  assert.equal(reviews.at(-1).ports[0].port, 18080);
   assert.equal(await dialog.getByText(/Some cluster data is unavailable/).count(), 0);
   await dialog.getByText(/May expose this app outside the cluster/).click();
   await dialog.getByText("Creates a separate Service.").waitFor();

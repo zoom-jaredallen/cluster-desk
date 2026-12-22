@@ -341,15 +341,18 @@ export function ServiceEditor({
                 ? "Available through cluster networking."
                 : type === "NodePort"
                   ? "Kubernetes assigns a port on eligible node addresses."
-                  : "The installed controller assigns addresses. K3s ServiceLB needs available host ports. Allocation can remain pending."}
+                  : web
+                    ? "Choose a free Service port for K3s ServiceLB. The app’s target port stays fixed."
+                    : "The installed controller assigns addresses. K3s ServiceLB needs available host ports. Allocation can remain pending."}
             </small>
             {ports.map((p, i) => (
-              <fieldset key={i} disabled={!!web}>
+              <fieldset key={i}>
                 <legend>Port {i + 1}</legend>
                 <div className="lb-ports">
                   <label>
                     Name
                     <input
+                      disabled={!!web}
                       value={p.name}
                       onChange={(e) => edit(i, { name: e.target.value })}
                     />
@@ -357,6 +360,7 @@ export function ServiceEditor({
                   <label>
                     Protocol
                     <select
+                      disabled={!!web}
                       value={p.protocol}
                       onChange={(e) => edit(i, { protocol: e.target.value })}
                     >
@@ -370,6 +374,7 @@ export function ServiceEditor({
                       type="number"
                       min={1}
                       max={65535}
+                      disabled={!!web && type !== "LoadBalancer"}
                       value={p.port || ""}
                       onChange={(e) =>
                         edit(i, { port: Number(e.target.value) })
@@ -382,6 +387,7 @@ export function ServiceEditor({
                       type="number"
                       min={1}
                       max={65535}
+                      disabled={!!web}
                       value={p.target}
                       onChange={(e) => edit(i, { target: e.target.value })}
                     />

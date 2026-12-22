@@ -277,7 +277,21 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 	}
 	for _, kind := range []string{"NodePort", "LoadBalancer"} {
 		change.Type = kind
+		if kind == "LoadBalancer" {
+			// A host port can be occupied by the ingress controller on K3s.
+			change.Ports[0].Port = 18080
+			swapped := confirm("POST", change)
+			swapped.Ports = slices.Clone(change.Ports)
+			swapped.Ports[0].Port++
+			call("POST", swapped, 409)
+			swapped.Ports[0].Target = "22"
+			swapped.Token, swapped.Expires, swapped.ConfirmName = "", nil, ""
+			call("POST", swapped, 409)
+		}
 		call("POST", confirm("POST", change), 200)
+		if created.Spec.Ports[0].Port != int32(change.Ports[0].Port) || created.Spec.Ports[0].TargetPort.IntVal != 8096 {
+			t.Fatal("unexpected listener or backend port")
+		}
 		if string(created.Spec.Type) != kind {
 			t.Fatal("wrong Service type")
 		}
