@@ -2,6 +2,23 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC81 Apps and Preview 6
+
+22 December 2026 AEDT · [Artifact hashes](validation.md#15-rc81-apps-and-preview-6) · [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50955906803) · [Tag verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50955914812)
+
+The local Chromium suite passed 317 main tests, one certificate test and one developer test with no skips. The signed artwork check covered both themes at 320 and 1440 pixels. The native ARM64 job on main initially failed during temporary Git directory cleanup in the Route 53 fixture. Twenty local repetitions with race detection, the failed job retry and the independently built tag passed. Both native architectures and both kit jobs passed. The catalog suite passed 101 tests.
+
+### Lab rollout
+
+The verified chart rendered 12 resources for Kubelab and six for Pi5. Only version metadata and the image changed against the previous chart with the same values. Both ARM64 consoles used the verified index, became ready with zero restarts and returned HTTPS 200 for health and readiness and 401 for anonymous installation inventory. Claim identities, ingress TLS references, sampled service account grants and scheduled job settings matched the baseline. Renovate stayed suspended. No application upgrades or endurance runs were part of these checks.
+
+- **Kubelab** passed 17 deployment tests and server admission checks. [GitOps change 1041f992](https://github.com/zoom-jaredallen/kubelab/commit/1041f9927a521356caed11d9b5129994d3ae998f) reconciled through Flux to Helm revision 177, chart `1.5.0-rc.81+af48d7c25b6a`, on a Radxa CM5. Authenticated Chromium verified the same 12 installation identities, one launchable app, 11 private entries, 12 installation icons, group creation dialog cancellation and reload. Discover served 13 verified icons and 12 install buttons. All changes in the 1212 × 1688 Discover captures were confined to the three icon columns.
+- **Pi5** retained the NVMe claim. Existing local patches to the image and ingress TLS list conflicted with Helm server-side apply and its automatic rollback. The old pod remained ready. A client-side Helm upgrade with existing values and the verified digest succeeded at revision 4. The quickstart chart omits the per-host TLS secret. Restoring that reference resolved a transient default certificate response. The cached Preview matched revision 6 byte for byte. Headless Chromium reached sign-in over trusted HTTPS. The desktop Chrome profile reported an unreachable address, so authenticated Pi5 launcher behaviour remains unverified.
+
+### Recovery
+
+For Kubelab, revert the paired GitOps pins to the configuration at `8598ca3a` (Helm revision 175, chart source `dde43899`, RC76 index `sha256:ada4473fb18aa9bb8659764d042623414a79c5cef9396b83ffa12a725049e2e1`) and confirm Flux, the actual running digest and the retained claim. For Pi5, revision 1 records the RC76 chart. Its live test image was separately patched to `localhost/cluster-desk:pi5-f9d591b598b5`. Confirm the intended image is available, preserve the claim and explicitly restore the existing TLS secret reference after any Helm change. Verify HTTPS and the effective image independently of Helm history. Review data compatibility before any downgrade. Catalog corrections require a higher signed revision.
+
 ## 1.5 RC77 performance and Pi5 endurance
 
 [Artifact verification](validation.md#15-rc77-performance-and-pi5-endurance) · [Main checks](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50694566958) · [Performance methodology](development/performance-after-rc76.md)

@@ -1,4 +1,26 @@
-# Cluster Desk qualification · 21 December 2026
+# Cluster Desk qualification · 22 December 2026
+
+## 1.5 RC81 Apps and Preview 6
+
+22 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.81) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/50955914812) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/af48d7c25b6a056c911755f74c30ebdca8b94feb) · [Lab checks and recovery](candidate-qualification.md#15-rc81-apps-and-preview-6)
+
+Independent verification matched the tag workflow report before publication and again against all eight hosted files. The chart pins `ghcr.io/zoom-jaredallen/cluster-desk@sha256:6b90b6af148fbec286adf5e89c72718732627376c327da61490de331a5f04c67`. The Darwin ARM64 developer kit passed the starter checks and served the local Flux Sources preview outside the checkout.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `6b90b6af148fbec286adf5e89c72718732627376c327da61490de331a5f04c67` |
+| amd64 | `2d1d3335d9cb73463d135ee9e07955276935d594fa8e84d8e82e209d317c38b6` |
+| arm64 | `2166cd5a2153fcc573601cd3b024be0debbb315e17dd6ba0738eae2b212477cf` |
+| cluster-desk-1.5.0-rc.81.tgz | `f5404c36989089eeb86791d0f3b1f3b03675dda8cc22f914c63ca11450f444f5` |
+| cluster-desk-values.yaml | `d3b029db7e6d1ccc89bb699211b98c347d9d927e6b1a17e8cb9ab74d8156e3ff` |
+| deskapp-darwin-amd64.tar.gz | `fb4e5e9496373434c9f50f7076a263bc2b2d79b2bc2730e294fdeb1f46f0bdac` |
+| deskapp-darwin-arm64.tar.gz | `e0e5740c531f4445a4a24dd854253e528908ef3136a3553078723a511483b5c3` |
+| deskapp-linux-amd64.tar.gz | `9b10351e80aeada9ac0762a26358c50cc1d8b4efcd0dac7699c7b0eb9e3f2658` |
+| deskapp-linux-arm64.tar.gz | `5929fcfa03b9b899727378ee66859ab34c375da37678b5d80bd1c366df292598` |
+| offline-amd64.tar.gz | `9698727f8f5a789c8a4bbcf7d3462bca7de0148737d34224ca03319e43b5b7aa` |
+| offline-arm64.tar.gz | `1ab9dd95c0f0466aeebb5fb3f8aa66c25b5c7201cc3fa8954a2d0645c5bba086` |
+
+[Signed Preview 6](https://github.com/zoom-jaredallen/cluster-desk-apps/actions/runs/50955941254) points to `ghcr.io/zoom-jaredallen/cluster-desk-apps@sha256:b6bce770f0cdbca19927673a640a7db65fed908f1022f7117315ed71f9e2d9fc`. The revision tag and Preview tag resolved to the same digest. The downloaded envelope matched the [receipt](https://github.com/zoom-jaredallen/cluster-desk-apps/blob/abb551070ed01717ea92705bc0baf20168398106/intake/preview-receipt.json). Both signatures, the root reference and all blob digests passed verification. Only artwork changed across the 13 listings. The 12 profiles and chart versions match revision 5. Plex remains pending. Stable and automatic application upgrades remain disabled.
 
 ## 1.5 RC77 performance and Pi5 endurance
 
