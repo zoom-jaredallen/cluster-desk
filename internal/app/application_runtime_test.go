@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
 func TestApplicationRuntimeFingerprint(t *testing.T) {
@@ -271,5 +273,33 @@ func TestDownwardAPIAdmissionDefaults(t *testing.T) {
 	}
 	if actual == fingerprint("v2", "status.podIP") || actual == fingerprint("v1", "status.hostIP") {
 		t.Fatal("lost the reviewed field identity")
+	}
+}
+
+func TestObservedWebBackend(t *testing.T) {
+	s := &core.Service{ObjectMeta: meta.ObjectMeta{Namespace: "lab", UID: "svc"}, Spec: core.ServiceSpec{Selector: map[string]string{"app": "media"}, Ports: []core.ServicePort{{Port: 80, TargetPort: intstr.FromString("http")}}}}
+	d := &apps.Deployment{ObjectMeta: meta.ObjectMeta{Namespace: "lab", Name: "media", UID: "dep"}}
+	d.Spec.Template.Labels = map[string]string{"app": "media"}
+	d.Spec.Template.Spec.Containers = []core.Container{{Ports: []core.ContainerPort{{Name: "http", ContainerPort: 8096}}}}
+	got := observedWebBackend(s, d, nil)
+	if got.ServiceUID != "svc" || got.Kind != "Deployment" || got.UID != "dep" || got.TargetPort == nil || *got.TargetPort != 8096 {
+		t.Fatalf("wrong target %+v", got)
+	}
+	d.Spec.Template.Spec.Containers = append(d.Spec.Template.Spec.Containers, d.Spec.Template.Spec.Containers[0])
+	if observedWebBackend(s, d, nil).TargetPort != nil {
+		t.Fatal("ambiguous named port")
+	}
+	s.Spec.Ports[0].TargetPort = intstr.FromInt(8080)
+	if got := observedWebBackend(s, nil, &apps.StatefulSet{ObjectMeta: d.ObjectMeta, Spec: apps.StatefulSetSpec{Template: d.Spec.Template}}); got.Kind != "StatefulSet" || *got.TargetPort != 8080 {
+		t.Fatal("numeric port")
+	}
+	d.UID = ""
+	if observedWebBackend(s, d, nil).UID != "" {
+		t.Fatal("missing identity")
+	}
+	d.UID = "dep"
+	d.Spec.Template.Labels = nil
+	if observedWebBackend(s, d, nil).UID != "" {
+		t.Fatal("selector mismatch")
 	}
 }

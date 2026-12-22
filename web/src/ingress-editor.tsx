@@ -17,6 +17,7 @@ export function IngressEditor({
   namespace,
   initial,
   application,
+  backend,
   service: initialService,
   certificate: initialCertificate,
   close,
@@ -24,6 +25,7 @@ export function IngressEditor({
 }: {
   namespace: string;
   initial?: IngressSummary;
+  backend?: { uid: string; port: number };
   application?: { host: string; uid: string; port: number };
   service: string;
   certificate: string;
@@ -32,7 +34,12 @@ export function IngressEditor({
 }) {
   const [ns, setNS] = useState(namespace);
   const [name, setName] = useState(
-    initial?.name || (application ? initialService + "-web" : ""),
+    initial?.name ||
+      (backend
+        ? initialService.slice(0, 59).replace(/-+$/, "") + "-web"
+        : application
+          ? initialService + "-web"
+          : ""),
   );
   const [selectedClass, selectClass] = useState<string>();
   const [host, setHost] = useState(application?.host ?? "");
@@ -40,10 +47,10 @@ export function IngressEditor({
   const [pathType, setPathType] = useState<IngressCreate["pathType"]>("Prefix");
   const [service, selectService] = useState(initialService);
   const [selectedPort, selectPort] = useState<number | undefined>(
-    application?.port,
+    application?.port ?? backend?.port,
   );
   const [tls, setTLS] = useState<TLSMode>(
-    initialCertificate || application ? "certificate" : "http",
+    initialCertificate || application || backend ? "certificate" : "http",
   );
   const [certificate, setCertificate] = useState(initialCertificate);
   const [secret, setSecret] = useState("");
@@ -114,6 +121,7 @@ export function IngressEditor({
               name,
               className,
               releaseUID: application?.uid,
+              serviceUID: backend?.uid,
               host,
               path,
               pathType,
@@ -266,12 +274,27 @@ export function IngressEditor({
           </p>
         ) : (
           <>
-            {application ? (
+            {application || backend ? (
               <>
                 <Pair name="Route">
                   {ns}/{name}
                 </Pair>
-                <Pair name="Hostname">{host}</Pair>
+                {application ? (
+                  <Pair name="Hostname">{host}</Pair>
+                ) : (
+                  <label className="field">
+                    Hostname
+                    <input
+                      value={host}
+                      placeholder="app.example.test"
+                      required
+                      maxLength={253}
+                      spellCheck={false}
+                      onChange={(e) => setHost(e.target.value)}
+                      disabled={busy}
+                    />
+                  </label>
+                )}
                 <Pair name="Web Service">
                   {service}:{port}
                 </Pair>
@@ -344,7 +367,7 @@ export function IngressEditor({
                   <small>No Ingress classes are available.</small>
                 )}
             </label>
-            {!application && (
+            {!application && !backend && (
               <>
                 {" "}
                 <label className="field">
@@ -429,7 +452,7 @@ export function IngressEditor({
                 </label>
               </>
             )}
-            {application &&
+            {(application || backend) &&
               options.data &&
               !ports.some((p) => p.port === port) && (
                 <p role="alert">
@@ -457,7 +480,7 @@ export function IngressEditor({
                 <option value="secret">Existing TLS Secret</option>
               </select>
             </label>
-            {application && tls === "http" && (
+            {(application || backend) && tls === "http" && (
               <p role="alert">
                 HTTP sends credentials in clear text. Use TLS for sign-in pages.
               </p>

@@ -23,6 +23,7 @@ type applicationRecord struct {
 	ClaimUIDs                         map[string]string
 	Attachments                       map[string]applicationAttachment `json:",omitempty"`
 	observedService                   string
+	observedBackend                   *client.ApplicationWebBackend
 	Flux                              *fluxProfile
 	Fingerprints, UIDs                map[string]string
 	Scope                             applicationScope

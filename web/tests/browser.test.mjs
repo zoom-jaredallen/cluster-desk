@@ -13487,32 +13487,33 @@ test("Apps keeps scoped installations available while refreshing routes and reje
   await page.route("**/api/v1/launcher?namespace=lab", async (r) => {
     if (++routes === 2) await slow.promise;
     return r.fulfill({ json: { items: [
-      { ...op, chart: "notes", address: "https://notes.example.test/" },
+      { ...op, chart: "notes", status:"Ready", address: "https://notes.example.test/" },
     ] } });
   });
   await page.goto(base + "/#/apps?namespace=lab");
   const open = page.getByRole("link", { name: /Open Notes/ });
-  const access = page.getByRole("link", { name: /Check access for Notes/ });
+  const access = page.getByRole("button", { name: /Check access for Notes/ });
   const refresh = page.getByRole("button", { name: "Refresh", exact: true });
   await open.waitFor();
   items = [{ ...op, uid: "replacement" }];
   await refresh.click();
   await access.waitFor();
-  assert.match(await access.getAttribute("href"), /namespace=lab.*operation=aaaa/);
+  assert.equal(await open.count(), 0);
   assert.equal(
     await page.getByRole("link", { name: "Installed applications" }).getAttribute("href"),
     "#/marketplace?view=directory&namespace=lab",
   );
-  assert.equal(await page.locator(".launch-item").count(), 0);
+  assert.equal(await open.count(), 0);
   slow.resolve();
   const settled = () => page.getByText("Checking apps…").waitFor({ state: "hidden" });
   await settled();
-  assert.equal(await page.locator(".launch-item").count(), 0);
+  assert.equal(await open.count(), 0);
   items = [op, { ...op, id: "b".repeat(32) }];
   await refresh.click();
-  await access.nth(1).waitFor();
+  await access.waitFor({state:"hidden"});
   await settled();
-  assert.equal(await page.locator(".launch-item").count(), 0);
+  assert.equal(await open.count(), 0);
+  assert.equal(await page.locator(".launch-item").count(),0);
   items = [op];
   await refresh.click();
   await open.waitFor();
@@ -13708,7 +13709,8 @@ test("Apps separates launch, pinning, private access, and release management", a
   await search.waitFor();
   await page.getByRole("link", { name: /Open My lab/ }).waitFor();
   await page.locator(".launch-dock .launch-item").waitFor();
-  assert.equal(await page.locator(".launch-item").count(), 4);
+  assert.equal(await page.locator(".launch-item").count(), 5);
+  await page.getByRole("button",{name:/Set up access for NGINX · staging/}).waitFor();
   assert.equal(await page.getByRole("link", { name: /staging/ }).count(), 0);
   assert.equal(
     await page.getByRole("link", { name: /Open NGINX · lab/ }).count(),
@@ -13803,7 +13805,8 @@ test("Apps uses the top bar to filter and refresh web destinations without a sec
   await page.goto(base + "/#/apps?namespace=lab");
   const lab = page.getByRole("link", { name: /Open NGINX · lab/ });
   await lab.waitFor();
-  assert.equal(await page.locator(".launch-item").count(), 1);
+  assert.equal(await page.locator(".launch-item").count(), 3);
+  assert.equal(await page.locator("a.launch-item").count(),1);
   await lab.hover();
   assert.equal(
     await lab
@@ -13823,7 +13826,7 @@ test("Apps uses the top bar to filter and refresh web destinations without a sec
     .getByRole("button", { name: "All namespaces" })
     .click();
   await page.getByRole("link", { name: /Open NGINX · staging/ }).waitFor();
-  assert.equal(await page.locator(".launch-item").count(), 2);
+  assert.equal(await page.locator(".launch-item").count(), 4);
   await page
     .locator("main")
     .getByRole("link", { name: "Marketplace", exact: true })
@@ -14668,4 +14671,218 @@ test("Apps and Discover contain every catalog icon in both themes", async (t) =>
       await verify(".launch-list", installs.length);
     }
   }
+});
+
+test("Apps counts every installation, guides private access and keeps blocked tiles out of recents", async (t) => {
+  const { page } = await fixture(t);
+  const ops = ["Jellyfin", "Valkey", "Renovate", "Memos"].map((title, i) => ({
+    id: String(i + 1).repeat(32),
+    namespace: "lab",
+    name: title.toLowerCase(),
+    uid: "owner-" + i,
+    title,
+    package: { id: title.toLowerCase(), digest: "pinned" },
+    profile: "private",
+    planDigest: "approved",
+    accessKind: ["web", "client"][i],
+    state: ["endpointsReady", "endpointsReady", "suspended", "failed"][i],
+  }));
+  const artwork = process.env.CLUSTER_DESK_ARTWORK;
+  if (artwork) {
+    for (const op of ops) {
+      const body = await readFile(resolve(artwork, "icons", op.name + ".png"));
+      op.iconDigest = "sha256:" + createHash("sha256").update(body).digest("hex");
+      await page.route("**/api/v1/marketplace/icons/" + op.iconDigest, (r) =>
+        r.fulfill({ contentType: "image/png", body }),
+      );
+    }
+  }
+  let mismatch = false,
+    reads = 0;
+  const writes = [];
+  page.on("request", (r) => {
+    if (r.method() !== "GET" && r.url().includes("/api/")) writes.push(r.url());
+  });
+  const root = "**/api/v1/namespaces/lab/";
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({
+      json: {
+        authenticated: true,
+        mode: "local",
+        writable: true,
+        persistentState: true,
+        clusterName: "Home lab",
+      },
+    }),
+  );
+  await page.route("**/api/v1/launcher*", (r) =>
+    r.fulfill({ json: { items: [], partial: false } }),
+  );
+  await page.route(root + "management/app-installs", (r) =>
+    r.fulfill({ json: { items: ops } }),
+  );
+  await page.route(root + "management/app-installs/operations/*", (r) => {
+    reads++;
+    const op = ops.find((o) => r.request().url().endsWith(o.id));
+    return r.fulfill({
+      json: {
+        ...op,
+        ...(mismatch ? { uid: "changed" } : {}),
+        ...(op.name === "jellyfin"
+          ? {
+              privateService: "media-web",
+              privatePort: 80,
+              webBackend: {
+                serviceUID: "svc",
+                kind: "Deployment",
+                name: "media",
+                uid: "d",
+                targetPort: 8096,
+              },
+            }
+          : { nextCheck: "Connect to valkey on TCP port 6379." }),
+      },
+    });
+  });
+  await page.route(root + "ingress-options", (r) =>
+    r.fulfill({
+      json: {
+        classes: [{ name: "test", default: true }],
+        services: [{ name: "media-web", ports: [{ port: 80 }] }],
+        warnings: [],
+        certificateEnabled: true,
+      },
+    }),
+  );
+  await page.route(root + "load-balancer-targets", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          {
+            kind: "Deployment",
+            name: "media",
+            uid: "d",
+            version: "1",
+            reason: "",
+          },
+        ],
+        warnings: [],
+      },
+    }),
+  );
+  const reviews = [];
+  for (const path of ["ingresses", "load-balancers"]) {
+    await page.route(root + path, (r) => {
+      reviews.push(r.request().postDataJSON());
+      return r.fulfill({
+        status: 409,
+        json: { message: "The backend changed. Review again." },
+      });
+    });
+  }
+  await page.goto(base + "/#/apps?namespace=lab");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const search = page.getByRole("searchbox", { name: "Search installed apps" });
+  await page.getByText("Jellyfin", { exact: true }).waitFor();
+  assert.equal(await page.locator(".launch-item").count(), 4);
+  assert.equal(reads, 0);
+  await button("Set up access for Jellyfin · lab").waitFor();
+  await button("Connection details for Valkey · lab").waitFor();
+  for (const [name, action] of [
+    ["Renovate", "Schedule suspended"],
+    ["Memos", "Installation failed"],
+  ]) {
+    const row = page.locator(".launch-item").filter({ hasText: name });
+    assert.match(await row.innerText(), new RegExp(action, "i"));
+    assert.match(await row.getAttribute("href"), /view=history.*operation=/);
+  }
+  if (process.env.DESK_APPS_SHOTS) {
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme });
+      await settleLayout(page);
+      await page.screenshot({
+        animations: "disabled",
+        path: resolve(
+          process.env.DESK_APPS_SHOTS,
+          "tiles-" + colorScheme + ".png",
+        ),
+      });
+    }
+  }
+  await search.fill("jellyfin");
+  await page.getByRole("heading", { name: "Results 1" }).waitFor();
+  await search.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await button("Port forwarding").waitFor();
+  assert.equal(reads, 1);
+  if (process.env.DESK_APPS_SHOTS) {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 850 });
+      await settleLayout(page);
+      await page.screenshot({
+        animations: "disabled",
+        path: resolve(process.env.DESK_APPS_SHOTS, "access-" + width + ".png"),
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 850 });
+  }
+  await button("Port forwarding").click();
+  await dialog.getByText(/service\/media-web :80/).waitFor();
+  assert.deepEqual(writes, []);
+  await button("Ingress").click();
+  await dialog.getByText("media-web:80").waitFor();
+  await dialog.getByLabel("Hostname", { exact: true }).fill("media.example.test");
+  await dialog.getByRole("combobox", { name: "TLS", exact: true }).selectOption("http");
+  await button("Review creation").click();
+  await dialog.getByText("The backend changed. Review again.").waitFor();
+  assert.equal(reviews[0].serviceUID, "svc");
+  assert.equal(reviews[0].service, "media-web");
+  assert.equal(reviews[0].port, 80);
+  await button("Cancel").click();
+  await button("NodePort").click();
+  await dialog
+    .getByText(/Deployment.*media/)
+    .first()
+    .waitFor();
+  assert.equal(await dialog.getByLabel("Exposure").inputValue(), "NodePort");
+  await button("Review publication").click();
+  await dialog.getByText("The backend changed. Review again.").waitFor();
+  assert.equal(reviews.at(-1).target.uid, "d");
+  assert.equal(reviews.at(-1).type, "NodePort");
+  assert.equal(reviews.at(-1).ports[0].target, "8096");
+  assert.equal(await dialog.getByLabel("Target port").inputValue(), "8096");
+  await button("Cancel").click();
+  await button("LoadBalancer").click();
+  assert.equal(
+    await dialog.getByLabel("Exposure").inputValue(),
+    "LoadBalancer",
+  );
+  await button("Review publication").click();
+  await dialog.getByText("The backend changed. Review again.").waitFor();
+  assert.equal(reviews.at(-1).target.uid, "d");
+  assert.equal(reviews.at(-1).type, "LoadBalancer");
+  assert.equal(reviews.at(-1).ports[0].target, "8096");
+  await button("Cancel").click();
+  await button("Use existing URL").click();
+  await dialog
+    .getByLabel("Existing web address")
+    .fill("https://jellyfin.example.test/");
+  await button("Review link").click();
+  await button("Confirm link").click();
+  await page.getByRole("link", { name: /Open Jellyfin/ }).waitFor();
+  await search.fill("valkey");
+  await search.press("Enter");
+  await dialog.getByText(/TCP port 6379/).waitFor();
+  assert.equal(await button("Ingress").count(), 0);
+  assert.equal(await button("Use existing URL").count(), 0);
+  await button("Close").click();
+  mismatch = true;
+  await search.press("Enter");
+  await dialog.getByRole("alert").waitFor();
+  assert.equal(await dialog.getByText(/6379/).count(), 0);
+  await button("Close").click();
+  await search.fill("");
+  assert.equal(await page.locator(".launch-recent").count(), 0);
+  assert.equal(writes.length, 3);
+  assert.ok(reviews.every((review) => !review.token && !review.confirmName));
 });

@@ -155,19 +155,15 @@ export function guidedTests(test, fixture, base) {
     await page.goto(base() + "/#/apps");
     await page.reload();
     await page.getByRole("link", { name: /Open seerr.*media/i }).waitFor();
-    const privateApps = page.getByRole("region", {
-      name: "Marketplace installations",
-    });
-    const link = privateApps.getByRole("link", {
-      name: /Check access for memos.*notes/i,
-    });
+    const grid = page.locator(".launch-grid");
+    const link = grid.getByRole("button", { name: /Check access for memos.*notes/i });
     await link.waitFor();
-    assert.match(
-      await link.getAttribute("href"),
-      /namespace=notes.*operation=2222/,
-    );
-    assert.equal(await privateApps.getByRole("link").count(), 2);
-    await privateApps.getByText(/Waiting for the controller/).waitFor();
+    assert.equal(await grid.locator(".launch-item").count(),3);
+    await grid.getByText(/Waiting for the controller/).waitFor();
+    await grid.getByRole("button",{name:/Options for Memos.*notes/i}).click();
+    const manage = page.getByRole("link",{name:"Manage installation"});
+    assert.match(await manage.getAttribute("href"), /namespace=notes.*operation=2222/);
+    await page.getByRole("button",{name:"Close",exact:true}).click();
     await check("apps");
     mounted = false;
     await page.reload();
@@ -1357,7 +1353,7 @@ export function guidedTests(test, fixture, base) {
           .getByRole("link", { name: "Apps", exact: true })
           .last()
           .click();
-        await page.getByRole("link", { name: /Check access for plex/ }).click();
+        await page.getByRole("link", { name: /Installation failed for plex/ }).click();
         await page.getByText(/kubectl .*service\/owned-web :8096/).waitFor();
         assert.equal(confirms, 1);
         return;

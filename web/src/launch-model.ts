@@ -42,11 +42,15 @@ export type Tile = {
   space: string;
   subtitle: string;
   url: string;
+  operation?: ApplicationOperation;
+  action?: string;
+  setup?: boolean;
   manage?: string;
   status?: string;
   release?: string;
 };
 export type LinkRecord = {
+  operationId?: string;
   namespace?: string;
   key: string;
   name: string;
@@ -75,7 +79,7 @@ export function launchOwners(operations: ApplicationOperation[]) {
     ),
     releaseKey,
   );
-  return (app: LauncherApp) => {
+  return (app: Pick<LauncherApp, "namespace" | "uid" | "name" | "chart">) => {
     const owner = byName.get(releaseName(app));
     if (
       owner !== byUID.get(releaseKey(app)) ||
@@ -134,4 +138,128 @@ export function recentLaunches(raw: unknown): Recent[] {
     })
     .slice(0, 50)
     .map(({ key, at }) => ({ key, at }));
+}
+
+// Both data sources identify the same installation by namespace and controller
+// UID. Keep that key when its route appears, changes, or disappears.
+export function installationTiles(
+  apps: LauncherApp[],
+  operations: ApplicationOperation[],
+  manualLinks: Map<string, LinkRecord | null>,
+  namespace: string,
+  {
+    chartNames,
+    operationURL,
+    operationStatus,
+    incomplete,
+  }: {
+    chartNames: Record<string, string>;
+    operationURL: (op: ApplicationOperation) => string;
+    operationStatus: (state: string) => string;
+    incomplete?: boolean;
+  },
+) {
+  const tiles: Tile[] = [];
+  const releases = uniqueIndex(apps, releaseKey);
+  const current = operations.filter(
+    (op) =>
+      op.state !== "superseded" && (!namespace || op.namespace === namespace),
+  );
+  const ownerFor = launchOwners(current);
+  const installed = uniqueIndex(
+    current.filter(
+      (op): op is ApplicationOperation & { uid: string } => !!op.uid,
+    ),
+    releaseKey,
+  );
+  for (const [key, op] of installed) {
+    if (!op) continue;
+    const app = releases.get(key);
+    const ready = op.state === "endpointsReady";
+    const matched = app && ownerFor(app) === op && app.status === "Ready";
+    const manual = manualLinks.get(key);
+    const verifiedOwner =
+      matched ||
+      (!releases.has(key) &&
+        ownerFor({
+          namespace: op.namespace,
+          name: op.name,
+          uid: op.uid,
+          chart: op.package.id,
+        }) === op);
+    const custom =
+      verifiedOwner &&
+      manual?.operationId === op.id &&
+      op.accessKind !== "client"
+        ? manual.url
+        : "";
+    const url = incomplete
+      ? ""
+      : launchAddress(custom || (matched ? app.address : ""));
+    const access =
+      op.accessKind === "web"
+        ? "Set up access"
+        : op.accessKind === "client"
+          ? "Connection details"
+          : "Check access";
+    tiles.push({
+      key,
+      name: op.title || op.name,
+      icon: op.package.id,
+      iconDigest: op.iconDigest,
+      space: op.namespace,
+      release: op.name,
+      subtitle:
+        op.title && op.name !== op.package.id
+          ? op.namespace + " · " + op.name
+          : op.namespace,
+      operation: op,
+      manage: operationURL(op),
+      url,
+      status: operationStatus(op.state),
+      action: url ? undefined : ready ? access : operationStatus(op.state),
+      setup: ready && !url,
+    });
+  }
+  for (const [key, app] of releases) {
+    if (
+      !app?.uid ||
+      (namespace && app.namespace !== namespace) ||
+      installed.has(key) ||
+      ownerFor(app) !== undefined
+    )
+      continue;
+    const ready =
+      !incomplete && (app.status === "Ready" || app.status === "Check access");
+    const manual = manualLinks.get(key);
+    const url = ready
+      ? launchAddress(
+          (!manual?.operationId && manual?.url) ||
+            (app.status === "Ready" ? app.address : ""),
+        )
+      : "";
+    tiles.push({
+      key,
+      name:
+        app.name === "desk-" + app.chart
+          ? chartNames[app.chart] || app.chart
+          : app.name,
+      release: app.name,
+      icon: app.chart,
+      space: app.namespace,
+      subtitle: app.namespace,
+      url,
+      status: app.status,
+      manage: releasePage(app),
+      action: url
+        ? undefined
+        : ready
+          ? "Set up access"
+          : incomplete
+            ? "Manage installation"
+            : app.status || "Manage installation",
+      setup: ready && !url,
+    });
+  }
+  return tiles;
 }

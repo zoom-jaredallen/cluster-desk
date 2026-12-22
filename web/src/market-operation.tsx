@@ -2,9 +2,14 @@ import { Maintenance } from "./market-maintenance";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApplicationOperation, LauncherInventory } from "./api/generated";
 import { useData } from "./use-data";
-import { installPath, owner, operationStatus, samePin } from "./market-intent";
+import {
+  installPath,
+  owner,
+  operationStatus,
+  sameOperation,
+  privateHTTP,
+} from "./market-intent";
 import { marketURL } from "./market-navigation";
-import { validNamespace } from "./model";
 import { launchAddress } from "./launch-model";
 import { ExternalLink, RefreshCw } from "lucide-react";
 
@@ -43,15 +48,7 @@ export function OperationView({
     12000,
   );
   const latest = result.data;
-  const verified =
-    latest &&
-    latest.id === initial.id &&
-    latest.name === initial.name &&
-    latest.namespace === initial.namespace &&
-    samePin(latest.package, initial.package) &&
-    latest.profile === initial.profile &&
-    latest.planDigest === initial.planDigest &&
-    (!initial.uid || initial.uid === latest.uid);
+  const verified = latest && sameOperation(initial, latest);
   const op = verified ? latest : initial;
   const settled = !!verified && !result.busy && !result.error;
   const ready = settled && op.state === "endpointsReady" && !!op.uid;
@@ -121,14 +118,7 @@ export function OperationView({
         !url &&
         (launcher.busy ? (
           <p role="status">Verifying access…</p>
-        ) : op.privateService &&
-          validNamespace(op.privateService) &&
-          op.namespace &&
-          validNamespace(op.namespace) &&
-          op.privatePort &&
-          Number.isInteger(op.privatePort) &&
-          op.privatePort > 0 &&
-          op.privatePort <= 65535 ? (
+        ) : privateHTTP(op) ? (
           <section className="guide-section">
             <h3>Connect from this device</h3>
             <p>

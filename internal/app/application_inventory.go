@@ -95,11 +95,24 @@ func (e *installationEngine) inventory(w http.ResponseWriter, r *http.Request, c
 	}
 	out := client.ApplicationOperations{Items: make([]client.ApplicationOperation, 0, len(rows)), Partial: &partial}
 	for _, row := range rows {
-		out.Items = append(out.Items, row.Operation)
+		out.Items = append(out.Items, row.inventoryOperation())
 	}
 	if e.server.Modules.ApplicationCatalogMounted() {
 		e.server.Modules.ApplicationDiscovery().PresentInstallations(out.Items)
 	}
 	output(w, 200, out)
 	return nil
+}
+
+// The reviewed profile determines the label, never the destination. Service
+// identities and private ports are available only on a live operation read.
+func (row applicationRecord) inventoryOperation() client.ApplicationOperation {
+	op := row.Operation
+	if op.State == "endpointsReady" && op.UID != "" {
+		op.AccessKind = "client"
+		if row.HTTPPort > 0 && row.HTTPPort <= 65535 {
+			op.AccessKind = "web"
+		}
+	}
+	return op
 }

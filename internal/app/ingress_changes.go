@@ -329,6 +329,9 @@ func (s *Server) resolveIngress(ctx context.Context, clients *kube.Clients, netw
 	if err != nil {
 		return nil, "", kube.SDKError(err)
 	}
+	if in.ServiceUID != "" && string(service.UID) != in.ServiceUID {
+		return nil, "", kube.E(409, "The backend Service changed. Reopen the app to check access.")
+	}
 	serviceID := ingressIdentity(service)
 	if !serviceID.known() || service.Namespace != ns || service.Name != in.Service || !ingressBackendService(service) || ingressServicePort(service, in.Port, "") == nil {
 		return nil, "", kube.E(422, "Choose an active same-namespace Service with a selector and the selected TCP port.")

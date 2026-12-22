@@ -329,8 +329,7 @@ main[data-page="apps"] .pagehead p {
 }
 .launch-choice,
 .launch-history a,
-.launch-strip a,
-.launch-installations a {
+.launch-strip a {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -341,15 +340,13 @@ main[data-page="apps"] .pagehead p {
   min-width: 0;
 }
 .launch-choice,
-.launch-installations a,
 .launch-history a {
   border-bottom: 1px solid var(--line);
 }
 .launch-choice:hover,
 .launch-choice:has(:checked),
 .launch-history a:hover,
-.launch-strip a:hover,
-.launch-installations a:hover {
+.launch-strip a:hover {
   background: var(--wash);
 }
 .launch-choice {
@@ -367,8 +364,7 @@ main[data-page="apps"] .pagehead p {
   width: 30px;
 }
 .launch-choice small,
-.launch-recent small,
-.launch-installations small {
+.launch-recent small {
   display: block;
   font-size: 13px;
   font-weight: 400;
@@ -409,8 +405,7 @@ main[data-page="apps"] .pagehead p {
   color: var(--accent);
   font-size: 13px;
 }
-.launch-strip,
-.launch-installations {
+.launch-strip {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 16px;
@@ -427,20 +422,61 @@ main[data-page="apps"] .pagehead p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.launch-recent .app-emblem,
-.launch-installations .app-emblem {
+.launch-recent .app-emblem {
   width: 38px;
 }
-.launch-installations {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
-  gap: 0 24px;
+.launch-slot button.launch-item {
+  cursor: pointer;
+  justify-content: flex-start;
+  font-family: inherit;
 }
-.launch-installations a > span:last-child > span {
-  font-size: 13px;
+.launch-item .launch-action {
   color: var(--accent);
 }
-.launch-installations a:hover > span:last-child > span {
-  text-decoration: underline;
+.launch-access section {
+  display: grid;
+  gap: 8px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+.launch-access h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.launch-access code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  background: var(--wash);
+  border-radius: 6px;
+}
+.launch-access .launch-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.launch-access button {
+  display: flex;
+  align-items: center;
+}
+.launch-access button svg {
+  flex: none;
+}
+.launch-access section button {
+  text-align: left;
+  white-space: normal;
+  justify-content: space-between;
+  padding: 12px;
+}
+.launch-access section small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 4px;
+}
+.launch-forward {
+  display: grid;
+  gap: 8px;
 }
 @container (min-width:860px) and (max-width:1420px) {
   .launch-grid {

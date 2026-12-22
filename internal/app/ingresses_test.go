@@ -236,3 +236,15 @@ func TestIngressRejectsForeignEndpoints(t *testing.T) {
 		t.Fatal(f.writes)
 	}
 }
+
+func TestIngressRejectsReplacedLauncherServiceBeforeReview(t *testing.T) {
+	f := newIngressFixture(t)
+	in := ingressTestCreate()
+	in.ServiceUID = "previous"
+	f.request("POST", ingressTestBase, "alice", in, 409)
+	if len(f.writes) != 0 {
+		t.Fatal("unexpected dry run")
+	}
+	in.ServiceUID = "svc"
+	f.review("POST", ingressTestBase, in)
+}

@@ -22,6 +22,7 @@ export function ServiceEditor({
   initial,
   remove,
   selection,
+  web,
   close,
   done,
 }: {
@@ -29,14 +30,30 @@ export function ServiceEditor({
   initial?: LBService;
   remove: boolean;
   selection: string;
+  web?: {
+    uid: string;
+    type: "NodePort" | "LoadBalancer";
+    port: number;
+    target: number;
+    name: string;
+  };
   close: () => void;
   done: (ns: string, name: string) => void;
 }) {
   const [ns, setNS] = useState(namespace),
-    [name, setName] = useState(initial?.name || ""),
+    [name, setName] = useState(
+      initial?.name ||
+        (web ? web.name.slice(0, 55).replace(/-+$/, "") + "-access" : ""),
+    ),
     [key, select] = useState(selection),
-    [type, setType] = useState(initial?.type || "ClusterIP"),
-    [ports, setPorts] = useState(initial?.ports || [fresh()]),
+    [type, setType] = useState(initial?.type || web?.type || "ClusterIP"),
+    [ports, setPorts] = useState(
+      initial?.ports || [
+        web
+          ? { ...fresh(), port: web.port, target: String(web.target) }
+          : fresh(),
+      ],
+    ),
     [traffic, setTraffic] = useState(initial?.traffic || "Cluster"),
     [affinity, setAffinity] = useState(initial?.affinity || "None"),
     [note, setNote] = useState(initial?.note || ""),
@@ -54,12 +71,16 @@ export function ServiceEditor({
     !initial && ns && validNamespace(ns) ? root + "/load-balancer-targets" : "",
     0,
   );
-  const target = targets.data?.items.find((t) => t.kind + "/" + t.name === key);
+  const target = targets.data?.items.find(
+    (t) => t.kind + "/" + t.name === key && (!web || t.uid === web.uid),
+  );
   const action = remove ? "withdrawal" : initial ? "changes" : "publication";
   function edit(i: number, patch: Partial<LBPort>) {
     setPorts(ports.map((p, j) => (i === j ? { ...p, ...patch } : p)));
   }
   async function submit() {
+    if (web && (!target || target.reason || targets.busy || targets.error))
+      return;
     wait(true);
     fail("");
     try {
@@ -225,13 +246,19 @@ export function ServiceEditor({
           <>
             {!initial ? (
               <>
-                <NamespaceField
-                  value={ns}
-                  onChange={(v) => {
-                    setNS(v);
-                    select("");
-                  }}
-                />
+                {web ? (
+                  <strong>
+                    {ns} / {selection.replace("/", " · ")}
+                  </strong>
+                ) : (
+                  <NamespaceField
+                    value={ns}
+                    onChange={(v) => {
+                      setNS(v);
+                      select("");
+                    }}
+                  />
+                )}
                 <label>
                   Service name
                   <input
@@ -240,27 +267,38 @@ export function ServiceEditor({
                     onChange={(e) => setName(e.target.value)}
                   />
                 </label>
-                <label>
-                  Backend target
-                  <select value={key} onChange={(e) => select(e.target.value)}>
-                    <option value="">Choose a backend</option>
-                    {targets.data?.items.map((t) => (
-                      <option
-                        key={t.kind + t.name}
-                        value={t.kind + "/" + t.name}
-                        disabled={!!t.reason}
-                      >
-                        {t.kind === "VirtualMachinePool"
-                          ? "VM pool"
-                          : t.kind === "VirtualMachine"
-                            ? "VM"
-                            : t.kind} ·{" "}
-                        {t.name}
-                        {t.reason ? " · " + t.reason : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {!web && (
+                  <label>
+                    Backend target
+                    <select
+                      value={key}
+                      onChange={(e) => select(e.target.value)}
+                    >
+                      <option value="">Choose a backend</option>
+                      {targets.data?.items.map((t) => (
+                        <option
+                          key={t.kind + t.name}
+                          value={t.kind + "/" + t.name}
+                          disabled={!!t.reason}
+                        >
+                          {t.kind === "VirtualMachinePool"
+                            ? "VM pool"
+                            : t.kind === "VirtualMachine"
+                              ? "VM"
+                              : t.kind}{" "}
+                          · {t.name}
+                          {t.reason ? " · " + t.reason : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {web && !targets.busy && !targets.error && !target && (
+                  <p role="alert">
+                    The verified backend is unavailable. Check the installation
+                    again.
+                  </p>
+                )}
                 {targets.busy && <p role="status">Loading targets…</p>}
                 {targets.error && <p role="alert">{targets.error}</p>}
                 <Warnings items={targets.data?.warnings || []} />
@@ -277,7 +315,11 @@ export function ServiceEditor({
             )}
             <label>
               Exposure
-              <select value={type} onChange={(e) => setType(e.target.value)}>
+              <select
+                disabled={!!web}
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+              >
                 <option value="ClusterIP">Internal · ClusterIP</option>
                 <option value="NodePort">Node port · NodePort</option>
                 <option value="LoadBalancer">
@@ -293,7 +335,7 @@ export function ServiceEditor({
                   : "The installed controller assigns addresses. K3s ServiceLB needs available host ports. Allocation can remain pending."}
             </small>
             {ports.map((p, i) => (
-              <fieldset key={i}>
+              <fieldset key={i} disabled={!!web}>
                 <legend>Port {i + 1}</legend>
                 <div className="lb-ports">
                   <label>
@@ -346,7 +388,7 @@ export function ServiceEditor({
               </fieldset>
             ))}
             <button
-              disabled={ports.length >= 64}
+              disabled={!!web || ports.length >= 64}
               onClick={() =>
                 setPorts([
                   ...ports,

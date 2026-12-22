@@ -8,7 +8,7 @@ import {
 } from "./launch-library";
 import { chartNames } from "./market-charts";
 import { createPortal } from "react-dom";
-import { useState, useEffect, useId, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useId, useRef } from "react";
 import {
   Check,
   Ellipsis,
@@ -39,10 +39,8 @@ import { preferenceKey, isSharedLogin } from "./preference-key";
 import { useTab } from "./tab-memory";
 import {
   launchAddress,
-  launchOwners,
+  installationTiles,
   uniqueIndex,
-  releaseKey,
-  releasePage,
   matchesApp,
   type Tile,
   type Group,
@@ -50,12 +48,12 @@ import {
   recentLaunches,
   type LinkRecord,
 } from "./launch-model";
-import { CatalogIcon } from "./market-icon";
-
 import "./launcher.css";
 
+const LaunchAccess = lazy(() => import("./launch-access"));
+
 const views = ["My groups", "All apps", "Pinned"];
-type Mode = "groups" | "options" | "address" | "remove";
+type Mode = "access" | "groups" | "options" | "address" | "remove";
 const blank: Tile = {
   key: "",
   icon: "link",
@@ -103,6 +101,8 @@ export default function Launcher({
   namespace,
   apps,
   guided,
+  canPublish,
+  dnsEnabled,
   revision,
   url,
   searchTarget,
@@ -110,6 +110,8 @@ export default function Launcher({
 }: {
   namespace: string;
   guided?: boolean;
+  canPublish: (ns: string) => boolean;
+  dnsEnabled: boolean;
   revision: number;
   apps: ReturnType<typeof useData<LauncherInventory>>;
   url: string;
@@ -181,51 +183,39 @@ export default function Launcher({
     undefined,
     10000,
   );
-  const operations = installations.error
-    ? []
-    : (installations.data?.items ?? []);
-  const ownerFor = launchOwners(operations);
+  const checking =
+    !!guided &&
+    (installations.busy ||
+      installations.url !== installationListPath(namespace));
+  const operations =
+    !guided || checking || installations.error
+      ? []
+      : (installations.data?.items ?? []);
   const manualLinks = uniqueIndex(records, (link) => link.key);
-  const releases = uniqueIndex(inventory?.items ?? [], releaseKey);
-  const launched = new Set<string>();
-  const tiles: Tile[] = [];
-
-  for (const [key, a] of releases) {
-    if (!a?.uid) continue;
-    const manual = manualLinks.get(key);
-    const url = launchAddress(manual?.url || a.address);
-    if (!url || (namespace && namespace !== a.namespace)) continue;
-    const operation = ownerFor(a);
-    if (operation === null) continue;
-    if (operation) launched.add(operation.id);
-    const title = chartNames[a.chart] || a.chart;
-    tiles.push({
-      key,
-      name: operation?.title || (a.name === "desk-" + a.chart ? title : a.name),
-      iconDigest: operation?.iconDigest,
-      release: a.name,
-      icon: a.chart,
-      space: a.namespace,
-      subtitle:
-        operation?.title && a.name !== a.chart
-          ? a.namespace + " · " + a.name
-          : a.namespace,
-      url,
-      status: a.status,
-      manage: operation ? operationURL(operation) : releasePage(a),
-    });
-  }
-  const privateApps = operations.filter(
-    (op) =>
-      (!namespace || op.namespace === namespace) &&
-      op.uid &&
-      !launched.has(op.id) &&
-      matchesApp([op.title || "", op.name, op.package.id, op.namespace], query),
+  const tiles = installationTiles(
+    checking ? [] : (inventory?.items ?? []),
+    operations,
+    manualLinks,
+    namespace,
+    {
+      chartNames,
+      operationURL,
+      operationStatus,
+      incomplete: !!(
+        busy ||
+        error ||
+        inventory?.partial ||
+        installations.error ||
+        installations.data?.partial
+      ),
+    },
   );
   for (const custom of records.filter((a) => a.key.startsWith("shortcut:"))) {
     if (namespace && custom.namespace !== namespace) continue;
     tiles.push({
-      ...custom,
+      key: custom.key,
+      name: custom.name,
+      url: custom.url,
       space: custom.namespace || "",
       subtitle: custom.namespace || "",
       icon: "link",
@@ -236,7 +226,7 @@ export default function Launcher({
   const dock = preferred.flatMap((key) => byKey.get(key) ?? []);
   const recentTiles = recent.flatMap((r) => {
     const tile = byKey.get(r.key);
-    return tile ? [{ ...r, tile }] : [];
+    return tile?.url ? [{ ...r, tile }] : [];
   });
   const times = new Map(recent.map((r) => [r.key, r.at]));
   const compare = (a: Tile, b: Tile) =>
@@ -274,8 +264,13 @@ export default function Launcher({
   }
   function pin(tile: Tile) {
     const current =
-      inventory && !inventory.partial && !namespace
-        ? preferred.filter((k) => byKey.has(k) || releases.has(k))
+      inventory &&
+      !inventory.partial &&
+      !namespace &&
+      !checking &&
+      !installations.error &&
+      !installations.data?.partial
+        ? preferred.filter((k) => byKey.has(k))
         : preferred;
     const keys = current.includes(tile.key)
       ? current.filter((k) => k !== tile.key)
@@ -294,7 +289,7 @@ export default function Launcher({
     const next = records.filter((r) => r.key !== t.key);
     if (record)
       next.push({ ...record, namespace: t.key ? t.space : namespace });
-    if (!record && t.icon === "link") {
+    if (!record && t.key.startsWith("shortcut:")) {
       if (preferred.includes(t.key)) pin(t);
       remember(recent.filter((r) => r.key !== t.key));
       if (grouped.has(t.key))
@@ -312,9 +307,9 @@ export default function Launcher({
     notify(
       record
         ? "Link saved for this tab."
-        : t.icon === "link"
+        : t.key.startsWith("shortcut:")
           ? "Shortcut removed."
-          : "Using the cluster address.",
+          : "Custom URL removed.",
     );
   }
   useEffect(() => {
@@ -338,28 +333,49 @@ export default function Launcher({
   }, [dialog]);
   function tile(t: Tile) {
     const label = t.name + (t.subtitle ? " · " + t.subtitle : "");
+    const content = (
+      <>
+        <TileMark tile={t} />
+        <strong>
+          {t.name}
+          {t.url && <ExternalLink size={13} aria-hidden />}
+        </strong>
+        {t.subtitle && (list || duplicates.has(t.name)) && (
+          <small>{t.subtitle}</small>
+        )}
+        {t.action && <small className="launch-action">{t.action}</small>}
+      </>
+    );
+    const action = t.action + " for " + label;
     return (
       <div className="launch-slot" key={t.key}>
-        <a
-          className="launch-item"
-          aria-label={"Open " + label + " in a new tab"}
-          href={t.url}
-          title={label + " · " + t.url + " · Opens in a new tab"}
-          onClick={() => launch(t.key)}
-          onAuxClick={(e) => {
-            if (e.button === 1) launch(t.key);
-          }}
-          {...newTab}
-        >
-          <TileMark tile={t} />
-          <strong>
-            {t.name}
-            <ExternalLink size={13} aria-hidden />
-          </strong>
-          {t.subtitle && (list || duplicates.has(t.name)) && (
-            <small>{t.subtitle}</small>
-          )}
-        </a>
+        {t.url ? (
+          <a
+            className="launch-item"
+            aria-label={"Open " + label + " in a new tab"}
+            href={t.url}
+            title={label + " · " + t.url + " · Opens in a new tab"}
+            onClick={() => launch(t.key)}
+            onAuxClick={(e) => {
+              if (e.button === 1) launch(t.key);
+            }}
+            {...newTab}
+          >
+            {content}
+          </a>
+        ) : t.setup ? (
+          <button
+            className="launch-item"
+            aria-label={action}
+            onClick={() => show({ key: t.key, mode: "access" })}
+          >
+            {content}
+          </button>
+        ) : (
+          <a className="launch-item" href={t.manage} aria-label={action}>
+            {content}
+          </a>
+        )}
         <button
           className="launch-menu"
           aria-label={"Options for " + label}
@@ -416,7 +432,8 @@ export default function Launcher({
                     e.key === "Enter" &&
                     grid.current?.querySelectorAll(".launch-item").length ===
                       1 &&
-                    !busy
+                    !busy &&
+                    !checking
                   )
                     first?.click();
                   else first?.focus();
@@ -493,11 +510,7 @@ export default function Launcher({
             </div>
           ) : (
             <h2>
-              {query
-                ? "Results"
-                : privateApps.length
-                  ? "Ready to open"
-                  : "All apps"}{" "}
+              {query ? "Results" : "All apps"}{" "}
               <small aria-live="polite">
                 {query ? results.length : tiles.length}
               </small>
@@ -593,7 +606,6 @@ export default function Launcher({
           !installations.data?.partial &&
           !inventory?.partial &&
           !results.length &&
-          !privateApps.length &&
           (query || (!tiles.length && !groups.length)) &&
           (query ? (
             <p>
@@ -657,33 +669,6 @@ export default function Launcher({
           </div>
         )}
       </div>
-      {!!privateApps.length && currentTab !== "Pinned" && (
-        <Section name="Marketplace installations" count={privateApps.length}>
-          <div className="launch-installations">
-            {privateApps.map((op) => (
-              <a
-                key={op.id}
-                href={operationURL(op)}
-                aria-label={`Check access for ${op.title || op.name} · ${op.namespace} · ${operationStatus(op.state)}`}
-              >
-                <CatalogIcon digest={op.iconDigest} />
-                <span>
-                  <strong>{op.title || op.name}</strong>
-                  <small>
-                    {op.namespace}
-                    {op.title && op.name !== op.package.id && " · " + op.name}
-                  </small>
-                  <span>
-                    {op.state === "endpointsReady"
-                      ? "Check access"
-                      : operationStatus(op.state)}
-                  </span>
-                </span>
-              </a>
-            ))}
-          </div>
-        </Section>
-      )}
       {editor && (
         <GroupEditor
           group={editor}
@@ -728,7 +713,10 @@ export default function Launcher({
         dialog &&
         selected && (
           <LaunchDialog
+            key={selected.key + ":" + (selected.operation?.id ?? "")}
             tile={selected}
+            canPublish={canPublish(selected.space)}
+            dnsEnabled={dnsEnabled}
             mode={dialog.mode}
             manual={manualLinks.get(selected.key) ?? undefined}
             close={() => show(undefined)}
@@ -746,6 +734,8 @@ export default function Launcher({
 
 function LaunchDialog({
   tile: t,
+  canPublish,
+  dnsEnabled,
   mode,
   manual,
   close,
@@ -756,6 +746,8 @@ function LaunchDialog({
   pinned,
 }: {
   tile: Tile;
+  canPublish: boolean;
+  dnsEnabled: boolean;
   mode: Mode;
   manual?: LinkRecord;
   close: () => void;
@@ -770,7 +762,19 @@ function LaunchDialog({
   const [raw, setRaw] = useState(manual?.url || t.url);
   const [error, fail] = useState("");
   const url = launchAddress(raw.trim());
-  const custom = !t.key || t.icon === "link";
+  const custom = !t.key || t.key.startsWith("shortcut:");
+  if (step === "access" && t.setup)
+    return (
+      <Suspense fallback={<p role="status">Checking access…</p>}>
+        <LaunchAccess
+          tile={t}
+          close={close}
+          canPublish={canPublish}
+          dnsEnabled={dnsEnabled}
+          address={() => setStep("address")}
+        />
+      </Suspense>
+    );
   const title =
     step === "options"
       ? "App options"
@@ -821,10 +825,14 @@ function LaunchDialog({
               <Folders size={16} />
               Manage groups
             </button>
-            {(custom || t.release) && (
-              <button onClick={() => setStep("address")}>
+            {(custom || t.setup || t.url) && (
+              <button onClick={() => setStep(t.setup ? "access" : "address")}>
                 <Link2 size={16} />
-                {t.url ? "Edit launch address" : "Set up access"}
+                {t.url
+                  ? "Edit launch address"
+                  : t.operation?.accessKind === "client"
+                    ? "Connection details"
+                    : "Set up access"}
               </button>
             )}
             {custom && (
@@ -862,6 +870,7 @@ function LaunchDialog({
                     t.key ||
                     "shortcut:" +
                       crypto.getRandomValues(new Uint32Array(4)).join("-"),
+                  operationId: t.operation?.id,
                   name: name.trim(),
                   url,
                 })
@@ -915,7 +924,7 @@ function LaunchDialog({
               <button className="primary">Review link</button>
             </form>
             {manual && !custom && (
-              <button onClick={() => change(t)}>Use cluster address</button>
+              <button onClick={() => change(t)}>Remove custom URL</button>
             )}
           </>
         )}

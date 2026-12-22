@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   launchAddress,
+  installationTiles,
   matchesApp,
   releaseKey,
   storedGroups,
@@ -78,5 +79,76 @@ test("launch history keeps the latest 50 unique identities without addresses", (
       ...rows,
     ]),
     rows.slice(0, 50),
+  );
+});
+
+test("a private installation keeps its tile identity while its verified route changes", () => {
+  const op = {
+    id: "one",
+    namespace: "home",
+    name: "movies",
+    uid: "controller",
+    package: { id: "jellyfin" },
+    title: "Jellyfin",
+    state: "endpointsReady",
+    accessKind: "web",
+  };
+  const route = {
+    ...op,
+    chart: "jellyfin",
+    status: "Ready",
+    address: "https://films.test",
+  };
+  const key = releaseKey(route);
+  const manual = {
+    key,
+    name: op.title,
+    operationId: op.id,
+    url: "https://custom.test",
+  };
+  const build = (apps = [route], ops = [op], links = [], incomplete = false) =>
+    installationTiles(
+      apps,
+      ops,
+      new Map(links.map((l) => [l.key, l])),
+      "home",
+      {
+        chartNames: {},
+        operationURL: (o) => o.id,
+        operationStatus: (s) => s,
+        incomplete,
+      },
+    );
+  assert.equal(build([])[0].action, "Set up access");
+  assert.equal(build()[0].key, key);
+  assert.equal(build().length, 1);
+  assert.equal(build()[0].url, "https://films.test/");
+  assert.equal(build([], [op], [manual])[0].url, "https://custom.test/");
+  assert.equal(build([], [op], [{ ...manual, operationId: "old" }])[0].url, "");
+  assert.equal(
+    build([route], [op], [{ ...manual, operationId: "old" }])[0].url,
+    "https://films.test/",
+  );
+  assert.equal(build([route], [], [manual])[0].url, "https://films.test/");
+  assert.equal(build([route], [op], [manual], true)[0].url, "");
+  assert.equal(build([route, route], [op], [manual])[0].url, "");
+  assert.equal(build([], [op, { ...op, uid: "other" }], [manual])[0].url, "");
+  assert.equal(
+    build([], [{ ...op, accessKind: "client" }], [manual])[0].action,
+    "Connection details",
+  );
+  assert.equal(
+    build([route], [{ ...op, state: "failed" }], [manual])[0].action,
+    "failed",
+  );
+  assert.deepEqual(
+    build(
+      [],
+      [
+        { ...op, state: "superseded" },
+        { ...op, namespace: "away" },
+      ],
+    ),
+    [],
   );
 });

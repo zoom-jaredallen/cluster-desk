@@ -275,12 +275,12 @@ export async function nativeInstall(page, base) {
   await journal.getByRole("button").filter({ hasText: ns }).waitFor();
   assert.equal(await journal.getByRole("button").count(), 1);
   await page.goto(base + "/#/apps");
-  const installed = page.getByRole("region", {
-    name: "Marketplace installations",
-  });
-  await installed.getByRole("link").filter({ hasText: ns }).waitFor();
+  const entry = page.getByRole("button", { name: new RegExp("^Options for .*" + ns + "( |$)") });
+  await entry.waitFor();
   await page.reload();
-  const manage = installed.getByRole("link").filter({ hasText: ns });
+  await entry.waitFor();
+  await entry.click();
+  const manage = page.getByRole("link",{name:"Manage installation"});
   await manage.waitFor();
   const target = new URLSearchParams(
     (await manage.getAttribute("href")).split("?")[1],

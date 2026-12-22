@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cluster Desk",
-    "version": "1.5.0-rc.81",
+    "version": "1.5.0-rc.82",
     "description": "Local mode uses loopback and the selected kubeconfig. Cluster mode uses Kubernetes audience credentials or OIDC sessions. Managed mode uses built-in accounts or a trusted ingress identity. Mutations require explicit server enablement and X-ClusterDesk-Request: 1."
   },
   "paths": {
@@ -11451,6 +11451,19 @@
         ],
         "additionalProperties": false
       },
+      "ApplicationWebBackend": {
+        "type": "object",
+        "description": "Identity of a freshly observed private HTTP Service. Workload fields are present only for an unambiguous target.",
+        "additionalProperties": false,
+        "required": ["serviceUID"],
+        "properties": {
+          "serviceUID": { "type": "string" },
+          "kind": { "type": "string", "enum": ["Deployment", "StatefulSet"] },
+          "name": { "type": "string" },
+          "uid": { "type": "string" },
+          "targetPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+        }
+      },
       "ApplicationOperation": {
         "type": "object",
         "properties": {
@@ -11461,6 +11474,14 @@
           "iconDigest": {
             "type": "string",
             "description": "Optional approved local artwork for the exact package."
+          },
+          "accessKind": {
+            "type": "string",
+            "enum": ["web", "client"],
+            "description": "Hint from the reviewed profile for inventory display only. Verify the live operation before offering access."
+          },
+          "webBackend": {
+            "$ref": "#/components/schemas/ApplicationWebBackend"
           },
           "privateService": {
             "type": "string",
@@ -18317,6 +18338,10 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "serviceUID": {
+            "type": "string",
+            "description": "If supplied, require this exact observed backend Service during review and creation."
+          },
           "releaseUID": {
             "type": "string",
             "description": "Bind a Marketplace web route to the selected release UID."

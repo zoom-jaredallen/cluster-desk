@@ -1616,6 +1616,8 @@ function App() {
                 )
               ) : enabled && page === "apps" ? (
                 <Launcher
+                  canPublish={(ns) => admin && canWrite(session.data, ns)}
+                  dnsEnabled={dnsEnabled}
                   guided={operationsEnabled && canReadInstallations(session.data)}
                   revision={revision}
                   key={JSON.stringify([sessionKey, namespace, session.data?.role,

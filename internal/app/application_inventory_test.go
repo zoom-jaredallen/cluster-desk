@@ -216,3 +216,20 @@ func TestLauncherOverlappingNamespaceChecks(t *testing.T) {
 		check(4, 1)
 	})
 }
+
+func TestInventoryAccessHint(t *testing.T) {
+	var row applicationRecord
+	row.Operation.UID = "installed"
+	row.HTTPPort = 80
+	if row.inventoryOperation().AccessKind != "" {
+		t.Fatal("unknown state advertised access")
+	}
+	row.Operation.State = "endpointsReady"
+	if op := row.inventoryOperation(); op.AccessKind != "web" || op.PrivatePort != nil || op.WebBackend != nil || op.PrivateService != "" {
+		t.Fatal("inventory must advertise a hint only")
+	}
+	row.HTTPPort = 0
+	if row.inventoryOperation().AccessKind != "client" || row.Operation.AccessKind != "" {
+		t.Fatal("expected a transient client hint")
+	}
+}

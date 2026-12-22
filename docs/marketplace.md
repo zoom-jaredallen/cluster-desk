@@ -18,7 +18,15 @@ Start with the newest compatible, verified stable chart and its reviewed default
 4. Select **Review installation**. Check the cluster, namespace, publisher, versions, settings, controller privileges, access and retained claims. On a qualified host, select **Install** once. The release name is filled in automatically. A Git proposal needs separate reconciliation.
 5. If the response is lost, choose **Check same request**. Use **Recheck installation** to inspect the same operation. In the installation namespace, **History** can reopen a denied or unsent request for a fresh review. Verify current bindings again. An uncertain result requires investigation before another installation.
 
-**Service endpoints ready** means the controller and workload checks have passed. If your operator has linked a verified private HTTPS ingress, select **Open** on the installation result. You can return through **Apps → Check access** in the target namespace. If the route is missing or has changed, an eligible private HTTP Service shows loopback-only port-forward instructions instead. Check your kubectl context, open the local port printed by kubectl on the same device and stop forwarding with Ctrl+C. The Marketplace does not publish a LAN route when installing a private chart.
+### Open an installed application
+
+**Workspace → Apps** shows installations in the selected namespace or across all accessible namespaces. Search includes private apps, services and suspended jobs. You can pin or group any tile. Only launches with a web address appear in **Recent**.
+
+- Select a tile with a verified URL to open the app in a new tab. The tile menu also links to its installation.
+- Choose **Set up access** to check a private web app. **Port forwarding** gives a loopback-only command. Verify the kubectl context before using it.
+- With write access, choose **Ingress** for a hostname, or use **NodePort** or **LoadBalancer** when Cluster Desk can identify one backing workload. Review who can reach the new endpoint and confirm the change separately. For Ingress, choose a certificate or TLS Secret and point DNS to the assigned address. The chart’s private Service stays in place.
+- After checking a web address, choose **Use existing URL** and confirm it. This saves the shortcut for this tab until sign-out. A URL saved here does not grant access or configure networking.
+- Choose **Connection details** for client services. Suspended jobs and failed installations open their operation for inspection. **Check access** refreshes details for installations without an access hint.
 
 ### Review a possible app update
 

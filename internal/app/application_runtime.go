@@ -535,6 +535,9 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 	rec.Progress = installationProgress{}
 	rec.Operation.State = "endpointsReady"
 	rec.observedService = privateServiceName(rec, service)
+	if rec.observedService != "" {
+		rec.observedBackend = observedWebBackend(service, deployment, stateful)
+	}
 	rec.Operation.NextCheck = "Confirm private access from an intended client and complete application setup."
 	if len(services) == 2 {
 		for _, port := range service.Spec.Ports {
@@ -584,6 +587,50 @@ func reviewedHTTPPort(p a.Profile, selected []client.ApplicationMethod) int {
 		}
 	}
 	return 0
+}
+
+// Use only the Service and workload already checked against the reviewed
+// inventory and ready endpoints. Never infer a workload from the release name.
+func observedWebBackend(s *core.Service, deployment *apps.Deployment, stateful *apps.StatefulSet) *client.ApplicationWebBackend {
+	b := &client.ApplicationWebBackend{ServiceUID: string(s.UID)}
+	var kind string
+	var obj meta.Object
+	var pod *core.PodTemplateSpec
+	switch {
+	case deployment != nil && stateful == nil:
+		kind, obj, pod = "Deployment", deployment, &deployment.Spec.Template
+	case stateful != nil && deployment == nil:
+		kind, obj, pod = "StatefulSet", stateful, &stateful.Spec.Template
+	default:
+		return b
+	}
+	if obj.GetUID() == "" || obj.GetNamespace() != s.Namespace || len(s.Spec.Selector) == 0 || len(s.Spec.Ports) != 1 {
+		return b
+	}
+	for k, v := range s.Spec.Selector {
+		if value, ok := pod.Labels[k]; !ok || value != v {
+			return b
+		}
+	}
+	port := s.Spec.Ports[0].TargetPort
+	n := int(port.IntVal)
+	if port.StrVal != "" {
+		for _, container := range pod.Spec.Containers {
+			for _, p := range container.Ports {
+				if p.Name == port.StrVal && (p.Protocol == "" || p.Protocol == core.ProtocolTCP) {
+					if n != 0 {
+						return b
+					}
+					n = int(p.ContainerPort)
+				}
+			}
+		}
+	}
+	if n < 1 || n > 65535 {
+		return b
+	}
+	b.Kind, b.Name, b.UID, b.TargetPort = kind, obj.GetName(), string(obj.GetUID()), &n
+	return b
 }
 
 func privateServiceName(rec applicationRecord, s *core.Service) string {

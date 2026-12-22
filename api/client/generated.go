@@ -75,23 +75,33 @@ type ApplicationUpdatePlan struct {
 	Blockers       []string             `json:"blockers"`
 }
 
+type ApplicationWebBackend struct {
+	ServiceUID string `json:"serviceUID"`
+	Kind       string `json:"kind,omitempty"`
+	Name       string `json:"name,omitempty"`
+	UID        string `json:"uid,omitempty"`
+	TargetPort *int   `json:"targetPort,omitempty"`
+}
+
 type ApplicationOperation struct {
-	Title          string         `json:"title,omitempty"`
-	IconDigest     string         `json:"iconDigest,omitempty"`
-	PrivateService string         `json:"privateService,omitempty"`
-	PrivatePort    *int           `json:"privatePort,omitempty"`
-	Delivery       string         `json:"delivery,omitempty"`
-	Proposal       string         `json:"proposal,omitempty"`
-	Id             string         `json:"id"`
-	Name           string         `json:"name"`
-	Namespace      string         `json:"namespace"`
-	Package        ApplicationPin `json:"package"`
-	Profile        string         `json:"profile"`
-	PlanDigest     string         `json:"planDigest"`
-	State          string         `json:"state"`
-	UID            string         `json:"uid,omitempty"`
-	AcceptedAt     string         `json:"acceptedAt"`
-	NextCheck      string         `json:"nextCheck"`
+	Title          string                 `json:"title,omitempty"`
+	IconDigest     string                 `json:"iconDigest,omitempty"`
+	AccessKind     string                 `json:"accessKind,omitempty"`
+	WebBackend     *ApplicationWebBackend `json:"webBackend,omitempty"`
+	PrivateService string                 `json:"privateService,omitempty"`
+	PrivatePort    *int                   `json:"privatePort,omitempty"`
+	Delivery       string                 `json:"delivery,omitempty"`
+	Proposal       string                 `json:"proposal,omitempty"`
+	Id             string                 `json:"id"`
+	Name           string                 `json:"name"`
+	Namespace      string                 `json:"namespace"`
+	Package        ApplicationPin         `json:"package"`
+	Profile        string                 `json:"profile"`
+	PlanDigest     string                 `json:"planDigest"`
+	State          string                 `json:"state"`
+	UID            string                 `json:"uid,omitempty"`
+	AcceptedAt     string                 `json:"acceptedAt"`
+	NextCheck      string                 `json:"nextCheck"`
 }
 
 type ApplicationOperations struct {
@@ -1817,6 +1827,7 @@ type IngressOptions struct {
 }
 
 type IngressCreate struct {
+	ServiceUID  string `json:"serviceUID,omitempty"`
 	ReleaseUID  string `json:"releaseUID,omitempty"`
 	Name        string `json:"name"`
 	ClassName   string `json:"className"`

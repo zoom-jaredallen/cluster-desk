@@ -198,7 +198,7 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 	if id == "" && name == "" {
 		out := client.ApplicationOperations{Items: []client.ApplicationOperation{}}
 		for _, row := range rows {
-			out.Items = append(out.Items, row.Operation)
+			out.Items = append(out.Items, row.inventoryOperation())
 		}
 		if e.server.Modules.ApplicationCatalogMounted() {
 			e.server.Modules.ApplicationDiscovery().PresentInstallations(out.Items)
@@ -231,6 +231,7 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 	}
 	// Never persist a connection hint or expose one from a historical list.
 	if next.observedService != "" && next.Operation.State == "endpointsReady" {
+		next.Operation.WebBackend = next.observedBackend
 		next.Operation.PrivateService = next.observedService
 		next.Operation.PrivatePort = &next.HTTPPort
 	}

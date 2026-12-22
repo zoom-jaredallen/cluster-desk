@@ -155,6 +155,41 @@ export function samePin(a: ApplicationPin, b: ApplicationPin) {
     a.version === b.version
   );
 }
+export function sameOperation(
+  initial: ApplicationOperation,
+  latest: ApplicationOperation,
+) {
+  return (
+    latest.id === initial.id &&
+    latest.name === initial.name &&
+    latest.namespace === initial.namespace &&
+    samePin(latest.package, initial.package) &&
+    latest.profile === initial.profile &&
+    latest.planDigest === initial.planDigest &&
+    (!initial.uid || initial.uid === latest.uid)
+  );
+}
+
+export function privateHTTP(
+  op: ApplicationOperation,
+): op is ApplicationOperation & {
+  privateService: string;
+  privatePort: number;
+} {
+  return !!(
+    op.state === "endpointsReady" &&
+    op.uid &&
+    op.privateService &&
+    validNamespace(op.privateService) &&
+    op.namespace &&
+    validNamespace(op.namespace) &&
+    op.privatePort &&
+    Number.isInteger(op.privatePort) &&
+    op.privatePort > 0 &&
+    op.privatePort <= 65535
+  );
+}
+
 export function operationURL(op: ApplicationOperation) {
   return (
     "#/marketplace?" +
@@ -182,10 +217,15 @@ export async function request<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   return requestJSON<T>(url, {
-    method: "POST", body, signal,
-    failure: (status, message) => new ResponseError(
-      status, message || "Could not verify this request. Check the cluster and try again.",
-    ),
+    method: "POST",
+    body,
+    signal,
+    failure: (status, message) =>
+      new ResponseError(
+        status,
+        message ||
+          "Could not verify this request. Check the cluster and try again.",
+      ),
   });
 }
 export class ResponseError extends Error {

@@ -74,9 +74,19 @@ export type ApplicationUpdatePlan = {
   blockers: Array<string>;
 };
 
+export type ApplicationWebBackend = {
+  serviceUID: string;
+  kind?: "Deployment" | "StatefulSet";
+  name?: string;
+  uid?: string;
+  targetPort?: number;
+};
+
 export type ApplicationOperation = {
   title?: string;
   iconDigest?: string;
+  accessKind?: "web" | "client";
+  webBackend?: ApplicationWebBackend;
   privateService?: string;
   privatePort?: number;
   delivery?: string;
@@ -1816,6 +1826,7 @@ export type IngressOptions = {
 };
 
 export type IngressCreate = {
+  serviceUID?: string;
   releaseUID?: string;
   name: string;
   className: string;
