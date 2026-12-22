@@ -1,8 +1,14 @@
 import { applicationName } from "./brand";
-import { IconButton } from "./vm-tool-button";
+import {
+  GroupEditor,
+  Membership,
+  RecentApps,
+  Section,
+  TileMark,
+} from "./launch-library";
 import { chartNames } from "./market-charts";
 import { createPortal } from "react-dom";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useId, useRef } from "react";
 import {
   Check,
   Ellipsis,
@@ -11,7 +17,10 @@ import {
   Link2,
   List,
   Pin,
-  Plus,
+  FolderPlus,
+  Folders,
+  ArrowDownAZ,
+  History,
   Search,
   Settings2,
   Store,
@@ -36,13 +45,17 @@ import {
   releasePage,
   matchesApp,
   type Tile,
+  type Group,
+  storedGroups,
+  recentLaunches,
   type LinkRecord,
 } from "./launch-model";
 import { CatalogIcon } from "./market-icon";
-import { AppIcon } from "./app-icon";
+
 import "./launcher.css";
 
-type Mode = "options" | "address" | "remove";
+const views = ["My groups", "All apps", "Pinned"];
+type Mode = "groups" | "options" | "address" | "remove";
 const blank: Tile = {
   key: "",
   icon: "link",
@@ -73,6 +86,19 @@ function initialPins(): string[] | null {
     return null;
   }
 }
+function initialGroups() {
+  try {
+    return storedGroups(
+      JSON.parse(
+        (isSharedLogin()
+          ? sessionStorage.getItem(preferenceKey("app-groups"))
+          : read("app-groups")) ?? "[]",
+      ),
+    );
+  } catch {
+    return [];
+  }
+}
 export default function Launcher({
   namespace,
   apps,
@@ -96,8 +122,38 @@ export default function Launcher({
   const [landing, home] = useState(() => read("landing") === "apps");
   const [pins, setPins] = useState(initialPins);
 
+  const [groups, setGroups] = useState(initialGroups);
+  const [editor, edit] = useState<Group>();
+  const viewId = useId();
+  const [tab, choose] = useState(views[0]);
+  const [byTime, sort] = useState(false);
+  const [history, remember] = useTab<unknown>("app-recents", []);
+  const recent = recentLaunches(history);
+  function launch(key: string) {
+    remember(recentLaunches([{ key, at: Date.now() }, ...recent]));
+  }
+  function newGroup(key?: string) {
+    show(undefined);
+    edit({
+      id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      name: "",
+      keys: key ? [key] : [],
+    });
+  }
+  function updateGroups(next: Group[]) {
+    setGroups(next);
+    persist("app-groups", JSON.stringify(next));
+    edit(undefined);
+    show(undefined);
+    choose("My groups");
+    search("");
+  }
   const [notice, notify] = useState("");
   const [dialog, show] = useState<{ key: string; mode: Mode }>();
+  useEffect(() => {
+    edit(undefined);
+    show(undefined);
+  }, [namespace]);
   const [links, save] = useTab<LinkRecord[]>("launch-links", []);
   const input = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -175,24 +231,42 @@ export default function Launcher({
       icon: "link",
     });
   }
-  tiles.sort(
-    (a, b) => a.name.localeCompare(b.name) || a.space.localeCompare(b.space),
-  );
   const preferred = pins ?? [];
   const byKey = uniqueIndex(tiles, (tile) => tile.key);
   const dock = preferred.flatMap((key) => byKey.get(key) ?? []);
+  const recentTiles = recent.flatMap((r) => {
+    const tile = byKey.get(r.key);
+    return tile ? [{ ...r, tile }] : [];
+  });
+  const times = new Map(recent.map((r) => [r.key, r.at]));
+  const compare = (a: Tile, b: Tile) =>
+    (byTime ? (times.get(b.key) ?? 0) - (times.get(a.key) ?? 0) : 0) ||
+    a.name.localeCompare(b.name) ||
+    a.space.localeCompare(b.space);
+  tiles.sort(compare);
+  const showTabs = !query && groups.length > 0;
+  const currentTab = query ? "Results" : !groups.length ? "My groups" : tab;
+  const separatePins = currentTab === "My groups";
+  const grouped = new Set(groups.flatMap((g) => g.keys));
   const results = tiles.filter(
     (t) =>
-      (!!query || !preferred.includes(t.key)) &&
+      (!separatePins || !preferred.includes(t.key)) &&
       matchesApp([t.name, t.space, t.release || "", t.icon, t.subtitle], query),
   );
-  const selected = dialog?.key
-    ? byKey.get(dialog.key)
-    : blank;
+
+  const duplicates = new Set<string>(),
+    names = new Set<string>();
+  for (const tile of tiles) {
+    if (names.has(tile.name)) duplicates.add(tile.name);
+    names.add(tile.name);
+  }
+  const selected = dialog?.key ? byKey.get(dialog.key) : blank;
   function persist(key: string, value: string) {
     try {
       const storage =
-        key === "app-pins" && isSharedLogin() ? sessionStorage : localStorage;
+        (key === "app-pins" || key === "app-groups") && isSharedLogin()
+          ? sessionStorage
+          : localStorage;
       storage.setItem(preferenceKey(key), value);
     } catch {
       notify("Your browser blocked saving preferences.");
@@ -220,7 +294,18 @@ export default function Launcher({
     const next = records.filter((r) => r.key !== t.key);
     if (record)
       next.push({ ...record, namespace: t.key ? t.space : namespace });
-    if (!record && t.icon === "link" && preferred.includes(t.key)) pin(t);
+    if (!record && t.icon === "link") {
+      if (preferred.includes(t.key)) pin(t);
+      remember(recent.filter((r) => r.key !== t.key));
+      if (grouped.has(t.key))
+        updateGroups(
+          groups.map((g) => ({
+            ...g,
+            keys: g.keys.filter((k) => k !== t.key),
+          })),
+        );
+    }
+    if (record && !t.key) choose("All apps");
     save(next);
     search("");
     show(undefined);
@@ -260,18 +345,20 @@ export default function Launcher({
           aria-label={"Open " + label + " in a new tab"}
           href={t.url}
           title={label + " · " + t.url + " · Opens in a new tab"}
+          onClick={() => launch(t.key)}
+          onAuxClick={(e) => {
+            if (e.button === 1) launch(t.key);
+          }}
           {...newTab}
         >
-          {t.iconDigest ? (
-            <CatalogIcon digest={t.iconDigest} />
-          ) : (
-            <AppIcon id={t.icon} />
-          )}
+          <TileMark tile={t} />
           <strong>
             {t.name}
             <ExternalLink size={13} aria-hidden />
           </strong>
-          {t.subtitle && <small>{t.subtitle}</small>}
+          {t.subtitle && (list || duplicates.has(t.name)) && (
+            <small>{t.subtitle}</small>
+          )}
         </a>
         <button
           className="launch-menu"
@@ -286,18 +373,26 @@ export default function Launcher({
   return (
     <section className="launcher" aria-label="Application launcher">
       <PageActions>
-        <IconButton
-          name="Add shortcut"
-          icon={<Plus />}
+        <button
+          aria-label="Add shortcut"
+          className="launch-shortcut"
           onClick={() => show({ key: "", mode: "address" })}
-        />
+        >
+          <Link2 size={17} />
+          <span>Add shortcut</span>
+        </button>
         <a
           className="launch-secondary"
+          aria-label="Marketplace"
           href={"#/marketplace" + namespaced(namespace)}
         >
           <Store size={16} />
-          Marketplace
+          <span>Marketplace</span>
         </a>
+        <button className="primary launch-new" onClick={() => newGroup()}>
+          <FolderPlus size={17} />
+          New group
+        </button>
       </PageActions>
       {searchTarget &&
         createPortal(
@@ -319,7 +414,8 @@ export default function Launcher({
                     grid.current?.querySelector<HTMLElement>(".launch-item");
                   if (
                     e.key === "Enter" &&
-                    (query ? results : tiles).length === 1 &&
+                    grid.current?.querySelectorAll(".launch-item").length ===
+                      1 &&
                     !busy
                   )
                     first?.click();
@@ -355,42 +451,87 @@ export default function Launcher({
           Some namespaces could not be checked. Select a namespace to retry.
         </p>
       )}
-      {tiles.length > 0 && (
-        <div className="launch-heading">
-          <h2>
-            {query
-              ? "Results"
-              : privateApps.length
-                ? "Ready to open"
-                : "All apps"}{" "}
-            <small aria-live="polite">
-              {query ? results.length : tiles.length}
-            </small>
-          </h2>
-          <button
-            className="launch-view"
-            aria-label={list ? "Grid view" : "List view"}
-            onClick={() => {
-              persist("apps-layout", list ? "grid" : "list");
-              layout(!list);
-            }}
-          >
-            {list ? (
-              <>
-                <LayoutGrid size={16} />
-                Grid view
-              </>
-            ) : (
-              <>
-                <List size={16} />
-                List view
-              </>
-            )}
-          </button>
+      {!query && !!recentTiles.length && (
+        <RecentApps
+          rows={recentTiles}
+          launch={launch}
+          clear={() =>
+            remember(namespace ? recent.filter((r) => !byKey.has(r.key)) : [])
+          }
+        />
+      )}
+      {(tiles.length > 0 || groups.length > 0) && (
+        <div className="launch-heading launch-bar">
+          {showTabs ? (
+            <div className="launch-tabs" role="tablist" aria-label="App views">
+              {views.map((label, index) => (
+                <button
+                  key={label}
+                  id={viewId + "-tab-" + index}
+                  role="tab"
+                  aria-controls={viewId}
+                  aria-selected={tab === label}
+                  tabIndex={tab === label ? 0 : -1}
+                  onKeyDown={(event) => {
+                    const next = {
+                      ArrowRight: index + 1,
+                      ArrowLeft: index - 1,
+                      Home: 0,
+                      End: views.length - 1,
+                    }[event.key];
+                    if (next === undefined) return;
+                    event.preventDefault();
+                    const target = (next + views.length) % views.length;
+                    choose(views[target]);
+                    document.getElementById(viewId + "-tab-" + target)?.focus();
+                  }}
+                  onClick={() => choose(label)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <h2>
+              {query
+                ? "Results"
+                : privateApps.length
+                  ? "Ready to open"
+                  : "All apps"}{" "}
+              <small aria-live="polite">
+                {query ? results.length : tiles.length}
+              </small>
+            </h2>
+          )}
+          <div className="launch-tools">
+            <button
+              aria-label={byTime ? "Sort alphabetically" : "Sort by recent use"}
+              title={byTime ? "Sort alphabetically" : "Sort by recent use"}
+              onClick={() => sort(!byTime)}
+            >
+              {byTime ? <History size={18} /> : <ArrowDownAZ size={18} />}
+            </button>
+            <button
+              aria-label={list ? "Grid view" : "List view"}
+              title={list ? "Grid view" : "List view"}
+              onClick={() => {
+                persist("apps-layout", list ? "grid" : "list");
+                layout(!list);
+              }}
+            >
+              {list ? <LayoutGrid size={17} /> : <List size={18} />}
+            </button>
+          </div>
         </div>
       )}
       <div
         ref={grid}
+        id={viewId}
+        role={showTabs ? "tabpanel" : undefined}
+        aria-labelledby={
+          showTabs ? viewId + "-tab-" + views.indexOf(tab) : undefined
+        }
+        tabIndex={showTabs ? 0 : undefined}
         onKeyDown={(e) => {
           const items = Array.from(
             grid.current!.querySelectorAll<HTMLElement>(".launch-item"),
@@ -426,14 +567,14 @@ export default function Launcher({
             ?.focus();
         }}
       >
-        {!query && dock.length > 0 && (
+        {separatePins && dock.length > 0 && (
           <section className="launch-dock" aria-label="Pinned apps">
             <h3>
               <Pin size={15} />
               Pinned
             </h3>
             <div className={list ? "launch-list" : "launch-grid"}>
-              {dock.map(tile)}
+              {dock.sort(compare).map(tile)}
             </div>
           </section>
         )}
@@ -453,7 +594,7 @@ export default function Launcher({
           !inventory?.partial &&
           !results.length &&
           !privateApps.length &&
-          (query || !tiles.length) &&
+          (query || (!tiles.length && !groups.length)) &&
           (query ? (
             <p>
               No matching apps.{" "}
@@ -471,38 +612,86 @@ export default function Launcher({
               <a href={directory}>Installed applications</a> or add a shortcut.
             </p>
           ))}
-        <div className={list ? "launch-list" : "launch-grid"}>
-          {results.map(tile)}
-        </div>
+        {currentTab === "Pinned" ? (
+          dock.length ? (
+            <div className={list ? "launch-list" : "launch-grid"}>
+              {dock.sort(compare).map(tile)}
+            </div>
+          ) : (
+            <p>Choose Pin to top in an app’s options to see it here.</p>
+          )
+        ) : separatePins && groups.length ? (
+          <>
+            {groups.map((g) => {
+              const members = g.keys
+                .flatMap((k) => byKey.get(k) ?? [])
+                .sort(compare);
+              return (
+                <Section
+                  key={g.id}
+                  name={g.name}
+                  count={members.length}
+                  edit={() => edit(g)}
+                >
+                  {members.length ? (
+                    <div className={list ? "launch-list" : "launch-grid"}>
+                      {members.map(tile)}
+                    </div>
+                  ) : (
+                    <button onClick={() => edit(g)}>Add apps</button>
+                  )}
+                </Section>
+              );
+            })}
+            {results.some((t) => !grouped.has(t.key)) && (
+              <Section name="Ungrouped">
+                <div className={list ? "launch-list" : "launch-grid"}>
+                  {results.filter((t) => !grouped.has(t.key)).map(tile)}
+                </div>
+              </Section>
+            )}
+          </>
+        ) : (
+          <div className={list ? "launch-list" : "launch-grid"}>
+            {results.map(tile)}
+          </div>
+        )}
       </div>
-      {!!privateApps.length && (
-        <section
-          className="launch-installations"
-          aria-label="Marketplace installations"
-        >
-          <h2>Marketplace installations</h2>
-          {privateApps.map((op) => (
-            <a
-              key={op.id}
-              href={operationURL(op)}
-              aria-label={`Check access for ${op.title || op.name} · ${op.namespace} · ${operationStatus(op.state)}`}
-            >
-              <CatalogIcon digest={op.iconDigest} />
-              <span>
-                <strong>{op.title || op.name}</strong>
-                <small>
-                  {op.namespace}
-                  {op.title && op.name !== op.package.id && " · " + op.name}
-                </small>
-              </span>
-              <span>
-                {op.state === "endpointsReady"
-                  ? "Check access"
-                  : operationStatus(op.state)}
-              </span>
-            </a>
-          ))}
-        </section>
+      {!!privateApps.length && currentTab !== "Pinned" && (
+        <Section name="Marketplace installations" count={privateApps.length}>
+          <div className="launch-installations">
+            {privateApps.map((op) => (
+              <a
+                key={op.id}
+                href={operationURL(op)}
+                aria-label={`Check access for ${op.title || op.name} · ${op.namespace} · ${operationStatus(op.state)}`}
+              >
+                <CatalogIcon digest={op.iconDigest} />
+                <span>
+                  <strong>{op.title || op.name}</strong>
+                  <small>
+                    {op.namespace}
+                    {op.title && op.name !== op.package.id && " · " + op.name}
+                  </small>
+                  <span>
+                    {op.state === "endpointsReady"
+                      ? "Check access"
+                      : operationStatus(op.state)}
+                  </span>
+                </span>
+              </a>
+            ))}
+          </div>
+        </Section>
+      )}
+      {editor && (
+        <GroupEditor
+          group={editor}
+          groups={groups}
+          tiles={tiles}
+          save={updateGroups}
+          close={() => edit(undefined)}
+        />
       )}
       <label className="launch-home">
         <input
@@ -527,16 +716,29 @@ export default function Launcher({
         />
         Use Apps as my start page
       </label>
-      {dialog && selected && (
-        <LaunchDialog
+      {dialog?.mode === "groups" && selected ? (
+        <Membership
           tile={selected}
-          mode={dialog.mode}
-          manual={manualLinks.get(selected.key) ?? undefined}
+          groups={groups}
           close={() => show(undefined)}
-          change={change}
-          pin={pin}
-          pinned={preferred.includes(selected.key)}
+          save={updateGroups}
+          create={() => newGroup(selected.key)}
         />
+      ) : (
+        dialog &&
+        selected && (
+          <LaunchDialog
+            tile={selected}
+            mode={dialog.mode}
+            manual={manualLinks.get(selected.key) ?? undefined}
+            close={() => show(undefined)}
+            change={change}
+            launch={launch}
+            manageGroups={() => show({ key: selected.key, mode: "groups" })}
+            pin={pin}
+            pinned={preferred.includes(selected.key)}
+          />
+        )
       )}
     </section>
   );
@@ -549,6 +751,8 @@ function LaunchDialog({
   close,
   change,
   pin,
+  launch,
+  manageGroups,
   pinned,
 }: {
   tile: Tile;
@@ -557,6 +761,8 @@ function LaunchDialog({
   close: () => void;
   change: (t: Tile, r?: LinkRecord) => void;
   pin: (t: Tile) => void;
+  launch: (key: string) => void;
+  manageGroups: () => void;
   pinned: boolean;
 }) {
   const [step, setStep] = useState<Mode | "review">(mode);
@@ -582,7 +788,7 @@ function LaunchDialog({
       <div className="launch-options">
         {t.key && (
           <div className="launch-who">
-            <AppIcon id={t.icon} />
+            <TileMark tile={t} />
             <div>
               <strong>{t.name}</strong>
               <small>
@@ -595,13 +801,25 @@ function LaunchDialog({
         {step === "options" ? (
           <>
             {t.url && (
-              <a className="launch-primary" href={t.url} {...newTab}>
+              <a
+                className="launch-primary"
+                href={t.url}
+                onClick={() => launch(t.key)}
+                onAuxClick={(e) => {
+                  if (e.button === 1) launch(t.key);
+                }}
+                {...newTab}
+              >
                 Open {t.name} <ExternalLink size={16} />
               </a>
             )}
             <button onClick={() => pin(t)}>
               <Pin size={16} />
               {pinned ? "Unpin" : "Pin to top"}
+            </button>
+            <button onClick={manageGroups}>
+              <Folders size={16} />
+              Manage groups
             </button>
             {(custom || t.release) && (
               <button onClick={() => setStep("address")}>

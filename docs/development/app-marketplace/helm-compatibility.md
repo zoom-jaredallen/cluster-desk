@@ -116,6 +116,14 @@ The read-only `GET /api/v1/management/app-installs` endpoint filters by cluster,
 
 An isolated lab trial uses a disposable journal and namespace. A chart installed directly with Helm, an unrelated user's release, or a removed qualification fixture does not create a managed installation in the running host's journal. Never adopt a chart by name. Verify this boundary with `TestApplicationInventoryAcrossNamespaces`, the Marketplace and Apps reload browser test, and the opt-in isolated signed install test. The latter uses the real journal and stubs browser addresses. Test the actual private destination separately.
 
+### Organise Workspace apps
+
+Choose **New group** to name a group and select apps. An app can appear in multiple groups. Use its options menu to change membership, pin it, or inspect its address. **All apps** lists every launchable item once. Search also finds apps in collapsed groups. Removing a group keeps its apps installed.
+
+Group membership follows the installation identity. Reinstalling a release under the same name does not restore its old membership. Personal groups and pins are stored in this browser for the current cluster and user. Shared logins keep them in the current tab. Shortcuts and **Recently used** are always tab-specific. Recent history keeps up to 50 identities and launch times, and resolves addresses from the current inventory. A missing or inaccessible destination cannot be reopened from history.
+
+Verify artwork with the catalog repository’s [icon review instructions](https://github.com/zoom-jaredallen/cluster-desk-apps/blob/main/preview/icons/README.md). Missing or invalid signed images use the generic application icon. Keep the existing Discover layout and test both themes with phone and desktop widths.
+
 ### Check private access
 
 For an approved existing private HTTPS destination use `handoff.py verify-lan PLAN` with a JSON object containing `host`, `ip`, `path` and `expectedStatus`. It requires one private address, a valid certificate for that hostname and the expected 2xx status. It never follows redirects or bypasses authentication.

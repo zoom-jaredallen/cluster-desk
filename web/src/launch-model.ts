@@ -79,9 +79,59 @@ export function launchOwners(operations: ApplicationOperation[]) {
     const owner = byName.get(releaseName(app));
     if (
       owner !== byUID.get(releaseKey(app)) ||
-      (owner && (owner.package.id !== app.chart || owner.state !== "endpointsReady"))
+      (owner &&
+        (owner.package.id !== app.chart || owner.state !== "endpointsReady"))
     )
       return null;
     return owner;
   };
+}
+export type Group = { id: string; name: string; keys: string[] };
+export type Recent = { key: string; at: number };
+
+const validTileKey = (key: unknown): key is string =>
+  typeof key === "string" &&
+  /^(?:app:[a-z0-9.-]+:[a-zA-Z0-9_.-]+|shortcut:[0-9-]+)$/.test(key);
+
+export function storedGroups(raw: unknown): Group[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const groups: Group[] = [];
+  for (const g of raw) {
+    if (
+      typeof g?.id !== "string" ||
+      !g.id ||
+      seen.has(g.id) ||
+      typeof g.name !== "string" ||
+      !g.name.trim() ||
+      g.name.length > 48 ||
+      !Array.isArray(g.keys)
+    )
+      continue;
+    seen.add(g.id);
+    groups.push({
+      id: g.id,
+      name: g.name,
+      keys: [...new Set<string>(g.keys.filter(validTileKey))],
+    });
+  }
+  return groups;
+}
+export function recentLaunches(raw: unknown): Recent[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  return raw
+    .filter((r) => {
+      if (
+        !validTileKey(r?.key) ||
+        !Number.isSafeInteger(r.at) ||
+        r.at <= 0 ||
+        seen.has(r.key)
+      )
+        return false;
+      seen.add(r.key);
+      return true;
+    })
+    .slice(0, 50)
+    .map(({ key, at }) => ({ key, at }));
 }

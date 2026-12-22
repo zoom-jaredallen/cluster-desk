@@ -4,6 +4,7 @@
   width: 50px;
   aspect-ratio: 1;
   border-radius: 24%;
+  --emblem-plate: #fff;
   color: white;
   background: linear-gradient(150deg, #1aa4cb, #2453b4);
   box-shadow:
@@ -43,4 +44,21 @@
 }
 .app-emblem[data-icon="flux"] {
   background: linear-gradient(145deg, #427fef, #102768);
+}
+/* Keep the full signed image inside the rounded plate, including square corners.
+   Absolute sizing prevents intrinsic image dimensions from stretching the grid. */
+.app-emblem.market-mark {
+  position: relative;
+  overflow: visible;
+}
+.guide .app-emblem.market-mark,
+.app-emblem.market-mark {
+  background: var(--emblem-plate);
+}
+.app-emblem.market-mark img {
+  position: absolute;
+  inset: 10%;
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
 }

@@ -1,5 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -13630,7 +13631,7 @@ test("Apps separates launch, pinning, private access, and release management", a
       .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
     assert.equal(
       row.filter((y) => y === row[0]).length,
-      width <= 768 ? 3 : 4,
+      width < 500 ? 2 : width <= 768 ? 3 : 4,
       "first row at " + width,
     );
     if (process.env.DESK_APPS_SHOTS)
@@ -14389,4 +14390,282 @@ test("Console update notice links to Settings and snoozes only the offered versi
   offer.target="1.5.2";
   await page.reload();
   await page.getByTitle("Cluster Desk 1.5.2 available").waitFor();
+});
+
+test("Apps groups and recent launches follow live identities across reload", async (t) => {
+  const { page, calls } = await fixture(t);
+  let uid = "first";
+  await page.route("**/api/v1/launcher*", (r) =>
+    r.fulfill({
+      json: {
+        partial: false,
+        items: ["nginx", "pihole", "home-assistant"].map((chart, j) => ({
+          chart,
+          namespace: "lab",
+          name: "desk-" + chart,
+          status: "Ready",
+          uid: j ? chart : uid,
+          address: "https://" + chart + ".example.test/",
+        })),
+      },
+    }),
+  );
+  await page
+    .context()
+    .route("https://*.example.test/**", (r) => r.fulfill({ body: "Ready" }));
+  await page.goto(base + "/#/apps");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog");
+  await page.locator(".launch-item").first().waitFor();
+  assert.equal(await button("New group").count(), 1);
+  for (const name of ["Home", "Network"]) {
+    await button("New group").click();
+    await dialog.getByLabel("Group name").fill(name);
+    await dialog.getByRole("checkbox", { name: /NGINX/ }).check();
+    await button("Create group").click();
+  }
+  const tabs = page.getByRole("tablist", { name: "App views" });
+  assert.equal(await tabs.getByRole("tab").count(), 3);
+  await tabs.getByRole("tab", { name: "My groups" }).focus();
+  for (const [key, name] of [
+    ["End", "Pinned"],
+    ["ArrowRight", "My groups"],
+    ["ArrowLeft", "Pinned"],
+    ["Home", "My groups"],
+    ["ArrowRight", "All apps"],
+  ]) {
+    await page.keyboard.press(key);
+    const selected = tabs.getByRole("tab", { selected: true, name });
+    assert(await selected.evaluate((el) => el === document.activeElement));
+    assert.equal(await page.getByRole("tabpanel", { name }).count(), 1);
+  }
+  assert.equal(await page.locator(".launch-item").count(), 3);
+  const [tab] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.getByRole("link", { name: /Open NGINX/ }).click(),
+  ]);
+  await tab.close();
+  await page.reload();
+  const recent = page.getByRole("region", { name: "Recently used" });
+  await recent.getByText("NGINX").waitFor();
+  assert.equal(
+    await page.locator(".launch-item").filter({ hasText: "NGINX" }).count(),
+    2,
+  );
+  await button("View all").click();
+  await button("Clear recent apps").click();
+  assert.equal(await recent.count(), 0);
+  await button("Edit Home").click();
+  await dialog.getByLabel("Group name").fill("Home lab");
+  await button("Save changes").click();
+  await button("Edit Home lab").click();
+  await button("Delete group").click();
+  await button("Confirm deletion").click();
+  assert.equal(await page.locator(".launch-item").count(), 3);
+  uid = "replacement";
+  await page.reload();
+  await page.getByText("Ungrouped", { exact: true }).waitFor();
+  assert.equal(
+    await page
+      .locator(".launch-group")
+      .filter({ hasText: "Network" })
+      .locator(".launch-item")
+      .count(),
+    0,
+  );
+  assert.equal(await page.locator(".launch-item").count(), 3);
+  assert.equal(calls.filter((c) => c.method !== "GET").length, 0);
+});
+
+test("Apps and Discover contain every catalog icon in both themes", async (t) => {
+  const { page } = await fixture(t);
+  const root = process.env.CLUSTER_DESK_ARTWORK;
+  const json = async (name) =>
+    JSON.parse(await readFile(resolve(root, name), "utf8"));
+  // The normal fixture is deliberately wide. Point at cluster-desk-apps/preview
+  // to exercise every real offer with its pinned PNG, including pending entries.
+  const offers = root
+    ? await json("offers.json")
+    : { sample: { description: "Sample app" } };
+  const artwork = root ? await json("artwork.json") : {};
+  const assets = new Map(),
+    cards = [];
+  for (const [id, offer] of Object.entries(offers)) {
+    const meta = root
+      ? (await json("packages/" + id + ".json")).template.metadata
+      : { title: "Sample", website: "https://example.test/" };
+    const png = root
+      ? await readFile(resolve(root, "icons", id + ".png"))
+      : Buffer.from(
+          await page.evaluate(() => {
+            const c = document.createElement("canvas");
+            c.width = 120;
+            c.height = 60;
+            c.getContext("2d").fillRect(0, 0, 120, 60);
+            return c.toDataURL().split(",")[1];
+          }),
+          "base64",
+        );
+    const iconDigest =
+      "sha256:" + createHash("sha256").update(png).digest("hex");
+    if (root) assert.equal(artwork[id].digest, iconDigest);
+    assets.set(iconDigest, png);
+    cards.push({
+      id,
+      title: meta.title,
+      website: meta.website,
+      description: offer.description,
+      blocked: offer.blocked,
+      iconDigest,
+      version: "1.0.0",
+      publisher: "cluster-desk",
+      repository: "preview",
+      categories: offer.tags ?? ["Media"],
+      digest: "sha256:" + createHash("sha256").update(id).digest("hex"),
+      architectures: ["amd64", "arm64"],
+    });
+  }
+  const installs = cards
+    .filter((c) => !c.blocked)
+    .map(({ id, title, iconDigest }, i) => ({
+      name: id,
+      namespace: id,
+      uid: "uid-" + i,
+      id: (i + 1).toString(16).padStart(32, "0"),
+      delivery: "k3s",
+      state: "endpointsReady",
+      package: { id },
+      title,
+      iconDigest,
+    }));
+  const route = (url, json) =>
+    page.route("**/api/v1/" + url, (r) => r.fulfill({ json }));
+  await route("session", {
+    authenticated: true,
+    writable: true,
+    mode: "local",
+    clusterName: "Kubelab",
+    applicationCatalog: true,
+    applicationAdmin: true,
+    persistentState: true,
+  });
+  await route("marketplace/applications**", {
+    items: cards,
+    categories: [...new Set(cards.flatMap((c) => c.categories))],
+    warnings: [],
+  });
+  await route("management/app-installs", { items: installs });
+  await route("launcher*", {
+    partial: false,
+    items: installs.map((a) => ({
+      ...a,
+      chart: a.name,
+      status: "Ready",
+      address: "https://" + a.name + ".example.test/",
+    })),
+  });
+  await page.route("**/api/v1/marketplace/icons/*", (r) =>
+    r.fulfill({
+      contentType: "image/png",
+      body: assets.get(r.request().url().split("/").pop()),
+    }),
+  );
+  const shots = process.env.DESK_APPS_SHOTS;
+  async function verify(selector, expected) {
+    const imgs = page.locator(selector + " .market-mark img");
+    await imgs.first().waitFor();
+    const bad = await imgs.evaluateAll(async (els) => {
+      await Promise.all(
+        els.map((e) => {
+          e.loading = "eager";
+          return e.decode();
+        }),
+      );
+      return els
+        .filter((e) => {
+          const image = e.getBoundingClientRect(),
+            frame = e.parentElement.getBoundingClientRect();
+          return (
+            !e.naturalWidth ||
+            !e.naturalHeight ||
+            Math.abs(frame.width - frame.height) > 1 ||
+            image.width < 24 ||
+            image.height < 24 ||
+            image.left < frame.left + 1 ||
+            image.top < frame.top + 1 ||
+            image.right > frame.right - 1 ||
+            image.bottom > frame.bottom - 1 ||
+            getComputedStyle(e).objectFit !== "contain"
+          );
+        })
+        .map((e) => e.src);
+    });
+    assert.deepEqual(bad, []);
+    assert.equal(await imgs.count(), expected);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await page
+    .context()
+    .route("https://*.example.test/**", (r) => r.fulfill({ body: "Ready" }));
+  for (const view of ["marketplace", "apps"]) {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(base + "/#/" + view);
+    const apps = view === "apps";
+    if (apps) {
+      await page.locator(".launch-item").first().waitFor();
+      const launches = (await page.locator(".launch-item").all()).slice(0, 6);
+      for (const link of launches) {
+        const [tab] = await Promise.all([
+          page.waitForEvent("popup"),
+          link.click(),
+        ]);
+        await tab.close();
+      }
+      assert.deepEqual(
+        await page.locator(".launch-strip strong").allTextContents(),
+        (await page.locator(".launch-item strong").allTextContents())
+          .slice(0, 6)
+          .reverse(),
+      );
+      await page.getByRole("button", { name: "New group" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Group name").fill("Daily tools");
+      for (const checkbox of (await dialog.getByRole("checkbox").all()).slice(
+        0,
+        6,
+      ))
+        await checkbox.check();
+      if (shots) await page.screenshot({ path: shots + "/group-editor.png" });
+      await dialog.getByRole("button", { name: "Create group" }).click();
+      await verify(".launch-strip", launches.length);
+    }
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.waitForFunction(
+        (t) => document.documentElement.style.colorScheme === t,
+        theme,
+      );
+      for (const width of [1440, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await page.evaluate(() => document.fonts.ready);
+        await verify(
+          apps ? ".launch-grid" : ".market-shelf",
+          apps ? installs.length : cards.length,
+        );
+        if (shots)
+          await page.screenshot({
+            path: shots + "/catalog-" + view + "-" + theme + width + ".png",
+            fullPage: true,
+          });
+      }
+    }
+    if (apps) {
+      await page.getByRole("button", { name: "List view" }).click();
+      await verify(".launch-list", installs.length);
+    }
+  }
 });
