@@ -2,6 +2,23 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC84 guided NetworkPolicy checks
+
+23 December 2026 AEDT · [Release evidence and recovery](validation.md#15-rc84-guided-networkpolicy-checks) · [Assessment rules](development/app-marketplace/helm-access.md#guided-networkpolicy-checks--rc84)
+
+Kubelab recovered from a power outage. The API identity matched and all seven nodes were Ready. After a transient rate limit and browser timeout, the isolated candidate passed four Headlamp admission reviews against live Kubelab. Pi5 passed the same candidate checks without a policy warning.
+
+| Deployed RC84 check | Kubelab | Pi5 |
+| --- | --- | --- |
+| Authenticated Apps | 12 installation identities preserved and tiles visible after reload | Headlamp remained private after reload |
+| Headlamp access | The drawer and both reviews named `private-lab` and TCP 4466 in light and dark themes | No false warning for the unrestricted backend |
+| Server dry runs | NodePort and LoadBalancer passed in both themes | Both passed in the existing Chrome session |
+| Marketplace Discover | Zero differing pixels in the 1212 × 1688 comparison | Hero, all 13 icon dimensions and install options matched the baseline |
+
+NodePort kept Service port 80. LoadBalancer used listener 18083. Both targeted TCP 4466. Reviews stopped before Apply. The original Helm ownership, workload, endpoint, private Service and policy snapshots matched, and private Headlamp HTML and JavaScript hashes stayed identical. These checks exercise detection and admission. No new LAN route was published.
+
+Both Cluster Desk pods ran the verified index with zero restarts at inspection. Storage identities and sampled permissions stayed unchanged. Preview revision 6 retained 12 install options and a blocked Plex entry. Renovate stayed suspended on Kubelab.
+
 ## 1.5 RC83 guided Helm access
 
 22 December 2026 AEDT · [Release evidence and hashes](validation.md#15-rc83-guided-helm-access) · [Ownership checks and procedure](development/app-marketplace/helm-access.md)

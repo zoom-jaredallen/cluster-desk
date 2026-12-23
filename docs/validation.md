@@ -1,4 +1,28 @@
-# Cluster Desk qualification · 22 December 2026
+# Cluster Desk qualification · 23 December 2026
+
+## 1.5 RC84 guided NetworkPolicy checks
+
+23 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.84) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/38ec0345ce4abf79012df3a78f7e70a237a03b7e) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51239090069) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51239097284) · [Lab qualification](candidate-qualification.md#15-rc84-guided-networkpolicy-checks)
+
+The tagged commit passed `make verify-development`, including 318 Chromium tests, 67 frontend unit tests, certificate and developer preview tests, Go race checks, API checks and chart validation. Both native builds and developer kit jobs passed. The independent provenance and packaging report matched the tag workflow. The Darwin ARM64 developer kit passed starter and preview checks outside the repository. All eight hosted asset hashes matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `ce12d11794b648d72c9ce10264e42c112a87d594fd51359e57d824abf90130b6` |
+| amd64 | `1a686c016c2ed9e93a3210cf06f24cb99f10ab5fe4ff2e7e91db18fc3ee457b4` |
+| arm64 | `a2f98881524b4c75028c7adfcd44c4c9097b7893b53e70d38adb722ffa00363c` |
+| cluster-desk-1.5.0-rc.84.tgz | `d479144dac7c7fadabc8a171cc511b5a3a29f34972415b8ddb6317415970c480` |
+| cluster-desk-values.yaml | `133a2c8147b7c43ccaa1649aef8c86c5ab1565d847de3878f135f435231f8245` |
+| deskapp-darwin-amd64.tar.gz | `578c41501d92a18312ae39a12a0ba8fdb340a1986b0c010fe33a6ed1843eda72` |
+| deskapp-darwin-arm64.tar.gz | `68c566aa415eaea32d4bee351d97fde4701b006dbb6607e7e7880b11f72bd6f0` |
+| deskapp-linux-amd64.tar.gz | `dec084bc43900a90a29820d5b61a70b3eacacfe7431a2d8e27ce3aa203fbb6fe` |
+| deskapp-linux-arm64.tar.gz | `5dd2e87712a9ac1953d25efedce6019452ce8f5ebde7903b140e82f229f0987c` |
+| offline-amd64.tar.gz | `5008c30d2c46c8d7c3df644508bf4b9a81821afc20a2375b3c3673846cde6f1a` |
+| offline-arm64.tar.gz | `1ce51fa88301796a9b6e3b7cecd16a4c0d4942b1941bae020af65c5528b11393` |
+
+**Kubelab** passed 17 deployment tests and server admission. [GitOps change d333dc99](https://github.com/zoom-jaredallen/kubelab/commit/d333dc99b3526768e68690996823c3f73edc4e60) pinned the chart and image. Flux reported Helm revision 183 on ARM64. Recover through GitOps by reverting that two-file change to the RC83 chart and image pair.
+
+**Pi5** passed Helm admission and image pull. Helm revision 7 reused the values and NVMe claim on ARM64. The quickstart template omitted the site-specific TLS Secret reference. The deployment script restored it and HTTPS passed. For recovery, revision 6 contains the RC83 values. Recheck the ingress certificate reference after rollback.
 
 ## 1.5 RC83 guided Helm access
 
