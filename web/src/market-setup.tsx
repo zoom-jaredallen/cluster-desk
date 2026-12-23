@@ -1,5 +1,5 @@
-import { reviewState, validReview, type DraftReview } from "./market-review-state";
-import { useEffect, useRef, useState } from "react";
+import { reviewState, transition, validReview, type InstallState } from "./market-review-state";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type {
   ApplicationAssessment,
   ApplicationConfirmation,
@@ -310,42 +310,37 @@ function SetupForm({
   remember,
 }: Session) {
   const { summary } = detail;
-  const [ns, setNs] = useState(
-    () => saved?.ns ?? recovery?.namespace ?? initialNamespace(detail),
-  );
-  const [draft, setDraft] = useState(
-    () => saved?.intent ?? initialIntent(detail, profile),
-  );
+  const [state, dispatch] = useReducer(transition, undefined, (): InstallState => ({
+    ns: saved?.ns ?? recovery?.namespace ?? initialNamespace(detail),
+    draft: saved?.intent ?? initialIntent(detail, profile),
+    authored: saved?.yaml,
+    recover: saved?.recover ?? recovery?.id,
+    tick: 0,
+    phase: { kind: "setup" },
+    error: "",
+  }));
+  const { ns, draft, authored, recover, tick, phase, plan, error } = state;
+  const review = "review" in phase ? phase.review : undefined;
+  const op = phase.kind === "operation" ? phase.operation : undefined;
+  const unknown = phase.kind === "unknown" || phase.kind === "checking" ? phase.body : undefined;
+  const busy = phase.kind === "provisioning" || phase.kind === "previewing" ||
+    phase.kind === "confirming" || phase.kind === "checking";
   const [editing, setEditing] = useState<{
     original: string;
     baseline?: string;
   }>();
-  const [authored, setAuthored] = useState(saved?.yaml);
   const [lastTab, setLastTab] = useState(0);
   const editButton = useRef<HTMLButtonElement>(null);
   function closeEditor() {
     setEditing(undefined);
     requestAnimationFrame(() => editButton.current?.focus());
   }
-  const [tick, refresh] = useState(0);
-  const [review, setReview] = useState<DraftReview>();
-  const [op, setOp] = useState<ApplicationOperation>();
-  const [recover, recoverFrom] = useState<string | undefined>(
-    saved?.recover ?? recovery?.id,
-  );
   function returnToDetails() {
     back({ ns, intent: draft, recover, yaml: authored });
   }
-  const [unknown, setUnknown] = useState<ApplicationConfirmation>();
-  const [busy, setBusy] = useState(false);
+  // Lock synchronously before React commits the corresponding busy phase.
   const lock = useRef(false);
-  const [error, setError] = useState("");
   const pendingEdit = useRef(false);
-  const [plan, setPlan] = useState<{
-    key: string;
-    result?: ApplicationAssessment;
-    error?: string;
-  }>();
   const canWrite =
     !!ns && validNamespace(ns) && allowed(identity, ns) && !unavailable;
   const fields = visibleFields(detail.fields, draft);
@@ -424,26 +419,21 @@ function SetupForm({
         !draft.answers[r.id]?.uid,
     );
     if (!claims?.length || editing || busy) return;
-    setDraft((old) => {
-      if (old !== draft) return old;
-      const answers = { ...old.answers };
-      for (const c of claims) answers[c.id] = { name: c.name, uid: c.uid };
-      return { ...old, answers };
-    });
+    const answers = { ...draft.answers };
+    for (const c of claims) answers[c.id] = { name: c.name, uid: c.uid };
+    dispatch({ type: "adopt", expected: draft, draft: { ...draft, answers } });
   }, [resources.ready, draft, editing, busy]);
   async function provision() {
-    if (lock.current || !resources.reviewing) return;
+    if (lock.current || phase.kind !== "setup" || !resources.reviewing) return;
     lock.current = true;
-    setBusy(true);
-    setError("");
+    dispatch({ type: "provision" });
     try {
       await resources.create();
-      refresh((t) => t + 1);
+      dispatch({ type: "prepared" });
     } catch (e) {
       stale(e);
     } finally {
       resources.show(undefined);
-      setBusy(false);
       lock.current = false;
     }
   }
@@ -491,7 +481,7 @@ function SetupForm({
     const timer = setTimeout(
       () => {
         setBinding({ uid: pendingClaim.uid, attempt: attempt + 1 });
-        refresh((t) => t + 1);
+        dispatch({ type: "refresh" });
       },
       Math.min(3000 * (attempt + 1), 12000),
     );
@@ -513,10 +503,11 @@ function SetupForm({
         controller.signal,
       )
         .then((result) => {
-          if (!controller.signal.aborted) setPlan({ key, result });
+          if (!controller.signal.aborted) dispatch({ type: "assessed", plan: { key, result } });
         })
         .catch((err) => {
-          if (!controller.signal.aborted) setPlan({ key, error: message(err) });
+          if (!controller.signal.aborted)
+            dispatch({ type: "assessed", plan: { key, error: message(err) } });
         });
     }, pendingEdit.current ? 450 : 200);
     return () => {
@@ -525,11 +516,9 @@ function SetupForm({
     };
   }, [key, url, serialized, complete, op, unknown, review]);
   useEffect(() => {
-    if (!review) return;
+    if (!review || busy) return;
     function invalidate() {
-      setReview(undefined);
-      setError("Review expired or inputs changed. Check settings again.");
-      refresh((t) => t + 1);
+      dispatch({ type: "expire" });
     }
     if (!current) {
       invalidate();
@@ -540,7 +529,7 @@ function SetupForm({
       Math.max(0, Date.parse(current.expiresAt) - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [review, current]);
+  }, [review, current, busy]);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
       if (
@@ -552,7 +541,7 @@ function SetupForm({
         !(e.target instanceof HTMLSelectElement)
       ) {
         if (resources.reviewing) resources.show(undefined);
-        else if (review) setReview(undefined);
+        else if (review) dispatch({ type: "back" });
         else returnToDetails();
       }
     }
@@ -571,45 +560,33 @@ function SetupForm({
     authored,
     resources.reviewing,
   ]);
-  function edit(next: ApplicationIntent) {
+  function edit(next: ApplicationIntent, yaml?: string, namespace?: string) {
     pendingEdit.current = true;
-    setAuthored(
-      authored &&
-        encodeValues(
-          fields,
-          cleanIntent(detail.fields, next).answers,
-          false,
-          authored,
-        ),
-    );
-    setReview(undefined);
-    if (JSON.stringify(cleanIntent(detail.fields, next)) !== serialized)
-      setPlan(undefined);
-    setError("");
-    setDraft(next);
+    const cleaned = cleanIntent(detail.fields, next);
+    dispatch({
+      type: "edit",
+      draft: next,
+      ns: namespace,
+      changed: JSON.stringify(cleaned) !== serialized,
+      authored: yaml ?? (authored && encodeValues(fields, cleaned.answers, false, authored)),
+    });
   }
   function changeNamespace(value: string) {
     setBinding(undefined);
-    setNs(value);
-    recoverFrom(undefined);
     edit({
       ...draft,
       answers: Object.fromEntries(
         Object.entries(draft.answers).filter(([, a]) => !a.uid),
       ),
-    });
+    }, undefined, value);
   }
   function stale(e: unknown) {
-    setError(message(e));
-    setReview(undefined);
-    setPlan(undefined);
-    refresh((t) => t + 1);
+    dispatch({ type: "failed", error: message(e) });
   }
   async function preview() {
-    if (lock.current || !eligible || !assessment?.planDigest) return;
+    if (lock.current || phase.kind !== "setup" || !eligible || !assessment?.planDigest) return;
     lock.current = true;
-    setBusy(true);
-    setError("");
+    dispatch({ type: "preview" });
     try {
       const next = await request<ApplicationReview>(url + "/review", {
         intent,
@@ -618,34 +595,39 @@ function SetupForm({
       });
       if (!validReview(next, assessment.planDigest, recover, Date.now()))
         throw Error("The plan changed. Review it again.");
-      setReview({ key, result: next });
+      dispatch({ type: "reviewed", review: { key, result: next } });
     } catch (e) {
       stale(e);
     } finally {
-      setBusy(false);
       lock.current = false;
     }
   }
-  async function confirm(replay?: ApplicationConfirmation) {
-    if (lock.current || (!replay && !current)) return;
-    if (!replay && current && !validReview(current, assessment?.planDigest, recover, Date.now())) {
-      stale(Error("Review expired. Check settings again."));
-      return;
+  async function confirm() {
+    if (lock.current || (phase.kind !== "review" && phase.kind !== "unknown")) return;
+    const replay = phase.kind === "unknown";
+    let body: ApplicationConfirmation;
+    if (replay) {
+      body = phase.body;
+    } else {
+      const planDigest = assessment?.planDigest;
+      if (!current || !planDigest || !validReview(current, planDigest, recover, Date.now())) {
+        dispatch({ type: "expire" });
+        return;
+      }
+      body = {
+        intent,
+        planDigest,
+        reviewToken: current.reviewToken,
+        confirmationName: intent.name,
+        idempotencyKey: Array.from(
+          crypto.getRandomValues(new Uint8Array(16)),
+          (x) => x.toString(16).padStart(2, "0"),
+        ).join(""),
+        recoverOperation: recover,
+      };
     }
-    const body = replay ?? {
-      intent,
-      planDigest: assessment!.planDigest!,
-      reviewToken: current!.reviewToken,
-      confirmationName: intent.name,
-      idempotencyKey: Array.from(
-        crypto.getRandomValues(new Uint8Array(16)),
-        (x) => x.toString(16).padStart(2, "0"),
-      ).join(""),
-      recoverOperation: recover,
-    };
     lock.current = true;
-    setBusy(true);
-    setError("");
+    dispatch(replay ? { type: "check" } : { type: "confirm", body });
     try {
       const accepted = await request<ApplicationOperation>(
         url + "/confirm",
@@ -653,16 +635,14 @@ function SetupForm({
       );
       if (
         accepted.namespace !== ns ||
-        accepted.name !== intent.name ||
-        !samePin(accepted.package, intent.package) ||
+        accepted.name !== body.intent.name ||
+        !samePin(accepted.package, body.intent.package) ||
         accepted.planDigest !== body.planDigest ||
         !accepted.id
       )
         throw Error("Check installation history for the accepted operation.");
       remember(accepted);
-      setOp(accepted);
-      setUnknown(undefined);
-      setReview(undefined);
+      dispatch({ type: "accepted", operation: accepted });
     } catch (e) {
       if (
         !replay &&
@@ -670,16 +650,9 @@ function SetupForm({
         [400, 403, 409, 422].includes(e.status)
       )
         stale(e);
-      else {
-        setUnknown(body);
-        setReview(undefined);
-        setError(
-          "The outcome is unknown. Retry with the same request ID or inspect History.",
-        );
-      }
+      else dispatch({ type: "unknown" });
     } finally {
       lock.current = false;
-      setBusy(false);
     }
   }
   if (op)
@@ -690,19 +663,14 @@ function SetupForm({
         title={summary.title}
         remember={remember}
         close={close}
-        recover={() => {
-          recoverFrom(op.id);
-          setOp(undefined);
-          refresh((t) => t + 1);
-          setPlan(undefined);
-        }}
+        recover={() => dispatch({ type: "recover" })}
       />
     );
   if (unknown)
     return (
       <section className="guide-panel">
         <h2 role="alert">{error}</h2>
-        <button disabled={busy} onClick={() => confirm(unknown)}>
+        <button disabled={busy} onClick={confirm}>
           Check same request
         </button>
         <a
@@ -900,8 +868,7 @@ function SetupForm({
                 }
                 preview={assessment?.manifestPreview}
                 apply={(intent, text, tab) => {
-                  edit(intent);
-                  setAuthored(text);
+                  edit(intent, text);
                   setLastTab(tab);
                   closeEditor();
                 }}
@@ -1060,8 +1027,7 @@ function SetupForm({
                     <button
                       onClick={() => {
                         setBinding(undefined);
-                        setPlan(undefined);
-                        refresh((t) => t + 1);
+                        dispatch({ type: "refresh" });
                       }}
                     >
                       Recheck settings
@@ -1130,7 +1096,7 @@ function SetupForm({
                 resources.reviewing
                   ? resources.show(undefined)
                   : current
-                    ? setReview(undefined)
+                    ? dispatch({ type: "back" })
                     : returnToDetails()
               }
             >
