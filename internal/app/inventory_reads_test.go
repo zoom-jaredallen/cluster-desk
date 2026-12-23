@@ -5,13 +5,15 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"clusterdesk.local/clusterdesk/internal/inventory"
+	"clusterdesk.local/clusterdesk/internal/kube"
 )
 
 func TestSharedInventoryCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var group inventoryReads
+		group := newInventoryReads()
 		var calls, exits atomic.Int32
 		load := func(ctx context.Context) (inventory.Snapshot, error) {
 			calls.Add(1)
@@ -36,6 +38,76 @@ func TestSharedInventoryCancellation(t *testing.T) {
 		synctest.Wait()
 		if exits.Load() != 3 || len(group.active) != 0 {
 			t.Fatal("orphaned requests")
+		}
+	})
+}
+
+func TestInventoryBurst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newInventoryReads()
+		var started, throttled atomic.Int32
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		load := func(ctx context.Context) (inventory.Snapshot, error) {
+			started.Add(1)
+			<-ctx.Done()
+			return inventory.Snapshot{}, ctx.Err()
+		}
+		for i := range 40 {
+			go func() {
+				_, err := g.load(ctx, readScope{generation: uint64(i)}, load)
+				if status, ok := err.(*kube.Error); ok && status.Code == 429 {
+					throttled.Add(1)
+				}
+			}()
+		}
+		synctest.Wait()
+		t.Logf("40 distinct scopes started %d reads", started.Load())
+		if started.Load() != 4 || throttled.Load() != 8 {
+			t.Errorf("leaders %d throttled %d", started.Load(), throttled.Load())
+		}
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		if throttled.Load() != 36 {
+			t.Errorf("wait limit failed %d", throttled.Load())
+		}
+		cancel()
+		synctest.Wait()
+		if len(g.active) != 0 || started.Load() > 4 {
+			t.Fatal("orphaned work")
+		}
+	})
+}
+
+func TestInventoryQueueJoinsAndDrains(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newInventoryReads()
+		release := make(chan struct{})
+		var calls atomic.Int32
+		read := func(ctx context.Context) (inventory.Snapshot, error) {
+			calls.Add(1)
+			<-release
+			return inventory.Snapshot{}, nil
+		}
+		for i := range 4 {
+			go g.load(t.Context(), readScope{generation: uint64(i)}, read)
+		}
+		synctest.Wait()
+		queued, cancel := context.WithCancel(t.Context())
+		go g.load(queued, readScope{generation: 4}, read)
+		for range 2 {
+			go g.load(t.Context(), readScope{generation: 5}, read)
+		}
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		if len(g.active) != 5 || calls.Load() != 4 {
+			t.Fatal("cancelled work remained queued or extra work started")
+		}
+		close(release)
+		synctest.Wait()
+		if len(g.active) != 0 || calls.Load() != 5 {
+			t.Fatalf("wanted exactly one queued read, got %d total", calls.Load())
 		}
 	})
 }

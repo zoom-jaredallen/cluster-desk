@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
 )
 
 // Run the real SDK against fixed-size Pod objects, including 4 KiB annotations.
@@ -92,4 +93,63 @@ func BenchmarkNetworkInventory(b *testing.B) {
 			b.ReportMetric(float64(calls.Load())/float64(b.N), "lists/op")
 		})
 	}
+}
+
+func TestTargetInventoryListBudget(t *testing.T) {
+	for _, tc := range []struct {
+		disabled string
+		want     int64
+	}{{"", 15}, {"vms", 12}, {"workloads", 8}} {
+		name := "mixed"
+		if tc.disabled != "" {
+			name = "without-" + tc.disabled
+		}
+		t.Run(name, func(t *testing.T) {
+			s, c, calls := networkInventoryFixture(t, 500)
+			reg, err := modules.New("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.disabled != "" {
+				if err := reg.Disable(tc.disabled); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.Mode = "cluster"
+			s.Writes = true
+			s.Modules = reg
+			for i := 1; i <= 2; i++ {
+				req := httptest.NewRequest("GET", "/api/v1/namespaces/lab/load-balancer-targets", nil)
+				req.SetPathValue("ns", "lab")
+				out := httptest.NewRecorder()
+				if err := s.lbTargets(out, req, c); err != nil || !strings.Contains(out.Body.String(), `"warnings":[]`) {
+					t.Fatal(err, out.Body.String())
+				}
+				if got := calls.Load(); got != int64(i)*tc.want {
+					t.Fatalf("read %d: %d LISTs, want %d", i, got, int64(i)*tc.want)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkMixedTargets(b *testing.B) {
+	s, c, calls := networkInventoryFixture(b, 500)
+	var err error
+	s.Modules, err = modules.New("")
+	if err != nil {
+		b.Fatal(err)
+	}
+	s.Mode = "cluster"
+	s.Writes = true
+	req := httptest.NewRequest("GET", "/api/v1/namespaces/lab/load-balancer-targets", nil)
+	req.SetPathValue("ns", "lab")
+	b.ReportAllocs()
+	for b.Loop() {
+		out := httptest.NewRecorder()
+		if err := s.lbTargets(out, req, c); err != nil || !strings.Contains(out.Body.String(), `"warnings":[]`) {
+			b.Fatal(err, out.Body.String())
+		}
+	}
+	b.ReportMetric(float64(calls.Load())/float64(b.N), "lists/op")
 }

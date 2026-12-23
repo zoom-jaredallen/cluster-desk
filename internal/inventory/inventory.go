@@ -131,6 +131,7 @@ func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace 
 	if namespace != "" && (len(namespace) > 63 || !dnsLabel.MatchString(namespace)) {
 		return Snapshot{}, &APIError{400, "invalid namespace"}
 	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	scope := ""
@@ -162,14 +163,35 @@ func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if i == 5 {
+			switch i {
+			case 1:
+				// Node metrics enrich a snapshot but must not hold up the inventory.
+				metricsCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+				defer stop()
+				result := list(metricsCtx, httpClient, base+l.path)
+				if result.err != nil || result.status >= 500 {
+					result = listResult{status: http.StatusServiceUnavailable}
+				}
+				results[i] = result
+			case 5:
 				results[i] = claims.read(ctx, httpClient, base+l.path, namespace, metricsOnly)
-				return
+			default:
+				results[i] = list(ctx, httpClient, base+l.path)
 			}
-			results[i] = list(ctx, httpClient, base+l.path)
+			if results[i].status == http.StatusUnauthorized {
+				cancel()
+			}
 		}()
 	}
 	wg.Wait()
+	if err := parent.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	for _, r := range results {
+		if r.status == http.StatusUnauthorized {
+			return Snapshot{}, &APIError{401, "Kubernetes rejected the credential"}
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
@@ -189,9 +211,6 @@ func readSnapshot(ctx context.Context, httpClient *http.Client, base, namespace 
 			s.WarningDetails = append(s.WarningDetails, client.InventoryWarning{Message: message, Section: scope, Cause: cause})
 		}
 		label := lists[i].name
-		if r.status == http.StatusUnauthorized {
-			return Snapshot{}, &APIError{401, "Kubernetes rejected the credential"}
-		}
 		if r.err != nil {
 			return Snapshot{}, fmt.Errorf("read %s: %w", label, r.err)
 		}

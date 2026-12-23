@@ -139,6 +139,9 @@ func list(ctx context.Context, c *http.Client, endpoint string) listResult {
 		if result.err != nil || result.status != 200 {
 			return result
 		}
+		if result.items == nil {
+			return listResult{err: errors.New("inventory response is missing items")}
+		}
 		if page == 0 {
 			items = result.items
 		} else {

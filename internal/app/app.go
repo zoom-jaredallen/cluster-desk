@@ -520,7 +520,7 @@ func (s *Server) Handler() http.Handler {
 		_, err = io.WriteString(w, inventory.Metrics(data))
 		return err
 	})
-	var reads inventoryReads
+	reads := newInventoryReads()
 	var moduleReads activeReads[modules.Result]
 	workloadSlots := make(chan struct{}, 2)
 	register("GET /api/v1/inventory", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {

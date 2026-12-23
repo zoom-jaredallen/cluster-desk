@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"net/http"
 	"sync"
+	"time"
 
 	"clusterdesk.local/clusterdesk/internal/inventory"
+	"clusterdesk.local/clusterdesk/internal/kube"
 )
 
 // Tables are local to one Server.Handler (one cluster and module set).
@@ -25,7 +27,15 @@ func (s *Server) readKey(r *http.Request, token, section string) readScope {
 }
 
 type inventoryReads = activeReads[inventory.Snapshot]
+
+// One full snapshot starts up to six concurrent Kubernetes lists. Limit
+// leaders, not the number of tabs sharing each authorized snapshot.
+func newInventoryReads() *inventoryReads {
+	return &inventoryReads{slots: make(chan struct{}, 4)}
+}
+
 type activeReads[T any] struct {
+	slots chan struct{}
 	sync.Mutex
 	active map[readScope]*readCall[T]
 }
@@ -40,6 +50,10 @@ type readCall[T any] struct {
 // No completed snapshot is cached. The final departing reader cancels all
 // outstanding Kubernetes calls; one slow tab cannot hold another tab open.
 func (g *activeReads[T]) load(ctx context.Context, key readScope, read func(context.Context) (T, error)) (T, error) {
+	if err := ctx.Err(); err != nil {
+		var zero T
+		return zero, err
+	}
 	g.Lock()
 	if g.active == nil {
 		g.active = make(map[readScope]*readCall[T])
@@ -48,6 +62,10 @@ func (g *activeReads[T]) load(ctx context.Context, key readScope, read func(cont
 	if call == nil {
 		if len(g.active) >= 32 {
 			g.Unlock()
+			if g.slots != nil {
+				var zero T
+				return zero, inventoryBusy()
+			}
 			return read(ctx)
 		}
 		work, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -55,7 +73,7 @@ func (g *activeReads[T]) load(ctx context.Context, key readScope, read func(cont
 		g.active[key] = call
 		go func() {
 			defer cancel()
-			call.result, call.err = read(work)
+			call.result, call.err = g.run(work, read)
 			g.Lock()
 			if g.active[key] == call {
 				delete(g.active, key)
@@ -80,4 +98,27 @@ func (g *activeReads[T]) load(ctx context.Context, key readScope, read func(cont
 		var zero T
 		return zero, ctx.Err()
 	}
+}
+
+func inventoryBusy() error {
+	return kube.E(http.StatusTooManyRequests, "Inventory is busy. Retry in a few seconds.")
+}
+
+func (g *activeReads[T]) run(ctx context.Context, read func(context.Context) (T, error)) (T, error) {
+	if g.slots == nil {
+		return read(ctx)
+	}
+	var zero T
+	select {
+	case g.slots <- struct{}{}:
+		defer func() { <-g.slots }()
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-time.After(2 * time.Second):
+		return zero, inventoryBusy()
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	return read(ctx)
 }

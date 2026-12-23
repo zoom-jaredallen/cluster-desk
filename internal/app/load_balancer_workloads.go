@@ -57,6 +57,10 @@ func (s *Server) enabledWorkloadInventory(ctx context.Context, h *http.Client, n
 }
 
 func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns string) (*lbInventory, error) {
+	return s.workloadInventory(ctx, h, ns, s.targetPods(ctx, h, ns))
+}
+
+func (s *Server) workloadInventory(ctx context.Context, h *http.Client, ns string, pods podObservation) (*lbInventory, error) {
 	c := kube.NewClients(s.Cluster.Base, h)
 	app, err := c.AppsV1()
 	if err != nil {
@@ -164,17 +168,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	err = networkPages(ctx, ns, func(o m.ListOptions) ([]v1.Pod, string, error) {
-		l, err := core.Pods(ns).List(ctx, o)
-		if err != nil {
-			return nil, "", err
-		}
-		return l.Items, l.Continue, nil
-	}, func(p *v1.Pod) {
-		if p.Status.Phase != v1.PodSucceeded && p.Status.Phase != v1.PodFailed {
-			a.pods = append(a.pods, v1.Pod{ObjectMeta: p.ObjectMeta})
-		}
-	})
+	a.pods, err = pods()
 	return a, err
 }
 

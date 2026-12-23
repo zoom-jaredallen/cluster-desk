@@ -229,6 +229,8 @@ export function refreshTests(test, fixture, base) {
           await (await refreshed).finished();
           assert.equal(reads.at(-1), resource);
         }
+        await overlap("nodes", "vms");
+        assert.deepEqual(reads.slice(-2), ["disks", "compute"]);
         await overlap("nodes", "disks");
         assert.deepEqual(reads.slice(-2), ["disks", null]);
         await overlap(null, "disks"); // Reconnect requires a full read.

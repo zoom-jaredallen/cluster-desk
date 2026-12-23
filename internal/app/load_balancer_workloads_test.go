@@ -226,11 +226,11 @@ func TestLBStatefulSetRequiresExactPodOwner(t *testing.T) {
 				desired:    1,
 			},
 		},
-		pods: []v1.Pod{
-			{ObjectMeta: m.ObjectMeta{Name: "queue-0", Namespace: "lab", UID: "pod", Labels: match, OwnerReferences: []m.OwnerReference{
+		pods: []m.ObjectMeta{
+			{Name: "queue-0", Namespace: "lab", UID: "pod", Labels: match, OwnerReferences: []m.OwnerReference{
 				{APIVersion: "apps/v1", Kind: "StatefulSet", Name: "queue", UID: "queue", Controller: &controller},
-			}}},
-			{ObjectMeta: m.ObjectMeta{Name: "queue-0", Namespace: "elsewhere", UID: "other", Labels: match}},
+			}},
+			{Name: "queue-0", Namespace: "elsewhere", UID: "other", Labels: match},
 		},
 	}
 	b := a.binding("StatefulSet", "queue", false)

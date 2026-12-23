@@ -99,17 +99,19 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 		if err != nil {
 			return err
 		}
+		truncated := false
 		for _, o := range page.Items {
 			if o.Metadata.Namespace == "" || namespace != "" && o.Metadata.Namespace != namespace {
 				continue
 			}
-			items = append(items, projection.Project(res, o, viewer != nil && viewer.APIVersion == manifestV2))
 			if len(items) == limit {
+				truncated = true
 				break
 			}
+			items = append(items, projection.Project(res, o, viewer != nil && viewer.APIVersion == manifestV2))
 		}
 		if len(items) >= limit || page.Metadata.Continue == "" {
-			if len(items) >= limit {
+			if truncated || page.Metadata.Continue != "" {
 				out.Warnings = append(out.Warnings, fmt.Sprintf("%s: result limit of %d reached", res.Kind, limit))
 			}
 			break

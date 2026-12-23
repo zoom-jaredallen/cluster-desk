@@ -37,7 +37,14 @@ export function mergeWorkloads(old: ModuleList, next: ModuleList, kind: string) 
   return { ...old, items };
 }
 
-// A full read is the recovery path for gaps, mixed batches and unknown keys.
+// A full refresh is sticky across both debounce and in-flight queues.
+// The compute endpoint covers both nodes and VMs, including placement.
+export function combineRefresh(previous: string | undefined, next: string) {
+  if (previous === undefined || previous === next) return next;
+  const compute = ["nodes", "vms", "compute"];
+  return compute.includes(previous) && compute.includes(next) ? "compute" : "";
+}
+
 // Restricted all-namespace views cannot open a cluster-wide watch. Only
 // back off after complete, identical reads. Retain no copy of the response.
 function pollingCadence() {
@@ -64,18 +71,18 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
     let stream: EventSource | undefined, timer: number | undefined;
     let interval: number | undefined;
     let active = false;
-    const pending = new Set<string>();
+    let pending: string | undefined;
     const seen = new Set<string>();
     let lastFull = Date.now();
     let lastRead = 0;
     function queue(filter = "") {
       if (!active) return;
-      pending.add(filter);
+      pending = combineRefresh(pending, filter);
       if (timer !== undefined) return;
       timer = window.setTimeout(() => {
         timer = undefined;
-        const filter = pending.size === 1 ? [...pending][0] : "";
-        pending.clear();
+        const filter = pending ?? "";
+        pending = undefined;
         lastRead = Date.now();
         if (!filter) lastFull = lastRead;
         if (active) setChange(old => ({ revision: old.revision + 1, filter }));
@@ -119,7 +126,7 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
       window.clearInterval(interval);
       window.clearTimeout(timer);
       timer = undefined;
-      pending.clear();
+      pending = undefined;
       seen.clear();
       lastRead = 0;
     }

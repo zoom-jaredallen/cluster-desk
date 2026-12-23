@@ -1,3 +1,4 @@
+import { combineRefresh } from "./use-inventory-events";
 import { errorMessage } from "./json-request";
 import { useEffect, useRef, useState } from "react";
 export type Result<T> = {
@@ -47,7 +48,7 @@ export function useData<T>(
     async function read(filter = "") {
       if (controller.signal.aborted) return;
       if (running) {
-        pending = pending === undefined || pending === filter ? filter : "";
+        pending = combineRefresh(pending, filter);
         return;
       }
       running = true;

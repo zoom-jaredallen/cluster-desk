@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -189,5 +190,35 @@ func TestRejectAmbiguousLegacyManifest(t *testing.T) {
 	m := strings.Replace(example, `"name":`, `"name":"other","name":`, 1)
 	if _, err := custom(t, m); err == nil {
 		t.Fatal("accepted duplicate name in a legacy manifest")
+	}
+}
+
+func TestWorkloadExactLimit(t *testing.T) {
+	reg, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, count := range []int{499, 500, 501} {
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			offset, _ := strconv.Atoi(r.URL.Query().Get("continue"))
+			end := min(offset+100, count)
+			next := ""
+			if end < count {
+				next = strconv.Itoa(end)
+			}
+			fmt.Fprintf(w, `{"metadata":{"continue":%q},"items":[`, next)
+			for i := offset; i < end; i++ {
+				if i != offset {
+					fmt.Fprint(w, ",")
+				}
+				fmt.Fprintf(w, `{"metadata":{"namespace":"lab","name":"job-%d"}}`, i)
+			}
+			fmt.Fprint(w, "]}")
+		}))
+		out, err := reg.ReadKind(t.Context(), up.Client(), up.URL, "lab", "workloads", "Job")
+		up.Close()
+		if err != nil || len(out.Items) != min(count, 500) || (len(out.Warnings) != 0) != (count > 500) {
+			t.Errorf("%d jobs: %d rows, %v, %v", count, len(out.Items), out.Warnings, err)
+		}
 	}
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeInventory, mergeWorkloads } from "../src/use-inventory-events.ts";
+import { combineRefresh, mergeInventory, mergeWorkloads } from "../src/use-inventory-events.ts";
 
 test("partial storage reads replace usage and retain compute, warnings force reconciliation", () => {
   const old = { disks: [], nodes: [], vms: [], warnings: [], boundStorage: [] };
@@ -49,4 +49,13 @@ test("node and VM updates rejoin host architecture and preserve unrelated data",
   assert.equal(mergeInventory(old, { ...empty, vms: [{ node: "pi", hostArch: "" }] }, "vms")?.vms[0].hostArch, "arm64");
   assert.equal(mergeInventory(old, empty, "vms")?.nodes, old.nodes);
   assert.equal(mergeInventory(old, { ...empty, warnings: ["denied"] }, "nodes"), undefined);
+});
+
+test("both refresh queues preserve compute coverage and full recovery", () => {
+  for (const events of [["nodes", "vms"], ["vms", "nodes", "vms"]]) {
+    assert.equal(events.reduce(combineRefresh), "compute");
+  }
+  for (const events of [["nodes", "disks"], ["Pod", "Job"], ["", "vms"], ["compute", ""], ["nodes", "unknown"]]) {
+    assert.equal(events.reduce(combineRefresh), "");
+  }
 });

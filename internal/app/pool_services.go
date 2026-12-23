@@ -17,6 +17,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"sync"
 )
 
 type lbInventory struct {
@@ -28,7 +29,7 @@ type lbInventory struct {
 	pools        map[string]*pool.VirtualMachinePool
 	vms          map[string]*virt.VirtualMachine
 	instances    map[string]*virt.VirtualMachineInstance
-	pods         []v1.Pod
+	pods         []m.ObjectMeta
 	warnings     []string
 }
 type lbBinding struct {
@@ -55,11 +56,40 @@ func (b *lbBinding) sortMembers() {
 }
 
 func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*lbInventory, error) {
+	return s.guestInventory(ctx, h, ns, s.targetPods(ctx, h, ns))
+}
+
+// Reuse only within one target review. Writes create their own observation
+// under the current caller's permissions, even after a successful preview.
+type podObservation func() ([]m.ObjectMeta, error)
+
+func (s *Server) targetPods(ctx context.Context, h *http.Client, ns string) podObservation {
+	return sync.OnceValues(func() ([]m.ObjectMeta, error) {
+		api, err := kube.NewClients(s.Cluster.Base, h).CoreV1()
+		if err != nil {
+			return nil, err
+		}
+		var pods []m.ObjectMeta
+		err = networkPages(ctx, ns, func(opts m.ListOptions) ([]v1.Pod, string, error) {
+			list, err := api.Pods(ns).List(ctx, opts)
+			if err != nil {
+				return nil, "", err
+			}
+			return list.Items, list.Continue, nil
+		}, func(p *v1.Pod) {
+			if p.Status.Phase != v1.PodSucceeded && p.Status.Phase != v1.PodFailed {
+				pods = append(pods, m.ObjectMeta{Name: p.Name, Namespace: p.Namespace, UID: p.UID, Labels: p.Labels, DeletionTimestamp: p.DeletionTimestamp, OwnerReferences: p.OwnerReferences})
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		return pods, nil
+	})
+}
+
+func (s *Server) guestInventory(ctx context.Context, h *http.Client, ns string, pods podObservation) (*lbInventory, error) {
 	kv, e := kube.Core(s.Cluster.Base, h)
-	if e != nil {
-		return nil, e
-	}
-	api, e := kube.NewClients(s.Cluster.Base, h).CoreV1()
 	if e != nil {
 		return nil, e
 	}
@@ -99,17 +129,7 @@ func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*l
 	if e != nil {
 		return nil, e
 	}
-	e = networkPages(ctx, ns, func(o m.ListOptions) ([]v1.Pod, string, error) {
-		l, e := api.Pods(ns).List(ctx, o)
-		if e != nil {
-			return nil, "", e
-		}
-		return l.Items, l.Continue, nil
-	}, func(p *v1.Pod) {
-		if p.Status.Phase != v1.PodSucceeded && p.Status.Phase != v1.PodFailed {
-			a.pods = append(a.pods, v1.Pod{ObjectMeta: p.ObjectMeta})
-		}
-	})
+	a.pods, e = pods()
 	return a, e
 }
 func lbOwned(obj m.Object, kind string, parent m.Object) bool {
@@ -281,9 +301,10 @@ func (s *Server) lbTargets(w http.ResponseWriter, r *http.Request, h *http.Clien
 		return kube.E(404, "Feature disabled.")
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	pods := s.targetPods(r.Context(), h, ns)
 	out := client.LBTargets{Items: []client.LBTarget{}, Warnings: []string{}}
 	if s.Modules.Enabled("workloads") {
-		a, err := s.lbWorkloadInventory(r.Context(), h, ns)
+		a, err := s.workloadInventory(r.Context(), h, ns, pods)
 		if err != nil {
 			out.Warnings = append(out.Warnings, lbInventoryWarning("Workload", err))
 		}
@@ -304,7 +325,7 @@ func (s *Server) lbTargets(w http.ResponseWriter, r *http.Request, h *http.Clien
 		}
 	}
 	if s.Modules.Enabled("vms") {
-		a, err := s.lbInventory(r.Context(), h, ns)
+		a, err := s.guestInventory(r.Context(), h, ns, pods)
 		if err != nil {
 			out.Warnings = append(out.Warnings, lbInventoryWarning("VM", err))
 		} else {

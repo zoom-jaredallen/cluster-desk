@@ -62,7 +62,7 @@ func TestLBPoolIdentity(t *testing.T) {
 	vm := &virt.VirtualMachine{ObjectMeta: m.ObjectMeta{Name: "worker", Namespace: "lab", UID: "vm", Labels: labels, OwnerReferences: owner("VirtualMachinePool", p.Name, p.UID)}, Spec: p.Spec.VirtualMachineTemplate.Spec}
 	i := &virt.VirtualMachineInstance{ObjectMeta: m.ObjectMeta{Name: vm.Name, Namespace: "lab", UID: "i", OwnerReferences: owner("VirtualMachine", vm.Name, vm.UID)}, Spec: vm.Spec.Template.Spec}
 	pod := v1.Pod{ObjectMeta: m.ObjectMeta{Namespace: "lab", Name: "launcher", UID: "pod", Labels: labels, OwnerReferences: owner("VirtualMachineInstance", i.Name, i.UID)}}
-	a := lbInventory{pools: map[string]*pool.VirtualMachinePool{p.Name: p}, vms: map[string]*virt.VirtualMachine{vm.Name: vm}, instances: map[string]*virt.VirtualMachineInstance{i.Name: i}, pods: []v1.Pod{pod}}
+	a := lbInventory{pools: map[string]*pool.VirtualMachinePool{p.Name: p}, vms: map[string]*virt.VirtualMachine{vm.Name: vm}, instances: map[string]*virt.VirtualMachineInstance{i.Name: i}, pods: []m.ObjectMeta{pod.ObjectMeta}}
 	b := a.binding("VirtualMachinePool", p.Name, false)
 	if b.target.Reason != "" || len(b.members) != 1 {
 		t.Fatal(b)
