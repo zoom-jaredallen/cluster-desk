@@ -10,6 +10,7 @@ import {
   sameOperation,
   privateHTTP,
 } from "./market-intent";
+import { PolicyEditor } from "./launch-policy";
 import { TileMark } from "./launch-library";
 import { IngressEditor } from "./ingress-editor";
 import { ServiceEditor } from "./load-balancer-editor";
@@ -60,6 +61,8 @@ export default function LaunchAccess({
   const initial = tile.operation;
   const [revision, refresh] = useState(0);
   const [local, showLocal] = useState(false);
+  const [policy, configure] = useState(false);
+  const [message, report] = useState("");
   const [method, choose] = useState<Method>();
   const check = useData<ApplicationOperation>(
     initial
@@ -102,6 +105,21 @@ export default function LaunchAccess({
         }
       : undefined;
   const back = () => choose(undefined);
+  const canConfigure = backend && workload && web &&
+    (backend.networkPolicy === "restrictedSources" || backend.networkPolicy === "noMatchingRule" || !!backend.policySources?.length);
+  if (policy && canConfigure)
+    return (
+      <PolicyEditor
+        app={web}
+        backend={backend}
+        close={() => configure(false)}
+        done={(text) => {
+          configure(false);
+          report(text);
+          refresh((n) => n + 1);
+        }}
+      />
+    );
   if (web && backend && method === "Ingress")
     return (
       <IngressEditor
@@ -210,7 +228,17 @@ export default function LaunchAccess({
             {backend && web && (
               <section>
                 <h3>Publish web access</h3>
+                {message && <p role="status">{message}</p>}
                 {notice}
+                {canConfigure && (
+                  <button onClick={() => { report(""); configure(true); }} aria-label="Configure NetworkPolicy">
+                    <span>
+                      Configure NetworkPolicy
+                      <small>{backend.policySources?.length ? "Review allowed sources or add another" : "Allow a source on TCP " + backend.targetPort}</small>
+                    </span>
+                    <ChevronRight size={17} />
+                  </button>
+                )}
                 <p>
                   Keep {web.privateService}:{web.privatePort} private and review
                   a new route before applying.

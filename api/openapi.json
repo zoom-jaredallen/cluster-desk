@@ -222,6 +222,61 @@
         }
       }
     },
+    "/api/v1/namespaces/{ns}/management/app-installs/operations/{id}/network-policy": {
+      "post": {
+        "operationId": "changeApplicationPolicy",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server dry run or confirmed change to one app ingress rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationPolicyReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationPolicyChange"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/namespaces/{ns}/management/app-installs/operations/{id}/update-plan": {
       "get": {
         "operationId": "getApplicationUpdatePlan",
@@ -11457,6 +11512,34 @@
         ],
         "additionalProperties": false
       },
+      "ApplicationPolicyChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "serviceUID", "uid", "version", "action"],
+        "properties": {
+          "source": { "type": "string", "maxLength": 80, "description": "Single client or forwarding address, or a supported ingress controller." },
+          "serviceUID": { "type": "string" },
+          "uid": { "type": "string" },
+          "version": { "type": "string" },
+          "action": { "type": "string", "enum": ["create", "delete"] },
+          "token": { "type": "string" },
+          "expires": { "type": "integer" },
+          "confirmName": { "type": "string" }
+        }
+      },
+      "ApplicationPolicyReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "source", "yaml", "token", "expires", "applied"],
+        "properties": {
+          "name": { "type": "string" },
+          "source": { "type": "string" },
+          "yaml": { "type": "string" },
+          "token": { "type": "string" },
+          "expires": { "type": "integer" },
+          "applied": { "type": "boolean" }
+        }
+      },
       "ApplicationWebBackend": {
         "type": "object",
         "description": "Identity of a freshly observed private HTTP Service. Workload fields are present only for an unambiguous target.",
@@ -11468,6 +11551,7 @@
             "enum": ["unrestricted", "restrictedSources", "noMatchingRule", "unknown"],
             "description": "Advisory snapshot for the ready pods and TCP target. Unrestricted means no source constraint found in standard NetworkPolicies. Does not verify enforcement or reachability."
           },
+          "policySources": { "type": "array", "items": { "type": "string" }, "description": "Separate access rules belonging to this installation. Revalidated before removal." },
           "policyExample": { "type": "string", "description": "One ingress policy selecting an affected pod, when available." },
           "serviceUID": { "type": "string" },
           "kind": { "type": "string", "enum": ["Deployment", "StatefulSet"] },

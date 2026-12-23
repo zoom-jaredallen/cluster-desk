@@ -14698,6 +14698,20 @@ test("Apps counts every installation, guides private access and keeps blocked ti
     }
   }
   let policy = "restrictedSources";
+  let policySources = [];
+  const changes = [];
+  await page.route("**/management/app-installs/operations/*/network-policy", (r) => {
+    const body = r.request().postDataJSON();
+    changes.push(body);
+    if (body.source === "traefik")
+      return r.fulfill({ status: 403, json: { message: "Kubernetes denied the rule." } });
+    if (body.token)
+      policySources = body.action === "create" ? ["192.0.2.25/32"] : [];
+    return r.fulfill({ json: {
+      token: "reviewed", expires: 1234, applied: !!body.token,
+      name: "cd-access-test", source: "192.0.2.25/32", yaml: "kind: NetworkPolicy",
+    } });
+  });
   let mismatch = false,
     reads = 0;
   const writes = [];
@@ -14744,6 +14758,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
                 ...(url.searchParams.get("checkNetworkPolicy") === "true"
                   ? {
                       networkPolicy: policy,
+                      policySources,
                       policyExample: ["restrictedSources", "noMatchingRule"].includes(policy)
                         ? "private-lab"
                         : undefined,
@@ -14831,6 +14846,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
     assert.match(await notice.innerText(), /TCP 8096/);
   };
   await policyWarning();
+  await button("Configure NetworkPolicy").waitFor();
   if (process.env.DESK_APPS_SHOTS) {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 850 });
@@ -14901,11 +14917,44 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   assert.equal(reviews.at(-1).type, "LoadBalancer");
   assert.equal(reviews.at(-1).ports[0].target, "8096");
   await button("Cancel").click();
+  await button("Configure NetworkPolicy").click();
+  assert.ok(await button("Review rule").isDisabled());
+  await dialog.getByLabel("Allow traffic from").selectOption("traefik");
+  await button("Review rule").click();
+  await dialog.getByText("Kubernetes denied the rule.").waitFor();
+  await dialog.getByLabel("Allow traffic from").selectOption("ip");
+  await dialog.getByLabel("IP address").fill("192.0.2.25");
+  await button("Review rule").click();
+  await button("NetworkPolicy YAML").click();
+  await dialog.getByText("Read-only").first().waitFor();
+  const preview = dialog.locator(".helm-surface pre");
+  await preview.waitFor();
+  assert.ok(await preview.evaluate((pre) => {
+    const rect = pre.getBoundingClientRect();
+    const panel = pre.parentElement.getBoundingClientRect();
+    return rect.width > 150 && rect.top >= panel.top && rect.bottom <= panel.bottom + 1;
+  }));
+  assert.equal(changes.length, 2);
+  assert.deepEqual(changes[1], { action: "create", source: "192.0.2.25", serviceUID: "svc", uid: "d", version: "17" });
+  await button("Apply rule").click();
+  await dialog.getByText(/Rule added/).waitFor();
+  assert.equal(changes[2].confirmName, "cd-access-test");
+  assert.equal(changes[2].token, "reviewed");
+  await button("Configure NetworkPolicy").click();
+  await button("Review removal of 192.0.2.25/32").click();
+  await button("Back").click();
+  assert.equal(changes.length, 4);
+  await button("Review removal of 192.0.2.25/32").click();
+  await button("Remove rule").click();
+  await dialog.getByText(/Rule removed/).waitFor();
+  assert.equal(changes.at(-1).action, "delete");
+  assert.equal(changes.at(-1).token, "reviewed");
   for (policy of ["noMatchingRule", "unknown", "unrestricted", undefined]) {
     await button("Close").click();
     await button("Set up access for Jellyfin · lab").click();
     await button("LoadBalancer").waitFor();
     const text = await dialog.innerText();
+    assert.equal(await button("Configure NetworkPolicy").count(), policy === "noMatchingRule" ? 1 : 0);
     if (policy === "noMatchingRule") assert.match(text, /No ingress rule allows TCP 8096/);
     else if (policy === "unknown") assert.match(text, /Couldn’t verify NetworkPolicies/);
     else assert.doesNotMatch(text, /NetworkPolicy|NetworkPolicies/);
@@ -14917,6 +14966,12 @@ test("Apps counts every installation, guides private access and keeps blocked ti
     .fill("https://jellyfin.example.test/");
   await button("Review link").click();
   await button("Confirm link").click();
+  await page.getByRole("link", { name: /Open Jellyfin/ }).waitFor();
+  policy = "restrictedSources";
+  await button("Options for Jellyfin · lab").click();
+  await button("Manage access").click();
+  await button("Configure NetworkPolicy").waitFor();
+  await button("Close").click();
   await page.getByRole("link", { name: /Open Jellyfin/ }).waitFor();
   await search.fill("valkey");
   await search.press("Enter");
@@ -14932,6 +14987,6 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   await search.fill("");
   assert.equal(await page.locator(".launch-recent").count(), 0);
   assert.equal(genericReads, 0);
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, 3 + changes.length);
   assert.ok(reviews.every((review) => !review.token && !review.confirmName));
 });

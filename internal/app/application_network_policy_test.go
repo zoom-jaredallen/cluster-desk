@@ -110,10 +110,46 @@ func TestCheckWebPolicy(t *testing.T) {
 			}
 			target := 4466
 			web := &client.ApplicationWebBackend{TargetPort: &target, NetworkPolicy: "restrictedSources", PolicyExample: "old"}
-			checkWebPolicy(ctx, kube.NewClients(srv.URL, srv.Client()), "lab", []*core.Pod{{ObjectMeta: meta.ObjectMeta{Namespace: "lab"}}}, web)
+			checkWebPolicy(ctx, kube.NewClients(srv.URL, srv.Client()), "lab", []*core.Pod{{ObjectMeta: meta.ObjectMeta{Namespace: "lab"}}}, web, client.ApplicationOperation{})
 			if web.NetworkPolicy != test.want || web.PolicyExample != "" || requests.Load() != test.calls {
 				t.Fatalf("unexpected assessment %+v, requests %d", web, requests.Load())
 			}
 		})
+	}
+}
+
+func TestAccessSource(t *testing.T) {
+	for _, invalid := range []string{"", "0.0.0.0/0", "::/0", "::ffff:192.0.2.1", "127.0.0.1", "10.1.1.1/8", "fe80::1%eth0", "224.0.0.1", "kube-system", "169.254.169.254"} {
+		if _, _, err := accessPeer(invalid); err == nil {
+			t.Errorf("accepted %q", invalid)
+		}
+	}
+	for input, want := range map[string]string{"192.0.2.25": "192.0.2.25/32", "2001:db8::1": "2001:db8::1/128"} {
+		peer, source, err := accessPeer(input)
+		if err != nil || source != want || peer.IPBlock == nil || peer.IPBlock.CIDR != want {
+			t.Error(input, peer, err)
+		}
+	}
+}
+
+func TestAccessSourceController(t *testing.T) {
+	peer, source, err := accessPeer("traefik")
+	if err != nil || peer.IPBlock != nil || peer.NamespaceSelector == nil || peer.PodSelector == nil ||
+		peer.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "kube-system" ||
+		peer.PodSelector.MatchLabels["app.kubernetes.io/name"] != "traefik" ||
+		peer.PodSelector.MatchLabels["app.kubernetes.io/instance"] != "traefik-kube-system" {
+		t.Fatal("controller must match namespace and pod labels in one peer")
+	}
+	target := 4466
+	web := client.ApplicationWebBackend{Kind: "Deployment", Name: "web", UID: "workload", TargetPort: &target}
+	op := client.ApplicationOperation{Id: "test", Name: "web", Namespace: "lab"}
+	p := accessPolicy(op, &web, map[string]string{"app": "web"}, source, peer)
+	p.UID, p.ResourceVersion = "policy", "2"
+	if len(p.Spec.Ingress) != 1 || len(p.Spec.Ingress[0].From) != 1 || len(p.Spec.Egress) != 0 || ownedSource(&p, op, &web) != source {
+		t.Fatal("invalid controller allowance")
+	}
+	p.ManagedFields = []meta.ManagedFieldsEntry{{Manager: "kustomize-controller"}}
+	if ownedSource(&p, op, &web) != "" {
+		t.Fatal("externally managed allowance advertised for removal")
 	}
 }

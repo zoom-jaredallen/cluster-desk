@@ -75,15 +75,36 @@ type ApplicationUpdatePlan struct {
 	Blockers       []string             `json:"blockers"`
 }
 
+type ApplicationPolicyChange struct {
+	Source      string `json:"source"`
+	ServiceUID  string `json:"serviceUID"`
+	UID         string `json:"uid"`
+	Version     string `json:"version"`
+	Action      string `json:"action"`
+	Token       string `json:"token,omitempty"`
+	Expires     *int   `json:"expires,omitempty"`
+	ConfirmName string `json:"confirmName,omitempty"`
+}
+
+type ApplicationPolicyReview struct {
+	Name    string `json:"name"`
+	Source  string `json:"source"`
+	Yaml    string `json:"yaml"`
+	Token   string `json:"token"`
+	Expires int    `json:"expires"`
+	Applied bool   `json:"applied"`
+}
+
 type ApplicationWebBackend struct {
-	NetworkPolicy string `json:"networkPolicy,omitempty"`
-	PolicyExample string `json:"policyExample,omitempty"`
-	ServiceUID    string `json:"serviceUID"`
-	Kind          string `json:"kind,omitempty"`
-	Name          string `json:"name,omitempty"`
-	UID           string `json:"uid,omitempty"`
-	Version       string `json:"version,omitempty"`
-	TargetPort    *int   `json:"targetPort,omitempty"`
+	NetworkPolicy string   `json:"networkPolicy,omitempty"`
+	PolicySources []string `json:"policySources,omitempty"`
+	PolicyExample string   `json:"policyExample,omitempty"`
+	ServiceUID    string   `json:"serviceUID"`
+	Kind          string   `json:"kind,omitempty"`
+	Name          string   `json:"name,omitempty"`
+	UID           string   `json:"uid,omitempty"`
+	Version       string   `json:"version,omitempty"`
+	TargetPort    *int     `json:"targetPort,omitempty"`
 }
 
 type ApplicationOperation struct {

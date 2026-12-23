@@ -1,4 +1,4 @@
-# Guided access for private Helm applications · RC83–84
+# Guided access for private Helm applications · RC83–85
 
 ## Ownership boundary
 
@@ -31,12 +31,24 @@ The assessment uses each endpoint pod’s live labels and TCP target port. It co
 
 This snapshot is advisory. It cannot establish CNI enforcement, compute the source after address translation, evaluate vendor-specific policy resources or prove connectivity. It remains visible through guided Ingress, NodePort and LoadBalancer review. Reopen the drawer to resample. Publication still follows the existing ownership and admission checks. See [Kubernetes Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
 
+## Guided ingress exceptions · RC85
+
+The scoped operation read also returns `webBackend.policySources` for recognised access policies. A verified native web workload can open the editor from the restriction warning or through **Manage access** after saving a launch address. Discovery and background inventory make no additional policy calls.
+
+Use `POST /api/v1/namespaces/{ns}/management/app-installs/operations/{id}/network-policy` for both steps. The server accepts only a source, action, observed Service UID, workload UID and revision on review. An enabled local writer or a managed administrator with write access to the app namespace must own the installation record. The request uses that caller’s Kubernetes client throughout.
+
+- **Peer.** Accept one unicast IP as a host prefix, or the K3s Traefik preset. For Traefik, verify the ingress class and ready, non-host-network controller pods. A single peer combines the namespace and pod selectors. Never accept arbitrary selectors, ranges or YAML. The preset requires read access to the Traefik IngressClass and matching pods in kube-system.
+- **Target.** Require a complete policy inventory, matching Helm identity and release fingerprints, an unambiguous selector and ready endpoint membership. Every selected replica must have a separate ingress restriction. Creating the first selecting ingress policy could isolate a previously open pod. Removing the last could open it. Either case stops review.
+- **Review.** Generate one ingress-only policy per operation and source for the actual TCP target. Kubernetes dry-runs the create or delete. An altered create response fails review. A five-minute token binds the actor, scope, controller and target identities, members, policy revisions, action and reviewed YAML. The server never updates existing policies.
+- **Confirmation.** Require the token, expiration and reviewed name. Repeat dry run and recheck the plan before writing. Delete only an exact matching policy with the workload owner reference, expected metadata and no external manager or finalizers. Send both UID and resource version preconditions. Review, create and delete use the existing activity log. No IP or YAML is copied into the journal.
+- **Operational limits.** The namespace needs list and the requested create or delete permission. Admission can deny either. Existing Helm, Flux and administrator policies stay under their original ownership. The workload owner reference supports garbage collection on workload deletion. Check exceptions before upgrades or changes to the selector, port or base policy. Drift can require manual cleanup at the source. Pod label changes and cross-resource writes cannot be made atomic. Always retest actual traffic.
+
 ## Regression checks
 
 Run the following from the checkout with the browser dependencies installed.
 
 ```sh
-go test -race ./internal/app -run 'Test(HelmAccessMetadata|ApplicationAccessLifecycle|ObservedWebBackend|CheckWebPolicy|WebPolicyStatus)$'
+go test -race ./internal/app -run 'Test(AccessSource|AccessSourceController|HelmAccessMetadata|ApplicationAccessLifecycle|ObservedWebBackend|CheckWebPolicy|WebPolicyStatus)$'
 make web
 (cd web && node --test --test-name-pattern='Apps counts every|pool publication|reviewed edits reject stale' tests/browser.test.mjs)
 ```
@@ -68,3 +80,14 @@ An isolated RC84 server used the scoped journal and Kubernetes admission procedu
 | Kubelab, live K3s | The recovered API and all seven nodes were ready. The live `private-lab` policy returned `restrictedSources` on TCP 4466. Both NodePort and LoadBalancer (listener 18083) passed server dry runs in light and dark themes. The warning persisted through confirmation, including at phone width. Headlamp inventory and Helm ownership matched before and after. |
 
 An initial attempt during outage recovery encountered API rate limiting and a browser timeout. A fresh run after recovery passed all four reviews without those errors. The RC84 checks cover policy detection and admission. See the separate RC83 record for LAN reachability.
+
+## RC85 lab review · 23 December 2026
+
+The development build served the Apps UI and API from an isolated local server with a disposable installation journal. Requests used the deployed Cluster Desk service account permissions through each lab’s Kubernetes API. Both existing consoles stayed on RC84. Chromium covered light and dark themes, a 390 px YAML preview and saved-address re-entry. The saved-address regression used the browser fixture.
+
+| Lab | Evidence |
+| --- | --- |
+| Pi5 | The existing private Headlamp had no restriction and exposed no policy action. An isolated copy used the same verified chart and values in a disposable namespace with a restricted baseline. The browser reviewed the Traefik peer by server dry run, applied an IP rule, reloaded, found the rule and removed it. A tokenless test client went from denied to HTTP 200 to denied in both themes. The temporary HelmChart and namespace were removed. |
+| Kubelab | Headlamp’s existing ingress restriction was detected on TCP 4466. Admission denied the Cluster Desk service account’s IP and controller dry runs. The drawer showed a recovery message and no Apply action. A proposed admission exception pinned to the test operation, workload and documentation-only IP passed server-side dry run as a configuration change. The exception was never applied. Successful writes and traffic through a new policy remain unverified here. |
+
+Both original deployments, HelmChart identities and Service inventories were unchanged. No NodePort, LoadBalancer or Ingress was published. Controller peer review does not prove end-to-end ingress connectivity.

@@ -74,8 +74,29 @@ export type ApplicationUpdatePlan = {
   blockers: Array<string>;
 };
 
+export type ApplicationPolicyChange = {
+  source: string;
+  serviceUID: string;
+  uid: string;
+  version: string;
+  action: "create" | "delete";
+  token?: string;
+  expires?: number;
+  confirmName?: string;
+};
+
+export type ApplicationPolicyReview = {
+  name: string;
+  source: string;
+  yaml: string;
+  token: string;
+  expires: number;
+  applied: boolean;
+};
+
 export type ApplicationWebBackend = {
   networkPolicy?: "unrestricted" | "restrictedSources" | "noMatchingRule" | "unknown";
+  policySources?: Array<string>;
   policyExample?: string;
   serviceUID: string;
   kind?: "Deployment" | "StatefulSet";

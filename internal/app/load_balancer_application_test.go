@@ -20,6 +20,7 @@ import (
 	apps "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
 	discovery "k8s.io/api/discovery/v1"
+	netv1 "k8s.io/api/networking/v1"
 	m "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -109,6 +110,11 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 	var created v1.Service
 	var writes, deletes, policyReads int
 	var replaceDuringAdmission bool
+	const np = "/apis/networking.k8s.io/v1/namespaces/lab/networkpolicies"
+	base := netv1.NetworkPolicy{ObjectMeta: meta("private", "base"), Spec: netv1.NetworkPolicySpec{PodSelector: m.LabelSelector{MatchLabels: map[string]string{"injected": "yes"}}}}
+	var rule netv1.NetworkPolicy
+	var mutate, deny, drift bool
+	var policyWrites, policyDeletes, dry int
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		out := json.NewEncoder(w)
@@ -136,9 +142,47 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 			out.Encode(private)
 		case "GET " + core + "services/media-access":
 			out.Encode(created)
-		case "GET /apis/networking.k8s.io/v1/namespaces/lab/networkpolicies":
+		case "GET " + np:
 			policyReads++
-			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"private"},"spec":{"podSelector":{"matchLabels":{"injected":"yes"}}}}]}`)
+			items := []netv1.NetworkPolicy{base}
+			if rule.Name != "" {
+				items = append(items, rule)
+			}
+			out.Encode(netv1.NetworkPolicyList{Items: items})
+		case "POST " + np:
+			var p netv1.NetworkPolicy
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+				t.Error(err)
+			}
+			if deny {
+				w.WriteHeader(403)
+				fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","reason":"Forbidden","message":"sensitive text","code":403}`)
+				return
+			}
+			p.UID, p.ResourceVersion = "grant", "8"
+			if r.URL.Query().Get("dryRun") == "All" {
+				dry++
+				if mutate {
+					p.Spec.Ingress[0].From = nil
+				}
+				if drift {
+					base.ResourceVersion = "4"
+				}
+			} else {
+				policyWrites++
+				rule = p
+			}
+			out.Encode(p)
+		case "DELETE " + np + "/" + rule.Name:
+			var opts m.DeleteOptions
+			if json.NewDecoder(r.Body).Decode(&opts) != nil || opts.Preconditions == nil || *opts.Preconditions.UID != "grant" || *opts.Preconditions.ResourceVersion != "8" {
+				t.Error("missing policy delete preconditions")
+			}
+			if len(opts.DryRun) == 0 {
+				policyDeletes++
+				rule = netv1.NetworkPolicy{}
+			}
+			fmt.Fprint(w, `{"kind":"Status","status":"Success"}`)
 		case "GET /apis/discovery.k8s.io/v1/namespaces/lab/endpointslices":
 			out.Encode(discovery.EndpointSliceList{Items: []discovery.EndpointSlice{ep}})
 		case "POST " + core + "services":
@@ -225,6 +269,111 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 		rows, err := readApplications(activity.db, scope, "", rec.Operation.Id)
 		if err != nil || len(rows) != 1 || rows[0].Operation.WebBackend != nil {
 			t.Fatal("policy leaked into journal", err)
+		}
+	})
+	t.Run("only reviewed changes to an already isolated app", func(t *testing.T) {
+		engine := installationEngine{server: &s}
+		who := admin
+		in := client.ApplicationPolicyChange{Action: "create", Source: "192.0.2.25", UID: "u", ServiceUID: "svc", Version: "1"}
+		call := func(code int) client.ApplicationPolicyReview {
+			t.Helper()
+			data, _ := json.Marshal(in)
+			req := httptest.NewRequest("POST", core+"management/app-installs/operations/"+rec.Operation.Id+"/network-policy", bytes.NewReader(data))
+			req = req.WithContext(context.WithValue(req.Context(), principalKey{}, who))
+			req.SetPathValue("ns", ns)
+			req.SetPathValue("id", rec.Operation.Id)
+			w := httptest.NewRecorder()
+			err := engine.policyChange(w, req, up.Client())
+			if code != 200 {
+				var ke *kube.Error
+				if !errors.As(err, &ke) || ke.Code != code || strings.Contains(err.Error(), "sensitive text") {
+					t.Fatalf("want %d, got %v", code, err)
+				}
+				return client.ApplicationPolicyReview{}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var review client.ApplicationPolicyReview
+			if json.Unmarshal(w.Body.Bytes(), &review) != nil || review.Token == "" || review.Applied != (in.Token != "") || !strings.Contains(review.Yaml, "192.0.2.25/32") {
+				t.Fatal("invalid review")
+			}
+			return review
+		}
+		confirm := func() {
+			in.Token = ""
+			in.Expires = nil
+			in.ConfirmName = ""
+			review := call(200)
+			in.Token = review.Token
+			in.ConfirmName = review.Name
+			in.Expires = &review.Expires
+		}
+		who = principal{actor: admin.actor, role: "operator"}
+		call(403)
+		who = principal{actor: "another", role: admin.role}
+		call(409)
+		who = admin
+		s.Writes = false
+		call(403)
+		s.Writes = true
+		in.UID = "other"
+		call(409)
+		in.UID = "u"
+		base.Spec.PodSelector.MatchLabels["injected"] = "no"
+		call(409)
+		base.Spec.PodSelector.MatchLabels["injected"] = "yes"
+		if dry != 0 {
+			t.Fatal("sent unverified policy to admission")
+		}
+		deny = true
+		call(403)
+		deny = false
+		mutate = true
+		call(409)
+		mutate = false
+		confirm()
+		in.Source = "192.0.2.26"
+		call(409)
+		in.Source = "192.0.2.25"
+		drift = true
+		call(409)
+		drift = false
+		call(409)
+		confirm()
+		if policyWrites != 0 {
+			t.Fatal("review mutated policies")
+		}
+		call(200)
+		if policyWrites != 1 || len(rule.Spec.Ingress) != 1 || len(rule.Spec.Ingress[0].From) != 1 || rule.Spec.Ingress[0].Ports[0].Port.IntVal != 8096 || rule.Spec.PodSelector.MatchLabels["app"] != "media" || rule.OwnerReferences[0].UID != "u" {
+			t.Fatal("incorrect grant")
+		}
+		call(409)
+		in.Action = "delete"
+		in.Token, in.Expires, in.ConfirmName = "", nil, ""
+		// Removing the last policy would turn off ingress isolation.
+		base.Spec.PodSelector.MatchLabels["injected"] = "no"
+		call(409)
+		base.Spec.PodSelector.MatchLabels["injected"] = "yes"
+		rule.OwnerReferences[0].UID = "other"
+		call(409)
+		rule.OwnerReferences[0].UID = "u"
+		rule.Spec.Ingress[0].Ports[0].Port.IntVal = 8080
+		call(409)
+		rule.Spec.Ingress[0].Ports[0].Port.IntVal = 8096
+		confirm()
+		rule.Labels["clusterdesk.local/protected"] = ""
+		call(409)
+		delete(rule.Labels, "clusterdesk.local/protected")
+		rule.UID = "foreign"
+		call(409)
+		rule.UID = "grant"
+		if policyDeletes != 0 {
+			t.Fatal("unsafe deletion")
+		}
+		call(200)
+		if policyDeletes != 1 || rule.Name != "" {
+			t.Fatal("rule retained")
 		}
 	})
 	caller := admin

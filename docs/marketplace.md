@@ -30,7 +30,14 @@ Start with the newest compatible, verified stable chart and its reviewed default
 
 **Check incoming traffic.** When you open **Set up access**, Cluster Desk checks Kubernetes NetworkPolicies for the ready pods. A warning names a matching policy and the pod’s TCP port. For example, a listener on port 18083 can forward to port 4466. Check rules for 4466 and the source the pod sees, which may be the ingress controller or a forwarding node. Policies combine, so review all policies selecting the pod before changing any rule.
 
-If the check is unavailable, verify permission to list NetworkPolicies in the app namespace. Reopen **Set up access** after policy changes. Cluster Desk leaves policies untouched. Test from the intended client even when there is no warning.
+**Allow a source.** If a private web app has a restriction, select **Configure NetworkPolicy**. For an app with a saved address, open the tile’s **Options → Manage access** first.
+
+1. Choose **Client or forwarding IP** for one IPv4 or IPv6 address. A forwarding address can represent multiple clients. Choose **K3s Traefik** for an Ingress served by the default K3s controller. All routes using those controller pods share the allowance.
+2. Choose **Review rule**. Verify the namespace, workload, TCP port and source. Expand **NetworkPolicy YAML** for the exact proposed rule. Kubernetes checks admission without saving it.
+3. Choose **Apply rule**. Cluster Desk adds a separate ingress policy. Existing rules, the Helm chart and the route stay unchanged. Publish a route separately if needed and test it from the intended client. A warning may remain because other sources are still restricted.
+4. To withdraw the exception, return to **Configure NetworkPolicy**, find the source under **Rules added by Cluster Desk**, choose **Remove…** and review **Remove rule**. Check the route again. Another policy could still allow it.
+
+If the check is unavailable, verify list access in the app namespace. If Kubernetes denies the review, ask the cluster administrator to check admission and the scoped create or delete permission. For policies maintained in Git, review the change there. Port forwarding remains available for local testing.
 
 NodePort and LoadBalancer require a ready installation with a matching Helm release, one Deployment or StatefulSet, and a verified Service selector and web port. If the backend changes during review, reopen **Set up access**. For Flux or another external owner, manage publication at its source.
 

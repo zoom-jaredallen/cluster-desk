@@ -763,7 +763,9 @@ function LaunchDialog({
   const [error, fail] = useState("");
   const url = launchAddress(raw.trim());
   const custom = !t.key || t.key.startsWith("shortcut:");
-  if (step === "access" && t.setup)
+  const manageAccess = canPublish && t.url && t.operation?.state === "endpointsReady" &&
+    t.operation.accessKind === "web";
+  if (step === "access" && (t.setup || manageAccess))
     return (
       <Suspense fallback={<p role="status">Checking access…</p>}>
         <LaunchAccess
@@ -825,6 +827,12 @@ function LaunchDialog({
               <Folders size={16} />
               Manage groups
             </button>
+            {manageAccess && (
+              <button onClick={() => setStep("access")}>
+                <Settings2 size={16} />
+                Manage access
+              </button>
+            )}
             {(custom || t.setup || t.url) && (
               <button onClick={() => setStep(t.setup ? "access" : "address")}>
                 <Link2 size={16} />

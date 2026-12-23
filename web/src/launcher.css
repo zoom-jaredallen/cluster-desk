@@ -587,3 +587,48 @@ main[data-page="apps"] .pagehead p {
   display: block;
   margin-bottom: 2px;
 }
+.policy-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.policy-editor h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.policy-editor p:not([role="alert"]) {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+.policy-editor label {
+  display: grid;
+  gap: 6px;
+}
+.policy-editor label + label {
+  margin-top: 16px;
+}
+.policy-editor :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.policy-editor > div + div,
+.policy-source {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.policy-source {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.policy-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+}

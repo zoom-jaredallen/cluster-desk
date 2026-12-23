@@ -16,14 +16,30 @@ import (
 
 // A policy read is optional and never a publication permission or connectivity
 // test. Keep errors and incomplete lists distinct from an empty policy set.
-func checkWebPolicy(ctx context.Context, k *kube.Clients, ns string, pods []*core.Pod, web *client.ApplicationWebBackend) {
-	web.NetworkPolicy, web.PolicyExample = "unknown", ""
+func checkWebPolicy(ctx context.Context, k *kube.Clients, ns string, pods []*core.Pod, web *client.ApplicationWebBackend, op client.ApplicationOperation) {
+	web.NetworkPolicy, web.PolicyExample, web.PolicySources = "unknown", "", nil
 	if len(pods) == 0 || web.TargetPort == nil {
 		return
 	}
+	policies, ok := webPolicies(ctx, k, ns)
+	if !ok {
+		return
+	}
+	web.NetworkPolicy, web.PolicyExample = webPolicyStatus(ns, pods, *web.TargetPort, policies)
+	if web.NetworkPolicy != "unknown" && web.UID != "" {
+		for i := range policies {
+			if source := ownedSource(&policies[i], op, web); source != "" {
+				web.PolicySources = append(web.PolicySources, source)
+			}
+		}
+		slices.Sort(web.PolicySources)
+	}
+}
+
+func webPolicies(ctx context.Context, k *kube.Clients, ns string) ([]netv1.NetworkPolicy, bool) {
 	network, err := k.NetworkingV1()
 	if err != nil {
-		return
+		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -32,15 +48,15 @@ func checkWebPolicy(ctx context.Context, k *kube.Clients, ns string, pods []*cor
 	for page := 0; page < 4; page++ {
 		list, err := network.NetworkPolicies(ns).List(ctx, opts)
 		if err != nil || len(list.Items) > int(opts.Limit) {
-			return
+			return nil, false
 		}
 		policies = append(policies, list.Items...)
 		if list.Continue == "" {
-			web.NetworkPolicy, web.PolicyExample = webPolicyStatus(ns, pods, *web.TargetPort, policies)
-			return
+			return policies, true
 		}
 		opts.Continue = list.Continue
 	}
+	return nil, false
 }
 
 func webPolicyStatus(ns string, pods []*core.Pod, target int, policies []netv1.NetworkPolicy) (string, string) {

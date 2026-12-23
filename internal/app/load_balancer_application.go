@@ -45,19 +45,30 @@ func (s *Server) applicationAccess(r *http.Request, h *http.Client, in client.LB
 	if err != nil {
 		return lbBinding{}, err
 	}
-	rows, err := readApplications(s.Activity.db, scope, "", in.ApplicationId)
-	if err != nil {
-		return lbBinding{}, storeError(err)
-	}
-	if len(rows) != 1 || rows[0].Flux != nil || rows[0].Operation.State != "endpointsReady" ||
-		rows[0].Operation.UID == "" || rows[0].Operation.Namespace != scope.Namespace {
-		return lbBinding{}, accessChanged
-	}
-	rec, err := observeApplication(r.Context(), k, rows[0])
+	rec, pinned, err := s.liveAccessRecord(r, k, scope, in.ApplicationId)
 	if err != nil {
 		return lbBinding{}, err
 	}
-	return inventory.webBinding(in, rec, rows[0].UIDs)
+	return inventory.webBinding(in, rec, pinned)
+}
+
+func (s *Server) liveAccessRecord(r *http.Request, k *kube.Clients, scope applicationScope, id string) (applicationRecord, map[string]string, error) {
+	if len(id) != 32 || !batchID.MatchString(id) {
+		return applicationRecord{}, nil, accessChanged
+	}
+	rows, err := readApplications(s.Activity.db, scope, "", id)
+	if err != nil {
+		return applicationRecord{}, nil, storeError(err)
+	}
+	if len(rows) != 1 || rows[0].Flux != nil || rows[0].Operation.State != "endpointsReady" ||
+		rows[0].Operation.UID == "" || rows[0].Operation.Namespace != scope.Namespace {
+		return applicationRecord{}, nil, accessChanged
+	}
+	rec, err := observeApplication(r.Context(), k, rows[0])
+	if err != nil {
+		return applicationRecord{}, nil, err
+	}
+	return rec, rows[0].UIDs, nil
 }
 
 func (a *lbInventory) accessBinding(kind, name, release string) lbBinding {
