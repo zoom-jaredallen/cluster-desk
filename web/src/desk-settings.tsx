@@ -572,11 +572,10 @@ function Administration({
     d = r.data;
   const [showRemote, selectRemote] = useState(false);
   const remote = d?.remote;
-  useEffect(() => {
-    if (section !== "backups" || !remote) return;
-    const id = setTimeout(() => bump((x) => x + 1), remote.busy ? 2000 : 15000);
-    return () => clearTimeout(id);
-  }, [section, remote, tick]);
+  useVisibleRefresh(
+    section === "backups" && remote ? (remote.busy ? 2000 : 15000) : 0,
+    () => { if (!r.busy) bump((x) => x + 1); },
+  );
   const [draft, edit] = useState<DeskPolicy>(),
     [restore, open] = useState(false),
     [file, pick] = useState<File>(),

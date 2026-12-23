@@ -1,3 +1,6 @@
+import { PermissionScope } from "./permission-scope";
+import { permissionReads } from "./permission-reads";
+import { useMemo } from "react";
 import "./welcome-code";
 import { useConsoleSession } from "./use-console-session";
 import { useConsoleInventory, useModuleInventory } from "./use-console-inventory";
@@ -448,6 +451,7 @@ function App() {
     session, sessionRevision, enabled, arrive, handover, ended, signIn, finishHandover,
     sessionKey, readScope, clusterID, actor,
   } = useConsoleSession(revision);
+  const permissions = useMemo(permissionReads, [readScope]);
   useEffect(() => {
     if (!enabled) {
       setSheet(null);
@@ -2057,7 +2061,7 @@ function App() {
             actions={actions}
             revision={revision + sessionRevision}
           >
-            {layout}
+            <PermissionScope.Provider value={permissions}>{layout}</PermissionScope.Provider>
           </DeskNavigation>
         </VMTasks>
         </AppearanceProvider>

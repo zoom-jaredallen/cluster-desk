@@ -4472,6 +4472,39 @@ test("console denial offers a fresh connection and no guest input", async (t) =>
   assert.equal(requests, 2);
 });
 
+test("permission polling pauses when hidden or offline and checks once on resume", async (t) => {
+  const { page } = await fixture(t);
+  await page.clock.install();
+  let calls = 0;
+  await page.route("**/disks/root/management**", (r) => r.fulfill({ json: storageReview }));
+  await page.route("**/lab/permissions/expand**", (r) => {
+    calls++;
+    return r.fulfill({ json: { allowed: true, state: "allowed", reason: "" } });
+  });
+  await page.goto(base + "/#/disks?namespace=lab");
+  await page.getByRole("button", { name: "root", exact: true }).click();
+  const expand = page.getByRole("button", { name: "Expand claim" });
+  await expand.waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some(
+    b => b.textContent.trim() === "Expand claim" && !b.disabled));
+  assert.equal(calls, 1);
+  const availability = (hidden, online) => page.evaluate(([hidden, online]) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: online });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event(online ? "online" : "offline"));
+  }, [hidden, online]);
+  await availability(true, true);
+  await page.clock.fastForward(50000);
+  await availability(false, false);
+  await page.clock.fastForward(50000);
+  assert.equal(calls, 1);
+  const resumed = page.waitForResponse(r => r.url().includes("/lab/permissions/expand"));
+  await availability(false, true);
+  await resumed;
+  assert.equal(calls, 2);
+});
+
 test("namespace and named claim permission gates expansion, distinguishes failure and refreshes", async (t) => {
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 375, height: 740 });
