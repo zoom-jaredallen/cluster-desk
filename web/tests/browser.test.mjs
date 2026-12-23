@@ -13498,6 +13498,96 @@ async function settleLayout(page) {
   );
 }
 
+test("Apps reads a single scoped inventory at 1, 10, 100, and 250 installations", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({ json: {
+      authenticated: true, mode: "local", writable: true,
+      persistentState: true, clusterName: "Home lab",
+    } }),
+  );
+  let lists = 0, requests = 0, count = 1;
+  await page.route("**/api/v1/management/app-installs", (r) => {
+    lists++;
+    return r.fulfill({ json: { items: [] } });
+  });
+  await page.route("**/api/v1/launcher*", (r) => {
+    requests++;
+    const items = Array.from({ length: count }, (_, i) => ({
+      id: i.toString(16).padStart(32, "0"), namespace: "lab-" + i,
+      name: "notes", uid: "release-" + i, title: "Notes " + i,
+      package: { id: "notes" }, state: "endpointsReady",
+    }));
+    return r.fulfill({ json: {
+      items: [{ ...items[0], chart: "notes", status: "Ready", address: "https://notes.example.test/" }],
+      partial: false, installations: { items },
+    } });
+  });
+  for (count of [1, 10, 100, 250]) {
+    const started = performance.now();
+    const response = page.waitForResponse((r) => r.url().includes("/api/v1/launcher"));
+    if (count === 1) await page.goto(base + "/#/apps");
+    else await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    const url = new URL((await response).url());
+    assert.equal(url.searchParams.get("includeInstallations"), "true");
+    const tiles = page.locator(".launch-item");
+    await tiles.nth(count - 1).waitFor();
+    t.diagnostic(count + " tiles visible after " + Math.round(performance.now() - started) + " ms");
+    assert.equal(await tiles.count(), count);
+    assert.equal(await page.getByRole("link", { name: /Open Notes/ }).count(), 1);
+    assert.equal(lists, 0);
+  }
+  assert.equal(requests, 4);
+});
+
+test("Apps shows metadata while route checks are slow and suppresses partial addresses until retry", async (t) => {
+  const { page } = await fixture(t);
+  await page.route("**/api/v1/session", (r) =>
+    r.fulfill({ json: {
+      authenticated: true, mode: "local", writable: true,
+      persistentState: true, clusterName: "Home lab",
+    } }),
+  );
+  const op = {
+    id: "a".repeat(32), namespace: "lab", name: "notes", uid: "live",
+    title: "Notes", package: { id: "notes" }, state: "endpointsReady",
+  };
+  const slow = Promise.withResolvers();
+  let requests = 0, lists = 0;
+  await page.route("**/api/v1/namespaces/lab/management/app-installs", (r) => {
+    lists++;
+    return r.fulfill({ json: { items: [op] } });
+  });
+  await page.route("**/api/v1/launcher?namespace=lab&includeInstallations=true", async (r) => {
+    requests++;
+    if (requests === 2) await slow.promise;
+    return r.fulfill({ json: {
+      items: [{ ...op, chart: "notes", status: "Ready", address: "https://notes.example.test/" }],
+      partial: requests === 2, installations: { items: [op] },
+    } });
+  });
+  await page.goto(base + "/#/apps?namespace=lab");
+  const open = page.getByRole("link", { name: /Open Notes/ });
+  const access = page.getByRole("button", { name: /Check access for Notes/ });
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+  await open.waitFor();
+  const started = performance.now();
+  await refresh.click();
+  try {
+    await access.waitFor({ timeout: 3000 });
+    t.diagnostic("metadata fallback visible after " + Math.round(performance.now() - started) + " ms");
+    assert.equal(await open.count(), 0);
+    assert.equal(lists, 1);
+  } finally {
+    slow.resolve();
+  }
+  await page.getByText("Checking apps…").waitFor({ state: "hidden" });
+  assert.equal(await open.count(), 0);
+  await refresh.click();
+  await open.waitFor();
+  assert.deepEqual([requests, lists], [3, 1]);
+});
+
 test("Apps keeps scoped installations available while refreshing routes and rejects stale joins", async (t) => {
   const { page } = await fixture(t);
   await page.route("**/api/v1/session", (r) =>
@@ -13517,7 +13607,7 @@ test("Apps keeps scoped installations available while refreshing routes and reje
     return r.fulfill({ json: { items } });
   });
   const slow = Promise.withResolvers();
-  await page.route("**/api/v1/launcher?namespace=lab", async (r) => {
+  await page.route("**/api/v1/launcher?namespace=lab*", async (r) => {
     if (++routes === 2) await slow.promise;
     return r.fulfill({ json: { items: [
       { ...op, chart: "notes", status:"Ready", address: "https://notes.example.test/" },

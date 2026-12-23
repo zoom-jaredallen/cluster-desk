@@ -177,16 +177,31 @@ export default function Launcher({
           launchAddress(a.url),
       )
     : [];
-  const installations = useData<ApplicationOperations>(
-    guided ? installationListPath(namespace) : "",
+  // Use one authorized snapshot on current servers. If route verification
+  // stalls, show verified installation metadata without any launch links.
+  const combined = guided ? inventory?.installations : undefined;
+  const [slow, setSlow] = useState<{ url: string; revision: number }>();
+  const legacy = apps.url === url && apps.data && !apps.data.installations;
+  useEffect(() => {
+    if (!guided || !busy || legacy) return;
+    const timer = window.setTimeout(() => setSlow({ url, revision }), 200);
+    return () => window.clearTimeout(timer);
+  }, [guided, busy, legacy, url, revision]);
+  const fallback = useData<ApplicationOperations>(
+    guided && !combined &&
+      (!busy || legacy || (slow?.url === url && slow.revision === revision))
+      ? installationListPath(namespace)
+      : "",
     revision,
     undefined,
     10000,
   );
+  const installations = combined
+    ? { data: combined, busy: false, error: undefined }
+    : fallback;
   const checking =
-    !!guided &&
-    (installations.busy ||
-      installations.url !== installationListPath(namespace));
+    !!guided && !combined &&
+    (fallback.busy || fallback.url !== installationListPath(namespace));
   const operations =
     !guided || checking || installations.error
       ? []

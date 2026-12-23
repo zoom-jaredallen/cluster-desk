@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -148,6 +149,80 @@ func TestLauncherOptionalFluxAPI(t *testing.T) {
 			e := s.launcher(w, httptest.NewRequest("GET", "http://localhost/api/v1/launcher?namespace=media", nil), up.Client())
 			if (e == nil) != (status == 404) {
 				t.Fatalf("unexpected launcher response %v", e)
+			}
+		})
+	}
+}
+
+func TestLauncherContinuesReleaseLists(t *testing.T) {
+	for _, tc := range []struct {
+		last    string
+		partial bool
+		want    int
+	}{
+		{"complete", false, 125}, {"cycle", true, 100}, {"missing", true, 100},
+	} {
+		t.Run(tc.last, func(t *testing.T) {
+			var lists atomic.Int32
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if strings.Contains(r.URL.Path, "/deployments/") {
+					w.WriteHeader(http.StatusNotFound)
+					fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","code":404}`)
+					return
+				}
+				query := r.URL.Query()
+				if !strings.HasSuffix(r.URL.Path, "/namespaces/lab/helmreleases") || query.Get("labelSelector") != marketLabel || query.Get("limit") == "" {
+					t.Errorf("unscoped list %v", r.URL)
+				}
+				first, last, next := 0, 100, "next"
+				switch lists.Add(1) {
+				case 1:
+					if query.Get("continue") != "" {
+						t.Error("unexpected initial cursor")
+					}
+				case 2:
+					if query.Get("continue") != "next" {
+						t.Error("missing cursor")
+					}
+					if tc.last == "missing" {
+						w.WriteHeader(http.StatusNotFound)
+						fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","code":404}`)
+						return
+					}
+					first, last = 100, 125
+					if tc.last == "complete" {
+						next = ""
+					}
+				default:
+					t.Error("unexpected extra request")
+					w.WriteHeader(500)
+					return
+				}
+				var items []object
+				for i := first; i < last; i++ {
+					in := client.ManagedChange{Name: fmt.Sprintf("desk-%03d", i), Chart: "nginx", Version: "1.1.0", Data: map[string]string{"size": "small", "service": "ClusterIP"}}
+					items = append(items, object{"metadata": object{"uid": "uid-" + in.Name, "name": in.Name, "namespace": "lab", "labels": object{marketLabel: in.Chart, ownerKey: "true"}, "annotations": object{marketLabel: marketRecord(in)}}, "spec": marketSpec("lab", in, false)})
+				}
+				json.NewEncoder(w).Encode(object{"apiVersion": "helm.toolkit.fluxcd.io/v2", "kind": "HelmReleaseList", "metadata": object{"continue": next}, "items": items})
+			}))
+			defer up.Close()
+			s := Server{Mode: "local", ClusterName: "home", Cluster: &kube.Connection{Base: up.URL}}
+			w := httptest.NewRecorder()
+			if err := s.launcher(w, httptest.NewRequest("GET", "/api/v1/launcher?namespace=lab", nil), up.Client()); err != nil {
+				t.Fatal(err)
+			}
+			var inv client.LauncherInventory
+			if err := json.Unmarshal(w.Body.Bytes(), &inv); err != nil {
+				t.Fatal(err)
+			}
+			if inv.Partial != tc.partial || len(inv.Items) != tc.want || lists.Load() != 2 {
+				t.Fatalf("partial=%v items=%d lists=%d", inv.Partial, len(inv.Items), lists.Load())
+			}
+			for i, app := range inv.Items {
+				if app.Name != fmt.Sprintf("desk-%03d", i) || app.Address != "" || app.Status != "Unknown" {
+					t.Fatalf("unexpected release %+v", app)
+				}
 			}
 		})
 	}

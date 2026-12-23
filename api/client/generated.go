@@ -391,9 +391,10 @@ type LauncherApp struct {
 }
 
 type LauncherInventory struct {
-	NodeName string        `json:"nodeName,omitempty"`
-	Items    []LauncherApp `json:"items"`
-	Partial  bool          `json:"partial"`
+	Installations *ApplicationOperations `json:"installations,omitempty"`
+	NodeName      string                 `json:"nodeName,omitempty"`
+	Items         []LauncherApp          `json:"items"`
+	Partial       bool                   `json:"partial"`
 }
 
 type WorkspaceOffer struct {

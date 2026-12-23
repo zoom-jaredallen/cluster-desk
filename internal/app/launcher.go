@@ -12,8 +12,11 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
+
+const maxLauncherItems = 500
 
 // Read only the installed release identity. Never return Helm values, secrets,
 // or a cluster DNS name as a browser destination.
@@ -56,43 +59,52 @@ func (s *Server) launcher(w http.ResponseWriter, r *http.Request, c *http.Client
 		}
 	}
 	var specs []client.ManagedChange
-	const limit = 100
 	for _, scope := range scopes {
 		if scope != "" && reservedNamespace(scope) && scope != "cluster-desk-lab" {
 			continue
 		}
-		list, e := dyn.Resource(gvr).Namespace(scope).List(ctx, meta.ListOptions{LabelSelector: marketLabel, Limit: limit})
-		if e != nil {
-			// Optional Flux discovery must not hide native K3s applications.
+		if len(specs) >= maxLauncherItems {
+			out.Partial = true
+			break
+		}
+		resource := dyn.Resource(gvr).Namespace(scope)
+		firstPage := true
+		err := evidencePages(ctx, func(ctx context.Context, opts meta.ListOptions) (*unstructured.UnstructuredList, error) {
+			opts.LabelSelector = marketLabel
+			firstPage = opts.Continue == ""
+			return resource.List(ctx, opts)
+		}, func(list *unstructured.UnstructuredList) []unstructured.Unstructured {
+			return list.Items
+		}, func(items []unstructured.Unstructured) {
+			for i := range items {
+				o := &items[i]
+				space := o.GetNamespace()
+				if !kube.Label(space) || scope != "" && space != scope || reservedNamespace(space) && space != "cluster-desk-lab" || o.GetUID() == "" || o.GetDeletionTimestamp() != nil {
+					continue
+				}
+				in, ok := marketRead(o, local)
+				if !ok {
+					continue
+				}
+				if len(specs) >= maxLauncherItems {
+					out.Partial = true
+					return
+				}
+				specs = append(specs, in)
+				out.Items = append(out.Items, client.LauncherApp{Name: in.Name, Namespace: space, UID: string(o.GetUID()), Chart: in.Chart, Status: "Unknown"})
+			}
+		})
+		if err != nil {
+			// Missing optional Flux APIs are normal. A failed continuation
+			// cannot prove a complete snapshot, even if the API vanished.
 			var problem *kube.Error
-			if !local && errors.As(e, &problem) && problem.Code == http.StatusNotFound {
+			if firstPage && !local && errors.As(err, &problem) && problem.Code == http.StatusNotFound {
 				continue
 			}
-			if len(scopes) == 1 {
-				return workErr(e)
+			if firstPage && len(scopes) == 1 && !errors.Is(err, errIncompleteEvidence) {
+				return workErr(err)
 			}
 			out.Partial = true
-			continue
-		}
-		if list.GetContinue() != "" {
-			out.Partial = true
-		}
-		for i := range list.Items {
-			o := &list.Items[i]
-			space := o.GetNamespace()
-			if !kube.Label(space) || scope != "" && space != scope || reservedNamespace(space) && space != "cluster-desk-lab" || o.GetUID() == "" || o.GetDeletionTimestamp() != nil {
-				continue
-			}
-			in, ok := marketRead(o, local)
-			if !ok {
-				continue
-			}
-			if len(specs) >= limit {
-				out.Partial = true
-				break
-			}
-			specs = append(specs, in)
-			out.Items = append(out.Items, client.LauncherApp{Name: in.Name, Namespace: space, UID: string(o.GetUID()), Chart: in.Chart, Status: "Unknown"})
 		}
 	}
 	// Do not run the full workspace diagnostics (pods, logs, metrics) per tile.
@@ -114,6 +126,11 @@ func (s *Server) launcher(w http.ResponseWriter, r *http.Request, c *http.Client
 	}
 	group.Wait()
 	s.appendApplicationRoutes(r, clients, ns, &out)
+	if out.Partial {
+		for i := range out.Items {
+			out.Items[i].Address = ""
+		}
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

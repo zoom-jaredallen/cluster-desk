@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -81,7 +82,8 @@ func (v ApplicationRoute) address(rec applicationRecord, in *networking.Ingress)
 // Only resolve signed releases on a scoped launcher read. Do not rely on
 // the last journal state or issue HTTP requests to a workload-provided URL.
 func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns string, out *client.LauncherInventory) {
-	if out.Partial || len(s.ApplicationRoutes) == 0 {
+	include := r.URL.Query().Get("includeInstallations") == "true" && s.Modules.Enabled("workloads") && (s.Mode == "local" || s.Mode == "managed")
+	if !include && (out.Partial || len(s.ApplicationRoutes) == 0) {
 		return
 	}
 	host := r.Host
@@ -94,7 +96,7 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 			routes[v.Namespace+"/"+v.Release] = v
 		}
 	}
-	if len(routes) == 0 {
+	if !include && len(routes) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -107,7 +109,7 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 		name  string
 	}
 	owners := make(map[release]int)
-	rows, partial, err := engine.accessibleApplications(r.WithContext(ctx), k, func(rec applicationRecord) bool {
+	wanted := func(rec applicationRecord) bool {
 		op := rec.Operation
 		route, ok := routes[op.Namespace+"/"+op.Name]
 		if !ok {
@@ -115,12 +117,26 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 		}
 		owners[release{rec.Scope, op.Name}]++
 		return op.State == "endpointsReady" && op.UID != "" && op.Package.Digest == route.PackageDigest && rec.HTTPPort > 0 && rec.HTTPPort <= 65535
-	})
+	}
+	// Combined clients need every authorized installation, including releases
+	// with no browser address. Verify their namespaces once, then join routes.
+	filter := wanted
+	if include {
+		filter = func(rec applicationRecord) bool { return ns == "" || rec.Scope.Namespace == ns }
+	}
+	rows, partial, err := engine.accessibleApplications(r.WithContext(ctx), k, filter)
 	if err != nil {
 		out.Partial = true
 		return
 	}
-	out.Partial = partial
+	out.Partial = out.Partial || partial
+	if include {
+		out.Installations = engine.presentInstallations(rows, partial)
+		rows = slices.DeleteFunc(rows, func(rec applicationRecord) bool { return !wanted(rec) })
+	}
+	if out.Partial || len(rows) == 0 {
+		return
+	}
 	network, err := k.NetworkingV1()
 	if err != nil {
 		return
@@ -150,7 +166,7 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 		if app.Address == "" {
 			continue
 		}
-		if len(out.Items) >= 100 {
+		if len(out.Items) >= maxLauncherItems {
 			out.Partial = true
 			break
 		}

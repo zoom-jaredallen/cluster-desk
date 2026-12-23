@@ -390,6 +390,7 @@ export type LauncherApp = {
 };
 
 export type LauncherInventory = {
+  installations?: ApplicationOperations;
   nodeName?: string;
   items: Array<LauncherApp>;
   partial: boolean;

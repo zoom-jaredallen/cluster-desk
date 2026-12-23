@@ -797,6 +797,14 @@
         "description": "Return authorized Cluster Desk application releases and verified web destinations. No cluster changes.",
         "parameters": [
           {
+            "name": "includeInstallations",
+            "in": "query",
+            "description": "Include current installation metadata when the caller can read the persistent journal. Absent on older servers.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "namespace",
             "in": "query",
             "schema": {
@@ -12684,6 +12692,9 @@
       "LauncherInventory": {
         "type": "object",
         "properties": {
+          "installations": {
+            "$ref": "#/components/schemas/ApplicationOperations"
+          },
           "nodeName": {
             "type": "string",
             "description": "Single-node cluster display name when visible and no explicit label is set."

@@ -56,7 +56,7 @@ func (e *installationEngine) accessibleApplications(r *http.Request, k *kube.Cli
 	slots := make(chan struct{}, 4)
 	for _, row := range rows {
 		ns := row.Scope.Namespace
-		if checks[ns] != nil || len(checks) >= 100 || r.Context().Err() != nil {
+		if checks[ns] != nil || len(checks) >= maxLauncherItems || r.Context().Err() != nil {
 			continue
 		}
 		check := &lookup{}
@@ -93,6 +93,11 @@ func (e *installationEngine) inventory(w http.ResponseWriter, r *http.Request, c
 	if err != nil {
 		return err
 	}
+	output(w, 200, e.presentInstallations(rows, partial))
+	return nil
+}
+
+func (e *installationEngine) presentInstallations(rows []applicationRecord, partial bool) *client.ApplicationOperations {
 	out := client.ApplicationOperations{Items: make([]client.ApplicationOperation, 0, len(rows)), Partial: &partial}
 	for _, row := range rows {
 		out.Items = append(out.Items, row.inventoryOperation())
@@ -100,8 +105,7 @@ func (e *installationEngine) inventory(w http.ResponseWriter, r *http.Request, c
 	if e.server.Modules.ApplicationCatalogMounted() {
 		e.server.Modules.ApplicationDiscovery().PresentInstallations(out.Items)
 	}
-	output(w, 200, out)
-	return nil
+	return &out
 }
 
 // The reviewed profile determines the label, never the destination. Service

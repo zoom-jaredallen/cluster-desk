@@ -12,10 +12,12 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/modules"
+	"clusterdesk.local/clusterdesk/internal/state"
 )
 
 func TestApplicationInventoryAcrossNamespaces(t *testing.T) {
@@ -231,5 +233,96 @@ func TestInventoryAccessHint(t *testing.T) {
 	row.HTTPPort = 0
 	if row.inventoryOperation().AccessKind != "client" || row.Operation.AccessKind != "" {
 		t.Fatal("expected a transient client hint")
+	}
+}
+
+func TestLauncherCombinedInventory(t *testing.T) {
+	for _, n := range []int{1, 10, 100, 250} {
+		for _, namespaces := range []int{1, n} {
+			t.Run(fmt.Sprintf("%d-apps-%d-namespaces", n, namespaces), func(t *testing.T) {
+				var reads atomic.Int32
+				up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					if strings.HasSuffix(r.URL.Path, "/helmreleases") {
+						fmt.Fprint(w, `{"apiVersion":"helm.toolkit.fluxcd.io/v2","kind":"HelmReleaseList","items":[]}`)
+						return
+					}
+					ns := filepath.Base(r.URL.Path)
+					if !strings.HasPrefix(r.URL.Path, "/api/v1/namespaces/test-") {
+						t.Errorf("out of scope: %s", r.URL.Path)
+					}
+					reads.Add(1)
+					fmt.Fprintf(w, `{"kind":"Namespace","apiVersion":"v1","metadata":{"name":%q,"uid":%q},"status":{"phase":"Active"}}`, ns, ns+"-uid")
+				}))
+				defer up.Close()
+				desk, activity, err := OpenDesk(filepath.Join(t.TempDir(), "desk"), "", "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer desk.Close()
+				s := Server{Mode: "local", ClusterName: "home", Cluster: &kube.Connection{Base: up.URL}, Desk: desk, Activity: activity}
+				err = activity.db.Update(func(tx state.Tx) error {
+					for i := 0; i < n+3; i++ {
+						ns := fmt.Sprintf("test-%03d", i%namespaces)
+						scope := applicationScope{"home", ns, ns + "-uid", "local", "local"}
+						switch i {
+						case n:
+							scope.NamespaceUID = "replaced"
+						case n + 1:
+							scope.Actor = "another"
+						case n + 2:
+							scope.Cluster = "another"
+						}
+						name := fmt.Sprintf("app-%03d", i)
+						rec := newApplicationRecord(scope, client.ApplicationConfirmation{Intent: client.ApplicationIntent{Name: name}, IdempotencyKey: deskID()})
+						rec.HTTPPort = 80
+						rec.Operation.State = "endpointsReady"
+						rec.Operation.UID = "release-" + name
+						if err := putRecord(tx, state.Meta, applicationPrefix+rec.Key, rec); err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				get := func(query string) client.LauncherInventory {
+					t.Helper()
+					reads.Store(0)
+					req := httptest.NewRequest("GET", "/api/v1/launcher"+query, nil)
+					w := httptest.NewRecorder()
+					if err := s.launcher(w, req, up.Client()); err != nil {
+						t.Fatal(err)
+					}
+					var inv client.LauncherInventory
+					if err := json.Unmarshal(w.Body.Bytes(), &inv); err != nil {
+						t.Fatal(err)
+					}
+					return inv
+				}
+				if inv := get(""); inv.Installations != nil || reads.Load() != 0 {
+					t.Fatal("legacy read accessed installations")
+				}
+				start := time.Now()
+				inv := get("?includeInstallations=true")
+				t.Logf("combined read %s, %d namespace checks", time.Since(start), reads.Load())
+				if inv.Partial || len(inv.Items) != 0 || inv.Installations == nil || len(inv.Installations.Items) != n || int(reads.Load()) != namespaces {
+					t.Fatal("incomplete or unscoped snapshot")
+				}
+				for i, op := range inv.Installations.Items {
+					if op.Name != fmt.Sprintf("app-%03d", i) || op.AccessKind != "web" {
+						t.Fatalf("unexpected operation %s: %s", op.Name, op.AccessKind)
+					}
+				}
+				inv = get("?namespace=test-000&includeInstallations=true")
+				if inv.Partial || inv.Installations == nil || len(inv.Installations.Items) != n/namespaces || reads.Load() != 1 {
+					t.Fatal("namespace filter was not applied before lookup")
+				}
+			})
+			if n == 1 {
+				break
+			}
+		}
 	}
 }
