@@ -143,7 +143,7 @@ func (s *Server) ingresses(w http.ResponseWriter, r *http.Request, h *http.Clien
 		return kube.E(400, "Invalid namespace.")
 	}
 	result := client.IngressList{Items: []client.IngressSummary{}}
-	err = sgPages(func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
+	err = networkPages(ctx, ns, func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
 		page, e := api.Ingresses(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -180,7 +180,7 @@ func (s *Server) ingressOptions(w http.ResponseWriter, r *http.Request, h *http.
 		Classes: []client.IngressClassOption{}, Services: []client.IngressServiceOption{},
 		Warnings: []string{}, CertificateEnabled: s.Modules.Enabled("certificates"),
 	}
-	err = sgPages(func(o meta.ListOptions) ([]netv1.IngressClass, string, error) {
+	err = networkPages(ctx, "", func(o meta.ListOptions) ([]netv1.IngressClass, string, error) {
 		l, e := network.IngressClasses().List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -198,7 +198,7 @@ func (s *Server) ingressOptions(w http.ResponseWriter, r *http.Request, h *http.
 	} else {
 		out.Warnings = append(out.Warnings, ingressOptionsWarning(err, "Ingress classes"))
 	}
-	err = sgPages(func(o meta.ListOptions) ([]core.Service, string, error) {
+	err = networkPages(ctx, ns, func(o meta.ListOptions) ([]core.Service, string, error) {
 		l, e := services.Services(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -348,7 +348,7 @@ func verifyIngressEndpoints(ctx context.Context, clients *kube.Clients, service 
 	}
 	selector := labels.SelectorFromSet(service.Spec.Selector)
 	addresses := map[string]map[string]bool{}
-	err = sgPages(func(o meta.ListOptions) ([]core.Pod, string, error) {
+	err = networkPages(ctx, ns, func(o meta.ListOptions) ([]core.Pod, string, error) {
 		o.LabelSelector = selector.String()
 		page, e := api.Pods(ns).List(ctx, o)
 		if e != nil {

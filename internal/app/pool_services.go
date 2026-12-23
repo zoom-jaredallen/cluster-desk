@@ -53,7 +53,7 @@ func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*l
 		return nil, e
 	}
 	a := &lbInventory{pools: map[string]*pool.VirtualMachinePool{}, vms: map[string]*virt.VirtualMachine{}, instances: map[string]*virt.VirtualMachineInstance{}, warnings: []string{}}
-	e = sgPages(func(o m.ListOptions) ([]pool.VirtualMachinePool, string, error) {
+	e = networkPages(ctx, ns, func(o m.ListOptions) ([]pool.VirtualMachinePool, string, error) {
 		l, e := pp.VirtualMachinePools(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -64,7 +64,7 @@ func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*l
 		a.pools = nil
 		a.warnings = append(a.warnings, "VM pools unavailable. Check the pool API and list permission.")
 	}
-	e = sgPages(func(o m.ListOptions) ([]virt.VirtualMachine, string, error) {
+	e = networkPages(ctx, ns, func(o m.ListOptions) ([]virt.VirtualMachine, string, error) {
 		l, e := kv.VirtualMachines(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -74,7 +74,7 @@ func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*l
 	if e != nil {
 		return nil, e
 	}
-	e = sgPages(func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
+	e = networkPages(ctx, ns, func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
 		l, e := kv.VirtualMachineInstances(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -84,7 +84,7 @@ func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*l
 	if e != nil {
 		return nil, e
 	}
-	e = sgPages(func(o m.ListOptions) ([]v1.Pod, string, error) {
+	e = networkPages(ctx, ns, func(o m.ListOptions) ([]v1.Pod, string, error) {
 		l, e := api.Pods(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -376,7 +376,7 @@ func (s *Server) checkPoolServices(ctx context.Context, h *http.Client, p *pool.
 		return e
 	}
 	var conflict string
-	e = sgPages(func(o m.ListOptions) ([]v1.Service, string, error) {
+	e = networkPages(ctx, p.Namespace, func(o m.ListOptions) ([]v1.Service, string, error) {
 		l, e := api.Services(p.Namespace).List(ctx, o)
 		if e != nil {
 			return nil, "", e

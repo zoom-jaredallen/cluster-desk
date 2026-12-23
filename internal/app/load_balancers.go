@@ -168,7 +168,7 @@ func lbSlices(ctx context.Context, c *kube.Clients, ns string, names []string) (
 	if err != nil {
 		return nil, err
 	}
-	err = sgPages(func(o m.ListOptions) ([]d.EndpointSlice, string, error) {
+	err = networkPages(ctx, ns, func(o m.ListOptions) ([]d.EndpointSlice, string, error) {
 		o.LabelSelector = d.LabelServiceName + " in (" + strings.Join(names, ",") + ")"
 		l, e := api.EndpointSlices(ns).List(ctx, o)
 		if e != nil {
@@ -324,7 +324,7 @@ func (s *Server) lbGuests(ctx context.Context, h *http.Client, c *kube.Clients, 
 		return
 	}
 	pods := map[types.UID]*m.OwnerReference{}
-	err := sgPages(func(o m.ListOptions) ([]v1.Pod, string, error) {
+	err := networkPages(ctx, row.Namespace, func(o m.ListOptions) ([]v1.Pod, string, error) {
 		o.LabelSelector = "kubevirt.io=virt-launcher"
 		l, e := core.Pods(row.Namespace).List(ctx, o)
 		if e != nil {
@@ -353,7 +353,7 @@ func (s *Server) lbGuests(ctx context.Context, h *http.Client, c *kube.Clients, 
 		return
 	}
 	instances := map[types.UID]*virt.VirtualMachineInstance{}
-	err = sgPages(func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
+	err = networkPages(ctx, row.Namespace, func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
 		l, e := kv.VirtualMachineInstances(row.Namespace).List(ctx, o)
 		if e != nil {
 			return nil, "", e

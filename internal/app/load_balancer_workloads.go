@@ -80,7 +80,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 		to[meta.Name] = lbWorkload{meta, selector, template, replicas}
 		a.templates = append(a.templates, lbPodTemplate{meta, kind, template})
 	}
-	if err = sgPages(func(o m.ListOptions) ([]apps.Deployment, string, error) {
+	if err = networkPages(ctx, ns, func(o m.ListOptions) ([]apps.Deployment, string, error) {
 		l, err := app.Deployments(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -91,7 +91,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	if err = sgPages(func(o m.ListOptions) ([]apps.StatefulSet, string, error) {
+	if err = networkPages(ctx, ns, func(o m.ListOptions) ([]apps.StatefulSet, string, error) {
 		l, err := app.StatefulSets(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -102,7 +102,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	if err = sgPages(func(o m.ListOptions) ([]apps.ReplicaSet, string, error) {
+	if err = networkPages(ctx, ns, func(o m.ListOptions) ([]apps.ReplicaSet, string, error) {
 		l, err := app.ReplicaSets(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -114,7 +114,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	if err = sgPages(func(o m.ListOptions) ([]apps.DaemonSet, string, error) {
+	if err = networkPages(ctx, ns, func(o m.ListOptions) ([]apps.DaemonSet, string, error) {
 		l, err := app.DaemonSets(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -125,7 +125,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	if err = sgPages(func(o m.ListOptions) ([]v1.ReplicationController, string, error) {
+	if err = networkPages(ctx, ns, func(o m.ListOptions) ([]v1.ReplicationController, string, error) {
 		l, err := core.ReplicationControllers(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -138,7 +138,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	if err = sgPages(func(o m.ListOptions) ([]batch.Job, string, error) {
+	if err = networkPages(ctx, ns, func(o m.ListOptions) ([]batch.Job, string, error) {
 		l, err := b.Jobs(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -149,7 +149,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	if err = sgPages(func(o m.ListOptions) ([]batch.CronJob, string, error) {
+	if err = networkPages(ctx, ns, func(o m.ListOptions) ([]batch.CronJob, string, error) {
 		l, err := b.CronJobs(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
@@ -160,7 +160,7 @@ func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns str
 	}); err != nil {
 		return a, err
 	}
-	err = sgPages(func(o m.ListOptions) ([]v1.Pod, string, error) {
+	err = networkPages(ctx, ns, func(o m.ListOptions) ([]v1.Pod, string, error) {
 		l, err := core.Pods(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err

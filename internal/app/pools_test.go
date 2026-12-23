@@ -111,7 +111,7 @@ func TestPoolWorkflow(t *testing.T) {
 	advancedCall(t, handler, "PATCH", "pools/workers", strings.Replace(patch, `"5"`, `"4"`, 1), 409)
 	advancedCall(t, handler, "PATCH", "pools/workers", strings.Replace(patch, "workers", "other", 1), 400)
 	advancedCall(t, handler, "PATCH", "pools/workers", strings.Replace(patch, ":2}", ":17}", 1), 400)
-	services = `[{"metadata":{"name":"published","ownerReferences":[{"kind":"VirtualMachinePool","uid":"pool","name":"workers"}]}}]`
+	services = `[{"metadata":{"name":"published","namespace":"lab","ownerReferences":[{"kind":"VirtualMachinePool","uid":"pool","name":"workers"}]}}]`
 	advancedCall(t, handler, "DELETE", "pools/workers", `{`+poolIdentity+`}`, 409)
 	services = "[]"
 	advancedCall(t, handler, "DELETE", "pools/workers", `{`+poolIdentity+`}`, 202)

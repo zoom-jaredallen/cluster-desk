@@ -77,7 +77,7 @@ func validateIngress(in client.IngressCreate) error {
 
 func checkIngressHost(ctx context.Context, network networking.NetworkingV1Interface, namespace, name, host string) error {
 	var conflict error
-	err := sgPages(func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
+	err := networkPages(ctx, "", func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
 		if conflict != nil {
 			return nil, "", conflict
 		}
