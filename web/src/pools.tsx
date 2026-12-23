@@ -1,3 +1,4 @@
+import { sendChange } from "./json-request";
 import { useVisibleRefresh } from "./use-visible-refresh";
 import { PermissionButton } from "./permission-button";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -109,27 +110,13 @@ export function PoolsDrawer({
     setError("");
     setNotice("");
     try {
-      const response = await fetch(path, {
-        method: creating
-          ? "POST"
-          : review.kind === "remove"
-            ? "DELETE"
-            : "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(data),
+      await sendChange(path, {
+        method: creating ? "POST" : review.kind === "remove" ? "DELETE" : "PATCH",
+        body: data,
+        failure: (status, message) => Error(
+          message || "Pool request failed (" + status + "). Check permissions and refresh.",
+        ),
       });
-      if (!response.ok) {
-        const detail = await response.json().catch(() => ({}));
-        throw Error(
-          detail.message ||
-            "Pool request failed (" +
-              response.status +
-              "). Check permissions and refresh.",
-        );
-      }
       setNotice(
         "Request accepted. Check the pool and member counts as KubeVirt reconciles.",
       );

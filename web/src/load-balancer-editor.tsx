@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { type ReactNode, useState } from "react";
 import type {
   LBChange,
@@ -126,27 +127,14 @@ export function ServiceEditor({
                 }
               : {}),
           };
-      const res = await fetch(
-        root +
-          "/load-balancers" +
-          (initial ? "/" + encodeURIComponent(name) : ""),
+      const result = await requestJSON<LBReview>(
+        root + "/load-balancers" + (initial ? "/" + encodeURIComponent(name) : ""),
         {
           method: remove ? "DELETE" : initial ? "PATCH" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-ClusterDesk-Request": "1",
-          },
-          body: JSON.stringify(body),
+          body,
+          failure: (_, message) => Error(message || "Service request failed"),
         },
       );
-      const result = await res.json();
-      if (!res.ok)
-        throw Error(
-          result.message ||
-            result.error?.message ||
-            (typeof result.error === "string" && result.error) ||
-            "Service request failed",
-        );
       if (review) done(ns, remove ? "" : name);
       else setReview({ body, result });
     } catch (e) {

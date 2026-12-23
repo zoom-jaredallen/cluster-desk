@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type {
   StorageChange,
@@ -166,24 +167,10 @@ export function StorageChangeDrawer({
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(intent),
-        signal: request.signal,
+      const result = await requestJSON<StorageChangeResult>(endpoint, {
+        method: "POST", body: intent, signal: request.signal,
+        failure: (_, message) => Error(message || "The storage change could not be completed."),
       });
-      if (!response.ok) {
-        if (response.status === 401)
-          window.dispatchEvent(new Event("clusterdesk-session-expired"));
-        const error = await response.json().catch(() => ({}));
-        throw new Error(
-          error.message || "The storage change could not be completed.",
-        );
-      }
-      const result: StorageChangeResult = await response.json();
       if (request.signal.aborted) return;
       if (result.state === "accepted") {
         accepted(result, edit);

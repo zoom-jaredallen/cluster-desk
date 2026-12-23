@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { useState } from "react";
 import { FileCode2 } from "lucide-react";
 import type { VM } from "./model";
@@ -32,44 +33,20 @@ export function TemplateYAML({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
-        "/api/v1/namespaces/" +
-          encodeURIComponent(vm.namespace) +
-          "/vms/" +
-          encodeURIComponent(vm.name) +
-          "/template-yaml",
-        {
-          method,
-          headers: {
-            "X-ClusterDesk-VM-UID": vm.uid,
-            ...(method !== "GET" && {
-              "X-ClusterDesk-Request": "1",
-              "Content-Type": "application/json",
-            }),
-          },
-          body:
-            method === "GET"
-              ? undefined
-              : JSON.stringify({
-                  resourceVersion: original?.resourceVersion,
-                  document: text,
-                  review: method === "PATCH" ? preview?.review : undefined,
-                }),
-        },
-      );
-      if (!response.ok) {
-        const info = await response.json().catch(() => ({}));
-        throw Error(
-          info.message || "Template request failed (" + response.status + ")",
-        );
-      }
+      const url = `/api/v1/namespaces/${encodeURIComponent(vm.namespace)}/vms/${encodeURIComponent(vm.name)}/template-yaml`;
+      const options = {
+        vmUID: vm.uid,
+        failure: (status: number, message: string) => Error(message || "Template request failed (" + status + ")"),
+      };
+      const body = { resourceVersion: original?.resourceVersion, document: text };
       if (method === "GET") {
-        const data: TemplateDocument = await response.json();
+        const data = await requestJSON<TemplateDocument>(url, { ...options, method });
         setOriginal(data);
         setText(data.document);
       } else if (method === "POST") {
-        setPreview(await response.json());
+        setPreview(await requestJSON<TemplatePreview>(url, { ...options, method, body }));
       } else {
+        await sendChange(url, { ...options, method, body: { ...body, review: preview?.review } });
         setPreview(undefined);
         setOriginal(undefined);
         setText("");

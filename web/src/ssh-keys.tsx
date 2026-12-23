@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { applicationName } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -29,34 +30,7 @@ const library = (ns: string) =>
 const short = (fp: string) => fp.slice(7, 17) + "…" + fp.slice(-6);
 const fileName = (name: string) =>
   name.replace(/[^a-zA-Z0-9_-]+/g, "-") || "clusterdesk";
-async function request<T>(
-  url: string,
-  method: string,
-  body?: unknown,
-  uid?: string,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetch(url, {
-    method,
-    signal,
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      "X-ClusterDesk-Request": "1",
-      ...(uid ? { "X-ClusterDesk-VM-UID": uid } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!response.ok) {
-    const detail = await response.json().catch(() => ({}));
-    throw Error(
-      detail.message ||
-        detail.error?.message ||
-        "Request failed (" + response.status + ")",
-    );
-  }
-  return response.status === 204 ? (undefined as T) : response.json();
-}
+const failure = (status: number, message: string) => Error(message || "Request failed (" + status + ")");
 function download(name: string, text: string) {
   const link = document.createElement("a"),
     url = URL.createObjectURL(
@@ -281,10 +255,14 @@ function AddKey({
     setBusy(true);
     setError("");
     try {
-      const k = await request<SSHKey>(base(ns) + "/ssh-keys", "POST", {
-        name: name.trim(),
-        source: mode,
-        publicKey: key.publicKey,
+      const k = await requestJSON<SSHKey>(base(ns) + "/ssh-keys", {
+        method: "POST",
+        failure,
+        body: {
+          name: name.trim(),
+          source: mode,
+          publicKey: key.publicKey,
+        },
       });
       saved(k);
     } catch (e) {
@@ -612,7 +590,7 @@ function AccessEditor({
     setAccess(undefined);
     confirm(false);
     setError("");
-    request<SSHAccess>(url, "GET", undefined, vm.uid, control.signal)
+    requestJSON<SSHAccess>(url, { method: "GET", vmUID: vm.uid, signal: control.signal, failure })
       .then((a) => {
         if (control.signal.aborted) return;
         setAccess(a);
@@ -644,18 +622,16 @@ function AccessEditor({
     setError("");
     setNotice("");
     try {
-      await request(
-        url,
-        "PATCH",
-        {
+      await sendChange(url, {
+        method: "PATCH", vmUID: vm.uid, failure,
+        body: {
           version: access.version,
           revision: access.revision,
           account,
           fingerprints: chosen,
           confirmed,
         },
-        vm.uid,
-      );
+      });
       setNotice(
         "Configuration saved. No restart was requested. Verify delivery and SSH access independently.",
       );

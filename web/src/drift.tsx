@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { useEffect, useRef, useState } from "react";
 import type {
   DriftComparison,
@@ -330,19 +331,10 @@ function Compare() {
     setResult(undefined);
     setError("");
     try {
-      const response = await fetch("/api/v1/drift/compare", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        signal: ac.signal,
-        body: JSON.stringify({ manifest: text, namespace, kind, name, uid }),
+      const data = await requestJSON<DriftComparison>("/api/v1/drift/compare", {
+        method: "POST", body: { manifest: text, namespace, kind, name, uid }, signal: ac.signal,
+        failure: (_, message) => Error(message || "Comparison failed."),
       });
-      if (response.status === 401)
-        window.dispatchEvent(new Event("clusterdesk-session-expired"));
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Comparison failed.");
       if (!ac.signal.aborted) setResult(data);
     } catch (e) {
       if (!ac.signal.aborted)

@@ -1,3 +1,4 @@
+import { ExchangeUnavailable, requestJSONWithStatus } from "./json-request";
 import { useEffect, useRef, useState } from "react";
 import type {
   RolloutChange,
@@ -71,29 +72,15 @@ export function RolloutReview({
     }
     if (review) draft.confirm = { ...review.confirm, name: typed };
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(draft),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
+      const { status, data: result } = await requestJSONWithStatus<RolloutChangeResult>(endpoint, {
+        method: "POST", body: draft, signal: controller.signal,
+        failure: (_, message) => Error(message || "Kubernetes could not confirm this rollout change."),
       });
-      if (!response.ok) {
-        if (response.status === 401)
-          window.dispatchEvent(new Event("clusterdesk-session-expired"));
-        const detail = await response.json().catch(() => ({}));
-        throw new Error(
-          detail.message || "Kubernetes could not confirm this rollout change.",
-        );
-      }
-      const result: RolloutChangeResult = await response.json();
       if (controller.signal.aborted) return;
-      if (response.status === 202 && result.state === "accepted") {
+      if (status === 202 && result.state === "accepted") {
         accepted(result);
       } else if (
-        response.status === 200 &&
+        status === 200 &&
         result.state === "review" &&
         result.token &&
         result.expires
@@ -116,7 +103,7 @@ export function RolloutReview({
       if (review) setReview(undefined);
       setTyped("");
       setError(
-        cause instanceof Error && !["TypeError", "TimeoutError", "AbortError", "SyntaxError"].includes(cause.name)
+        cause instanceof Error && !(cause instanceof ExchangeUnavailable)
           ? cause.message
           : review
             ? "Outcome unknown. Refresh the workload and check its generation and Pods before retrying."

@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { PermissionButton } from "./permission-button";
 import { useState } from "react";
 import type { SnapshotReview, SnapshotDecision, VM } from "./api/generated";
@@ -58,34 +59,19 @@ export function SnapshotActions({
           acknowledge,
         };
       }
-      const res = await fetch(url + "/" + encodeURIComponent(name), {
-        method,
-        cache: "no-store",
-        headers: {
-          "X-ClusterDesk-VM-UID": vm.uid,
-          ...(decision
-            ? {
-                "X-ClusterDesk-Request": "1",
-                "Content-Type": "application/json",
-              }
-            : {}),
-        },
-        body: decision && JSON.stringify(decision),
-      });
-      if (res.status === 401)
-        window.dispatchEvent(new Event("clusterdesk-session-expired"));
-      if (!res.ok)
-        throw Error(
-          (await res.json().catch(() => ({}))).message ||
-            "Snapshot request failed.",
-        );
+      const path = url + "/" + encodeURIComponent(name);
+      const options = {
+        vmUID: vm.uid,
+        failure: (_: number, message: string) => Error(message || "Snapshot request failed."),
+      };
       if (method === "GET") {
-        const data: SnapshotReview = await res.json();
+        const data = await requestJSON<SnapshotReview>(path, { ...options, method });
         if (data.snapshotUID !== uid)
           throw Error("The snapshot changed. Refresh the VM.");
         setReview(data);
         reset();
       } else {
+        await sendChange(path, { ...options, method, body: decision });
         reset();
         setReview(undefined);
         setNotice("Request accepted. Refresh the review to check progress.");

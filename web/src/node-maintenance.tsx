@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { useEffect, useRef, useState } from "react";
 import type {
   NodeSchedulingChange,
@@ -74,23 +75,11 @@ function SchedulingAction({
         expires: review.expires!,
       };
     try {
-      const response = await fetch("/api/v1/operations/node-scheduling", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(intent),
-        signal: controller.signal,
+      const result = await requestJSON<NodeSchedulingResult>("/api/v1/operations/node-scheduling", {
+        method: "POST", body: intent, signal: controller.signal,
+        failure: (_, message) => Error(message || "Refresh the node and check your permissions."),
       });
-      if (response.status === 401)
-        window.dispatchEvent(new Event("clusterdesk-session-expired"));
-      const result = await response.json();
       if (controller.signal.aborted) return;
-      if (!response.ok)
-        throw new Error(
-          result.message || "Refresh the node and check your permissions.",
-        );
       if (result.name !== node.name || result.operation !== operation)
         throw new Error("Unexpected node response. Refresh the node.");
       if (

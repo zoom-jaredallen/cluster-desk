@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { PermissionButton } from "./permission-button";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -22,32 +23,18 @@ type Done = (
   created?: UploadResource,
   removed?: boolean,
 ) => void;
-async function request(path: string, method: string, body: object) {
-  const res = await fetch(path, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      "X-ClusterDesk-Request": "1",
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new Error(
-      detail.message ||
-        "Storage request failed (" +
-          res.status +
-          "). Check inventory before retrying.",
-    );
-  }
-  return res;
+const failure = (status: number, message: string) =>
+  Error(message || "Storage request failed (" + status + "). Check inventory before retrying.");
+
+function request(path: string, method: "PATCH" | "DELETE", body: object) {
+  return sendChange(path, { method, body, failure });
 }
-async function identity(
-  res: Response,
+
+function identity(
+  created: UploadResource,
   namespace: string,
   name: string,
-): Promise<UploadResource> {
-  const created = await res.json();
+): UploadResource {
   if (created.namespace !== namespace || created.name !== name || !created.uid)
     throw new Error(
       "The new disk identity is unavailable. Check inventory before retrying.",
@@ -205,10 +192,10 @@ export function ImportDrawer({
     setBusy(true);
     try {
       const body: DiskImport = { ...targetBody(target), source, url, format };
-      const response = await request(root(ns) + "/imports", "POST", body);
+      const response = await requestJSON<UploadResource>(root(ns) + "/imports", { method: "POST", body, failure });
       done(
         "Import requested. Wait for CDI to report Succeeded.",
-        await identity(response, ns, target.name),
+        identity(response, ns, target.name),
       );
     } catch (e) {
       setError(message(e));
@@ -481,13 +468,13 @@ function StorageReview({
       if (action === "copy" && !r.copyReason) {
         if (!validNamespace(target.name) || target.name === disk.name)
           throw new Error("Choose a new lowercase disk name.");
-        const res = await request(path + "/copies", "POST", {
-          ...ids,
-          ...targetBody(target),
+        const res = await requestJSON<UploadResource>(path + "/copies", {
+          method: "POST", failure,
+          body: { ...ids, ...targetBody(target) },
         });
         done(
           "Copy requested. Keep the source offline until CDI reports Succeeded.",
-          await identity(res, disk.namespace, target.name),
+          identity(res, disk.namespace, target.name),
         );
       } else if (action === "expand" && admin && !r.expandReason) {
         await request(path + "/management", "PATCH", {

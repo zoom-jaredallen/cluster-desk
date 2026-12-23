@@ -1,3 +1,4 @@
+import { sendChange } from "./json-request";
 import { NamespaceField } from "./access";
 import { useEffect, useRef, useState } from "react";
 import { StorageClassInput, classSelection } from "./disk-actions";
@@ -612,7 +613,7 @@ export function AttachDrawer({
     setErr("");
     setBusy(true);
     try {
-      const r = await fetch(
+      await sendChange(
         "/api/v1/namespaces/" +
           encodeURIComponent(v.namespace) +
           "/vms/" +
@@ -620,17 +621,15 @@ export function AttachDrawer({
           "/attachments",
         {
           method: "POST",
-          credentials: "same-origin",
-          headers: { ...mutationHeaders, "Content-Type": "application/json" },
-          body: JSON.stringify({
+          failure: (status, detail) => Error(detail || "Request failed (" + status + ")"),
+          body: {
             disk: disk.name,
             format: disk.blank ? "Blank" : format,
             expectedVmUID: v.uid,
             expectedDiskUID: disk.uid,
-          }),
+          },
         },
       );
-      if (!r.ok) throw new Error(message(r.status, await r.text()));
       onDone(v);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Attachment failed");

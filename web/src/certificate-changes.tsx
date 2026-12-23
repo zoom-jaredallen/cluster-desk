@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { DNSAdvice } from "./certificate-health";
 import { IssuerPreflight } from "./certificate-preflight";
 import { useEffect, useId, useRef, useState } from "react";
@@ -24,27 +25,10 @@ export async function sendCertificateChange(
   body: PKIChange,
   signal?: AbortSignal,
 ): Promise<PKIResult> {
-  const response = await fetch(namespacePKIPath(ns) + "/change", {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      "X-ClusterDesk-Request": "1",
-    },
-    body: JSON.stringify(body),
-    signal,
+  return requestJSON<PKIResult>(namespacePKIPath(ns) + "/change", {
+    method: "POST", body, signal,
+    failure: (status, message) => Error(message || "Certificate operation failed (" + status + ")."),
   });
-  if (!response.ok) {
-    if (response.status === 401)
-      window.dispatchEvent(new Event("clusterdesk-session-expired"));
-    const payload = await response.json().catch(() => ({}));
-    throw new Error(
-      payload.message ||
-        "Certificate operation failed (" + response.status + ").",
-    );
-  }
-  return response.json();
 }
 
 const errorText = (error: unknown) =>

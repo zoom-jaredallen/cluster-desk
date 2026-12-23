@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { NamespaceField } from "./access";
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
@@ -16,23 +17,8 @@ import "./disk-actions.css";
 const namespacePath = (ns: string) =>
   "/api/v1/namespaces/" + encodeURIComponent(ns);
 
-async function post(path: string, body: BlankDiskCreate | Detachment) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-ClusterDesk-Request": "1",
-    },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const detail = await response.json().catch(() => ({}));
-    throw new Error(
-      detail.message || "Storage request failed (" + response.status + ")",
-    );
-  }
-  return response;
-}
+const failure = (status: number, message: string) =>
+  Error(message || "Storage request failed (" + status + ")");
 
 type ClassProps = {
   value: string;
@@ -160,13 +146,13 @@ export function BlankDiskDrawer({
     setBusy(true);
     setError("");
     try {
-      const response = await post(namespacePath(ns) + "/disks", {
+      const body: BlankDiskCreate = {
         name,
         capacityGiB: Number(capacity),
         volumeMode: mode,
         storageClass: sc.trim() || undefined,
-      });
-      const disk: UploadResource = await response.json();
+      };
+      const disk = await requestJSON<UploadResource>(namespacePath(ns) + "/disks", { method: "POST", body, failure });
       if (!disk.uid || disk.name !== name || disk.namespace !== ns)
         throw new Error(
           "The disk identity could not be verified. Check inventory before retrying.",
@@ -324,12 +310,15 @@ export function DetachDisk({
     setBusy(true);
     setError("");
     try {
-      await post(
+      await sendChange(
         namespacePath(vm.namespace) +
           "/vms/" +
           encodeURIComponent(vm.name) +
           "/detachments",
-        { disk: disk.name, expectedVmUID: vm.uid, expectedDiskUID: disk.uid },
+        {
+          method: "POST", failure,
+          body: { disk: disk.name, expectedVmUID: vm.uid, expectedDiskUID: disk.uid } satisfies Detachment,
+        },
       );
       onDone();
     } catch (err) {

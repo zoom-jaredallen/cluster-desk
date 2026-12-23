@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { NamespaceField } from "./access";
@@ -200,25 +201,10 @@ export function StorageRecoveryDrawer({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(snapshotAPI(ns), {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(intent),
-        signal: request.signal,
+      const change = await requestJSON<StorageRecoveryResult>(snapshotAPI(ns), {
+        method: "POST", body: intent, signal: request.signal,
+        failure: (_, message) => Error(message || "The storage change could not be completed."),
       });
-      if (!response.ok) {
-        if (response.status === 401)
-          window.dispatchEvent(new Event("clusterdesk-session-expired"));
-        const problem = await response.json().catch(() => ({}));
-        throw new Error(
-          problem.message || "The storage change could not be completed.",
-        );
-      }
-      const change: StorageRecoveryResult = await response.json();
       if (request.signal.aborted) return;
       if (change.state === "accepted") {
         accepted(change);

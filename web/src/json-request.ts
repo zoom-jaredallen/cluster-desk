@@ -1,3 +1,8 @@
+// Use this transport for ordinary one-response JSON requests. Keep sign-in,
+// console tickets, binary transfers (including desk profiles and Longhorn),
+// upload polling and UID-bound deletion on their protocol-specific clients.
+// VM creation/operations and viewer/package reviews still own their conflict,
+// identity and confirmation handling. Preserve those contracts before moving them.
 type Options = {
   method: "GET" | "POST" | "PATCH" | "DELETE";
   vmUID?: string;
@@ -19,8 +24,11 @@ export function errorMessage(data: unknown): string {
   return "";
 }
 
+// Workflows can replace this fallback with their own recovery instructions.
+export class ExchangeUnavailable extends Error {}
+
 function unavailable(read: boolean, reason: string) {
-  return Error(read
+  return new ExchangeUnavailable(read
     ? reason + " Refresh to try again."
     : reason + " Outcome unknown. Refresh and check the result before retrying.");
 }
@@ -66,12 +74,17 @@ async function exchange(url: string, options: Options, acknowledgement: boolean)
   if (!response.ok) throw failure(response.status, errorMessage(data));
   if (!data || typeof data !== "object" || Array.isArray(data))
     throw unavailable(read, "The server returned an invalid response.");
-  return data;
+  return { status: response.status, data };
 }
 
 // Callers that need a result must never accept an empty success response.
 export async function requestJSON<T>(url: string, options: Options): Promise<T> {
-  return await exchange(url, options, false) as T;
+  return (await requestJSONWithStatus<T>(url, options)).data;
+}
+
+// Review and confirmation can share a path while requiring different success codes.
+export async function requestJSONWithStatus<T>(url: string, options: Options) {
+  return await exchange(url, options, false) as { status: number; data: T };
 }
 
 export async function sendChange(

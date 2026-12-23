@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { useEffect, useId, useState } from "react";
 import type { BindingJob, Disk, Node, Placement } from "./api/generated";
 
@@ -43,17 +44,16 @@ export function NodePlacement({
     setError("");
     setBusy(true);
     try {
-      const response = await fetch(
+      const body = await requestJSON<Placement>(
         (workload
           ? "/api/v1/workload-placement/nodes/"
           : "/api/v1/placement/nodes/") + encodeURIComponent(name.trim()),
-        { cache: "no-store", signal },
+        {
+          method: "GET",
+          signal,
+          failure: (_, message) => Error(message || "Node review failed"),
+        },
       );
-      if (signal?.aborted) return;
-      if (response.status === 401)
-        window.dispatchEvent(new Event("clusterdesk-session-expired"));
-      const body = await response.json();
-      if (!response.ok) throw Error(body.message || "Node review failed");
       if (!signal?.aborted) setNode(body);
     } catch (e) {
       if (!signal?.aborted)
@@ -196,7 +196,7 @@ export function BindUpload({
     setError("");
     setJob(undefined);
     try {
-      const response = await fetch(
+      const body = await requestJSON<BindingJob>(
         "/api/v1/namespaces/" +
           encodeURIComponent(disk.namespace) +
           "/uploads/" +
@@ -204,16 +204,10 @@ export function BindUpload({
           "/bind",
         {
           method: "POST",
-          credentials: "same-origin",
-          headers: {
-            "Content-Type": "application/json",
-            "X-ClusterDesk-Request": "1",
-          },
-          body: JSON.stringify({ expectedDiskUID: disk.uid, placement }),
+          body: { expectedDiskUID: disk.uid, placement },
+          failure: (_, message) => Error(message || "Binding request failed"),
         },
       );
-      const body = await response.json();
-      if (!response.ok) throw Error(body.message || "Binding request failed");
       setJob(body);
       refresh();
     } catch (e) {

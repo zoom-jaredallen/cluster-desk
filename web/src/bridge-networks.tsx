@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { applicationName } from "./brand";
 import { useData } from "./use-data";
 import type { GitConnection } from "./api/generated";
@@ -64,28 +65,9 @@ export function BridgeNetworks({
     setError("");
     if (next === "list") requestAnimationFrame(() => opener.current?.focus());
   }
-  async function request(
-    method: string,
-    body?: BridgeCreate | BridgeRemoval,
-    suffix = "",
-  ) {
-    const response = await fetch(url + suffix, {
-      method,
-      cache: "no-store",
-      headers: body
-        ? { "Content-Type": "application/json", "X-ClusterDesk-Request": "1" }
-        : undefined,
-      body: body && JSON.stringify(body),
-    });
-    if (!response.ok) {
-      if (response.status === 401)
-        window.dispatchEvent(new Event("clusterdesk-session-expired"));
-      throw Error(
-        (await response.json().catch(() => ({}))).message ||
-          "Network request failed (" + response.status + ")",
-      );
-    }
-    return response;
+  const failure = (status: number, message: string) => Error(message || "Network request failed (" + status + ")");
+  function request(method: "POST" | "DELETE", body: BridgeCreate | BridgeRemoval) {
+    return sendChange(url, { method, body, failure });
   }
   async function load(write = false) {
     if (busy) return;
@@ -135,7 +117,7 @@ export function BridgeNetworks({
         setHosts("");
         changed();
       }
-      setData(await (await request("GET")).json());
+      setData(await requestJSON<BridgeInventory>(url, { method: "GET", failure }));
     } catch (e) {
       if (!write) {
         setMode("list");
@@ -353,18 +335,13 @@ export function BridgeNetworks({
                         setBusy(true);
                         setError("");
                         try {
-                          const r = await request(
-                            "POST",
-                            {
-                              name,
-                              bridge,
-                              ...details,
-                              confirmNamespace: namespace,
-                              acknowledge: false,
-                            },
-                            "/manifest",
-                          );
-                          setManifest((await r.json()).yaml);
+                          const result = await requestJSON<{ yaml: string }>(url + "/manifest", {
+                            method: "POST", failure,
+                            body: {
+                              name, bridge, ...details, confirmNamespace: namespace, acknowledge: false,
+                            } satisfies BridgeCreate,
+                          });
+                          setManifest(result.yaml);
                         } catch (e) {
                           setError(
                             e instanceof Error ? e.message : "Preview failed",

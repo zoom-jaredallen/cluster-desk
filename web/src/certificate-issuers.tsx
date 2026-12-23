@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { applicationName } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -98,20 +99,10 @@ function useIssuerPost() {
     abort.current = controller;
     setBusy(true);
     try {
-      const res = await fetch(url, {
-        method: "POST",
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json", "X-ClusterDesk-Request": "1" },
-        signal: controller.signal,
-        body: JSON.stringify(value),
+      return await requestJSON<T>(url, {
+        method: "POST", body: value, signal: controller.signal,
+        failure: (_, message) => Error(message || "The issuer operation could not be completed."),
       });
-      if (!res.ok) {
-        if (res.status === 401) window.dispatchEvent(new Event("clusterdesk-session-expired"));
-        const error = await res.json().catch(() => ({}));
-        throw new Error(typeof error.message === "string" ? error.message : "The issuer operation could not be completed.");
-      }
-      return await res.json() as T;
     } catch (error) {
       if (!controller.signal.aborted) throw error;
     } finally {

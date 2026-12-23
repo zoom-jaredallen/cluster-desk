@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { NamespaceField } from "./access";
 import type {
@@ -132,24 +133,14 @@ export function IngressEditor({
               certificate: tls === "certificate" ? certificate : undefined,
               secret: tls === "secret" ? secret : undefined,
             };
-      const response = await fetch(
-        root +
-          "/ingresses" +
-          (withdrawal ? "/" + encodeURIComponent(name) : ""),
+      const result = await requestJSON<IngressReview>(
+        root + "/ingresses" + (withdrawal ? "/" + encodeURIComponent(name) : ""),
         {
           method: withdrawal ? "DELETE" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-ClusterDesk-Request": "1",
-          },
-          body: JSON.stringify(body),
+          body,
+          failure: (_, message) => Error(message || "Ingress request failed. Try again."),
         },
       );
-      if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
-        throw Error(problem.message || "Ingress request failed. Try again.");
-      }
-      const result: IngressReview = await response.json();
       if (review) {
         if (!result.applied)
           throw Error(

@@ -153,3 +153,38 @@ test("Git changes preserve VM identity and surface nested failures", async t => 
   assert.equal(fetch.mock.calls[0].arguments[1].headers["X-ClusterDesk-VM-UID"], "original");
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("review workflows distinguish previews from accepted changes without replay", async t => {
+  const { requestJSONWithStatus } = await import("../src/json-request.ts");
+  const body = { state: "accepted" };
+  let status = 200;
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(body, { status }));
+  const options = {
+    method: "POST" as const, body: { token: "review" },
+    failure: (code: number, message: string) => Error(code + " " + message),
+  };
+  for (status of [200, 202]) {
+    assert.deepEqual(await requestJSONWithStatus("/reconcile", options), { status, data: body });
+    assert.equal(fetch.mock.calls.at(-1)?.arguments[1]?.redirect, "error");
+  }
+  status = 409;
+  await assert.rejects(requestJSONWithStatus("/reconcile", options), /409/);
+  fetch.mock.mockImplementation(async () => new Response(null, {status: 204}));
+  await assert.rejects(requestJSONWithStatus("/reconcile", options), /Outcome unknown/);
+  assert.equal(fetch.mock.callCount(), 4);
+});
+
+test("reviewed network writes reject redirects and preserve VM identity", async t => {
+  const { requestJSON } = await import("../src/json-request.ts");
+  const options = {
+    method: "PATCH" as const, vmUID: "original", body: { ticket: "review" },
+    failure: (code: number, message: string) => Error(code + " " + message),
+  };
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw Error("redirect"); });
+  await assert.rejects(requestJSON("/networks", options), /Outcome unknown/);
+  const init = fetch.mock.calls[0].arguments[1];
+  assert.equal(init.redirect, "error");
+  assert.equal(init.headers["X-ClusterDesk-VM-UID"], "original");
+  assert.equal(init.body, JSON.stringify(options.body));
+  assert.equal(fetch.mock.callCount(), 1);
+});

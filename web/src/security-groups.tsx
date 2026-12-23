@@ -1,3 +1,4 @@
+import { requestJSON, sendChange } from "./json-request";
 import { useVisibleRefresh } from "./use-visible-refresh";
 import { GroupHistory } from "./group-history";
 import { starters } from "./group-templates";
@@ -741,22 +742,18 @@ function Workspace({
     fail("");
     report("");
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(input),
-      });
-      if (!response.ok) {
-        const detail = await response.json().catch(() => ({}));
-        throw new Error(detail.message || response.statusText);
-      }
+      const options = {
+        method: "POST" as const,
+        body: input,
+        failure: (status: number, message: string) =>
+          Error(message || "Security group request failed (" + status + ")."),
+      };
       if (!input.confirm) {
-        setReview({ before, input, after: await response.json() });
+        const after = await requestJSON<SGState>(endpoint, options);
+        setReview({ before, input, after });
         return;
       }
+      await sendChange(endpoint, options);
       setEdit(undefined);
       setReview(undefined);
       const target = route?.id;

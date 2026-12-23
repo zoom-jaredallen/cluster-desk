@@ -1,30 +1,9 @@
+import { requestJSON, sendChange } from "./json-request";
 import { NameList } from "./components";
 import { BridgeNetworks } from "./bridge-networks";
 import { useState, useEffect } from "react";
 import type { VM, VMNetworkChange, VMNetworks } from "./api/generated";
 import "./networks.css";
-
-async function request(vm: VM, change?: VMNetworkChange) {
-  const response = await fetch(
-    `/api/v1/namespaces/${encodeURIComponent(vm.namespace)}/vms/${encodeURIComponent(vm.name)}/networks`,
-    {
-      method: change ? "PATCH" : "GET",
-      headers: {
-        "X-ClusterDesk-VM-UID": vm.uid,
-        ...(change && {
-          "X-ClusterDesk-Request": "1",
-          "Content-Type": "application/json",
-        }),
-      },
-      body: change && JSON.stringify(change),
-    },
-  );
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw Error(body.message || `Network request failed (${response.status})`);
-  }
-  return response;
-}
 
 export function VMNetworksPanel({
   vm,
@@ -55,9 +34,14 @@ export function VMNetworksPanel({
     setBusy(true);
     setError("");
     setNotice("");
+    const url = `/api/v1/namespaces/${encodeURIComponent(vm.namespace)}/vms/${encodeURIComponent(vm.name)}/networks`;
+    const options = {
+      vmUID: vm.uid,
+      failure: (status: number, message: string) => Error(message || `Network request failed (${status})`),
+    };
     try {
       if (change) {
-        await request(vm, change);
+        await sendChange(url, { ...options, method: "PATCH", body: change });
         setNotice(
           `${change.action === "add" ? "Added" : "Removed"} ${change.name}. Changes apply on the next boot.`,
         );
@@ -67,8 +51,7 @@ export function VMNetworksPanel({
       setNetwork("");
       setModel(undefined);
       setMac("");
-      const response = await request(vm);
-      setData(await response.json());
+      setData(await requestJSON<VMNetworks>(url, { ...options, method: "GET" }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load VM networks");
     } finally {

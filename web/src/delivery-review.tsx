@@ -1,3 +1,4 @@
+import { ExchangeUnavailable, requestJSONWithStatus } from "./json-request";
 import { useEffect, useRef, useState } from "react";
 import type {
   DeliveryConfirm,
@@ -48,27 +49,13 @@ export function DeliveryReview({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(endpoint + "/reconcile", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(draft),
-        signal: controller.signal,
+      const { status, data: result } = await requestJSONWithStatus<DeliveryReconcileResult>(endpoint + "/reconcile", {
+        method: "POST", body: draft, signal: controller.signal,
+        failure: (_, message) => Error(message || "Kubernetes could not confirm this request."),
       });
-      if (!response.ok) {
-        if (response.status === 401)
-          window.dispatchEvent(new Event("clusterdesk-session-expired"));
-        const detail = await response.json().catch(() => ({}));
-        throw new Error(
-          detail.message || "Kubernetes could not confirm this request.",
-        );
-      }
-      const result: DeliveryReconcileResult = await response.json();
       if (controller.signal.aborted) return;
       if (
-        response.status === 202 &&
+        status === 202 &&
         result.state === "accepted" &&
         result.requestedAt
       ) {
@@ -76,7 +63,7 @@ export function DeliveryReview({
         return;
       }
       if (
-        response.status === 200 &&
+        status === 200 &&
         result.state === "review" &&
         result.token &&
         result.expires &&
@@ -98,7 +85,7 @@ export function DeliveryReview({
       setReview(undefined);
       setTyped("");
       setError(
-        cause instanceof Error && cause.name !== "TypeError"
+        cause instanceof Error && !(cause instanceof ExchangeUnavailable)
           ? cause.message
           : "The reconcile request did not finish. Refresh the Flux resource before retrying.",
       );

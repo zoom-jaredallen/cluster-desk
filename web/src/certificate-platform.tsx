@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Drawer, Pair } from "./components";
@@ -67,22 +68,10 @@ function Draft({
     setReview(undefined);
     setError("");
     try {
-      const response = await fetch(endpoint + "/review", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
-        },
-        body: JSON.stringify(body),
-        cache: "no-store",
-        redirect: "error",
-        signal: controller.signal,
+      const result = await requestJSON<PKIPlatformDraft>(endpoint + "/review", {
+        method: "POST", body, signal: controller.signal,
+        failure: (_, message) => Error(message || "Check access and retry."),
       });
-      if (response.status === 401)
-        window.dispatchEvent(new Event("clusterdesk-session-expired"));
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.message || "Check access and retry.");
       setReview({ draft: result, filename: body.name + ".yaml" });
     } catch (e) {
       if (!controller.signal.aborted)

@@ -1,3 +1,4 @@
+import { requestJSON } from "./json-request";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { NamespaceField } from "./access";
@@ -128,25 +129,13 @@ export function CertificateRequest({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(base + "/certificates", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-ClusterDesk-Request": "1",
+      const result = await requestJSON<CertificateIssueResult>(base + "/certificates", {
+        method: "POST", body: intent, signal: request.signal,
+        failure: (_, message) => {
+          if (review) back();
+          return Error(message || "The certificate request could not be completed.");
         },
-        body: JSON.stringify(intent),
-        signal: request.signal,
       });
-      if (!response.ok) {
-        if (response.status === 401)
-          window.dispatchEvent(new Event("clusterdesk-session-expired"));
-        const detail = await response.json().catch(() => ({}));
-        if (review) back();
-        throw new Error(
-          detail.message || "The certificate request could not be completed.",
-        );
-      }
-      const result: CertificateIssueResult = await response.json();
       if (request.signal.aborted) return;
       if (result.state === "accepted") {
         accepted(result.certificate);
