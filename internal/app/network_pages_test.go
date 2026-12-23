@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -131,5 +132,34 @@ func TestNetworkPagesPropagateFailure(t *testing.T) {
 	}, func(_ *meta.PartialObjectMetadata) {})
 	if err != denied || calls != 2 {
 		t.Fatalf("got err=%v calls=%d", err, calls)
+	}
+}
+
+func TestLBSlicesDiscardPartialBackends(t *testing.T) {
+	var calls atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if calls.Add(1) == 1 {
+			io.WriteString(w, `{"metadata":{"continue":"next"},"items":[{
+				"metadata":{"namespace":"lab","labels":{"kubernetes.io/service-name":"web"},
+					"ownerReferences":[{"apiVersion":"v1","kind":"Service","name":"web","uid":"svc","controller":true}]},
+				"endpoints":[{"addresses":["10.0.0.1"],"conditions":{"ready":true}}]
+			}]}`)
+			return
+		}
+		if r.URL.Query().Get("continue") != "next" {
+			t.Error("missing EndpointSlice continuation")
+		}
+		io.WriteString(w, `{"metadata":{"continue":"next"},"items":[]}`)
+	}))
+	defer up.Close()
+	by, err := lbSlices(t.Context(), kube.NewClients(up.URL, up.Client()), "lab", []string{"web"})
+	if calls.Load() != 2 || err == nil {
+		t.Fatalf("expected a repeated cursor error after two reads, calls=%d err=%v", calls.Load(), err)
+	}
+	svc := &core.Service{ObjectMeta: meta.ObjectMeta{Namespace: "lab", Name: "web", UID: "svc"}}
+	row := lbSummary(svc, by["lab/web"], err == nil, true)
+	if row.Known || row.Total != 0 || row.Ready != 0 || len(row.Backends) != 0 {
+		t.Fatalf("incomplete inventory exposed backend observations: %+v", row)
 	}
 }

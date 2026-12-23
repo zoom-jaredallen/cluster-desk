@@ -179,7 +179,11 @@ func lbSlices(ctx context.Context, c *kube.Clients, ns string, names []string) (
 		k := v.Namespace + "/" + v.Labels[d.LabelServiceName]
 		by[k] = append(by[k], *v)
 	})
-	return by, err
+	if err != nil {
+		// A detail view renders the backend rows even when readiness is unknown.
+		return nil, err
+	}
+	return by, nil
 }
 func (s *Server) loadBalancers(w http.ResponseWriter, r *http.Request, h *http.Client) error {
 	w.Header().Set("Cache-Control", "no-store")
