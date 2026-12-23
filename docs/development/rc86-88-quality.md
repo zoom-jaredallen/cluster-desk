@@ -83,3 +83,80 @@ Profile certificate inventory at 500 and 2,000 rows and heavy pod evidence at 50
 ## Exit criteria for each candidate
 
 Run focused tests followed by the integrated suite and independent review. Record tested SHA, actual counts, before and after results, platform, skipped checks, recovery and unresolved risks. Retain the existing two-hour activity run for routine promotion and 24 hours for major changes to watches, caches or storage. Treat short trials as directional evidence only. Publish only after the separate release checks in [the runbook](release.md). Revert isolated commits if a phase misses its gate.
+
+## Implementation record for the private Pi5 trial
+
+The three development milestones are integrated on `codex/rc86`. RC86 and RC87 are checkpoints, with one combined RC88 rebuild for Pi5. No tag, feed publication, catalog promotion or Kubelab change forms part of this trial.
+
+| Area | Delivered | Evidence and limits |
+| --- | --- | --- |
+| Quickstart TLS | Helm owns the selected ingress Secret through `quickstart.tlsSecretName` | Existing out-of-band references must be supplied once. Older charts need the documented recovery step. |
+| Inventory | Shared bounded walk, namespace and cursor validation, 100-row network pages | 64 pages and 5,000 rows per network list. Drop partial endpoint rows. Placement keeps its existing evidence limits. |
+| HTTP | Shared JSON transport for ordinary changes, status-aware errors and one attempt | Specialised identity, binary and confirmation exchanges remain explicit. See `web/src/json-request.ts`. |
+| Guided access | Reuse ReplicaSet observations only within one plan | For 1 and 100 workloads, Service review reads fell from 16 to 15 and confirmation from 32 to 30. Policy reads fell from 17 to 16 and 34 to 32. Confirmation repeats observation. |
+| Apps | Opt-in combined installation and route response, four workers and a 200 ms fallback | Client tests cover 1, 10, 100 and 250 apps. Slow responses can trigger a second metadata request. The legacy release cap is 500. Signed route configuration remains capped at 100. |
+| Background work | In-flight permission reads shared per console scope and URL, no retained permission cache | Hidden and offline views stop polling. A visible view refreshes on resume. Idle archive polling backs off from 15 to 60 seconds. Active checks retain the two-second interval. Tabs remain independent. |
+| Installer | Browser reducer owns draft, review, confirmation and ambiguous results. Go checks inputs, live objects, endpoints and access separately | No record migration or change to approval policy. Fixture tests cover expired review, duplicate confirmation, recovery, ownership and drift. |
+| Console | Navigation hook owns URL transitions, unsaved group edits, titles, menu and notices. Row focus restoration is separate. | Session and lazy page ownership remain with the existing console. Larger page composition and certificate and storage workspaces remain follow-ups. |
+| Memory | Keep projected scheduled pods until the page passes validation. Expand one Pod at a time. Grow wide certificate summaries in bounded batches. | Native profiles identified repeated slice growth. Remaining allocation hotspots include SDK decoding and resource demand accounting. |
+
+### Reproduce the comparison
+
+Use the same Go version, host, architecture, GOMAXPROCS (2) and memory limit (180 MiB). Copy only `internal/app/network_inventory_bench_test.go` into the RC85 baseline. Build the two ARM64 test binaries with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go test -trimpath -ldflags='-s -w' -c -o inventory.test ./internal/app`. Run the following on the Pi for each version, saving stdout separately.
+
+```sh
+GOMAXPROCS=2 GOMEMLIMIT=180MiB ./inventory.test -test.run '^$' \
+  -test.bench '^Benchmark(NetworkInventory|PKIInventory|ApplicationEvidenceHeavy)$' \
+  -test.benchtime=10x -test.count=5 -test.benchmem
+python3 -B scripts/performance/compare_inventory.py rc85.bench rc88.bench
+```
+
+Native Pi5 medians over five ten-iteration samples follow. The baseline uses RC85 code from 0f73211, the comparison uses b9c406b. Subsequent launcher-only fixes do not modify the measured paths. These are SDK and handler fixtures with fixed synthetic data. Timing is directional. Allocation volume is per operation and differs from idle process memory.
+
+| Fixture | RC85 lists → RC88 | Bytes allocated, RC85 → RC88 | Median ms, RC85 → RC88 |
+| --- | --- | --- | --- |
+| Network inventory, 1 pod | 8 → 8 | 139,936 → 140,561 | 1.58 → 1.69 |
+| Network inventory, 500 pods | 20 → 12 | 11,397,017 → 10,463,014 | 64.62 → 60.99 |
+| Placement, 500 heavy pods | 2 → 2 | 2,030,254 → 747,064 | 32.64 → 31.56 |
+| Placement, 501 heavy pods | 3 → 3 | 2,060,936 → 775,639 | 32.77 → 31.79 |
+| Certificate inventory, 500 | Unmeasured | 1,798,124 → 1,584,938 | 8.70 → 8.48 |
+| Certificate inventory, 2,000 | Unmeasured | 8,286,628 → 6,790,358 | 34.89 → 32.93 |
+
+The smallest network case went up by 625 bytes and 0.11 ms. Larger fixtures met the comparison thresholds. The network request budget failed on RC85 for 100, 101 and 500 pods and passed on RC88. Separate allocation profiles used 24 iterations. Fourteen focused Go tests passed natively on Pi5 using loopback fixtures. No lab credentials or private snapshots belong in Git.
+
+### Review and regression evidence
+
+The integration used separate worktrees for Helm and launcher, inventory and ownership, and web requests and installer transitions. Peer review identified several incomplete-read and ownership cases. The changes discard incomplete backend counts, check the live namespace and duplicate owners before showing scoped installations, skip route lookups when discovery is incomplete and stop requesting pages after overflow. A second review also preserved the reserved legacy lab namespace without granting it signed installation rights. The security-group rollout fixture now returns empty arrays for empty API lists. It previously sent null and triggered the new incomplete-inventory check.
+
+The browser run used production assets. All 321 main Chromium tests and the separate certificate platform scenario passed. The signed and fallback Discover screenshots matched RC85 byte for byte at 390, 1440 and 2880 CSS pixels in both themes. Dashboard, fallback, signed and installation views transferred 142,556, 161,314, 169,395 and 177,830 gzip bytes respectively. All remained within the existing thresholds. No change to the Marketplace home screen was needed.
+
+On the local browser fixture, a separate warm refresh series varied the displayed titles for 100 installations and waited for the new last tile each time. The 20 refreshes had a median of 64 ms and nearest-rank p95 of 119 ms. The full suite measured 80 ms for 250 tiles and 339 ms for metadata when route verification was delayed. These are browser-side fixture measurements. Network latency and the number of live resources will affect a real cluster.
+
+### Pi5 deployment and recovery
+
+Production source b42acb7 built the private Linux ARM64 image. Revision 4a8908f corrects only a test fixture. Compare the production diff before and after that commit to reproduce the build. The tested image digest is `sha256:302b19ca362375d6a16d941fedd9dff44dd30bc48ee4a60a64a38cd902261223`. This image is imported into the Pi's local container runtime. Retain its OCI archive until a published image replaces it. A replacement host or runtime cache loss requires reimporting it.
+
+The first private packaging helper applied mode 0644 to parent directories as well as the certificate bundle. Startup failed on the mounted publisher policy. The RC85 rollback was verified and the previous TLS reference restored. The corrected helper sets the source bundle mode before copying so directories remain traversable. Inspect OCI layer modes before import. Repackaging preserved the compiled binary byte for byte and required no change to security settings. The repository Dockerfile already copies the bundle without this override.
+
+Helm revision 11 runs RC88. The server dry run matched all six resources after normalising chart labels, image and the pre-existing ingress certificate reference. The new pod became ready with the expected image digest, a bound original PVC, unchanged ingress specification and matching Preview cache hash. HTTPS health and readiness passed. The served JavaScript matched the local production build. Chromium reached sign-in and the combined launcher returned 401 without a session. Seven sign-in observations per version, including cold navigation and six reloads, had medians of 512 ms and 844 ms respectively. That small sample includes concurrent test load and browser polling. A second RC88 run without competing tests measured 833 ms by polling. A separate measurement timed the first frame after the username field became visible, at 609 ms cold and 349 ms median over six warm reloads. The associated session requests took 5–8 ms. No equivalent frame measurement was taken on RC85, so the effect of the build on sign-in speed is inconclusive.
+
+The integrated verification ran the development target in stages. Production web assets and the SSH worker were built once. The main browser and certificate suites ran separately from Go checks. The first attempt to compile during integration missed a newly moved Go file. Subsequent runs used the integrated source. After correcting the rollout fixture, Go race tests, vet, API and SDK generation checks, framework, chart and compatibility tests, 75 web unit tests, three SDK tests and one developer browser test passed. The final count across the three browser suites was 323 passed with no skips.
+
+### Container measurements
+
+Each idle window uses 31 samples over 60 seconds on Pi5. CPU is the percentage of one core. The working set and anonymous memory are cgroup measurements, excluding inactive file cache from the working set. Treat these as short samples. Pod age, garbage collection and recent page loads differ between runs.
+
+| Sample | CPU | Median working set | Median anonymous memory | Median CPU temperature |
+| --- | --- | --- | --- | --- |
+| RC85 existing pod | 0.0216% | 14.97 MiB | 14.07 MiB | 46.85 °C |
+| RC88 after rollout | 0.0134% | 40.23 MiB | 39.53 MiB | 46.30 °C |
+| RC88 after two minutes | 0.0140% | 40.82 MiB | 40.13 MiB | 46.85 °C |
+| RC88 at about five minutes | 0.0139% | 13.03 MiB | 12.39 MiB | 46.30 °C |
+
+The early working set fell by the five-minute check. Full process RSS including file-backed mappings measured 43.25 MiB at the end of the last window. All windows had zero observed SQL delays, lost controller leases and thermal throttling. Non-console pod identities and restart counts matched before and after. The installed pod recorded no restarts after the successful rollout. Compare with an equal-age baseline during a longer run before claiming sustained savings.
+
+### Limits before promotion
+
+- The trial is for Pi5 testing only. It does not qualify the image for general distribution. The registry, signed update feed, public catalog and other clusters remain unchanged.
+- Run an authenticated UI pass, a disposable installation with a retained volume, and the private Headlamp network lifecycle in an approved maintenance window before promotion. The current installation and access checks used isolated fixtures. No user applications were installed or published by this trial.
+- Run the activity endurance test before promotion. Do not extrapolate long-run leak or thermal behaviour from one-minute samples. If a rollback is necessary, verify both the old image and the ingress certificate because the RC85 chart did not own the TLS Secret reference.
