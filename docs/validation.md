@@ -1,4 +1,26 @@
-# Cluster Desk qualification · 23 December 2026
+# Cluster Desk qualification · 24 December 2026
+
+## 1.5 RC88 performance and reliability
+
+24 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.88) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/d57af82abe1c8d39fa756a55997fc06ae8b89791) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51441232134) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51443609575) · [Lab qualification](candidate-qualification.md#15-rc88-performance-and-reliability)
+
+RC86 and RC87 were development checkpoints. RC88 passed native ARM64 and AMD64 verification and Chromium CI. Independent verification matched the release report and all eight hosted assets. The Darwin ARM64 kit ran the starters and local preview outside the repository.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `d89e75060539873f0586d4b0123db5aab1d961695df5df533edb1648e346b9d9` |
+| amd64 | `c5fa7e533ad093cdcfe12dd711ef3ee34da8e7e1f5c73318be88a66c90917cc1` |
+| arm64 | `24f425b7857f4ce537b8fddb2b8b1a52ecece48ec9a45983d8976f112d94f428` |
+| cluster-desk-1.5.0-rc.88.tgz | `800245a418a7f2f3493f5e60de0eb163d07dcf33f6824a4ba95491a8bc57838c` |
+| cluster-desk-values.yaml | `881e51dbfaec47f8fdc6a10ae011297ca6e147bef7b68c55c11a4be44ec25fbe` |
+| deskapp-darwin-amd64.tar.gz | `ac82fc7961366232b7ca9b2fad5862c529846a83def19f4a7f3dca23e6057e3b` |
+| deskapp-darwin-arm64.tar.gz | `27da71717478add327683e0800e317e76439ea08b922bedbb0e72329ded4424d` |
+| deskapp-linux-amd64.tar.gz | `1b367ab2afb3c0d1910a41413b7d7e970d3cc67f5f70e09161d7f2a350ce3961` |
+| deskapp-linux-arm64.tar.gz | `182e1db6f106dcb6375d2708217c991c25d78ee2aeebf8a119af9be104d4ed3e` |
+| offline-amd64.tar.gz | `d06fee8939c9208a064afcc504bbc26ec8aaca0c0c1abe9b68e3549d7f40619b` |
+| offline-arm64.tar.gz | `1979411d59e5d53ccdeaa1e9c7fc64c331cc2ae911f459bcf97a46c4b17a0a43` |
+
+Kubelab deployed [the chart and image pins](https://github.com/zoom-jaredallen/kubelab/commit/8535e0eb6a5e6b67aa446d9df6de93174c1ae1bb) at Helm revision 187. Revert that commit as a pair to restore [the prior RC85 pins](https://github.com/zoom-jaredallen/kubelab/commit/8938bd93d42a6c6558e92e3fe54d8024a865997a). Confirm Flux readiness, the previous image, HTTPS, installation IDs and the activity volume. Pi5 retained the [private ARM64 build and its existing recovery path](development/rc86-88-quality.md#pi5-deployment-and-recovery).
 
 ## 1.5 RC85 guided NetworkPolicy configuration
 

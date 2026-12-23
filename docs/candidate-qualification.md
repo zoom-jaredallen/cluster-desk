@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC88 performance and reliability
+
+24 December 2026 AEDT · [Artifacts and rollback](validation.md#15-rc88-performance-and-reliability) · [Design and benchmarks](development/rc86-88-quality.md)
+
+**Pi5.** The two-hour run covered 06:21:56–08:21:56 AEDT on the private ARM64 build from `b42acb7`. The release commit differs only in a test fixture and documentation. The observer pinned all seven pod identities and their pre-existing restart counts. The interactive runner timed out before the test. A separate authenticated Chrome tab ran the same six timed UI steps with network event checks. It measured 20 cycles of dashboard, refresh, namespace and all-workload reads, offline recovery and Marketplace discovery. All 20 also paged forward and back, visited Installed and returned to Discover. Apps showed Headlamp after a reload. The recorded timings include browser automation overhead.
+
+The independent gate passed 241 samples, 25 probe pairs and 634 successful API reads with zero browser errors. Median step time was 176 ms and p95 was 1,115 ms. The console averaged 1.491 millicores and peaked at 21.039 MiB working set. The median fell by 0.172 MiB between hours. CPU temperature peaked at 49.6 °C. No restarts, memory kills, throttle flags, slow SQL or lost leases were recorded during the window.
+
+**Kubelab.** Flux reached Helm revision 187 with the verified index. The authenticated browser retained all 12 installation IDs and displayed the 13 expected icons, 12 install actions and pending Plex. The before and after Discover captures matched. The activity claim, sampled permissions, ingress reference and scheduled job suspension settings were preserved. The published image did not replace the private build on Pi5.
+
+**Limits.** The run covered read-only use. It did not qualify sustained installation load. Two isolated checks reproduced existing RC85 issues on RC88. Built-in account roles were missing from scratch backup verification, pausing remote retention. The VM boot placement guard treated a 404 for a missing PVC as unknown. Verify recovery separately and confirm backing storage before VM creation.
+
 ## 1.5 RC85 guided NetworkPolicy configuration
 
 23 December 2026 AEDT · [Release evidence and recovery](validation.md#15-rc85-guided-networkpolicy-configuration) · [Guided access checks](development/app-marketplace/helm-access.md#rc85-lab-review--23-december-2026)
