@@ -11,6 +11,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
 	a "clusterdesk.local/clusterdesk/sdk/marketplace/application"
+	core "k8s.io/api/core/v1"
 )
 
 type applicationScope struct{ Cluster, Namespace, NamespaceUID, Actor, Mode string }
@@ -24,6 +25,7 @@ type applicationRecord struct {
 	Attachments                       map[string]applicationAttachment `json:",omitempty"`
 	observedService                   string
 	observedBackend                   *client.ApplicationWebBackend
+	observedPods                      []*core.Pod
 	Flux                              *fluxProfile
 	Fingerprints, UIDs                map[string]string
 	Scope                             applicationScope

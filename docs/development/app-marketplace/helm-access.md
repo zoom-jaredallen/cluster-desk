@@ -1,4 +1,4 @@
-# Guided access for private Helm applications · RC83
+# Guided access for private Helm applications · RC83–84
 
 ## Ownership boundary
 
@@ -15,19 +15,35 @@ The server rechecks the binding on review, confirmation and after confirmation a
 
 Cluster Desk can withdraw the separate Service after verifying its ownership, selector, UID and revision. To change a published listener, withdraw the publication and start a new review. Changes to a chart-owned object stay with Helm. Flux-managed releases remain excluded.
 
+## Guided NetworkPolicy checks · RC84
+
+The Apps drawer opts into `checkNetworkPolicy=true` on the scoped GET for a single operation. The server first verifies the caller, journal, private backend and ready endpoints. It uses the same caller’s client to list `networking.k8s.io/v1` NetworkPolicies in that namespace. No role changes, watches, additional pod lookups or policy writes are required. The optional response fields are never journaled or fetched by inventory polling.
+
+The assessment uses each endpoint pod’s live labels and TCP target port. It combines ingress rules across selecting policies, including empty selectors, expressions, default TCP, named ports and inclusive ranges. Egress-only policies do not isolate ingress. The most restrictive result across replicas wins. `policyExample` identifies one selecting policy for an affected pod, not the entire effective policy.
+
+| `webBackend.networkPolicy` | Interpretation |
+| --- | --- |
+| `noMatchingRule` | At least one isolated pod lacks an ingress rule for the TCP target. |
+| `restrictedSources` | A matching rule specifies sources and no all-source rule for that target was found on at least one pod. |
+| `unrestricted` | No applicable source restriction was found. No warning appears. |
+| `unknown` | The backend or policy list could not be evaluated. The check stops after two seconds or four pages of 100 policies. |
+| Omitted | The caller did not request the check, no ready web backend was verified, or the server predates RC84. |
+
+This snapshot is advisory. It cannot establish CNI enforcement, compute the source after address translation, evaluate vendor-specific policy resources or prove connectivity. It remains visible through guided Ingress, NodePort and LoadBalancer review. Reopen the drawer to resample. Publication still follows the existing ownership and admission checks. See [Kubernetes Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
+
 ## Regression checks
 
 Run the following from the checkout with the browser dependencies installed.
 
 ```sh
-go test -race ./internal/app -run 'Test(HelmAccessMetadata|ApplicationAccessLifecycle|ObservedWebBackend)$'
+go test -race ./internal/app -run 'Test(HelmAccessMetadata|ApplicationAccessLifecycle|ObservedWebBackend|CheckWebPolicy|WebPolicyStatus)$'
 make web
 (cd web && node --test --test-name-pattern='Apps counts every|pool publication|reviewed edits reject stale' tests/browser.test.mjs)
 ```
 
 The application tests exercise both exposure types against an HTTP Kubernetes fixture, including the write and withdrawal requests. Reject cross-actor and out-of-scope requests, changed identities and ports, a different exposure type on confirmation, and private Service replacement during admission. Verify the chart Service remains protected. The browser test checks the workload revision and private Service identity on the request and ensures no generic target lookup occurs.
 
-## Lab review · 22 December 2026
+## RC83 lab review · 22 December 2026
 
 | Cluster | Fixture | NodePort | LoadBalancer |
 | --- | --- | --- | --- |
@@ -38,4 +54,17 @@ An isolated local RC83 server used a temporary journal reconstructed from each l
 
 Chrome opened Apps, searched for Headlamp, checked port forwarding, reviewed both routes, checked the typed confirmation gate, cancelled and refreshed. The review drawer was inspected at desktop and phone widths. Before and after inventories matched for the Helm controller, workload, Services, ingresses and claims.
 
-This verifies browser review and Kubernetes admission. A deployed managed-session test, persistent publication, address assignment, external reachability and live withdrawal remain separate release checks. Use a disposable installation on an isolated network for those checks. Never withdraw the original chart Service.
+See [RC83 live LAN verification](../../candidate-qualification.md#15-rc83-guided-helm-access) for the subsequent publication and withdrawal results. Never withdraw the original chart Service.
+
+## RC84 lab review · 23 December 2026
+
+An isolated RC84 server used the scoped journal and Kubernetes admission procedure above. Both deployed consoles stayed on RC83. No route or NetworkPolicy was created, changed or removed.
+
+| Check | Result |
+| --- | --- |
+| Pi5 Headlamp, live K3s | No selecting ingress restriction. Chrome showed no policy warning. NodePort and LoadBalancer passed server dry runs in light and dark themes. The before and after inventories and Helm identity matched. |
+| Pi5 Cluster Desk, live K3s | A separate read-only check against the running pod and its policy returned `restrictedSources` on TCP 8080. Evaluating the same policy with 8081 as a hypothetical target returned `noMatchingRule`. |
+| Kubelab policy replay | Substituting the recorded `private-lab` ingress rule in the Pi5 test transport showed the source warning for TCP 4466 through both publication reviews. Desktop and mobile layouts were checked in both themes. |
+| Kubelab, live K3s | Pending. Initial permission checks passed. The API endpoint and all three control-plane nodes then became unreachable. |
+
+To finish the live Kubelab check, verify the cluster identity and Headlamp health, then open **Apps → Headlamp → Set up access** in the isolated candidate. Check the current policy against the ready pod labels. If `private-lab` still limits sources, expect its name and TCP 4466 when reviewing either route, even with a different LoadBalancer listener. Cancel before applying, refresh and compare the installation and Service identities.

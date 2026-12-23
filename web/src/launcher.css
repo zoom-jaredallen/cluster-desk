@@ -573,3 +573,17 @@ main[data-page="apps"] .pagehead p {
     min-width: 40px;
   }
 }
+
+.launch-policy {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.launch-policy strong {
+  display: block;
+  margin-bottom: 2px;
+}

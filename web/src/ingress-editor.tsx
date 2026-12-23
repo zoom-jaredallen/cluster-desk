@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { NamespaceField } from "./access";
 import type {
   IngressCreate,
@@ -20,6 +20,7 @@ export function IngressEditor({
   backend,
   service: initialService,
   certificate: initialCertificate,
+  policyNotice,
   close,
   done,
 }: {
@@ -29,6 +30,7 @@ export function IngressEditor({
   application?: { host: string; uid: string; port: number };
   service: string;
   certificate: string;
+  policyNotice?: ReactNode;
   close: () => void;
   done: (row: IngressSummary) => void;
 }) {
@@ -215,6 +217,7 @@ export function IngressEditor({
           void submit();
         }}
       >
+        {policyNotice}
         {error && (
           <p role="alert" className="error">
             {error}

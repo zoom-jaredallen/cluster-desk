@@ -76,12 +76,14 @@ type ApplicationUpdatePlan struct {
 }
 
 type ApplicationWebBackend struct {
-	ServiceUID string `json:"serviceUID"`
-	Kind       string `json:"kind,omitempty"`
-	Name       string `json:"name,omitempty"`
-	UID        string `json:"uid,omitempty"`
-	Version    string `json:"version,omitempty"`
-	TargetPort *int   `json:"targetPort,omitempty"`
+	NetworkPolicy string `json:"networkPolicy,omitempty"`
+	PolicyExample string `json:"policyExample,omitempty"`
+	ServiceUID    string `json:"serviceUID"`
+	Kind          string `json:"kind,omitempty"`
+	Name          string `json:"name,omitempty"`
+	UID           string `json:"uid,omitempty"`
+	Version       string `json:"version,omitempty"`
+	TargetPort    *int   `json:"targetPort,omitempty"`
 }
 
 type ApplicationOperation struct {

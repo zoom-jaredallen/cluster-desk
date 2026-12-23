@@ -464,7 +464,7 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 			return rec, nil
 		}
 	}
-	for _, service := range services {
+	for index, service := range services {
 		list, err := endpoints.EndpointSlices(ns).List(ctx, meta.ListOptions{LabelSelector: "kubernetes.io/service-name=" + service.Name, Limit: 50})
 		if err != nil {
 			return rec, kube.SDKError(err)
@@ -529,6 +529,17 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 		if !hasReady || deployment != nil && len(verifiedPods) != int(desiredPrivateReplicas(deployment)) {
 			rec.updateProgress("readiness", time.Now())
 			return rec, nil
+		}
+		// Only retain the actual ready backends of the primary Service.
+		// Pod labels may differ from the template after admission.
+		if index == 0 {
+			rec.observedPods = nil
+			if expected != nil {
+				rec.observedPods = append(rec.observedPods, expected)
+			}
+			for _, pod := range verifiedPods {
+				rec.observedPods = append(rec.observedPods, pod)
+			}
 		}
 	}
 	service := services[0]

@@ -90,7 +90,7 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 	rs.OwnerReferences = owner("Deployment", "media", "u")
 	rs.Spec.Template = d.Spec.Template
 	pod := v1.Pod{ObjectMeta: meta("web", "pod"), Spec: d.Spec.Template.Spec}
-	pod.Labels = match
+	pod.Labels = map[string]string{"app": "media", "injected": "yes"}
 	pod.OwnerReferences = owner("ReplicaSet", "rs", "rs")
 	private := v1.Service{ObjectMeta: helmAccessMeta(), Spec: v1.ServiceSpec{Selector: match, Type: "ClusterIP", Ports: []v1.ServicePort{{Protocol: "TCP", Port: 80, TargetPort: intstr.FromInt(8096)}}}}
 	private.UID = "svc"
@@ -107,7 +107,7 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 	rec.Fingerprints = map[string]string{"Deployment/media": workloadFingerprint(d.Spec.Template, d.Spec.Selector, nil), "Service/media": serviceFingerprint(&private)}
 	rec.UIDs = map[string]string{"Deployment/media": "u", "Service/media": "svc"}
 	var created v1.Service
-	var writes, deletes int
+	var writes, deletes, policyReads int
 	var replaceDuringAdmission bool
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -136,6 +136,9 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 			out.Encode(private)
 		case "GET " + core + "services/media-access":
 			out.Encode(created)
+		case "GET /apis/networking.k8s.io/v1/namespaces/lab/networkpolicies":
+			policyReads++
+			fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"private"},"spec":{"podSelector":{"matchLabels":{"injected":"yes"}}}}]}`)
 		case "GET /apis/discovery.k8s.io/v1/namespaces/lab/endpointslices":
 			out.Encode(discovery.EndpointSliceList{Items: []discovery.EndpointSlice{ep}})
 		case "POST " + core + "services":
@@ -192,6 +195,38 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 		Modules: registry, ClusterName: "cluster", Desk: desk, Activity: activity,
 		Cluster: &kube.Connection{Base: up.URL, Transport: http.DefaultTransport},
 	}
+	t.Run("policy checks are scoped, opt-in and never journaled", func(t *testing.T) {
+		read := func(who principal, query string) (client.ApplicationOperation, error) {
+			req := httptest.NewRequest("GET", core+"management/app-installs/operations/"+rec.Operation.Id+query, nil)
+			req = req.WithContext(context.WithValue(req.Context(), principalKey{}, who))
+			req.SetPathValue("ns", ns)
+			req.SetPathValue("id", rec.Operation.Id)
+			w := httptest.NewRecorder()
+			var got client.ApplicationOperation
+			if err := (&installationEngine{server: &s}).read(w, req, up.Client()); err != nil {
+				return got, err
+			}
+			return got, json.Unmarshal(w.Body.Bytes(), &got)
+		}
+		const check = "?checkNetworkPolicy=true"
+		for _, who := range []principal{{actor: admin.actor, role: "operator"}, {actor: "another", role: admin.role}} {
+			if _, err := read(who, check); err == nil || policyReads != 0 {
+				t.Fatal("policy read across scope", err)
+			}
+		}
+		op, err := read(admin, check)
+		if err != nil || op.WebBackend == nil || op.WebBackend.NetworkPolicy != "noMatchingRule" || op.WebBackend.PolicyExample != "private" || policyReads != 1 {
+			t.Fatal("expected policy matching actual pod", err, op.WebBackend)
+		}
+		op, err = read(admin, "")
+		if err != nil || op.WebBackend == nil || op.WebBackend.NetworkPolicy != "" || policyReads != 1 {
+			t.Fatal("unexpected default lookup", err)
+		}
+		rows, err := readApplications(activity.db, scope, "", rec.Operation.Id)
+		if err != nil || len(rows) != 1 || rows[0].Operation.WebBackend != nil {
+			t.Fatal("policy leaked into journal", err)
+		}
+	})
 	caller := admin
 	call := func(method string, in client.LBChange, code int) client.LBReview {
 		t.Helper()

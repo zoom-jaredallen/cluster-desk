@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronRight, Link2, Settings2, Terminal } from "lucide-react";
 import { Drawer } from "./components";
 import type { Tile } from "./launch-model";
-import type { ApplicationOperation } from "./api/generated";
+import type { ApplicationOperation, ApplicationWebBackend } from "./api/generated";
 import { useData } from "./use-data";
 import {
   installPath,
@@ -18,6 +18,31 @@ import "./ingresses.css";
 import "./load-balancers.css";
 
 type Method = "Ingress" | "NodePort" | "LoadBalancer";
+
+function policyNotice(backend: ApplicationWebBackend, method?: Method) {
+  const { networkPolicy, policyExample, targetPort } = backend;
+  if (!networkPolicy || networkPolicy === "unrestricted") return null;
+  const source =
+    method === "Ingress"
+      ? "Check that the ingress controller can reach the pods."
+      : method
+        ? "Check the allowed sources. Pods may see a forwarding node’s IP instead of the client’s."
+        : "Check which sources can reach the pods before publishing.";
+  return (
+    <div className="launch-policy" role="status">
+      {networkPolicy === "unknown" ? (
+        <>Couldn’t verify NetworkPolicies. Check incoming traffic rules before relying on this address.</>
+      ) : (
+        <>
+          <strong>NetworkPolicy {policyExample}</strong>
+          {networkPolicy === "noMatchingRule"
+            ? ` No ingress rule allows TCP ${targetPort} on at least one pod. Review the pod’s ingress rules.`
+            : ` Access to TCP ${targetPort} may be restricted. ${source}`}
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function LaunchAccess({
   tile,
@@ -40,7 +65,8 @@ export default function LaunchAccess({
     initial
       ? installPath(initial.namespace) +
           "/operations/" +
-          encodeURIComponent(initial.id)
+          encodeURIComponent(initial.id) +
+          (canPublish ? "?checkNetworkPolicy=true" : "")
       : "",
     revision,
     undefined,
@@ -57,6 +83,7 @@ export default function LaunchAccess({
   const web = current && privateHTTP(current) ? current : undefined;
   const backend =
     canPublish && web?.webBackend?.serviceUID ? web.webBackend : undefined;
+  const notice = backend && policyNotice(backend, method);
   const workload =
     backend?.uid && backend.version && backend.name && backend.kind && backend.targetPort
       ? {
@@ -82,6 +109,7 @@ export default function LaunchAccess({
         service={web.privateService}
         certificate=""
         backend={{ uid: backend.serviceUID, port: web.privatePort }}
+        policyNotice={notice}
         close={back}
         done={(row) => {
           location.hash =
@@ -105,6 +133,7 @@ export default function LaunchAccess({
           target: workload.target,
           name: web.privateService,
         }}
+        policyNotice={notice}
         close={back}
         done={(ns, name) => {
           location.hash = lbLink(ns, name);
@@ -181,6 +210,7 @@ export default function LaunchAccess({
             {backend && web && (
               <section>
                 <h3>Publish web access</h3>
+                {notice}
                 <p>
                   Keep {web.privateService}:{web.privatePort} private and review
                   a new route before applying.

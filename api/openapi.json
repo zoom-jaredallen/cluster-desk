@@ -294,6 +294,12 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "checkNetworkPolicy",
+            "in": "query",
+            "description": "Include a read-only ingress policy assessment for the verified ready web backend. Omitted by default.",
+            "schema": { "type": "boolean", "default": false }
           }
         ],
         "responses": {
@@ -11457,6 +11463,12 @@
         "additionalProperties": false,
         "required": ["serviceUID"],
         "properties": {
+          "networkPolicy": {
+            "type": "string",
+            "enum": ["unrestricted", "restrictedSources", "noMatchingRule", "unknown"],
+            "description": "Advisory snapshot for the ready pods and TCP target. Unrestricted means no source constraint found in standard NetworkPolicies. Does not verify enforcement or reachability."
+          },
+          "policyExample": { "type": "string", "description": "One ingress policy selecting an affected pod, when available." },
           "serviceUID": { "type": "string" },
           "kind": { "type": "string", "enum": ["Deployment", "StatefulSet"] },
           "name": { "type": "string" },

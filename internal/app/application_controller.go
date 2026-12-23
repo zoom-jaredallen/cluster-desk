@@ -231,6 +231,9 @@ func (e *installationEngine) read(w http.ResponseWriter, r *http.Request, c *htt
 	}
 	// Never persist a connection hint or expose one from a historical list.
 	if next.observedService != "" && next.Operation.State == "endpointsReady" {
+		if id != "" && r.URL.Query().Get("checkNetworkPolicy") == "true" && next.observedBackend != nil {
+			checkWebPolicy(r.Context(), k, scope.Namespace, next.observedPods, next.observedBackend)
+		}
 		next.Operation.WebBackend = next.observedBackend
 		next.Operation.PrivateService = next.observedService
 		next.Operation.PrivatePort = &next.HTTPPort

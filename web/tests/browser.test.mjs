@@ -14697,6 +14697,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
       );
     }
   }
+  let policy = "restrictedSources";
   let mismatch = false,
     reads = 0;
   const writes = [];
@@ -14723,7 +14724,8 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   );
   await page.route(root + "management/app-installs/operations/*", (r) => {
     reads++;
-    const op = ops.find((o) => r.request().url().endsWith(o.id));
+    const url = new URL(r.request().url());
+    const op = ops.find((o) => url.pathname.endsWith(o.id));
     return r.fulfill({
       json: {
         ...op,
@@ -14739,6 +14741,14 @@ test("Apps counts every installation, guides private access and keeps blocked ti
                 uid: "d",
                 version: "17",
                 targetPort: 8096,
+                ...(url.searchParams.get("checkNetworkPolicy") === "true"
+                  ? {
+                      networkPolicy: policy,
+                      policyExample: ["restrictedSources", "noMatchingRule"].includes(policy)
+                        ? "private-lab"
+                        : undefined,
+                    }
+                  : {}),
               },
             }
           : { nextCheck: "Connect to valkey on TCP port 6379." }),
@@ -14815,6 +14825,12 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   const dialog = page.getByRole("dialog");
   await button("Port forwarding").waitFor();
   assert.equal(reads, 1);
+  const policyWarning = async () => {
+    const notice = dialog.getByRole("status").filter({ hasText: "private-lab" });
+    assert.equal(await notice.count(), 1);
+    assert.match(await notice.innerText(), /TCP 8096/);
+  };
+  await policyWarning();
   if (process.env.DESK_APPS_SHOTS) {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 850 });
@@ -14831,6 +14847,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   assert.deepEqual(writes, []);
   await button("Ingress").click();
   await dialog.getByText("media-web:80").waitFor();
+  await policyWarning();
   await dialog.getByLabel("Hostname", { exact: true }).fill("media.example.test");
   await dialog.getByRole("combobox", { name: "TLS", exact: true }).selectOption("http");
   await button("Review creation").click();
@@ -14846,6 +14863,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
     .waitFor();
   assert.equal(await dialog.getByLabel("Exposure").inputValue(), "NodePort");
   assert.ok(await dialog.getByLabel("Service port").isDisabled());
+  await policyWarning();
   await button("Review publication").click();
   await dialog.getByText("The backend changed. Review again.").waitFor();
   assert.equal(reviews.at(-1).target.uid, "d");
@@ -14869,6 +14887,7 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   await listener.fill("18080");
   await button("Review publication").click();
   await dialog.getByLabel("Confirm Service name").waitFor();
+  await policyWarning();
   assert.equal(reviews.at(-1).ports[0].port, 18080);
   assert.equal(await dialog.getByText(/Some cluster data is unavailable/).count(), 0);
   await dialog.getByText(/May expose this app outside the cluster/).click();
@@ -14882,6 +14901,16 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   assert.equal(reviews.at(-1).type, "LoadBalancer");
   assert.equal(reviews.at(-1).ports[0].target, "8096");
   await button("Cancel").click();
+  for (policy of ["noMatchingRule", "unknown", "unrestricted", undefined]) {
+    await button("Close").click();
+    await button("Set up access for Jellyfin · lab").click();
+    await button("LoadBalancer").waitFor();
+    const text = await dialog.innerText();
+    if (policy === "noMatchingRule") assert.match(text, /No ingress rule allows TCP 8096/);
+    else if (policy === "unknown") assert.match(text, /Couldn’t verify NetworkPolicies/);
+    else assert.doesNotMatch(text, /NetworkPolicy|NetworkPolicies/);
+    assert.ok(await button("Port forwarding").isEnabled());
+  }
   await button("Use existing URL").click();
   await dialog
     .getByLabel("Existing web address")

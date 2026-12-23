@@ -28,6 +28,10 @@ Start with the newest compatible, verified stable chart and its reviewed default
 - For an eligible private K3s Helm app, choose **NodePort** to use a port on the nodes or **LoadBalancer** to request an address from your provider. For K3s ServiceLB, choose an unused **Service port** if another app or the ingress controller already uses the default. The target port stays fixed. Review the proposed Service and who can reach it. A successful dry run checks admission. Your provider still needs to assign the address after confirmation.
 - Cluster Desk publishes the verified web port through a separate Service. The chart keeps its private Service and workload. To change the publication, withdraw the separate Service under **Load balancers**, then return to **Apps**.
 
+**Check incoming traffic.** When you open **Set up access**, Cluster Desk checks Kubernetes NetworkPolicies for the ready pods. A warning names a matching policy and the pod’s TCP port. For example, a listener on port 18083 can forward to port 4466. Check rules for 4466 and the source the pod sees, which may be the ingress controller or a forwarding node. Policies combine, so review all policies selecting the pod before changing any rule.
+
+If the check is unavailable, verify permission to list NetworkPolicies in the app namespace. Reopen **Set up access** after policy changes. Cluster Desk leaves policies untouched. Test from the intended client even when there is no warning.
+
 NodePort and LoadBalancer require a ready installation with a matching Helm release, one Deployment or StatefulSet, and a verified Service selector and web port. If the backend changes during review, reopen **Set up access**. For Flux or another external owner, manage publication at its source.
 
 - After checking a web address, choose **Use existing URL** and confirm it. This saves the shortcut for this tab until sign-out. A URL saved here does not grant access or configure networking.

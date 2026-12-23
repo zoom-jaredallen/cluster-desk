@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type {
   LBChange,
   LBReview,
@@ -24,6 +24,7 @@ export function ServiceEditor({
   remove,
   selection,
   web,
+  policyNotice,
   close,
   done,
 }: {
@@ -40,6 +41,7 @@ export function ServiceEditor({
     target: number;
     name: string;
   };
+  policyNotice?: ReactNode;
   close: () => void;
   done: (ns: string, name: string) => void;
 }) {
@@ -201,6 +203,7 @@ export function ServiceEditor({
       }
     >
       <div className="lb-form">
+        {policyNotice}
         {error && (
           <p role="alert" className="error">
             {error}

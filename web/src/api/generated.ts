@@ -75,6 +75,8 @@ export type ApplicationUpdatePlan = {
 };
 
 export type ApplicationWebBackend = {
+  networkPolicy?: "unrestricted" | "restrictedSources" | "noMatchingRule" | "unknown";
+  policyExample?: string;
   serviceUID: string;
   kind?: "Deployment" | "StatefulSet";
   name?: string;
