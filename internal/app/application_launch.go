@@ -124,6 +124,11 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 	var partial bool
 	var err error
 	switch {
+	case include && ns == "cluster-desk-lab":
+		// Legacy launches are allowed here, signed installations are not.
+		// Never look up the journal or weaken the signed namespace check.
+		out.Installations = engine.presentInstallations(nil, false)
+		return
 	case include && ns != "":
 		rows, err = engine.scopedInstallations(r.WithContext(ctx), k, ns)
 	case include:

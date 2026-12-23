@@ -372,3 +372,13 @@ func TestLauncherCombinedScopeFailsClosed(t *testing.T) {
 	}
 	check(2) // Duplicate current releases cannot become installable tiles.
 }
+
+func TestLauncherLegacyScopeKeepsVerifiedAddress(t *testing.T) {
+	s := Server{Mode: "local"}
+	inv := client.LauncherInventory{Items: []client.LauncherApp{{Namespace: "cluster-desk-lab", Address: "https://notes.example.test"}}}
+	r := httptest.NewRequest("GET", "/api/v1/launcher?namespace=cluster-desk-lab&includeInstallations=true", nil)
+	s.appendApplicationRoutes(r, nil, "cluster-desk-lab", &inv)
+	if inv.Partial || inv.Installations == nil || len(inv.Installations.Items) != 0 || inv.Items[0].Address == "" {
+		t.Fatal("legacy-only namespace must not depend on the signed installation journal")
+	}
+}
