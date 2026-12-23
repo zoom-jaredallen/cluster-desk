@@ -11,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	cdi "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 )
@@ -105,6 +106,13 @@ type Detachment struct {
 }
 
 func requireStopped(ctx context.Context, c *http.Client, base, ns, vm string, obj object) error {
+	var metadata kube.VMMetadata
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(group(obj, "metadata"), &metadata); err != nil {
+		return kube.E(502, "Cannot verify VM ownership")
+	}
+	if reason := metadata.EditRestriction(); reason != "" {
+		return kube.E(409, reason)
+	}
 	spec := group(obj, "spec")
 	halted := spec["runStrategy"] == "Halted" || spec["runStrategy"] == "Manual" || (spec["runStrategy"] == nil && spec["running"] == false)
 	status := group(obj, "status")

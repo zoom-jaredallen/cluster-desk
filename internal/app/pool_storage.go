@@ -19,12 +19,12 @@ func checkPoolStorage(ctx context.Context, base, ns string, c *http.Client, memb
 	if err != nil {
 		return err
 	}
-	err = runtimePages(func(opts meta.ListOptions) (string, error) {
+	err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		list, err := core.VirtualMachineInstances(ns).List(ctx, opts)
 		if err != nil {
 			return "", err
 		}
-		if list.Items == nil {
+		if list.Items == nil || int64(len(list.Items)) > opts.Limit {
 			return "", kube.E(502, "Incomplete instance inventory")
 		}
 		for i := range list.Items {
@@ -62,12 +62,12 @@ func checkPoolStorage(ctx context.Context, base, ns string, c *http.Client, memb
 	if err != nil {
 		return err
 	}
-	err = runtimePages(func(opts meta.ListOptions) (string, error) {
+	err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		list, err := importer.DataVolumes(ns).List(ctx, opts)
 		if err != nil {
 			return "", err
 		}
-		if list.Items == nil {
+		if list.Items == nil || int64(len(list.Items)) > opts.Limit {
 			return "", kube.E(502, "Incomplete DataVolume inventory")
 		}
 		for i := range list.Items {

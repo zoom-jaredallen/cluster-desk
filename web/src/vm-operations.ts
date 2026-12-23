@@ -41,6 +41,10 @@ export function available(vm: VM, action: Power, report?: VMAdministration) {
   );
 }
 
+export class UnknownVMOutcome extends Error {
+  name = "UnknownVMOutcome";
+}
+
 async function request(
   vm: VM,
   path: string,
@@ -60,6 +64,7 @@ async function request(
   const timeout = AbortSignal.timeout(30000);
   const response = await fetch(url, {
     method,
+    redirect: "error",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     cache: "no-store",
     credentials: "same-origin",
@@ -79,23 +84,21 @@ async function request(
     body: JSON.stringify(body),
   }).catch((error) => {
     if (signal?.aborted) throw error;
-    throw Error(
-      method === "GET"
-        ? "Could not check this VM. Try again."
-        : "Request outcome unknown. Check activity and VM status before retrying.",
+    if (method === "GET") throw Error("Could not check this VM. Try again.");
+    throw new UnknownVMOutcome(
+      "Request outcome unknown. Check activity and VM status before retrying.",
     );
   });
   if (!response.ok) {
     if (response.status === 401)
       window.dispatchEvent(new Event("clusterdesk-session-expired"));
-    if (
-      method === "DELETE" &&
-      (response.status >= 500 || response.status === 408)
-    )
-      throw Error(
-        "Deletion outcome unknown (HTTP " +
-          response.status +
-          "). Use Check removal in Recent tasks and check Activity before retrying.",
+    if (method !== "GET" && (response.status >= 500 || response.status === 408))
+      throw new UnknownVMOutcome(
+        method === "DELETE"
+          ? "Deletion outcome unknown (HTTP " + response.status +
+            "). Use Check removal in Recent tasks and check Activity before retrying."
+          : "Request outcome unknown (HTTP " + response.status +
+            "). Check activity and VM status before retrying.",
       );
     const error = await response.json().catch(() => ({}));
     throw Error(

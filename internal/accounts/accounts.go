@@ -4,6 +4,7 @@
 package accounts
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -152,17 +153,21 @@ func New(db state.Store, imports map[string]string) (*Service, error) {
 	s := &Service{Now: time.Now, db: db, imports: maps.Clone(imports), slots: make(chan struct{}, 2), failures: map[string]*failure{}}
 	// Unknown usernames still spend one hash so timing does not reveal them.
 	s.dummy = s.hash(random(18))
-	err := db.Update(func(t state.Tx) error {
-		for _, name := range RoleNames {
-			if t.Get(state.Roles, name) == nil {
-				if e := put(t, state.Roles, name, role{Builtin: true, Permissions: []string{}}); e != nil {
-					return e
-				}
+	return s, db.Update(EnsureBuiltinRoles)
+}
+
+func builtinRole() role { return role{Builtin: true, Permissions: []string{}} }
+
+// EnsureBuiltinRoles initializes trusted definitions in a live or scratch store.
+func EnsureBuiltinRoles(t state.Tx) error {
+	for _, name := range RoleNames {
+		if t.Get(state.Roles, name) == nil {
+			if err := put(t, state.Roles, name, builtinRole()); err != nil {
+				return err
 			}
 		}
-		return nil
-	})
-	return s, err
+	}
+	return nil
 }
 
 // CheckPassword applies the local password policy. No external lists are used.
@@ -525,6 +530,19 @@ func RevokeAll(t state.Tx) error { return revoke(t, "", "") }
 
 // ValidateArchive checks account rows from a backup before a restore.
 func ValidateArchive(rows map[string]map[string]json.RawMessage) error {
+	// Older backups omitted roles. When present they must match the host
+	// definitions exactly. Never install role definitions from a backup.
+	if roles := rows[state.Roles]; len(roles) > 0 {
+		canonical, err := json.Marshal(builtinRole())
+		if err != nil || len(roles) != len(RoleNames) {
+			return state.ErrArchive
+		}
+		for _, name := range RoleNames {
+			if !bytes.Equal(canonical, roles[name]) {
+				return state.ErrArchive
+			}
+		}
+	}
 	names := map[string]bool{}
 	for id, raw := range rows[state.Accounts] {
 		var a Account
@@ -548,18 +566,25 @@ func ValidateArchive(rows map[string]map[string]json.RawMessage) error {
 	return nil
 }
 
+// RestoredBuckets lists the account data a restore would overwrite.
+// Sessions are always revoked and their routine updates do not stale a review.
+func RestoredBuckets(rows map[string]map[string]json.RawMessage) []string {
+	if len(rows[state.Accounts]) == 0 {
+		return nil
+	}
+	return []string{state.Accounts, state.Usernames, state.Identities, state.Bindings}
+}
+
 // Restore replaces accounts with those in a backup when it carries any, and
 // always ends every session. Archives without accounts keep the current set.
 func Restore(t state.Tx, rows map[string]map[string]json.RawMessage) error {
-	if len(rows[state.Accounts]) > 0 {
-		for _, b := range []string{state.Accounts, state.Usernames, state.Identities, state.Bindings} {
-			if e := clearBucket(t, b); e != nil {
+	for _, b := range RestoredBuckets(rows) {
+		if e := clearBucket(t, b); e != nil {
+			return e
+		}
+		for k, v := range rows[b] {
+			if e := t.Put(b, k, v); e != nil {
 				return e
-			}
-			for k, v := range rows[b] {
-				if e := t.Put(b, k, v); e != nil {
-					return e
-				}
 			}
 		}
 	}

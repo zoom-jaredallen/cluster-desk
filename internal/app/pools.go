@@ -146,12 +146,12 @@ func reviewPools(ctx context.Context, base, ns string, c *http.Client, pools []p
 	if err != nil {
 		return nil, err
 	}
-	err = runtimePages(func(opts meta.ListOptions) (string, error) {
+	err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		list, err := api.VirtualMachines(ns).List(ctx, opts)
 		if err != nil {
 			return "", err
 		}
-		if list.Items == nil {
+		if list.Items == nil || int64(len(list.Items)) > opts.Limit {
 			return "", kube.E(502, "Incomplete VM inventory")
 		}
 		for i := range list.Items {
@@ -196,12 +196,12 @@ func (s *Server) pools(w http.ResponseWriter, r *http.Request, c *http.Client) e
 	// empty pool can target the same selector as a newly created peer.
 	var items []pool.VirtualMachinePool
 	if r.Method != http.MethodPost {
-		err = runtimePages(func(opts meta.ListOptions) (string, error) {
+		err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 			list, err := pools.List(ctx, opts)
 			if err != nil {
 				return "", err
 			}
-			if list.Items == nil {
+			if list.Items == nil || int64(len(list.Items)) > opts.Limit {
 				return "", kube.E(502, "Incomplete pool inventory")
 			}
 			items = append(items, list.Items...)

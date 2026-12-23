@@ -50,3 +50,23 @@ test("links and host advice respect namespace, UID and architecture", () => {
     /No second AMD64/,
   );
 });
+
+test("uncertain VM requests are never retried or reported as rejection", async (t) => {
+  const { powerVM } = await import("../src/vm-operations.ts");
+  for (const status of [408, 502, 504, 409, 0]) {
+    const fetch = t.mock.method(globalThis, "fetch", async () => {
+      if (!status) throw Error("offline");
+      return Response.json({ message: "timed out" }, { status });
+    });
+    await assert.rejects(powerVM(vm, "stop"), { name: status === 409 ? "Error" : "UnknownVMOutcome" });
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(fetch.mock.calls[0].arguments[1].redirect, "error");
+    fetch.mock.restore();
+  }
+});
+test("a partial instance list cannot confirm stop", () => {
+  const stopped = { ...vm, status: "Stopped", instanceUID: undefined };
+  const stop = { ...task, action: "stop" as const };
+  assert.equal(observe(stop, [stopped], 100, false).state, "Requested");
+  assert.equal(observe(stop, [stopped], 100, true).state, "Observed");
+});

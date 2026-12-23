@@ -21,12 +21,8 @@ import (
 // Keep unknown device fields visible to the removal guard. Never serialize the
 // projected VM back to Kubernetes.
 type networkVM struct {
-	Metadata struct {
-		UID, ResourceVersion, DeletionTimestamp string
-		Labels                                  map[string]string
-		OwnerReferences                         []struct{ Controller bool }
-	}
-	Status struct {
+	Metadata kube.VMMetadata
+	Status   struct {
 		PrintableStatus                       string
 		Created, Ready                        bool
 		StateChangeRequests                   []json.RawMessage
@@ -237,13 +233,8 @@ func (vm *networkVM) inventory(ns string) (client.VMNetworks, map[string]int) {
 	if vm.Spec.Instancetype != nil || vm.Spec.Preference != nil {
 		out.ReadOnlyReason = "VMs with an instance type or preference require network changes in the manifest."
 	}
-	for _, owner := range vm.Metadata.OwnerReferences {
-		if owner.Controller {
-			out.ReadOnlyReason = "Manage networking through the VM’s controller."
-		}
-	}
-	if vm.Metadata.Labels["kustomize.toolkit.fluxcd.io/name"] != "" || vm.Metadata.Labels["helm.toolkit.fluxcd.io/name"] != "" {
-		out.ReadOnlyReason = "Flux manages this VM. Change its network interfaces in Git."
+	if reason := vm.Metadata.EditRestriction(); reason != "" {
+		out.ReadOnlyReason = reason
 	}
 	return out, indices
 }

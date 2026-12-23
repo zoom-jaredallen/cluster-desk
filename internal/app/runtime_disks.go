@@ -81,10 +81,13 @@ func (q *runtimeReview) liveDisks(ctx context.Context, in client.HotplugRequest)
 		return nil, err
 	}
 	var choices []client.LiveDisk
-	err = runtimePages(func(opts meta.ListOptions) (string, error) {
+	err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		volumes, err := importer.DataVolumes(q.ns).List(ctx, opts)
 		if err != nil {
 			return "", err
+		}
+		if volumes.Items == nil || int64(len(volumes.Items)) > opts.Limit {
+			return "", kube.E(502, "Incomplete DataVolume inventory")
 		}
 		for i := range volumes.Items {
 			dv := &volumes.Items[i]
@@ -168,12 +171,12 @@ func (q *runtimeReview) scanDiskConsumers(ctx context.Context, excludedVMUID str
 			}
 		}
 	}
-	err := runtimePages(func(opts meta.ListOptions) (string, error) {
+	err := runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		vms, err := q.core.VirtualMachines(q.ns).List(ctx, opts)
 		if err != nil {
 			return "", err
 		}
-		if vms.Items == nil {
+		if vms.Items == nil || int64(len(vms.Items)) > opts.Limit {
 			return "", kube.E(502, "Incomplete VM inventory")
 		}
 		for i := range vms.Items {
@@ -207,12 +210,12 @@ func (q *runtimeReview) scanDiskConsumers(ctx context.Context, excludedVMUID str
 	if err != nil {
 		return nil, err
 	}
-	err = runtimePages(func(opts meta.ListOptions) (string, error) {
+	err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		instances, err := q.core.VirtualMachineInstances(q.ns).List(ctx, opts)
 		if err != nil {
 			return "", err
 		}
-		if instances.Items == nil {
+		if instances.Items == nil || int64(len(instances.Items)) > opts.Limit {
 			return "", kube.E(502, "Incomplete instance inventory")
 		}
 		for i := range instances.Items {

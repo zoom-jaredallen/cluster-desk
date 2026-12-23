@@ -134,6 +134,10 @@ func (a *adminReview) read(ctx context.Context) error {
 	case strategy != virt.RunStrategyManual && strategy != virt.RunStrategyHalted && strategy != virt.RunStrategyOnce && strategy != virt.RunStrategyRerunOnFailure:
 		report.EditReason = "Select a stopped VM with a supported run strategy."
 	}
+	ownership := kube.VMMetadata{Labels: vm.Labels, Annotations: vm.Annotations, OwnerReferences: vm.OwnerReferences}
+	if reason := ownership.EditRestriction(); reason != "" {
+		report.EditReason = reason
+	}
 	report.DeleteReason = report.EditReason
 	if owner := fluxOwner(vm.Labels); owner != "" {
 		report.EditReason = "Flux manages this VM through " + owner + ". Change its declaration in Git."

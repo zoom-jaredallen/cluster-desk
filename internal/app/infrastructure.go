@@ -56,7 +56,7 @@ func (s *Server) infrastructure(w http.ResponseWriter, r *http.Request, h *http.
 				code = status.Code
 			}
 			switch {
-			case apierrors.IsNotFound(err) || code == 404:
+			case kube.IsNotFound(err):
 				p.State = "Not found"
 				return
 			case code == 403 || code == 401 || apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err):

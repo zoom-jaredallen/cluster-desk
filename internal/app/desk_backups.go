@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -243,14 +244,18 @@ type restoreGrant struct {
 	expires                 time.Time
 }
 
-func configDigest(t state.Tx) (string, error) {
+func configDigest(t state.Tx, snap state.Snapshot) (string, error) {
 	h := sha256.New()
-	for _, b := range []string{state.Settings, state.Profiles} {
+	write := func(data []byte) {
+		h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(data))))
+		h.Write(data)
+	}
+	buckets := append([]string{state.Settings, state.Profiles}, accounts.RestoredBuckets(snap.Rows)...)
+	for _, b := range buckets {
 		if e := t.Each(b, func(k string, v []byte) error {
-			h.Write([]byte(k))
-			h.Write([]byte{0})
-			h.Write(v)
-			h.Write([]byte{0})
+			write([]byte(b))
+			write([]byte(k))
+			write(v)
 			return nil
 		}); e != nil {
 			return "", e
@@ -294,7 +299,7 @@ func validateArchive(s state.Snapshot) error {
 
 // Recovery never rolls back audit records or schedules work from an archive.
 func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
-	current, e := configDigest(t)
+	current, e := configDigest(t, s)
 	if e != nil {
 		return e
 	}
@@ -383,7 +388,7 @@ func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Cli
 	now := time.Now()
 	if strings.HasSuffix(r.URL.Path, "/review") {
 		var rev string
-		e = d.db.View(func(t state.Tx) error { var err error; rev, err = configDigest(t); return err })
+		e = d.db.View(func(t state.Tx) error { var err error; rev, err = configDigest(t, snap); return err })
 		if e != nil {
 			return storeError(e)
 		}

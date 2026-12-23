@@ -14,7 +14,7 @@ import { ChevronDown, ChevronUp, ListChecks } from "lucide-react";
 import type { Snapshot, VM } from "./model";
 import { guestURL } from "./vm-route";
 import { active, observe, type Task, type State } from "./vm-task-state";
-import { title, type Power } from "./vm-operations";
+import { title, UnknownVMOutcome, type Power } from "./vm-operations";
 import { useData, type Result } from "./use-data";
 type Tracker = {
   deleting: (uid: string) => boolean;
@@ -200,6 +200,9 @@ export function VMTasks({
               ? []
               : (snapshot.data?.vms ?? []),
             Date.now(),
+            !snapshot.data?.warnings?.some((w) =>
+              /^Virtual machine instances:/i.test(w),
+            ),
           ),
         ),
       );
@@ -259,7 +262,7 @@ export function VMTasks({
       const msg = e instanceof Error ? e.message : "Outcome unknown";
       set(
         id,
-        /unknown|timeout|abort|network|fetch/i.test(msg)
+        e instanceof UnknownVMOutcome
           ? "Unknown"
           : "Rejected",
         msg,

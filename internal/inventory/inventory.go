@@ -413,6 +413,10 @@ func vmRows(vmObjects, instanceObjects []*object, nodeByName map[string]string, 
 			v.Node = i.Status.NodeName
 			v.HostArch = nodeByName[v.Node]
 		}
+		// A conflicting VM and VMI sample is not proof of a completed stop.
+		if v.Status == "Stopped" && (i != &absent || o.Status.Created || o.Status.Ready || len(o.Status.StateChangeRequests) > 0) {
+			v.Status = "Unknown"
+		}
 		if !metricsOnly {
 			for _, vol := range o.Spec.Template.Spec.Volumes {
 				name := vol.DataVolume.Name

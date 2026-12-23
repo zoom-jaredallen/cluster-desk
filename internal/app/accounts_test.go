@@ -211,3 +211,68 @@ func TestOpenSetupWindowOverHTTP(t *testing.T) {
 		t.Fatalf("after setup %+v", v)
 	}
 }
+
+func TestRemoteRecoveryBuiltinRoles(t *testing.T) {
+	s, b, now := remoteFixture(t)
+	svc, err := accounts.New(s.Desk.db, map[string]string{"ops": "viewer"})
+	deskOK(t, err)
+	token, err := svc.Prepare("")
+	deskOK(t, err)
+	_, err = svc.Setup(token, "admin", longPassword)
+	deskOK(t, err)
+	file, err := s.Desk.saveBackup(now)
+	deskOK(t, err)
+	st := remoteRun(t, s.Desk, now, false, true)
+	if st.VerifiedFile != file.Name || b.reads != 1 {
+		t.Fatal("expected verified account archive")
+	}
+	remoteRun(t, s.Desk, now.Add(5*time.Minute), false, true)
+	if b.reads != 1 {
+		t.Fatal("unnecessary repeat verification")
+	}
+}
+
+func TestRestoreRejectsChangedAccounts(t *testing.T) {
+	s := deskFixture(t)
+	h := s.Handler()
+	svc, err := accounts.New(s.Desk.db, map[string]string{"ops": "viewer"})
+	deskOK(t, err)
+	token, err := svc.Prepare("")
+	deskOK(t, err)
+	_, err = svc.Setup(token, "admin", longPassword)
+	deskOK(t, err)
+	var file client.DeskBackup
+	deskOK(t, json.Unmarshal(deskCall(t, h, "POST", "backups", nil, 201), &file))
+	data := deskCall(t, h, "GET", "backups/"+file.Name, nil, 200)
+	var g client.RestoreReview
+	deskOK(t, json.Unmarshal(deskCall(t, h, "POST", "restore/review", data, 200), &g))
+	deskOK(t, svc.SetStatus("ops", false))
+	for range 2 {
+		deskCall(t, h, "POST", "restore/apply", data, 409, "X-Desk-Review", g.Ticket, "X-Desk-Confirm", "RESTORE")
+	}
+}
+
+func TestRestoreDigestScope(t *testing.T) {
+	db := deskFixture(t).Desk.db
+	withAccounts := state.Snapshot{Rows: map[string]map[string]json.RawMessage{state.Accounts: {"id": json.RawMessage("{}")}}}
+	deskOK(t, db.Update(func(tx state.Tx) error {
+		digest := func(s state.Snapshot) string {
+			d, err := configDigest(tx, s)
+			if err != nil {
+				t.Error(err)
+			}
+			return d
+		}
+		legacy := state.Snapshot{}
+		for _, bucket := range []string{state.Accounts, state.Usernames, state.Identities, state.Bindings, state.Sessions} {
+			old, full := digest(legacy), digest(withAccounts)
+			if err := tx.Put(bucket, "row", []byte("{}")); err != nil {
+				return err
+			}
+			if digest(legacy) != old || (digest(withAccounts) == full) != (bucket == state.Sessions) {
+				t.Errorf("wrong revision scope for %s", bucket)
+			}
+		}
+		return nil
+	}))
+}

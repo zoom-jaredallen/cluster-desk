@@ -75,6 +75,10 @@ func TestDetachOnlySecondaryDataVolume(t *testing.T) {
 		name, from, to     string
 		vmi, patch, status int
 	}{
+		{"controller owner", `"uid"`, `"ownerReferences":[{"controller":true}],"uid"`, 404, 0, 409},
+		{"pool", `"uid"`, `"ownerReferences":[{"kind":"VirtualMachinePool","controller":true}],"uid"`, 404, 0, 409},
+		{"Flux", `"uid"`, `"labels":{"kustomize.toolkit.fluxcd.io/name":"demo"},"uid"`, 404, 0, 409},
+		{"Helm", `"uid"`, `"annotations":{"meta.helm.sh/release-name":"demo"},"uid"`, 404, 0, 409},
 		{"starting", `"spec":{"runStrategy"`, `"status":{"printableStatus":"Starting"},"spec":{"runStrategy"`, 404, 0, 409},
 		{"pending start", `"spec":{"runStrategy"`, `"status":{"stateChangeRequests":[{"action":"Start"}]},"spec":{"runStrategy"`, 404, 0, 409},
 		{"duplicate alias", `"name":"os","dataVolume"`, `"name":"alias","dataVolume"`, 404, 0, 409},

@@ -19,7 +19,6 @@ import (
 	cm "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	cmmeta "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
 	core "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -338,7 +337,7 @@ func (p *pkiPlan) certificateChange(ctx context.Context, c *kube.Clients, ns str
 	if err == nil && (json.Unmarshal(raw, &secret) != nil || secret.Kind != "PartialObjectMetadata" || !diagnosticIdentity(&secret, ns, v.Spec.SecretName)) {
 		return pkiStale()
 	}
-	if err != nil && !apierrors.IsNotFound(err) {
+	if err != nil && !kube.IsNotFound(err) {
 		return certError(err, "Verify Secret retention before retiring this certificate.")
 	}
 	if err == nil {

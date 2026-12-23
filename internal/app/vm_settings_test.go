@@ -22,6 +22,10 @@ func TestVMSettings(t *testing.T) {
 		vmi, want                 int
 	}{
 		{"read", "", "", "", 404, 200},
+		{"controller owner", update, `"uid"`, `"ownerReferences":[{"controller":true}],"uid"`, 404, 409},
+		{"pool", update, `"uid"`, `"ownerReferences":[{"kind":"VirtualMachinePool","controller":true}],"uid"`, 404, 409},
+		{"Flux", update, `"uid"`, `"labels":{"kustomize.toolkit.fluxcd.io/name":"demo"},"uid"`, 404, 409},
+		{"Helm", update, `"uid"`, `"annotations":{"meta.helm.sh/release-name":"demo"},"uid"`, 404, 409},
 		{"edit", update, "", "", 404, 204},
 		{"stale", `{"resourceVersion":"81","cpu":3}`, "", "", 404, 409},
 		{"replacement", update, "original", "other", 404, 409},

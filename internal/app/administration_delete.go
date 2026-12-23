@@ -60,22 +60,26 @@ func (a *adminReview) storage(ctx context.Context) error {
 	maps.Copy(names, templates)
 	// Include detached VM dependents too. Listing only template references could
 	// hide a disk that Kubernetes would garbage collect.
+	pending := map[string]bool{}
 	volumes := map[string]reviewedObject{}
 	claims := map[string]reviewedObject{}
 	importer, err := kube.CDI(q.base, q.http)
 	if err != nil {
 		return err
 	}
-	err = runtimePages(func(opts meta.ListOptions) (string, error) {
+	err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		list, err := importer.DataVolumes(q.ns).List(ctx, opts)
 		if err != nil {
 			return "", err
 		}
-		if list.Items == nil {
+		if list.Items == nil || int64(len(list.Items)) > opts.Limit {
 			return "", kube.E(502, "Incomplete DataVolume inventory")
 		}
 		for i := range list.Items {
 			d := &list.Items[i]
+			if name := pendingVolumeSource(d, q.ns); name != "" {
+				pending[name] = true
+			}
 			volumes[d.Name] = reviewedObject{UID: d.UID, Owners: d.OwnerReferences, Ready: d.DeletionTimestamp == nil && d.Status.Phase == cdi.Succeeded && d.Status.ClaimName == d.Name}
 			if belongsTo(d.OwnerReferences, vm.UID) {
 				names[d.Name] = true
@@ -87,6 +91,11 @@ func (a *adminReview) storage(ctx context.Context) error {
 		return err
 	}
 	err = corePages(ctx, q, "/api/v1/namespaces/"+q.ns+"/persistentvolumeclaims", func(p *v1.PersistentVolumeClaim) {
+		for _, name := range pendingClaimSources(p, q.ns) {
+			if name != "" {
+				pending[name] = true
+			}
+		}
 		claims[p.Name] = reviewedObject{UID: p.UID, Owners: p.OwnerReferences, Ready: p.DeletionTimestamp == nil && p.Status.Phase == v1.ClaimBound && p.Spec.VolumeName != ""}
 		if belongsTo(p.OwnerReferences, vm.UID) {
 			names[p.Name] = true
@@ -107,6 +116,10 @@ func (a *adminReview) storage(ctx context.Context) error {
 			continue
 		}
 		v.OwnedDisks = append(v.OwnedDisks, name)
+		if pending[name] {
+			v.CascadeReason = "A copy still depends on an owned disk. Wait for it to finish or keep the disks."
+			continue
+		}
 		if !templates[name] || !referenced[name] || d.UID == "" || p.UID == "" || !d.Ready || !p.Ready ||
 			!exclusiveOwner(d.Owners, "kubevirt.io/v1", "VirtualMachine", vm.Name, vm.UID) ||
 			!exclusiveOwner(p.Owners, "cdi.kubevirt.io/v1beta1", "DataVolume", name, d.UID) {

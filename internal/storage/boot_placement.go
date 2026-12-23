@@ -8,7 +8,6 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	core "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
 )
@@ -41,7 +40,7 @@ func topology(ctx context.Context, c *http.Client, base, ns, claim, uid string) 
 	}
 	pvc, err := api.PersistentVolumeClaims(ns).Get(ctx, claim, meta.GetOptions{})
 	if err != nil {
-		if apierrors.IsNotFound(err) {
+		if kube.IsNotFound(err) {
 			result.State = "changed"
 		}
 		return result
@@ -56,7 +55,7 @@ func topology(ctx context.Context, c *http.Client, base, ns, claim, uid string) 
 	}
 	pv, err := api.PersistentVolumes().Get(ctx, pvc.Spec.VolumeName, meta.GetOptions{})
 	if err != nil {
-		if apierrors.IsNotFound(err) {
+		if kube.IsNotFound(err) {
 			result.State = "changed"
 		}
 		return result

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 
+	"clusterdesk.local/clusterdesk/internal/accounts"
 	"clusterdesk.local/clusterdesk/internal/state"
 )
 
@@ -30,7 +31,12 @@ func verifyRestore(path string, raw, key []byte) error {
 		return e
 	}
 	e = db.Update(func(tx state.Tx) error {
-		rev, e := configDigest(tx)
+		if len(snap.Rows[state.Roles]) != 0 {
+			if err := accounts.EnsureBuiltinRoles(tx); err != nil {
+				return err
+			}
+		}
+		rev, e := configDigest(tx, snap)
 		if e != nil {
 			return e
 		}

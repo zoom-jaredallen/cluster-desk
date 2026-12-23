@@ -14,7 +14,6 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -332,7 +331,7 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 			return "Pending", unavailable
 		}
 		obj, e = api.Get(q.ctx, t.Name, meta.GetOptions{})
-		if apierrors.IsNotFound(e) || longhornHTTPCode(e) == http.StatusNotFound {
+		if kube.IsNotFound(e) {
 			if t.Action == "delete" || t.Action == "replicaRemove" {
 				return "Observed", "Resource no longer present."
 			}

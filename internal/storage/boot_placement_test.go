@@ -70,3 +70,21 @@ func TestCannotReuseWritableBootDisk(t *testing.T) {
 		t.Fatal("reused mounted disk")
 	}
 }
+
+func TestBootClaimReadErrors(t *testing.T) {
+	for _, code := range []int{403, 404, 503} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(code)
+		}))
+		p := topology(t.Context(), srv.Client(), srv.URL, "lab", "app", "x")
+		srv.Close()
+		expected := "unknown"
+		if code == 404 {
+			expected = "changed"
+		}
+		if p.State != expected || compatiblePlacement("arm64", "", p) != (code != 404) {
+			t.Errorf("HTTP %d gave %s, want %s", code, p.State, expected)
+		}
+	}
+}

@@ -9,7 +9,6 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	storagev1 "k8s.io/api/storage/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -61,7 +60,7 @@ func FirmwareStorage(ctx context.Context, c *http.Client, base, arch, node strin
 		return unknown
 	}
 	class, err := sc.StorageClasses().Get(ctx, name, meta.GetOptions{})
-	if apierrors.IsNotFound(err) {
+	if kube.IsNotFound(err) {
 		return result("blocked", "The configured VM state storage class "+name+" is missing.")
 	}
 	if err != nil || !kube.Name(class.Provisioner) {

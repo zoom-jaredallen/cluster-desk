@@ -6,7 +6,6 @@ import (
 	"context"
 	core "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -66,8 +65,7 @@ func marketRoute(ctx context.Context, c *kube.Clients, ns string, item *client.M
 		return
 	}
 	ingress, err := n.Ingresses(ns).Get(ctx, item.Name+"-web", meta.GetOptions{})
-	status, _ := kube.SDKError(err).(*kube.Error)
-	if apierrors.IsNotFound(err) || status != nil && status.Code == 404 {
+	if kube.IsNotFound(err) {
 		r.RouteState = "private"
 		return
 	}

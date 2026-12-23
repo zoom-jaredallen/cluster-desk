@@ -301,14 +301,14 @@ func (q *guestServices) withdraw(ctx context.Context, in client.VMWithdrawServic
 func (q *guestServices) inventory(ctx context.Context) error {
 	byName := map[string]int{}
 	params := url.Values{"labelSelector": {serviceManager + "=cluster-desk," + serviceVMLabel + "=" + string(q.vm.UID)}}
-	err := runtimePages(func(opts meta.ListOptions) (string, error) {
+	err := runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		params.Set("limit", "100")
 		params.Set("continue", opts.Continue)
 		var list v1.ServiceList
 		if err := kube.JSON(ctx, q.http, "GET", q.base+q.path()+"?"+params.Encode(), "", nil, &list); err != nil {
 			return "", err
 		}
-		if list.Items == nil {
+		if list.Items == nil || int64(len(list.Items)) > opts.Limit {
 			return "", kube.E(502, "Incomplete Service inventory")
 		}
 		for _, svc := range list.Items {
@@ -365,7 +365,7 @@ func (q *guestServices) inventory(ctx context.Context) error {
 		for i, row := range batch {
 			names[i] = row.Name
 		}
-		err = runtimePages(func(opts meta.ListOptions) (string, error) {
+		err = runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 			params := url.Values{
 				"limit": {"100"}, "continue": {opts.Continue},
 				"labelSelector": {discovery.LabelServiceName + " in (" + strings.Join(names, ",") + ")"},
@@ -375,7 +375,7 @@ func (q *guestServices) inventory(ctx context.Context) error {
 			if err := kube.JSON(ctx, q.http, "GET", uri, "", nil, &list); err != nil {
 				return "", err
 			}
-			if list.Items == nil {
+			if list.Items == nil || int64(len(list.Items)) > opts.Limit {
 				return "", kube.E(502, "Incomplete endpoint inventory")
 			}
 			for i := range list.Items {

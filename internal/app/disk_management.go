@@ -321,7 +321,7 @@ func (d *diskReview) dependents(ctx context.Context) (bool, error) {
 		if belongsTo(v.OwnerReferences, d.disk.UID) || belongsTo(v.OwnerReferences, types.UID(d.ClaimUid)) {
 			blocked = true
 		}
-		if s := v.Spec.Source; s != nil && s.PVC != nil && s.PVC.Name == q.name && (s.PVC.Namespace == "" || s.PVC.Namespace == q.ns) && v.Status.Phase != cdi.Succeeded {
+		if pendingVolumeSource(v, q.ns) == q.name {
 			blocked = true
 		}
 	})
@@ -335,14 +335,31 @@ func (d *diskReview) dependents(ctx context.Context) (bool, error) {
 		if belongsTo(p.OwnerReferences, d.disk.UID) || belongsTo(p.OwnerReferences, types.UID(d.ClaimUid)) {
 			blocked = true
 		}
-		if p.Status.Phase != v1.ClaimBound {
-			if s := p.Spec.DataSource; s != nil && s.Kind == "PersistentVolumeClaim" && s.Name == q.name {
-				blocked = true
-			}
-			if s := p.Spec.DataSourceRef; s != nil && s.Kind == "PersistentVolumeClaim" && s.Name == q.name {
+		for _, source := range pendingClaimSources(p, q.ns) {
+			if source == q.name {
 				blocked = true
 			}
 		}
 	})
 	return blocked, err
+}
+
+func pendingVolumeSource(v *cdi.DataVolume, ns string) string {
+	if s := v.Spec.Source; s != nil && s.PVC != nil && (s.PVC.Namespace == "" || s.PVC.Namespace == ns) && v.Status.Phase != cdi.Succeeded {
+		return s.PVC.Name
+	}
+	return ""
+}
+
+func pendingClaimSources(p *v1.PersistentVolumeClaim, ns string) (sources [2]string) {
+	if p.Status.Phase == v1.ClaimBound {
+		return
+	}
+	if s := p.Spec.DataSource; s != nil && s.Kind == "PersistentVolumeClaim" {
+		sources[0] = s.Name
+	}
+	if s := p.Spec.DataSourceRef; s != nil && s.Kind == "PersistentVolumeClaim" && (s.Namespace == nil || *s.Namespace == "" || *s.Namespace == ns) {
+		sources[1] = s.Name
+	}
+	return
 }

@@ -22,7 +22,7 @@ import (
 // Only the guest spec is editable. Keep volumes (including inline cloud-init),
 // object metadata, power policy and status out of the document and patch.
 type templateVM struct {
-	Metadata struct{ UID, ResourceVersion, DeletionTimestamp string }
+	Metadata kube.VMMetadata
 	Spec     struct {
 		RunStrategy string
 		Running     *bool
@@ -165,6 +165,9 @@ func (s *Server) templateYAML(w http.ResponseWriter, r *http.Request, c *http.Cl
 		}
 		output(w, 200, client.TemplateDocument{Document: string(doc), ResourceVersion: version})
 		return nil
+	}
+	if reason := vm.Metadata.EditRestriction(); reason != "" {
+		return kube.E(409, reason)
 	}
 	var edit client.TemplateEdit
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10))

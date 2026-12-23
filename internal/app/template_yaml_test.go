@@ -25,6 +25,10 @@ func TestTemplateReview(t *testing.T) {
 			return
 		}
 		if r.Method == "GET" {
+			if mutation.Load() == 3 {
+				io.WriteString(w, strings.Replace(vm, `"uid"`, `"labels":{"app.kubernetes.io/managed-by":"Helm"},"uid"`, 1))
+				return
+			}
 			io.WriteString(w, vm)
 			return
 		}
@@ -77,6 +81,11 @@ func TestTemplateReview(t *testing.T) {
 	key, _ := preview["review"].(string)
 	if key == "" || !strings.Contains(fmt.Sprint(preview["changes"]), "/domain/cpu/cores") || writes.Load() != 0 || drys.Load() != 1 {
 		t.Fatal(preview)
+	}
+	mutation.Store(3)
+	call("PATCH", "a", "7", doc, key, 409)
+	if drys.Load() != 1 || writes.Load() != 0 {
+		t.Fatal("managed template reached admission")
 	}
 	mutation.Store(1)
 	call("PATCH", "a", "7", doc, key, 409)

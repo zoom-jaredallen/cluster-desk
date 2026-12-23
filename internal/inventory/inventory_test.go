@@ -108,6 +108,9 @@ func TestMigrationUsesObservedInstancePlacement(t *testing.T) {
 	check("destination", "")
 	vm.Status.PrintableStatus = "Stopped"
 	check("", "")
+	if got := projectVMs([]*object{&vm}, []*object{&instance}, nodes)[0]; got.Status == "Stopped" {
+		t.Fatal("still observed the instance")
+	}
 }
 
 func TestPermissionsAndOptionalAPIs(t *testing.T) {

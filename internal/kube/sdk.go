@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
@@ -129,4 +130,13 @@ func PatchVM(ctx context.Context, c *http.Client, base, ns, name string, kind ty
 	}
 	_, err = k.VirtualMachines(ns).Patch(ctx, name, kind, data, metav1.PatchOptions{})
 	return SDKError(err)
+}
+
+// IsNotFound accepts native API errors and the transport's wrapped HTTP errors.
+func IsNotFound(err error) bool {
+	var status *Error
+	if errors.As(err, &status) {
+		return status.Code == http.StatusNotFound
+	}
+	return apierrors.IsNotFound(err)
 }

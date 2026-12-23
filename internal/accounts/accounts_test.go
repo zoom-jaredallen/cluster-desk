@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -245,5 +246,28 @@ func TestRoleFollowsAccountState(t *testing.T) {
 	noErr(t, s.SetStatus("admin", false))
 	if s.Role("admin") != "" {
 		t.Fatal("disabled account kept its role")
+	}
+}
+
+func TestBuiltinRoleArchive(t *testing.T) {
+	roles := map[string]json.RawMessage{}
+	rows := map[string]map[string]json.RawMessage{state.Roles: roles}
+	if ValidateArchive(rows) != nil {
+		t.Fatal("legacy roles rejected")
+	}
+	canonical, _ := json.Marshal(builtinRole())
+	for _, name := range RoleNames {
+		roles[name] = canonical
+	}
+	if ValidateArchive(rows) != nil {
+		t.Fatal("builtin roles rejected")
+	}
+	roles["viewer"] = json.RawMessage(`{"builtin":true,"permissions":["write"]}`)
+	if ValidateArchive(rows) == nil {
+		t.Fatal("modified roles accepted")
+	}
+	delete(roles, "viewer")
+	if ValidateArchive(rows) == nil {
+		t.Fatal("partial roles accepted")
 	}
 }

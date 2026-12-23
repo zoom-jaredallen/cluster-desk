@@ -19,12 +19,9 @@ import (
 // Only project fields needed for validation. Never round-trip the VM through
 // this partial representation. Patch individual leaves at the observed revision.
 type settingsVM struct {
-	Metadata struct {
-		UID, ResourceVersion, DeletionTimestamp string
-		Labels                                  map[string]string
-	}
-	Status editStatus
-	Spec   struct {
+	Metadata kube.VMMetadata
+	Status   editStatus
+	Spec     struct {
 		RunStrategy              string
 		Running                  *bool
 		Instancetype, Preference *json.RawMessage
@@ -109,8 +106,8 @@ func (s *Server) vmSettings(w http.ResponseWriter, r *http.Request, c *http.Clie
 		output(w, 200, settings)
 		return nil
 	}
-	if vm.Metadata.Labels["kustomize.toolkit.fluxcd.io/name"] != "" || vm.Metadata.Labels["helm.toolkit.fluxcd.io/name"] != "" {
-		return kube.E(409, "Flux manages this VM. Change settings in Git.")
+	if reason := vm.Metadata.EditRestriction(); reason != "" {
+		return kube.E(409, reason)
 	}
 	patch, err := domain.patch(uid, settings, devices, change)
 	if err != nil {

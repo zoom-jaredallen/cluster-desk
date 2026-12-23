@@ -18,28 +18,47 @@ var (
 // Discard the caller's accumulated observations on any error. Never resume
 // expired tokens with a replacement from a different snapshot.
 func walkPages[T any](ctx context.Context, budget pageBudget, read func(meta.ListOptions) ([]T, string, error), visit func([]T) error) error {
-	opts := meta.ListOptions{Limit: int64(budget.size)}
+	var rows []T
+	return walkCursors(ctx, budget.size, budget.pages, func(opts meta.ListOptions) (string, error) {
+		page, next, err := read(opts)
+		if err != nil {
+			return "", err
+		}
+		if len(page) > budget.size {
+			return "", errBadPage
+		}
+		budget.rows -= len(page)
+		if budget.rows < 0 || budget.rows == 0 && next != "" {
+			return "", errReadBudget
+		}
+		rows = page
+		return next, nil
+	}, func() error { return visit(rows) })
+}
+
+// A streaming reader can omit visit when it stages all results privately.
+// Published partial pages must pass the cursor checks before the visit.
+func walkCursors(ctx context.Context, size, pages int, read func(meta.ListOptions) (string, error), visit func() error) error {
+	opts := meta.ListOptions{Limit: int64(size)}
 	seen := map[string]bool{}
-	for range budget.pages {
+	for range pages {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		rows, next, err := read(opts)
+		next, err := read(opts)
 		if err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if len(rows) > budget.size || seen[next] {
+		if seen[next] {
 			return errBadPage
 		}
-		budget.rows -= len(rows)
-		if budget.rows < 0 || budget.rows == 0 && next != "" {
-			return errReadBudget
-		}
-		if err := visit(rows); err != nil {
-			return err
+		if visit != nil {
+			if err := visit(); err != nil {
+				return err
+			}
 		}
 		if next == "" {
 			return ctx.Err()

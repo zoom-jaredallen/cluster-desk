@@ -270,3 +270,28 @@ func TestHaltedDuringProvisioning(t *testing.T) {
 		t.Fatal("enabled provisioning guest allowed deletion")
 	}
 }
+
+func TestCascadeRechecksPendingCopies(t *testing.T) {
+	for _, tc := range []struct{ name, key, item string }{
+		{"CDI", rtDV, `{"metadata":{"name":"copy"},"spec":{"source":{"pvc":{"name":"data","namespace":"lab"}}}}`},
+		{"PVC", rtCore + "persistentvolumeclaims", `{"metadata":{"name":"copy"},"spec":{"dataSource":{"kind":"PersistentVolumeClaim","name":"data"}}}`},
+		{"reference", rtCore + "persistentvolumeclaims", `{"metadata":{"name":"copy"},"spec":{"dataSourceRef":{"kind":"PersistentVolumeClaim","name":"data"}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := ownedFixture(t)
+			a := f.review()
+			f.resources[tc.key] = strings.Replace(f.resources[tc.key], `"items":[`, `"items":[`+tc.item+",", 1)
+			f.request("DELETE", "administration", deletion(a, true), 409)
+			if len(f.writes) != 0 || f.review().CascadeReason == "" {
+				t.Fatal("copy source lost protection")
+			}
+			f.request("DELETE", "administration", deletion(f.review(), false), 202)
+		})
+	}
+}
+
+func TestCascadeIndependentCopies(t *testing.T) {
+	f := ownedFixture(t)
+	f.resources[rtDV] = strings.Replace(f.resources[rtDV], `"items":[`, `"items":[{"metadata":{"name":"done"},"spec":{"source":{"pvc":{"name":"data"}}},"status":{"phase":"Succeeded"}},{"metadata":{"name":"other"},"spec":{"source":{"pvc":{"name":"data","namespace":"other"}}}},`, 1)
+	f.request("DELETE", "administration", deletion(f.review(), true), 202)
+}

@@ -19,7 +19,7 @@ export type Task = Pick<VM, "namespace" | "name" | "uid" | "instanceUID"> & {
 };
 export const active = (t: Task) =>
   ["Queued", "Sending", "Requested"].includes(t.state);
-export function observe(t: Task, rows: VM[], now: number): Task {
+export function observe(t: Task, rows: VM[], now: number, instancesComplete = true): Task {
   if (t.state !== "Requested" || t.action === "delete") return t;
   const v = rows.find((x) => x.namespace === t.namespace && x.name === t.name);
   if (v && v.uid !== t.uid)
@@ -34,7 +34,7 @@ export function observe(t: Task, rows: VM[], now: number): Task {
     v &&
     {
       start: ready,
-      stop: v.status === "Stopped" && !v.instanceUID,
+      stop: instancesComplete && v.status === "Stopped" && !v.instanceUID,
       restart: ready && !!t.instanceUID && v.instanceUID !== t.instanceUID,
       pause: v.status === "Paused" && v.instanceUID === t.instanceUID,
       resume: ready && v.instanceUID === t.instanceUID,

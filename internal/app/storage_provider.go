@@ -128,34 +128,32 @@ func (q longhornRequest) expected(item *unstructured.Unstructured, res longhornR
 }
 
 func longhornPages[T any](ctx context.Context, selector string, list func(context.Context, meta.ListOptions) ([]T, string, error), visit func(*T) error) error {
-	cursor := ""
-	seen := make(map[string]bool)
-	for range longhornMaxPages {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		items, next, err := list(ctx, meta.ListOptions{Limit: longhornPageSize, Continue: cursor, LabelSelector: selector})
+	budget := pageBudget{size: longhornPageSize, pages: longhornMaxPages, rows: longhornPageSize * longhornMaxPages}
+	err := walkPages(ctx, budget, func(opts meta.ListOptions) ([]T, string, error) {
+		opts.LabelSelector = selector
+		items, next, err := list(ctx, opts)
 		if err != nil {
-			return kube.SDKError(err)
+			return nil, "", kube.SDKError(err)
+		}
+		if items == nil {
+			return nil, "", kube.E(502, "Longhorn inventory page was incomplete.")
 		}
 		if len(items) > longhornPageSize {
-			return kube.E(502, "Longhorn inventory page exceeded its limit.")
+			return nil, "", kube.E(502, "Longhorn inventory page exceeded its limit.")
 		}
+		return items, next, nil
+	}, func(items []T) error {
 		for i := range items {
 			if err := visit(&items[i]); err != nil {
 				return err
 			}
 		}
-		if next == "" {
-			return nil
-		}
-		if seen[next] {
-			break
-		}
-		seen[next] = true
-		cursor = next
+		return nil
+	})
+	if err == errBadPage || err == errReadBudget {
+		return kube.E(503, "Longhorn inventory exceeded its request limit.")
 	}
-	return kube.E(503, "Longhorn inventory exceeded its request limit.")
+	return err
 }
 
 func (q longhornRequest) list(res longhornResource, selector string, visit func(*unstructured.Unstructured) error) error {

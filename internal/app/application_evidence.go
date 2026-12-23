@@ -33,7 +33,7 @@ import (
 
 func applicationDiscoveryFailure(err error) a.Evidence {
 	status, _ := kube.SDKError(err).(*kube.Error)
-	if apierrors.IsNotFound(err) || status != nil && status.Code == 404 {
+	if kube.IsNotFound(err) {
 		return a.Evidence{State: a.Missing}
 	}
 	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) || status != nil && (status.Code == 403 || status.Code == 401) {
