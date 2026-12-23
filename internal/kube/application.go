@@ -71,7 +71,9 @@ func consume(free, need core.ResourceList) bool {
 func CanPlaceApplication(nodes []core.Node, pods []core.Pod, volumes []core.PersistentVolume, pod core.Pod, replicas int) bool {
 	placement := NewApplicationPlacement(pod, volumes)
 	placement.AddNodes(nodes)
-	placement.AddPods(pods)
+	for i := range pods {
+		placement.AddPod(&pods[i])
+	}
 	return placement.Fits(replicas)
 }
 
@@ -115,12 +117,9 @@ func (p *ApplicationPlacement) AddNodes(nodes []core.Node) {
 	}
 }
 
-func (p *ApplicationPlacement) AddPods(pods []core.Pod) {
-	for i := range pods {
-		pod := &pods[i]
-		if free := p.remaining[pod.Spec.NodeName]; free != nil && pod.Status.Phase != core.PodSucceeded && pod.Status.Phase != core.PodFailed {
-			consume(free, demand(pod))
-		}
+func (p *ApplicationPlacement) AddPod(pod *core.Pod) {
+	if free := p.remaining[pod.Spec.NodeName]; free != nil && pod.Status.Phase != core.PodSucceeded && pod.Status.Phase != core.PodFailed {
+		consume(free, demand(pod))
 	}
 }
 

@@ -227,7 +227,7 @@ func TestPlacementPodProjection(t *testing.T) {
 	if err != nil || page.Continue != "next" || len(page.Items) != 1 {
 		t.Fatal(err)
 	}
-	p := page.Items[0]
+	p := page.Items[0].pod()
 	if p.Namespace != "media" || p.Spec.NodeName != "pi" || p.Status.Phase != core.PodRunning ||
 		p.Spec.Resources.Requests.Cpu().MilliValue() != 1000 || p.Spec.Overhead.Memory().Value() != 2<<20 ||
 		p.Spec.Containers[0].Resources.Limits.Cpu().MilliValue() != 2000 ||

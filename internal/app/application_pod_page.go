@@ -54,10 +54,18 @@ func (p *scheduledPod) pod() core.Pod {
 	}
 }
 
+// Hold compact projections until the page is validated. Expand each one
+// only while accounting for its demand, never a whole page of core.Pod.
+type placementPage struct {
+	meta.TypeMeta
+	meta.ListMeta
+	Items []*scheduledPod
+}
+
 // Use the caller's bounded client-go transport. Decode one item at a time
 // instead of buffering the whole response in both wire and typed form.
-func placementPods(api typed.CoreV1Interface) func(context.Context, meta.ListOptions) (*core.PodList, error) {
-	return func(ctx context.Context, opts meta.ListOptions) (*core.PodList, error) {
+func placementPods(api typed.CoreV1Interface) func(context.Context, meta.ListOptions) (*placementPage, error) {
+	return func(ctx context.Context, opts meta.ListOptions) (*placementPage, error) {
 		client := api.RESTClient()
 		if client == nil {
 			return nil, errIncompleteEvidence
@@ -71,7 +79,7 @@ func placementPods(api typed.CoreV1Interface) func(context.Context, meta.ListOpt
 	}
 }
 
-func decodePlacementPods(ctx context.Context, body io.Reader) (*core.PodList, error) {
+func decodePlacementPods(ctx context.Context, body io.Reader) (*placementPage, error) {
 	d := json.NewDecoder(body)
 	delim := func(want json.Delim) bool {
 		t, err := d.Token()
@@ -80,7 +88,7 @@ func decodePlacementPods(ctx context.Context, body io.Reader) (*core.PodList, er
 	if !delim('{') {
 		return nil, errIncompleteEvidence
 	}
-	var page core.PodList
+	var page placementPage
 	var metadata, items bool
 	for d.More() {
 		key, err := d.Token()
@@ -108,7 +116,7 @@ func decodePlacementPods(ctx context.Context, body io.Reader) (*core.PodList, er
 				if len(page.Items) >= evidencePageSize || d.Decode(&pod) != nil || pod == nil {
 					return nil, errIncompleteEvidence
 				}
-				page.Items = append(page.Items, pod.pod())
+				page.Items = append(page.Items, pod)
 			}
 			if !delim(']') {
 				return nil, errIncompleteEvidence

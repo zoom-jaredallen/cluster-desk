@@ -425,10 +425,10 @@ func applicationPlacementEvidence(ctx context.Context, api typed.CoreV1Interface
 		return applicationDiscoveryFailure(err)
 	}
 	conflict := false
-	err = evidencePages(ctx, placementPods(api), func(l *core.PodList) []core.Pod { return l.Items }, func(rows []core.Pod) {
-		placement.AddPods(rows)
-		for i := range rows {
-			p := &rows[i]
+	err = evidencePages(ctx, placementPods(api), func(l *placementPage) []*scheduledPod { return l.Items }, func(rows []*scheduledPod) {
+		for _, row := range rows {
+			p := row.pod()
+			placement.AddPod(&p)
 			if p.Namespace != namespace || p.Status.Phase == core.PodSucceeded || p.Status.Phase == core.PodFailed {
 				continue
 			}

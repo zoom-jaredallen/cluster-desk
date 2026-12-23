@@ -533,6 +533,18 @@ func pkiInventory(ctx context.Context, c *kube.Clients, ns string, report *clien
 		if page.Items == nil || len(page.Items) > certPageSize {
 			return kube.E(502, "Incomplete cert-manager inventory.")
 		}
+		// Reserve one complete batch before copying these wide summaries.
+		// A continuation hints at further pages, but never size a slice
+		// directly from an upstream remaining-item count.
+		if need := len(report.Items) + len(page.Items); need > cap(report.Items) {
+			size := need
+			if page.Continue != "" {
+				size = min(certPageSize*certMaxPages, max(need, 2*cap(report.Items), 5*len(page.Items)))
+			}
+			items := make([]client.Certificate, len(report.Items), size)
+			copy(items, report.Items)
+			report.Items = items
+		}
 		for i := range page.Items {
 			v := &page.Items[i]
 			if !kube.Name(v.Name) || !kube.Label(v.Namespace) || ns != "" && v.Namespace != ns {
