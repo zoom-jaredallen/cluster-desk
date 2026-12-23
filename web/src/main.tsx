@@ -17,7 +17,7 @@ import { certificateBack, certificateURL } from "./certificate-navigation";
 import { dnsLink } from "./dns-navigation";
 import { diagnosticBack } from "./diagnostics-navigation";
 import { lbLocation, lbBack } from "./load-balancer-route";
-import { routeFor, groupURL, libraryURL } from "./group-route";
+import { groupURL, libraryURL } from "./group-route";
 import { NamespaceDiscovery, canReadInstallations } from "./access";
 import { NamespaceScope } from "./namespace-scope";
 import { sections, guidance } from "./platform-sections";
@@ -71,17 +71,16 @@ import { Dashboard } from "./dashboard";
 import {
   inventoryURL,
   resolveResource,
-  resourceURL,
   operationsLink,
 } from "./resource-route";
-import type { Selection } from "./catalog";
+import { useConsoleNavigation, useReturnFocus, type Sheet } from "./use-console-navigation";
 import { CreateVM } from "./guest-packages";
 import { PoolsDrawer } from "./guest-packages";
 import { AttachDrawer, UploadDrawer } from "./guest-packages";
 import type { KnownDisk } from "./actions";
 import { useData } from "./use-data";
 import { pages, namespaced } from "./model";
-import type { Page, Disk } from "./model";
+import type { Page } from "./model";
 // Tool buttons and their portal tooltips are shared across workspaces.
 import "./vm-toolbar.css";
 import "./style.css";
@@ -289,164 +288,19 @@ const descriptions: Partial<Record<Page, string>> = {
   ...guidance,
 };
 type NavItem = { page: Page; icon: typeof Boxes };
-type Sheet =
-  | { type: "workload" }
-  | { type: "access" }
-  | { type: "scope" }
-  | { type: "pools" }
-  | { type: "create"; source?: Disk }
-  | { type: "blank" }
-  | { type: "import" }
-  | { type: "upload"; resume?: KnownDisk }
-  | { type: "attach"; disk: Disk };
 function App() {
   const brand = useBrand();
-  const intent = useRef<{ hash: string; sheet: Sheet } | null>(null);
-  const [route, setRoute] = useState(() => ({
-      ...routeFor(location.hash),
-      navKey: location.hash,
-    })),
-    [revision, setRev] = useState(0),
-    [sheet, setSheet] = useState<Sheet | null>(null),
-    [menu, setMenu] = useState(false);
-  const [notice, setNotice] = useState("");
-  const nextNotice = useRef<{ hash: string; message: string } | null>(null);
-  const returnRow = useRef<{ hash: string; id: string; scroll: number } | null>(
-    null,
-  );
+  const [revision, setRev] = useState(0);
+  const {
+    route, sheet, setSheet, menu, setMenu, notice, setNotice,
+    openNav, closeNav, isTemplate, setTemplate, setGroupTitle, dirty,
+    networkQuery, networkScope, operationsPage, storagePage, storageDetail,
+    observePage, itemPage, parentURL, detail, navigate, go, pick, intent, returnRow,
+  } = useConsoleNavigation(brand.name);
+  const { page, namespace, group, tab } = route;
   const [appSearch, setAppSearch] = useState<HTMLDivElement | null>(null);
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
-  const openNav = useRef<HTMLButtonElement>(null),
-    closeNav = useRef<HTMLButtonElement>(null);
-  const { page, namespace, group, tab } = route;
-  const [isTemplate, setTemplate] = useState(false);
-  const [groupTitle, setGroupTitle] = useState("");
-  const dirty = useRef<boolean | "saved" | "busy">(false);
-  const networkQuery = new URLSearchParams(location.hash.split("?")[1]);
-  const networkScope = networkQuery.get("scope") || namespace;
-  const operationsPage =
-    page === "diagnostics" || page === "limits" || page === "rollouts";
-  const operationsDetail =
-    page === "diagnostics"
-      ? networkQuery.get("node") || networkQuery.get("pod")
-      : page === "rollouts"
-        ? networkQuery.get("workload")
-        : networkQuery.get("policy") || networkQuery.get("scope");
-  const storagePage =
-    page === "storage" || page === "snapshots" || page === "longhorn";
-  const storageDetail =
-    page === "storage"
-      ? (networkQuery.get("scope") && networkQuery.get("claim")) ||
-        networkQuery.get("volume") ||
-        networkQuery.get("class")
-      : page === "snapshots"
-        ? networkQuery.get("snapshot")
-        : networkQuery.get("volume");
-  const observePage =
-    page === "logs" ||
-    page === "monitoring" ||
-    page === "drift" ||
-    page === "gitops";
-  const itemPage =
-    (page === "nodes" ||
-      page === "disks" ||
-      page === "workloads" ||
-      page.startsWith("module/") ||
-      page === "certificates" ||
-      page === "gitops") &&
-    networkQuery.has("item");
-  const parentURL = inventoryURL(page, networkQuery);
-  const detail = itemPage
-    ? networkQuery.get("item") || "Resource"
-    : page === "vms"
-      ? networkQuery.get("vm") || ""
-      : observePage
-        ? networkQuery.get("name") ||
-          networkQuery.get("pod") ||
-          networkQuery.get("node") ||
-          networkQuery.get("scope") ||
-          ""
-        : operationsPage
-          ? operationsDetail || ""
-          : storagePage
-            ? storageDetail || ""
-            : page === "ingresses"
-              ? networkQuery.get("ingress") || ""
-              : page === "certificates"
-                ? networkQuery.get("certificate") ||
-                  networkQuery.get("request") ||
-                  networkQuery.get("issuer") ||
-                  (networkQuery.get("create") === "advanced"
-                    ? "Request certificate"
-                    : networkQuery.get("create") === "csr"
-                      ? "Submit signing request"
-                      : "")
-                : page === "load-balancers"
-                  ? lbLocation().name
-                  : group
-                    ? groupTitle || (group === "new" ? "Create group" : "Group")
-                    : page === "namespaces"
-                      ? namespace
-                      : page === "dns"
-                        ? networkQuery.get("record") || ""
-                        : "";
-  useEffect(() => {
-    const change = (event: HashChangeEvent) => {
-      const previous = new URL(event.oldURL).hash;
-      const old = routeFor(previous),
-        next = routeFor(location.hash);
-      if (old.group !== next.group || old.namespace !== next.namespace) {
-        if (
-          dirty.current === "busy" ||
-          (dirty.current === true &&
-            !window.confirm("Discard unsaved security group changes?"))
-        ) {
-          window.history.replaceState(window.history.state, "", previous);
-          return;
-        }
-        dirty.current = false;
-        setGroupTitle("");
-        setTemplate(false);
-      }
-      setRoute({ ...next, navKey: location.hash });
-      setSheet(
-        intent.current?.hash === location.hash ? intent.current.sheet : null,
-      );
-      intent.current = null;
-      setMenu(false);
-      setNotice(
-        nextNotice.current?.hash === location.hash
-          ? nextNotice.current.message
-          : "",
-      );
-      nextNotice.current = null;
-    };
-    window.addEventListener("hashchange", change);
-    return () => window.removeEventListener("hashchange", change);
-  }, []);
-  useEffect(() => {
-    document.title =
-      (detail ? detail + " · " : "") +
-      (pages[page] ?? page.slice(7)) +
-      " · " + brand.name;
-  }, [page, detail, brand.name]);
-  useEffect(() => {
-    if (!menu) return;
-    const narrow = window.matchMedia("(max-width: 760px)");
-    const dismiss = () => setMenu(false);
-    const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismiss();
-    };
-    closeNav.current?.focus();
-    narrow.addEventListener("change", dismiss);
-    window.addEventListener("keydown", close);
-    return () => {
-      narrow.removeEventListener("change", dismiss);
-      window.removeEventListener("keydown", close);
-      if (narrow.matches) openNav.current?.focus();
-    };
-  }, [menu]);
   const {
     session, sessionRevision, enabled, arrive, handover, ended, signIn, finishHandover,
     sessionKey, readScope, clusterID, actor,
@@ -629,45 +483,7 @@ function App() {
   const activeItem = itemPage
     ? resolveResource(page, networkQuery, s, mod.data?.items || [])
     : undefined;
-  // The catalogue updates filters with replaceState. Read the live hash at selection time.
-  function navigate(hash: string, message = "") {
-    setSheet(null);
-    if (hash === location.hash) {
-      setNotice(message);
-      return;
-    }
-    nextNotice.current = { hash, message };
-    location.hash = hash;
-  }
-  useEffect(() => {
-    const row = returnRow.current;
-    if (!row || row.hash !== location.hash || !result.data) return;
-    returnRow.current = null;
-    const match = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-resource-id]"),
-    ).find((b) => b.dataset.resourceId === row.id);
-    if (match) {
-      match.focus({ preventScroll: true });
-      window.scrollTo(0, row.scroll);
-    }
-  }, [route.navKey, result.data]);
-  const go = (p: Page, ns = namespace) => {
-    setMenu(false);
-    setSheet(null);
-    location.hash = "/" + p + namespaced(ns);
-  };
-  const pick = (selection: Selection, message = "") => {
-    const destination = selection.type === "module" ? page : selection.type;
-    const q =
-      destination === page
-        ? new URLSearchParams(location.hash.split("?")[1])
-        : new URLSearchParams(namespaced(namespace));
-    const id = (document.activeElement as HTMLElement | null)?.dataset
-      ?.resourceId;
-    if (id)
-      returnRow.current = { hash: location.hash, id, scroll: window.scrollY };
-    navigate(resourceURL(destination, selection, q), message);
-  };
+  useReturnFocus(returnRow, route.navKey, result.data);
   function diskDone(message: string, disk?: KnownDisk, removed = false) {
     refreshInventory();
     let q =
