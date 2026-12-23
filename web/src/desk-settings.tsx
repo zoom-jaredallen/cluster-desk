@@ -572,10 +572,18 @@ function Administration({
     d = r.data;
   const [showRemote, selectRemote] = useState(false);
   const remote = d?.remote;
-  useVisibleRefresh(
-    section === "backups" && remote ? (remote.busy ? 2000 : 15000) : 0,
-    () => { if (!r.busy) bump((x) => x + 1); },
-  );
+  // Leave active verifications responsive. Back off only while the
+  // remote inventory stays idle, resetting on a change or manual refresh.
+  const watching = section === "backups" && !!remote;
+  const [interval, setIntervalMs] = useState(15000);
+  useEffect(() => {
+    setIntervalMs(15000);
+  }, [watching, revision, remote?.busy, remote?.checkedAt, remote?.error]);
+  useVisibleRefresh(watching ? (remote.busy ? 2000 : interval) : 0, () => {
+    if (r.busy) return;
+    if (!remote?.busy) setIntervalMs((ms) => Math.min(60000, ms * 2));
+    bump((x) => x + 1);
+  });
   const [draft, edit] = useState<DeskPolicy>(),
     [restore, open] = useState(false),
     [file, pick] = useState<File>(),
