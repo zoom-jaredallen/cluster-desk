@@ -1,7 +1,7 @@
 {{- include "cluster-desk.quickstart" . -}}
 {{- with .Values.quickstart.host }}
 {{- $name := include "cluster-desk.name" $ }}
-# TLS ends at the ingress controller with its default certificate.
+# TLS ends at the ingress controller.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -18,6 +18,9 @@ spec:
   tls:
     - hosts:
         - {{ . | quote }}
+      {{- with $.Values.quickstart.tlsSecretName }}
+      secretName: {{ . | quote }}
+      {{- end }}
   rules:
     - host: {{ . | quote }}
       http:

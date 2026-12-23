@@ -51,7 +51,7 @@ helm upgrade --install cluster-desk ./cluster-desk-1.5.0-rc.64.tgz \
   --set quickstart.host=pi5.local --wait --timeout 5m
 ```
 
-The install output prints the address, `https://pi5.local`. Open it to create the administrator account. No code is needed. The browser warns about the certificate because Traefik serves its own default certificate. Continue past the warning once, or add a trusted certificate later.
+The install output prints the address, `https://pi5.local`. Open it to create the administrator account. No code is needed. By default Traefik serves its default certificate. Verify that the certificate is trusted for the host before signing in.
 
 `quickstart.host` turns on:
 
@@ -70,6 +70,25 @@ The host must resolve to the node. A `.local` name needs mDNS on the node, for e
 - Installs without `quickstart.host` keep requiring a setup code. Only quickstart sets `CLUSTERDESK_OPEN_SETUP`.
 
 `helm uninstall` keeps the claim, so the accounts survive a reinstall. Delete the `cluster-desk-data` claim for a fresh start.
+
+### Retain an existing ingress certificate
+
+From RC86, set `quickstart.tlsSecretName` to the name of an existing `kubernetes.io/tls` Secret in the release namespace that covers `quickstart.host`. Helm renders the name in the Ingress only. Leave `tls.secretName` empty because it enables HTTPS inside the pod and is incompatible with quickstart. The chart never creates or reads the certificate.
+
+If the Ingress was patched by hand, capture its reference **before the first upgrade**. Check the cluster context, host and namespace. For a release and namespace both named `cluster-desk`, use the verified new chart and matching image digest.
+
+```sh
+kubectl config current-context
+kubectl -n cluster-desk get ingress cluster-desk
+tls_name=$(kubectl -n cluster-desk get ingress cluster-desk -o jsonpath='{.spec.tls[0].secretName}')
+test -n "$tls_name" && helm upgrade cluster-desk "$chart" -n cluster-desk --reuse-values \
+  --set-string quickstart.tlsSecretName="$tls_name" --set-string image.digest="$digest" --wait
+kubectl -n cluster-desk get ingress cluster-desk -o jsonpath='{.spec.tls[0].secretName}'
+```
+
+Confirm the reference matches and verify HTTPS in the browser. Subsequent upgrades can reuse these values. For GitOps, store the Secret name in the release values. An empty name selects the controller default.
+
+Before rolling back, check `helm history`. A revision with the same configured name restores it automatically. RC85 and earlier omit this field. After rollback to an older chart, restore the saved reference on the verified Ingress and recheck HTTPS before signing in.
 
 ## Access and identity
 

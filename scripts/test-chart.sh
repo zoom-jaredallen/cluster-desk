@@ -154,6 +154,30 @@ if grep -Fq CLUSTERDESK_OPEN_SETUP "$out/accounts"; then
   echo 'Only quickstart may open setup without a code' >&2
   exit 1
 fi
+# A site certificate changes only the Ingress TLS entry. Replay the saved
+# values with upgrade semantics and check the default on explicit removal.
+if grep -q 'secretName:' "$out/quickstart"; then echo 'Unexpected default TLS Secret' >&2; exit 1; fi
+cat >"$out/site.yaml" <<'SITE'
+quickstart:
+  host: pi5.example.test
+  tlsSecretName: pi5.example-tls
+SITE
+awk '{print} /^        - "pi5.example.test"$/ {print "      secretName: \"pi5.example-tls\""}' "$out/quickstart" >"$out/expected"
+grep -q '^      secretName: "pi5.example-tls"$' "$out/expected"
+helm template desk "$chart" -n lab -f "$values" -f "$out/site.yaml" >"$out/site"
+diff -u "$out/expected" "$out/site"
+helm template desk "$chart" -n lab -f "$values" -f "$out/site.yaml" --is-upgrade >"$out/reused"
+diff -u "$out/site" "$out/reused"
+helm template desk "$chart" -n lab -f "$values" -f "$out/site.yaml" --set-string quickstart.tlsSecretName= --is-upgrade >"$out/reset"
+diff -u "$out/quickstart" "$out/reset"
+if helm template desk "$chart" --set-string quickstart.tlsSecretName=desk-tls >/dev/null 2>&1; then
+  echo 'A quickstart certificate requires a host' >&2; exit 1
+fi
+for bad in 'Bad_Name' 'desk..tls' 'ns/tls' '-tls' 'tls-' false 123 "$(printf '%0254d' 1)"; do
+  if helm template desk "$chart" "${quick[@]}" --set "quickstart.tlsSecretName=$bad" >/dev/null 2>&1; then
+    echo "Unexpected acceptance of quickstart.tlsSecretName=$bad" >&2; exit 1
+  fi
+done
 # helm template omits NOTES, so render it through tpl in a throwaway copy.
 cp -R deploy/chart "$out/notes-chart"
 cp deploy/chart/templates/NOTES.txt "$out/notes-chart/notes.tpl"
@@ -163,6 +187,10 @@ for value in 'https://pi5.example.test\n' 'kubectl -n lab rollout restart deploy
   grep -Fq "$value" "$out/quick-notes" || { echo "Quickstart notes must include $value" >&2; exit 1; }
 done
 if grep -Fq 'cd-setup-' "$out/quick-notes"; then echo 'Quickstart notes must not print a code' >&2; exit 1; fi
+helm template desk "$out/notes-chart" -n lab -f "$values" -f "$out/site.yaml" >"$out/site-notes"
+grep -Fq 'TLS Secret pi5.example-tls' "$out/site-notes"
+grep -Fq 'The ingress uses its default certificate' "$out/quick-notes"
+if grep -Fq 'The ingress uses its default certificate' "$out/site-notes"; then echo 'Unexpected default certificate note for site TLS' >&2; exit 1; fi
 for setting in quickstart.host=Bad_Host managed.enabled=true,managed.authentication=ingress tls.secretName=desk-tls proxyViewerUser=reader \
   'env[0].name=CLUSTERDESK_PUBLIC_URL,env[0].value=https://other.example'; do
   if helm template desk "$chart" -f "$values" "${quick[@]}" --set "$setting" >/dev/null 2>&1; then

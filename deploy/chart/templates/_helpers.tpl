@@ -37,8 +37,17 @@ top of every template and changes the shared values once.
 */}}
 {{- define "cluster-desk.quickstart" -}}
 {{- $q := .Values.quickstart -}}
+{{- if and (hasKey $q "tlsSecretName") (not (kindIs "string" $q.tlsSecretName)) -}}
+{{- fail "quickstart.tlsSecretName must be a string" -}}
+{{- end -}}
+{{- if and $q.tlsSecretName (not $q.host) -}}
+{{- fail "quickstart.tlsSecretName requires quickstart.host" -}}
+{{- end -}}
 {{- if and $q.host (not (hasKey .Values "__quickstart")) -}}
 {{- $_ := set .Values "__quickstart" true -}}
+{{- if and $q.tlsSecretName (or (gt (len $q.tlsSecretName) 253) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $q.tlsSecretName))) -}}
+{{- fail "quickstart.tlsSecretName must be a lowercase DNS subdomain up to 253 characters" -}}
+{{- end -}}
 {{- if not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$" $q.host) -}}
 {{- fail "quickstart.host must be a lowercase DNS name such as pi5.local" -}}
 {{- end -}}

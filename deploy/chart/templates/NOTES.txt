@@ -5,9 +5,13 @@ Cluster Desk is installed. Open this address to create your account:
 
   https://{{ . }}
 
-Your browser will say the connection is not private. That is expected:
-the cluster made its own certificate. Choose "Show details" or "Advanced",
-then continue to {{ . }}.
+{{- with $.Values.quickstart.tlsSecretName }}
+
+The ingress uses TLS Secret {{ . }}. Verify the certificate for this host.
+{{- else }}
+
+The ingress uses its default certificate. Verify it before signing in.
+{{- end }}
 
 Account setup stays open for 30 minutes. If it times out, restart the
 computer, or run:

@@ -11,6 +11,9 @@ quickstart:
   host: ""
   # Empty uses the cluster's default IngressClass (Traefik on K3s).
   ingressClassName: ""
+  # Existing kubernetes.io/tls Secret in this namespace. Leave empty for
+  # the ingress controller's default certificate.
+  tlsSecretName: ""
   # NetworkPolicy peer for the ingress controller. The default matches K3s Traefik.
   ingressPeer:
     namespaceSelector:
