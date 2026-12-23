@@ -537,7 +537,10 @@ function App() {
   const launcherURL =
     enabled && page === "apps" && operationsEnabled &&
     (session.data?.mode !== "managed" || manageApps)
-      ? "/api/v1/launcher" + namespaced(namespace)
+      ? "/api/v1/launcher" + namespaced(namespace) +
+        (canReadInstallations(session.data)
+          ? (namespace ? "&" : "?") + "includeInstallations=true"
+          : "")
       : "";
   const launcher = useData<LauncherInventory>(launcherURL, revision, readScope);
   // Keep the display name when navigating away from the launcher. Never use
