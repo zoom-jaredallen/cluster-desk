@@ -1,5 +1,29 @@
 # Cluster Desk qualification · 23 December 2026
 
+## 1.5 RC85 guided NetworkPolicy configuration
+
+23 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.85) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/73bf3dc8990e22739a2a5111771d5cd35961e2fc) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51268462319) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51268469732) · [Lab qualification](candidate-qualification.md#15-rc85-guided-networkpolicy-configuration)
+
+The tagged source passed `make verify-development`, including 318 browser tests, 67 frontend unit tests, certificate and developer preview tests, Go race checks, API and chart validation. Both native image and developer kit builds passed. The independent report matched the workflow. The Darwin ARM64 kit passed the external starter and preview checks. All eight hosted assets matched the verified files.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `a6b051c5e2e359c31af87c30ce20151dfb8442a6614a15e7aec155c838fdacc0` |
+| amd64 | `89921fe8a018a09ac9d11e4f13e64570bca07bd0ddcfc5bd4700567c67b6d6df` |
+| arm64 | `76f636b1823b324b76618a9f15011d593b278c18b2d0885ca1ea72790a9db9dd` |
+| cluster-desk-1.5.0-rc.85.tgz | `0cb1a1f578d18a1d9b964ed5bbb5c582a518d3db69225a289103d5528b26c515` |
+| cluster-desk-values.yaml | `c0cfc7ec6800e4fb29afc0db17178f1392fefbf4043631c60e90eddbe38cb632` |
+| deskapp-darwin-amd64.tar.gz | `f390f9db8fe2e58a4a77ef7ab2d92e3e6b1a1c75641bef999edb9a3cb43c3570` |
+| deskapp-darwin-arm64.tar.gz | `56bd404ee60f1c73c61f9ea4a75ba838d0fe8327646e1fb8f9f83a1c8ca0b4ea` |
+| deskapp-linux-amd64.tar.gz | `b28b21ff5ded92341ab063cd4a12fdb7b3c2020579d608374c0db3aca41fcc77` |
+| deskapp-linux-arm64.tar.gz | `7c1006ce5ab94a9a2a6e85ba7c9296c3339d43e28a0d23438c04732c8a1789b5` |
+| offline-amd64.tar.gz | `afdc8e34adbae05b9885740e744eae10fc8a35427b8a4bc8cca92e174a239402` |
+| offline-arm64.tar.gz | `7084246bc3a66faed37a5a9652516eaa97ea51f18cea11d03184484434645cf8` |
+
+**Kubelab** deployed Helm revision 185 on ARM64. Revert the [GitOps chart and image pins](https://github.com/zoom-jaredallen/kubelab/commit/8938bd93d42a6c6558e92e3fe54d8024a865997a) together to recover RC84. The [Headlamp admission exception](https://github.com/zoom-jaredallen/kubelab/commit/c78945dc93db5eb01a8cfaf27823ed9eb5de15ba) is independent. Remove any matching rule before reverting that exception so admission still permits cleanup.
+
+**Pi5** deployed Helm revision 8 on ARM64 with the existing values and NVMe volume. For recovery, roll back to revision 7 and check the site-specific ingress TLS Secret reference and HTTPS.
+
 ## 1.5 RC84 guided NetworkPolicy checks
 
 23 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.84) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/38ec0345ce4abf79012df3a78f7e70a237a03b7e) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51239090069) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51239097284) · [Lab qualification](candidate-qualification.md#15-rc84-guided-networkpolicy-checks)

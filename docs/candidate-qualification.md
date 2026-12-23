@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC85 guided NetworkPolicy configuration
+
+23 December 2026 AEDT · [Release evidence and recovery](validation.md#15-rc85-guided-networkpolicy-configuration) · [Guided access checks](development/app-marketplace/helm-access.md#rc85-lab-review--23-december-2026)
+
+| Check | Kubelab | Pi5 |
+| --- | --- | --- |
+| Deployed console | Flux reached revision 185. The console ran on a Radxa CM5. All seven nodes were Ready. | Helm reached revision 8 on the Raspberry Pi 5. The upgrade script restored the TLS Secret reference omitted by the quickstart chart. Signed-in Chrome verified HTTPS. |
+| Guided access | Light and dark Chromium sessions detected the restriction, reviewed, applied, rediscovered and removed the approved Headlamp rule. Traefik admission remained blocked. NodePort and LoadBalancer passed review only. | Signed-in Chrome showed the existing private Headlamp with no unnecessary policy action. An isolated restricted installation on the candidate demonstrated denied → HTTP 200 → denied in both themes. |
+| Marketplace | All 12 installation IDs survived. Discover had zero changed pixels at 1212 × 1688 compared with RC84. | The Preview file matched the expected hash. The hero, category links and application grid loaded. All 15 visible images decoded. |
+
+Both consoles showed 13 catalog entries and 12 install actions. Plex remained pending. Both pods ran the verified image with zero restarts. PVC identities, sampled permissions, scheduled job suspension settings and Headlamp ownership, endpoints and private Service matched the baseline. Headlamp’s page and JavaScript hashes matched over loopback. No new LAN route was published.
+
 ## 1.5 RC84 guided NetworkPolicy checks
 
 23 December 2026 AEDT · [Release evidence and recovery](validation.md#15-rc84-guided-networkpolicy-checks) · [Assessment rules](development/app-marketplace/helm-access.md#guided-networkpolicy-checks--rc84)
