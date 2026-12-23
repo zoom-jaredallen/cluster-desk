@@ -3,6 +3,7 @@ package app
 import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	m "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	virt "kubevirt.io/api/core/v1"
 	pool "kubevirt.io/api/pool/v1beta1"
 	"maps"
@@ -35,8 +37,21 @@ type lbBinding struct {
 	selector, labels map[string]string
 	ports            [][]virt.Port
 	template         *virt.VirtualMachine
-	members          []string
+	members          []lbMember
 	scaledToZero     bool
+}
+
+// Exported fields are part of the review token. A recreated pod or owner
+// invalidates confirmation even when the new object has the same name.
+type lbMember struct {
+	Pod, Owner       string
+	PodUID, OwnerUID types.UID
+}
+
+func (b *lbBinding) sortMembers() {
+	slices.SortFunc(b.members, func(a, b lbMember) int {
+		return cmp.Or(cmp.Compare(a.Pod, b.Pod), cmp.Compare(a.PodUID, b.PodUID), cmp.Compare(a.Owner, b.Owner), cmp.Compare(a.OwnerUID, b.OwnerUID))
+	})
 }
 
 func (s *Server) lbInventory(ctx context.Context, h *http.Client, ns string) (*lbInventory, error) {
@@ -251,9 +266,9 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 			return fail(bad)
 		}
 		b.ports = append(b.ports, ports)
-		b.members = append(b.members, i.Name+" / "+string(i.UID)+" / "+string(pod.UID))
+		b.members = append(b.members, lbMember{Pod: pod.Name, PodUID: pod.UID, Owner: i.Name, OwnerUID: i.UID})
 	}
-	slices.Sort(b.members)
+	b.sortMembers()
 	b.target.Summary += fmt.Sprintf(" · %d matching launchers", len(b.members))
 	return b
 }

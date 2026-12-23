@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -70,6 +71,13 @@ func TestHelmAccessMetadata(t *testing.T) {
 }
 
 func TestApplicationAccessLifecycle(t *testing.T) {
+	for _, n := range []int{1, 100} {
+		t.Run(fmt.Sprintf("%d_workloads", n), func(t *testing.T) { exerciseApplicationAccess(t, n, false) })
+	}
+	t.Run("two_replicas", func(t *testing.T) { exerciseApplicationAccess(t, 1, true) })
+}
+
+func exerciseApplicationAccess(t *testing.T, numDeployments int, twoReplicas bool) {
 	const ns = "lab"
 	const core = "/api/v1/namespaces/lab/"
 	const workloads = "/apis/apps/v1/namespaces/lab/"
@@ -98,6 +106,23 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 	ep := discovery.EndpointSlice{ObjectMeta: meta("slice", "ep"), Endpoints: []discovery.Endpoint{{Addresses: []string{"10.0.0.1"}, Conditions: discovery.EndpointConditions{Ready: &controller}, TargetRef: &v1.ObjectReference{Kind: "Pod", Namespace: ns, UID: "pod", Name: "web"}}}}
 	ep.OwnerReferences = owner("Service", "media", "svc")
 	ep.OwnerReferences[0].APIVersion = "v1"
+	pods := []v1.Pod{pod}
+	var extraReads int32
+	if twoReplicas {
+		n := int32(2)
+		d.Spec.Replicas = &n
+		d.Status = apps.DeploymentStatus{Replicas: n, UpdatedReplicas: n, AvailableReplicas: n}
+		pods[0].Status.PodIPs = []v1.PodIP{{IP: "10.0.0.1"}}
+		second := pod.DeepCopy()
+		second.Name, second.UID = "web2", "pod2"
+		second.Status.PodIPs = []v1.PodIP{{IP: "10.0.0.2"}}
+		pods = append(pods, *second)
+		backend := ep.Endpoints[0].DeepCopy()
+		backend.Addresses = []string{"10.0.0.2"}
+		backend.TargetRef.Name, backend.TargetRef.UID = second.Name, second.UID
+		ep.Endpoints = append(ep.Endpoints, *backend)
+		extraReads = 1
+	}
 	admin := principal{actor: "owner", role: "administrator"}
 	scope := applicationScope{"cluster", ns, "ns", admin.actor, "managed"}
 	rec := newApplicationRecord(scope, client.ApplicationConfirmation{Intent: client.ApplicationIntent{Name: "media"}, IdempotencyKey: deskID()})
@@ -105,11 +130,27 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 	rec.HTTPPort = 80
 	rec.SpecDigest = a.Digest(map[string]any{"chart": "media"})
 	rec.Objects = []string{"Deployment/media", "Service/media"}
-	rec.Fingerprints = map[string]string{"Deployment/media": workloadFingerprint(d.Spec.Template, d.Spec.Selector, nil), "Service/media": serviceFingerprint(&private)}
+	rec.Fingerprints = map[string]string{"Deployment/media": workloadFingerprint(d.Spec.Template, d.Spec.Selector, d.Spec.Replicas), "Service/media": serviceFingerprint(&private)}
 	rec.UIDs = map[string]string{"Deployment/media": "u", "Service/media": "svc"}
+	deployments := []apps.Deployment{d}
+	for i := 1; i < numDeployments; i++ {
+		name := fmt.Sprintf("other-%d", i)
+		unrelated := apps.Deployment{ObjectMeta: meta(name, name)}
+		unrelated.Spec.Template.Labels = map[string]string{"app": name}
+		deployments = append(deployments, unrelated)
+	}
+	var reads, repeatedOwners atomic.Int32
+	checkReads := func(stage string, want int32) {
+		t.Helper()
+		n, dup := reads.Load(), repeatedOwners.Load()
+		t.Logf("%s: %d reads, %d repeated owner GETs", stage, n, dup)
+		if n != want || dup != 0 {
+			t.Errorf("%s: want %d reads without repeated owner GETs", stage, want)
+		}
+	}
 	var created v1.Service
 	var writes, deletes, policyReads int
-	var replaceDuringAdmission bool
+	var replaceDuringAdmission, partialOwners bool
 	const np = "/apis/networking.k8s.io/v1/namespaces/lab/networkpolicies"
 	base := netv1.NetworkPolicy{ObjectMeta: meta("private", "base"), Spec: netv1.NetworkPolicySpec{PodSelector: m.LabelSelector{MatchLabels: map[string]string{"injected": "yes"}}}}
 	var rule netv1.NetworkPolicy
@@ -117,6 +158,9 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 	var policyWrites, policyDeletes, dry int
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == "GET" {
+			reads.Add(1)
+		}
 		out := json.NewEncoder(w)
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/namespaces/lab":
@@ -127,17 +171,24 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 			w.WriteHeader(404)
 			fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","reason":"NotFound","code":404}`)
 		case "GET " + workloads + "deployments":
-			out.Encode(apps.DeploymentList{Items: []apps.Deployment{d}})
+			out.Encode(apps.DeploymentList{Items: deployments})
 		case "GET " + workloads + "deployments/media":
 			out.Encode(d)
 		case "GET " + workloads + "replicasets":
-			out.Encode(apps.ReplicaSetList{Items: []apps.ReplicaSet{rs}})
+			list := apps.ReplicaSetList{Items: []apps.ReplicaSet{rs}}
+			if partialOwners {
+				list.Continue = "stuck"
+			}
+			out.Encode(list)
 		case "GET " + workloads + "replicasets/rs":
+			repeatedOwners.Add(1)
 			out.Encode(rs)
 		case "GET " + core + "pods":
-			out.Encode(v1.PodList{Items: []v1.Pod{pod}})
+			out.Encode(v1.PodList{Items: pods})
 		case "GET " + core + "pods/web":
-			out.Encode(pod)
+			out.Encode(pods[0])
+		case "GET " + core + "pods/web2":
+			out.Encode(pods[1])
 		case "GET " + core + "services/media":
 			out.Encode(private)
 		case "GET " + core + "services/media-access":
@@ -340,11 +391,17 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 		call(409)
 		drift = false
 		call(409)
+		reads.Store(0)
+		repeatedOwners.Store(0)
 		confirm()
+		checkReads("policy review", 16+extraReads)
+		reads.Store(0)
+		repeatedOwners.Store(0)
 		if policyWrites != 0 {
 			t.Fatal("review mutated policies")
 		}
 		call(200)
+		checkReads("policy confirm", 32+2*extraReads)
 		if policyWrites != 1 || len(rule.Spec.Ingress) != 1 || len(rule.Spec.Ingress[0].From) != 1 || rule.Spec.Ingress[0].Ports[0].Port.IntVal != 8096 || rule.Spec.PodSelector.MatchLabels["app"] != "media" || rule.OwnerReferences[0].UID != "u" {
 			t.Fatal("incorrect grant")
 		}
@@ -448,6 +505,18 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 		in.Token, in.Expires, in.ConfirmName = review.Token, &review.Expires, in.Name
 		return in
 	}
+	old := confirm("POST", change)
+	partialOwners = true
+	call("POST", old, 502)
+	partialOwners = false
+	rs.UID = "different"
+	call("POST", old, 409)
+	rs.UID = "rs"
+	if twoReplicas {
+		pods[1].Labels["app"] = "other"
+		call("POST", old, 409)
+		pods[1].Labels["app"] = "media"
+	}
 	tampered := confirm("POST", change)
 	tampered.Type = "LoadBalancer"
 	call("POST", tampered, 409)
@@ -472,7 +541,14 @@ func TestApplicationAccessLifecycle(t *testing.T) {
 			swapped.Token, swapped.Expires, swapped.ConfirmName = "", nil, ""
 			call("POST", swapped, 409)
 		}
-		call("POST", confirm("POST", change), 200)
+		reads.Store(0)
+		repeatedOwners.Store(0)
+		reviewed := confirm("POST", change)
+		checkReads(kind+" review", 15+extraReads)
+		reads.Store(0)
+		repeatedOwners.Store(0)
+		call("POST", reviewed, 200)
+		checkReads(kind+" confirm", 30+2*extraReads)
 		if created.Spec.Ports[0].Port != int32(change.Ports[0].Port) || created.Spec.Ports[0].TargetPort.IntVal != 8096 {
 			t.Fatal("unexpected listener or backend port")
 		}

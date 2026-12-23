@@ -126,6 +126,12 @@ func inspectApplicationOwner(rec applicationRecord, obj *u.Unstructured) applica
 }
 
 func observeApplication(ctx context.Context, k *kube.Clients, rec applicationRecord) (applicationRecord, error) {
+	return rec.observe(ctx, k, nil)
+}
+
+// A guided access plan supplies its complete, namespace-scoped ReplicaSet
+// list. Other observations use direct reads. Neither path persists the list.
+func (rec applicationRecord) observe(ctx context.Context, k *kube.Clients, owners map[string]meta.ObjectMeta) (applicationRecord, error) {
 	d, err := k.Dynamic()
 	if err != nil {
 		return rec, kube.E(503, "Controller unavailable")
@@ -155,7 +161,7 @@ func observeApplication(ctx context.Context, k *kube.Clients, rec applicationRec
 		if rec.Operation.State != "reconciling" || !fluxReady(obj) || field(obj.Object, "status", "lastAttemptedRevisionDigest") != rec.Flux.Manifest {
 			return rec, nil
 		}
-		return observePrivateInventory(ctx, k, rec)
+		return observePrivateInventory(ctx, k, rec, owners)
 	}
 	rec = inspectApplicationOwner(rec, obj)
 	if rec.Operation.State == "investigate" {
@@ -173,7 +179,7 @@ func observeApplication(ctx context.Context, k *kube.Clients, rec applicationRec
 		return rec, kube.E(503, "Verify controller overrides before relying on this operation")
 	}
 	if rec.Operation.State == "reconciling" {
-		return observePrivateInventory(ctx, k, rec)
+		return observePrivateInventory(ctx, k, rec, owners)
 	}
 	return rec, nil
 }

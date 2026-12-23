@@ -223,7 +223,7 @@ func matchesControllerArchive(cm *core.ConfigMap, rec applicationRecord) bool {
 	return err == nil && len(raw) > 0 && "sha256:"+deskDigest(raw) == rec.ArchiveDigest
 }
 
-func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicationRecord) (applicationRecord, error) {
+func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicationRecord, owners map[string]meta.ObjectMeta) (applicationRecord, error) {
 	ns := rec.Scope.Namespace
 	api, err := k.CoreV1()
 	if err != nil {
@@ -508,11 +508,15 @@ func observePrivateInventory(ctx context.Context, k *kube.Clients, rec applicati
 							if !matchesPrivateExecution(deployment.Spec.Template.Spec, pod.Spec) || pod.UID != ref.UID || pod.DeletionTimestamp != nil || rs == nil || rs.Kind != "ReplicaSet" || rs.APIVersion != "apps/v1" || !kube.Name(rs.Name) {
 								return drift("Service/" + service.Name)
 							}
-							replica, e := workloads.ReplicaSets(ns).Get(ctx, rs.Name, meta.GetOptions{})
-							if e != nil {
-								return rec, kube.SDKError(e)
+							replica := owners[rs.Name]
+							if owners == nil {
+								live, e := workloads.ReplicaSets(ns).Get(ctx, rs.Name, meta.GetOptions{})
+								if e != nil {
+									return rec, kube.SDKError(e)
+								}
+								replica = live.ObjectMeta
 							}
-							if rs.UID == "" || rs.UID != replica.UID || replica.DeletionTimestamp != nil || !meta.IsControlledBy(replica, deployment) {
+							if rs.UID == "" || replica.UID != rs.UID || replica.Name != rs.Name || replica.Namespace != ns || replica.DeletionTimestamp != nil || !meta.IsControlledBy(&replica, deployment) {
 								return drift("Service/" + service.Name)
 							}
 							verifiedPods[uid] = pod

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"slices"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
 	apps "k8s.io/api/apps/v1"
@@ -39,9 +38,7 @@ func lbGuestKind(kind string) bool {
 func (s *Server) lbInventoryFor(ctx context.Context, h *http.Client, ns, kind string) (*lbInventory, error) {
 	switch {
 	case lbWorkloadKind(kind):
-		if s.Modules.Enabled("workloads") {
-			return s.lbWorkloadInventory(ctx, h, ns)
-		}
+		return s.enabledWorkloadInventory(ctx, h, ns)
 	case lbGuestKind(kind):
 		if s.Modules.Enabled("vms") {
 			return s.lbInventory(ctx, h, ns)
@@ -50,6 +47,13 @@ func (s *Server) lbInventoryFor(ctx context.Context, h *http.Client, ns, kind st
 		return nil, kube.E(409, "Choose a Deployment, StatefulSet, VM or pool.")
 	}
 	return nil, kube.E(404, "Target feature disabled.")
+}
+
+func (s *Server) enabledWorkloadInventory(ctx context.Context, h *http.Client, ns string) (*lbInventory, error) {
+	if !s.Modules.Enabled("workloads") {
+		return nil, kube.E(404, "Target feature disabled.")
+	}
+	return s.lbWorkloadInventory(ctx, h, ns)
 }
 
 func (s *Server) lbWorkloadInventory(ctx context.Context, h *http.Client, ns string) (*lbInventory, error) {
@@ -223,13 +227,13 @@ func (a *lbInventory) workloadBinding(b lbBinding, release string) lbBinding {
 			continue
 		}
 		member := pod.UID != "" && lbAppsOwner(pod, kind, &w)
-		parentUID := w.UID
+		parent := &w.ObjectMeta
 		if kind == "Deployment" {
 			member = false
 			if ref := m.GetControllerOf(pod); ref != nil {
 				if rs, ok := a.replicaSets[ref.Name]; ok {
 					member = pod.UID != "" && lbAppsOwner(pod, "ReplicaSet", &rs) && lbAppsOwner(&rs, kind, &w)
-					parentUID = rs.UID
+					parent = &rs
 				}
 			}
 		}
@@ -241,10 +245,10 @@ func (a *lbInventory) workloadBinding(b lbBinding, release string) lbBinding {
 			return fail("The workload selector does not match pod " + pod.Name + ".")
 		}
 		if match {
-			b.members = append(b.members, pod.Name+" / "+string(pod.UID)+" / "+string(parentUID))
+			b.members = append(b.members, lbMember{Pod: pod.Name, PodUID: pod.UID, Owner: parent.Name, OwnerUID: parent.UID})
 		}
 	}
-	slices.Sort(b.members)
+	b.sortMembers()
 	b.target.Summary = fmt.Sprintf("%d desired · %d matching pods", w.desired, len(b.members))
 	b.scaledToZero = w.desired == 0
 	return b

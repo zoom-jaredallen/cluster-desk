@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -136,7 +135,17 @@ func (e *installationEngine) appAccessPlan(r *http.Request, h *http.Client, k *k
 	if err != nil {
 		return plan, err
 	}
-	rec, pinned, err := e.server.liveAccessRecord(r, k, scope, r.PathValue("id"))
+	prior, err := e.server.accessRecord(scope, r.PathValue("id"))
+	if err != nil {
+		return plan, err
+	}
+	ctx := r.Context()
+	inv, err := e.server.enabledWorkloadInventory(ctx, h, scope.Namespace)
+	if err != nil {
+		return plan, err
+	}
+	pinned := prior.UIDs
+	rec, err := prior.observe(ctx, k, inv.replicaSets)
 	if err != nil {
 		return plan, err
 	}
@@ -146,13 +155,8 @@ func (e *installationEngine) appAccessPlan(r *http.Request, h *http.Client, k *k
 		pinned["Service/"+rec.observedService] != in.ServiceUID || pinned[web.Kind+"/"+web.Name] != in.UID {
 		return plan, accessChanged
 	}
-	ctx := r.Context()
-	inv, err := e.server.lbInventoryFor(ctx, h, scope.Namespace, web.Kind)
-	if err != nil {
-		return plan, err
-	}
 	b := inv.accessBinding(web.Kind, web.Name, rec.Operation.Name)
-	if b.target.Reason != "" || b.target.UID != in.UID || b.target.Version != in.Version || len(b.members) == 0 || len(b.members) != len(rec.observedPods) {
+	if b.target.Reason != "" || b.target.UID != in.UID || b.target.Version != in.Version || !b.matchesPods(rec.observedPods) {
 		return plan, accessChanged
 	}
 	policies, ok := webPolicies(ctx, k, scope.Namespace)
@@ -191,9 +195,6 @@ func (e *installationEngine) appAccessPlan(r *http.Request, h *http.Client, k *k
 	// The first ingress policy isolates a pod. Removing the last one opens
 	// it. Never make either change as a side effect of an access exception.
 	for _, pod := range rec.observedPods {
-		if !slices.ContainsFunc(b.members, func(member string) bool { return strings.HasPrefix(member, pod.Name+" / "+string(pod.UID)+" / ") }) || pod.DeletionTimestamp != nil {
-			return plan, accessChanged
-		}
 		status, _ := webPolicyStatus(scope.Namespace, []*core.Pod{pod}, *web.TargetPort, policies)
 		if status != "restrictedSources" && status != "noMatchingRule" {
 			return plan, kube.E(409, "Every backend pod must already have a separate ingress restriction. Review its policies first.")
