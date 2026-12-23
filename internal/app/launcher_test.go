@@ -160,7 +160,7 @@ func TestLauncherContinuesReleaseLists(t *testing.T) {
 		partial bool
 		want    int
 	}{
-		{"complete", false, 125}, {"cycle", true, 100}, {"missing", true, 100},
+		{"complete", false, 125}, {"cycle", true, 100}, {"missing", true, 100}, {"overflow", true, maxLauncherItems},
 	} {
 		t.Run(tc.last, func(t *testing.T) {
 			var lists, deployments atomic.Int32
@@ -192,6 +192,9 @@ func TestLauncherContinuesReleaseLists(t *testing.T) {
 						return
 					}
 					first, last = 100, 125
+					if tc.last == "overflow" {
+						last, next = maxLauncherItems+1, "third"
+					}
 					if tc.last == "complete" {
 						next = ""
 					}

@@ -70,6 +70,11 @@ func (s *Server) launcher(w http.ResponseWriter, r *http.Request, c *http.Client
 		resource := dyn.Resource(gvr).Namespace(scope)
 		firstPage := true
 		err := evidencePages(ctx, func(ctx context.Context, opts meta.ListOptions) (*unstructured.UnstructuredList, error) {
+			// Stop at the first overflow. A later page cannot restore
+			// completeness or make any of these routes safe to offer.
+			if out.Partial && len(specs) >= maxLauncherItems {
+				return nil, errIncompleteEvidence
+			}
 			opts.LabelSelector = marketLabel
 			firstPage = opts.Continue == ""
 			return resource.List(ctx, opts)
