@@ -148,7 +148,7 @@ func TestGroupReviewedRollout(t *testing.T) {
 	spec := &vm.Spec.Template.Spec
 	spec.Networks = append(spec.Networks, virt.Network{Name: "secondary", NetworkSource: virt.NetworkSource{Multus: &virt.MultusNetwork{NetworkName: "lab/lan"}}})
 	var registry *core.ConfigMap
-	var policies []netv1.NetworkPolicy
+	policies := []netv1.NetworkPolicy{}
 	rejectLabel := true
 	var writes []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -188,9 +188,9 @@ func TestGroupReviewedRollout(t *testing.T) {
 		case "GET " + kv + "virtualmachines":
 			send(virt.VirtualMachineList{Items: []virt.VirtualMachine{vm}})
 		case "GET " + kv + "virtualmachineinstances":
-			send(virt.VirtualMachineInstanceList{})
+			send(virt.VirtualMachineInstanceList{Items: []virt.VirtualMachineInstance{}})
 		case "GET /api/v1/pods":
-			send(core.PodList{})
+			send(core.PodList{Items: []core.Pod{}})
 		case "GET " + np + "networkpolicies":
 			send(netv1.NetworkPolicyList{Items: policies})
 		case "POST " + np + "namespaces/lab/networkpolicies":
