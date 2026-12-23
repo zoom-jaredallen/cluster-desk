@@ -326,3 +326,49 @@ func TestLauncherCombinedInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestLauncherCombinedScopeFailsClosed(t *testing.T) {
+	var checks atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/namespaces/media" {
+			t.Errorf("unexpected lookup: %s", r.URL.Path)
+		}
+		phase := "Active"
+		if checks.Add(1) == 1 {
+			phase = "Terminating"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"kind":"Namespace","apiVersion":"v1","metadata":{"name":"media","uid":"current"},"status":{"phase":%q}}`, phase)
+	}))
+	defer up.Close()
+	desk, activity, err := OpenDesk(filepath.Join(t.TempDir(), "desk"), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer desk.Close()
+	s := Server{Mode: "local", ClusterName: "home", Cluster: &kube.Connection{Base: up.URL}, Desk: desk, Activity: activity}
+	k := kube.NewClients(up.URL, up.Client())
+	check := func(n int32) {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/api/v1/launcher?namespace=media&includeInstallations=true", nil)
+		var inv client.LauncherInventory
+		s.appendApplicationRoutes(req, k, "media", &inv)
+		if !inv.Partial || inv.Installations != nil || checks.Load() != n {
+			t.Fatalf("unexpected scoped result: partial=%v installations=%v checks=%d", inv.Partial, inv.Installations != nil, checks.Load())
+		}
+	}
+	check(1) // Even an empty journal must verify the selected namespace.
+	scope := applicationScope{"home", "media", "current", "local", "local"}
+	if err := activity.db.Update(func(tx state.Tx) error {
+		for range 2 {
+			rec := newApplicationRecord(scope, client.ApplicationConfirmation{Intent: client.ApplicationIntent{Name: "notes"}, IdempotencyKey: deskID()})
+			if err := putRecord(tx, state.Meta, applicationPrefix+rec.Key, rec); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(2) // Duplicate current releases cannot become installable tiles.
+}

@@ -163,10 +163,11 @@ func TestLauncherContinuesReleaseLists(t *testing.T) {
 		{"complete", false, 125}, {"cycle", true, 100}, {"missing", true, 100},
 	} {
 		t.Run(tc.last, func(t *testing.T) {
-			var lists atomic.Int32
+			var lists, deployments atomic.Int32
 			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if strings.Contains(r.URL.Path, "/deployments/") {
+					deployments.Add(1)
 					w.WriteHeader(http.StatusNotFound)
 					fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","code":404}`)
 					return
@@ -218,6 +219,9 @@ func TestLauncherContinuesReleaseLists(t *testing.T) {
 			}
 			if inv.Partial != tc.partial || len(inv.Items) != tc.want || lists.Load() != 2 {
 				t.Fatalf("partial=%v items=%d lists=%d", inv.Partial, len(inv.Items), lists.Load())
+			}
+			if tc.partial && deployments.Load() != 0 || !tc.partial && int(deployments.Load()) != tc.want {
+				t.Fatalf("partial=%v deployment reads=%d", tc.partial, deployments.Load())
 			}
 			for i, app := range inv.Items {
 				if app.Name != fmt.Sprintf("desk-%03d", i) || app.Address != "" || app.Status != "Unknown" {

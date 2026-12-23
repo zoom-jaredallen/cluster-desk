@@ -107,24 +107,27 @@ func (s *Server) launcher(w http.ResponseWriter, r *http.Request, c *http.Client
 			out.Partial = true
 		}
 	}
-	// Do not run the full workspace diagnostics (pods, logs, metrics) per tile.
-	jobs := make(chan int, len(specs))
-	for i := range specs {
-		jobs <- i
-	}
-	close(jobs)
-	var group sync.WaitGroup
-	for range min(4, len(specs)) {
-		group.Go(func() {
-			for i := range jobs {
-				if ctx.Err() != nil {
-					return
+	// A partial list cannot supply addresses. Preserve the metadata and
+	// avoid spending the remaining deadline on unusable route checks.
+	if !out.Partial {
+		jobs := make(chan int, len(specs))
+		for i := range specs {
+			jobs <- i
+		}
+		close(jobs)
+		var group sync.WaitGroup
+		for range min(4, len(specs)) {
+			group.Go(func() {
+				for i := range jobs {
+					if ctx.Err() != nil {
+						return
+					}
+					resolveLaunch(ctx, clients, specs[i], &out.Items[i])
 				}
-				resolveLaunch(ctx, clients, specs[i], &out.Items[i])
-			}
-		})
+			})
+		}
+		group.Wait()
 	}
-	group.Wait()
 	s.appendApplicationRoutes(r, clients, ns, &out)
 	if out.Partial {
 		for i := range out.Items {

@@ -21,6 +21,26 @@ type namespaceCheck struct {
 	key   readScope
 }
 
+// A scoped launcher read must enforce the same live identity and release
+// uniqueness as GET /namespaces/{ns}/management/app-installs, even when
+// the journal contains no records for the selected namespace.
+func (e *installationEngine) scopedInstallations(r *http.Request, k *kube.Clients, ns string) ([]applicationRecord, error) {
+	request := r.Clone(r.Context())
+	request.SetPathValue("ns", ns)
+	scope, err := e.scope(request, k)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := readApplications(e.server.Activity.db, scope, "", "")
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b applicationRecord) int {
+		return cmp.Compare(a.Operation.Name, b.Operation.Name)
+	})
+	return rows, nil
+}
+
 // A journal listing is an observation, never authority to mutate a release.
 // Read the store once, then check only relevant namespace identities outside
 // the transaction. A replacement namespace must never inherit the old records.

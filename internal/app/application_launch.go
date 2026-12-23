@@ -120,11 +120,17 @@ func (s *Server) appendApplicationRoutes(r *http.Request, k *kube.Clients, ns st
 	}
 	// Combined clients need every authorized installation, including releases
 	// with no browser address. Verify their namespaces once, then join routes.
-	filter := wanted
-	if include {
-		filter = func(rec applicationRecord) bool { return ns == "" || rec.Scope.Namespace == ns }
+	var rows []applicationRecord
+	var partial bool
+	var err error
+	switch {
+	case include && ns != "":
+		rows, err = engine.scopedInstallations(r.WithContext(ctx), k, ns)
+	case include:
+		rows, partial, err = engine.accessibleApplications(r.WithContext(ctx), k, nil)
+	default:
+		rows, partial, err = engine.accessibleApplications(r.WithContext(ctx), k, wanted)
 	}
-	rows, partial, err := engine.accessibleApplications(r.WithContext(ctx), k, filter)
 	if err != nil {
 		out.Partial = true
 		return
