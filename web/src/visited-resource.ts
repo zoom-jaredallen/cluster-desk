@@ -36,15 +36,16 @@ export function useVisitedResource(uid?: string) {
 // A workspace may publish its current list for search, never for mutations.
 export type ActiveDirectory = {
   url: string;
+  sampled?: Date;
   certificates?: CertificateList;
   claims?: StorageClaimList;
 };
 export const DirectoryReport = createContext<(value?: ActiveDirectory) => void>(() => {});
-export function useActiveDirectory({ url, certificates, claims }: ActiveDirectory) {
+export function useActiveDirectory({ url, sampled, certificates, claims }: ActiveDirectory) {
   const report = useContext(DirectoryReport);
   useLayoutEffect(() => {
     if (!certificates && !claims) return;
-    report({ url, certificates, claims });
+    report({ url, sampled, certificates, claims });
     return () => report();
-  }, [url, certificates, claims, report]);
+  }, [url, sampled, certificates, claims, report]);
 }

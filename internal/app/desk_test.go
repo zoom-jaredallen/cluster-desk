@@ -224,7 +224,19 @@ func TestDeskPowerIdentityPermissionAndRecovery(t *testing.T) {
 	latest("Unknown")
 	b.Id = deskID()
 	submit()
-	step("Queued")
+	queued := latest("Queued")
+	queued.Task.At = milliseconds(time.Now().Add(-4*time.Minute - 45*time.Second))
+	expiry := time.UnixMilli(int64(queued.Task.At)).Add(5 * time.Minute)
+	transport := s.Cluster.Transport
+	s.Cluster.Transport = powerTransport(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/start") {
+			if d, ok := r.Context().Deadline(); !ok || d.After(expiry) {
+				t.Error("power write can outlive its review")
+			}
+		}
+		return transport.RoundTrip(r)
+	})
+	s.stepPower(context.Background(), queued)
 	step("Requested")
 	latest("Observed")
 	if writes.Load() != 1 {
@@ -366,3 +378,7 @@ func TestProvisioningStopChecksPendingInstanceAndFlux(t *testing.T) {
 		})
 	}
 }
+
+type powerTransport func(*http.Request) (*http.Response, error)
+
+func (f powerTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

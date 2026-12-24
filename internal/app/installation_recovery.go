@@ -60,9 +60,11 @@ func migrateInstallerState(tx state.Tx) error {
 		return nil
 	}
 	var latest ActivityEntry
+	var readErr error
 	tx.Newest(state.Activity, func(_ string, raw []byte) bool {
 		var e ActivityEntry
 		if json.Unmarshal(raw, &e) != nil {
+			readErr = state.ErrArchive
 			return false
 		}
 		if !installerTransition(e) {
@@ -71,6 +73,9 @@ func migrateInstallerState(tx state.Tx) error {
 		latest = e
 		return false
 	})
+	if readErr != nil {
+		return readErr
+	}
 	return putRecord(tx, state.Meta, localInstallerKey, latest)
 }
 

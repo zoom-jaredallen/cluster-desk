@@ -15218,6 +15218,15 @@ test("palette reuses the mounted certificate list only in the matching namespace
   await page.getByRole("option", {name:new RegExp(certificate.name)}).first().waitFor();
   assert.deepEqual(reads, []);
   await input.press("Escape");
+  // A long-lived mounted directory is not proof that the UID is still current.
+  await page.clock.setFixedTime(new Date(Date.now()+60_000));
+  await page.keyboard.press("Control+k");
+  const fresh = page.waitForRequest(r => r.url().endsWith("/certificates?namespace=lab"), {timeout:3000});
+  await page.getByLabel("Search section").selectOption("certificates");
+  await fresh;
+  assert.deepEqual(reads, ["?namespace=lab"]);
+  reads.length = 0;
+  await input.press("Escape");
   await reply("launcher*", {partial:false,items:[]});
   await page.goto(base+"/#/apps?namespace=other");
   await page.getByRole("heading",{name:"Apps",exact:true}).first().waitFor();

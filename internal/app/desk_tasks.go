@@ -353,10 +353,22 @@ func (s *Server) stepPower(ctx context.Context, p powerRecord) {
 		finish("Unknown", "Submission was interrupted. Check Activity before retrying.", 503)
 		return
 	}
-	expired := func() bool { return time.Since(time.UnixMilli(int64(p.Task.At))) > 5*time.Minute }
-	if from == "Queued" && expired() {
+	deadline := time.UnixMilli(int64(p.Task.At)).Add(5 * time.Minute)
+	expired := func() bool {
+		if time.Now().Before(deadline) {
+			return false
+		}
 		finish("Skipped", "Review expired before submission.", 409)
-		return
+		return true
+	}
+	if from == "Queued" {
+		if expired() {
+			return
+		}
+		// Apply the review deadline to preflight, final reads and the write.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
 	}
 	a, e := s.powerAccess(ctx, p)
 	if from == "Requested" {
@@ -367,6 +379,9 @@ func (s *Server) stepPower(ctx context.Context, p powerRecord) {
 		if p.Task.Requested == nil || time.Since(time.UnixMilli(int64(*p.Task.Requested))) > 5*time.Minute {
 			finish("Unknown", "Could not confirm the target state. Check Events before retrying.", 504)
 		}
+		return
+	}
+	if expired() {
 		return
 	}
 	if e != nil {
@@ -395,15 +410,14 @@ func (s *Server) stepPower(ctx context.Context, p powerRecord) {
 	if ctx.Err() != nil {
 		return
 	}
-	if expired() {
-		finish("Skipped", "Review expired before submission.", 409)
-		return
-	}
 	p.Task.State = "Sending"
 	if s.Desk.transition(p, from) != nil {
 		return
 	}
 	from = "Sending"
+	if expired() {
+		return
+	}
 	vms := a.q.core.VirtualMachines(v.Namespace)
 	switch p.Task.Action {
 	case "start":

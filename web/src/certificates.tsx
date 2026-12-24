@@ -197,7 +197,7 @@ function CertificateDirectory({
     certificateListPath(namespace),
     revision + tick,
   );
-  useActiveDirectory({ url: result.url, certificates: result.error ? undefined : result.data });
+  useActiveDirectory({ url: result.url, sampled: result.sampled, certificates: result.busy || result.error ? undefined : result.data });
   const list = result.data;
   const focus = query.get("focusCertificate");
   useLayoutEffect(() => {

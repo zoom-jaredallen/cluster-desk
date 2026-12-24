@@ -143,3 +143,19 @@ func TestLocalInstallerMarkerSurvivesPruning(t *testing.T) {
 		t.Fatal("terminal result ignored")
 	}
 }
+
+func TestCorruptActivityCannotClearInstallerDuringMigration(t *testing.T) {
+	s := deskFixture(t)
+	err := s.Desk.db.Update(func(tx state.Tx) error {
+		if err := tx.Delete(state.Meta, localInstallerKey); err != nil {
+			return err
+		}
+		if err := tx.Put(state.Activity, "newest", []byte("{")); err != nil {
+			return err
+		}
+		return migrateInstallerState(tx)
+	})
+	if err != state.ErrArchive {
+		t.Fatalf("migration returned %v", err)
+	}
+}

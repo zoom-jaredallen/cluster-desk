@@ -172,8 +172,11 @@ function useDeskNavigation({
   const [directoryData, reportDirectory] = useState<ActiveDirectory>();
   const claimURL = "/api/v1/storage/claims" + suffix;
   const certURL = "/api/v1/certificates" + suffix;
-  const claims = page === "storage" && directoryData?.url === claimURL ? directoryData.claims : undefined;
-  const certificates = page === "certificates" && directoryData?.url === certURL ? directoryData.certificates : undefined;
+  // Only borrow a recent, settled list from this exact page and scope.
+  const age = Date.now() - (directoryData?.sampled?.getTime() ?? 0);
+  const mounted = age >= 0 && age < 30_000 ? directoryData : undefined;
+  const claims = page === "storage" && mounted?.url === claimURL ? mounted.claims : undefined;
+  const certificates = page === "certificates" && mounted?.url === certURL ? mounted.certificates : undefined;
   const pvc = useData<StorageClaimList>(
     !claims && requested("storage") ? claimURL : "",
     revision,

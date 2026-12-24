@@ -203,6 +203,9 @@ func (a *adminReview) power(ctx context.Context, action string, change client.VM
 	if change.ResourceVersion != v.ResourceVersion || change.InstanceUID != v.InstanceUID || change.InstanceVersion != v.InstanceVersion || !slices.Contains(v.Actions, action) {
 		return kube.E(409, "The VM or instance changed, or this action is unavailable. Refresh and review again.")
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	q := &a.q
 	switch action {
 	case "restart":
