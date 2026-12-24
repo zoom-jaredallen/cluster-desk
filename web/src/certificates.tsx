@@ -1,7 +1,7 @@
 import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { IconButton } from "./vm-tool-button";
-import {useVisitedResource} from "./visited-resource";
+import { useActiveDirectory, useVisitedResource } from "./visited-resource";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import {
   Activity,
@@ -197,6 +197,7 @@ function CertificateDirectory({
     certificateListPath(namespace),
     revision + tick,
   );
+  useActiveDirectory({ url: result.url, certificates: result.error ? undefined : result.data });
   const list = result.data;
   const focus = query.get("focusCertificate");
   useLayoutEffect(() => {

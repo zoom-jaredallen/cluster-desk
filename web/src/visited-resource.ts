@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect } from "react";
+import type { CertificateList, StorageClaimList } from "./api/generated";
+import { createContext, useContext, useEffect, useLayoutEffect } from "react";
 
 // Detail pages already have an authorised response. Report just its identity
 // instead of fetching an entire directory to record a visit.
@@ -29,4 +30,21 @@ export function useVisitedResource(uid?: string) {
     return () => report("");
   }, [report, uid, mismatch, path, query]);
   return mismatch;
+}
+
+// The shell owns this projection for the lifetime of one signed-in scope.
+// A workspace may publish its current list for search, never for mutations.
+export type ActiveDirectory = {
+  url: string;
+  certificates?: CertificateList;
+  claims?: StorageClaimList;
+};
+export const DirectoryReport = createContext<(value?: ActiveDirectory) => void>(() => {});
+export function useActiveDirectory({ url, certificates, claims }: ActiveDirectory) {
+  const report = useContext(DirectoryReport);
+  useLayoutEffect(() => {
+    if (!certificates && !claims) return;
+    report({ url, certificates, claims });
+    return () => report();
+  }, [url, certificates, claims, report]);
 }

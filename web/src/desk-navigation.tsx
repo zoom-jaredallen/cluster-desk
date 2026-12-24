@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useMemo,
   useState,
   useEffect,
   useRef,
@@ -36,13 +37,14 @@ import {
   identity,
   label,
   matches,
+  searchIndex,
   pagesIn,
   split,
   type Destination,
   type Hit,
 } from "./navigation";
 import { ToolButton } from "./vm-tool-button";
-import { VisitedResource } from "./visited-resource";
+import { type ActiveDirectory, DirectoryReport, VisitedResource } from "./visited-resource";
 import "./desk-navigation.css";
 
 type Props = {
@@ -167,14 +169,19 @@ function useDeskNavigation({
     readScope,
     12000,
   );
+  const [directoryData, reportDirectory] = useState<ActiveDirectory>();
+  const claimURL = "/api/v1/storage/claims" + suffix;
+  const certURL = "/api/v1/certificates" + suffix;
+  const claims = page === "storage" && directoryData?.url === claimURL ? directoryData.claims : undefined;
+  const certificates = page === "certificates" && directoryData?.url === certURL ? directoryData.certificates : undefined;
   const pvc = useData<StorageClaimList>(
-    requested("storage") ? "/api/v1/storage/claims" + suffix : "",
+    !claims && requested("storage") ? claimURL : "",
     revision,
     readScope,
     12000,
   );
   const cert = useData<CertificateList>(
-    requested("certificates") ? "/api/v1/certificates" + suffix : "",
+    !certificates && requested("certificates") ? certURL : "",
     revision,
     readScope,
     12000,
@@ -185,6 +192,8 @@ function useDeskNavigation({
     readScope,
     12000,
   );
+  const claimList = requested("storage") ? claims ?? pvc.data : undefined;
+  const certList = requested("certificates") ? certificates ?? cert.data : undefined;
   const providers = [inv, apps, pvc, cert, namespaces];
   const busy = providers.some((p) => p.busy);
   const incomplete = [
@@ -192,8 +201,8 @@ function useDeskNavigation({
       ? "VM, disk or host data"
       : "",
     apps.error || (workloads ?? apps.data)?.warnings?.length ? "workloads" : "",
-    pvc.error || (pvc.data && pvc.data.state !== "available") ? "claims" : "",
-    cert.error || (cert.data && cert.data.state !== "available")
+    pvc.error || (claimList && claimList.state !== "available") ? "claims" : "",
+    cert.error || (certList && certList.state !== "available")
       ? "certificates"
       : "",
     namespaces.error ? "namespaces" : "",
@@ -209,8 +218,8 @@ function useDeskNavigation({
           allowed,
           inventory ?? inv.data,
           workloads ?? apps.data,
-          pvc.data,
-          cert.data,
+          claimList,
+          certList,
           namespaces.data,
         )
       : [];
@@ -376,6 +385,7 @@ function useDeskNavigation({
       !personal(page) && page !== "settings" && !page.startsWith("module/")
         ? pinURL
         : undefined,
+    reportDirectory,
     choices: [
       ...starred,
       ...visited,
@@ -402,7 +412,9 @@ export function DeskNavigation(props: Props) {
               : undefined
           }
         >
-          {props.children}
+          <DirectoryReport.Provider value={nav.reportDirectory}>
+            {props.children}
+          </DirectoryReport.Provider>
           {nav.message && (
             <div className="desk-feedback" role="alert">
               {nav.message}
@@ -472,11 +484,9 @@ function Palette() {
     const timer = window.setTimeout(() => selectSource("*"), 180);
     return () => window.clearTimeout(timer);
   }, [query, kind, selectSource]);
-  const hits = matches(
-      kind ? n.choices.filter((h) => h.page === kind) : n.choices,
-      query,
-    ),
-    position = Math.min(index, hits.length - 1);
+  const indexData = useMemo(() => searchIndex(n.choices), [n.choices]);
+  const hits = useMemo(() => matches(indexData, query, kind), [indexData, query, kind]);
+  const position = Math.min(index, hits.length - 1);
   useEffect(() => {
     const d = dialog.current!,
       previous = document.activeElement,

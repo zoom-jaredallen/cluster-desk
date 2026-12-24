@@ -203,21 +203,29 @@ export function pagesIn(
     })),
   );
 }
-export function matches(hits: Hit[], query: string) {
-  const words = query.trim().toLowerCase().split(/\s+/);
-  const rank = (h: Hit) =>
-    h.name.toLowerCase() === query.trim().toLowerCase()
-      ? 2
-      : Number(h.name.toLowerCase().startsWith(words[0]));
+export function searchIndex(hits: Hit[]) {
+  return hits.map((hit) => ({
+    hit,
+    key: identity(hit.url),
+    name: hit.name.toLowerCase(),
+    text: (hit.name + " " + hit.meta + " " + hit.page).toLowerCase(),
+  }));
+}
+
+// Preserve favourite and recent precedence among matching identities, then
+// rank exact, prefix and substring matches in their original directory order.
+export function matches(index: ReturnType<typeof searchIndex>, query: string, kind = "") {
+  const needle = query.trim().toLowerCase();
+  const words = needle.split(/\s+/);
   const seen = new Set<string>();
-  return hits
-    .filter((h) => {
-      const text = (h.name + " " + h.meta + " " + h.page).toLowerCase();
-      const key = identity(h.url);
-      if (seen.has(key) || !words.every((w) => text.includes(w))) return false;
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => rank(b) - rank(a))
-    .slice(0, 60);
+  const exact: Hit[] = [], prefix: Hit[] = [], rest: Hit[] = [];
+  for (const { hit, key, name, text } of index) {
+    if (kind && hit.page !== kind) continue;
+    if (seen.has(key) || !words.every((word) => text.includes(word))) continue;
+    seen.add(key);
+    const bucket = name === needle ? exact : name.startsWith(words[0]) ? prefix : rest;
+    if (bucket.length < 60) bucket.push(hit);
+    if (exact.length === 60) break;
+  }
+  return exact.concat(prefix, rest).slice(0, 60);
 }

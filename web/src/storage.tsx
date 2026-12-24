@@ -1,7 +1,7 @@
 import { applicationName } from "./brand";
 import { Expand, Trash2, HardDrive, Database, Layers, ShieldCheck } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
-import {useVisitedResource} from "./visited-resource";
+import { useActiveDirectory, useVisitedResource } from "./visited-resource";
 import { useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import type {
@@ -149,6 +149,7 @@ function ClaimDirectory({
     storageBase + "/claims" + namespaced(namespace),
     revision,
   );
+  useActiveDirectory({ url: result.url, claims: result.error ? undefined : result.data });
   const view = useRows<StorageClaim>({
     name: "Persistent volume claims",
     rows: result.data?.items ?? [],

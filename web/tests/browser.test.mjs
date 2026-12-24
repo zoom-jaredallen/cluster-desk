@@ -15122,6 +15122,34 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   assert.ok(reviews.every((review) => !review.token && !review.confirmName));
 });
 
+test("palette reuses the mounted certificate list only in the matching namespace", async t => {
+  const {page,certificate,reply} = await networkFixture(t);
+  await reply("certificates?*", {state:"available", items:[certificate]});
+  await page.goto(base+"/#/certificates?namespace=lab");
+  await page.getByLabel("Search certificates").waitFor();
+  await page.getByText(certificate.name, {exact:true}).first().waitFor();
+  const reads = [];
+  page.on("request", r => {
+    const url = new URL(r.url());
+    if (url.pathname === "/api/v1/certificates") reads.push(url.search);
+  });
+  await page.keyboard.press("Control+k");
+  await page.getByLabel("Search section").selectOption("certificates");
+  const input = page.getByRole("combobox", {name:"Search resources and pages"});
+  await input.fill(certificate.name);
+  await page.getByRole("option", {name:new RegExp(certificate.name)}).first().waitFor();
+  assert.deepEqual(reads, []);
+  await input.press("Escape");
+  await reply("launcher*", {partial:false,items:[]});
+  await page.goto(base+"/#/apps?namespace=other");
+  await page.getByRole("heading",{name:"Apps",exact:true}).first().waitFor();
+  await page.keyboard.press("Control+k");
+  const lookup = page.waitForRequest(r => r.url().endsWith("/certificates?namespace=other"));
+  await page.getByLabel("Search section").selectOption("certificates");
+  await lookup;
+  assert.deepEqual(reads, ["?namespace=other"]);
+});
+
 test("palette delays remote search and reads only the selected resource section", async t => {
   const {page} = await fixture(t);
   await searchSources(page);
