@@ -374,7 +374,7 @@ func TestStorageCapacityPartialCursor(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "claims") {
 			next := map[string]string{"": "a", "a": "b", "b": "a"}[r.URL.Query().Get("continue")]
-			fmt.Fprintf(w, `{"metadata":{"continue":"%s"},"items":[{"metadata":{"namespace":"lab","name":"claim-%s","uid":"id","resourceVersion":"1"}}]}`, next, next)
+			fmt.Fprintf(w, `{"kind":"PersistentVolumeClaimList","apiVersion":"v1","metadata":{"continue":"%s"},"items":[{"metadata":{"namespace":"lab","name":"claim-%s","uid":"id","resourceVersion":"1"}}]}`, next, next)
 			return
 		}
 		w.WriteHeader(http.StatusForbidden)
@@ -387,8 +387,31 @@ func TestStorageCapacityPartialCursor(t *testing.T) {
 	}
 }
 
-func BenchmarkStorageCapacityRetention(t *testing.B) {
-	counts := atomic.Int64{}
+func TestStorageProjectionRejectsInvalidPage(t *testing.T) {
+	for _, bad := range []string{
+		`"items":[]`,
+		`"kind":"PersistentVolumeClaimList","items":[],"items":[]`,
+		`"kind":"PersistentVolumeList","items":[]`,
+		`"kind":"PersistentVolumeClaimList","items":null`,
+		`"kind":"PersistentVolumeClaimList","items":[{"metadata":{"name":"p","namespace":"other","uid":"1","resourceVersion":"1"}}]`,
+		`"kind":"PersistentVolumeClaimList","items":[{"kind":"Secret","metadata":{"name":"p","namespace":"lab","uid":"1","resourceVersion":"1"}}]`,
+	} {
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/v1/namespaces/lab/persistentvolumeclaims" || r.URL.Query().Get("limit") != "100" {
+				t.Error(r.URL)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"apiVersion":"v1",%s}`, bad)
+		}))
+		got := storageRequest(t, up, "GET", "/api/v1/storage/claims?namespace=lab", "", "")
+		up.Close()
+		if !strings.Contains(got.Body.String(), `"state":"unavailable"`) || !strings.Contains(got.Body.String(), `"items":[]`) {
+			t.Errorf("input %s returned %s", bad, got.Body.String())
+		}
+	}
+}
+
+func capacityFixture(t *testing.B, counts *atomic.Int64) *httptest.Server {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		counts.Add(1)
 		w.Header().Set("Content-Type", "application/json")
@@ -413,8 +436,27 @@ func BenchmarkStorageCapacityRetention(t *testing.B) {
 		}
 		fmt.Fprint(w, "]}")
 	}))
-	defer up.Close()
+	t.Cleanup(up.Close)
+	return up
 
+}
+
+func BenchmarkStorageCapacityHTTP(t *testing.B) {
+	var counts atomic.Int64
+	up := capacityFixture(t, &counts)
+	s := &Server{Mode: "local", Cluster: &kube.Connection{Base: up.URL}}
+	for t.Loop() {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/api/v1/storage/capacity", nil)
+		if err := s.storageCapacity(w, r, up.Client()); err != nil || w.Code != 200 || counts.Swap(0) != 40 || !strings.Contains(w.Body.String(), `"claims":2000`) || !strings.Contains(w.Body.String(), `"volumes":2000`) {
+			t.Fatalf("unexpected response %d %v %s", w.Code, err, w.Body.String())
+		}
+	}
+}
+
+func BenchmarkStorageCapacityRetention(t *testing.B) {
+	var counts atomic.Int64
+	up := capacityFixture(t, &counts)
 	a, err := openStorage(up.URL, up.Client())
 	if err != nil {
 		t.Fatal(err)
