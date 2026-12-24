@@ -149,7 +149,11 @@ function ClaimDirectory({
     storageBase + "/claims" + namespaced(namespace),
     revision,
   );
-  useActiveDirectory({ url: result.url, sampled: result.sampled, claims: result.busy || result.error ? undefined : result.data });
+  useActiveDirectory({
+    url: result.url,
+    sampled: result.sampled,
+    claims: result.busy || result.error ? undefined : result.data,
+  });
   const view = useRows<StorageClaim>({
     name: "Persistent volume claims",
     rows: result.data?.items ?? [],

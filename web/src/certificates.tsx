@@ -83,6 +83,10 @@ import {
 } from "./certificate-health-model";
 window.addEventListener("clusterdesk-session-expired", clearObservations);
 
+// An installed package can outlive the host that introduced list sharing.
+// Bind once at module load so the order of hooks stays fixed across renders.
+const useCertificateDirectory = useActiveDirectory ?? (() => {});
+
 const CertificateEvents = lazy(() =>
   import("./certificate-events").then((m) => ({
     default: m.CertificateEvents,
@@ -197,7 +201,11 @@ function CertificateDirectory({
     certificateListPath(namespace),
     revision + tick,
   );
-  useActiveDirectory({ url: result.url, sampled: result.sampled, certificates: result.busy || result.error ? undefined : result.data });
+  useCertificateDirectory({
+    url: result.url,
+    sampled: result.sampled,
+    certificates: result.busy || result.error ? undefined : result.data,
+  });
   const list = result.data;
   const focus = query.get("focusCertificate");
   useLayoutEffect(() => {

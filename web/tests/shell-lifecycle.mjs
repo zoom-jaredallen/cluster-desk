@@ -160,6 +160,26 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     assert.ok(await page.evaluate(() => window.ClusterDeskHost === window.initialHost));
   });
 
+  test("Certificates can still mount on an ABI 2 host without list sharing", async t => {
+    const { page, reply, certificate } = await networkFixture(t);
+    await page.addInitScript(() => {
+      const define = Object.defineProperty;
+      Object.defineProperty = function (target, key, descriptor) {
+        if (target === window && key === "ClusterDeskHost") {
+          Object.defineProperty = define;
+          const host = descriptor.value;
+          const { useVisitedResource, VisitedResource } = host.visited;
+          descriptor = { value: Object.freeze({ ...host, visited: { useVisitedResource, VisitedResource } }) };
+        }
+        return define(target, key, descriptor);
+      };
+    });
+    await reply("certificates?*", { state: "available", items: [certificate] });
+    await page.goto(base() + "/#/certificates?namespace=lab");
+    await page.getByLabel("Search certificates").waitFor({timeout:5000});
+    assert.equal(await page.evaluate(() => window.ClusterDeskHost.visited.useActiveDirectory), undefined);
+  });
+
   test("bundled certificates defer VM bindings and preserve host identity across workspaces", async t => {
     const { page, reply, certificate } = await networkFixture(t);
     const files = new Set();
