@@ -1,5 +1,29 @@
 # Cluster Desk qualification · 24 December 2026
 
+## 1.5 RC90 recovery and efficiency
+
+24 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/eb468784e4677ff2a532b8c21a5d0d89c165f027) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51509074352) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51510800566) · [Lab qualification](candidate-qualification.md#15-rc90-recovery-and-efficiency)
+
+RC89 was a development checkpoint. Tag `v1.5.0-rc.90` published the GHCR image without a GitHub release. Native ARM64 and AMD64 jobs, both developer kit jobs and Chromium passed. Independent provenance and packaging checks matched the tag workflow report for the image and eight workflow artifacts. The Darwin ARM64 kit passed the starter and preview checks.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `c03f514b761b225109b2f76717f8c634fb63997b56f808d5170a0e39be1ff9c7` |
+| amd64 | `4ec1939ef1af3b0862e1d237d4c300947ca1c1657153eb781a21700940382803` |
+| arm64 | `00c92c6b7f713e655554faeed6ede9c0260773c6f381004492307f0f74667b93` |
+| cluster-desk-1.5.0-rc.90.tgz | `bd610dc4a9803efa655e473fc99889e30f11087473c576c6e65f1171c3304165` |
+| cluster-desk-values.yaml | `0591384388f87ec3560dc7bfb45e04307712bec318a9c08dbac6d57a51ddc431` |
+| deskapp-darwin-amd64.tar.gz | `4f11f786df212b785f98404842e176bf7976446c6a287e8cba5b4ded626f5c8f` |
+| deskapp-darwin-arm64.tar.gz | `84652026270bd9267418b2b97a7bf1fc01daed0c67912b1554c78f414f9d8eda` |
+| deskapp-linux-amd64.tar.gz | `8f7c6029993c5ffe63732527cc78c7a9a4452828d9d484731e7d06f85afc3886` |
+| deskapp-linux-arm64.tar.gz | `070814e6be4cec935f481b46bba46328bdc0e89d215ae5444687935d1f0b5cde` |
+| offline-amd64.tar.gz | `0b056131b5629812a1fa7c3f8a36fb66500965b982451ec2ebb2ba4355d2bd0a` |
+| offline-arm64.tar.gz | `6a3624761e0fb70505b6b4b21cdb02aa095a4c134bb2557882e044efb36079d5` |
+
+**Kubelab.** The verified chart rendered 12 resources. Only version metadata and the image changed. All 17 deployment tests and server-side admission checks passed. [The Flux change](https://github.com/zoom-jaredallen/kubelab/commit/1a1088c14488abbf70fa4599b03b62f7ac35b939) brought the release to revision 189. To recover, revert both pins together in Git to [the RC88 configuration](https://github.com/zoom-jaredallen/kubelab/commit/8535e0eb6a5e6b67aa446d9df6de93174c1ae1bb) and reconcile Flux. Confirm the image, chart, activity volume, protected ingress, installation identities and scheduled jobs.
+
+**Pi5.** Helm revision 12 retained the private ARM64 image built from the tagged source, `sha256:80a934563c18478685a541c5d0e0b0e3bd35687c1d13900bcf2975f9063afd8e`. The endurance results apply to this build. Check history and storage compatibility before rolling back the console to revision 11 (RC88). Verify the original volume, HTTPS, sign-in and catalog. Neither lab upgraded installed applications.
+
 ## 1.5 RC88 performance and reliability
 
 24 December 2026 AEDT · [Prerelease](https://github.com/zoom-jaredallen/cluster-desk/releases/tag/v1.5.0-rc.88) · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/d57af82abe1c8d39fa756a55997fc06ae8b89791) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51441232134) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51443609575) · [Lab qualification](candidate-qualification.md#15-rc88-performance-and-reliability)

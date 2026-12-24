@@ -2,6 +2,30 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC90 recovery and efficiency
+
+24 December 2026 AEDT · [Artifacts and rollback](validation.md#15-rc90-recovery-and-efficiency) · [Implementation and local tests](development/rc89-90.md)
+
+**Pi5 on ARM64.** The private image from the exact RC90 commit passed a continuous run from 13:25:23 to 15:25:23 AEDT. A previous attempt ended before its first scheduled browser cycle. Its 23 samples were excluded. The fresh session passed sign-in, Apps reload and Marketplace checks, followed by 20 scheduled cycles covering dashboard refresh, namespace changes, workload pagination, offline recovery, Installed and Discover. Chrome recorded 561 successful API reads and no failures in those cycles.
+
+All 241 samples and 25 pairs of ingress checks passed. Health returned 200 and anonymous inventory returned 401. The same seven pods stayed ready with no new restarts. No observer alerts, out-of-memory kills, slow SQL or lost leases were recorded. CPU temperature peaked at 49.05 °C. Console CPU averaged 0.676 millicores. The working set peaked at 45.09 MiB and its median fell 0.81 MiB between hours.
+
+Median browser step time was 79.5 ms and p95 was 1,430 ms. Reconnect was the slowest step, with a maximum of 1,446 ms. Every other timed step finished within 250 ms. The RC88 run had a lower p95 of 1,115 ms and lower peak working set of 21.04 MiB. The runs used different browser automation and initial memory conditions, so these observations alone cannot establish a regression or an improvement.
+
+**Isolated Pi5 checks.** After the endurance window, a separate ARM64 test process exercised the inventory HTTP handler against synthetic Kubernetes pages on loopback. Each scenario had a two-core limit. Latencies cover successful requests. RSS includes the fixture and test server.
+
+| Scenario | HTTP 200 | HTTP 429 | p50 | p95 | Upstream LISTs | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 sequential requests | 40 | 0 | 3.62 ms | 5.98 ms | 320 | 42.6 MiB |
+| Five batches of eight matching requests | 40 | 0 | 4.71 ms | 10.12 ms | 40 | 40.4 MiB |
+| Three batches of 40 distinct namespaces | 96 | 24 | 51.44 ms | 85.99 ms | 768 | 47.5 MiB |
+
+The distinct-scope overload triggered the configured limit of four active and 28 queued reads. The sign-out fixture rejected reuse of a logged-out session. No burst traffic was sent to the live Kubernetes API. The endurance test covered read-only use and did not exercise application upgrades or sustained installation load.
+
+**Kubelab.** Flux reconciled Helm revision 189 on a Radxa CM5. The running console matched the verified multi-architecture digest and had zero restarts. Anonymous ingress requests returned 401. Authenticated health, readiness, inventory and installation reads returned 200. Inventory showed seven nodes. The activity volume identity, ingress TLS reference, sampled service account permissions and scheduled job settings matched the baseline. Renovate remained suspended.
+
+Authenticated Chromium showed the same 12 installation IDs and all 12 Apps tiles, including icons. The group dialog opened and cancelled, and Apps reloaded. Marketplace showed 13 verified icons and 12 install actions. Plex remained pending. The Discover capture matched the pre-deployment image byte for byte. No browser errors or HTTP 5xx responses were observed.
+
 ## 1.5 RC88 performance and reliability
 
 24 December 2026 AEDT · [Artifacts and rollback](validation.md#15-rc88-performance-and-reliability) · [Design and benchmarks](development/rc86-88-quality.md)
