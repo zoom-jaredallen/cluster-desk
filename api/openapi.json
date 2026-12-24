@@ -3745,7 +3745,46 @@
     "/api/v1/activity": {
       "get": {
         "operationId": "activity",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "description": "Match the exact resource, including the destination and name for DNS.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": false,
+            "description": "Match the exact namespace. Send an empty value for entries without a namespace. Omit to include all visible namespaces.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum number of visible matching entries.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Resume after the last item using next, the same filters and a limit. Restart on HTTP 409.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -3767,7 +3806,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Read visible Activity newest first. Omit limit for the entire matching history. Filters apply before pagination."
       }
     },
     "/api/v1/namespaces/{ns}/vms/{name}/recovery/{snapshot}": {
@@ -10246,6 +10286,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "complete",
+            "in": "query",
+            "required": false,
+            "description": "Request all projected records in one response up to 2 MiB. Omit cursor. Larger inventories return a standard page with next, or HTTP 413 if the first page exceeds the limit. Continue using the same filters and cursor without complete. Check warnings for incomplete source coverage.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ]
       }
@@ -15716,6 +15765,10 @@
             "items": {
               "$ref": "#/components/schemas/ActivityEntry"
             }
+          },
+          "next": {
+            "type": "string",
+            "description": "Opaque continuation when older matching entries remain."
           }
         },
         "required": [

@@ -39,6 +39,7 @@ type Activity struct {
 	mu             sync.Mutex
 	path           string
 	items          []ActivityEntry
+	pruned         int // legacy file cursor offset
 	dirty          bool
 	checked        time.Time
 }
@@ -119,37 +120,6 @@ func (a *Activity) recordExportStart(entry ActivityEntry, durable bool) error {
 	defer dir.Close()
 	return dir.Sync()
 }
-func (a *Activity) list(actor string, all bool) []ActivityEntry {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	items := []ActivityEntry{}
-	if a.db != nil {
-		err := a.db.View(func(t state.Tx) error {
-			return t.Each(state.Activity, func(_ string, b []byte) error {
-				var e ActivityEntry
-				if err := json.Unmarshal(b, &e); err != nil {
-					return err
-				}
-				if all || e.Actor == actor {
-					items = append(items, e)
-				}
-				return nil
-			})
-		})
-		if err != nil {
-			log.Print("activity read failed")
-			return []ActivityEntry{}
-		}
-		slices.Reverse(items)
-		return items
-	}
-	for _, e := range a.items {
-		if all || e.Actor == actor {
-			items = append(items, e)
-		}
-	}
-	return items
-}
 func (a *Activity) record(e ActivityEntry) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -167,6 +137,7 @@ func (a *Activity) record(e ActivityEntry) error {
 	} else {
 		a.items = slices.Insert(a.items, 0, e)
 		if len(a.items) > activityLimit {
+			a.pruned++
 			a.items = a.items[:activityLimit]
 		}
 	}

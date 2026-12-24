@@ -71,6 +71,7 @@ export async function readInventory(key: string, signal?: AbortSignal) {
       seen.add(cursor);
       const q = new URLSearchParams(key);
       if (cursor) q.set("cursor", cursor);
+      else q.set("complete", "true");
       const page = await request<DNSRecords>("records?" + q, undefined, signal);
       items.push(...(page.items ?? []));
       page.warnings?.forEach((w) => warnings.add(w));

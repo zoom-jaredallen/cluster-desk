@@ -348,7 +348,7 @@ func TestDNSScopedInventory(t *testing.T) {
 		t.Fatal("incorrect role")
 	}
 	for _, ns := range []string{"", "apps", "other", "not-enrolled"} {
-		result, err := s.dnsScopedPage(r, f.c, f.b, ns, "")
+		result, err := s.dnsScopedPage(r, f.c, f.b, dnsRecordQuery{namespace: ns, complete: true})
 		if ns != "apps" {
 			if err == nil {
 				t.Fatal("accepted", ns)
@@ -360,7 +360,7 @@ func TestDNSScopedInventory(t *testing.T) {
 		}
 	}
 	f.b.Kind = "core"
-	if _, err := s.dnsScopedPage(r, f.c, f.b, "apps", ""); err == nil {
+	if _, err := s.dnsScopedPage(r, f.c, f.b, dnsRecordQuery{namespace: "apps"}); err == nil {
 		t.Fatal("exposed pod zone")
 	}
 	r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: "u", role: "viewer"}))

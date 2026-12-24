@@ -22,7 +22,8 @@ func (s *Server) dnsReader(r *http.Request) bool {
 
 // Restrict the upstream list itself. A filtered cluster-wide snapshot can leak
 // unrelated sources through collision diagnostics, owner details or cursors.
-func (s *Server) dnsScopedPage(r *http.Request, c *kube.Clients, b DNSBinding, ns, cursor string) (client.DNSRecords, error) {
+func (s *Server) dnsScopedPage(r *http.Request, c *kube.Clients, b DNSBinding, query dnsRecordQuery) (client.DNSRecords, error) {
+	ns := query.namespace
 	var empty client.DNSRecords
 	if !s.dnsReader(r) || b.Kind != "external" || !slices.Contains(b.Namespaces, ns) || !s.managesNamespace(r, ns) {
 		return empty, kube.E(403, "Select an enrolled namespace you manage to view its DNS sources.")
@@ -49,7 +50,7 @@ func (s *Server) dnsScopedPage(r *http.Request, c *kube.Clients, b DNSBinding, n
 		row.Destination = b.ID
 		out.Records = append(out.Records, row)
 	}
-	return dnsPage(out, ns, cursor, false)
+	return query.page(out, false)
 }
 
 func (s *Server) dnsScopedDestinations(r *http.Request, all []DNSBinding) client.DNSDestinations {

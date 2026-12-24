@@ -188,3 +188,18 @@ test("reviewed network writes reject redirects and preserve VM identity", async 
   assert.equal(init.body, JSON.stringify(options.body));
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("DNS requests the complete projection once and follows legacy cursors when necessary", async (t) => {
+  const queries: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    queries.push(String(url));
+    return Response.json({ items: [{ name: "row" }], warnings: ["partial"], next: queries.length === 1 ? "more" : "" });
+  });
+  const page = await readInventory("destination=lan&namespace=apps");
+  assert.deepEqual(queries, [
+    "/api/v1/dns/records?destination=lan&namespace=apps&complete=true",
+    "/api/v1/dns/records?destination=lan&namespace=apps&cursor=more",
+  ]);
+  assert.equal(page.items.length, 2);
+  assert.deepEqual(page.warnings, ["partial"]);
+});

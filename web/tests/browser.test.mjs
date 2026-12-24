@@ -9579,8 +9579,10 @@ async function dnsFixture(
       json: { mode: "local", authenticated: true, writable, dnsAdmin: admin },
     }),
   );
-  await page.route("**/api/v1/activity", (r) =>
-    r.fulfill({
+  const history = [];
+  await page.route("**/api/v1/activity?*", (r) => {
+    history.push(Object.fromEntries(new URL(r.request().url()).searchParams));
+    return r.fulfill({
       json: {
         items: [
           {
@@ -9594,8 +9596,8 @@ async function dnsFixture(
           },
         ],
       },
-    }),
-  );
+    });
+  });
   await page.route("**/api/v1/load-balancers?*", (r) =>
     r.fulfill({
       json: {
@@ -9682,11 +9684,11 @@ async function dnsFixture(
       return r.fulfill({ json: { message: "Source saved." } });
     throw Error("Unexpected DNS request");
   });
-  return { page, name, row, queries, requests, calls };
+  return { page, name, row, queries, requests, calls, history };
 }
 
 test("DNS directory spans pages, preserves search and shows sampled answers on desktop and phone", async (t) => {
-  const { page, name, queries, calls } = await dnsFixture(t, { count: 500 });
+  const { page, name, queries, calls, history } = await dnsFixture(t, { count: 500 });
   await page.goto(base + "/#/dns?namespace=lab");
   await page
     .getByRole("navigation", { name: "Main navigation" })
@@ -9704,6 +9706,7 @@ test("DNS directory spans pages, preserves search and shows sampled answers on d
   await search.fill("build");
   await page.getByRole("link", { name }).press("Enter");
   await page.getByText(/Request accepted · operator/).waitFor();
+  assert.deepEqual(history.at(-1), { resource: "lab-dns/" + name, namespace: "", limit: "10" });
   assert.equal(await page.locator("main h1").innerText(), name);
   assert.equal(await page.getByText("Back to records").count(), 0);
   assert.equal(await page.getByRole("button", {name:"Check answer"}).locator("svg").count(), 1);
@@ -9768,12 +9771,14 @@ test("DNS direct conflict keeps targets, rereads identity and requires a new rev
 });
 
 test("DNS ExternalDNS removal requires the exact name and preserves source identity", async (t) => {
-  const { page, name, row, queries, requests } = await dnsFixture(t, {
+  const { page, name, row, queries, requests, history } = await dnsFixture(t, {
     external: true,
   });
   await page.goto(base + "/#/dns?namespace=lab");
   await page.getByRole("link", { name }).click();
   assert.equal(queries[0].get("namespace"), "lab");
+  await page.getByText(/Request accepted · operator/).waitFor();
+  assert.deepEqual(history.at(-1), { resource: "lab-dns/" + name, namespace: "lab", limit: "10" });
   await page.getByRole("button", { name: "Remove source" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText(/upsert-only/).waitFor();

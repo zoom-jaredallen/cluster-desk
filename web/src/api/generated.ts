@@ -1144,6 +1144,7 @@ export type ActivityEntry = {
 
 export type ActivityReport = {
   items: Array<ActivityEntry>;
+  next?: string;
 };
 
 export type SnapshotDecision = {

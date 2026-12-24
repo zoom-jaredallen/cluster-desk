@@ -7,8 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
-
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -94,10 +95,17 @@ func dnsAudit(w http.ResponseWriter, in client.DNSIntent) {
 	}
 }
 
-func dnsPage(x dnsSnapshot, ns, cursor string, write bool) (client.DNSRecords, error) {
+const dnsCompleteBytes = 2 << 20
+
+type dnsRecordQuery struct {
+	namespace, cursor string
+	complete          bool
+}
+
+func (q dnsRecordQuery) page(x dnsSnapshot, write bool) (client.DNSRecords, error) {
 	rows := make([]client.DNSRecord, 0, len(x.Records))
 	for _, v := range x.Records {
-		if ns != "" && v.Namespace != "" && ns != v.Namespace {
+		if q.namespace != "" && v.Namespace != "" && q.namespace != v.Namespace {
 			continue
 		}
 		v.Editable = v.Editable && write
@@ -110,21 +118,62 @@ func dnsPage(x dnsSnapshot, ns, cursor string, write bool) (client.DNSRecords, e
 		a, b := rows[i], rows[j]
 		return a.Name+"/"+a.Type+"/"+a.Namespace+"/"+a.SourceKind+"/"+a.SourceName < b.Name+"/"+b.Type+"/"+b.Namespace+"/"+b.SourceKind+"/"+b.SourceName
 	})
-	// A cursor belongs to this exact projection. Restart rather than mixing revisions.
-	data, _ := json.Marshal(rows)
-	stamp := fmt.Sprintf("%x.", sha256.Sum256(data))
+	page := client.DNSRecords{Items: rows, Warnings: append([]string{}, x.Warnings...)}
+	if !q.complete && q.cursor == "" && len(rows) <= 100 {
+		return page, nil
+	}
+
+	// Hash the same JSON array as the original cursor format, one page at
+	// a time. A large projection should never need a second full-size buffer.
+	hash := sha256.New()
+	hash.Write([]byte("["))
+	payload := 0
+	for chunk := range slices.Chunk(rows, 100) {
+		data, err := json.Marshal(chunk)
+		if err != nil {
+			return client.DNSRecords{}, err
+		}
+		if payload > 0 {
+			hash.Write([]byte(","))
+			payload++
+		}
+		data = data[1 : len(data)-1]
+		hash.Write(data)
+		payload += len(data)
+	}
+	hash.Write([]byte("]"))
+	if q.complete {
+		envelope, err := json.Marshal(client.DNSRecords{Items: rows[:0], Warnings: page.Warnings})
+		if err != nil {
+			return client.DNSRecords{}, err
+		}
+		// output uses json.Encoder, which appends a newline.
+		if payload+len(envelope)+1 <= dnsCompleteBytes {
+			return page, nil
+		}
+	}
+	stamp := fmt.Sprintf("%x.", hash.Sum(nil))
 	start := 0
-	if cursor != "" {
-		n, err := strconv.Atoi(strings.TrimPrefix(cursor, stamp))
-		if err != nil || !strings.HasPrefix(cursor, stamp) || n < 1 || n >= len(rows) {
+	if q.cursor != "" {
+		n, err := strconv.Atoi(strings.TrimPrefix(q.cursor, stamp))
+		if err != nil || !strings.HasPrefix(q.cursor, stamp) || n < 1 || n >= len(rows) {
 			return client.DNSRecords{}, kube.E(409, "DNS inventory changed. Refresh to start again.")
 		}
 		start = n
 	}
 	end := min(len(rows), start+100)
-	page := client.DNSRecords{Items: rows[start:end], Warnings: append([]string{}, x.Warnings...)}
+	page.Items = rows[start:end]
 	if end < len(rows) {
 		page.Next = stamp + strconv.Itoa(end)
+	}
+	if q.complete {
+		data, err := json.Marshal(page)
+		if err != nil {
+			return client.DNSRecords{}, err
+		}
+		if len(data)+1 > dnsCompleteBytes {
+			return client.DNSRecords{}, kube.E(413, "DNS records exceed the response limit. Narrow the namespace and refresh.")
+		}
 	}
 	return page, nil
 }
@@ -232,28 +281,34 @@ func (s *Server) registerDNS(route func(string, bool, func(http.ResponseWriter, 
 				}
 				output(w, 200, out)
 			case "records":
-				q := r.URL.Query()
+				q, err := url.ParseQuery(r.URL.RawQuery)
+				if err != nil || len(q["complete"]) > 1 || len(q["cursor"]) > 1 || len(q["namespace"]) > 1 || len(q["destination"]) > 1 {
+					return kube.E(400, "Invalid DNS records query.")
+				}
+				query := dnsRecordQuery{namespace: q.Get("namespace"), cursor: q.Get("cursor"), complete: q.Get("complete") == "true"}
+				if (q.Has("complete") && !query.complete && q.Get("complete") != "false") || (query.complete && query.cursor != "") {
+					return kube.E(400, "Choose true or false for complete. Omit the cursor when requesting all DNS records.")
+				}
 				b, e := dnsFind(all, q.Get("destination"))
 				if e != nil {
 					return e
 				}
-				ns := q.Get("namespace")
 				if !admin {
-					page, err := s.dnsScopedPage(r, c, b, ns, q.Get("cursor"))
+					page, err := s.dnsScopedPage(r, c, b, query)
 					if err != nil {
 						return err
 					}
 					output(w, 200, page)
 					return nil
 				}
-				if ns != "" && !kube.Label(ns) {
+				if query.namespace != "" && !kube.Label(query.namespace) {
 					return kube.E(422, "Invalid DNS namespace.")
 				}
 				x, e := dnsRead(ctx, c, all, b, nil)
 				if e != nil {
 					return e
 				}
-				page, e := dnsPage(x, ns, q.Get("cursor"), (s.writable(r) || x.Destination.Mode == "git") && dnsWritable(b))
+				page, e := query.page(x, (s.writable(r) || x.Destination.Mode == "git") && dnsWritable(b))
 				if e != nil {
 					return e
 				}

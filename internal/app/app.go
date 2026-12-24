@@ -230,11 +230,7 @@ func (s *Server) Handler() http.Handler {
 	register("POST /api/v1/desk/workspaces", true, s.changeWorkspace)
 	mux.HandleFunc("GET /workspace-assets/{package}/{asset}", s.workspaceAsset)
 	register("GET /api/v1/namespaces/{ns}/permissions/{action}", false, s.permissions(reviews))
-	register("GET /api/v1/activity", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
-		p := s.principal(r)
-		output(w, 200, map[string]any{"items": s.Activity.list(p.actor, s.Mode == "managed" && p.role == "administrator")})
-		return nil
-	})
+	register("GET /api/v1/activity", false, s.activityReport)
 	vmRoute := registerFor("vms")
 	// Service and HTTP routing remain available in a container-only profile.
 	// Proxy viewers retain their original projected certificate inventory.

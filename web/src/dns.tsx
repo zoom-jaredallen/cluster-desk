@@ -121,7 +121,13 @@ function Source({ row: r }: { row: DNSRecord }) {
 }
 
 function History({ row, revision }: { row: DNSRecord; revision: number }) {
-  const log = useData<ActivityReport>("/api/v1/activity", revision);
+  const query = new URLSearchParams({
+    resource: row.destination + "/" + row.name,
+    namespace: row.namespace ?? "",
+    limit: "10",
+  });
+  const log = useData<ActivityReport>("/api/v1/activity?" + query, revision);
+  // Older servers can return the entire visible log.
   const entries =
     log.data?.items?.filter(
       (e) =>

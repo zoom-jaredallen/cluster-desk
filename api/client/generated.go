@@ -1145,6 +1145,7 @@ type ActivityEntry struct {
 
 type ActivityReport struct {
 	Items []ActivityEntry `json:"items"`
+	Next  string          `json:"next,omitempty"`
 }
 
 type SnapshotDecision struct {
