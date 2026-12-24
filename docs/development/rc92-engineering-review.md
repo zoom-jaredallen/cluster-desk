@@ -4,6 +4,8 @@
 
 Three independent reviewers examined storage and virtualization, state and recovery, and the web console. The integration review covered core request sharing, ExternalDNS, Flux, and MCP. This review covers Cluster Desk and its adapters for first-party workspaces. It does not audit third-party controllers or container images.
 
+[Implementation results, Pi5 measurements and rollback history](rc92-performance.md) track all 20 items. Revision 17 is the accepted private candidate for further testing.
+
 ## Top 20 improvements
 
 Each estimate is engineering days for one person, including focused regression tests. Rows with a **fixture** report an observed problem in an isolated test. **Measured** results are local measurements. **Model** is a source-based scenario. The right column gives an acceptance target, including any experimental evidence. Counts are per case and cannot be added into an overall CPU or memory saving.
