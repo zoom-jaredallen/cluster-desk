@@ -40,39 +40,63 @@ func eventOperation(event string) (string, bool) {
 	return "", false
 }
 
-// There can be only one outstanding standalone release. Never look past a
-// newer terminal outcome to attribute a release to an older attempt.
+// Kept outside backups and retention. Record the latest transition with its
+// audit entry, so a restored history cannot start or stop a local observer.
+const localInstallerKey = "standalone-installer/v1"
+
+func installerTransition(e ActivityEntry) bool {
+	_, known := eventOperation(e.Action)
+	return known && e.Namespace == "cert-manager" && e.Resource == "cert-manager"
+}
+
+// Older databases only have Activity. Migrate once, before any restore or
+// pruning. Even an empty history needs a durable initial value.
+func migrateInstallerState(tx state.Tx) error {
+	if raw := tx.Get(state.Meta, localInstallerKey); raw != nil {
+		var e ActivityEntry
+		if json.Unmarshal(raw, &e) != nil || (e.Action != "" && !installerTransition(e)) {
+			return state.ErrArchive
+		}
+		return nil
+	}
+	var latest ActivityEntry
+	tx.Newest(state.Activity, func(_ string, raw []byte) bool {
+		var e ActivityEntry
+		if json.Unmarshal(raw, &e) != nil {
+			return false
+		}
+		if !installerTransition(e) {
+			return true
+		}
+		latest = e
+		return false
+	})
+	return putRecord(tx, state.Meta, localInstallerKey, latest)
+}
+
 func (a *Activity) interruptedInstallation() *ActivityEntry {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var pending *ActivityEntry
-	visit := func(e ActivityEntry) bool {
-		action, known := eventOperation(e.Action)
-		if e.Namespace != "cert-manager" || e.Resource != "cert-manager" || !known {
-			return true
-		}
-		if e.Actor != "" && len(e.RequestID) == 32 && (e.Action == marketplaceEvent(action, "started") && e.Status == 202 ||
-			e.Action == marketplaceEvent(action, "unknown") && e.Status == 502) {
-			pending = &e
-		}
-		return false
-	}
+	var last ActivityEntry
 	if a.db == nil {
 		for _, e := range a.items {
-			if !visit(e) {
+			if installerTransition(e) {
+				last = e
 				break
 			}
 		}
 	} else if err := a.db.View(func(tx state.Tx) error {
-		tx.Newest(state.Activity, func(_ string, b []byte) bool {
-			var e ActivityEntry
-			return json.Unmarshal(b, &e) == nil && visit(e)
-		})
-		return nil
+		return json.Unmarshal(tx.Get(state.Meta, localInstallerKey), &last)
 	}); err != nil {
 		return nil
 	}
-	return pending
+	action, known := eventOperation(last.Action)
+	if known && last.Actor != "" && len(last.RequestID) == 32 &&
+		(last.Action == marketplaceEvent(action, "started") && last.Status == 202 ||
+			last.Action == marketplaceEvent(action, "unknown") && last.Status == 502) {
+		return &last
+	}
+	return nil
 }
 
 // Only an interrupted observation wakes this worker. No install request is

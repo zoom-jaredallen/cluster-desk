@@ -354,8 +354,8 @@ func (d *Desk) validUpgradeBackup(name string) bool {
 	if err != nil {
 		return false
 	}
-	_, err = state.Consume(data, key)
-	return err == nil
+	snap, err := state.Consume(data, key)
+	return err == nil && validateArchive(snap) == nil
 }
 
 // Check other durable jobs after obtaining the write barrier.
@@ -363,7 +363,7 @@ func (s *Server) upgradeBackup() (client.DeskBackup, error) {
 	busy := errors.New("another operation is running")
 	if s.Installer != nil {
 		s.Installer.mu.Lock()
-		pending := s.Installer.pending != nil
+		pending := s.Installer.pending != nil || s.Installer.last.State == "running"
 		s.Installer.mu.Unlock()
 		if pending {
 			return client.DeskBackup{}, busy

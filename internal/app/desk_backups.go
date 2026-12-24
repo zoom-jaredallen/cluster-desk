@@ -151,6 +151,12 @@ func (s *Server) checkDesk(w http.ResponseWriter, r *http.Request, _ *http.Clien
 	return nil
 }
 func (d *Desk) saveBackup(now time.Time) (client.DeskBackup, error) {
+	return d.writeBackup(now, backupFilename(now, deskID()))
+}
+func backupFilename(at time.Time, id string) string {
+	return "desk-" + at.UTC().Format("20060102T150405Z") + "-" + id + ".cdesk"
+}
+func (d *Desk) writeBackup(now time.Time, name string) (client.DeskBackup, error) {
 	var out client.DeskBackup
 	key, e := d.key()
 	if e != nil {
@@ -160,8 +166,8 @@ func (d *Desk) saveBackup(now time.Time) (client.DeskBackup, error) {
 	if e != nil {
 		return out, e
 	}
-	if _, e = state.Unseal(data, key); e != nil {
-		return out, e
+	if snap, err := state.Unseal(data, key); err != nil || validateArchive(snap) != nil {
+		return out, state.ErrArchive
 	}
 	if e = os.MkdirAll(d.dir(), 0700); e != nil {
 		return out, e
@@ -182,26 +188,32 @@ func (d *Desk) saveBackup(now time.Time) (client.DeskBackup, error) {
 	if e != nil {
 		return out, e
 	}
-	out = client.DeskBackup{Name: "desk-" + now.UTC().Format("20060102T150405Z") + "-" + deskID() + ".cdesk", Created: now.UTC().Format(time.RFC3339), Bytes: len(data)}
+	out = client.DeskBackup{Name: name, Created: now.UTC().Format(time.RFC3339), Bytes: len(data)}
 	if e = os.Rename(f.Name(), filepath.Join(d.dir(), out.Name)); e != nil {
 		return out, e
 	}
+	return out, d.acknowledgeBackup(out.Created)
+}
+
+func (d *Desk) acknowledgeBackup(created string) error {
 	dir, e := os.Open(d.dir())
 	if e != nil {
-		return out, e
+		return e
 	}
 	defer dir.Close()
 	if e = dir.Sync(); e != nil {
-		return out, e
+		return e
 	}
 	e = d.db.Update(func(t state.Tx) error {
 		if e := t.Delete(state.Meta, "error"); e != nil {
 			return e
 		}
-		return t.Put(state.Meta, "last", []byte(out.Created))
+		return t.Put(state.Meta, "last", []byte(created))
 	})
-	d.notifyRemote()
-	return out, e
+	if e == nil {
+		d.notifyRemote()
+	}
+	return e
 }
 func (s *Server) createBackup(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 	d := s.Desk
@@ -494,23 +506,38 @@ func (d *Desk) cycle(now time.Time, clean bool) error {
 		if e != nil {
 			return e
 		}
-		if !due.IsZero() && now.Before(due) && !clean {
-			return nil
+		setDue := func(at time.Time) error {
+			if at.IsZero() {
+				return kube.E(400, "Backup schedule has no future occurrence.")
+			}
+			return d.db.Update(func(t state.Tx) error { return t.Put(state.Meta, "next", []byte(at.Format(time.RFC3339))) })
 		}
 		if due.IsZero() {
 			due = schedule.Next(now.Truncate(time.Minute).Add(-time.Second))
-		}
-		run := !now.Before(due)
-		if run {
-			due = schedule.Next(now)
-		}
-		if e = d.db.Update(func(t state.Tx) error { return t.Put(state.Meta, "next", []byte(due.Format(time.RFC3339))) }); e != nil {
-			return e
-		}
-		if run {
-			if _, e = d.saveBackup(now); e != nil {
+			if e = setDue(due); e != nil {
 				return e
 			}
+		}
+		if !now.Before(due) && (!d.retryDue.Equal(due) || !now.Before(d.retryAfter)) {
+			// Persist the occurrence before writing, and advance only after a verified
+			// archive. The name is stable if the process exits between those two writes.
+			d.retryDue, d.retryAfter = due, now.Add(5*time.Minute)
+			name := backupFilename(due, deskDigest([]byte(p.Revision))[:32])
+			if info, err := os.Lstat(filepath.Join(d.dir(), name)); os.IsNotExist(err) {
+				if _, e = d.writeBackup(now, name); e != nil {
+					return e
+				}
+			} else if err != nil {
+				return err
+			} else if !d.validUpgradeBackup(name) {
+				return state.ErrArchive
+			} else if e = d.acknowledgeBackup(info.ModTime().UTC().Format(time.RFC3339)); e != nil {
+				return e
+			}
+			if e = setDue(schedule.Next(now)); e != nil {
+				return e
+			}
+			d.retryDue = time.Time{}
 		}
 	}
 	if !clean {
@@ -523,12 +550,29 @@ func (d *Desk) cycle(now time.Time, clean bool) error {
 	if e != nil {
 		return e
 	}
+	// A failed schedule must not age out the last usable local copy. Avoid
+	// decrypting retained archives on every cleanup when nothing is expiring.
+	protected := ""
 	for _, f := range files {
 		created, e := time.Parse(time.RFC3339, f.Created)
 		if e != nil {
 			return e
 		}
 		if created.Before(now.AddDate(0, 0, -p.BackupDays)) {
+			if p.Scheduled && protected == "" {
+				for _, candidate := range files {
+					if d.validUpgradeBackup(candidate.Name) {
+						protected = candidate.Name
+						break
+					}
+				}
+				if protected == "" {
+					return state.ErrArchive
+				}
+			}
+			if f.Name == protected {
+				continue
+			}
 			if e = os.Remove(filepath.Join(d.dir(), f.Name)); e != nil {
 				return e
 			}

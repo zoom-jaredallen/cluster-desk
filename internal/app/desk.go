@@ -26,16 +26,17 @@ import (
 )
 
 type Desk struct {
-	updates           *consoleUpdates
-	appearanceTickets applicationTickets
-	releases          releaseFeed
-	remote            *remoteStore
-	workers           sync.WaitGroup
-	db                state.Store
-	path, keyFile     string
-	backupMu          sync.Mutex
-	reviews           map[string]restoreGrant
-	wake              chan struct{}
+	updates              *consoleUpdates
+	appearanceTickets    applicationTickets
+	releases             releaseFeed
+	remote               *remoteStore
+	workers              sync.WaitGroup
+	db                   state.Store
+	path, keyFile        string
+	backupMu             sync.Mutex
+	retryDue, retryAfter time.Time // protected by backupMu
+	reviews              map[string]restoreGrant
+	wake                 chan struct{}
 }
 
 func deskID() string             { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
@@ -147,6 +148,9 @@ func OpenDesk(path, legacy, key string) (*Desk, *Activity, error) {
 			if e := t.Put(state.Meta, "activity-import", []byte("done")); e != nil {
 				return e
 			}
+		}
+		if err := migrateInstallerState(t); err != nil {
+			return err
 		}
 		return recoverTasks(t, time.Now())
 	})

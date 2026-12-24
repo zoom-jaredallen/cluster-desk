@@ -33,13 +33,14 @@ type ActivityEntry struct {
 	RequestID      string                        `json:"requestId"`
 }
 type Activity struct {
-	db      state.Store
-	pending map[string]ActivityEntry
-	mu      sync.Mutex
-	path    string
-	items   []ActivityEntry
-	dirty   bool
-	checked time.Time
+	db             state.Store
+	pending        map[string]ActivityEntry
+	installerEvent *ActivityEntry // last local transition in retry order
+	mu             sync.Mutex
+	path           string
+	items          []ActivityEntry
+	dirty          bool
+	checked        time.Time
 }
 
 func OpenActivity(path string) (*Activity, error) {
@@ -70,9 +71,13 @@ func (a *Activity) save() error {
 					return err
 				}
 			}
+			if a.installerEvent != nil {
+				return putRecord(t, state.Meta, localInstallerKey, a.installerEvent)
+			}
 			return nil
 		})
 		if err == nil {
+			a.installerEvent = nil
 			a.pending = nil
 		}
 		return err
@@ -156,6 +161,9 @@ func (a *Activity) record(e ActivityEntry) error {
 			return errors.New("activity retry buffer full")
 		}
 		a.pending[activityKey(e, deskID())] = e
+		if installerTransition(e) {
+			a.installerEvent = &e
+		}
 	} else {
 		a.items = slices.Insert(a.items, 0, e)
 		if len(a.items) > activityLimit {
