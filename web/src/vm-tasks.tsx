@@ -37,9 +37,13 @@ export const LonghornTasks = createContext<{
 } | null>(null);
 const Context = createContext<Tracker | null>(null);
 export const useTasks = () => useContext(Context)!;
-function read(key: string): Task[] {
+function read(key: string, scope: string): Task[] {
   try {
-    return (JSON.parse(sessionStorage.getItem(key) || "[]") as Task[])
+    const saved = JSON.parse(sessionStorage.getItem(key) || "null");
+    // Older tab records have no grant identity. Do not restore them into a
+    // potentially less privileged session.
+    if (saved?.scope !== scope || !Array.isArray(saved.rows)) return [];
+    return (saved.rows as Task[])
       .filter(
         (t) =>
           t &&
@@ -87,7 +91,7 @@ export function VMTasks({
   const key = "clusterdesk.vm.tasks." + actor;
   const [local, update] = useState(() =>
       actor
-        ? read(key).filter((t) => !background || t.action === "delete")
+        ? read(key, readScope).filter((t) => !background || t.action === "delete")
         : [],
     ),
     [open, toggle] = useState(false),
@@ -129,31 +133,52 @@ export function VMTasks({
   useVisibleRefresh(historyOpen || inProgress.length || retryStorage ? 5000 : 0, refreshStorage, true);
   const remote = useData<PowerTasks>(
     background ? "/api/v1/desk/tasks?recent=true" : "",
-    tick,
+    tick, readScope, 12000,
   );
-  const rows = useMemo(()=>background
+  // Only an incomplete read can borrow the last pending rows. A successful
+  // response (including an empty list) or lost access replaces them outright.
+  const [unsettled, remember] = useState<PowerTasks["items"]>([]);
+  const [delay, backoff] = useState(3000);
+  const transient = !!remote.error && (!remote.status || remote.status >= 500 ||
+    remote.status === 408 || remote.status === 429);
+  const denied = remote.status === 401 || remote.status === 403;
+  useEffect(() => {
+    if (remote.busy) return;
+    if (transient) {
+      backoff(ms => Math.min(30000, ms * 2));
+      return;
+    }
+    backoff(3000);
+    remember(remote.data?.items.filter(active) ?? []);
+  }, [remote.busy, remote.data, transient]);
+  const recent = remote.data?.items ?? (transient || (remote.busy && !denied) ? unsettled : undefined);
+  const rows = useMemo(() => background
     ? [
         ...local,
-        ...(remote.data?.items ?? []).filter((t) => !hidden.includes(t.id)),
+        ...(recent ?? []).filter(t => !hidden.includes(t.id)),
       ].sort((a, b) => b.at - a.at)
-    : local,[background,local,remote.data,hidden]);
-  const pendingRemote = remote.data?.items.some(active);
+    : local, [background, local, recent, hidden]);
+  const pendingRemote = recent?.some(active);
   // Keep active work visible across pages. An empty, collapsed tray needs
   // no interval outside the VM workspace. Refresh on return.
   const visible = show || open;
   const previous = useRef(visible);
   useEffect(() => {
-    if (background && visible && !previous.current) advance(n => n + 1);
+    if (background && !denied && visible && !previous.current) advance(n => n + 1);
     previous.current = visible;
-  }, [visible, background]);
-  useVisibleRefresh(background ? (pendingRemote ? 3000 : visible ? 30000 : 0) : 0, () => advance(n => n + 1), true);
+  }, [visible, background, denied]);
+  useVisibleRefresh(
+    background && !denied && !remote.busy ? (pendingRemote ? delay : visible ? 30000 : 0) : 0,
+    () => advance(n => n + 1), true,
+  );
   async function batch(action: Power, targets: PowerTarget[]) {
     try {
-      await deskRequest<PowerTasks>("tasks", "POST", {
+      const accepted = await deskRequest<PowerTasks>("tasks", "POST", {
         action,
         targets,
         id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
       });
+      remember(old => [...old, ...accepted.items.filter(active)]);
     } catch (e) {
       throw Error(
         String(e) + ". Check recent tasks and Activity before retrying.",
@@ -174,10 +199,10 @@ export function VMTasks({
       try {
         sessionStorage.setItem(
           key,
-          JSON.stringify(rows.map(({ reason, ...t }) => t)),
+          JSON.stringify({ scope: readScope, rows: local.map(({ reason, ...t }) => t) }),
         );
       } catch {}
-  }, [rows, key, actor]);
+  }, [local, key, actor, readScope]);
   const watching =
     !background &&
     rows.some((t) => t.state === "Requested" && t.action !== "delete");
@@ -313,7 +338,7 @@ export function VMTasks({
             <ListChecks size={17} />
             Recent tasks · {rows.length + tasks.length}
             <span className="tray-outcome" aria-live="polite">
-              {pending ? pending + " pending" : latest?.fields.state || rows[0]?.state || "VM operations"}
+              {transient && pendingRemote ? "Task updates delayed" : pending ? pending + " pending" : latest?.fields.state || rows[0]?.state || "VM operations"}
             </span>
             <span className="tray-summary" aria-live="polite">
               {latest ? [latest.fields.title, latest.name, latest.fields.state].join(" · ") : rows[0]?.action === "delete" && rows[0].state === "Requested"

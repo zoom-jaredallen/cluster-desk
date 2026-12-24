@@ -289,8 +289,29 @@ const descriptions: Partial<Record<Page, string>> = {
 };
 type NavItem = { page: Page; icon: typeof Boxes };
 function App() {
-  const brand = useBrand();
   const [revision, setRev] = useState(0);
+  const login = useConsoleSession(revision);
+  const previous = useRef("");
+  useEffect(() => {
+    if (login.enabled && previous.current && previous.current !== login.sessionKey) {
+      clearTab();
+      location.reload();
+      return;
+    }
+    if (login.session.data) previous.current = login.enabled ? login.sessionKey : "";
+  }, [login.enabled, login.sessionKey, login.session.data]);
+
+  // A changed grant invalidates every mounted view, including ABI 2 packages
+  // whose own reads know only a URL. Keep session polling outside this boundary.
+  return <Console key={login.readScope} loginState={login} revision={revision} setRev={setRev} />;
+}
+
+function Console({ loginState, revision, setRev }: {
+  loginState: ReturnType<typeof useConsoleSession>;
+  revision: number;
+  setRev: React.Dispatch<React.SetStateAction<number>>;
+}) {
+  const brand = useBrand();
   const {
     route, sheet, setSheet, menu, setMenu, notice, setNotice,
     openNav, closeNav, isTemplate, setTemplate, setGroupTitle, dirty,
@@ -304,7 +325,7 @@ function App() {
   const {
     session, sessionRevision, enabled, arrive, handover, ended, signIn, finishHandover,
     sessionKey, readScope, clusterID, actor,
-  } = useConsoleSession(revision);
+  } = loginState;
   const permissions = useMemo(permissionReads, [readScope]);
   useEffect(() => {
     if (!enabled) {
@@ -572,7 +593,6 @@ function App() {
   );
   const [fullPath, expandPath] = useState(false);
   useEffect(() => expandPath(false), [route.navKey]);
-  const previous = useRef("");
   useEffect(() => {
     if (!session.data) {
       if (session.status === 401 || session.status === 403) clearTab();
@@ -585,12 +605,6 @@ function App() {
         sessionStorage.setItem(key, sessionKey);
       }
     } catch {}
-    if (enabled && previous.current && previous.current !== sessionKey) {
-      clearTab();
-      location.reload();
-      return;
-    }
-    previous.current = enabled ? sessionKey : "";
     if (!enabled) {
       clearTab();
       return;
@@ -1847,7 +1861,6 @@ function App() {
     <NamespaceDiscovery.Provider value={!!session.data?.allNamespaceAdmin}>
       <ProfileProvider
         enabled={enabled && !!session.data?.preferences}
-        key={sessionKey}
       >
         <AppearanceProvider enabled={enabled} revision={session.data?.appearanceRevision}>
         <VMTasks
@@ -1856,11 +1869,6 @@ function App() {
           readScope={readScope}
           background={enabled && featureEnabled("vms") && session.data?.backgroundPower}
           persistent={session.data?.persistentState}
-          key={
-            enabled
-              ? session.data?.username || session.data?.mode || "local"
-              : "signed-out"
-          }
           actor={
             enabled
               ? session.data?.username || session.data?.mode || "local"

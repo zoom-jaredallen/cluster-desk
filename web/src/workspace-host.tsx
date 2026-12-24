@@ -47,7 +47,7 @@ async function load(id: string) {
   if (!Object.hasOwn(workspaces, id)) throw Error("Unknown workspace");
   const spec = workspaces[id];
   if (spec.id !== id || spec.host !== 2) throw Error("Incompatible workspace");
-  const [{ host }, list] = await Promise.all([
+  const [{ host, prepareVM }, list] = await Promise.all([
     import("./workspace-bindings"),
     deskRequest<WorkspaceList>("workspaces"),
   ]);
@@ -61,6 +61,9 @@ async function load(id: string) {
       ? signedAsset(id, entry.style, "css")
       : undefined
     : spec.css;
+  // Older installed packages can use any ABI 2 export. Only bundled builds
+  // have their VM imports checked by the publisher at build time.
+  if (external || id === "kubevirt") await prepareVM();
   if (!Object.hasOwn(window, "ClusterDeskHost"))
     Object.defineProperty(window, "ClusterDeskHost", { value: host });
   await Promise.all([asset(js, false), css && asset(css, true)]);
@@ -71,31 +74,45 @@ async function load(id: string) {
     throw Error("Invalid workspace");
   return exports;
 }
+// Loading and rendering can fail independently. Keep recovery in the shell,
+// outside the workspace and any dialogs it creates.
+class WorkspaceBoundary extends react.Component<{
+  label: string;
+  children: react.ReactNode;
+}> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <section role="alert">
+        <h2>{this.props.label} workspace unavailable</h2>
+        <p>Check the workspace in Marketplace → Infrastructure and reload.</p>
+        <a href="#/marketplace">Open Marketplace</a>{" "}
+        <button onClick={() => location.reload()}>Reload</button>
+      </section>
+    );
+  }
+}
+
 export function workspace<T extends object>(
   id: string,
   label: string,
   component: string,
 ) {
-  return react.lazy(async () => {
-    try {
-      if (!loaded.has(id)) loaded.set(id, load(id));
-      const mod = await loaded.get(id);
-      if (typeof mod?.[component] !== "function")
-        throw Error("Missing component");
-      return { default: mod[component] as react.ComponentType<T> };
-    } catch {
-      return {
-        default: () => (
-          <section role="alert">
-            <h2>{label} workspace unavailable</h2>
-            <p>
-              Check the workspace in Marketplace → Infrastructure and reload. No
-              controller changes were made.
-            </p>
-            <button onClick={() => location.reload()}>Reload</button>
-          </section>
-        ),
-      };
-    }
+  const Screen = react.lazy(async () => {
+    if (!loaded.has(id)) loaded.set(id, load(id));
+    const mod = await loaded.get(id);
+    if (typeof mod?.[component] !== "function") throw Error("Missing component");
+    return { default: mod[component] as react.ComponentType<T> };
   });
+  return function Workspace(props: T) {
+    return (
+      <WorkspaceBoundary label={label}>
+        <Screen {...props} />
+      </WorkspaceBoundary>
+    );
+  };
 }

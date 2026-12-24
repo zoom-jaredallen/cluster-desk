@@ -13960,12 +13960,17 @@ test("Apps uses the top bar to filter and refresh web destinations without a sec
 
 test("rollout paging stays above Recent tasks with a stable namespace control", async (t) => {
   const { page } = await fixture(t);
-  await page.addInitScript(() => {
-    sessionStorage.setItem("clusterdesk.vm.tasks.cluster", JSON.stringify([{
+  await page.goto(base + "/#/dashboard");
+  await page.waitForFunction(() => sessionStorage.getItem("clusterdesk.vm.tasks.cluster"));
+  await page.evaluate(() => {
+    const key = "clusterdesk.vm.tasks.cluster";
+    const { scope } = JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.setItem(key, JSON.stringify({ scope, rows: [{
       action: "start", state: "Completed", name: "guest", namespace: "lab",
       uid: "one", id: "first", at: Date.now(), finished: Date.now(),
-    }]));
+    }] }));
   });
+  await page.reload();
   await page.route("**/api/v1/operations/rollouts*", (route) =>
     route.fulfill({ json: {
       state: "available", sources: [],
@@ -14302,6 +14307,9 @@ dnsSetupTests(dnsFixture, () => base);
 
 import { dnsExperienceTests } from "./dns-experience.mjs";
 dnsExperienceTests(dnsFixture, () => base);
+
+import { shellLifecycleTests } from "./shell-lifecycle.mjs";
+shellLifecycleTests(test, fixture, networkFixture, () => base, directory);
 
 import { performanceTests, refreshTests } from "./performance.mjs";
 performanceTests(test, fixture, () => base, directory);

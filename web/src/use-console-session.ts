@@ -64,7 +64,19 @@ export function useConsoleSession(revision: number) {
     session.data?.role,
     session.data?.writable,
     session.data?.allNamespaceAdmin,
-    session.data?.writeNamespaces,
+    session.data?.writeNamespaces?.slice().sort(),
+    session.data?.dnsReader,
+    session.data?.dnsAdmin,
+    session.data?.storageClusterAdmin,
+    session.data?.nodeMaintenance,
+    session.data?.fluxReconcile,
+    session.data?.backgroundPower,
+    session.data?.uploadConfigured,
+    session.data?.applicationCatalog,
+    session.data?.applicationAdmin,
+    session.data?.consoleUpdates,
+    session.data?.preferences,
+    session.data?.mustChangePassword,
   ]);
   function finishHandover() {
     setHandover([]);

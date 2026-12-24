@@ -1,32 +1,10 @@
+import { globals, vmImports } from "./workspace-abi.mjs";
 import { releaseVersion } from "./workspace-codec.mjs";
 import { build } from "vite";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const version = JSON.parse(await readFile("package.json", "utf8")).version;
-const globals = {
-  "./resource-table": "ClusterDeskHost.table",
-  "./use-data": "ClusterDeskHost.requests",
-  "./model": "ClusterDeskHost.model",
-  "./table-presentation": "ClusterDeskHost.presentation",
-  "./vm-toolbar": "ClusterDeskHost.toolbar",
-  "./vm-delete": "ClusterDeskHost.deletion",
-  "./vm-operations": "ClusterDeskHost.operations",
-  "./vm-route": "ClusterDeskHost.routes",
-  "./vm-addresses": "ClusterDeskHost.addresses",
-
-  "./vm-tasks": "ClusterDeskHost.tasks",
-  "./catalog": "ClusterDeskHost.catalog",
-  "./inventory-favourites": "ClusterDeskHost.favourites",
-  react: "ClusterDeskHost.react",
-  "react-dom": "ClusterDeskHost.dom",
-  "react/jsx-runtime": "ClusterDeskHost.jsx",
-  "./components": "ClusterDeskHost.components",
-  "./access": "ClusterDeskHost.access",
-  "./visited-resource": "ClusterDeskHost.visited",
-  "./desk-profile": "ClusterDeskHost.profile",
-  "./preference-key": "ClusterDeskHost.preferences",
-};
 const entries = {
   kubevirt: ["kubevirt-package", "VMWorkspace"],
   cdi: ["cdi-package", "UploadDrawer"],
@@ -55,11 +33,13 @@ export async function packages(only, sequence) {
         rolldownOptions: {
           external: Object.keys(globals),
           output: {
-            globals: (id) => {
-              const key = id.includes("/src/")
-                ? "./" + id.split("/src/").pop()
-                : id;
-              if (!globals[key]) throw Error("Unknown host import " + id);
+            globals: (source) => {
+              const key = source.includes("/src/")
+                ? "./" + source.split("/src/").pop()
+                : source;
+              if (!globals[key]) throw Error("Unknown host import " + source);
+              if (id !== "kubevirt" && vmImports.has(key))
+                throw Error(id + " requires a deferred VM import " + key);
               return globals[key];
             },
             codeSplitting: false,
