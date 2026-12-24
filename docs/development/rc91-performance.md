@@ -59,3 +59,7 @@ Both builds accepted ordinary reads without throttling. The deliberate overload 
 | Final idle median | 14.18 MiB | 14.11 MiB |
 
 The median browser step improved by 12.6%. Tail latency rose 3.6% and API reads rose 2.3%. Reconnection accounted for the slowest steps. Only the first RC91 cycle recovered in 73 ms. The runner waits for the next successful workload response after switching offline and back, without proving which event triggered that response. These two single runs do not establish a sustained improvement in reconnect or CPU. Keep both metrics under observation and instrument the event path before attributing the change.
+
+### Reconnect follow-up
+
+After the endurance run, an instrumented Chrome session repeated the same read-only journey twelve times at shorter intervals, with a listener on both connectivity events. In eleven trials Chrome reported online during dispatch of the offline event. The hook skipped the transition and the median time to the next workload response was 1,288 ms. In the other trial the offline event saw the offline state and recovery took 56 ms. A controlled browser fixture reproduced the missing immediate request with the queued events. Keep these short diagnostics separate from the endurance sample.
