@@ -15147,7 +15147,7 @@ test("palette delays remote search and reads only the selected resource section"
   assert.equal(reads.length, 1);
 });
 
-test("returning online schedules one full inventory read without waiting for the event batch", async t => {
+for (const queued of [false,true]) test("returning online schedules one full inventory read with queued events " + queued, async t => {
   const {page} = await fixture(t);
   await page.goto(base + "/#/dashboard");
   await page.getByRole("heading", {name:"Dashboard", exact:true}).first().waitFor();
@@ -15158,13 +15158,13 @@ test("returning online schedules one full inventory read without waiting for the
     if (u.pathname === "/api/v1/inventory") reads.push(u.searchParams.get("section"));
   });
   await page.clock.install();
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "onLine", { configurable:true, value:false });
+  await page.evaluate(queued => {
+    Object.defineProperty(navigator, "onLine", { configurable:true, value:queued });
     window.dispatchEvent(new Event("offline"));
     Object.defineProperty(navigator, "onLine", { configurable:true, value:true });
     window.dispatchEvent(new Event("online"));
     window.dispatchEvent(new Event("online"));
-  });
+  }, queued);
   await page.clock.runFor(10);
   await page.waitForTimeout(100);
   assert.deepEqual(reads, [null]);

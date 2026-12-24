@@ -140,8 +140,10 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
         } else if (!workloads || seen.size !== kinds.length || Date.now() - lastFull >= 59000) queue();
       }, workloads ? 15000 : 60000);
     }
-    function visibility() {
-      const available = !document.hidden && navigator.onLine;
+    function visibility(event: Event) {
+      // Chrome can enqueue both transitions before dispatching offline. The
+      // stream still crossed a gap even if navigator.onLine is already true.
+      const available = event.type !== "offline" && !document.hidden && navigator.onLine;
       if (active === available) return;
       if (!available) return stop();
       start();
