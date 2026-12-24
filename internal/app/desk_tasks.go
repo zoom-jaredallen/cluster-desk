@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -173,7 +174,7 @@ func (s *Server) powerTasks(w http.ResponseWriter, r *http.Request, _ *http.Clie
 		if busy {
 			return kube.E(409, "A selected guest already has an unfinished power request. Check recent tasks.")
 		}
-		if pending+len(b.Targets) > 100 || len(rows)+len(b.Targets) > 5000 {
+		if pending+len(b.Targets) > powerCapacity || len(rows)+len(b.Targets) > 5000 {
 			return kube.E(429, "The task queue is full. Check running tasks and retention.")
 		}
 		for i, v := range b.Targets {
@@ -224,19 +225,54 @@ func (s *Server) runPower(ctx context.Context) {
 		if e != nil {
 			continue
 		}
-		for _, p := range rows {
-			if ctx.Err() != nil {
-				return
-			}
-			if !pendingPower(p.Task.State) {
-				continue
-			}
+		if len(rows) > 0 {
 			delay = 5 * time.Second
-			c, cancel := context.WithTimeout(ctx, 25*time.Second)
-			s.stepPower(c, p)
-			cancel()
+			dispatchPower(ctx, rows, s.stepPower)
 		}
 	}
+}
+
+// Ten waves leave 50 seconds of a five-minute review for wakeup and
+// bookkeeping. Admission includes observations. Drain older larger queues
+// without dropping records. Pending keys are already in submission order.
+const (
+	powerCapacity    = 50
+	powerWorkers     = 5
+	powerStepTimeout = 25 * time.Second
+)
+
+func dispatchPower(ctx context.Context, rows []powerRecord, step func(context.Context, powerRecord)) {
+	slices.SortStableFunc(rows, func(a, b powerRecord) int {
+		x, y := a.Task.State == "Requested", b.Task.State == "Requested"
+		if x == y {
+			return 0
+		}
+		if x {
+			return 1
+		}
+		return -1
+	})
+	seen := make(map[string]bool, len(rows))
+	var wave sync.WaitGroup
+	for _, p := range rows {
+		if ctx.Err() != nil {
+			break
+		}
+		key := p.Task.Namespace + "/" + p.Task.Name
+		if !pendingPower(p.Task.State) || seen[key] {
+			continue
+		}
+		seen[key] = true
+		wave.Go(func() {
+			c, cancel := context.WithTimeout(ctx, powerStepTimeout)
+			defer cancel()
+			step(c, p)
+		})
+		if len(seen)%powerWorkers == 0 {
+			wave.Wait()
+		}
+	}
+	wave.Wait()
 }
 func (s *Server) powerAccess(ctx context.Context, p powerRecord) (*adminReview, error) {
 	who := principal{actor: p.Actor}
@@ -317,7 +353,8 @@ func (s *Server) stepPower(ctx context.Context, p powerRecord) {
 		finish("Unknown", "Submission was interrupted. Check Activity before retrying.", 503)
 		return
 	}
-	if from == "Queued" && time.Since(time.UnixMilli(int64(p.Task.At))) > 5*time.Minute {
+	expired := func() bool { return time.Since(time.UnixMilli(int64(p.Task.At))) > 5*time.Minute }
+	if from == "Queued" && expired() {
 		finish("Skipped", "Review expired before submission.", 409)
 		return
 	}
@@ -356,6 +393,10 @@ func (s *Server) stepPower(ctx context.Context, p powerRecord) {
 		return
 	}
 	if ctx.Err() != nil {
+		return
+	}
+	if expired() {
+		finish("Skipped", "Review expired before submission.", 409)
 		return
 	}
 	p.Task.State = "Sending"
