@@ -1,18 +1,20 @@
 package modules
 
 import (
-	"clusterdesk.local/clusterdesk/internal/projection"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
-
 	"strings"
 	"time"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/projection"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	selector "k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	strict "sigs.k8s.io/json"
 )
 
 type Result = projection.Result
@@ -25,6 +27,23 @@ func (r *Registry) Read(ctx context.Context, c *http.Client, base, namespace, na
 	return r.ReadKind(ctx, c, base, namespace, name, "")
 }
 func (r *Registry) ReadKind(ctx context.Context, c *http.Client, base, namespace, name, kind string) (Result, error) {
+	return r.read(ctx, c, base, namespace, name, resourceFilter{kind: kind})
+}
+
+// ReadCertificate uses the same list permission and projection as the built-in
+// viewer, without scanning the first 500 certificates to find a named one.
+func (r *Registry) ReadCertificate(ctx context.Context, c *http.Client, base, namespace, name string) (Result, error) {
+	if !kube.Label(namespace) || !kube.Name(name) {
+		return Result{}, &APIError{400, "Invalid certificate namespace or name"}
+	}
+	return r.read(ctx, c, base, namespace, "certificates", resourceFilter{kind: "Certificate", name: name})
+}
+
+type resourceFilter struct {
+	kind, name string
+}
+
+func (r *Registry) read(ctx context.Context, c *http.Client, base, namespace, name string, filter resourceFilter) (Result, error) {
 	m, ok := r.modules[name]
 	if !ok || !r.Enabled(name) {
 		return Result{}, &APIError{404, "unknown module"}
@@ -38,10 +57,15 @@ func (r *Registry) ReadKind(ctx context.Context, c *http.Client, base, namespace
 	available, denied := false, false
 	clients := kube.NewClients(base, c)
 	for _, res := range m.resources {
-		if kind != "" && kind != res.Kind {
+		if filter.kind != "" && filter.kind != res.Kind {
 			continue
 		}
-		err := readResource(ctx, clients, namespace, res, m.viewer, &out)
+		var err error
+		if filter.name != "" {
+			err = readCertificate(ctx, clients, namespace, filter.name, res, &out)
+		} else {
+			err = readResource(ctx, clients, namespace, res, m.viewer, &out)
+		}
 		code := 200
 		if err != nil {
 			var status *kube.Error
@@ -69,7 +93,7 @@ func (r *Registry) ReadKind(ctx context.Context, c *http.Client, base, namespace
 			return Result{}, &APIError{502, fmt.Sprintf("%s: Kubernetes returned HTTP %d", res.Kind, code)}
 		}
 	}
-	if !available && !denied && kind != "" && len(out.Warnings) == 0 {
+	if !available && !denied && filter.kind != "" && len(out.Warnings) == 0 {
 		return Result{}, &APIError{400, "Unknown resource kind"}
 	}
 	if !available && denied {
@@ -123,5 +147,43 @@ func readResource(ctx context.Context, c *kube.Clients, namespace string, res re
 		seen[cursor] = true
 	}
 	out.Items = append(out.Items, items...)
+	return nil
+}
+
+func readCertificate(ctx context.Context, c *kube.Clients, namespace, name string, res resource, out *Result) error {
+	api, err := c.CertManagerV1()
+	if err != nil {
+		return err
+	}
+	// Decode the original list envelope so missing items stay distinct from
+	// an empty result. Two rows are enough to detect an ignored selector.
+	data, err := api.RESTClient().Get().Namespace(namespace).Resource(res.Resource).
+		Param("fieldSelector", selector.OneTermEqualSelector("metadata.name", name).String()).
+		Param("limit", "2").DoRaw(ctx)
+	if err != nil {
+		return kube.SDKError(err)
+	}
+	var page struct {
+		meta.TypeMeta
+		meta.ListMeta `json:"metadata"`
+		Items         []struct {
+			meta.TypeMeta
+			projection.Object
+		} `json:"items"`
+	}
+	version := gvr(res).GroupVersion().String()
+	invalid, err := strict.UnmarshalStrict(data, &page, strict.DisallowDuplicateFields)
+	if err != nil || len(invalid) != 0 || page.Kind != res.Kind+"List" || page.APIVersion != version ||
+		page.Continue != "" || page.Items == nil || len(page.Items) > 1 {
+		return errors.New("invalid certificate list")
+	}
+	for _, object := range page.Items {
+		if object.Metadata.Namespace != namespace || object.Metadata.Name != name ||
+			object.Kind != "" && object.Kind != res.Kind ||
+			object.APIVersion != "" && object.APIVersion != version {
+			return errors.New("unexpected certificate identity")
+		}
+		out.Items = append(out.Items, projection.Project(res, object.Object, true))
+	}
 	return nil
 }

@@ -30,6 +30,10 @@ For a remote origin, set `CLUSTERDESK_URL` to its HTTPS origin and supply the ca
 
 Go consumers can import `clusterdesk.local/clusterdesk/api/client` from a checked-out module. Call `client.New(origin, token, transport)` and pass the request context and namespace to `Inventory` or `Module`. A nil transport uses the system trust store. Each read has a 25-second deadline, a 4 MiB response limit, and a typed `*client.HTTPError` on non-200 status. Partial visibility and missing optional APIs appear in the returned warnings. The server remains authoritative for Kubernetes access.
 
+Use `GET /api/v1/delivery?namespace=lab&kind=HelmRelease` to read one Flux kind. The response reports coverage only for the selected kind. Omit `kind` for all six kinds.
+
+Use `Certificate(ctx, namespace, name)` or `GET /api/v1/modules/certificates?namespace=lab&name=site` for one certificate projection, including certificates beyond the module inventory limit. This requires the same namespaced list permission. An empty list indicates no match only when warnings are empty. Upgrade the server before using named reads. An older server can ignore the name filter and return an ambiguous inventory, which the client rejects.
+
 The remote parity test starts the application handler and a TLS Kubernetes fixture with two separate identities. It exercises the Go client and MCP SDK over HTTPS, compares projected certificate fields, revokes one identity's access, and checks OAuth audience, issuer, expiration and scope handling. From `integrations/mcp`, run `go test -race -run TestRemoteParityAndAuthorization`.
 
 For paged reads use `GET /api/v1/namespaces/{ns}/vms` or `GET /api/v1/namespaces/{ns}/disks`. The optional `limit` defaults to 50 and accepts 1 through 100. Pass the returned opaque `cursor` back unchanged with the same namespace. An absent cursor ends the list. Restart at the first page after HTTP 410. Placement joins use the current VMI and node observations and report inaccessible dependencies in `warnings`. The typed Go client exposes these operations as `VMs` and `Disks`.

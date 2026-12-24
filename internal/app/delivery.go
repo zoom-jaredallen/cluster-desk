@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -60,7 +61,19 @@ func (k deliveryKind) hasIdentity(o *u.Unstructured, ns, name string) bool {
 }
 
 func (s *Server) deliveryInventory(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	access, err := s.operationsAccess(r, r.URL.Query().Get("namespace"))
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query["namespace"]) > 1 || len(query["kind"]) > 1 {
+		return kube.E(400, "Select one Flux kind and namespace.")
+	}
+	kinds := deliveryKinds
+	if query.Has("kind") {
+		kind, ok := deliveryKindFor(query.Get("kind"))
+		if !ok {
+			return kube.E(400, "Select a supported Flux kind.")
+		}
+		kinds = []deliveryKind{kind}
+	}
+	access, err := s.operationsAccess(r, query.Get("namespace"))
 	if err != nil {
 		return err
 	}
@@ -71,9 +84,9 @@ func (s *Server) deliveryInventory(w http.ResponseWriter, r *http.Request, h *ht
 	ctx, cancel := context.WithTimeout(r.Context(), deliveryTimeout)
 	defer cancel()
 	// At most one reader per kind. Project bounded pages before retaining them.
-	results := make([]diagnosticList[client.DeliveryItem], len(deliveryKinds))
+	results := make([]diagnosticList[client.DeliveryItem], len(kinds))
 	var readers sync.WaitGroup
-	for i, k := range deliveryKinds {
+	for i, k := range kinds {
 		readers.Go(func() {
 			results[i] = diagnosticRead(ctx, access.scopes, meta.ListOptions{}, func(ns string, opts meta.ListOptions) ([]client.DeliveryItem, string, error) {
 				page, err := d.Resource(k.resource).Namespace(ns).List(ctx, opts)
@@ -106,7 +119,7 @@ func (s *Server) deliveryInventory(w http.ResponseWriter, r *http.Request, h *ht
 	readers.Wait()
 	out := client.DeliveryInventory{Coverage: access.coverage, Items: []client.DeliveryItem{}, Kinds: []client.DeliveryKindState{}}
 	for i, result := range results {
-		out.Kinds = append(out.Kinds, client.DeliveryKindState{Kind: deliveryKinds[i].name, State: result.state})
+		out.Kinds = append(out.Kinds, client.DeliveryKindState{Kind: kinds[i].name, State: result.state})
 		out.Items = append(out.Items, result.items...)
 	}
 	slices.SortFunc(out.Items, func(a, b client.DeliveryItem) int {

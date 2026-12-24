@@ -7259,6 +7259,79 @@ test("drift separates ownership, a remembered configuration change and desired f
   );
 });
 
+test("GitOps reads bookmarked Flux kinds and filters a complete inventory locally", async (t) => {
+  const { page, reply } = await storageFixture(t);
+  await reply("capabilities*", { modules: ["gitops"], features: ["gitops"] });
+  const kinds = [
+    "Kustomization",
+    "HelmRelease",
+    "GitRepository",
+    "HelmRepository",
+    "OCIRepository",
+    "HelmChart",
+  ];
+  const requests = [];
+  await page.route("**/api/v1/delivery?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    assert.equal(query.get("namespace"), "lab");
+    const filter = query.get("kind");
+    requests.push(filter);
+    const state =
+      filter === "HelmChart"
+        ? "missing"
+        : filter === "HelmRelease"
+          ? "denied"
+          : "available";
+    const visible = filter ? [filter] : kinds;
+    const items = visible.map((kind) => ({
+      namespace: "lab",
+      kind,
+      name: kind.toLowerCase(),
+      uid: kind,
+      health: "ready",
+    }));
+    return route.fulfill({
+      json: {
+        coverage: "managed-namespaces",
+        kinds: visible.map((kind) => ({ kind, state })),
+        items: state === "available" ? items : [],
+      },
+    });
+  });
+  await page.goto(base + "/#/gitops?namespace=lab&deliveryKind=HelmChart");
+  const select = page.getByLabel("Flux kind", { exact: true });
+  await select.waitFor();
+  assert.deepEqual(requests, ["HelmChart"]);
+  assert.equal(await select.locator("option").count(), 7);
+  assert.equal(await page.getByText(/No supported Flux APIs/).count(), 0);
+  await page.getByText("Incomplete Flux APIs (1)").click();
+  await page.getByText(/Supported API version is not served/).waitFor();
+  await select.selectOption("HelmRelease");
+  await page.getByText(/Kubernetes denied access/).waitFor({ state: "attached" });
+  await select.selectOption("GitRepository");
+  const git = page.getByRole("link", { name: "gitrepository", exact: true });
+  const helm = page.getByRole("link", { name: "helmrelease", exact: true });
+  await git.waitFor();
+  await select.selectOption("");
+  await helm.waitFor();
+  await select.selectOption("GitRepository");
+  await helm.waitFor({ state: "detached" });
+  await git.waitFor();
+  await select.selectOption("HelmRelease");
+  await helm.waitFor();
+  await git.waitFor({ state: "detached" });
+  assert.deepEqual(requests, ["HelmChart", "HelmRelease", "GitRepository", null]);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByText(/Kubernetes denied access/).waitFor({ state: "attached" });
+  assert.deepEqual(requests.slice(4), ["HelmRelease"]);
+  await page.goto(base + "/#/gitops?namespace=lab&deliveryKind=Secret");
+  await page.getByText(/Select a supported Flux kind/).waitFor();
+  assert.equal(requests.length, 5);
+  await page.getByRole("link", { name: "All GitOps resources" }).click();
+  await git.waitFor();
+  assert.deepEqual(requests.slice(5), [null]);
+});
+
 test("GitOps follows scoped Flux revisions and distinguishes a queued request from health", async (t) => {
   const { page, reply } = await storageFixture(t);
   await reply("session", {

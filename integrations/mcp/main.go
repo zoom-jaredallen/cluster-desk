@@ -105,14 +105,20 @@ func (b *backend) checkScope(ctx context.Context, ns string) error {
 	return nil
 }
 
-func (b *backend) fetch(ctx context.Context, kind, ns string) ([]item, []string, error) {
+func (b *backend) fetch(ctx context.Context, kind, ns, name string) ([]item, []string, error) {
 	if err := b.checkScope(ctx, ns); err != nil {
 		return nil, nil, err
 	}
 	var items []item
 	var warnings []string
 	if kind == "certificate" {
-		result, err := b.client.Module(ctx, ns, "certificates")
+		var result client.ModuleResult
+		var err error
+		if name != "" {
+			result, err = b.client.Certificate(ctx, ns, name)
+		} else {
+			result, err = b.client.Module(ctx, ns, "certificates")
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -203,7 +209,7 @@ func (b *backend) list(ctx context.Context, kind string, in listInput) (output, 
 	if err != nil {
 		return output{}, err
 	}
-	items, warnings, err := b.fetch(ctx, kind, in.Namespace)
+	items, warnings, err := b.fetch(ctx, kind, in.Namespace, "")
 	if err != nil {
 		return output{}, err
 	}
@@ -220,7 +226,7 @@ func (b *backend) get(ctx context.Context, kind string, in namedInput) (output, 
 	if !validName(in.Name) {
 		return output{}, errors.New("invalid resource name")
 	}
-	items, warnings, err := b.fetch(ctx, kind, in.Namespace)
+	items, warnings, err := b.fetch(ctx, kind, in.Namespace, in.Name)
 	if err != nil {
 		return output{}, err
 	}

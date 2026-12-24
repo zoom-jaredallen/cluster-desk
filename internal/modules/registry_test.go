@@ -222,3 +222,56 @@ func TestWorkloadExactLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestReadCertificateValidatesListScopeAndType(t *testing.T) {
+	reg, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const row = `{"kind":"Certificate","metadata":{"namespace":"lab","name":"leaf"},"status":{"phase":"private","conditions":[{"type":"Ready","status":"True","message":"private"}]}}`
+	const list = `{"kind":"CertificateList","apiVersion":"cert-manager.io/v1","items":[` + row + `]}`
+	for _, tc := range []struct {
+		name, body     string
+		upstream, want int
+	}{
+		{"exact", list, 200, 200},
+		{"empty", strings.Replace(list, row, "", 1), 200, 200},
+		{"missing items", `{"kind":"CertificateList","apiVersion":"cert-manager.io/v1"}`, 200, 502},
+		{"duplicate", strings.Replace(list, row, row+","+row, 1), 200, 502},
+		{"continued", strings.Replace(list, `"items"`, `"metadata":{"continue":"more"},"items"`, 1), 200, 502},
+		{"wrong list", strings.Replace(list, "CertificateList", "IssuerList", 1), 200, 502},
+		{"wrong version", strings.Replace(list, "cert-manager.io/v1", "other.io/v1", 1), 200, 502},
+		{"wrong kind", strings.Replace(list, `"Certificate"`, `"Issuer"`, 1), 200, 502},
+		{"wrong name", strings.Replace(list, "leaf", "other", 1), 200, 502},
+		{"wrong namespace", strings.Replace(list, "lab", "other", 1), 200, 502},
+		{"denied", "private", 403, 403},
+		{"unavailable", "private", 503, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.upstream)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer up.Close()
+			result, err := reg.ReadCertificate(t.Context(), up.Client(), up.URL, "lab", "leaf")
+			if tc.want != 200 {
+				var failure *APIError
+				if !errors.As(err, &failure) || failure.StatusCode != tc.want || len(result.Items) > 0 || strings.Contains(err.Error(), "private") {
+					t.Fatalf("expected sanitized HTTP %d, got %v and %d items", tc.want, err, len(result.Items))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "exact" {
+				if len(result.Items) != 1 || result.Items[0].Status != "Ready" {
+					t.Fatal("expected status derived from projected readiness")
+				}
+			} else if len(result.Items) != 0 || (len(result.Warnings) > 0) != (tc.upstream == 503) {
+				t.Fatalf("unexpected result %+v", result)
+			}
+		})
+	}
+}

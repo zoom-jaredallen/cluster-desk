@@ -49,6 +49,7 @@ func TestManagedProfile(t *testing.T) {
 		return w
 	}
 	call("GET", "/healthz", "", false, 200)
+	call("GET", "/api/v1/modules/certificates?namespace=other&name=leaf", "reader", true, 403)
 	call("HEAD", "/api/v1/namespaces/lab/vms/guest/recovery", "reader", true, 405)
 	call("HEAD", "/api/v1/namespaces/other/vms/guest/recovery/saved", "owner", true, 405)
 	call("GET", "/api/v1/session", "ops", false, 401)

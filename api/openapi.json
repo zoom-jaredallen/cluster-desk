@@ -1156,6 +1156,16 @@
         "operationId": "moduleInventory",
         "parameters": [
           {
+            "name": "name",
+            "in": "query",
+            "description": "For certificates only, select one exact certificate name in the required namespace. Omit kind, page and cursor. An empty items array with no warnings means no match.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "Use bounded viewer pages. Filters apply to the current page.",
@@ -8092,6 +8102,22 @@
         "operationId": "listDelivery",
         "description": "List bounded observations of Flux resources visible in the selected scope.",
         "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Read only this Flux kind and return its coverage. Omit to read all supported kinds.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Kustomization",
+                "HelmRelease",
+                "GitRepository",
+                "HelmRepository",
+                "OCIRepository",
+                "HelmChart"
+              ]
+            }
+          },
           {
             "name": "namespace",
             "in": "query",

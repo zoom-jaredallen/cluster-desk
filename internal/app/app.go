@@ -536,18 +536,34 @@ func (s *Server) Handler() http.Handler {
 	register("GET /api/v1/modules/{module}/capabilities", false, s.moduleCapabilities(reviews))
 	register("GET /api/v1/modules/{module}", false, func(w http.ResponseWriter, r *http.Request, c *http.Client) error {
 		module := r.PathValue("module")
-		kind := r.URL.Query().Get("kind")
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return kube.E(400, "Invalid module query")
+		}
+		kind := query.Get("kind")
 		if kind != "" && module != "workloads" {
 			return kube.E(400, "Kind filter requires workloads")
 		}
 		key := r.Context().Value(inventoryScopeKey{}).(readScope)
 		key.section = r.URL.RequestURI()
 		restricted := module == "workloads" && key.namespace == "" && s.Mode == "managed" && !s.allNamespaceAdmin(r)
-		page, cursor := r.URL.Query().Get("page"), r.URL.Query().Get("cursor")
+		page, cursor := query.Get("page"), query.Get("cursor")
+		if query.Has("name") {
+			if module != "certificates" || len(query["name"]) != 1 || len(query["namespace"]) != 1 ||
+				query.Has("kind") || query.Has("page") || query.Has("cursor") || !kube.Label(key.namespace) || !kube.Name(query.Get("name")) {
+				return kube.E(400, "Select one certificate by namespace and name")
+			}
+			if s.Mode == "managed" && (s.Managed == nil || !s.managesNamespace(r, key.namespace)) {
+				return kube.E(403, "This namespace is outside the managed scope")
+			}
+		}
 		if !restricted && (page != "" && page != "viewer" || cursor != "" && page == "") {
 			return kube.E(400, "Invalid viewer page request")
 		}
 		result, err := moduleReads.load(r.Context(), key, func(ctx context.Context) (modules.Result, error) {
+			if query.Has("name") {
+				return s.Modules.ReadCertificate(ctx, c, s.Cluster.Base, key.namespace, query.Get("name"))
+			}
 			if restricted {
 				return s.readManagedWorkloads(ctx, c, kind, workloadSlots)
 			}

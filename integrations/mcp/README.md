@@ -44,6 +44,8 @@ Use `list_modules` to find configured viewers, then `get_module_capabilities` to
 
 VM, disk and certificate tool results include a readable resource URI such as `clusterdesk://lab/team-a/certificate/ingress`. Resource reads use the same identity and namespace checks as tool calls. Set `CLUSTERDESK_CLUSTER_ID` in stdio mode to identify the installation. It defaults to `local`.
 
+Upgrade the REST server before the MCP adapter. Both `get_certificate_status` and certificate URI reads use a namespaced `metadata.name` selector with the existing Kubernetes list permission. This finds certificates beyond the 500-row module inventory limit. A mismatched or ambiguous projection fails the read.
+
 ## Go extension client
 
 For typed extension REST requests, call `Extensions(ctx)` to read the inventory, then supply its revision in an `ExtensionRequest` to `ReviewExtension(ctx, request)`. A review sends exact UTF-8 manifest text and a detached base64 signature. A removal review uses the module name. The review returns the plan, ConfigMap and Helm values for Git. Cluster Desk authorizes the review using the configured caller transport. The Go client keeps HTTP status available through `*client.HTTPError` and limits JSON responses to 4 MiB. [Go client](../../api/client)

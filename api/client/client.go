@@ -100,6 +100,33 @@ func (c *Client) Module(ctx context.Context, namespace, module string) (ModuleRe
 	return result, err
 }
 
+// Certificate reads one projected certificate using namespaced list access.
+// Reject ambiguous results from servers that ignored the name filter.
+func (c *Client) Certificate(ctx context.Context, namespace, name string) (ModuleResult, error) {
+	if len(namespace) > 63 || !label.MatchString(namespace) || len(name) > 253 {
+		return ModuleResult{}, errors.New("expected a namespace and certificate name")
+	}
+	for _, part := range strings.Split(name, ".") {
+		if len(part) > 63 || !label.MatchString(part) {
+			return ModuleResult{}, errors.New("invalid certificate name")
+		}
+	}
+	q := url.Values{"namespace": {namespace}, "name": {name}}
+	var result ModuleResult
+	if err := c.read(ctx, "/api/v1/modules/certificates?"+q.Encode(), &result); err != nil {
+		return ModuleResult{}, err
+	}
+	if result.Module != "certificates" || result.Items == nil || len(result.Items) > 1 || result.Next != "" {
+		return ModuleResult{}, errors.New("invalid certificate projection")
+	}
+	for _, row := range result.Items {
+		if row.Kind != "Certificate" || row.Namespace != namespace || row.Name != name {
+			return ModuleResult{}, errors.New("unexpected certificate identity")
+		}
+	}
+	return result, nil
+}
+
 func (c *Client) readPage(ctx context.Context, ns, kind, cursor string, limit int, dest any) error {
 	if len(ns) > 63 || !label.MatchString(ns) {
 		return errors.New("expected a single valid namespace")

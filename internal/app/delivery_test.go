@@ -329,3 +329,42 @@ func TestRemoteHelmIsDiagnosticOnly(t *testing.T) {
 	}
 	f.request(t, "POST", path+"/reconcile", "alice", `{"uid":"shop-uid","resourceVersion":"8"}`, 409)
 }
+
+func TestDeliveryKindInventory(t *testing.T) {
+	f := newDeliveryFixture(t)
+	s := f.server
+	s.Mode = "managed"
+	s.Managed = &Managed{namespaces: []string{"lab", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}}
+	read := func(query string, wantStatus, wantReads int) string {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/v1/delivery"+query, nil)
+		w := httptest.NewRecorder()
+		before := len(f.reads)
+		if err := s.deliveryInventory(w, r, s.Cluster.Client("")); err != nil {
+			fail(w, err)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if w.Code != wantStatus || len(f.reads)-before != wantReads {
+			t.Fatalf("%s: HTTP %d, %d LISTs, want %d and %d", query, w.Code, len(f.reads)-before, wantStatus, wantReads)
+		}
+		return w.Body.String()
+	}
+	read("", 200, 60)
+	raw := read("?kind=Kustomization", 200, 10)
+	if !strings.Contains(raw, `"kinds":[{"kind":"Kustomization","state":"partial"}]`) || !strings.Contains(raw, "managed-namespaces") || !strings.Contains(raw, "BuildFailed") {
+		t.Fatal(raw)
+	}
+	for _, path := range f.reads[60:] {
+		if !strings.HasSuffix(path, "/kustomizations") {
+			t.Fatal(path)
+		}
+	}
+	if raw := read("?namespace=lab&kind=HelmRelease", 200, 1); !strings.Contains(raw, `"state":"denied"`) {
+		t.Fatal(raw)
+	}
+	for _, query := range []string{"?kind=Secret", "?kind=", "?kind=HelmChart&kind=HelmRelease", "?namespace=lab&namespace=outside&kind=HelmChart", "?namespace=../invalid&kind=HelmRelease"} {
+		read(query, 400, 0)
+	}
+	read("?namespace=outside&kind=HelmRelease", 403, 0)
+}

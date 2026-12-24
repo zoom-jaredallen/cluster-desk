@@ -88,12 +88,36 @@ function Refresh({ busy, refresh }: { busy: boolean; refresh: () => void }) {
 
 function Inventory({ namespace, revision }: Props) {
   const [refreshes, refresh] = useState(0);
-  const query = namespace ? "?" + new URLSearchParams({ namespace }) : "";
+  const selected = params().get("deliveryKind") ?? "";
+  const [request, setRequest] = useState({
+    namespace,
+    revision,
+    refreshes,
+    kind: selected,
+  });
+  const query = new URLSearchParams();
+  if (request.namespace) query.set("namespace", request.namespace);
+  if (request.kind) query.set("kind", request.kind);
   const result = useData<DeliveryInventory>(
-    "/api/v1/delivery" + query,
-    revision + refreshes,
+    "/api/v1/delivery" + (query.size ? "?" + query : ""),
+    request.revision + request.refreshes,
   );
   const report = result.data;
+  // A bookmark, scope change or refresh should only read the selected kind.
+  // Reuse a complete kind from an already loaded all-kind inventory locally.
+  const local =
+    !request.kind &&
+    report?.kinds.some(
+      ({ kind, state }) => kind === selected && state === "available",
+    );
+  if (
+    request.namespace !== namespace ||
+    request.revision !== revision ||
+    request.refreshes !== refreshes ||
+    (request.kind !== selected && !local)
+  ) {
+    setRequest({ namespace, revision, refreshes, kind: selected });
+  }
   const rows = useRows<DeliveryItem>({
     name: "GitOps resources",
     rows: report?.items ?? [],
@@ -145,7 +169,9 @@ function Inventory({ namespace, revision }: Props) {
   const incomplete =
     report?.kinds.filter(({ state }) => state !== "available") ?? [];
   const available = report?.kinds.some(({ state }) => state === "available");
-  const noAPI = report?.kinds.every(({ state }) => state === "missing");
+  const noAPI =
+    report?.kinds.length === kinds.length &&
+    report.kinds.every(({ state }) => state === "missing");
   return (
     <>
       <PageActions>
@@ -181,7 +207,7 @@ function Inventory({ namespace, revision }: Props) {
         {report?.coverage === "managed-namespaces" && (
           <p className="hint">Coverage is limited to managed namespaces.</p>
         )}
-        {report && (available || report.items.length > 0) && (
+        {report && (request.kind || available || report.items.length > 0) && (
           <RowTable
             view={rows}
             rowKey={(row) => [row.namespace, row.kind, row.uid].join("/")}
@@ -576,6 +602,19 @@ export function Delivery(props: Props) {
       <p className="panel" role="alert">
         Select a namespace, supported Flux kind and resource name.{" "}
         <a href={deliveryLink()}>All GitOps resources</a>
+      </p>
+    );
+  }
+  const filter = q.get("deliveryKind");
+  if (
+    q.getAll("deliveryKind").length > 1 ||
+    (filter !== null && !kinds.some((k) => k === filter))
+  ) {
+    q.delete("deliveryKind");
+    return (
+      <p className="panel" role="alert">
+        Select a supported Flux kind.{" "}
+        <a href={"#/gitops" + (q.size ? "?" + q : "")}>All GitOps resources</a>
       </p>
     );
   }

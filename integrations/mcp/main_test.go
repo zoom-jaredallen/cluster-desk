@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -110,5 +111,64 @@ func TestUpstreamFailureAndResponseLimit(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("expected %s, got %v", tc.want, err)
 		}
+	}
+}
+
+func TestCertificateToolAndResourceRequireExactProjection(t *testing.T) {
+	const leaf = `{"name":"leaf.example","namespace":"lab","kind":"Certificate","fields":{"Issuer":"local-ca","Ready":"True","Expires":"later","Renewal":"soon","Unexpected":"hidden"}}`
+	var payload atomic.Value
+	var reads atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reads.Add(1)
+		if r.Method != "GET" || r.URL.Path != "/api/v1/modules/certificates" || r.URL.Query().Get("namespace") != "lab" || r.URL.Query().Get("name") != "leaf.example" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		io.WriteString(w, payload.Load().(string))
+	}))
+	defer up.Close()
+	api, err := newBackend(up.URL, "", "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, cli := mcp.NewInMemoryTransports()
+	ctx := t.Context()
+	ss, err := newServer(api).Connect(ctx, srv, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ss.Close()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, cli, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	check := func(ns, name string, ok bool) {
+		t.Helper()
+		result, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_certificate_status", Arguments: map[string]string{"namespace": ns, "name": name}})
+		if err != nil || result.IsError == ok {
+			t.Fatalf("tool result %v, error %v", result, err)
+		}
+		resource, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "clusterdesk://local/" + ns + "/certificate/" + name})
+		if (err == nil) != ok {
+			t.Fatalf("resource result %v, error %v", resource, err)
+		}
+		if ok {
+			for _, body := range []string{result.Content[0].(*mcp.TextContent).Text, resource.Contents[0].Text} {
+				var got output
+				if json.Unmarshal([]byte(body), &got) != nil || len(got.Items) != 1 || len(got.Items[0].Fields) != 4 || got.Items[0].Fields["Issuer"] != "local-ca" || strings.Contains(body, "hidden") {
+					t.Fatalf("incorrect projection %s", body)
+				}
+			}
+		}
+	}
+	for _, row := range []string{leaf, "", leaf + "," + leaf, strings.Replace(leaf, "Certificate", "Issuer", 1), strings.Replace(leaf, "lab", "other", 1), strings.Replace(leaf, "leaf.example", "other", 1)} {
+		payload.Store(`{"module":"certificates","items":[` + row + `],"warnings":[]}`)
+		check("lab", "leaf.example", row == leaf)
+	}
+	before := reads.Load()
+	check("outside", "leaf.example", false)
+	check("lab", "invalid!", false)
+	if reads.Load() != before {
+		t.Fatal("invalid scope reached the API")
 	}
 }

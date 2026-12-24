@@ -2,6 +2,8 @@
 
 Open **GitOps** and select a namespace. Filter by **Attention** and **Flux kind**, then open the failing resource. **Incomplete Flux APIs** shows which kinds were denied, missing or only partially read. Try a narrower namespace or refresh after resolving cluster access. The inventory uses stable Flux APIs and remains available for supported kinds when other controllers are absent. Connections in proxy viewer mode use the read-only GitOps module.
 
+A bookmark with a **Flux kind** filter loads only that kind. **Refresh** also reads the selected kind. When the inventory already includes complete results for a kind, selecting it filters the loaded rows immediately. Choose **All Flux kinds** to inspect coverage across controllers.
+
 ## Trace the failure
 
 1. Check the controller reason and the suggested next step. Compare the generation with the observed generation. Current conditions, source artifacts and earlier actions can have different observation times.
