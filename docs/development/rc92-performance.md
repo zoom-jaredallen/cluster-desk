@@ -2,7 +2,7 @@
 
 24 December 2026 · [Ranked engineering review, effort and targets](rc92-engineering-review.md) · [RC91 two-hour reference](rc91-performance.md)
 
-**Pi5 revision 17 passed the short checks.** We rolled back revision 15 after reproducing a storage regression and retested the fix before accepting it. All twelve authenticated journeys on revision 17 passed. Pi5 reported no throttling, new restarts or failed pods. The other six pods retained their identities. The last two-hour qualification applies to RC91.
+**Pi5 revision 17 passed the short checks and the two-hour test.** We rolled back revision 15 after reproducing a storage regression and retested the fix before accepting it. All twelve authenticated journeys on revision 17 passed. Pi5 reported no throttling, new restarts or failed pods. The other six pods retained their identities.
 
 ## Method
 
@@ -98,4 +98,24 @@ The following are isolated tests on ARM64. They run against temporary data and l
 
 Pi5 Helm revision 17 uses the private ARM64 image `sha256:1caf62118aa246d6e20144a6d92980da99e5aa87faab140282ae272a848da320`. For recovery, verify the Pi5 deployment UID and digest, volume UID and history, then restore Helm revision 16. This is the first accepted RC92 image. Skip the rejected revision 15. Verify readiness, digest, TLS, catalog, the same PVC, sign-in and authenticated navigation again. The rollback exercise covered switching host code and did not restore or replace the database.
 
-Keep Kubelab on its existing deployment. No public tag, GitHub release, Marketplace promotion or automatic upgrade was part of these tests. For the next qualification window, run a complete two-hour endurance comparison on revision 17 before any broader rollout. Profile unfiltered Activity, sparse cursor scans and cold journal reopening separately.
+## Two-hour qualification on Pi5
+
+The observer followed the same private revision 17 from 20:39:39 to 22:39:39 AEDT on 24 December 2026. All 241 samples and 25 ingress probe pairs passed. Health returned 200 and anonymous inventory returned 401. Seven pods stayed ready. No new restarts, lost leases, slow SQL, out-of-memory kills or throttling were recorded. CPU temperature peaked at 49.6 °C.
+
+After sign-in and an Apps reload, Chrome completed all 20 scheduled cycles. Each included dashboard navigation, refresh, namespace changes, workload pagination, offline recovery and Marketplace navigation. The table compares the two complete windows. Short diagnostic runs are excluded.
+
+| Metric | RC91 | RC92 |
+| --- | ---: | ---: |
+| Successful API reads | 574 | 568 |
+| Median browser step | 69.5 ms | 65 ms |
+| Browser step p95 | 1,482 ms | 227 ms |
+| Median reconnect | 1,449.5 ms | 65.5 ms |
+| Median Discover | 44 ms | 33 ms |
+| Median dashboard | 118.5 ms | 159 ms |
+| Dashboard p95 | 249 ms | 275 ms |
+| Mean console CPU | 0.661 mCPU | 0.694 mCPU |
+| Mean working set | 16.876 MiB | 17.602 MiB |
+| Peak working set | 45.145 MiB | 45.805 MiB |
+| Change in median working set between hours | +0.335 MiB | +0.451 MiB |
+
+Reconnect accounted for most of the improvement in the slowest steps. The dashboard took longer in the scheduled run. A separate 12-cycle recheck measured 55.5 ms median and 63 ms maximum, compared with 49.5 ms median and 265 ms maximum in the RC91 short test. Those closely spaced requests cannot rule out a slowdown after idle time. Track dashboard timing, CPU and memory in the next scheduled run. Profile unfiltered Activity, sparse cursor scans and cold journal reopening separately.

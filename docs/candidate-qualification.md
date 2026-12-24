@@ -2,6 +2,16 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC92 scalability and maintainability
+
+24 December 2026 AEDT · [Artifacts and rollback](validation.md#15-rc92-scalability-and-maintainability) · [Pi5 measurements and methodology](development/rc92-performance.md#two-hour-qualification-on-pi5)
+
+**Pi5.** All 241 samples, 25 ingress probe pairs and 20 authenticated Chrome cycles passed over two hours on ARM64. Compared with RC91, median reconnect fell from 1,449.5 ms to 65.5 ms. Browser step p95 fell from 1,482 ms to 227 ms. The dashboard median rose from 118.5 ms to 159 ms. Mean CPU rose by 0.033 millicores and the mean working set rose by 0.726 MiB. A separate short recheck left a 6 ms dashboard median difference. Repeat the scheduled comparison to track the effect of idle time.
+
+**Kubelab.** Flux applied [the pinned configuration](https://github.com/zoom-jaredallen/kubelab/commit/756d21e305cc7f536618835977c599ae4f797dc3) on a seven-node cluster with six ARM64 nodes and one AMD64 node. The console served authenticated health, readiness, inventory and installation requests over HTTPS. Anonymous requests returned 401. Inventory reported seven nodes. The PVC and installation IDs stayed unchanged. The service account checks and scheduled jobs matched the baseline.
+
+Chrome found the same 12 installations on Apps, opened and cancelled group creation, then reloaded the page. Discover matched the pre-deployment capture byte for byte at 1440 × 1050 in dark mode. All 13 catalog icons matched their expected hashes and fit their containers. Twelve apps offered installation. Plex stayed blocked. The test did not upgrade applications or change the catalog.
+
 ## 1.5 RC90 recovery and efficiency
 
 24 December 2026 AEDT · [Artifacts and rollback](validation.md#15-rc90-recovery-and-efficiency) · [Implementation and local tests](development/rc89-90.md)

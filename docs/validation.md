@@ -1,5 +1,29 @@
 # Cluster Desk qualification · 24 December 2026
 
+## 1.5 RC92 scalability and maintainability
+
+24 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/1a1a82f5e1705c5dbb3d7853b66d284fd9622522) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51577765378) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51579717101) · [Lab qualification](candidate-qualification.md#15-rc92-scalability-and-maintainability)
+
+Tag `v1.5.0-rc.92` published a multi-architecture image to GHCR without a GitHub release. Chromium, contracts, native ARM64 and AMD64 builds and both developer kit jobs passed. Independent verification matched the tag workflow report for provenance, platform digests and eight artifacts. The Darwin ARM64 kit passed local starter and preview checks.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `f4f5729d495e8bdb3e804660b66b243fd53b5c5bd8c9f1f0b0e5335a48fb423a` |
+| amd64 | `196bcb95f39b493000d34e9fcb3c89dc5f6edbd9c33422d936a2772a4027c7d2` |
+| arm64 | `d963a3ee3ad8d4e418d5369d47b29ceda72a65ecd6506ab77732af32f64d3025` |
+| cluster-desk-1.5.0-rc.92.tgz | `366f860c51af86e7a91355c379b7d22edd3f080aed310b489d09342c6da58c43` |
+| cluster-desk-values.yaml | `9219ea9691212055f1ef9f98bc6f8007bfee2cbe90460ea9b07141656c2d34a4` |
+| deskapp-darwin-amd64.tar.gz | `d8d24f55d4844f3acbda002531d5c93256e3f6ab8498966290341315952ac53d` |
+| deskapp-darwin-arm64.tar.gz | `f90585b4fca65cf49004e65bf34e8f4e3835a80b7874fb17d1ccd2f7f1b79ca5` |
+| deskapp-linux-amd64.tar.gz | `beca8be9a679925376cafbceae8ebc44ed576dbca9e1eb873c2da8939cb00a6e` |
+| deskapp-linux-arm64.tar.gz | `47d916f7623f88ad8fa0d2043816c3b0b1c17884c4d616cd735af147e36e529c` |
+| offline-amd64.tar.gz | `6e48bd60687bc19eeb2597e3b138e891a52725decb432a125b9d7510a00d4bcc` |
+| offline-arm64.tar.gz | `893920d0a1dd062b2d8b16e3a2cef88f39cd231a18d415f578584b49818478af` |
+
+**Kubelab.** [The Flux change](https://github.com/zoom-jaredallen/kubelab/commit/756d21e305cc7f536618835977c599ae4f797dc3) pinned the verified image and chart source. The 12 rendered resources differed only in image and version metadata. Deployment tests and server-side admission passed. Helm deployed revision 191 with chart `1.5.0-rc.92+1a1a82f5e170`. Flux reconciled the new image before the new chart. Revision 190 paired the RC92 image with the RC90 chart. Use revision 189 as the rollback reference. To recover, revert both pins together to [the RC90 configuration](https://github.com/zoom-jaredallen/kubelab/commit/1a1088c14488abbf70fa4599b03b62f7ac35b939) and reconcile Flux. Recheck the image, chart, activity volume, protected ingress, installations and schedules.
+
+**Pi5.** The two-hour run covered the private ARM64 build of the tagged source at Helm revision 17. [The test record](development/rc92-performance.md#deployment-and-recovery) includes its digest and recovery instructions. The public image was tested on Kubelab.
+
 ## 1.5 RC90 recovery and efficiency
 
 24 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/eb468784e4677ff2a532b8c21a5d0d89c165f027) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51509074352) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51510800566) · [Lab qualification](candidate-qualification.md#15-rc90-recovery-and-efficiency)
