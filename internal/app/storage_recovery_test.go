@@ -332,3 +332,20 @@ func TestStorageRecoverySharedHandle(t *testing.T) {
 		})
 	}
 }
+
+func TestStorageRecoveryCursorCycle(t *testing.T) {
+	pages := 0
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pages++
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"metadata":{"continue":"%s"},"items":[{"metadata":{"name":"s-%d","namespace":"lab","uid":"id-%d","resourceVersion":"1"}}]}`, []string{"a", "b"}[pages%2], pages, pages)
+	}))
+	defer up.Close()
+	s := Server{Mode: "local", Cluster: &kube.Connection{Base: up.URL}}
+	got := httptest.NewRecorder()
+	err := s.storageSnapshotInventory(got, httptest.NewRequest("GET", "/api/v1/storage/snapshots?namespace=lab", nil), up.Client())
+	body := got.Body.String()
+	if err != nil || pages != 3 || !strings.Contains(body, `"state":"partial"`) || strings.Count(body, `"name":"s-`) != 2 {
+		t.Fatalf("err %v, pages %d, body %.550s", err, pages, body)
+	}
+}

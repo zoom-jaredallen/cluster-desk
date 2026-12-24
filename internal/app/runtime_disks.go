@@ -171,6 +171,18 @@ func (q *runtimeReview) scanDiskConsumers(ctx context.Context, excludedVMUID str
 			}
 		}
 	}
+	// During migration the source or destination can still be in use even
+	// after it disappears from spec.volumes.
+	markMigration := func(volumes []virt.StorageMigratedVolumeInfo) {
+		for _, v := range volumes {
+			if v.SourcePVCInfo != nil {
+				used[v.SourcePVCInfo.ClaimName] = true
+			}
+			if v.DestinationPVCInfo != nil {
+				used[v.DestinationPVCInfo.ClaimName] = true
+			}
+		}
+	}
 	err := runtimePages(ctx, func(opts meta.ListOptions) (string, error) {
 		vms, err := q.core.VirtualMachines(q.ns).List(ctx, opts)
 		if err != nil {
@@ -193,6 +205,15 @@ func (q *runtimeReview) scanDiskConsumers(ctx context.Context, excludedVMUID str
 			}
 			for _, t := range vm.Spec.DataVolumeTemplates {
 				target[t.Name] = true
+				if src := t.Spec.Source; src != nil && src.PVC != nil && (src.PVC.Namespace == "" || src.PVC.Namespace == q.ns) {
+					used[src.PVC.Name] = true
+				}
+			}
+			if dump := vm.Status.MemoryDumpRequest; dump != nil {
+				used[dump.ClaimName] = true
+			}
+			if update := vm.Status.VolumeUpdateState; update != nil && update.VolumeMigrationState != nil {
+				markMigration(update.VolumeMigrationState.MigratedVolumes)
 			}
 			for _, r := range vm.Status.VolumeRequests {
 				if a := r.AddVolumeOptions; a != nil && a.VolumeSource != nil {
@@ -219,7 +240,14 @@ func (q *runtimeReview) scanDiskConsumers(ctx context.Context, excludedVMUID str
 			return "", kube.E(502, "Incomplete instance inventory")
 		}
 		for i := range instances.Items {
-			mark(used, &instances.Items[i].Spec)
+			instance := &instances.Items[i]
+			mark(used, &instance.Spec)
+			markMigration(instance.Status.MigratedVolumes)
+			for _, status := range instance.Status.VolumeStatus {
+				if info := status.PersistentVolumeClaimInfo; info != nil {
+					used[info.ClaimName] = true
+				}
+			}
 		}
 		return instances.Continue, nil
 	})

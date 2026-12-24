@@ -37,6 +37,7 @@ func TestRecoveryDisks(t *testing.T) {
 		{name: "configuration references alongside a ready disk", path: recoveryContentsPath,
 			replace: `"persistentVolumeClaim":{"claimName":"extra-data"}`,
 			with:    `"containerDisk":{"image":"image"}`, state: "ready", code: 200},
+		{name: "cyclic restore history", path: recoveryRestoresPath, state: "ready", code: 200},
 		{name: "denied restore history", path: recoveryRestoresPath, fail: 403, state: "ready", code: 200},
 		{name: "missing VM UID", uid: "-", code: 400},
 		{name: "missing snapshot UID", query: "-", code: 400},
@@ -65,6 +66,7 @@ func TestRecoveryDisks(t *testing.T) {
 			if uid != "-" {
 				r.Header.Set("X-ClusterDesk-VM-UID", uid)
 			}
+			restorePages := 0
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.Header.Get("Authorization") != "Bearer caller" || r.Method != http.MethodGet {
@@ -81,6 +83,12 @@ func TestRecoveryDisks(t *testing.T) {
 				if fixture == "" {
 					t.Errorf("unexpected request %s", r.URL.String())
 					recoveryFailure(w, 404)
+					return
+				}
+				if tc.name == "cyclic restore history" && r.URL.Path == recoveryRestoresPath {
+					restorePages++
+					item := strings.Replace(recoveryRootRestore, "restored", fmt.Sprintf("restore-%d", restorePages), 1)
+					fmt.Fprintf(w, `{"metadata":{"continue":"%s"},"items":[%s]}`, []string{"a", "b"}[restorePages%2], item)
 					return
 				}
 				if r.URL.Path == tc.path {
@@ -125,7 +133,10 @@ func TestRecoveryDisks(t *testing.T) {
 			if tc.with == `"containerDisk":{"image":"image"}` {
 				wantCoverage, wantExtra = "complete", "configuration"
 			}
-			if tc.path == recoveryRestoresPath && !strings.Contains(report.RestoreIssue, "Access denied") {
+			if tc.name == "cyclic restore history" && (restorePages != 3 || !strings.Contains(report.RestoreIssue, "incomplete") || strings.Count(w.Body.String(), `"claim":"copy-root"`) != 2) {
+				t.Fatalf("read %d restore pages, body %s", restorePages, w.Body)
+			}
+			if tc.path == recoveryRestoresPath && tc.fail == 403 && !strings.Contains(report.RestoreIssue, "Access denied") {
 				t.Fatalf("missing partial history notice: %s", w.Body.String())
 			}
 			if report.ObservedAt == "" || report.Coverage != wantCoverage || states["root"] != tc.state || states["extra"] != wantExtra || tc.state == "ready" && states["seed"] != "configuration" {

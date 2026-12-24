@@ -58,6 +58,9 @@ func recoveryClassKind(driver, kind string) string {
 }
 
 func recoveryCode(err error) int {
+	if errors.Is(err, errReadBudget) {
+		return http.StatusServiceUnavailable
+	}
 	var status *kube.Error
 	if errors.As(kube.SDKError(err), &status) {
 		return status.Code
@@ -90,30 +93,18 @@ func recoveryListState(err error, partial bool) (string, string) {
 
 // Keys are bounded by the same budget for inventories and write checks. A
 // write check fails closed if it cannot inspect every page.
-func recoveryEach[T any](read func(meta.ListOptions) ([]T, string, error), visit func(T) error) error {
-	cursor := ""
-	for range recoveryMaxPages {
-		items, next, err := read(meta.ListOptions{Limit: recoveryPageSize, Continue: cursor})
-		if err != nil {
-			return err
-		}
-		if items == nil || len(items) > recoveryPageSize {
-			return kube.E(502, "Kubernetes returned an incomplete inventory page.")
+func recoveryEach[T any](ctx context.Context, read func(meta.ListOptions) ([]T, string, error), visit func(T) error) error {
+	return walkPages(ctx, pageBudget{size: recoveryPageSize, pages: recoveryMaxPages, rows: recoveryPageSize * recoveryMaxPages}, read, func(items []T) error {
+		if items == nil {
+			return errBadPage
 		}
 		for _, item := range items {
 			if err := visit(item); err != nil {
 				return err
 			}
 		}
-		if next == "" {
-			return nil
-		}
-		if next == cursor {
-			break
-		}
-		cursor = next
-	}
-	return kube.E(503, "The inventory exceeded the request limit.")
+		return nil
+	})
 }
 
 func (s *Server) storageSnapshotInventory(w http.ResponseWriter, r *http.Request, h *http.Client) error {
@@ -128,7 +119,7 @@ func (s *Server) storageSnapshotInventory(w http.ResponseWriter, r *http.Request
 	result := client.RecoverySnapshotList{State: "available", Items: []client.RecoverySnapshot{}}
 	api, err := kube.CSISnapshots(s.Cluster.Base, h)
 	if err == nil {
-		err = recoveryEach(func(opts meta.ListOptions) ([]snapshot.VolumeSnapshot, string, error) {
+		err = recoveryEach(ctx, func(opts meta.ListOptions) ([]snapshot.VolumeSnapshot, string, error) {
 			page, err := api.VolumeSnapshots(ns).List(ctx, opts)
 			if err != nil {
 				return nil, "", err
@@ -158,7 +149,7 @@ func (s *Server) storageSnapshotClasses(w http.ResponseWriter, r *http.Request, 
 	result := client.RecoverySnapshotClassList{State: "available", Items: []client.RecoverySnapshotClass{}}
 	api, err := kube.CSISnapshots(s.Cluster.Base, h)
 	if err == nil {
-		err = recoveryEach(func(opts meta.ListOptions) ([]snapshot.VolumeSnapshotClass, string, error) {
+		err = recoveryEach(ctx, func(opts meta.ListOptions) ([]snapshot.VolumeSnapshotClass, string, error) {
 			page, err := api.VolumeSnapshotClasses().List(ctx, opts)
 			if err != nil {
 				return nil, "", err

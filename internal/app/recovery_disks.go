@@ -301,20 +301,19 @@ func (d *recoveryDiskInspection) addRestores(ctx context.Context, api snapshotcl
 	if len(d.backups) == 0 {
 		return
 	}
-	opts := meta.ListOptions{Limit: recoveryRestorePage}
 	shown := 0
-	const limited = "Restore history is incomplete. The review limit was reached."
-	for range recoveryRestoreMaxPages {
+	budget := pageBudget{size: recoveryRestorePage, pages: recoveryRestoreMaxPages, rows: recoveryRestorePage * recoveryRestoreMaxPages}
+	err := walkPages(ctx, budget, func(opts meta.ListOptions) ([]snapshot.VirtualMachineRestore, string, error) {
 		page, err := api.List(ctx, opts)
 		if err != nil {
-			d.report.RestoreIssue = recoveryEvidenceIssue(err, "KubeVirt restore history")
-			return
+			return nil, "", err
 		}
-		if page.Items == nil || len(page.Items) > recoveryRestorePage {
-			d.report.RestoreIssue = limited
-			return
+		return page.Items, page.Continue, nil
+	}, func(items []snapshot.VirtualMachineRestore) error {
+		if items == nil {
+			return errBadPage
 		}
-		for _, item := range page.Items {
+		for _, item := range items {
 			target := item.Spec.Target
 			if item.Spec.VirtualMachineSnapshotName != snap.Name || !recoveryIdentity(item.ObjectMeta, ns, item.Name) ||
 				target.APIGroup == nil || *target.APIGroup != virt.GroupVersion.Group || target.Kind != "VirtualMachine" ||
@@ -341,8 +340,7 @@ func (d *recoveryDiskInspection) addRestores(ctx context.Context, api snapshotcl
 						continue
 					}
 					if shown >= recoveryRestoreLimit {
-						d.report.RestoreIssue = limited
-						return
+						return errReadBudget
 					}
 					row := &d.report.Volumes[i]
 					row.Restores = append(row.Restores, client.VMRecoveryDiskRestore{
@@ -353,15 +351,15 @@ func (d *recoveryDiskInspection) addRestores(ctx context.Context, api snapshotcl
 				}
 			}
 		}
-		if page.Continue == "" {
-			return
-		}
-		if page.Continue == opts.Continue {
-			break
-		}
-		opts.Continue = page.Continue
+		return nil
+	})
+	switch err {
+	case nil:
+	case errBadPage, errReadBudget:
+		d.report.RestoreIssue = "Restore history is incomplete. Check the page limit and refresh."
+	default:
+		d.report.RestoreIssue = recoveryEvidenceIssue(err, "KubeVirt restore history")
 	}
-	d.report.RestoreIssue = limited
 }
 
 func recoveryRestoreState(item *snapshot.VirtualMachineRestore) string {

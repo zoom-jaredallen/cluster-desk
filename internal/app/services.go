@@ -136,8 +136,14 @@ func (q *guestServices) publishReason() string {
 	if len(validation.IsValidLabelValue(q.name)) != 0 {
 		return "Start this VM to publish temporary access. Its name exceeds the persistent selector limit."
 	}
-	if id := vm.Spec.Template.ObjectMeta.Labels[serviceVMLabel]; id != "" && id != string(vm.UID) {
+	id := vm.Spec.Template.ObjectMeta.Labels[serviceVMLabel]
+	if id != "" && id != string(vm.UID) {
 		return "The template has another VM’s access label. Resolve the label in the source manifest first."
+	}
+	// Both publication routes may reuse an existing identity, but only the
+	// source of an externally managed template may add one.
+	if id == "" && (externallyManaged(vm.ObjectMeta) || externallyManaged(vm.Spec.Template.ObjectMeta)) {
+		return "Review the persistent identity in the VM source."
 	}
 	if _, ok := podInterface(&vm.Spec.Template.Spec); !ok {
 		return "Publishing requires a supported primary pod network."

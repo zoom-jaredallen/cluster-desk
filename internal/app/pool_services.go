@@ -244,7 +244,7 @@ func (a *lbInventory) binding(kind, name string, persistent bool) lbBinding {
 			spec = &i.Spec
 			b.target.Summary = "Temporary · ends with this instance"
 		} else if vm.Spec.Template.ObjectMeta.Labels[serviceVMLabel] != string(vm.UID) {
-			if i != nil || externallyManaged(vm.ObjectMeta) {
+			if i != nil {
 				return fail("Review the persistent identity in the VM source.")
 			}
 			b.template = vm

@@ -101,32 +101,21 @@ func cloneOperation(o *clone.VirtualMachineClone) client.RecoveryOperation {
 	return op
 }
 
-func readRecovery(page func(metav1.ListOptions) (string, error)) (string, error) {
-	opts := metav1.ListOptions{Limit: 100}
-	for range recoveryMaxPages {
-		next, err := page(opts)
-		if err != nil {
-			err = kube.SDKError(err)
-			var upstream *kube.Error
-			if errors.As(err, &upstream) {
-				switch upstream.Code {
-				case http.StatusForbidden:
-					return "Listing denied in this namespace.", nil
-				case http.StatusNotFound:
-					return "The KubeVirt v1beta1 API is unavailable.", nil
-				}
-			}
-			return "", recoveryError(err, "KubeVirt recovery inventory could not be read.")
-		}
-		if next == "" {
-			return "", nil
-		}
-		if next == opts.Continue {
-			break
-		}
-		opts.Continue = next
+func readRecovery[T any](ctx context.Context, read func(metav1.ListOptions) ([]T, string, error), visit func(T) error) (string, error) {
+	err := recoveryEach(ctx, read, visit)
+	switch {
+	case err == nil:
+		return "", nil
+	case errors.Is(err, errBadPage), errors.Is(err, errReadBudget):
+		return "The recovery list is incomplete. Its page limit or continuation failed.", nil
 	}
-	return "The recovery list is incomplete. Its page limit or continuation failed.", nil
+	switch recoveryCode(err) {
+	case http.StatusForbidden:
+		return "Listing denied in this namespace.", nil
+	case http.StatusNotFound:
+		return "The KubeVirt v1beta1 API is unavailable.", nil
+	}
+	return "", recoveryError(err, "KubeVirt recovery inventory could not be read.")
 }
 
 func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Client) error {
@@ -161,34 +150,32 @@ func (s *Server) vmRecovery(w http.ResponseWriter, r *http.Request, c *http.Clie
 	clones := cloneClient.VirtualMachineClones(ns)
 	if r.Method == http.MethodGet {
 		report := client.VMRecovery{Operations: []client.RecoveryOperation{}}
-		report.SnapshotIssue, err = readRecovery(func(opts metav1.ListOptions) (string, error) {
+		report.SnapshotIssue, err = readRecovery(ctx, func(opts metav1.ListOptions) ([]snapshot.VirtualMachineSnapshot, string, error) {
 			page, err := snapshots.List(ctx, opts)
 			if err != nil {
-				return "", err
+				return nil, "", err
 			}
-			for i := range page.Items {
-				o := &page.Items[i]
-				if snapshotBelongsTo(o, vm, uid) {
-					report.Operations = append(report.Operations, snapshotOperation(o, vm, uid))
-				}
+			return page.Items, page.Continue, nil
+		}, func(o snapshot.VirtualMachineSnapshot) error {
+			if snapshotBelongsTo(&o, vm, uid) {
+				report.Operations = append(report.Operations, snapshotOperation(&o, vm, uid))
 			}
-			return page.Continue, nil
+			return nil
 		})
 		if err != nil {
 			return err
 		}
-		report.CloneIssue, err = readRecovery(func(opts metav1.ListOptions) (string, error) {
+		report.CloneIssue, err = readRecovery(ctx, func(opts metav1.ListOptions) ([]clone.VirtualMachineClone, string, error) {
 			page, err := clones.List(ctx, opts)
 			if err != nil {
-				return "", err
+				return nil, "", err
 			}
-			for i := range page.Items {
-				o := &page.Items[i]
-				if o.Annotations[sourceVMUID] == uid {
-					report.Operations = append(report.Operations, cloneOperation(o))
-				}
+			return page.Items, page.Continue, nil
+		}, func(o clone.VirtualMachineClone) error {
+			if o.Annotations[sourceVMUID] == uid {
+				report.Operations = append(report.Operations, cloneOperation(&o))
 			}
-			return page.Continue, nil
+			return nil
 		})
 		if err != nil {
 			return err

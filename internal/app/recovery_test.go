@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -291,5 +292,26 @@ func TestHeadCannotDispatchRecoveryWrites(t *testing.T) {
 				t.Errorf("unexpected HEAD response %d, Allow %q", w.Code, w.Header().Get("Allow"))
 			}
 		})
+	}
+}
+
+func TestRecoveryRejectsCyclicAndMissingPages(t *testing.T) {
+	pages := 0
+	got := serveRecovery(t, "original", "", false, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case recoverySnapshots:
+			pages++
+			next := []string{"a", "b"}[pages%2]
+			item := strings.Replace(savedSnapshot, "saved", "saved-"+strconv.Itoa(pages), 1)
+			io.WriteString(w, `{"metadata":{"continue":"`+next+`"},"items":[`+item+`]}`)
+		case recoveryClones:
+			io.WriteString(w, `{"metadata":{}}`)
+		default:
+			t.Errorf("unexpected %s", r.URL)
+		}
+	})
+	body := got.Body.String()
+	if got.Code != 200 || pages != 3 || strings.Count(body, `"action":"snapshot"`) != 2 || !strings.Contains(body, `"snapshotIssue"`) || !strings.Contains(body, `"cloneIssue"`) {
+		t.Fatalf("status %d, pages %d, body %.550s", got.Code, pages, body)
 	}
 }

@@ -76,7 +76,7 @@ func (s *Server) manageDisk(w http.ResponseWriter, r *http.Request, c *http.Clie
 		return kube.E(400, "Select a disk with a known identity.")
 	}
 	d := diskReview{q: runtimeReview{ns: ns, name: name, uid: uid, http: c, base: s.Cluster.Base}}
-	if err := d.read(ctx); err != nil {
+	if err := d.read(ctx, r.Method != http.MethodPost && s.storageClusterAdmin(r)); err != nil {
 		return err
 	}
 	if r.Method == http.MethodGet {
@@ -156,7 +156,8 @@ func (d *diskReview) checkRevisions(ctx context.Context) error {
 	if err := kube.JSON(ctx, q.http, "GET", d.claimPath(), "", nil, &claim); err != nil {
 		return err
 	}
-	if !d.matches(string(disk.UID), disk.ResourceVersion, string(claim.UID), claim.ResourceVersion) {
+	if !storageIdentity(disk, q.ns, q.name) || !storageIdentity(&claim, q.ns, q.name) ||
+		!d.matches(string(disk.UID), disk.ResourceVersion, string(claim.UID), claim.ResourceVersion) {
 		return kube.E(409, "The disk or claim changed during review. Refresh before submitting again.")
 	}
 	return nil
@@ -166,7 +167,7 @@ func (d *diskReview) claimPath() string {
 	return d.q.base + "/api/v1/namespaces/" + d.q.ns + "/persistentvolumeclaims/" + d.q.name
 }
 
-func (d *diskReview) read(ctx context.Context) error {
+func (d *diskReview) read(ctx context.Context, checkAttachments bool) error {
 	q := &d.q
 	importer, err := kube.CDI(q.base, q.http)
 	if err != nil {
@@ -176,7 +177,7 @@ func (d *diskReview) read(ctx context.Context) error {
 	if err != nil {
 		return kube.SDKError(err)
 	}
-	if string(disk.UID) != q.uid || disk.DeletionTimestamp != nil || disk.ResourceVersion == "" {
+	if !storageIdentity(disk, q.ns, q.name) || string(disk.UID) != q.uid || disk.DeletionTimestamp != nil {
 		return kube.E(409, "This disk changed. Reopen it from Disks.")
 	}
 	d.disk = disk
@@ -196,7 +197,7 @@ func (d *diskReview) read(ctx context.Context) error {
 		}
 		return err
 	}
-	if p.UID == "" || p.ResourceVersion == "" || p.DeletionTimestamp != nil || !exclusiveOwner(p.OwnerReferences, "cdi.kubevirt.io/v1beta1", "DataVolume", q.name, disk.UID) {
+	if !storageIdentity(&p, q.ns, q.name) || p.DeletionTimestamp != nil || !exclusiveOwner(p.OwnerReferences, "cdi.kubevirt.io/v1beta1", "DataVolume", q.name, disk.UID) {
 		d.block("Management requires one claim owned exclusively by this DataVolume.")
 		return nil
 	}
@@ -248,9 +249,9 @@ func (d *diskReview) read(ctx context.Context) error {
 		d.block("Another disk depends on this claim. Wait for copies to finish and review ownership.")
 		return nil
 	}
-	if len(disk.OwnerReferences) > 0 {
-		d.DeleteReason = "Delete through the owning resource."
-	} else if stopped[q.name] {
+	d.DeleteReason = d.editRestriction(ctx, &p, checkAttachments)
+	d.ExpandReason = d.DeleteReason
+	if d.DeleteReason == "" && stopped[q.name] {
 		d.DeleteReason = "Detach this disk from every VM before deletion."
 	}
 	if disk.Status.Phase != cdi.Succeeded || p.Status.Phase != v1.ClaimBound || p.Spec.VolumeName == "" || !ok || request.Sign() <= 0 || !bound {
@@ -296,10 +297,11 @@ func (d *diskReview) read(ctx context.Context) error {
 		d.block(resizing)
 		return nil
 	}
+	if d.ExpandReason != "" {
+		return nil
+	}
 	var sc storagev1.StorageClass
 	switch {
-	case len(disk.OwnerReferences) > 0:
-		d.ExpandReason = "Expand through the owning resource."
 	case d.MinimumExpansionGiB > 65536:
 		d.ExpandReason = "The claim reached the expansion limit."
 	case !kube.Name(d.ClassName):
@@ -312,12 +314,45 @@ func (d *diskReview) read(ctx context.Context) error {
 	return nil
 }
 
+// Copying a source does not authorize editing it. Scoped callers only have
+// namespace consumer evidence. Check CSI attachments as well when cluster
+// storage administration is enabled, without expanding the caller's scope.
+func (d *diskReview) editRestriction(ctx context.Context, claim *v1.PersistentVolumeClaim, checkAttachments bool) string {
+	if len(d.disk.OwnerReferences) > 0 {
+		return "Manage this disk through the owning resource."
+	}
+	if externallyManaged(d.disk.ObjectMeta) || externallyManaged(claim.ObjectMeta) {
+		return "The disk or claim is protected or managed externally. Change it through its source."
+	}
+	if claim.Status.Phase == v1.ClaimBound && !kube.Name(claim.Spec.VolumeName) {
+		return "Cannot verify the backing volume of this bound claim."
+	}
+	if checkAttachments && claim.Spec.VolumeName != "" {
+		api, err := openStorage(d.q.base, d.q.http)
+		if err != nil {
+			return "Cannot open the storage API to check volume attachments."
+		}
+		attachments, err := api.storageAttachments(ctx, claim.Spec.VolumeName)
+		if err != nil {
+			return "Cannot verify volume attachments. Check list access and try again."
+		}
+		if len(attachments.Items) != 0 {
+			return "Wait for the storage driver to detach the volume."
+		}
+	}
+	return ""
+}
+
 // A completed clone is independent. Hold the source while CDI or a native PVC
 // clone still needs it. Reject additional storage dependents of either object.
 func (d *diskReview) dependents(ctx context.Context) (bool, error) {
 	q := &d.q
 	blocked := false
 	err := corePages(ctx, q, "/apis/cdi.kubevirt.io/v1beta1/namespaces/"+q.ns+"/datavolumes", func(v *cdi.DataVolume) {
+		if !storageIdentity(v, q.ns, "") || v.Name == q.name && (v.UID != d.disk.UID || v.ResourceVersion != d.ResourceVersion) {
+			blocked = true
+			return
+		}
 		if belongsTo(v.OwnerReferences, d.disk.UID) || belongsTo(v.OwnerReferences, types.UID(d.ClaimUid)) {
 			blocked = true
 		}
@@ -329,7 +364,14 @@ func (d *diskReview) dependents(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	err = corePages(ctx, q, "/api/v1/namespaces/"+q.ns+"/persistentvolumeclaims", func(p *v1.PersistentVolumeClaim) {
-		if string(p.UID) == d.ClaimUid {
+		if !storageIdentity(p, q.ns, "") {
+			blocked = true
+			return
+		}
+		if p.Name == q.name || string(p.UID) == d.ClaimUid {
+			if p.Name != q.name || string(p.UID) != d.ClaimUid || p.ResourceVersion != d.ClaimVersion {
+				blocked = true
+			}
 			return
 		}
 		if belongsTo(p.OwnerReferences, d.disk.UID) || belongsTo(p.OwnerReferences, types.UID(d.ClaimUid)) {

@@ -58,7 +58,7 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 	if len(snap.OwnerReferences) > 0 || snap.Status == nil || snap.Status.SourceUID == nil || string(*snap.Status.SourceUID) != q.uid || (snap.Status.Phase != snapshot.Succeeded && snap.Status.Phase != snapshot.Failed) {
 		v.DeleteReason = "Only finished, independently owned snapshots with a verified source can be removed."
 	}
-	if err = recoveryEach(func(opts meta.ListOptions) ([]snapshot.VirtualMachineRestore, string, error) {
+	if err = recoveryEach(ctx, func(opts meta.ListOptions) ([]snapshot.VirtualMachineRestore, string, error) {
 		page, err := restores.List(ctx, opts)
 		if err != nil {
 			return nil, "", err
@@ -97,7 +97,7 @@ func (s *Server) snapshotReview(w http.ResponseWriter, r *http.Request, c *http.
 	}); err != nil {
 		return recoveryError(err, "The restore inventory could not be verified. Check access and refresh.")
 	}
-	if err = recoveryEach(func(opts meta.ListOptions) ([]clone.VirtualMachineClone, string, error) {
+	if err = recoveryEach(ctx, func(opts meta.ListOptions) ([]clone.VirtualMachineClone, string, error) {
 		page, err := cc.VirtualMachineClones(q.ns).List(ctx, opts)
 		if err != nil {
 			return nil, "", err
