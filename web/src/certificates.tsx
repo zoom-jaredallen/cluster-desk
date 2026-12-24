@@ -1067,8 +1067,9 @@ function CertificateDetail({
   const writable = canWrite(ns);
   const inspectCurrentLeaf = material && writable && view === "overview";
   const trace = useData<PKIReport>(
-    c && view !== "logs" ? certificateTracePath(c, inspectCurrentLeaf) : "",
-    revision + (inspectCurrentLeaf ? traceTick : tick),
+    c && view !== "logs" ? certificateTracePath(c, inspectCurrentLeaf, view !== "consumers") : "",
+    revision + (inspectCurrentLeaf || view === "consumers" ? traceTick : tick),
+    c && JSON.stringify([c.uid, c.secretName]),
   );
   const lastObservation = c ? observed(c) : undefined;
   const currentTrace =
@@ -1353,6 +1354,9 @@ function CertificateDetail({
       {view === "consumers" && (
         <>
           <PKIWarnings items={trace.data?.warnings} />
+          {trace.data && trace.sampled && (
+            <p className="certificate-muted">Checked <CertificateTime value={trace.sampled.toISOString()} /></p>
+          )}
           <ConsumerPanel c={c} report={trace.data} ingressURL={ingressURL} />
         </>
       )}

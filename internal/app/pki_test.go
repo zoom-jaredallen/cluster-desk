@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"clusterdesk.local/clusterdesk/api/client"
@@ -94,8 +95,12 @@ func TestPKISecretLogRedaction(t *testing.T) {
 }
 
 func TestPKITraceUsesOwnerUID(t *testing.T) {
+	var scans atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/deployments") {
+			scans.Add(1)
+		}
 		switch r.URL.Path {
 		case certTestNS + "/certificates/leaf":
 			fmt.Fprint(w, `{"metadata":{"name":"leaf","namespace":"lab","uid":"new","resourceVersion":"1"},"spec":{"secretName":"leaf-tls"}}`)
@@ -110,6 +115,13 @@ func TestPKITraceUsesOwnerUID(t *testing.T) {
 	res := certTestRequest(t, up, "GET", path, "alice", "")
 	if res.Code != 200 || strings.Contains(res.Body.String(), "wrong") || !strings.Contains(res.Body.String(), "correct") {
 		t.Fatal(res.Code, res.Body)
+	}
+	if scans.Load() != 1 {
+		t.Fatal("default trace skipped consumers")
+	}
+	progress := certTestRequest(t, up, "GET", path+"&view=issuance", "alice", "")
+	if progress.Code != 200 || !strings.Contains(progress.Body.String(), "correct") || scans.Load() != 1 {
+		t.Fatal("issuance poll rescanned consumers or lost status", scans.Load(), progress.Code)
 	}
 	if certTestRequest(t, up, "GET", strings.Replace(path, "new", "old", 1), "alice", "").Code != 409 {
 		t.Fatal("stale identity accepted")

@@ -124,7 +124,12 @@ function useDeskNavigation({
   const [local, save] = useTab<Favourite[]>("pins", []);
   const [recent, remember] = useTab<string[]>("recent", []);
   const [track, setTrack] = useTab("remember", true);
-  const [open, setOpen] = useState(false);
+  const [open, show] = useState(false);
+  const [searchSource, selectSource] = useState("");
+  function setOpen(next: boolean) {
+    if (!next) selectSource("");
+    show(next);
+  }
   const [message, report] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const favourites = profile?.favourites ?? local;
@@ -144,7 +149,7 @@ function useDeskNavigation({
     browsing ? saved.filter(isResource).map((u) => split(u).page) : [],
   );
   const requested = (p: Page) =>
-    enabled && allowed.has(p) && (open || needs.has(p));
+    enabled && allowed.has(p) && (needs.has(p) || (open && (searchSource === "*" || searchSource === p)));
   const suffix = namespaced(ns);
   const inv = useData<Snapshot>(
     !inventory && ["vms", "disks", "nodes"].some((p) => requested(p as Page))
@@ -346,6 +351,7 @@ function useDeskNavigation({
     ns,
     groups,
     trigger,
+    selectSource,
     open,
     setOpen,
     busy,
@@ -455,6 +461,17 @@ function Palette() {
   const [query, set] = useState(""),
     [index, highlight] = useState(0);
   const [kind, filter] = useState("");
+  // Local navigation and already loaded inventory are searchable immediately.
+  // A section selection is explicit. Debounce only cross-section lookups.
+  const selectSource = n.selectSource;
+  useEffect(() => {
+    if (kind || !query.trim()) {
+      selectSource(kind);
+      return;
+    }
+    const timer = window.setTimeout(() => selectSource("*"), 180);
+    return () => window.clearTimeout(timer);
+  }, [query, kind, selectSource]);
   const hits = matches(
       kind ? n.choices.filter((h) => h.page === kind) : n.choices,
       query,

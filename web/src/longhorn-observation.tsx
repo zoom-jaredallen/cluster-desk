@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { LonghornTasks } from "./vm-tasks";
+import { useContext, useState, useEffect } from "react";
 import type {
   LonghornIntent,
   LonghornRecord as Entry,
@@ -130,20 +131,8 @@ export function Observation({
 }
 
 export function TaskObservation({ ids }: { ids: string[] }) {
-  const [tick, bump] = useState(0);
-  const result = useData<LonghornCollection>(
-    "/api/v1/storage/longhorn-ops/tasks",
-    tick,
-  );
+  const { result, refresh } = useContext(LonghornTasks)!;
   const tasks = result.data?.items.filter((t) => ids.includes(t.uid)) ?? [];
-  const pending =
-    tasks.length < ids.length ||
-    tasks.some((t) => ["Submitting", "Pending"].includes(t.fields.state));
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setTimeout(() => bump((n) => n + 1), 5000);
-    return () => clearTimeout(timer);
-  }, [pending, tick]);
   return (
     <section className="lh-stack" aria-label="Longhorn task status">
       <div className="lh-row">
@@ -151,7 +140,7 @@ export function TaskObservation({ ids }: { ids: string[] }) {
         <button
           type="button"
           disabled={result.busy}
-          onClick={() => bump((n) => n + 1)}
+          onClick={refresh}
         >
           Check again
         </button>
@@ -159,7 +148,7 @@ export function TaskObservation({ ids }: { ids: string[] }) {
       {result.error ? (
         <p role="alert">{result.error}</p>
       ) : !tasks.length ? (
-        <p>Checking provider state…</p>
+        <p>{result.busy ? "Checking provider state…" : "Task unavailable. Check Recent tasks."}</p>
       ) : (
         tasks.map((t) => (
           <div key={t.uid} role="status">

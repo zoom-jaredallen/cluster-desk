@@ -261,7 +261,11 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 		return rows, list.Continue, nil
 	})
 	if cert.Spec.SecretName != "" {
-		pkiConsumers(ctx, c, cert, &report)
+		// Only explicit progress reads omit discovery. Delivery inspection and
+		// the independent retirement checks still require current references.
+		if r.URL.Query().Get("view") != "issuance" || r.URL.Query().Get("material") == "1" {
+			pkiConsumers(ctx, c, cert, &report)
+		}
 		if r.URL.Query().Get("material") == "1" {
 			if !s.writable(r) || s.Mode == "managed" && s.principal(r).role != "administrator" {
 				return kube.E(403, "Certificate inspection requires administrator access.")

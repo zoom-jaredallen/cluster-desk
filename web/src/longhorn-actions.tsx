@@ -7,7 +7,7 @@ import type {
   LonghornCollection,
   StorageChangeResult,
 } from "./api/generated";
-import { useData } from "./use-data";
+import { useData, type Result } from "./use-data";
 import { displayCapacity, quantityGiB } from "./model";
 
 const base = "/api/v1/storage/longhorn-ops/";
@@ -15,17 +15,19 @@ export function useCollection(
   kind: string,
   revision: number,
   inspect?: string,
+  shared?: Result<LonghornCollection>,
 ) {
   const path = kind
     ? base + kind + (inspect ? "?" + new URLSearchParams({ inspect }) : "")
     : "";
-  const result = useData<LonghornCollection>(
-    path,
+  const own = useData<LonghornCollection>(
+    shared ? "" : path,
     revision,
     undefined,
     0,
     kind === "backups" && !inspect,
   );
+  const result = shared ?? own;
   const recent = useRef<LonghornCollection | undefined>(undefined);
   useEffect(() => {
     if (

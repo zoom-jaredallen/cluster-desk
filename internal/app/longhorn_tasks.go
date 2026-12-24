@@ -41,6 +41,61 @@ func (s *Server) lhScope(actor, ns string) string {
 func (t lhTask) key() string  { return lhPrefix + t.Scope + "/" + t.ID }
 func (t lhTask) active() bool { return t.State == "Submitting" || t.State == "Pending" }
 
+// The worker only needs open tasks. Rebuild derived keys once per worker
+// startup so a downgrade or interrupted rollout cannot strand older tasks.
+// Console update safety checks still inspect the authoritative records.
+const lhPendingPrefix = "longhorn/pending/"
+
+func storeLHTask(tx state.Tx, task lhTask) error {
+	if err := putRecord(tx, state.Meta, task.key(), task); err != nil {
+		return err
+	}
+	k := lhPendingPrefix + task.key()
+	if task.active() {
+		return tx.Put(state.Meta, k, []byte("1"))
+	}
+	return tx.Delete(state.Meta, k)
+}
+
+func rebuildLHPending(tx state.Tx) error {
+	pending, err := lhActiveRows(tx)
+	if err != nil {
+		return err
+	}
+	var old []string
+	if err := tx.EachPrefix(state.Meta, lhPendingPrefix, func(k string, _ []byte) error {
+		old = append(old, k)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, k := range old {
+		if err := tx.Delete(state.Meta, k); err != nil {
+			return err
+		}
+	}
+	for _, task := range pending {
+		if err := tx.Put(state.Meta, lhPendingPrefix+task.key(), []byte("1")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func lhPendingRows(tx state.Tx) ([]lhTask, error) {
+	var rows []lhTask
+	err := tx.EachPrefix(state.Meta, lhPendingPrefix, func(k string, _ []byte) error {
+		key := strings.TrimPrefix(k, lhPendingPrefix)
+		var task lhTask
+		if !strings.HasPrefix(key, lhPrefix) || json.Unmarshal(tx.Get(state.Meta, key), &task) != nil || task.key() != key || !task.active() {
+			return fmt.Errorf("invalid pending Longhorn task")
+		}
+		rows = append(rows, task)
+		return nil
+	})
+	return rows, err
+}
+
 func lhRows(tx state.Tx, scope string) ([]lhTask, error) {
 	rows, err := lhScanRows(tx, scope, false)
 	slices.SortFunc(rows, func(a, b lhTask) int { return b.At.Compare(a.At) })
@@ -162,7 +217,7 @@ func (s *Server) lhBegin(r *http.Request, p *lhPlan, key string, in client.Longh
 		if retained >= 512 {
 			return kube.E(429, "Wait for pending Longhorn operations before submitting more.")
 		}
-		return putRecord(tx, state.Meta, t.key(), t)
+		return storeLHTask(tx, t)
 	})
 	return t, err
 }
@@ -175,7 +230,7 @@ func (s *Server) lhSave(t lhTask, previous lhTask) error {
 		if old.State != previous.State || !old.Checked.Equal(previous.Checked) {
 			return nil
 		}
-		return putRecord(tx, state.Meta, t.key(), t)
+		return storeLHTask(tx, t)
 	})
 }
 func (s *Server) lhAck(t lhTask, name, commit string, err error) error {
@@ -233,6 +288,7 @@ func (s *Server) runLonghorn(ctx context.Context) {
 	}
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
+	indexed := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -242,8 +298,15 @@ func (s *Server) runLonghorn(ctx context.Context) {
 		if s.Cluster == nil || (!s.Modules.Enabled("disks") && !s.Modules.Enabled("workloads")) || os.Getenv("CLUSTERDESK_LONGHORN_MANAGER") != "true" {
 			continue
 		}
+		if !indexed {
+			if err := s.Desk.db.Update(rebuildLHPending); err != nil {
+				continue
+			}
+			indexed = true
+		}
 		var rows []lhTask
-		if s.Desk.db.View(func(tx state.Tx) error { var e error; rows, e = lhActiveRows(tx); return e }) != nil {
+		if s.Desk.db.View(func(tx state.Tx) error { var e error; rows, e = lhPendingRows(tx); return e }) != nil {
+			indexed = false
 			continue
 		}
 		for _, t := range rows {

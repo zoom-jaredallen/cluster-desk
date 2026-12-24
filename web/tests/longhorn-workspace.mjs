@@ -206,9 +206,11 @@ export function longhornWorkspaceTests(storageFixture, url) {
         collection: "volumes",
       },
     });
+    let taskReads = 0;
     const posts = [];
     await page.route("**/api/v1/storage/longhorn-ops/*", (r) => {
       const key = new URL(r.request().url()).pathname.split("/").pop();
+      if (key === "tasks" && r.request().method() === "GET") taskReads++;
       if (r.request().method() === "POST") {
         const body = r.request().postDataJSON();
         if (body.values?.size === "40Gi")
@@ -490,6 +492,7 @@ export function longhornWorkspaceTests(storageFixture, url) {
       .waitFor({ timeout: 2000 });
     assert.equal(posts.length, 1);
     assert.equal(posts[0].uid, items[0].uid);
+    const earlierReads = taskReads;
     await confirm.click();
     await page.getByText(/· accepted/).waitFor();
     await page
@@ -498,6 +501,7 @@ export function longhornWorkspaceTests(storageFixture, url) {
       .waitFor();
     assert.equal(posts.length, 2);
     assert.equal(posts[1].confirm.token, "abc");
+    assert.equal(taskReads - earlierReads, 1, "dialog and tray share the task read");
     await page.keyboard.press("Escape");
     await page
       .getByRole("button", { name: /Recent tasks/ })

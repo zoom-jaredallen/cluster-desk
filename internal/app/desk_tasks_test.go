@@ -108,3 +108,46 @@ func BenchmarkIdleTaskScans(b *testing.B) {
 		}
 	}
 }
+
+func TestLonghornPendingIndex(t *testing.T) {
+	db, err := state.Open(t.TempDir() + "/tasks.db")
+	deskOK(t, err)
+	defer db.Close()
+	active := lhTask{Scope: "lab", ID: "first", State: "Submitting"}
+	read := func(want int) {
+		t.Helper()
+		deskOK(t, db.View(func(tx state.Tx) error {
+			rows, err := lhPendingRows(taskScanTx{tx, lhPendingPrefix})
+			if len(rows) != want {
+				t.Fatalf("pending %d, want %d", len(rows), want)
+			}
+			return err
+		}))
+	}
+	deskOK(t, db.Update(func(tx state.Tx) error {
+		for i := range 100 {
+			done := lhTask{Scope: "lab", ID: fmt.Sprint(i), State: "Observed"}
+			deskOK(t, putRecord(tx, state.Meta, done.key(), done))
+		}
+		deskOK(t, putRecord(tx, state.Meta, active.key(), active))
+		deskOK(t, tx.Put(state.Meta, lhPendingPrefix+"stale", []byte("1")))
+		return rebuildLHPending(tx)
+	}))
+	read(1)
+	active.State = "Pending"
+	deskOK(t, db.Update(func(tx state.Tx) error { return storeLHTask(tx, active) }))
+	read(1)
+	active.State = "Unknown"
+	deskOK(t, db.Update(func(tx state.Tx) error { return storeLHTask(tx, active) }))
+	read(0)
+	deskOK(t, db.Update(func(tx state.Tx) error {
+		if err := tx.Put(state.Meta, lhPendingPrefix+"stale", []byte("1")); err != nil {
+			return err
+		}
+		if _, err := lhPendingRows(tx); err == nil {
+			t.Fatal("accepted missing pending row")
+		}
+		return rebuildLHPending(tx)
+	}))
+	read(0)
+}

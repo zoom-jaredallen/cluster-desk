@@ -4,6 +4,7 @@ import type { LonghornCollection, PowerTarget, PowerTasks } from "./api/generate
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -29,6 +30,11 @@ type Tracker = {
   ) => Promise<T>;
   alive: () => boolean;
 };
+export const LonghornTasks = createContext<{
+  result: Result<LonghornCollection>;
+  refresh: () => void;
+  history: (visible: boolean) => void;
+} | null>(null);
 const Context = createContext<Tracker | null>(null);
 export const useTasks = () => useContext(Context)!;
 function read(key: string): Task[] {
@@ -90,6 +96,7 @@ export function VMTasks({
   const [storageTick, checkStorage] = useState(0);
   const pendingStorage = useRef(new Set<string>());
   const [watchStorage, watch] = useState(false);
+  const [historyOpen, history] = useState(false);
   useEffect(() => {
     function submitted(event: Event) {
       const ids = (event as CustomEvent).detail;
@@ -102,7 +109,7 @@ export function VMTasks({
     return () => window.removeEventListener("clusterdesk:longhorn-tasks", submitted);
   }, []);
   const storage = useData<LonghornCollection>(
-    actor && (longhorn || watchStorage) ? "/api/v1/storage/longhorn-ops/tasks" : "", storageTick,
+    actor && (longhorn || watchStorage || historyOpen) ? "/api/v1/storage/longhorn-ops/tasks" : "", storageTick, readScope,
   );
   // Keep observing after the operator closes a dialog or hides a tray row.
   useEffect(() => {
@@ -117,7 +124,9 @@ export function VMTasks({
   }, [storage.data]);
   const tasks = (storage.data?.items ?? []).filter(t => !hidden.includes(t.uid));
   const inProgress = (storage.data?.items ?? []).filter(t => ["Pending", "Submitting"].includes(t.fields.state));
-  useVisibleRefresh(inProgress.length ? 5000 : 0, () => checkStorage(n => n + 1), true);
+  const refreshStorage = useCallback(() => checkStorage(n => n + 1), []);
+  const retryStorage = storage.error && (!storage.status || storage.status >= 500) && pendingStorage.current.size;
+  useVisibleRefresh(historyOpen || inProgress.length || retryStorage ? 5000 : 0, refreshStorage, true);
   const remote = useData<PowerTasks>(
     background ? "/api/v1/desk/tasks?recent=true" : "",
     tick,
@@ -286,7 +295,9 @@ export function VMTasks({
         alive: () => mounted.current,
       }}
     >
-      {children}
+      <LonghornTasks.Provider value={{ result: storage, refresh: refreshStorage, history }}>
+        {children}
+      </LonghornTasks.Provider>
       {local
         .filter((t) => t.action === "delete" && t.state === "Requested")
         .map((t) => (

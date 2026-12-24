@@ -8513,7 +8513,7 @@ test("certificate investigation follows a blocked challenge, requests separate l
   ];
   await reply("certificates?*", { state: "available", items: [c] });
   await reply("namespaces/lab/certificates/leaf", c);
-  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id", {
+  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id&view=issuance", {
     items: trace,
     warnings: [],
   });
@@ -9031,7 +9031,7 @@ test("certificate health links real observations, scoped dates and inventory fil
     items,
   });
   await reply("namespaces/lab/certificates/leaf", c);
-  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id", {
+  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id&view=issuance", {
     items: [],
     warnings: [],
   });
@@ -15112,4 +15112,88 @@ test("Apps counts every installation, guides private access and keeps blocked ti
   assert.equal(genericReads, 0);
   assert.equal(writes.length, 3 + changes.length);
   assert.ok(reviews.every((review) => !review.token && !review.confirmName));
+});
+
+test("palette delays remote search and reads only the selected resource section", async t => {
+  const {page} = await fixture(t);
+  await searchSources(page);
+  await page.route("**/api/v1/launcher*", r => r.fulfill({json:{partial:false,items:[]}}));
+  await page.goto(base + "/#/apps");
+  const open = () => page.keyboard.press("Control+k");
+  await page.getByRole("heading", {name:"Apps", exact:true}).first().waitFor();
+  const reads = [];
+  page.on("request", r => {
+    const path = new URL(r.url()).pathname;
+    if (/^\/api\/v1\/(inventory|modules\/workloads|storage\/claims|certificates|managed-namespaces)$/.test(path)) reads.push(path);
+  });
+  await open();
+  const input = page.getByRole("combobox", {name:"Search resources and pages"});
+  await page.waitForTimeout(350);
+  assert.deepEqual(reads, []);
+  const section = page.getByLabel("Search section");
+  await section.selectOption("dashboard");
+  await input.fill("dash");
+  await page.waitForTimeout(300);
+  assert.deepEqual(reads, []);
+  await section.selectOption("vms");
+  await input.fill("pi-vm");
+  await page.getByRole("option",{name:/pi-vm/}).first().waitFor();
+  assert.deepEqual(reads, ["/api/v1/inventory"]);
+  await input.press("Escape");
+  await open();
+  await input.fill("quick");
+  await input.press("Escape");
+  await page.waitForTimeout(300);
+  assert.equal(reads.length, 1);
+});
+
+test("returning online schedules one full inventory read without waiting for the event batch", async t => {
+  const {page} = await fixture(t);
+  await page.goto(base + "/#/dashboard");
+  await page.getByRole("heading", {name:"Dashboard", exact:true}).first().waitFor();
+  await page.waitForLoadState("networkidle");
+  const reads = [];
+  page.on("request", r => {
+    const u = new URL(r.url());
+    if (u.pathname === "/api/v1/inventory") reads.push(u.searchParams.get("section"));
+  });
+  await page.clock.install();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "onLine", { configurable:true, value:false });
+    window.dispatchEvent(new Event("offline"));
+    Object.defineProperty(navigator, "onLine", { configurable:true, value:true });
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await page.clock.runFor(10);
+  await page.waitForTimeout(100);
+  assert.deepEqual(reads, [null]);
+  await page.clock.runFor(1000);
+  assert.equal(reads.length, 1);
+});
+
+test("pending certificate polling leaves consumer inventory on demand", async t => {
+  const {page, certificate, reply} = await networkFixture(t);
+  await page.clock.install();
+  await reply("namespaces/lab/certificates/leaf", {...certificate, status:"pending"});
+  const views = [];
+  await page.route("**/pki/certificates/leaf/trace?*", r => {
+    views.push(new URL(r.request().url()).searchParams.get("view"));
+    return r.fulfill({json:{items:[], warnings:[]}});
+  });
+  await page.goto(base + "/#/certificates?namespace=lab&scope=lab&certificate=leaf&view=issuance");
+  const details = page.getByRole("navigation", {name:"Certificate details"});
+  await details.waitFor();
+  await page.waitForLoadState("networkidle");
+  const progress = page.waitForResponse(r => r.url().includes("trace?"));
+  await page.clock.fastForward(8100);
+  await progress;
+  assert.deepEqual(views, ["issuance","issuance"]);
+  await details.getByRole("link", {name:"Consumers"}).click();
+  await page.getByText("No visible consumer references.").waitFor();
+  const status = page.waitForResponse(r => r.url().endsWith("/certificates/leaf"));
+  await page.clock.fastForward(8100);
+  await status;
+  await page.waitForLoadState("networkidle");
+  assert.deepEqual(views, ["issuance","issuance",null]);
 });

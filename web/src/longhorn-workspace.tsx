@@ -1,6 +1,7 @@
 import { useVisibleRefresh } from "./use-visible-refresh";
+import { LonghornTasks } from "./vm-tasks";
 import { Actions } from "./longhorn-actions";
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
   Server,
@@ -117,9 +118,7 @@ export function Workspace({
   );
   const [pulse, poll] = useState(0);
   useVisibleRefresh(
-    enabled && (dashboard || kind === "events" || kind === "tasks")
-      ? kind === "tasks" ? 5000 : 30000
-      : 0,
+    enabled && (dashboard || kind === "events") ? 30000 : 0,
     () => poll(v => v + 1),
   );
   const events = useCollection(
@@ -157,9 +156,21 @@ export function Workspace({
     backups,
     snapshots,
   };
+  const {result: taskData, history, refresh: refreshTasks} = useContext(LonghornTasks)!;
+  const showTasks = enabled && kind === "tasks";
+  useEffect(() => {
+    if (!showTasks) return;
+    history(true);
+    return () => history(false);
+  }, [showTasks, history]);
+  useEffect(() => {
+    if (showTasks) refreshTasks();
+  }, [showTasks, refreshTasks, rev]);
   const other = useCollection(
     read(!known[kind] && !dashboard && !matrix && !timeline ? kind : ""),
-    rev + (kind === "tasks" ? pulse : 0),
+    rev,
+    undefined,
+    showTasks ? taskData : undefined,
   );
   if (legacyHost) return <>{legacy}</>;
   const data = known[kind] ?? other;

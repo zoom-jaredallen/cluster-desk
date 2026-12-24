@@ -75,7 +75,7 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
     const seen = new Set<string>();
     let lastFull = Date.now();
     let lastRead = 0;
-    function queue(filter = "") {
+    function queue(filter = "", resume = false) {
       if (!active) return;
       pending = combineRefresh(pending, filter);
       if (timer !== undefined) return;
@@ -86,7 +86,7 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
         lastRead = Date.now();
         if (!filter) lastFull = lastRead;
         if (active) setChange(old => ({ revision: old.revision + 1, filter }));
-      }, workloads ? Math.max(700, 5000 - (Date.now() - lastRead)) : 700);
+      }, resume ? 0 : workloads ? Math.max(700, 5000 - (Date.now() - lastRead)) : 700);
     }
     function connect() {
       if (cadence) return;
@@ -145,7 +145,7 @@ export function useInventoryEvents(url: string, scope: string, workloads = false
       if (active === available) return;
       if (!available) return stop();
       start();
-      queue(); // Reconcile changes missed during the gap before accepting partial updates.
+      queue("", true); // Reconcile the gap immediately. Keep ordinary invalidations batched.
     }
     if (!document.hidden && navigator.onLine) start();
     document.addEventListener("visibilitychange", visibility);

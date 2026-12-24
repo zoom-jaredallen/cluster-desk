@@ -86,10 +86,11 @@ export const certificatePath = (ns: string) =>
 export const namespacePKIPath = (ns: string) =>
   "/api/v1/namespaces/" + encodeURIComponent(ns) + "/pki";
 
-export const certificateTracePath = (c: Certificate, material = false) => {
+export const certificateTracePath = (c: Certificate, material = false, issuanceOnly = false) => {
   if (!c.uid) return "";
   const p = new URLSearchParams({ uid: c.uid });
   if (material) p.set("material", "1");
+  else if (issuanceOnly) p.set("view", "issuance");
   return (
     namespacePKIPath(c.namespace) +
     "/certificates/" +
