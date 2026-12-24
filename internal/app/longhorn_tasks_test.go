@@ -4,11 +4,13 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -259,4 +261,135 @@ func TestLonghornTaskConvergence(t *testing.T) {
 	check(count, "Observed")
 	replicas = -1
 	check(count, "Pending")
+}
+
+func TestLonghornObserverReturnsCommittedWinner(t *testing.T) {
+	s := Server{Mode: "local", Cluster: &kube.Connection{Base: "https://fixture.invalid"}, Desk: lhTestDesk(t, t.TempDir()+"/desk.db")}
+	task := lhTask{ID: "task", Scope: "scope", State: "Pending", At: time.Now().Add(-25 * time.Hour)}
+	winner := task
+	winner.State = "Observed"
+	winner.Checked = time.Now().UTC()
+	deskOK(t, s.Desk.db.Update(func(tx state.Tx) error { return storeLHTask(tx, winner) }))
+	if got := s.lhObserve(longhornRequest{}, task); got.State != winner.State || !got.Checked.Equal(winner.Checked) {
+		t.Fatalf("reported %s instead of committed %s", got.State, winner.State)
+	}
+}
+
+func TestLonghornRebuildExpiresUnobservableTasks(t *testing.T) {
+	db := lhTestDesk(t, t.TempDir()+"/desk.db").db
+	now := time.Now().UTC()
+	deskOK(t, db.Update(func(tx state.Tx) error {
+		for _, task := range []lhTask{
+			{ID: "removed-actor", Scope: "old", Actor: "removed", Namespace: "gone", State: "Pending", At: now.Add(-7 * 24 * time.Hour)},
+			{ID: "interrupted", Scope: "old", State: "Submitting", At: now.Add(-16 * time.Minute)},
+			{ID: "fresh", Scope: "old", State: "Pending", At: now.Add(-time.Hour)},
+			{ID: "uncertain", Scope: "old", State: "Submitting"},
+		} {
+			if err := putRecord(tx, state.Meta, task.key(), task); err != nil {
+				return err
+			}
+		}
+		return rebuildLHPending(tx)
+	}))
+	deskOK(t, db.View(func(tx state.Tx) error {
+		rows, err := lhRows(tx, "old/")
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			expired := row.ID == "removed-actor" || row.ID == "interrupted"
+			if expired && (row.State != "Unknown" || row.Checked.IsZero()) || !expired && !row.active() {
+				t.Errorf("%s became %s", row.ID, row.State)
+			}
+		}
+		for _, scan := range []func(state.Tx) ([]lhTask, error){lhActiveRows, lhPendingRows} {
+			tasks, err := scan(tx)
+			if err != nil || len(tasks) != 2 {
+				t.Errorf("%d tasks still blocking updates, err %v", len(tasks), err)
+			}
+		}
+		return nil
+	}))
+}
+
+// Signal when the follower starts waiting so overlap does not depend on sleep.
+type lhWaitContext struct {
+	context.Context
+	waiting chan struct{}
+}
+
+func (c lhWaitContext) Done() <-chan struct{} {
+	select {
+	case c.waiting <- struct{}{}:
+	default:
+	}
+	return c.Context.Done()
+}
+
+func TestLonghornHistoryCoalescesReads(t *testing.T) {
+	var requests atomic.Int64
+	started, proceed := make(chan struct{}), make(chan struct{})
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			close(started)
+			select {
+			case <-proceed:
+			case <-time.After(5 * time.Second):
+				t.Error("observer failed to release request")
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == longhornTestGroup {
+			fmt.Fprint(w, `{"groupVersion":"longhorn.io/v1beta2","resources":[{"name":"snapshots","kind":"Snapshot","namespaced":true,"verbs":["get"]}]}`)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer up.Close()
+	s := Server{Mode: "local", Cluster: &kube.Connection{Base: up.URL}, Desk: lhTestDesk(t, t.TempDir()+"/desk.db")}
+	r := httptest.NewRequest("GET", "/", nil)
+	const ns = "longhorn-system"
+	scope := s.lhScope(s.principal(r).actor, ns)
+	deskOK(t, s.Desk.db.Update(func(tx state.Tx) error {
+		for i := range 8 {
+			task := lhTask{ID: fmt.Sprint(i), Name: fmt.Sprintf("s-%d", i), Namespace: ns, UID: "uid", Scope: scope, At: time.Now(), State: "Pending", Kind: "snapshots", Action: "delete"}
+			if err := storeLHTask(tx, task); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	read := func(req *http.Request) error {
+		q := longhornRequest{ctx: req.Context(), c: kube.NewClients(up.URL, up.Client()), providerNamespace: ns}
+		var out client.LonghornCollection
+		if err := s.lhHistory(req, q, &out); err != nil {
+			return err
+		}
+		if len(out.Items) != 8 || out.Items[0].Fields["reason"] != lhUnavailable {
+			return fmt.Errorf("missing committed observations: %v", out)
+		}
+		return nil
+	}
+	results := make(chan error, 2)
+	go func() { results <- read(r) }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("observer never started")
+	}
+	waiting := make(chan struct{}, 1)
+	go func() { results <- read(r.WithContext(lhWaitContext{r.Context(), waiting})) }()
+	select {
+	case <-waiting:
+	case <-time.After(5 * time.Second):
+		t.Error("second reader did not join observer")
+	}
+	close(proceed)
+	for range 2 {
+		deskOK(t, <-results)
+	}
+	deskOK(t, read(r))
+	if got := requests.Load(); got != 9 {
+		t.Fatalf("overlapping and immediate reads of 8 unavailable tasks made %d upstream calls, want 9", got)
+	}
 }

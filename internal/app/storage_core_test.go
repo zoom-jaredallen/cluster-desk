@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -363,5 +366,79 @@ func TestStorageQuantityExponent(t *testing.T) {
 		if _, err := parseStorageQuantity(s); err != nil {
 			t.Errorf("rejected %q: %v", s, err)
 		}
+	}
+}
+
+func TestStorageCapacityPartialCursor(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "claims") {
+			next := map[string]string{"": "a", "a": "b", "b": "a"}[r.URL.Query().Get("continue")]
+			fmt.Fprintf(w, `{"metadata":{"continue":"%s"},"items":[{"metadata":{"namespace":"lab","name":"claim-%s","uid":"id","resourceVersion":"1"}}]}`, next, next)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer up.Close()
+	got := storageRequest(t, up, "GET", "/api/v1/storage/capacity", "", "")
+	body := got.Body.String()
+	if !strings.Contains(body, `"claimsState":"partial"`) || !strings.Contains(body, `"claims":2`) || !strings.Contains(body, `"volumesState":"denied"`) {
+		t.Fatal(body)
+	}
+}
+
+func BenchmarkStorageCapacityRetention(t *testing.B) {
+	counts := atomic.Int64{}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		counts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		kind := "PersistentVolume"
+		ns := ""
+		if strings.HasSuffix(r.URL.Path, "claims") {
+			kind = "PersistentVolumeClaim"
+			ns = "lab"
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("continue"))
+		next := ""
+		if page < 19 {
+			next = strconv.Itoa(page + 1)
+		}
+		fmt.Fprintf(w, `{"kind":"%sList","apiVersion":"v1","metadata":{"continue":"%s"},"items":[`, kind, next)
+		annotation := strings.Repeat("a", 4096)
+		for i := 0; i < 100; i++ {
+			if i > 0 {
+				fmt.Fprint(w, ",")
+			}
+			fmt.Fprintf(w, `{"metadata":{"name":"p-%d","namespace":"%s","resourceVersion":"1","uid":"id-%d","annotations":{"example.com/data":"%s"}}}`, page*100+i, ns, page*100+i, annotation)
+		}
+		fmt.Fprint(w, "]}")
+	}))
+	defer up.Close()
+
+	a, err := openStorage(up.URL, up.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for t.Loop() {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		claims, err := collectClaims(t.Context(), a, "", projectCapacityClaim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		volumes, err := collectVolumes(t.Context(), a, projectCapacityVolume)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		if counts.Load() != 40 || len(claims) != 2000 || len(volumes) != 2000 {
+			t.Fatalf("lists %d claims %d volumes %d", counts.Load(), len(claims), len(volumes))
+		}
+		runtime.KeepAlive(claims)
+		runtime.KeepAlive(volumes)
+		t.ReportMetric(float64(int64(after.HeapAlloc)-int64(before.HeapAlloc))/(1<<20), "MiB-retained")
+		counts.Store(0)
 	}
 }

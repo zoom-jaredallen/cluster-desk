@@ -114,44 +114,59 @@ func storageList[T any](opts meta.ListOptions, read func(meta.ListOptions) ([]T,
 		if page == nil || len(page) > storageListLimit {
 			return items, kube.E(http.StatusBadGateway, "Incomplete storage inventory.")
 		}
+		if seen[next] {
+			break
+		}
 		items = append(items, page...)
 		if next == "" {
 			return items, nil
-		}
-		if seen[next] {
-			break
 		}
 		seen[next], opts.Continue = true, next
 	}
 	return items, kube.E(http.StatusServiceUnavailable, "Storage inventory exceeded the request limit.")
 }
 
-func (a storageAPI) claims(ctx context.Context, ns string) ([]core.PersistentVolumeClaim, error) {
-	return storageList(meta.ListOptions{}, func(opts meta.ListOptions) ([]core.PersistentVolumeClaim, string, error) {
+// Project only validated pages. Inventory reads must not retain full objects,
+// annotations or managed fields beyond the current page.
+func collectClaims[T any](ctx context.Context, a storageAPI, ns string, project func(*core.PersistentVolumeClaim) T) ([]T, error) {
+	return storageList(meta.ListOptions{}, func(opts meta.ListOptions) ([]T, string, error) {
 		v, err := a.core.PersistentVolumeClaims(ns).List(ctx, opts)
-		if err == nil {
-			for i := range v.Items {
-				nsGot := v.Items[i].Namespace
-				if !kube.Label(nsGot) || ns != "" && nsGot != ns || !storageIdentity(&v.Items[i], nsGot, "") {
-					return nil, "", kube.E(http.StatusBadGateway, "Unexpected claim identity.")
-				}
-			}
+		if err != nil {
+			return nil, "", err
 		}
-		return v.Items, v.Continue, err
+		if v.Items == nil || len(v.Items) > storageListLimit {
+			return nil, "", kube.E(http.StatusBadGateway, "Incomplete claim inventory.")
+		}
+		page := make([]T, len(v.Items))
+		for i := range v.Items {
+			item := &v.Items[i]
+			if !kube.Label(item.Namespace) || ns != "" && item.Namespace != ns || !storageIdentity(item, item.Namespace, "") {
+				return nil, "", kube.E(http.StatusBadGateway, "Unexpected claim identity.")
+			}
+			page[i] = project(item)
+		}
+		return page, v.Continue, nil
 	})
 }
 
-func (a storageAPI) volumes(ctx context.Context) ([]core.PersistentVolume, error) {
-	return storageList(meta.ListOptions{}, func(opts meta.ListOptions) ([]core.PersistentVolume, string, error) {
+func collectVolumes[T any](ctx context.Context, a storageAPI, project func(*core.PersistentVolume) T) ([]T, error) {
+	return storageList(meta.ListOptions{}, func(opts meta.ListOptions) ([]T, string, error) {
 		v, err := a.core.PersistentVolumes().List(ctx, opts)
-		if err == nil {
-			for i := range v.Items {
-				if !storageIdentity(&v.Items[i], "", "") {
-					return nil, "", kube.E(http.StatusBadGateway, "Unexpected volume identity.")
-				}
-			}
+		if err != nil {
+			return nil, "", err
 		}
-		return v.Items, v.Continue, err
+		if v.Items == nil || len(v.Items) > storageListLimit {
+			return nil, "", kube.E(http.StatusBadGateway, "Incomplete volume inventory.")
+		}
+		page := make([]T, len(v.Items))
+		for i := range v.Items {
+			item := &v.Items[i]
+			if !storageIdentity(item, "", "") {
+				return nil, "", kube.E(http.StatusBadGateway, "Unexpected volume identity.")
+			}
+			page[i] = project(item)
+		}
+		return page, v.Continue, nil
 	})
 }
 
@@ -326,11 +341,8 @@ func (s *Server) storageClaims(w http.ResponseWriter, r *http.Request, h *http.C
 	if err != nil {
 		return err
 	}
-	claims, err := a.claims(r.Context(), ns)
-	out := client.StorageClaimList{State: storageReadState(err, len(claims) > 0), Items: []client.StorageClaim{}}
-	for i := range claims {
-		out.Items = append(out.Items, storageClaimSummary(&claims[i]))
-	}
+	claims, err := collectClaims(r.Context(), a, ns, storageClaimSummary)
+	out := client.StorageClaimList{State: storageReadState(err, len(claims) > 0), Items: claims}
 	storageOutput(w, http.StatusOK, out)
 	return nil
 }
@@ -340,11 +352,8 @@ func (s *Server) storageVolumes(w http.ResponseWriter, r *http.Request, h *http.
 	if err != nil {
 		return err
 	}
-	volumes, err := a.volumes(r.Context())
-	out := client.StorageVolumeList{State: storageReadState(err, len(volumes) > 0), Items: []client.StorageVolume{}}
-	for i := range volumes {
-		out.Items = append(out.Items, storageVolumeSummary(&volumes[i]))
-	}
+	volumes, err := collectVolumes(r.Context(), a, storageVolumeSummary)
+	out := client.StorageVolumeList{State: storageReadState(err, len(volumes) > 0), Items: volumes}
 	storageOutput(w, http.StatusOK, out)
 	return nil
 }
@@ -381,13 +390,50 @@ func storageOutput(w http.ResponseWriter, status int, model any) {
 	output(w, status, model)
 }
 
-func storageBinding(pvc *core.PersistentVolumeClaim, pv *core.PersistentVolume) bool {
+// A binding matches only when both sides agree on all four identifiers.
+type storageBindingKey struct{ namespace, claim, uid, volume string }
+
+func claimBindingKey(pvc *core.PersistentVolumeClaim) storageBindingKey {
+	if pvc.UID == "" || pvc.Status.Phase != core.ClaimBound {
+		return storageBindingKey{}
+	}
+	return storageBindingKey{pvc.Namespace, pvc.Name, string(pvc.UID), pvc.Spec.VolumeName}
+}
+
+func volumeBindingKey(pv *core.PersistentVolume) storageBindingKey {
 	ref := pv.Spec.ClaimRef
-	return ref != nil && (ref.Kind == "" || ref.Kind == "PersistentVolumeClaim") &&
-		(ref.APIVersion == "" || ref.APIVersion == "v1") &&
-		pvc.UID != "" && ref.UID == pvc.UID && ref.Name == pvc.Name && ref.Namespace == pvc.Namespace &&
-		pvc.Spec.VolumeName == pv.Name &&
-		pvc.Status.Phase == core.ClaimBound && pv.Status.Phase == core.VolumeBound
+	if ref == nil || ref.Kind != "" && ref.Kind != "PersistentVolumeClaim" ||
+		ref.APIVersion != "" && ref.APIVersion != "v1" || pv.Status.Phase != core.VolumeBound {
+		return storageBindingKey{}
+	}
+	return storageBindingKey{ref.Namespace, ref.Name, string(ref.UID), pv.Name}
+}
+
+func storageBinding(pvc *core.PersistentVolumeClaim, pv *core.PersistentVolume) bool {
+	key := claimBindingKey(pvc)
+	return key.uid != "" && key == volumeBindingKey(pv)
+}
+
+type capacityClaim struct {
+	key       storageBindingKey
+	class     string
+	requested resource.Quantity
+	pending   bool
+}
+
+func projectCapacityClaim(v *core.PersistentVolumeClaim) capacityClaim {
+	return capacityClaim{claimBindingKey(v), storageClassName(v), v.Spec.Resources.Requests[core.ResourceStorage], v.Status.Phase == core.ClaimPending && v.DeletionTimestamp == nil}
+}
+
+type capacityVolume struct {
+	key                 storageBindingKey
+	class               string
+	capacity            resource.Quantity
+	deleting, available bool
+}
+
+func projectCapacityVolume(v *core.PersistentVolume) capacityVolume {
+	return capacityVolume{volumeBindingKey(v), storageName(v.Spec.StorageClassName), v.Spec.Capacity[core.ResourceStorage], v.DeletionTimestamp != nil, v.Status.Phase == core.VolumeAvailable && v.Spec.ClaimRef == nil}
 }
 
 type storageTally struct {
@@ -414,15 +460,15 @@ func (s *Server) storageCapacity(w http.ResponseWriter, r *http.Request, h *http
 	}
 	ctx := r.Context()
 	type claimObservation struct {
-		items []core.PersistentVolumeClaim
+		items []capacityClaim
 		err   error
 	}
 	claimDone := make(chan claimObservation, 1)
 	go func() {
-		items, err := a.claims(ctx, ns)
+		items, err := collectClaims(ctx, a, ns, projectCapacityClaim)
 		claimDone <- claimObservation{items, err}
 	}()
-	volumes, vErr := a.volumes(ctx)
+	volumes, vErr := collectVolumes(ctx, a, projectCapacityVolume)
 	claims := <-claimDone
 	out := client.StorageCapacity{
 		ClaimsState:  storageReadState(claims.err, len(claims.items) > 0),
@@ -431,45 +477,40 @@ func (s *Server) storageCapacity(w http.ResponseWriter, r *http.Request, h *http
 	}
 	totals := &storageTally{}
 	byClass := map[string]*storageTally{}
-	byClaim := map[string]*core.PersistentVolumeClaim{}
+	bindings := map[storageBindingKey]bool{}
 	forClass := func(name string) *storageTally {
 		if byClass[name] == nil {
 			byClass[name] = &storageTally{class: name}
 		}
 		return byClass[name]
 	}
-	for i := range claims.items {
-		v := &claims.items[i]
-		byClaim[v.Namespace+"/"+v.Name] = v
-		for _, t := range []*storageTally{totals, forClass(storageClassName(v))} {
+	for _, v := range claims.items {
+		if ns != "" && v.key.uid != "" {
+			bindings[v.key] = true
+		}
+		for _, t := range []*storageTally{totals, forClass(v.class)} {
 			t.claims++
-			t.requested.Add(v.Spec.Resources.Requests[core.ResourceStorage])
-			if v.Status.Phase == core.ClaimPending && v.DeletionTimestamp == nil {
+			t.requested.Add(v.requested)
+			if v.pending {
 				t.pending++
 			}
 		}
 	}
-	for i := range volumes {
-		v := &volumes[i]
-		if v.DeletionTimestamp != nil {
+	for _, v := range volumes {
+		if v.deleting {
 			continue
 		}
-		provisioned := ns == ""
-		available := v.Status.Phase == core.VolumeAvailable && v.Spec.ClaimRef == nil
-		if ref := v.Spec.ClaimRef; ns != "" && ref != nil && ref.Namespace == ns {
-			pvc := byClaim[ref.Namespace+"/"+ref.Name]
-			provisioned = pvc != nil && storageBinding(pvc, v)
-		}
-		if !provisioned && !available {
+		provisioned := ns == "" || bindings[v.key]
+		if !provisioned && !v.available {
 			continue
 		}
-		for _, t := range []*storageTally{totals, forClass(storageName(v.Spec.StorageClassName))} {
+		for _, t := range []*storageTally{totals, forClass(v.class)} {
 			if provisioned {
 				t.volumes++
-				t.provisioned.Add(v.Spec.Capacity[core.ResourceStorage])
+				t.provisioned.Add(v.capacity)
 			}
-			if available {
-				t.available.Add(v.Spec.Capacity[core.ResourceStorage])
+			if v.available {
+				t.available.Add(v.capacity)
 			}
 		}
 	}

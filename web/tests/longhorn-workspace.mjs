@@ -207,9 +207,12 @@ export function longhornWorkspaceTests(storageFixture, url) {
       },
     });
     let taskReads = 0;
+    let volumeOutage = false;
     const posts = [];
     await page.route("**/api/v1/storage/longhorn-ops/*", (r) => {
       const key = new URL(r.request().url()).pathname.split("/").pop();
+      if (key === "volumes" && volumeOutage)
+        return r.fulfill({ status: 503, json: { message: "Unavailable" } });
       if (key === "tasks" && r.request().method() === "GET") taskReads++;
       if (r.request().method() === "POST") {
         const body = r.request().postDataJSON();
@@ -319,12 +322,31 @@ export function longhornWorkspaceTests(storageFixture, url) {
         .getByRole("link", { name: s, exact: true })
         .click();
     await page.setViewportSize({ width: 1440, height: 900 });
+    const reads = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "GET" && path.startsWith("/api/v1/storage/longhorn"))
+        reads.push(path.slice("/api/v1/storage/".length));
+    });
     await page.goto(url() + "/#/longhorn");
     await page.getByText("Replica Failed", { exact: true }).waitFor();
+    await page.getByText("Allocation by engine").waitFor();
+    assert.deepEqual(
+      reads.slice().sort(),
+      ["events", "nodes", "replicas", "tasks", "volumes"].map(k => "longhorn-ops/" + k),
+    );
     await shot("dashboard");
     await page.getByText("Allocation by engine").click();
     await page.getByText("V1 · Filesystem").waitFor({ timeout: 5000 });
     await page.getByText("Allocation by engine").click();
+    // A failed volume collection must leave independent capacity visible.
+    volumeOutage = true;
+    const refreshDashboard = () => page.getByRole("button", {name: "Refresh Longhorn"}).click();
+    await refreshDashboard();
+    await page.getByText("Inventory incomplete", {exact: true}).waitFor({timeout: 5000});
+    await page.getByText("Allocation by engine").waitFor({timeout: 5000});
+    volumeOutage = false;
+    await refreshDashboard();
     await page.getByRole("link", { name: "View replica placement" }).click();
     await page.getByText("Other copies").waitFor();
     await shot("matrix");

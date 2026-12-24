@@ -607,16 +607,15 @@ func (a storageAPI) planClassDelete(ctx context.Context, name, uid string) (stor
 	if !storageOwned(sc.ObjectMeta) || storageDefault(sc) || len(sc.Finalizers) != 0 {
 		return plan, kube.E(http.StatusConflict, "Only a verified, non-default Cluster Desk class can be removed.")
 	}
-	claims, err := a.claims(ctx, "")
+	claims, err := collectClaims(ctx, a, "", storageClassName)
 	if err != nil {
 		return plan, storageError(err, "Could not verify all claim references.")
 	}
-	volumes, err := a.volumes(ctx)
+	volumes, err := collectVolumes(ctx, a, func(pv *core.PersistentVolume) string { return pv.Spec.StorageClassName })
 	if err != nil {
 		return plan, storageError(err, "Could not verify all volume references.")
 	}
-	if slices.ContainsFunc(claims, func(v core.PersistentVolumeClaim) bool { return storageClassName(&v) == name }) ||
-		slices.ContainsFunc(volumes, func(v core.PersistentVolume) bool { return v.Spec.StorageClassName == name }) {
+	if slices.Contains(claims, name) || slices.Contains(volumes, name) {
 		return plan, kube.E(http.StatusConflict, "At least one claim or PV still uses this StorageClass.")
 	}
 	if _, err := a.storageConsumers(ctx, storageReference{class: name}, true); err != nil {

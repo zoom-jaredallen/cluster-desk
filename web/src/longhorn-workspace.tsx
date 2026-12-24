@@ -1,7 +1,7 @@
 import { useVisibleRefresh } from "./use-visible-refresh";
 import { LonghornTasks } from "./vm-tasks";
 import { Actions } from "./longhorn-actions";
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
   Server,
@@ -13,8 +13,7 @@ import {
   SlidersHorizontal,
   RefreshCw,
 } from "lucide-react";
-import type { LonghornInventory, LonghornVolume } from "./api/generated";
-import { useData } from "./use-data";
+import type { LonghornVolume } from "./api/generated";
 import {
   useCollection,
   Notice,
@@ -29,7 +28,7 @@ import {
   sections,
   views,
 } from "./longhorn-catalog";
-import { Dashboard, Placement, group, nodeGroup } from "./longhorn-health";
+import { Dashboard, Placement, group, nodeGroup, healthInventory } from "./longhorn-health";
 import { Timeline } from "./longhorn-recovery";
 import "./longhorn-workspace.css";
 const icons = [
@@ -98,15 +97,18 @@ export function Workspace({
   const volumes = useCollection("volumes", rev);
   const legacyHost = volumes.status === 403 || volumes.status === 404;
   const enabled = !legacyHost && !!(volumes.observed || volumes.status);
-  const inventory = useData<LonghornInventory>(
-    enabled && (dashboard || matrix) ? "/api/v1/storage/longhorn" : "",
-    rev,
-  );
   const read = (key: string) => (enabled ? key : "");
   const nodes = useCollection(
     read(dashboard || matrix || kind === "nodes" ? "nodes" : ""),
     rev,
     kind === "nodes" ? (params.get("item") ?? undefined) : undefined,
+  );
+  const inventory = useMemo(
+    () => (dashboard || matrix) && enabled ? healthInventory(volumes, nodes) : undefined,
+    [
+      dashboard, matrix, enabled, volumes.items, volumes.complete,
+      volumes.problem, nodes.items, nodes.complete,
+    ],
   );
   const replicas = useCollection(
     read(
@@ -135,13 +137,7 @@ export function Workspace({
   );
   const settings = useCollection(
     read(
-      [
-        "dashboard",
-        "nodes",
-        "engineimages",
-        "settings",
-        "supportbundles",
-      ].includes(kind)
+      ["nodes", "engineimages", "settings", "supportbundles"].includes(kind)
         ? "settings"
         : "",
     ),
@@ -327,7 +323,7 @@ export function Workspace({
           ))}
         </nav>
       )}
-      {kind !== "volumes" && <Notice data={volumes} />}
+      {kind !== "volumes" && !inventory && <Notice data={volumes} />}
       {kind === "supportbundles" && (
         <section className="panel lh-row lh-pad">
           <b>
@@ -341,19 +337,19 @@ export function Workspace({
         </section>
       )}
       {dashboard || matrix ? (
-        inventory.data ? (
+        inventory ? (
           <>
             {dashboard ? (
               <Dashboard
-                inventory={inventory.data}
+                inventory={inventory}
                 nodes={nodes}
                 replicas={replicas}
                 events={events}
-                settings={settings}
+                revision={rev}
               />
             ) : (
               <Placement
-                inventory={inventory.data}
+                inventory={inventory}
                 nodes={nodes}
                 replicas={replicas}
                 refresh={refresh}
@@ -361,7 +357,7 @@ export function Workspace({
             )}
           </>
         ) : (
-          <p role="status">{inventory.error || "Loading storage… "}</p>
+          !volumes.problem && <p role="status">Loading storage…</p>
         )
       ) : timeline ? (
         <Timeline {...{ volumes, backups, snapshots, refresh }} />

@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 import type {
   LonghornRecord as Entry,
-  LonghornInventory,
   LonghornVolume as Volume,
   LonghornDisk,
 } from "./api/generated";
@@ -19,6 +18,7 @@ import {
   size,
   when,
   title,
+  useCollection,
   type Collection,
 } from "./longhorn-actions";
 import { link, volumeLink, query } from "./longhorn-catalog";
@@ -90,7 +90,64 @@ function copies(v: Volume, replicas: Collection) {
     (r) => r.fields.ownerUID === v.uid && r.fields.volumeName === v.name,
   );
 }
-function used(disks: LonghornDisk[]) {
+type DiskSpace = Pick<LonghornDisk, "node" | "capacityBytes" | "availableBytes">;
+
+function nonnegative(value?: string) {
+  if (!value || !/^\d+$/.test(value)) return;
+  const n = Number(value);
+  if (Number.isSafeInteger(n)) return n;
+}
+
+// The workspace collections already carry the provider's redacted volume
+// health and desired disks. Never count retired disks from status alone.
+function physicalCapacity(nodes: Collection) {
+  let complete = nodes.complete;
+  const disks: DiskSpace[] = [];
+  let reservedBytes = 0, scheduledBytes = 0;
+  for (const node of nodes.items) {
+    if (
+      node.fields.disksIncomplete || node.fields.diskStatusIncomplete ||
+      !node.fields.disks || !node.fields.diskStatus
+    ) {
+      complete = false;
+      continue;
+    }
+    const states = nested(node, "diskStatus");
+    for (const [name, disk] of Object.entries(nested(node, "disks"))) {
+      const status = states[name];
+      const reserved = nonnegative(disk.storageReserved),
+        scheduled = nonnegative(status?.storageScheduled),
+        capacityBytes = nonnegative(status?.storageMaximum),
+        availableBytes = nonnegative(status?.storageAvailable);
+      if (disks.length >= 2000) return;
+      if (reserved == null || scheduled == null) complete = false;
+      reservedBytes += reserved ?? 0;
+      scheduledBytes += scheduled ?? 0;
+      disks.push({ node: node.name, capacityBytes, availableBytes });
+    }
+  }
+  if (!Number.isSafeInteger(reservedBytes) || !Number.isSafeInteger(scheduledBytes)) return;
+  return { complete, disks, reservedBytes, scheduledBytes };
+}
+
+export function healthInventory(volumes: Collection, nodes: Collection) {
+  const items = volumes.items.map(({ name, uid, fields: f }): Volume => ({
+    name, uid, namespace: f.namespace, claim: f.claim, node: f.currentNodeID,
+    // The collection and directory share the server's enum projection.
+    attachment: (f.state || "unknown") as Volume["attachment"],
+    health: (f.robustness || "unknown") as Volume["health"],
+    schedulable: f["condition.Scheduled"] === "False" ? "False" :
+      f["condition.Scheduled"] === "True" ? "True" : "Unknown",
+    desiredReplicas: nonnegative(f.numberOfReplicas),
+    provisionedBytes: nonnegative(f.size),
+    lastBackupAt: f.lastBackupAt,
+  }));
+  return {
+    items, complete: volumes.complete, message: volumes.problem,
+    capacity: physicalCapacity(nodes),
+  };
+}
+function used(disks: DiskSpace[]) {
   if (
     !disks.length ||
     disks.some((d) => d.capacityBytes == null || d.availableBytes == null)
@@ -98,7 +155,8 @@ function used(disks: LonghornDisk[]) {
     return;
   const total = disks.reduce((s, d) => s + d.capacityBytes!, 0),
     free = disks.reduce((s, d) => s + d.availableBytes!, 0);
-  return { total, free, used: total - free };
+  if (Number.isSafeInteger(total) && Number.isSafeInteger(free))
+    return { total, free, used: total - free };
 }
 function Meter({ amount, total }: { amount: number; total: number }) {
   return (
@@ -113,11 +171,22 @@ function Meter({ amount, total }: { amount: number; total: number }) {
   );
 }
 type HealthProps = {
-  inventory: LonghornInventory;
+  inventory: ReturnType<typeof healthInventory>;
   nodes: Collection;
   replicas: Collection;
 };
-function Allocation({
+function Allocation({ nodes, revision }: { nodes: Collection; revision: number }) {
+  const [open, setOpen] = useState(false);
+  const settings = useCollection(open ? "settings" : "", revision);
+  return (
+    <details onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>Allocation by engine</summary>
+      {open && <Notice data={settings} />}
+      {open && settings.complete && <AllocationTotals nodes={nodes} settings={settings} />}
+    </details>
+  );
+}
+function AllocationTotals({
   nodes,
   settings,
 }: {
@@ -135,7 +204,8 @@ function Allocation({
       (r) => r.name === "storage-minimal-available-percentage",
     )?.fields.value,
   );
-  if (!Number.isFinite(ratio) || !Number.isFinite(floor)) return null;
+  if (!Number.isFinite(ratio) || !Number.isFinite(floor))
+    return <p>Allocation settings unavailable.</p>;
   const totals = new Map<
     string,
     { capacity: number; disabled: number; headroom: number; above: number }
@@ -185,8 +255,7 @@ function Allocation({
   }
   if (!totals.size) return null;
   return (
-    <details>
-      <summary>Allocation by engine</summary>
+    <>
       <p className="lh-muted">
         Scheduling limit {ratio}% · Minimum free {floor}%. Placement and replica
         rules can reduce available space.
@@ -204,7 +273,7 @@ function Allocation({
           />
         </div>
       ))}
-    </details>
+    </>
   );
 }
 export function Dashboard({
@@ -212,8 +281,8 @@ export function Dashboard({
   nodes,
   replicas,
   events,
-  settings,
-}: { events: Collection; settings: Collection } & HealthProps) {
+  revision,
+}: { events: Collection; revision: number } & HealthProps) {
   const { items, capacity } = inventory;
   const v =
     items.find((r) => group(r) === "faulted") ??
@@ -231,10 +300,9 @@ export function Dashboard({
     .filter((e) => !v || related.has(e.fields.subjectUID))
     .sort((a, b) => b.fields.lastSeen.localeCompare(a.fields.lastSeen))
     .slice(0, 3);
-  const physical =
-    capacity?.state === "available" ? used(capacity.disks) : undefined;
+  const physical = capacity?.complete ? used(capacity.disks) : undefined;
   const good = impacted.filter((r) => copyState(r) === "Healthy").length;
-  const complete = inventory.state === "available";
+  const complete = inventory.complete;
   const groups = ["healthy", "degraded", "faulted", "detached", "other"].map(
     (name, i) => ({
       name,
@@ -474,10 +542,10 @@ export function Dashboard({
                 Reserved {size(capacity?.reservedBytes)} · Scheduled{" "}
                 {size(capacity?.scheduledBytes)}
               </p>
-              <Allocation nodes={nodes} settings={settings} />
+              <Allocation nodes={nodes} revision={revision} />
             </>
           ) : (
-            <p>{capacity?.message || "Complete disk capacity unavailable."}</p>
+            <p>{nodes.problem || "Complete disk capacity unavailable."}</p>
           )}
         </section>
       </div>
@@ -599,7 +667,7 @@ export function Placement({
   return (
     <div className="lh-stack">
       <Notice data={nodes} />
-      {inventory.state !== "available" && (
+      {!inventory.complete && (
         <p role="alert">
           {inventory.message || "Volume inventory incomplete."}
         </p>

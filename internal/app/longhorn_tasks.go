@@ -57,6 +57,24 @@ func storeLHTask(tx state.Tx, task lhTask) error {
 	return tx.Delete(state.Meta, k)
 }
 
+// Deadlines belong to the journal, not the current actor's permissions.
+// Never infer completion or expire a task with an unknown submission time.
+func (t *lhTask) expire(now time.Time) bool {
+	if t.At.IsZero() {
+		return false
+	}
+	switch {
+	case t.State == "Submitting" && now.Sub(t.At) >= 15*time.Minute:
+		t.Reason = "Submission interrupted. Inspect the provider before retrying."
+	case t.State == "Pending" && now.Sub(t.At) >= 24*time.Hour:
+		t.Reason = "Observation window ended. Verify provider state manually."
+	default:
+		return false
+	}
+	t.State, t.Checked = "Unknown", now
+	return true
+}
+
 func rebuildLHPending(tx state.Tx) error {
 	pending, err := lhActiveRows(tx)
 	if err != nil {
@@ -74,7 +92,14 @@ func rebuildLHPending(tx state.Tx) error {
 			return err
 		}
 	}
+	now := time.Now().UTC()
 	for _, task := range pending {
+		if task.expire(now) {
+			if err := storeLHTask(tx, task); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := tx.Put(state.Meta, lhPendingPrefix+task.key(), []byte("1")); err != nil {
 			return err
 		}
@@ -221,17 +246,20 @@ func (s *Server) lhBegin(r *http.Request, p *lhPlan, key string, in client.Longh
 	})
 	return t, err
 }
-func (s *Server) lhSave(t lhTask, previous lhTask) error {
-	return s.Desk.db.Update(func(tx state.Tx) error {
+func (s *Server) lhSave(t lhTask, previous lhTask) (lhTask, error) {
+	winner := t
+	err := s.Desk.db.Update(func(tx state.Tx) error {
 		var old lhTask
-		if json.Unmarshal(tx.Get(state.Meta, t.key()), &old) != nil {
+		if json.Unmarshal(tx.Get(state.Meta, t.key()), &old) != nil || old.key() != t.key() {
 			return fmt.Errorf("missing Longhorn task")
 		}
 		if old.State != previous.State || !old.Checked.Equal(previous.Checked) {
+			winner = old
 			return nil
 		}
 		return storeLHTask(tx, t)
 	})
+	return winner, err
 }
 func (s *Server) lhAck(t lhTask, name, commit string, err error) error {
 	old := t
@@ -250,24 +278,42 @@ func (s *Server) lhAck(t lhTask, name, commit string, err error) error {
 			t.Reason = "Transfer sent. Verify the downloaded file."
 		}
 	}
-	if e := s.lhSave(t, old); e != nil {
+	if saved, e := s.lhSave(t, old); e != nil || saved.State != t.State {
 		return kube.E(503, "Task receipt unavailable. Inspect Longhorn before retrying.")
 	}
 	return err
 }
+
+const lhUnavailable = "Unable to verify provider state. Check access and connectivity."
+
 func (s *Server) lhHistory(r *http.Request, q longhornRequest, out *client.LonghornCollection) error {
 	out.State = "available"
 	if s.Desk == nil {
 		return nil
 	}
 	scope := s.lhScope(s.principal(r).actor, q.providerNamespace)
+	// Authorization has already run for each request. Followers wait only
+	// for this scope, then read the committed journal under their own caller.
+	done := make(chan struct{})
+	flight, following := s.Desk.lhObserving.LoadOrStore(scope, done)
+	if following {
+		select {
+		case <-r.Context().Done():
+			return r.Context().Err()
+		case <-flight.(chan struct{}):
+		}
+	} else {
+		defer func() { s.Desk.lhObserving.Delete(scope); close(done) }()
+	}
 	var rows []lhTask
 	if err := s.Desk.db.View(func(tx state.Tx) error { var e error; rows, e = lhRows(tx, scope+"/"); return e }); err != nil {
 		return storeError(err)
 	}
 	budget := 8
 	for _, t := range rows {
-		if t.active() && budget > 0 {
+		// Back off failed reads while allowing immediate refresh after a provider change.
+		retry := t.Reason != lhUnavailable || time.Since(t.Checked) >= 2*time.Second
+		if !following && t.active() && budget > 0 && retry {
 			budget--
 			t = s.lhObserve(q, t)
 		}
@@ -286,7 +332,7 @@ func (s *Server) runLonghorn(ctx context.Context) {
 	if s.Mode != "managed" && s.Mode != "local" {
 		return
 	}
-	ticker := time.NewTicker(15 * time.Second)
+	ticker := time.NewTimer(0)
 	defer ticker.Stop()
 	indexed := false
 	for {
@@ -294,9 +340,7 @@ func (s *Server) runLonghorn(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-		}
-		if s.Cluster == nil || (!s.Modules.Enabled("disks") && !s.Modules.Enabled("workloads")) || os.Getenv("CLUSTERDESK_LONGHORN_MANAGER") != "true" {
-			continue
+			ticker.Reset(15 * time.Second)
 		}
 		if !indexed {
 			if err := s.Desk.db.Update(rebuildLHPending); err != nil {
@@ -309,11 +353,18 @@ func (s *Server) runLonghorn(ctx context.Context) {
 			indexed = false
 			continue
 		}
+		enabled := s.Cluster != nil && (s.Modules.Enabled("disks") || s.Modules.Enabled("workloads")) && os.Getenv("CLUSTERDESK_LONGHORN_MANAGER") == "true"
 		for _, t := range rows {
 			if ctx.Err() != nil {
 				return
 			}
-			if time.Since(t.Checked) < 10*time.Second || s.lhScope(t.Actor, t.Namespace) != t.Scope {
+			old := t
+			if t.expire(time.Now().UTC()) {
+				// Failed writes leave the pending marker in place for retry.
+				_, _ = s.lhSave(t, old)
+				continue
+			}
+			if !enabled || t.State != "Pending" || time.Since(t.Checked) < 10*time.Second || s.lhScope(t.Actor, t.Namespace) != t.Scope {
 				continue
 			}
 			who := principal{actor: t.Actor}
@@ -341,27 +392,22 @@ func (s *Server) runLonghorn(ctx context.Context) {
 }
 func (s *Server) lhObserve(q longhornRequest, t lhTask) lhTask {
 	old := t
-	t.Checked = time.Now().UTC()
-	if t.State == "Submitting" {
-		if time.Since(t.At) < 15*time.Minute {
+	now := time.Now().UTC()
+	if !t.expire(now) {
+		if t.State != "Pending" {
 			return old
 		}
-		t.State = "Unknown"
-		t.Reason = "Submission interrupted. Inspect the provider before retrying."
-	} else if time.Since(t.At) > 24*time.Hour {
-		t.State = "Unknown"
-		t.Reason = "Observation window ended. Verify provider state manually."
-	} else {
+		t.Checked = now
 		t.State, t.Reason = t.inspect(q)
 	}
-	if s.lhSave(t, old) != nil {
+	saved, err := s.lhSave(t, old)
+	if err != nil {
 		return old
 	}
-	return t
+	return saved
 }
 func (t *lhTask) inspect(q longhornRequest) (string, string) {
 	const waiting = "Waiting for the requested state."
-	const unavailable = "Unable to verify provider state. Check access and connectivity."
 	if t.Flux != "" && !t.fluxApplied(q) {
 		return "Pending", "Waiting for Flux to report the reviewed Git revision."
 	}
@@ -378,7 +424,7 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 			return nil
 		})
 		if err != nil {
-			return "Pending", unavailable
+			return "Pending", lhUnavailable
 		}
 		if len(matches) > 1 {
 			return "Unknown", "Multiple candidate resources. Inspect the provider."
@@ -391,7 +437,7 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 	} else {
 		api, e := q.resource(res, "get")
 		if e != nil {
-			return "Pending", unavailable
+			return "Pending", lhUnavailable
 		}
 		obj, e = api.Get(q.ctx, t.Name, meta.GetOptions{})
 		if kube.IsNotFound(e) {
@@ -401,7 +447,7 @@ func (t *lhTask) inspect(q longhornRequest) (string, string) {
 			return "Pending", waiting
 		}
 		if e != nil || !q.expected(obj, res) || obj.GetName() != t.Name {
-			return "Pending", unavailable
+			return "Pending", lhUnavailable
 		}
 	}
 	if t.Flux != "" && t.Release == "" && lhFluxOwner(obj) != t.Flux {

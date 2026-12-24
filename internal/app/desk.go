@@ -31,6 +31,7 @@ type Desk struct {
 	releases             releaseFeed
 	remote               *remoteStore
 	workers              sync.WaitGroup
+	lhObserving          sync.Map // task scope -> completion channel for an in-flight history read
 	db                   state.Store
 	path, keyFile        string
 	backupMu             sync.Mutex
