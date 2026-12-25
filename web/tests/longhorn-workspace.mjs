@@ -339,9 +339,18 @@ export function longhornWorkspaceTests(storageFixture, url) {
     await page.getByText("Allocation by engine").click();
     await page.getByText("V1 · Filesystem").waitFor({ timeout: 5000 });
     await page.getByText("Allocation by engine").click();
+    const refreshDashboard = () => page.getByRole("button", {name: "Refresh Longhorn"}).click();
+    // An impossible disk reading invalidates both physical and scheduling totals.
+    const originalStatus = data.nodes[0].fields.diskStatus;
+    const invalid = JSON.parse(originalStatus);
+    invalid.fast.storageAvailable = String(961 * 2 ** 30);
+    data.nodes[0].fields.diskStatus = JSON.stringify(invalid);
+    await refreshDashboard();
+    await page.getByText("Complete disk capacity unavailable.").waitFor({timeout: 3000});
+    assert.equal(await page.getByText("Allocation by engine").count(), 0);
+    data.nodes[0].fields.diskStatus = originalStatus;
     // A failed volume collection must leave independent capacity visible.
     volumeOutage = true;
-    const refreshDashboard = () => page.getByRole("button", {name: "Refresh Longhorn"}).click();
     await refreshDashboard();
     await page.getByText("Inventory incomplete", {exact: true}).waitFor({timeout: 5000});
     await page.getByText("Allocation by engine").waitFor({timeout: 5000});

@@ -8,19 +8,19 @@ import {
 import type {
   LonghornRecord as Entry,
   LonghornVolume as Volume,
-  LonghornDisk,
 } from "./api/generated";
 import {
   Actions,
   Notice,
   Facts,
-  nested,
   size,
   when,
   title,
   useCollection,
   type Collection,
 } from "./longhorn-actions";
+import { allocation, diskInventory, nonnegative, type Physical } from "./longhorn-disks";
+export { nodeGroup } from "./longhorn-disks";
 import { link, volumeLink, query } from "./longhorn-catalog";
 
 export function group(v: Volume) {
@@ -28,44 +28,6 @@ export function group(v: Volume) {
   if (v.attachment === "detached") return "detached";
   if (v.attachment !== "attached" || v.health === "unknown") return "other";
   return v.health;
-}
-export function nodeGroup(r: Entry) {
-  if (r.fields["condition.Ready"] === "False") return "down";
-  if (r.fields["condition.Ready"] !== "True") return "unknown";
-  if (
-    r.fields.allowScheduling !== "true" ||
-    r.fields["condition.Schedulable"] === "False"
-  )
-    return "disabled";
-  if (
-    r.fields.disksIncomplete === "true" ||
-    r.fields.diskStatusIncomplete === "true"
-  )
-    return "unknown";
-  if (r.fields.disks) {
-    const disks = Object.entries(nested(r, "disks")),
-      status = nested(r, "diskStatus");
-    if (
-      !disks.length ||
-      disks.every(
-        ([id, d]) =>
-          d.allowScheduling === "false" ||
-          status[id]?.Schedulable === "False" ||
-          status[id]?.Ready === "False",
-      )
-    )
-      return "disabled";
-    if (
-      !disks.some(
-        ([id, d]) =>
-          d.allowScheduling === "true" &&
-          status[id]?.Schedulable === "True" &&
-          status[id]?.Ready === "True",
-      )
-    )
-      return "unknown";
-  }
-  return "schedulable";
 }
 function copyState(r: Entry) {
   const f = r.fields;
@@ -90,46 +52,6 @@ function copies(v: Volume, replicas: Collection) {
     (r) => r.fields.ownerUID === v.uid && r.fields.volumeName === v.name,
   );
 }
-type DiskSpace = Pick<LonghornDisk, "node" | "capacityBytes" | "availableBytes">;
-
-function nonnegative(value?: string) {
-  if (!value || !/^\d+$/.test(value)) return;
-  const n = Number(value);
-  if (Number.isSafeInteger(n)) return n;
-}
-
-// The workspace collections already carry the provider's redacted volume
-// health and desired disks. Never count retired disks from status alone.
-function physicalCapacity(nodes: Collection) {
-  let complete = nodes.complete;
-  const disks: DiskSpace[] = [];
-  let reservedBytes = 0, scheduledBytes = 0;
-  for (const node of nodes.items) {
-    if (
-      node.fields.disksIncomplete || node.fields.diskStatusIncomplete ||
-      !node.fields.disks || !node.fields.diskStatus
-    ) {
-      complete = false;
-      continue;
-    }
-    const states = nested(node, "diskStatus");
-    for (const [name, disk] of Object.entries(nested(node, "disks"))) {
-      const status = states[name];
-      const reserved = nonnegative(disk.storageReserved),
-        scheduled = nonnegative(status?.storageScheduled),
-        capacityBytes = nonnegative(status?.storageMaximum),
-        availableBytes = nonnegative(status?.storageAvailable);
-      if (disks.length >= 2000) return;
-      if (reserved == null || scheduled == null) complete = false;
-      reservedBytes += reserved ?? 0;
-      scheduledBytes += scheduled ?? 0;
-      disks.push({ node: node.name, capacityBytes, availableBytes });
-    }
-  }
-  if (!Number.isSafeInteger(reservedBytes) || !Number.isSafeInteger(scheduledBytes)) return;
-  return { complete, disks, reservedBytes, scheduledBytes };
-}
-
 export function healthInventory(volumes: Collection, nodes: Collection) {
   const items = volumes.items.map(({ name, uid, fields: f }): Volume => ({
     name, uid, namespace: f.namespace, claim: f.claim, node: f.currentNodeID,
@@ -144,19 +66,8 @@ export function healthInventory(volumes: Collection, nodes: Collection) {
   }));
   return {
     items, complete: volumes.complete, message: volumes.problem,
-    capacity: physicalCapacity(nodes),
+    capacity: diskInventory(nodes),
   };
-}
-function used(disks: DiskSpace[]) {
-  if (
-    !disks.length ||
-    disks.some((d) => d.capacityBytes == null || d.availableBytes == null)
-  )
-    return;
-  const total = disks.reduce((s, d) => s + d.capacityBytes!, 0),
-    free = disks.reduce((s, d) => s + d.availableBytes!, 0);
-  if (Number.isSafeInteger(total) && Number.isSafeInteger(free))
-    return { total, free, used: total - free };
 }
 function Meter({ amount, total }: { amount: number; total: number }) {
   return (
@@ -175,85 +86,32 @@ type HealthProps = {
   nodes: Collection;
   replicas: Collection;
 };
-function Allocation({ nodes, revision }: { nodes: Collection; revision: number }) {
+function Allocation({ physical, revision }: { physical: Physical; revision: number }) {
   const [open, setOpen] = useState(false);
   const settings = useCollection(open ? "settings" : "", revision);
   return (
     <details onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>Allocation by engine</summary>
       {open && <Notice data={settings} />}
-      {open && settings.complete && <AllocationTotals nodes={nodes} settings={settings} />}
+      {open && settings.complete && <AllocationTotals physical={physical} settings={settings} />}
     </details>
   );
 }
 function AllocationTotals({
-  nodes,
+  physical,
   settings,
 }: {
-  nodes: Collection;
+  physical: Physical;
   settings: Collection;
 }) {
-  if (!nodes.complete || !settings.complete) return null;
-  const ratio = Number(
-    settings.items.find(
-      (r) => r.name === "storage-over-provisioning-percentage",
-    )?.fields.value,
-  );
-  const floor = Number(
-    settings.items.find(
-      (r) => r.name === "storage-minimal-available-percentage",
-    )?.fields.value,
-  );
-  if (!Number.isFinite(ratio) || !Number.isFinite(floor))
+  const setting = (name: string) =>
+    nonnegative(settings.items.find(r => r.name === name)?.fields.value);
+  const ratio = setting("storage-over-provisioning-percentage");
+  const floor = setting("storage-minimal-available-percentage");
+  if (ratio == null || floor == null || floor > 100)
     return <p>Allocation settings unavailable.</p>;
-  const totals = new Map<
-    string,
-    { capacity: number; disabled: number; headroom: number; above: number }
-  >();
-  for (const n of nodes.items) {
-    if (n.fields.disksIncomplete || n.fields.diskStatusIncomplete) return null;
-    const states = nested(n, "diskStatus");
-    for (const [name, disk] of Object.entries(nested(n, "disks"))) {
-      const status = states[name];
-      if (!status) return null;
-      const maximum = Number(status.storageMaximum),
-        free = Number(status.storageAvailable),
-        scheduled = Number(status.storageScheduled),
-        reserved = Number(disk.storageReserved);
-      if (![maximum, free, scheduled, reserved].every(Number.isFinite))
-        return null;
-      const engine =
-        disk.diskType === "filesystem"
-          ? "V1 · Filesystem"
-          : disk.diskType === "block"
-            ? "V2 · Block"
-            : "Other media";
-      const values = totals.get(engine) ?? {
-        capacity: 0,
-        disabled: 0,
-        headroom: 0,
-        above: 0,
-      };
-      values.capacity += maximum;
-      if (
-        nodeGroup(n) !== "schedulable" ||
-        n.fields["condition.Schedulable"] !== "True" ||
-        disk.allowScheduling !== "true" ||
-        status.Ready !== "True" ||
-        status.Schedulable !== "True"
-      )
-        values.disabled += maximum;
-      else {
-        values.headroom += Math.max(
-          0,
-          Math.floor(((maximum - reserved) * ratio) / 100) - scheduled,
-        );
-        values.above += Math.max(0, free - Math.floor((maximum * floor) / 100));
-      }
-      totals.set(engine, values);
-    }
-  }
-  if (!totals.size) return null;
+  const totals = allocation(physical, ratio, floor);
+  if (!totals) return <p>Allocation totals unavailable.</p>;
   return (
     <>
       <p className="lh-muted">
@@ -290,7 +148,7 @@ export function Dashboard({
     items.find((r) => r.schedulable === "False");
   const impacted = v ? copies(v, replicas) : [];
   const target = impacted.find((r) => copyState(r) === "Failed")?.fields.nodeID;
-  const unhealthy = nodes.items.find((n) => nodeGroup(n) === "down");
+  const unhealthy = nodes.items.find((n) => capacity.byNode.get(n.name)?.group === "down");
   const related = new Set([
     v?.uid,
     ...impacted.map((r) => r.uid),
@@ -300,7 +158,7 @@ export function Dashboard({
     .filter((e) => !v || related.has(e.fields.subjectUID))
     .sort((a, b) => b.fields.lastSeen.localeCompare(a.fields.lastSeen))
     .slice(0, 3);
-  const physical = capacity?.complete ? used(capacity.disks) : undefined;
+  const { physical } = capacity;
   const good = impacted.filter((r) => copyState(r) === "Healthy").length;
   const complete = inventory.complete;
   const groups = ["healthy", "degraded", "faulted", "detached", "other"].map(
@@ -430,7 +288,7 @@ export function Dashboard({
                       <a key={g} href={link("nodes", { group: g })}>
                         {title(g)}{" "}
                         <b>
-                          {nodes.items.filter((n) => nodeGroup(n) === g).length}
+                          {nodes.items.filter((n) => capacity.byNode.get(n.name)?.group === g).length}
                         </b>
                       </a>
                     ))}
@@ -539,10 +397,10 @@ export function Dashboard({
                 </span>
               </div>
               <p className="lh-muted">
-                Reserved {size(capacity?.reservedBytes)} · Scheduled{" "}
-                {size(capacity?.scheduledBytes)}
+                Reserved {size(physical.reserved)} · Scheduled{" "}
+                {size(physical.scheduled)}
               </p>
-              <Allocation nodes={nodes} revision={revision} />
+              <Allocation physical={physical} revision={revision} />
             </>
           ) : (
             <p>{nodes.problem || "Complete disk capacity unavailable."}</p>
@@ -598,9 +456,9 @@ export function Placement({
           r.fields.nodeID === query().get("host") && copyState(r) === "Failed",
       ) ?? own.find((r) => r.fields.nodeID === query().get("host")));
   const node = nodes.items.find((r) => r.name === copy?.fields.nodeID);
-  const disk = Object.values(nested(node, "diskStatus")).find(
-    (d) => d.diskUUID === copy?.fields.diskID,
-  );
+  const disk = node && copy?.fields.diskID
+    ? inventory.capacity.byNode.get(node.name)?.disks?.find(d => d.uuid === copy.fields.diskID)
+    : undefined;
   const names = [
     ...new Set([
       ...nodes.items.map((n) => n.name),
@@ -630,8 +488,8 @@ export function Placement({
             replica: copy.name,
             runtime: copy.fields.currentState,
             disk: copy.fields.diskID,
-            diskReady: disk?.Ready ?? "Unknown",
-            freeSpace: size(disk?.storageAvailable),
+            diskReady: disk?.ready ?? "Unknown",
+            freeSpace: size(disk?.free),
             manager: copy.fields.instanceManagerName,
           }}
         />
@@ -675,9 +533,8 @@ export function Placement({
       <Notice data={replicas} />
       <div className="lh-nodes">
         {nodes.items.map((r) => {
-          const u = used(
-            inventory.capacity?.disks.filter((d) => d.node === r.name) ?? [],
-          );
+          const evidence = inventory.capacity.byNode.get(r.name);
+          const u = evidence?.usage;
           return (
             <a
               className="panel lh-pad"
@@ -689,7 +546,7 @@ export function Placement({
                 {u && size(u.used) + " used"}
               </div>
               {u && <Meter amount={u.used} total={u.total} />}
-              {u ? size(u.free) + " free" : title(nodeGroup(r))}
+              {u ? size(u.free) + " free" : title(evidence?.group ?? "unknown")}
             </a>
           );
         })}
