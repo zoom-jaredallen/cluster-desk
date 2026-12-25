@@ -251,7 +251,9 @@ func (s *Subscription) stream(ctx context.Context, c *http.Client, path, key, rv
 		s.invalidate(key)
 	}
 	scanner := bufio.NewScanner(res.Body)
-	scanner.Buffer(make([]byte, 16<<10), 2<<20)
+	// Most metadata streams only deliver bookmarks. Grow on demand for
+	// annotations or servers returning full objects, retaining the same cap.
+	scanner.Buffer(make([]byte, 2<<10), 2<<20)
 	for scanner.Scan() {
 		var event struct {
 			Type   string

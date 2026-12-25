@@ -21,7 +21,6 @@ import (
 	slicesapi "k8s.io/client-go/kubernetes/typed/discovery/v1"
 	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
 	"k8s.io/client-go/metadata"
-	"k8s.io/client-go/rest"
 )
 
 // Clients belongs to one caller. The underlying transport pools connections.
@@ -83,11 +82,7 @@ func (c *Clients) discover(ctx context.Context, gv schema.GroupVersion) (*meta.A
 	if err != nil {
 		return nil, err
 	}
-	prefix := "/apis/"
-	if gv.Group == "" {
-		prefix = "/api/"
-	}
-	data, err := api.RESTClient().Get().AbsPath(prefix + gv.String()).DoRaw(ctx)
+	data, err := api.RESTClient().Get().AbsPath(groupPath(gv)).DoRaw(ctx)
 	var list meta.APIResourceList
 	if err == nil {
 		err = json.Unmarshal(data, &list)
@@ -118,53 +113,19 @@ func (c *Clients) CheckList(ctx context.Context, gvr schema.GroupVersionResource
 	return E(404, "Resource is not served")
 }
 
-// ListPage uses typed group clients for built-ins. Decode the original JSON
-// projection so omitted status values stay distinguishable from explicit zero.
-// Extension resources use the dynamic client and never leave the module reader
-// without projection.
+func groupPath(gv schema.GroupVersion) string {
+	if gv.Group == "" {
+		return "/api/" + gv.Version
+	}
+	return "/apis/" + gv.String()
+}
+
+// ListPage projects the original JSON directly into the caller's type. This
+// preserves omitted fields and avoids a second unstructured object tree.
 func (c *Clients) ListPage(ctx context.Context, gvr schema.GroupVersionResource, ns, cursor string, limit int64, out any) error {
-	var api rest.Interface
-	switch gvr.GroupVersion().String() {
-	case "v1":
-		k, err := c.CoreV1()
-		if err != nil {
-			return err
-		}
-		api = k.RESTClient()
-	case "apps/v1":
-		k, err := c.AppsV1()
-		if err != nil {
-			return err
-		}
-		api = k.RESTClient()
-	case "batch/v1":
-		k, err := c.batch()
-		if err != nil {
-			return err
-		}
-		api = k.RESTClient()
-	default:
-		k, err := c.Dynamic()
-		if err != nil {
-			return err
-		}
-		page, err := k.Resource(gvr).Namespace(ns).List(ctx, meta.ListOptions{Limit: limit, Continue: cursor})
-		if err != nil {
-			return SDKError(err)
-		}
-		data, err := page.MarshalJSON()
-		if err != nil {
-			return err
-		}
-		return json.Unmarshal(data, out)
-	}
-	req := api.Get().NamespaceIfScoped(ns, ns != "").Resource(gvr.Resource).Param("limit", fmt.Sprint(limit))
-	if cursor != "" {
-		req.Param("continue", cursor)
-	}
-	data, err := req.DoRaw(ctx)
+	data, err := c.ViewerPage(ctx, gvr, ns, cursor, limit)
 	if err != nil {
-		return SDKError(err)
+		return err
 	}
 	return json.Unmarshal(data, out)
 }
@@ -178,11 +139,9 @@ func (c *Clients) ViewerPage(ctx context.Context, gvr schema.GroupVersionResourc
 	if err != nil {
 		return nil, err
 	}
-	path := "/apis/" + gvr.Group + "/" + gvr.Version
-	if ns != "" {
-		path += "/namespaces/" + ns
-	}
-	req := api.RESTClient().Get().AbsPath(path+"/"+gvr.Resource).SetHeader("Accept", "application/json").Param("limit", fmt.Sprint(limit))
+	req := api.RESTClient().Get().AbsPath(groupPath(gvr.GroupVersion())).
+		NamespaceIfScoped(ns, ns != "").Resource(gvr.Resource).
+		SetHeader("Accept", "application/json").Param("limit", fmt.Sprint(limit))
 	if token != "" {
 		req = req.Param("continue", token)
 	}

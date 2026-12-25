@@ -3,9 +3,11 @@ package watch
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -148,5 +150,21 @@ func TestDisabledFeaturesNeverOpenWatch(t *testing.T) {
 	}
 	if requests.Load() != 1 {
 		t.Fatal(requests.Load())
+	}
+}
+
+type watchFixture struct{}
+
+func (watchFixture) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{Request: r, StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"type":"BOOKMARK","object":{"metadata":{"resourceVersion":"123"}}}`))}, nil
+}
+func BenchmarkShortWatch(b *testing.B) {
+	client := &http.Client{Transport: watchFixture{}}
+	sub := newSubscription()
+	b.ReportAllocs()
+	for b.Loop() {
+		if version, status := sub.stream(b.Context(), client, "https://example.test/api/v1/pods", "pods", "1", false); version != "123" || status != 200 {
+			b.Fatal(version, status)
+		}
 	}
 }
