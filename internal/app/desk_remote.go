@@ -99,6 +99,15 @@ func (s *Server) deskRemote(w http.ResponseWriter, r *http.Request, _ *http.Clie
 	if remote == nil {
 		return kube.E(409, "Configure an S3 destination in the deployment first.")
 	}
+	var p client.RemotePolicy
+	if r.Method == http.MethodPut {
+		if e := readBackupBody(w, r, func() error { return decode(w, r, &p) }); e != nil {
+			return e
+		}
+		if !validRemotePolicy(p) {
+			return kube.E(400, "Keep remote backups for 1–3650 days and verify every 1–90 days.")
+		}
+	}
 	if !remote.mu.TryLock() {
 		return kube.E(409, "A remote backup check is running. Try again when it finishes.")
 	}
@@ -108,33 +117,27 @@ func (s *Server) deskRemote(w http.ResponseWriter, r *http.Request, _ *http.Clie
 		return storeError(e)
 	}
 	if r.Method == http.MethodPut {
-		var p client.RemotePolicy
-		if e = decode(w, r, &p); e != nil {
-			return e
-		}
-		if !validRemotePolicy(p) {
-			return kube.E(400, "Keep remote backups for 1–3650 days and verify every 1–90 days.")
-		}
 		if p.Revision != j.Status.Policy.Revision {
 			return kube.E(409, "The remote policy changed. Reload and review it again.")
 		}
 		p.Revision = deskID()
 		j.Status.Policy = p
-		j.Status.NextVerification = ""
-		if e = d.writeJournal(j); e != nil {
-			return storeError(e)
-		}
-		output(w, 200, p)
 	} else {
 		// A queued explicit check survives a restart.
 		j.Status.Busy = true
-		j.Status.NextVerification = ""
-		if e = d.writeJournal(j); e != nil {
-			return storeError(e)
-		}
-		output(w, 202, client.DeskResult{Message: "Remote sync and restore verification queued."})
+	}
+	j.Status.NextVerification = ""
+	if e = d.updateBackup(r.Context(), func(tx state.Tx) error {
+		return putRecord(tx, state.Meta, remote.id, j)
+	}); e != nil {
+		return e
 	}
 	d.notifyRemote()
+	if r.Method == http.MethodPut {
+		output(w, 200, p)
+	} else {
+		output(w, 202, client.DeskResult{Message: "Remote sync and restore verification queued."})
+	}
 	return nil
 }
 func (s *Server) downloadRemote(w http.ResponseWriter, r *http.Request, _ *http.Client) error {

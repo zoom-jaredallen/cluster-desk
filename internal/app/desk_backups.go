@@ -1,13 +1,13 @@
 package app
 
 import (
-	"clusterdesk.local/clusterdesk/internal/accounts"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/accounts"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
 	"github.com/robfig/cron/v3"
@@ -100,27 +101,82 @@ func setBackupDue(t state.Tx, at time.Time) error {
 	return t.Put(state.Meta, "next", []byte(at.Format(time.RFC3339)))
 }
 
+// A handler context alone does not interrupt a blocked HTTP body read.
+// Apply the route deadline to the transport and interrupt reads on early
+// cancellation too. Join the callback before the writer can be reused.
+func readBackupBody(w http.ResponseWriter, r *http.Request, read func() error) error {
+	ctx := r.Context()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	rc := http.NewResponseController(w)
+	deadline, bounded := ctx.Deadline()
+	if bounded {
+		if err := rc.SetReadDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return kube.E(503, "Cannot set a backup request deadline.")
+		}
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		_ = rc.SetReadDeadline(time.Now())
+		close(done)
+	})
+	defer func() {
+		if !stop() {
+			<-done
+		}
+	}()
+	err := read()
+	if bounded && !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
+}
+
+// Check again after waiting for the single writer and before committing.
+func (d *Desk) updateBackup(ctx context.Context, apply func(state.Tx) error) error {
+	err := d.db.Update(func(t state.Tx) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := apply(t); err != nil {
+			return err
+		}
+		return ctx.Err()
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return storeError(err)
+	}
+	return nil
+}
+
 func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 	d := s.Desk
 	if r.Method == "PUT" {
-		if !d.backupMu.TryLock() {
-			return kube.E(409, "Maintenance is running. Try saving again.")
-		}
-		defer d.backupMu.Unlock()
 		var p client.DeskPolicy
-		if e := decode(w, r, &p); e != nil {
+		if e := readBackupBody(w, r, func() error { return decode(w, r, &p) }); e != nil {
 			return e
 		}
 		if e := validPolicy(p); e != nil {
 			return e
 		}
+		if !d.backupMu.TryLock() {
+			return kube.E(409, "Maintenance is running. Try saving again.")
+		}
+		defer d.backupMu.Unlock()
 		if p.Scheduled {
 			if _, e := d.key(); e != nil {
 				return e
 			}
 		}
 		var reset bool
-		e := d.db.Update(func(t state.Tx) error {
+		e := d.updateBackup(r.Context(), func(t state.Tx) error {
 			old, e := deskPolicy(t)
 			if e != nil {
 				return e
@@ -146,7 +202,7 @@ func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Cl
 			return putRecord(t, state.Settings, "policy", p)
 		})
 		if e != nil {
-			return storeError(e)
+			return e
 		}
 		if reset {
 			d.retryDue = time.Time{}
@@ -429,22 +485,36 @@ func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
 }
 func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 	d := s.Desk
-	if !d.backupMu.TryLock() {
+	if !d.restoreMu.TryLock() {
 		return kube.E(409, "Another backup or restore is running.")
 	}
-	defer d.backupMu.Unlock()
+	defer d.restoreMu.Unlock()
 	key, e := d.key()
 	if e != nil {
 		return e
 	}
-	raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, state.MaxArchive))
-	if e != nil {
-		return kube.E(400, "Cannot read backup. Maximum size is 12 MiB.")
+	var raw []byte
+	if e = readBackupBody(w, r, func() error {
+		var err error
+		raw, err = io.ReadAll(http.MaxBytesReader(w, r.Body, state.MaxArchive))
+		if err != nil {
+			return kube.E(400, "Cannot read backup. Maximum size is 12 MiB.")
+		}
+		return nil
+	}); e != nil {
+		return e
 	}
+	if !d.backupMu.TryLock() {
+		return kube.E(409, "Another backup or restore is running.")
+	}
+	defer d.backupMu.Unlock()
 	digest := deskDigest(raw)
 	snap, e := state.Consume(raw, key)
 	if e != nil || validateArchive(snap) != nil {
 		return kube.E(400, "Backup authentication or validation failed. Check the file and mounted key.")
+	}
+	if err := r.Context().Err(); err != nil {
+		return err
 	}
 	actor := s.profileKey(r)
 	now := time.Now()
@@ -453,6 +523,9 @@ func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Cli
 		e = d.db.View(func(t state.Tx) error { var err error; rev, err = configDigest(t, snap); return err })
 		if e != nil {
 			return storeError(e)
+		}
+		if err := r.Context().Err(); err != nil {
+			return err
 		}
 		ticket := deskID()
 		for k, g := range d.reviews {
@@ -485,8 +558,8 @@ func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Cli
 	if _, e = d.saveBackup(now); e != nil {
 		return kube.E(503, "Could not create a safety backup. Nothing was restored.")
 	}
-	if e = d.db.Update(func(t state.Tx) error { return mergeArchive(t, snap, g.revision) }); e != nil {
-		return storeError(e)
+	if e = d.updateBackup(r.Context(), func(t state.Tx) error { return mergeArchive(t, snap, g.revision) }); e != nil {
+		return e
 	}
 	d.retryDue = time.Time{}
 	output(w, 200, client.DeskResult{Message: "Configuration restored. Reload other open sessions. No VM requests were replayed."})

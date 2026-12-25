@@ -34,6 +34,7 @@ type Desk struct {
 	lhObserving          sync.Map // task scope -> completion channel for an in-flight history read
 	db                   state.Store
 	path, keyFile        string
+	restoreMu            sync.Mutex // admit one archive body without blocking maintenance
 	backupMu             sync.Mutex
 	retryDue, retryAfter time.Time // protected by backupMu
 	reviews              map[string]restoreGrant
