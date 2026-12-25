@@ -49,34 +49,133 @@ func installerTransition(e ActivityEntry) bool {
 	return known && e.Namespace == "cert-manager" && e.Resource == "cert-manager"
 }
 
-// Older databases only have Activity. Migrate once, before any restore or
-// pruning. Even an empty history needs a durable initial value.
-func migrateInstallerState(tx state.Tx) error {
-	if raw := tx.Get(state.Meta, localInstallerKey); raw != nil {
-		var e ActivityEntry
-		if json.Unmarshal(raw, &e) != nil || (e.Action != "" && !installerTransition(e)) {
-			return state.ErrArchive
-		}
+func installerStart(e ActivityEntry) bool {
+	return e.Status == http.StatusAccepted && installerTransition(e) && strings.HasSuffix(e.Action, " started")
+}
+
+func unresolvedInstaller(e ActivityEntry) bool {
+	action, known := eventOperation(e.Action)
+	return known && e.Actor != "" && len(e.RequestID) == 32 &&
+		(e.Action == marketplaceEvent(action, "started") && e.Status == http.StatusAccepted ||
+			e.Action == marketplaceEvent(action, "unknown") && e.Status == http.StatusBadGateway)
+}
+
+func installerTerminal(e ActivityEntry) bool {
+	action, known := eventOperation(e.Action)
+	if !known || e.Actor == "" || len(e.RequestID) != 32 {
+		return false
+	}
+	switch strings.TrimPrefix(e.Action, marketplaceEvent(action, "")) {
+	case "ready", "reconciled: ready":
+		return e.Status == http.StatusOK
+	case "failed", "reconciled: failed":
+		return e.Status == http.StatusBadGateway
+	}
+	return false
+}
+
+func validInstallerEvent(e ActivityEntry) bool {
+	return installerTransition(e) && (unresolvedInstaller(e) || installerTerminal(e))
+}
+
+// Restoration preserves the original key for deduplication. Keep provenance
+// with the row so pruning removes it too. ActivityEntry ignores the private
+// flag on public reads. Never replace an existing local row with an import.
+func restoreActivity(tx state.Tx, key string, raw []byte) error {
+	if tx.Get(state.Activity, key) != nil {
 		return nil
 	}
-	var latest ActivityEntry
+	var e ActivityEntry
+	if err := json.Unmarshal(raw, &e); err != nil {
+		return err
+	}
+	if !installerTransition(e) {
+		return tx.Put(state.Activity, key, raw)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	fields["importedInstaller"] = json.RawMessage("true")
+	return putRecord(tx, state.Activity, key, fields)
+}
+
+// Before RC92 older writers only appended Activity. On reopen check for a
+// newer transition even when an existing local marker survived a downgrade.
+// Embed the scan boundary in the marker so RC92 can still read its fields.
+// Untagged evidence can resume observation only. Reconciliation still needs
+// a live release marker matching the actor, request and cluster.
+func migrateInstallerState(tx state.Tx) error {
+	var last struct {
+		ActivityEntry
+		Through string `json:"scannedThrough,omitempty"`
+	}
+	raw := tx.Get(state.Meta, localInstallerKey)
+	if raw != nil && (json.Unmarshal(raw, &last) != nil || last.Action != "" && !validInstallerEvent(last.ActivityEntry)) {
+		return state.ErrArchive
+	}
 	var readErr error
-	tx.Newest(state.Activity, func(_ string, raw []byte) bool {
-		var e ActivityEntry
-		if json.Unmarshal(raw, &e) != nil {
+	through := last.Through
+	// A future-dated archive row must not move the cursor past subsequent
+	// writes. Keep this bound separate from the event time of the marker.
+	now := activityKey(ActivityEntry{Time: time.Now()}, "")
+	// A later job can both start and finish before the next boot. Skip its
+	// superseded start while searching for the original job's completion.
+	type operation struct{ actor, id, action string }
+	identity := func(e ActivityEntry) operation {
+		action, _ := eventOperation(e.Action)
+		return operation{e.Actor, e.RequestID, action}
+	}
+	completed := make(map[operation]bool)
+	changed := false
+	tx.Newest(state.Activity, func(key string, raw []byte) bool {
+		if key <= last.Through {
+			return false
+		}
+		var row struct {
+			ActivityEntry
+			Imported bool `json:"importedInstaller"`
+		}
+		if json.Unmarshal(raw, &row) != nil {
 			readErr = state.ErrArchive
 			return false
 		}
-		if !installerTransition(e) {
+		if row.Imported {
 			return true
 		}
-		latest = e
+		if through == last.Through && key <= now {
+			through = key
+		}
+		e := row.ActivityEntry
+		if !validInstallerEvent(e) {
+			return true
+		}
+		if !e.Time.After(last.Time) {
+			return false
+		}
+		// An unrelated completion cannot release an existing write barrier.
+		if unresolvedInstaller(last.ActivityEntry) {
+			id := identity(e)
+			if completed[id] {
+				return true
+			}
+			if installerTerminal(e) && id != identity(last.ActivityEntry) {
+				completed[id] = true
+				return true
+			}
+		}
+		last.ActivityEntry = e
+		changed = true
 		return false
 	})
 	if readErr != nil {
 		return readErr
 	}
-	return putRecord(tx, state.Meta, localInstallerKey, latest)
+	if raw != nil && !changed && through == last.Through {
+		return nil
+	}
+	last.Through = through
+	return putRecord(tx, state.Meta, localInstallerKey, last)
 }
 
 func (a *Activity) interruptedInstallation() *ActivityEntry {
@@ -95,10 +194,7 @@ func (a *Activity) interruptedInstallation() *ActivityEntry {
 	}); err != nil {
 		return nil
 	}
-	action, known := eventOperation(last.Action)
-	if known && last.Actor != "" && len(last.RequestID) == 32 &&
-		(last.Action == marketplaceEvent(action, "started") && last.Status == 202 ||
-			last.Action == marketplaceEvent(action, "unknown") && last.Status == 502) {
+	if unresolvedInstaller(last) {
 		return &last
 	}
 	return nil

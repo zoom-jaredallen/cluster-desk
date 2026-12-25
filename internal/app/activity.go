@@ -123,6 +123,12 @@ func (a *Activity) recordExportStart(entry ActivityEntry, durable bool) error {
 func (a *Activity) record(e ActivityEntry) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	// A start is an admission decision. If the transaction fails, the caller
+	// rejects the operation and never dispatches it. Do not retry that start
+	// with a later audit flush, or discard older buffered observations.
+	start := installerStart(e)
+	previous, items, pruned := a.installerEvent, a.items, a.pruned
+	var key string
 	if a.db != nil {
 		if a.pending == nil {
 			a.pending = map[string]ActivityEntry{}
@@ -130,11 +136,15 @@ func (a *Activity) record(e ActivityEntry) error {
 		if len(a.pending) >= activityLimit {
 			return errors.New("activity retry buffer full")
 		}
-		a.pending[activityKey(e, deskID())] = e
+		key = activityKey(e, deskID())
+		a.pending[key] = e
 		if installerTransition(e) {
 			a.installerEvent = &e
 		}
 	} else {
+		if start {
+			a.items = slices.Clip(a.items) // keep the previous history intact until rename
+		}
 		a.items = slices.Insert(a.items, 0, e)
 		if len(a.items) > activityLimit {
 			a.pruned++
@@ -145,6 +155,11 @@ func (a *Activity) record(e ActivityEntry) error {
 	a.dirty = err != nil
 	if err != nil {
 		log.Printf("activity persistence failed: %v", err)
+		if start {
+			delete(a.pending, key)
+			a.installerEvent, a.items, a.pruned = previous, items, pruned
+			return err
+		}
 	}
 	b, _ := json.Marshal(e)
 	log.Printf("activity %s", b)

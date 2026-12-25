@@ -405,10 +405,8 @@ func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
 		}
 	}
 	for k, b := range s.Rows[state.Activity] {
-		if t.Get(state.Activity, k) == nil {
-			if e = t.Put(state.Activity, k, b); e != nil {
-				return e
-			}
+		if e = restoreActivity(t, k, b); e != nil {
+			return e
 		}
 	}
 	for k, b := range s.Rows[state.Tasks] {

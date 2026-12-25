@@ -370,6 +370,11 @@ func (s *Server) upgradeBackup() (client.DeskBackup, error) {
 		}
 	}
 	e := s.Desk.db.View(func(tx state.Tx) error {
+		// The observer may not have started yet, or the module may be disabled.
+		var marker ActivityEntry
+		if json.Unmarshal(tx.Get(state.Meta, localInstallerKey), &marker) != nil || marker.Action != "" && !installerTerminal(marker) {
+			return busy
+		}
 		if jobs, err := pendingTasks(tx); err != nil || len(jobs) > 0 {
 			return busy
 		}
