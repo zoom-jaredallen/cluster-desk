@@ -79,6 +79,9 @@ func (s *Server) manageDisk(w http.ResponseWriter, r *http.Request, c *http.Clie
 	if err := d.read(ctx, r.Method != http.MethodPost && s.storageClusterAdmin(r)); err != nil {
 		return err
 	}
+	if d.DeleteReason == "" && (r.Method == http.MethodGet || r.Method == http.MethodDelete) {
+		d.DeleteReason = d.templateRestriction(ctx)
+	}
 	if r.Method == http.MethodGet {
 		output(w, 200, d.DiskManagement)
 		return nil
@@ -339,6 +342,24 @@ func (d *diskReview) editRestriction(ctx context.Context, claim *v1.PersistentVo
 		if len(attachments.Items) != 0 {
 			return "Wait for the storage driver to detach the volume."
 		}
+	}
+	return ""
+}
+
+func (d *diskReview) templateRestriction(ctx context.Context) string {
+	const incomplete = "Cannot verify workload templates and snapshots. Check namespace list access and try again."
+	api, err := openStorage(d.q.base, d.q.http)
+	if err != nil {
+		return incomplete
+	}
+	ref := storageReference{namespace: d.q.ns, claim: d.q.name}
+	inUse := errors.New("A workload template or snapshot references this disk. Review its dependencies before deletion.")
+	scan := consumerScan{stopOnUse: true, visit: ref.visitor(func(client.StorageConsumer) error { return inUse })}
+	if err := api.scanTemplates(ctx, ref, &scan); err != nil {
+		if errors.Is(err, inUse) {
+			return inUse.Error()
+		}
+		return incomplete
 	}
 	return ""
 }

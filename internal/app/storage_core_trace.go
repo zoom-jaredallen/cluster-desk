@@ -212,6 +212,81 @@ func (r storageReference) visitor(visit func(client.StorageConsumer) error) func
 	}
 }
 
+// Detail views can show partial coverage. Destructive reviews stop at the
+// first failed read or matching reference.
+type consumerScan struct {
+	visit      func(runtime.Object) error
+	stopOnUse  bool
+	complete   int
+	firstError error
+}
+
+func (s *consumerScan) accept(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		s.firstError = ctx.Err()
+		return false
+	}
+	if err == nil {
+		s.complete++
+		return true
+	}
+	if s.firstError == nil {
+		s.firstError = err
+	}
+	return !s.stopOnUse
+}
+
+// Scan references that can exist even when no guest or pod is running.
+// Disk reviews already check pods, VM runtime state and storage copies, so
+// they use only this part of the claim scan.
+func (a storageAPI) scanTemplates(ctx context.Context, ref storageReference, scan *consumerScan) error {
+	ns, opts, visit := ref.namespace, v1.ListOptions{}, scan.visit
+	if !scan.accept(ctx, storageScan(ctx, a.core.ReplicationControllers(ns), opts, false, visit)) {
+		return scan.firstError
+	}
+	app, err := kube.NewClients(a.base, a.caller).AppsV1()
+	if err != nil {
+		return err
+	}
+	if !scan.accept(ctx, storageScan(ctx, app.Deployments(ns), opts, false, visit)) ||
+		!scan.accept(ctx, storageScan(ctx, app.StatefulSets(ns), opts, false, visit)) ||
+		!scan.accept(ctx, storageScan(ctx, app.DaemonSets(ns), opts, false, visit)) ||
+		!scan.accept(ctx, storageScan(ctx, app.ReplicaSets(ns), opts, false, visit)) {
+		return scan.firstError
+	}
+	b, err := kube.Batch(a.base, a.caller)
+	if err != nil {
+		return err
+	}
+	if !scan.accept(ctx, storageScan(ctx, b.Jobs(ns), opts, false, visit)) || !scan.accept(ctx, storageScan(ctx, b.CronJobs(ns), opts, false, visit)) {
+		return scan.firstError
+	}
+	k, err := kube.Core(a.base, a.caller)
+	if err != nil {
+		return err
+	}
+	if !scan.accept(ctx, storageScan(ctx, k.VirtualMachineInstanceReplicaSets(ns), opts, true, visit)) {
+		return scan.firstError
+	}
+	p, err := kube.Pools(a.base, a.caller)
+	if err != nil {
+		return err
+	}
+	if !scan.accept(ctx, storageScan(ctx, p.VirtualMachinePools(ns), opts, true, visit)) {
+		return scan.firstError
+	}
+	if ref.claim != "" {
+		api, err := kube.CSISnapshots(a.base, a.caller)
+		if err != nil {
+			return err
+		}
+		if !scan.accept(ctx, storageScan(ctx, api.VolumeSnapshots(ns), opts, true, visit)) {
+			return scan.firstError
+		}
+	}
+	return nil
+}
+
 func (a storageAPI) storageConsumers(ctx context.Context, ref storageReference, stopOnUse bool) (client.StorageConsumerList, error) {
 	out := client.StorageConsumerList{State: "available", Items: []client.StorageConsumer{}}
 	visit := ref.visitor(func(consumer client.StorageConsumer) error {
@@ -223,73 +298,33 @@ func (a storageAPI) storageConsumers(ctx context.Context, ref storageReference, 
 	})
 
 	ns, opts := ref.namespace, v1.ListOptions{}
-	var firstError error
-	complete := 0
-	accept := func(err error) bool {
-		if err == nil {
-			complete++
-			return true
-		}
-		if firstError == nil {
-			firstError = err
-		}
-		return !stopOnUse && ctx.Err() == nil
+	scan := consumerScan{visit: visit, stopOnUse: stopOnUse}
+	if !scan.accept(ctx, storageScan(ctx, a.core.Pods(ns), opts, false, visit)) {
+		return out, scan.firstError
 	}
-	if !accept(storageScan(ctx, a.core.Pods(ns), opts, false, visit)) ||
-		!accept(storageScan(ctx, a.core.ReplicationControllers(ns), opts, false, visit)) {
-		return out, firstError
-	}
-	app, err := kube.NewClients(a.base, a.caller).AppsV1()
-	if err != nil {
+	if err := a.scanTemplates(ctx, ref, &scan); err != nil {
 		return out, err
-	}
-	if !accept(storageScan(ctx, app.Deployments(ns), opts, false, visit)) ||
-		!accept(storageScan(ctx, app.StatefulSets(ns), opts, false, visit)) ||
-		!accept(storageScan(ctx, app.DaemonSets(ns), opts, false, visit)) ||
-		!accept(storageScan(ctx, app.ReplicaSets(ns), opts, false, visit)) {
-		return out, firstError
-	}
-	b, err := kube.Batch(a.base, a.caller)
-	if err != nil {
-		return out, err
-	}
-	if !accept(storageScan(ctx, b.Jobs(ns), opts, false, visit)) || !accept(storageScan(ctx, b.CronJobs(ns), opts, false, visit)) {
-		return out, firstError
 	}
 	k, err := kube.Core(a.base, a.caller)
 	if err != nil {
 		return out, err
 	}
-	if !accept(storageScan(ctx, k.VirtualMachines(ns), opts, true, visit)) ||
-		!accept(storageScan(ctx, k.VirtualMachineInstances(ns), opts, true, visit)) || !accept(storageScan(ctx, k.VirtualMachineInstanceReplicaSets(ns), opts, true, visit)) {
-		return out, firstError
-	}
-	p, err := kube.Pools(a.base, a.caller)
-	if err != nil {
-		return out, err
-	}
-	if !accept(storageScan(ctx, p.VirtualMachinePools(ns), opts, true, visit)) {
-		return out, firstError
+	if !scan.accept(ctx, storageScan(ctx, k.VirtualMachines(ns), opts, true, visit)) ||
+		!scan.accept(ctx, storageScan(ctx, k.VirtualMachineInstances(ns), opts, true, visit)) {
+		return out, scan.firstError
 	}
 	d, err := kube.CDI(a.base, a.caller)
 	if err != nil {
 		return out, err
 	}
-	if !accept(storageScan(ctx, d.DataVolumes(ns), opts, true, visit)) {
-		return out, firstError
+	if !scan.accept(ctx, storageScan(ctx, d.DataVolumes(ns), opts, true, visit)) {
+		return out, scan.firstError
 	}
-	if ref.claim != "" {
-		api, err := kube.CSISnapshots(a.base, a.caller)
-		if err != nil {
-			return out, err
-		}
-		if !accept(storageScan(ctx, a.core.PersistentVolumeClaims(ns), opts, false, visit)) ||
-			!accept(storageScan(ctx, api.VolumeSnapshots(ns), opts, true, visit)) {
-			return out, firstError
-		}
+	if ref.claim != "" && !scan.accept(ctx, storageScan(ctx, a.core.PersistentVolumeClaims(ns), opts, false, visit)) {
+		return out, scan.firstError
 	}
-	out.State = storageReadState(firstError, complete > 0 || len(out.Items) > 0)
-	return out, firstError
+	out.State = storageReadState(scan.firstError, scan.complete > 0 || len(out.Items) > 0)
+	return out, scan.firstError
 }
 
 func (a storageAPI) storageAttachments(ctx context.Context, volume string) (client.StorageAttachmentList, error) {

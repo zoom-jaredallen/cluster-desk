@@ -67,6 +67,17 @@ func TestDiskManagement(t *testing.T) {
 			testCase{"DELETE", mg, "{" + id + `,"confirmName":"data"}`, condition, want, ""},
 		)
 	}
+	const remove = "{" + id + `,"confirmName":"data"}`
+	for _, condition := range []string{"scaledDown", "suspended", "pool", "snapshot", "readySnapshot", "deniedTemplates", "deniedSnapshots", "lateMissing", "incompleteTemplate", "staleOwner"} {
+		cases = append(cases, testCase{"DELETE", mg, remove, condition, 409, ""})
+	}
+	cases = append(cases,
+		testCase{"GET", mg + "?uid=disk", "", "scaledDown", 200, `"deleteReason":"A workload`},
+		testCase{"GET", mg + "?uid=disk", "", "deniedTemplates", 200, `"deleteReason":"Cannot verify`},
+		testCase{"DELETE", mg, remove, "owned", 202, `"propagationPolicy":"Foreground"`},
+		testCase{"PATCH", mg, "{" + id + `,"capacityGiB":5}`, "deniedTemplates", 202, ""},
+		testCase{"POST", copyURL, "{" + id + "," + target + "}", "deniedTemplates", 201, ""},
+	)
 	for _, tc := range cases {
 		t.Run(tc.method+tc.path+tc.condition, func(t *testing.T) {
 			clusterStorage := tc.condition == "attached" || tc.condition == "attachmentDenied" || tc.condition == "clusterDetached"
@@ -176,13 +187,24 @@ func TestDiskManagement(t *testing.T) {
 					}
 					fmt.Fprint(w, `{"items":[]}`)
 				case "/apis/cdi.kubevirt.io/v1beta1/namespaces/lab/datavolumes":
+					if tc.condition == "owned" || tc.condition == "staleOwner" {
+						uid := "disk"
+						if tc.condition == "staleOwner" {
+							uid = "replaced"
+						}
+						fmt.Fprintf(w, `{"items":[{"metadata":{"name":"data","namespace":"lab","uid":%q,"resourceVersion":"1"}}]}`, uid)
+						return
+					}
 					if tc.condition == "copying" {
 						fmt.Fprint(w, `{"items":[{"metadata":{"name":"copy","namespace":"lab","uid":"clone","resourceVersion":"3"},"spec":{"source":{"pvc":{"namespace":"lab","name":"data"}}}}]}`)
 						return
 					}
 					fmt.Fprint(w, `{"items":[]}`)
 				default:
-					fmt.Fprint(w, `{"items":[]}`)
+					if tc.method == "PATCH" || tc.method == "POST" {
+						t.Errorf("unexpected deletion-only check for %s: %s", tc.method, r.URL.Path)
+					}
+					diskTemplateFixture(t, w, r, tc.condition)
 				}
 			}))
 			defer upstream.Close()
@@ -201,6 +223,64 @@ func TestDiskManagement(t *testing.T) {
 				t.Fatalf("status %d want %d, response %s mutation %s", w.Code, tc.want, got, mutation)
 			}
 		})
+	}
+}
+
+func diskTemplateFixture(t *testing.T, w http.ResponseWriter, r *http.Request, condition string) {
+	t.Helper()
+	const metadata = `"metadata":{"name":"consumer","namespace":"lab","uid":"child","resourceVersion":"3"}`
+	const pod = `{"spec":{"volumes":[{"name":"disk","persistentVolumeClaim":{"claimName":"data"}}]}}`
+	switch r.URL.Path {
+	case "/apis/apps/v1/namespaces/lab/deployments":
+		switch condition {
+		case "scaledDown":
+			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[{`+metadata+`,"spec":{"replicas":0,"template":`+pod+`}}]}`)
+			return
+		case "deniedTemplates":
+			w.WriteHeader(403)
+			return
+		case "incompleteTemplate":
+			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[{}]}`)
+			return
+		}
+	case "/apis/batch/v1/namespaces/lab/cronjobs":
+		if condition == "suspended" {
+			fmt.Fprint(w, `{"apiVersion":"batch/v1","kind":"CronJobList","items":[{`+metadata+`,"spec":{"suspend":true,"jobTemplate":{"spec":{"template":`+pod+`}}}}]}`)
+			return
+		}
+	case "/apis/pool.kubevirt.io/v1beta1/namespaces/lab/virtualmachinepools":
+		if condition == "pool" {
+			fmt.Fprint(w, `{"apiVersion":"pool.kubevirt.io/v1beta1","kind":"VirtualMachinePoolList","items":[{`+metadata+`,"spec":{"replicas":0,"virtualMachineTemplate":{"spec":{"template":{"spec":{"volumes":[{"name":"disk","dataVolume":{"name":"data"}}]}}}}}}]}`)
+			return
+		}
+	case "/apis/snapshot.storage.k8s.io/v1/namespaces/lab/volumesnapshots":
+		switch condition {
+		case "snapshot", "readySnapshot":
+			fmt.Fprintf(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshotList","items":[{`+metadata+`,"spec":{"source":{"persistentVolumeClaimName":"data"}},"status":{"readyToUse":%t}}]}`, condition == "readySnapshot")
+			return
+		case "deniedSnapshots":
+			w.WriteHeader(403)
+			return
+		case "lateMissing":
+			if r.URL.Query().Get("continue") == "" {
+				fmt.Fprint(w, `{"apiVersion":"snapshot.storage.k8s.io/v1","kind":"VolumeSnapshotList","metadata":{"continue":"next"},"items":[]}`)
+				return
+			}
+		}
+	}
+	emptyStorageDependents(t, w, r)
+}
+
+func TestStorageConsumerScanCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var scan consumerScan
+	if !scan.accept(ctx, kube.E(403, "denied")) {
+		t.Fatal("a denied resource should still allow independent detail reads")
+	}
+	cancel()
+	if scan.accept(ctx, ctx.Err()) || scan.firstError != context.Canceled {
+		t.Fatal("cancelled detail scan attempted to continue")
 	}
 }
 

@@ -50,6 +50,8 @@ Open the disk to see its available actions. For delayed local binding, enter a t
 | Expand claim | Use an independent, offline, bound disk on a class that allows expansion. Request a larger total PVC size in GiB. Check allocated capacity and remount if filesystem resize is pending. Guest partitions and filesystems may need separate growth. Shrinking is unsupported. |
 | Delete disk | Back up data and detach the disk even from stopped VMs. Type the exact name. Deletion requires an independent completed or failed DataVolume and its exclusively owned same-name claim. Foreground garbage collection can remove the PVC and other dependents. The reclaim policy determines backing volume retention. Check external consumers too. |
 
+Before deletion, Cluster Desk checks workload templates and VolumeSnapshots in the disk namespace. A scaled-down Deployment, suspended CronJob or VM pool can still depend on the disk. A ready snapshot can still need its source. Review those references before removing the disk. A denied, interrupted or incomplete list blocks deletion. An optional snapshot, VM pool or VM instance replica set API can be absent at the start of its scan. Copy and expansion keep their own eligibility checks.
+
 The API checks both object identities and versions and rechecks namespace consumers. Expansion and deletion require the disk and claim to be free of external management markers. With cluster storage administration enabled, Cluster Desk also checks VolumeAttachments for the backing volume and blocks changes if the check fails or an attachment remains. Namespace-only access cannot verify cluster-wide attachments. Expansion tests the PVC identity and revision in the patch. Deletion sets DataVolume UID and revision preconditions. Kubernetes cannot make the entire review atomic across resources. CDI resolves clone sources by name. Coordinate changes with other operators and controllers. External consumers, cross-namespace references and future requests can be invisible. Manage unusual ownership, incomplete imports without a claim, external controllers and unsupported storage layouts directly with the responsible administrator.
 
 ## Access and API
@@ -59,6 +61,7 @@ Under `/api/v1/namespaces/{ns}`, use `POST /imports`, `GET /disks/{name}/managem
 In the managed profile, operators can copy and administrators can additionally import, expand and delete within the configured namespaces. Kubernetes also checks the following permissions.
 
 - Read and list DataVolumes and PVCs. List VMs, instances and pods to check consumers. Read storage classes to verify expansion.
+- To review deletion, allow namespace-scoped lists of ReplicationControllers, Deployments, ReplicaSets, StatefulSets, DaemonSets, Jobs, CronJobs, VirtualMachineInstanceReplicaSets, VirtualMachinePools and VolumeSnapshots. See the [storage read example](../examples/managed/storage-roles.yaml) for the API groups. Only bind the list permissions needed in the disk namespace.
 - Create DataVolumes for imports and copies. CDI may also require create on `datavolumes/source` in the source namespace for clone authorization.
 - Patch PVCs only where expansion is needed. Grant DataVolume delete only where removal is intended. The app never issues a standalone PVC delete.
 - For optional delayed placement, allow node reads and binding Job creation and inspection.
