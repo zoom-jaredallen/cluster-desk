@@ -30,3 +30,22 @@ Reject missed cycles, workload identity changes, restarts, throttling, pressure,
 - Bound consumer history reads, propagate cancellation and report unavailable evidence explicitly. Preserve legacy Activity calls and distinguish empty history from incomplete data.
 - Use one validated projection for Longhorn disk totals. Measure search index rebuilds and avoid rebuilding on unrelated renders while preserving freshness, keyboard order and lazy release on close.
 - Repeat combined tests and Discover comparisons. Record unresolved risks and evidence for each candidate before any future promotion.
+
+### RC93 evidence on Pi5
+
+Private build `be9418759c2a`, image `sha256:737faa4f8faaa27f155e6f654e3c48de180d4adf5102cb92bca7d352d0545b1d`, Helm revision 18. The combined development suite passed, including 335 main Chromium cases. Twelve Discover captures matched RC92 byte for byte. The original failed-start, older-writer and retention probes passed. Twelve isolated database handoff steps with the actual RC91, RC92 and RC93 writers verified restart observation and completion. The six rendered resources matched after accounting for version and private digest. Optional controller and failure cases used fixtures.
+
+The authenticated window ran 11:26:18–13:26:18 AEDT on 25 December 2026. All 241 host samples, 25 ingress probe pairs and 20 paginated Chrome cycles passed. Seven pods remained ready with no new restarts, memory kills, thermal alerts, slow SQL or lost leases. Both builds peaked at 49.6 °C.
+
+| Same two-hour schedule | RC92 | RC93 |
+|---|---:|---:|
+| API reads | 568 | 593 |
+| Median / p95 step, ms | 65 / 227 | 68 / 248 |
+| Dashboard median / p95, ms | 159 / 275 | 217.5 / 306 |
+| Reconnect median / p95, ms | 65.5 / 71 | 67.5 / 202 |
+| Mean CPU, mCPU | 0.694 | 0.705 |
+| Peak / warm median, MiB | 45.805 / 16.133 | 61.168 / 18.758 |
+| Final idle median, MiB | 14.693 | 17.361 |
+| Change in hourly median, MiB | +0.451 | −0.243 |
+
+Four additional fresh deployments alternated RC92 and RC93 with twelve closely spaced authenticated journeys each. The two pairs gave p95 times of 118 vs 120 and 127 vs 128 ms. These checks do not exclude a slowdown after longer idle periods. Working sets after 142 seconds of rest were 14.56 vs 16.89 and 15.34 vs 16.43 MiB. Memory stayed within budget without progressive growth. The higher idle reading repeated, so the lab fallback is RC92 while the next candidates are evaluated. Retain the recovery changes on the development branch. Recheck idle memory against the same workload before retaining a new build.
