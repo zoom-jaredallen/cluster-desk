@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	su "clusterdesk.local/clusterdesk/internal/selfupdate"
 	"clusterdesk.local/clusterdesk/internal/state"
 )
 
@@ -170,7 +171,7 @@ func TestInstallationDowngradePreservesUpgradeBarrier(t *testing.T) {
 	newer := handoffStart()
 	priorInstallerWrite(t, s, newer)
 	reopenInstaller(t, s)
-	if _, err := s.upgradeBackup(); err == nil {
+	if _, err := s.upgradeBackup(su.Request{}); err == nil {
 		t.Fatal("upgrade allowed before recovery observer initialized")
 	}
 	// Losing Activity to retention cannot erase the job.
@@ -190,6 +191,6 @@ func TestInstallationDowngradePreservesUpgradeBarrier(t *testing.T) {
 	newer.Status = http.StatusOK
 	priorInstallerWrite(t, s, newer)
 	reopenInstaller(t, s)
-	_, err := s.upgradeBackup()
+	_, err := s.upgradeBackup(su.Request{})
 	deskOK(t, err)
 }

@@ -24,9 +24,12 @@ import (
 // backups. Restoring an archive must never install work for another cluster.
 // Nothing in this journal can be executed. Keep fingerprints, never request
 // bodies, tokens, backup URLs, arbitrary labels or provider error messages.
+const lhInterrupted = "Submission interrupted. Inspect the provider before retrying."
+const lhMissingAck = "Acknowledgement unavailable. Inspect the provider and Activity before retrying."
 const lhPrefix = "longhorn/tasks/"
 
 type lhTask struct {
+	Unconfirmed                                                                                      bool `json:"unconfirmed,omitempty"`
 	Purge                                                                                            lhPurge
 	ID, Scope, Actor, Namespace, Action, Title, Kind, Name, UID, Revision, Source, SourceUID, Intent string
 	State, Reason, Flux, Release, Commit, Identity, Locator, Disk                                    string
@@ -65,7 +68,7 @@ func (t *lhTask) expire(now time.Time) bool {
 	}
 	switch {
 	case t.State == "Submitting" && now.Sub(t.At) >= 15*time.Minute:
-		t.Reason = "Submission interrupted. Inspect the provider before retrying."
+		t.Unconfirmed, t.Reason = true, lhInterrupted
 	case t.State == "Pending" && now.Sub(t.At) >= 24*time.Hour:
 		t.Reason = "Observation window ended. Verify provider state manually."
 	default:
@@ -133,17 +136,23 @@ func lhActiveRows(tx state.Tx) ([]lhTask, error) {
 
 func lhScanRows(tx state.Tx, scope string, activeOnly bool) ([]lhTask, error) {
 	var rows []lhTask
-	err := tx.EachPrefix(state.Meta, lhPrefix+scope, func(k string, b []byte) error {
-		var t lhTask
-		if json.Unmarshal(b, &t) != nil || t.key() != k {
-			return fmt.Errorf("invalid Longhorn task record")
-		}
+	err := visitLHTasks(tx, scope, func(t lhTask) error {
 		if !activeOnly || t.active() {
 			rows = append(rows, t)
 		}
 		return nil
 	})
 	return rows, err
+}
+
+func visitLHTasks(tx state.Tx, scope string, visit func(lhTask) error) error {
+	return tx.EachPrefix(state.Meta, lhPrefix+scope, func(k string, b []byte) error {
+		var t lhTask
+		if json.Unmarshal(b, &t) != nil || t.key() != k {
+			return fmt.Errorf("invalid Longhorn task record")
+		}
+		return visit(t)
+	})
 }
 
 func (s *Server) lhBegin(r *http.Request, p *lhPlan, key string, in client.LonghornIntent, cmd client.LonghornCommand) (lhTask, error) {
@@ -265,7 +274,7 @@ func (s *Server) lhAck(t lhTask, name, commit string, err error) error {
 	old := t
 	if err != nil {
 		t.State = "Unknown"
-		t.Reason = "Acknowledgement unavailable. Inspect the provider and Activity before retrying."
+		t.Unconfirmed, t.Reason = true, lhMissingAck
 	} else {
 		t.State = "Pending"
 		t.Reason = "Waiting for provider evidence."

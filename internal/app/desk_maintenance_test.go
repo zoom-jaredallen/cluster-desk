@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"clusterdesk.local/clusterdesk/api/client"
+	su "clusterdesk.local/clusterdesk/internal/selfupdate"
 	"clusterdesk.local/clusterdesk/internal/state"
 )
 
@@ -16,17 +17,17 @@ func TestUpgradeGuardsRunningInstaller(t *testing.T) {
 	s := deskFixture(t)
 	s.Installer = NewInstaller(t.Context(), "")
 	s.Installer.last.State = "running"
-	if _, err := s.upgradeBackup(); err == nil {
+	if _, err := s.upgradeBackup(su.Request{}); err == nil {
 		t.Fatal("accepted update during asynchronous install")
 	}
 	s.Installer.last.State = "unknown"
 	s.Installer.pending = &ActivityEntry{}
-	if _, err := s.upgradeBackup(); err == nil {
+	if _, err := s.upgradeBackup(su.Request{}); err == nil {
 		t.Fatal("accepted uncertain outcome")
 	}
 	s.Installer.pending = nil
 	s.Installer.last.State = "ready"
-	_, err := s.upgradeBackup()
+	_, err := s.upgradeBackup(su.Request{})
 	deskOK(t, err)
 }
 

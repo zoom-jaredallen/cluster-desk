@@ -49,3 +49,7 @@ The authenticated window ran 11:26:18–13:26:18 AEDT on 25 December 2026. All 2
 | Change in hourly median, MiB | +0.451 | −0.243 |
 
 Four additional fresh deployments alternated RC92 and RC93 with twelve closely spaced authenticated journeys each. The two pairs gave p95 times of 118 vs 120 and 127 vs 128 ms. These checks do not exclude a slowdown after longer idle periods. Working sets after 142 seconds of rest were 14.56 vs 16.89 and 15.34 vs 16.43 MiB. Memory stayed within budget without progressive growth. The higher idle reading repeated, so the lab fallback is RC92 while the next candidates are evaluated. Retain the recovery changes on the development branch. Recheck idle memory against the same workload before retaining a new build.
+
+### RC94 upgrade policy
+
+For console-managed Helm upgrades, active Longhorn work blocks review and backup. After 24 hours an acknowledged request with no final observation becomes Unknown and stops blocking. If a submission is interrupted for 15 minutes or its acknowledgement is lost, verify the outcome in Longhorn before choosing Upgrade. This confirmation acknowledges the uncertainty for that upgrade only. The review and final backup check bind the confirmation to the same set of retained receipts. A changed set requires another review. The warning discloses no resource names or actors. The check reads the local journal, requires no provider access, never resends commands and does not change the Unknown outcome. Normal task retention still applies. GitOps proposals remain subject to operator review before merge.

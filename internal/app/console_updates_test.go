@@ -3,6 +3,7 @@ package app
 import (
 	"clusterdesk.local/clusterdesk/api/client"
 	su "clusterdesk.local/clusterdesk/internal/selfupdate"
+	"clusterdesk.local/clusterdesk/internal/state"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -94,6 +95,24 @@ func TestConsoleUpdateConfirmation(t *testing.T) {
 	r.Status.Plan.Identity = "changed"
 	deskOK(t, u.store.Report(ctx, r))
 	deskCall(t, h, "POST", "updates/apply", stale, 409)
+	// Losing a submission receipt invalidates even a recent review.
+	blind := review()
+	task := lhTask{Scope: "private", ID: "other-operator", State: "Submitting", At: time.Now().Add(-time.Hour)}
+	if !task.expire(time.Now()) {
+		t.Fatal("fixture did not expire")
+	}
+	save := func() { deskOK(t, s.Desk.db.Update(func(tx state.Tx) error { return storeLHTask(tx, task) })) }
+	save()
+	deskCall(t, h, "POST", "updates/apply", blind, 409)
+	var warning client.ConsoleUpdate
+	deskOK(t, json.Unmarshal(deskCall(t, h, "POST", "updates/review", client.ConsoleReview{Target: b.Version}, 200), &warning))
+	if !strings.Contains(warning.Reason, "Longhorn") || strings.Contains(warning.Reason, task.ID) || strings.Contains(warning.Reason, task.Scope) {
+		t.Fatal("missing or unscoped disclosure")
+	}
+	// A replacement with the same count still needs another review.
+	task.At = task.At.Add(time.Second)
+	save()
+	deskCall(t, h, "POST", "updates/apply", client.ConsoleApply{ReviewId: warning.ReviewId, IdempotencyKey: deskID()}, 409)
 	first, second := review(), review()
 	got := deskCall(t, h, "POST", "updates/apply", first, 202)
 	deskCall(t, h, "POST", "updates/apply", second, 409)
@@ -196,5 +215,30 @@ func TestConsoleUpdateBackupAcknowledgementRetry(t *testing.T) {
 		}
 	case <-time.After(4 * time.Second):
 		t.Fatal("missing backup failure")
+	}
+}
+
+func TestLonghornUpgradeBarrier(t *testing.T) {
+	s := deskFixture(t)
+	task := lhTask{Scope: "scope", ID: "a", State: "Pending", At: time.Now().Add(-25 * time.Hour)}
+	save := func() { deskOK(t, s.Desk.db.Update(func(tx state.Tx) error { return storeLHTask(tx, task) })) }
+	save()
+	if _, err := s.upgradeBackup(su.Request{}); err == nil {
+		t.Fatal("active operation skipped")
+	}
+	if !task.expire(time.Now()) {
+		t.Fatal("fixture did not expire")
+	}
+	save()
+	if _, err := s.upgradeBackup(su.Request{}); err != nil {
+		t.Fatal("acknowledged stale observation blocked backup", err)
+	}
+	for _, reason := range []string{lhInterrupted, lhMissingAck, "new receipt text"} {
+		task.Unconfirmed = reason == "new receipt text"
+		task.Reason = reason
+		save()
+		if _, err := s.upgradeBackup(su.Request{Binding: "old approval"}); err == nil {
+			t.Fatal("unreviewed submission accepted")
+		}
 	}
 }

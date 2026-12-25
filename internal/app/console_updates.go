@@ -135,10 +135,32 @@ func (u *consoleUpdates) view() client.ConsoleUpdate {
 	}
 	return out
 }
-func planBinding(actor string, p su.Plan, rev int, offer client.ConsoleUpdate) string {
-	b, _ := json.Marshal([]any{actor, p, rev, offer.Target, offer.Chart, offer.Digest})
+func planBinding(actor string, p su.Plan, rev int, offer client.ConsoleUpdate, receipts string) string {
+	b, _ := json.Marshal([]any{actor, p, rev, offer.Target, offer.Chart, offer.Digest, receipts})
 	return deskDigest(b)
 }
+
+// Review uncertain submissions without revealing another actor's resources.
+// An expired observation already has a provider acknowledgement. Neither
+// expiry nor an upgrade authorizes reissuing the original request.
+func upgradeReceipts(tx state.Tx) (string, error) {
+	var receipts []string
+	err := visitLHTasks(tx, "", func(t lhTask) error {
+		if t.active() {
+			return errors.New("Longhorn operation in progress")
+		}
+		// Older records predate the explicit flag.
+		if t.State == "Unknown" && (t.Unconfirmed || t.Reason == lhInterrupted || t.Reason == lhMissingAck) {
+			receipts = append(receipts, lhDigest(t))
+		}
+		return nil
+	})
+	if err != nil || len(receipts) == 0 {
+		return "", err
+	}
+	return lhDigest(receipts), nil
+}
+
 func (s *Server) consoleUpdate(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 	u := s.Desk.updates
 	ctx := r.Context()
@@ -215,7 +237,18 @@ func (s *Server) consoleUpdate(w http.ResponseWriter, r *http.Request, _ *http.C
 		return kube.E(409, "Configure an encrypted backup key in Backup & restore first.")
 	}
 	snap := u.cache.Snapshot()
-	binding := planBinding(actor, p, snap.Feed.Revision, out)
+	var receipts string
+	if err := s.Desk.db.View(func(tx state.Tx) error {
+		var err error
+		receipts, err = upgradeReceipts(tx)
+		return err
+	}); err != nil {
+		return kube.E(409, "Check Longhorn task status before reviewing the upgrade.")
+	}
+	if receipts != "" && strings.HasSuffix(path, "/review") {
+		out.Reason = "Longhorn did not confirm a storage request. Check the provider before continuing. Choosing Upgrade acknowledges the uncertain outcome."
+	}
+	binding := planBinding(actor, p, snap.Feed.Revision, out, receipts)
 	out.Revision = strconv.Itoa(p.Revision)
 	if strings.HasSuffix(path, "/review") {
 		if review.Target != out.Target {
@@ -317,7 +350,7 @@ func (s *Server) followUpdate(ctx context.Context, u *consoleUpdates) {
 			} else {
 				r.Request.Backup = archive
 			}
-		} else if file, err := s.upgradeBackup(); err != nil {
+		} else if file, err := s.upgradeBackup(req); err != nil {
 			r.Request.Backup = "failed"
 			unlock()
 		} else {
@@ -359,7 +392,7 @@ func (d *Desk) validUpgradeBackup(name string) bool {
 }
 
 // Check other durable jobs after obtaining the write barrier.
-func (s *Server) upgradeBackup() (client.DeskBackup, error) {
+func (s *Server) upgradeBackup(req su.Request) (client.DeskBackup, error) {
 	busy := errors.New("another operation is running")
 	if s.Installer != nil {
 		s.Installer.mu.Lock()
@@ -378,8 +411,15 @@ func (s *Server) upgradeBackup() (client.DeskBackup, error) {
 		if jobs, err := pendingTasks(tx); err != nil || len(jobs) > 0 {
 			return busy
 		}
-		if jobs, err := lhActiveRows(tx); err != nil || len(jobs) > 0 {
+		receipts, err := upgradeReceipts(tx)
+		if err != nil {
 			return busy
+		}
+		if receipts != "" || req.Binding != "" {
+			offer := client.ConsoleUpdate{Target: req.Target, Chart: req.Chart, Digest: req.Index}
+			if req.Binding != planBinding(req.Actor, req.Plan, req.FeedRevision, offer, receipts) {
+				return busy
+			}
 		}
 		return tx.EachPrefix(state.Meta, applicationPrefix, func(_ string, b []byte) error {
 			var rec applicationRecord
