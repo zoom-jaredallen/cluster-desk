@@ -273,16 +273,24 @@ func archiveTime(name string) time.Time {
 	return t
 }
 func indexRemote(j *remoteJournal, objects map[string]remoteObject) {
-	names := make([]string, 0, len(objects))
+	// Keep only the newest entries displayed in Settings. The common case
+	// for a large prefix is one comparison with the oldest retained name.
+	const limit = 100
+	names := make([]string, 0, min(len(objects), limit))
 	for name := range objects {
-		names = append(names, name)
+		if len(names) == limit {
+			if name <= names[limit-1] {
+				continue
+			}
+			names = names[:limit-1]
+		}
+		i := sort.Search(len(names), func(i int) bool { return names[i] < name })
+		names = slices.Insert(names, i, name)
 	}
-	slices.Sort(names)
-	slices.Reverse(names)
-	j.Status.Count = len(names)
-	j.Status.Backups = []client.DeskBackup{}
-	j.Tags = map[string]string{}
-	for _, name := range names[:min(len(names), 100)] {
+	j.Status.Count = len(objects)
+	j.Status.Backups = make([]client.DeskBackup, 0, len(names))
+	j.Tags = make(map[string]string, len(names))
+	for _, name := range names {
 		obj := objects[name]
 		j.Tags[name] = obj.Tag
 		j.Status.Backups = append(j.Status.Backups, client.DeskBackup{Name: name, Created: archiveTime(name).Format(time.RFC3339), Bytes: int(obj.Size)})
@@ -290,8 +298,9 @@ func indexRemote(j *remoteJournal, objects map[string]remoteObject) {
 }
 
 // Authenticate every file before it leaves the volume, including files
-// discovered during backfill. A matching filename alone proves nothing.
-func encryptedFile(path string, key []byte) ([]byte, error) {
+// discovered during backfill. Only the sealed creation time can establish
+// eligibility. Return no data for an expired snapshot.
+func encryptedFile(path string, key []byte, cutoff time.Time) ([]byte, error) {
 	f, e := os.Open(path)
 	if e != nil {
 		return nil, e
@@ -301,8 +310,12 @@ func encryptedFile(path string, key []byte) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	if _, e = state.Unseal(data, key); e != nil {
+	snap, e := state.Unseal(data, key)
+	if e != nil {
 		return nil, e
+	}
+	if snap.Created.Before(cutoff) {
+		return nil, nil
 	}
 	return data, nil
 }
@@ -314,7 +327,8 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 	if e != nil && !overflow {
 		return errors.New("Cannot list remote archives. Check the endpoint, TLS trust, credentials and prefix permissions.")
 	}
-	objects := map[string]remoteObject{}
+	objects := make(map[string]remoteObject, len(listed))
+	var newest string
 	for _, o := range listed {
 		if archiveTime(o.Name).IsZero() {
 			continue
@@ -323,6 +337,7 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 			return errors.New("Storage returned incomplete archive metadata. Retention is paused.")
 		}
 		objects[o.Name] = o
+		newest = max(newest, o.Name)
 	}
 	// Never present a partial list as current or use it to revoke ownership,
 	// verify the newest copy or select objects for deletion.
@@ -355,8 +370,20 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 		if ctx.Err() != nil {
 			return errors.New("Remote sync timed out or was interrupted. It will retry.")
 		}
-		if _, ok := objects[f.Name]; ok || archiveTime(f.Name).Before(cutoff) || overflow && j.Owned[f.Name] != "" {
+		if _, ok := objects[f.Name]; ok || overflow && j.Owned[f.Name] != "" {
 			continue
+		}
+		occurrence := archiveTime(f.Name)
+		if occurrence.IsZero() {
+			continue
+		}
+		// Retries keep the original due time in their names. Check a recent
+		// write even if the occurrence expired. File times have second precision.
+		if occurrence.Before(cutoff) {
+			modified, err := time.Parse(time.RFC3339, f.Created)
+			if err == nil && modified.Before(cutoff.Truncate(time.Second)) {
+				continue
+			}
 		}
 		if attempts >= remoteBatch {
 			d.remote.backfillFrom = f.Name
@@ -366,9 +393,12 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 			break
 		}
 		attempts++
-		data, e := encryptedFile(filepath.Join(d.dir(), f.Name), key)
+		data, e := encryptedFile(filepath.Join(d.dir(), f.Name), key, cutoff)
 		if e != nil {
 			localErr = errors.New("A local archive could not be authenticated and was skipped. Check the file and recovery key. Retention is paused.")
+			continue
+		}
+		if data == nil {
 			continue
 		}
 		tag, e := bucket.Put(ctx, f.Name, data)
@@ -379,6 +409,7 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 			return errors.New("Upload failed. Check storage access and available capacity. Local backup creation continues.")
 		}
 		objects[f.Name] = remoteObject{Name: f.Name, Tag: tag, Size: int64(len(data)), Modified: now}
+		newest = max(newest, f.Name)
 		if e = d.recordUpload(j, f.Name, tag); e != nil {
 			return errors.New("Could not save the upload receipt.")
 		}
@@ -391,8 +422,7 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 			delete(j.Owned, name)
 		}
 	}
-	indexRemote(j, objects)
-	if len(j.Status.Backups) == 0 {
+	if len(objects) == 0 {
 		if localErr != nil {
 			return localErr
 		}
@@ -401,7 +431,7 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 		}
 		return nil
 	}
-	latest := objects[j.Status.Backups[0].Name]
+	latest := objects[newest]
 	verified, _ := time.Parse(time.RFC3339, j.Status.VerifiedAt)
 	due := verified.AddDate(0, 0, j.Status.Policy.VerifyDays)
 	// Before retiring older copies, prove the newest one can actually restore.

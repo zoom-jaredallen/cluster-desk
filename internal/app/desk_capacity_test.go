@@ -325,3 +325,152 @@ func TestRemoteS3OverflowBackfillProgress(t *testing.T) {
 		t.Fatal("conflicting names prevented older uploads or granted ownership")
 	}
 }
+
+func TestRemoteMissedScheduleAfterRestart(t *testing.T) {
+	t.Setenv("CLUSTERDESK_BACKUP_ENABLED", "true")
+	t.Setenv("CLUSTERDESK_BACKUP_SCHEDULE", "0 2 * * *")
+	d := deskFixture(t).Desk
+	now := time.Date(2026, 1, 4, 2, 0, 0, 0, time.UTC)
+	due := now.Add(-48 * time.Hour)
+	key := d.keyFile
+	d.keyFile = ""
+	if err := d.cycle(due, false); err == nil {
+		t.Fatal("expected missing key to keep the backup due")
+	}
+	d.keyFile = key
+	deskOK(t, d.cycle(now, false))
+	files, err := d.files()
+	deskOK(t, err)
+	if len(files) != 1 || !archiveTime(files[0].Name).Equal(due) {
+		t.Fatal("catch-up changed the local occurrence identity")
+	}
+	// Use the same clock for the filesystem as for the scheduler.
+	path := filepath.Join(d.dir(), files[0].Name)
+	deskOK(t, os.Chtimes(path, now, now))
+	deskOK(t, d.Close())
+	reopened, _, err := OpenDesk(d.path, "", key)
+	deskOK(t, err)
+	defer reopened.Close()
+	b := &testBucket{data: map[string][]byte{}, when: now}
+	deskOK(t, reopened.enableRemote(b, "test", 1, 7))
+	status := remoteRun(t, reopened, now, false, true)
+	if status.Count != 1 || status.VerifiedFile != files[0].Name || len(b.data[status.VerifiedFile]) == 0 {
+		t.Fatal("fresh catch-up omitted from remote protection")
+	}
+	// A newer copy may be verified immediately. The catch-up still needs
+	// its full retention window measured from the actual remote write.
+	next := now.Add(time.Hour)
+	newer, err := reopened.saveBackup(next)
+	deskOK(t, err)
+	status = remoteRun(t, reopened, next, true, true)
+	if status.VerifiedFile != newer.Name || status.Count != 2 || b.deletes != 0 {
+		t.Fatal("catch-up retired by occurrence date alone")
+	}
+	status = remoteRun(t, reopened, next.AddDate(0, 0, 1), false, true)
+	if status.Count != 1 || b.deletes != 1 || len(b.data[newer.Name]) == 0 {
+		t.Fatal("catch-up did not age out after both timestamps expired")
+	}
+}
+
+func TestRemoteBackfillScreensExpiredArchives(t *testing.T) {
+	s, b, now := remoteFixture(t)
+	d := s.Desk
+	expired := now.AddDate(0, 0, -31)
+	touched, err := d.saveBackup(expired)
+	deskOK(t, err)
+	deskOK(t, os.Chtimes(filepath.Join(d.dir(), touched.Name), now, now))
+	// Genuine old files should never be opened or use the backfill budget.
+	for i := range remoteBatch + 1 {
+		name := backupFilename(expired.Add(-time.Duration(i)*time.Second), deskID())
+		path := filepath.Join(d.dir(), name)
+		deskOK(t, os.WriteFile(path, []byte("expired under an old key"), 0600))
+		deskOK(t, os.Chtimes(path, expired, expired))
+	}
+	// Neither a new mtime nor a new filename makes an old snapshot eligible.
+	old, err := os.ReadFile(filepath.Join(d.dir(), touched.Name))
+	deskOK(t, err)
+	deskOK(t, os.WriteFile(filepath.Join(d.dir(), backupFilename(now, deskID())), old, 0600))
+	status := remoteRun(t, d, now, false, true)
+	if status.Count != 0 || len(b.data) != 0 {
+		t.Fatal("expired snapshot was uploaded")
+	}
+}
+
+func TestRemoteBackfillRejectsInvalidOccurrence(t *testing.T) {
+	s, b, now := remoteFixture(t)
+	d := s.Desk
+	file, err := d.saveBackup(now)
+	deskOK(t, err)
+	bad := "desk-20260231T000000Z-" + deskID() + ".cdesk"
+	deskOK(t, os.Rename(filepath.Join(d.dir(), file.Name), filepath.Join(d.dir(), bad)))
+	remoteRun(t, d, now, false, true)
+	if len(b.data) != 0 {
+		t.Fatal("uploaded a name that cannot be indexed on the next pass")
+	}
+}
+
+func TestRemoteIndexKeepsNewestTags(t *testing.T) {
+	objects := make(map[string]remoteObject)
+	var j remoteJournal
+	now := time.Date(2026, 1, 4, 2, 0, 0, 0, time.UTC)
+	for i := range 10001 {
+		name := backupFilename(now.Add(-time.Duration(i)*time.Hour), fmt.Sprintf("%032x", i))
+		objects[name] = remoteObject{Name: name, Tag: fmt.Sprint(i), Size: int64(i + 1)}
+	}
+	indexRemote(&j, objects)
+	if j.Status.Count != len(objects) || len(j.Status.Backups) != 100 || len(j.Tags) != 100 {
+		t.Fatal("incorrect inventory or download index size")
+	}
+	for i, file := range j.Status.Backups {
+		at := now.Add(-time.Duration(i) * time.Hour)
+		if file.Created != at.Format(time.RFC3339) || file.Bytes != i+1 || j.Tags[file.Name] != fmt.Sprint(i) {
+			t.Fatalf("wrong index entry %d: %+v", i, file)
+		}
+	}
+}
+
+type fixedRemoteListing struct {
+	*testBucket
+	objects []remoteObject
+}
+
+func (b fixedRemoteListing) List(context.Context) ([]remoteObject, error) {
+	return b.objects, nil
+}
+
+// Measure an unchanged inventory between scheduled verifications, excluding
+// the S3 transport, database commits and fixture generation.
+func BenchmarkRemoteReconcile(b *testing.B) {
+	for _, count := range []int{10001, 87600} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			now := time.Date(2026, 1, 4, 2, 0, 0, 0, time.UTC)
+			d := &Desk{path: filepath.Join(b.TempDir(), "desk.db"), keyFile: filepath.Join(b.TempDir(), "key")}
+			if err := os.WriteFile(d.keyFile, []byte(strings.Repeat("A", 43)+"="), 0600); err != nil {
+				b.Fatal(err)
+			}
+			listing := fixedRemoteListing{objects: make([]remoteObject, count)}
+			j := remoteJournal{Owned: make(map[string]string, count), VerifiedTag: "etag"}
+			for i := range listing.objects {
+				at := now.Add(-time.Duration(i) * time.Hour)
+				name := backupFilename(at, fmt.Sprintf("%032x", i))
+				listing.objects[i] = remoteObject{Name: name, Tag: "etag", Modified: at, Size: 512}
+				j.Owned[name] = "etag"
+			}
+			d.remote = &remoteStore{bucket: listing}
+			j.Status.Policy.RetentionDays = 3650
+			j.Status.Policy.VerifyDays = 7
+			j.Status.VerifiedFile = listing.objects[0].Name
+			j.Status.VerifiedAt = now.Format(time.RFC3339)
+			j.Status.NextVerification = now.AddDate(0, 0, 7).Format(time.RFC3339)
+			b.ReportAllocs()
+			for b.Loop() {
+				if err := d.reconcileRemote(b.Context(), &j, now, false); err != nil {
+					b.Fatal(err)
+				}
+				if j.Status.Count != count || len(j.Status.Backups) != 100 || j.Status.Backups[0].Name != j.Status.VerifiedFile {
+					b.Fatal("incomplete or unsorted inventory")
+				}
+			}
+		})
+	}
+}
