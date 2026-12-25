@@ -56,7 +56,7 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 	}
 	instances := map[types.UID]*sgGuestInfo{}
 	for _, ns := range scopes {
-		err = networkPages(ctx, ns, func(o meta.ListOptions) ([]virt.VirtualMachine, string, error) {
+		err = scopedPages(ctx, ns, func(o meta.ListOptions) ([]virt.VirtualMachine, string, error) {
 			l, e := kv.VirtualMachines(ns).List(ctx, o)
 			if e != nil {
 				return nil, "", e
@@ -70,7 +70,7 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 		if err != nil {
 			return nil, err
 		}
-		err = networkPages(ctx, ns, func(o meta.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
+		err = scopedPages(ctx, ns, func(o meta.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
 			l, e := kv.VirtualMachineInstances(ns).List(ctx, o)
 			if e != nil {
 				return nil, "", e
@@ -92,7 +92,7 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 		// Include every labelled pod so a copied or unrelated identity is visible.
 		seen := map[types.UID]bool{}
 		for _, selector := range []string{"kubevirt.io=virt-launcher", sgGuest, sgSecondary} {
-			err = networkPages(ctx, ns, func(o meta.ListOptions) ([]core.Pod, string, error) {
+			err = scopedPages(ctx, ns, func(o meta.ListOptions) ([]core.Pod, string, error) {
 				o.LabelSelector = selector
 				l, e := api.Pods(ns).List(ctx, o)
 				if e != nil {
@@ -124,7 +124,7 @@ func readSGInventory(ctx context.Context, base string, c *http.Client, clients *
 				return nil, err
 			}
 		}
-		err = networkPages(ctx, ns, func(o meta.ListOptions) ([]netv1.NetworkPolicy, string, error) {
+		err = scopedPages(ctx, ns, func(o meta.ListOptions) ([]netv1.NetworkPolicy, string, error) {
 			l, e := network.NetworkPolicies(ns).List(ctx, o)
 			if e != nil {
 				return nil, "", e

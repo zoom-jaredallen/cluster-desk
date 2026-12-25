@@ -111,43 +111,9 @@ func marketSourceReady(ctx context.Context, d dynamic.Interface) bool {
 		return false
 	}
 	o := &list.Items[0]
-	if o.GetNamespace() != "flux-system" || o.GetName() != "cluster-desk-apps" || !marketReady(o) || field(o.Object, "spec", "url") != marketSource {
-		return false
-	}
-	rows, _, _ := u.NestedSlice(o.Object, "status", "conditions")
-	ready := false
-	for _, row := range rows {
-		m, ok := row.(object)
-		if !ok || field(m, "type") == "" {
-			return false
-		}
-		if field(m, "type") == "Ready" {
-			if ready || field(m, "status") != "True" {
-				return false
-			}
-			ready = true
-		}
-	}
-	return ready
+	return o.GetNamespace() == "flux-system" && o.GetName() == "cluster-desk-apps" && field(o.Object, "spec", "url") == marketSource && fluxStatus(o) == "Ready"
 }
-func marketStatus(ctx context.Context, d dynamic.Interface, o *u.Unstructured, in client.ManagedChange, local bool) string {
-	if !local {
-		v := client.ManagedItem{}
-		helmSummary(o, &v, false)
-		return v.Status
-	}
-	dep, e := d.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}).Namespace(o.GetNamespace()).Get(ctx, in.Name, meta.GetOptions{})
-	if e != nil || !marketReady(dep) || field(dep.Object, "spec", "template", "metadata", "labels", "desk-revision") != marketRevision(in) {
-		return "Reconciling"
-	}
-	for _, k := range []string{"updatedReplicas", "availableReplicas", "replicas"} {
-		n, _, _ := u.NestedInt64(dep.Object, "status", k)
-		if n != 1 {
-			return "Waiting for pod"
-		}
-	}
-	return "Ready"
-}
+
 func (s *Server) marketApps(w http.ResponseWriter, r *http.Request, d dynamic.Interface, ns string, c *http.Client) error {
 	ctx := r.Context()
 	local := s.accountsEnabled()
@@ -164,48 +130,9 @@ func (s *Server) marketApps(w http.ResponseWriter, r *http.Request, d dynamic.In
 	ready := local || marketSourceReady(ctx, d)
 	if r.Method == "GET" {
 		name, uid := r.URL.Query().Get("name"), r.URL.Query().Get("uid")
-		var list *u.UnstructuredList
-		var e error
-		if name != "" || uid != "" {
-			if !kube.Label(name) || uid == "" {
-				return kube.E(400, "Specify an application and its release identity.")
-			}
-			o, err := api.Get(ctx, name, meta.GetOptions{})
-			if err != nil {
-				return workErr(err)
-			}
-			if string(o.GetUID()) != uid {
-				return kube.E(409, "This release has been replaced. Open it again from Applications.")
-			}
-			list = &u.UnstructuredList{Items: []u.Unstructured{*o}}
-		} else {
-			list, e = api.List(ctx, meta.ListOptions{LabelSelector: marketLabel})
-		}
-		if e != nil {
-			return workErr(e)
-		}
 		out := client.ManagedList{Items: []client.ManagedItem{}, Sources: []string{manager}, CanCreate: ready}
-		for i := range list.Items {
-			o := &list.Items[i]
-			in, ok := marketRead(o, local)
-			if !ok {
-				continue
-			}
-			item := client.ManagedItem{Name: in.Name, UID: string(o.GetUID()), ResourceVersion: o.GetResourceVersion(), Chart: in.Chart, Version: in.Version, Data: in.Data, Status: marketStatus(ctx, d, o, in, local), Actions: []string{"delete"}}
-			if ready {
-				item.Actions = append(item.Actions, "update")
-				if prev, ok := marketPrevious(o, in); ok {
-					item.Actions = append(item.Actions, "rollback")
-					item.History = []string{prev.Version}
-					item.Values = marketRecord(prev)
-				}
-			}
-			if name != "" {
-				clients := kube.NewClients(s.Cluster.Base, c)
-				item.Runtime = marketRuntime(ctx, clients, ns, in)
-				marketRoute(ctx, clients, ns, &item)
-			}
-			out.Items = append(out.Items, item)
+		if err := marketInventory(ctx, kube.NewClients(s.Cluster.Base, c), api, ns, name, uid, local, &out); err != nil {
+			return err
 		}
 		output(w, 200, out)
 		return nil

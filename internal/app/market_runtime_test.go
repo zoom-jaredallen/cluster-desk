@@ -41,7 +41,7 @@ func TestMarketRuntimeIdentityAndConsumption(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch r.URL.Path {
 				case "/apis/apps/v1/namespaces/lab/deployments/desk-web":
-					fmt.Fprintf(w, `{"metadata":{"namespace":"lab","name":"desk-web","uid":"dep","annotations":{"meta.helm.sh/release-name":"desk-web","meta.helm.sh/release-namespace":"lab"}},"spec":{"template":{"metadata":{"labels":{"desk-revision":%q}}}},"status":{"availableReplicas":1}}`, marketRevision(in))
+					fmt.Fprintf(w, `{"metadata":{"namespace":"lab","name":"desk-web","uid":"dep","generation":1,"annotations":{"meta.helm.sh/release-name":"desk-web","meta.helm.sh/release-namespace":"lab"}},"spec":{"template":{"metadata":{"labels":{"desk-app":"desk-web","desk-revision":%q}}}},"status":{"observedGeneration":1,"availableReplicas":1}}`, marketRevision(in))
 				case "/api/v1/namespaces/lab/pods":
 					if r.URL.Query().Get("labelSelector") != "desk-app=desk-web,desk-revision="+marketRevision(in) {
 						t.Error("missing selector")
@@ -60,7 +60,16 @@ func TestMarketRuntimeIdentityAndConsumption(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			result := marketRuntime(t.Context(), kube.NewClients(server.URL, server.Client()), "lab", in)
+			c := kube.NewClients(server.URL, server.Client())
+			a, err := c.AppsV1()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dep, err := a.Deployments("lab").Get(t.Context(), in.Name, meta.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := marketRuntime(t.Context(), c, "lab", in, dep)
 			if owner == "dep" {
 				if result.Health != "Healthy" || result.Usage == nil || *result.Usage.Memory != 67108864 || *result.Restarts != 3 {
 					t.Fatalf("%+v", result)

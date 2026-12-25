@@ -7,6 +7,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -45,7 +46,7 @@ func marketAddress(s *core.Service) string {
 	return ""
 }
 
-func marketRuntime(ctx context.Context, c *kube.Clients, ns string, in client.ManagedChange) *client.MarketRuntime {
+func marketRuntime(ctx context.Context, c *kube.Clients, ns string, in client.ManagedChange, dep *apps.Deployment) *client.MarketRuntime {
 	out := &client.MarketRuntime{Health: "Unknown", Reason: "Workload details unavailable", MetricsState: "unavailable"}
 	a, e := c.AppsV1()
 	if e != nil {
@@ -60,14 +61,13 @@ func marketRuntime(ctx context.Context, c *kube.Clients, ns string, in client.Ma
 			out.Address = marketAddress(svc)
 		}
 	}
-	dep, e := a.Deployments(ns).Get(ctx, in.Name, meta.GetOptions{})
-	if e != nil || !marketOwned(dep) {
+	if !marketDeploymentOwned(dep, ns, in.Name) {
 		return out
 	}
 	rev := marketRevision(in)
 	out.Health = "Starting"
 	out.Reason = "Waiting for the requested revision"
-	if dep.Spec.Template.Labels["desk-revision"] != rev || dep.Status.ObservedGeneration != dep.Generation {
+	if !marketDeploymentCurrent(dep, rev) {
 		return out
 	}
 	pods, e := k.Pods(ns).List(ctx, meta.ListOptions{LabelSelector: "desk-app=" + in.Name + ",desk-revision=" + rev, Limit: 5})

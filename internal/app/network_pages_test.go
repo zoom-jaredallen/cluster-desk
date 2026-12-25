@@ -77,7 +77,7 @@ func TestNetworkPageLimits(t *testing.T) {
 			for i := range rows {
 				rows[i].Namespace = "lab"
 			}
-			err := networkPages(ctx, "lab", func(opts meta.ListOptions) ([]meta.PartialObjectMetadata, string, error) {
+			err := scopedPages(ctx, "lab", func(opts meta.ListOptions) ([]meta.PartialObjectMetadata, string, error) {
 				if opts.Limit != 100 || opts.Continue != cursor {
 					t.Fatalf("unexpected options: limit=%d continue=%q", opts.Limit, opts.Continue)
 				}
@@ -120,7 +120,7 @@ func TestNetworkPagesPropagateFailure(t *testing.T) {
 	ctx := t.Context()
 	calls := 0
 	denied := kube.E(403, "denied")
-	err := networkPages(ctx, "", func(opts meta.ListOptions) ([]meta.PartialObjectMetadata, string, error) {
+	err := scopedPages(ctx, "", func(opts meta.ListOptions) ([]meta.PartialObjectMetadata, string, error) {
 		calls++
 		if calls == 1 {
 			return []meta.PartialObjectMetadata{

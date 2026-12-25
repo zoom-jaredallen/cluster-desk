@@ -70,7 +70,7 @@ func (s *Server) targetPods(ctx context.Context, h *http.Client, ns string) podO
 			return nil, err
 		}
 		var pods []m.ObjectMeta
-		err = networkPages(ctx, ns, func(opts m.ListOptions) ([]v1.Pod, string, error) {
+		err = scopedPages(ctx, ns, func(opts m.ListOptions) ([]v1.Pod, string, error) {
 			list, err := api.Pods(ns).List(ctx, opts)
 			if err != nil {
 				return nil, "", err
@@ -98,7 +98,7 @@ func (s *Server) guestInventory(ctx context.Context, h *http.Client, ns string, 
 		return nil, e
 	}
 	a := &lbInventory{pools: map[string]*pool.VirtualMachinePool{}, vms: map[string]*virt.VirtualMachine{}, instances: map[string]*virt.VirtualMachineInstance{}, warnings: []string{}}
-	e = networkPages(ctx, ns, func(o m.ListOptions) ([]pool.VirtualMachinePool, string, error) {
+	e = scopedPages(ctx, ns, func(o m.ListOptions) ([]pool.VirtualMachinePool, string, error) {
 		l, e := pp.VirtualMachinePools(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -109,7 +109,7 @@ func (s *Server) guestInventory(ctx context.Context, h *http.Client, ns string, 
 		a.pools = nil
 		a.warnings = append(a.warnings, "VM pools unavailable. Check the pool API and list permission.")
 	}
-	e = networkPages(ctx, ns, func(o m.ListOptions) ([]virt.VirtualMachine, string, error) {
+	e = scopedPages(ctx, ns, func(o m.ListOptions) ([]virt.VirtualMachine, string, error) {
 		l, e := kv.VirtualMachines(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -119,7 +119,7 @@ func (s *Server) guestInventory(ctx context.Context, h *http.Client, ns string, 
 	if e != nil {
 		return nil, e
 	}
-	e = networkPages(ctx, ns, func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
+	e = scopedPages(ctx, ns, func(o m.ListOptions) ([]virt.VirtualMachineInstance, string, error) {
 		l, e := kv.VirtualMachineInstances(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -412,7 +412,7 @@ func (s *Server) checkPoolServices(ctx context.Context, h *http.Client, p *pool.
 		return e
 	}
 	var conflict string
-	e = networkPages(ctx, p.Namespace, func(o m.ListOptions) ([]v1.Service, string, error) {
+	e = scopedPages(ctx, p.Namespace, func(o m.ListOptions) ([]v1.Service, string, error) {
 		l, e := api.Services(p.Namespace).List(ctx, o)
 		if e != nil {
 			return nil, "", e

@@ -16,6 +16,59 @@ const releaseAccount = "cluster-desk-helm"
 var pinnedVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
 
 func field(m object, path ...string) string { v, _, _ := u.NestedString(m, path...); return v }
+
+// fluxStatus is shared by the source gate and release views. A positive
+// observation must be unique and current, even when the reason says "Ready".
+func fluxStatus(o *u.Unstructured) string {
+	suspended, _, err := u.NestedBool(o.Object, "spec", "suspend")
+	if err != nil {
+		return "Unknown"
+	}
+	if suspended {
+		return "Suspended"
+	}
+	if !marketReady(o) {
+		return "Reconciling"
+	}
+	rows, _, err := u.NestedFieldNoCopy(o.Object, "status", "conditions")
+	if err != nil {
+		return "Unknown"
+	}
+	conditions, ok := rows.([]any)
+	if !ok && rows != nil {
+		return "Unknown"
+	}
+	var ready object
+	for _, row := range conditions {
+		m, ok := row.(object)
+		if !ok || field(m, "type") == "" {
+			return "Unknown"
+		}
+		if field(m, "type") != "Ready" {
+			continue
+		}
+		if ready != nil {
+			return "Unknown"
+		}
+		ready = m
+	}
+	if ready == nil {
+		return "Pending"
+	}
+	if gen, ok := ready["observedGeneration"]; ok && gen != o.GetGeneration() {
+		return "Reconciling"
+	}
+	switch field(ready, "status") {
+	case "True":
+		return "Ready"
+	case "False":
+		if reason := field(ready, "reason"); reason != "" && reason != "Ready" {
+			return reason
+		}
+	}
+	return "Unknown"
+}
+
 func helmSummary(o *u.Unstructured, v *client.ManagedItem, owned bool) {
 	spec, _, _ := u.NestedMap(o.Object, "spec")
 	chart, _, _ := u.NestedMap(spec, "chart", "spec")
@@ -27,25 +80,7 @@ func helmSummary(o *u.Unstructured, v *client.ManagedItem, owned bool) {
 		m, _ := refs[0].(object)
 		v.Values = field(m, "name")
 	}
-	v.Status = "Pending"
-	conditions, _, _ := u.NestedSlice(o.Object, "status", "conditions")
-	for _, row := range conditions {
-		m, _ := row.(object)
-		if field(m, "type") == "Ready" {
-			v.Status = field(m, "reason")
-			if field(m, "status") == "True" {
-				v.Status = "Ready"
-			}
-		}
-	}
-	observed, _, _ := u.NestedInt64(o.Object, "status", "observedGeneration")
-	if observed != o.GetGeneration() {
-		v.Status = "Reconciling"
-	}
-	suspended, _, _ := u.NestedBool(spec, "suspend")
-	if suspended {
-		v.Status = "Suspended"
-	}
+	v.Status = fluxStatus(o)
 	history, _, _ := u.NestedSlice(o.Object, "status", "history")
 	if len(history) > 0 {
 		latest, _ := history[0].(object)
@@ -64,7 +99,7 @@ func helmSummary(o *u.Unstructured, v *client.ManagedItem, owned bool) {
 		return
 	}
 	v.Actions = []string{"update", "delete"}
-	if suspended {
+	if suspended, _, _ := u.NestedBool(spec, "suspend"); suspended {
 		v.Actions = append(v.Actions, "resume")
 	} else {
 		v.Actions = append(v.Actions, "suspend")

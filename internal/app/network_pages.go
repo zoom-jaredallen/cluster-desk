@@ -71,7 +71,7 @@ func walkCursors(ctx context.Context, size, pages int, read func(meta.ListOption
 
 // Scope checks apply before a row can contribute to a selector or ownership
 // check. An empty namespace is intentional for cluster-wide reads.
-func networkPages[T any, P interface {
+func scopedPages[T any, P interface {
 	*T
 	meta.Object
 }](ctx context.Context, ns string, read func(meta.ListOptions) ([]T, string, error), visit func(*T)) error {
@@ -91,9 +91,9 @@ func networkPages[T any, P interface {
 	case nil:
 		return nil
 	case errBadPage:
-		return kube.E(502, "The cluster returned an invalid network inventory page.")
+		return kube.E(502, "The cluster returned an invalid resource inventory page.")
 	case errReadBudget:
-		return kube.E(503, "The network inventory exceeded the request limit.")
+		return kube.E(503, "The resource inventory exceeded the request limit.")
 	default:
 		return kube.SDKError(err)
 	}

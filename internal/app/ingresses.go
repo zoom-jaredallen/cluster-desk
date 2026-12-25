@@ -176,7 +176,7 @@ func (s *Server) ingressOptions(w http.ResponseWriter, r *http.Request, h *http.
 		Classes: []client.IngressClassOption{}, Services: []client.IngressServiceOption{},
 		Warnings: []string{}, CertificateEnabled: s.Modules.Enabled("certificates"),
 	}
-	err = networkPages(ctx, "", func(o meta.ListOptions) ([]netv1.IngressClass, string, error) {
+	err = scopedPages(ctx, "", func(o meta.ListOptions) ([]netv1.IngressClass, string, error) {
 		l, e := network.IngressClasses().List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -194,7 +194,7 @@ func (s *Server) ingressOptions(w http.ResponseWriter, r *http.Request, h *http.
 	} else {
 		out.Warnings = append(out.Warnings, ingressOptionsWarning(err, "Ingress classes"))
 	}
-	err = networkPages(ctx, ns, func(o meta.ListOptions) ([]core.Service, string, error) {
+	err = scopedPages(ctx, ns, func(o meta.ListOptions) ([]core.Service, string, error) {
 		l, e := services.Services(ns).List(ctx, o)
 		if e != nil {
 			return nil, "", e
@@ -344,7 +344,7 @@ func verifyIngressEndpoints(ctx context.Context, clients *kube.Clients, service 
 	}
 	selector := labels.SelectorFromSet(service.Spec.Selector)
 	addresses := map[string]map[string]bool{}
-	err = networkPages(ctx, ns, func(o meta.ListOptions) ([]core.Pod, string, error) {
+	err = scopedPages(ctx, ns, func(o meta.ListOptions) ([]core.Pod, string, error) {
 		o.LabelSelector = selector.String()
 		page, e := api.Pods(ns).List(ctx, o)
 		if e != nil {
@@ -391,7 +391,7 @@ func verifyIngressEndpoints(ctx context.Context, clients *kube.Clients, service 
 // requires complete, namespace-checked inventory within the network budget.
 func visitIngresses(ctx context.Context, api networking.NetworkingV1Interface, ns string, visit func(*netv1.Ingress) error) error {
 	var conflict error
-	err := networkPages(ctx, ns, func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
+	err := scopedPages(ctx, ns, func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
 		if conflict != nil {
 			return nil, "", conflict
 		}
