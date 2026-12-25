@@ -126,7 +126,8 @@ func newArchiveBucket(endpoint, region, bucket, prefix, dir string, pathStyle bo
 const remotePageLimit = 100
 
 func (b *s3ArchiveBucket) List(ctx context.Context) ([]remoteObject, error) {
-	p := s3.NewListObjectsV2Paginator(b.api, &s3.ListObjectsV2Input{Bucket: aws.String(b.bucket), Prefix: aws.String(b.prefix + "desk-"), MaxKeys: aws.Int32(1000)})
+	prefix := b.prefix + "desk-"
+	p := s3.NewListObjectsV2Paginator(b.api, &s3.ListObjectsV2Input{Bucket: aws.String(b.bucket), Prefix: aws.String(prefix), MaxKeys: aws.Int32(1000)})
 	var result []remoteObject
 	tokens := make(map[string]bool)
 	seen := make(map[string]bool)
@@ -145,8 +146,12 @@ func (b *s3ArchiveBucket) List(ctx context.Context) ([]remoteObject, error) {
 		}
 		tokens[next] = true
 		for _, o := range out.Contents {
-			name, ok := strings.CutPrefix(aws.ToString(o.Key), b.prefix)
-			if !ok || !backupName.MatchString(name) {
+			key := aws.ToString(o.Key)
+			if !strings.HasPrefix(key, prefix) {
+				return nil, errors.New("missing or out-of-scope remote object key")
+			}
+			name := strings.TrimPrefix(key, b.prefix)
+			if !backupName.MatchString(name) {
 				continue
 			}
 			if seen[name] || o.Size == nil || aws.ToInt64(o.Size) < 0 || aws.ToString(o.ETag) == "" {

@@ -101,18 +101,29 @@ func setBackupDue(t state.Tx, at time.Time) error {
 	return t.Put(state.Meta, "next", []byte(at.Format(time.RFC3339)))
 }
 
+// net/http can drain a short HTTP/1 request even after the handler rejects it.
+// Interrupt that read and retire the connection. HTTP/2 closes just the stream.
+func rejectBackupBody(w http.ResponseWriter, r *http.Request) {
+	if r.ProtoMajor == 1 && r.Body != nil && r.Body != http.NoBody {
+		w.Header().Set("Connection", "close")
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+	}
+}
+
 // A handler context alone does not interrupt a blocked HTTP body read.
 // Apply the route deadline to the transport and interrupt reads on early
 // cancellation too. Join the callback before the writer can be reused.
 func readBackupBody(w http.ResponseWriter, r *http.Request, read func() error) error {
 	ctx := r.Context()
 	if err := ctx.Err(); err != nil {
+		rejectBackupBody(w, r)
 		return err
 	}
 	rc := http.NewResponseController(w)
 	deadline, bounded := ctx.Deadline()
 	if bounded {
 		if err := rc.SetReadDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			rejectBackupBody(w, r)
 			return kube.E(503, "Cannot set a backup request deadline.")
 		}
 	}
@@ -477,11 +488,13 @@ func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
 func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 	d := s.Desk
 	if !d.restoreMu.TryLock() {
+		rejectBackupBody(w, r)
 		return kube.E(409, "Another backup or restore is running.")
 	}
 	defer d.restoreMu.Unlock()
 	key, e := d.key()
 	if e != nil {
+		rejectBackupBody(w, r)
 		return e
 	}
 	var raw []byte
@@ -603,73 +616,83 @@ func prune(t state.Tx, p client.DeskPolicy, now time.Time) error {
 
 var errMaintenanceBusy = errors.New("backup maintenance busy")
 
-func (d *Desk) cycle(now time.Time, clean bool) error {
+// Keep the schedule and cleanup on independent retry clocks. A failed
+// backup must not prevent pruning history while its key is unavailable.
+func (d *Desk) maintenanceCycle(now time.Time, clean bool) (scheduledErr, cleanupErr error) {
 	now = now.UTC()
 	if !d.backupMu.TryLock() {
-		return errMaintenanceBusy
+		return errMaintenanceBusy, nil
 	}
 	defer d.backupMu.Unlock()
 	var p client.DeskPolicy
 	var due time.Time
 	var origin string
-	if e := d.db.View(func(t state.Tx) error {
+	if err := d.db.View(func(t state.Tx) error {
 		var err error
 		p, err = deskPolicy(t)
 		if err != nil || !p.Scheduled {
 			return err
 		}
 		due, _ = time.Parse(time.RFC3339, string(t.Get(state.Meta, "next")))
-		if due.IsZero() || now.Before(due) {
-			origin = p.Revision
-			return nil
+		origin = p.Revision
+		if !due.IsZero() && !now.Before(due) {
+			origin, scheduledErr = scheduleOrigin(t, p.Revision)
 		}
-		origin, err = scheduleOrigin(t, p.Revision)
-		return err
-	}); e != nil {
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if p.Scheduled && scheduledErr == nil {
+		scheduledErr = d.runScheduledBackup(now, due, origin, p.Schedule)
+	}
+	if clean {
+		cleanupErr = d.cleanupDesk(now, p)
+	}
+	return scheduledErr, cleanupErr
+}
+
+func (d *Desk) runScheduledBackup(now, due time.Time, origin, expression string) error {
+	schedule, e := cron.ParseStandard(expression)
+	if e != nil {
 		return e
 	}
-	if p.Scheduled {
-		schedule, e := cron.ParseStandard(p.Schedule)
-		if e != nil {
+	setDue := func(at time.Time) error {
+		if at.IsZero() {
+			return kube.E(400, "Backup schedule has no future occurrence.")
+		}
+		return d.db.Update(func(t state.Tx) error { return setBackupDue(t, at) })
+	}
+	if due.IsZero() {
+		due = schedule.Next(now.Truncate(time.Minute).Add(-time.Second))
+		if e = setDue(due); e != nil {
 			return e
 		}
-		setDue := func(at time.Time) error {
-			if at.IsZero() {
-				return kube.E(400, "Backup schedule has no future occurrence.")
-			}
-			return d.db.Update(func(t state.Tx) error { return setBackupDue(t, at) })
-		}
-		if due.IsZero() {
-			due = schedule.Next(now.Truncate(time.Minute).Add(-time.Second))
-			if e = setDue(due); e != nil {
-				return e
-			}
-		}
-		if !now.Before(due) && (!d.retryDue.Equal(due) || !now.Before(d.retryAfter)) {
-			// Persist the occurrence before writing, and advance only after a verified
-			// archive. The name is stable if the process exits between those two writes.
-			d.retryDue, d.retryAfter = due, now.Add(5*time.Minute)
-			name := backupFilename(due, deskDigest([]byte(origin))[:32])
-			if info, err := os.Lstat(filepath.Join(d.dir(), name)); os.IsNotExist(err) {
-				if _, e = d.writeBackup(now, name); e != nil {
-					return e
-				}
-			} else if err != nil {
-				return err
-			} else if !d.validUpgradeBackup(name) {
-				return state.ErrArchive
-			} else if e = d.acknowledgeBackup(info.ModTime().UTC().Format(time.RFC3339)); e != nil {
-				return e
-			}
-			if e = setDue(schedule.Next(now)); e != nil {
-				return e
-			}
-			d.retryDue = time.Time{}
-		}
 	}
-	if !clean {
-		return nil
+	if !now.Before(due) && (!d.retryDue.Equal(due) || !now.Before(d.retryAfter)) {
+		// Persist the occurrence before writing, and advance only after a verified
+		// archive. The name is stable if the process exits between those two writes.
+		d.retryDue, d.retryAfter = due, now.Add(5*time.Minute)
+		name := backupFilename(due, deskDigest([]byte(origin))[:32])
+		if info, err := os.Lstat(filepath.Join(d.dir(), name)); os.IsNotExist(err) {
+			if _, e = d.writeBackup(now, name); e != nil {
+				return e
+			}
+		} else if err != nil {
+			return err
+		} else if !d.validUpgradeBackup(name) {
+			return state.ErrArchive
+		} else if e = d.acknowledgeBackup(info.ModTime().UTC().Format(time.RFC3339)); e != nil {
+			return e
+		}
+		if e = setDue(schedule.Next(now)); e != nil {
+			return e
+		}
+		d.retryDue = time.Time{}
 	}
+	return nil
+}
+
+func (d *Desk) cleanupDesk(now time.Time, p client.DeskPolicy) error {
 	if e := d.db.Update(func(t state.Tx) error { return prune(t, p, now) }); e != nil {
 		return e
 	}
@@ -714,19 +737,19 @@ func (d *Desk) maintain(ctx context.Context) {
 	for ctx.Err() == nil {
 		now := time.Now()
 		clean := !now.Before(nextCleanup)
-		err := d.cycle(now, clean)
-		switch {
-		case errors.Is(err, errMaintenanceBusy):
-			// Keep cleanup due for the next tick without reporting contention as a failure.
-		case err != nil:
+		scheduledErr, cleanupErr := d.maintenanceCycle(now, clean)
+		if !errors.Is(scheduledErr, errMaintenanceBusy) {
 			if clean {
-				nextCleanup = now.Add(5 * time.Minute)
+				nextCleanup = now.Add(time.Hour)
+				if cleanupErr != nil {
+					nextCleanup = now.Add(5 * time.Minute)
+				}
 			}
-			d.db.Update(func(t state.Tx) error {
-				return t.Put(state.Meta, "error", []byte("Maintenance failed. Check the backup key, free space and volume permissions."))
-			})
-		case clean:
-			nextCleanup = now.Add(time.Hour)
+			if scheduledErr != nil || cleanupErr != nil {
+				d.db.Update(func(t state.Tx) error {
+					return t.Put(state.Meta, "error", []byte("Maintenance failed. Check the backup key, free space and volume permissions."))
+				})
+			}
 		}
 		select {
 		case <-ctx.Done():

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +18,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
+
+// Most maintenance fixtures require both jobs to succeed.
+func (d *Desk) cycle(now time.Time, clean bool) error {
+	return errors.Join(d.maintenanceCycle(now, clean))
+}
 
 func TestMaintenanceRetriesSkippedCleanup(t *testing.T) {
 	for _, busy := range []bool{true, false} {
@@ -470,6 +476,69 @@ func BenchmarkRemoteReconcile(b *testing.B) {
 				if j.Status.Count != count || len(j.Status.Backups) != 100 || j.Status.Backups[0].Name != j.Status.VerifiedFile {
 					b.Fatal("incomplete or unsorted inventory")
 				}
+			}
+		})
+	}
+}
+
+func TestMaintenancePrunesDuringBackupFailure(t *testing.T) {
+	t.Setenv("CLUSTERDESK_BACKUP_ENABLED", "true")
+	t.Setenv("CLUSTERDESK_BACKUP_SCHEDULE", "0 * * * *")
+	synctest.Test(t, func(t *testing.T) {
+		d := deskFixture(t).Desk
+		old := time.Now().AddDate(-2, 0, 0)
+		previous, err := d.saveBackup(old)
+		deskOK(t, err)
+		path := filepath.Join(d.dir(), previous.Name)
+		deskOK(t, os.Chtimes(path, old, old))
+		d.keyFile = ""
+		deskOK(t, d.db.Update(func(tx state.Tx) error {
+			return putRecord(tx, state.Activity, "expired", ActivityEntry{Time: old})
+		}))
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go d.maintain(ctx)
+		synctest.Wait()
+		time.Sleep(10 * time.Minute)
+		cancel()
+		synctest.Wait()
+		deskOK(t, d.db.View(func(tx state.Tx) error {
+			if tx.Get(state.Meta, "error") == nil || tx.Get(state.Meta, "next") == nil {
+				t.Fatal("lost failed schedule or retry")
+			}
+			if tx.Get(state.Activity, "expired") != nil {
+				t.Error("failed schedule prevented history cleanup across retries")
+			}
+			return nil
+		}))
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal("lost previous copy while recovery key was unavailable")
+		}
+	})
+}
+
+func TestRemoteS3RejectsMissingOrForeignKeys(t *testing.T) {
+	for _, key := range []string{"", "<Key/>", "<Key>other/desk-a</Key>", "<Key>lab/unrelated</Key>"} {
+		t.Run(key, func(t *testing.T) {
+			s, b, now := remoteFixture(t)
+			d := s.Desk
+			first, err := d.saveBackup(now)
+			deskOK(t, err)
+			previous := remoteRun(t, d, now, false, true)
+			listing := archivePages(t, func(w io.Writer, token string) {
+				if token == "" {
+					archiveXML(w, "desk-20200101T000000Z-00000000000000000000000000000001.cdesk", "tag")
+					io.WriteString(w, "<IsTruncated>true</IsTruncated><NextContinuationToken>more</NextContinuationToken>")
+					return
+				}
+				fmt.Fprintf(w, "<Contents>%s<Size>8</Size><ETag>tag</ETag></Contents><IsTruncated>false</IsTruncated>", key)
+			})
+			d.remote.bucket = clippedInventory{b, listing}
+			status := remoteRun(t, d, now.AddDate(0, 0, 32), false, false)
+			j, err := d.journal()
+			deskOK(t, err)
+			if status.CheckedAt != previous.CheckedAt || j.Owned[first.Name] == "" || b.deletes != 0 || b.reads != 1 {
+				t.Fatal("incomplete listing changed ownership, inventory or recovery evidence")
 			}
 		})
 	}

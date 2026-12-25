@@ -153,6 +153,7 @@ func (s *Server) deskRemote(w http.ResponseWriter, r *http.Request, _ *http.Clie
 	d := s.Desk
 	remote := d.remote
 	if remote == nil {
+		rejectBackupBody(w, r)
 		return kube.E(409, "Configure an S3 destination in the deployment first.")
 	}
 	var p client.RemotePolicy

@@ -160,3 +160,37 @@ func TestCancelledBackupUpdateRollsBack(t *testing.T) {
 		return nil
 	}))
 }
+
+func TestRejectedBackupBodyDoesNotBlockResponse(t *testing.T) {
+	for _, tc := range []struct{ reason, method, path string }{
+		{"busy", "POST", "restore/review"},
+		{"missing key", "POST", "restore/apply"},
+		{"no destination", "PUT", "remote"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			s := deskFixture(t)
+			switch tc.reason {
+			case "busy":
+				s.Desk.restoreMu.Lock()
+				defer s.Desk.restoreMu.Unlock()
+			case "missing key":
+				s.Desk.keyFile = ""
+			}
+			srv := httptest.NewServer(s.Handler())
+			defer srv.Close()
+			c, err := net.DialTimeout("tcp", srv.Listener.Addr().String(), time.Second)
+			deskOK(t, err)
+			defer c.Close()
+			// net/http may drain a short body after ServeHTTP returns. Require
+			// both the error response and connection close without sending more.
+			deskOK(t, c.SetDeadline(time.Now().Add(2*time.Second)))
+			_, err = fmt.Fprintf(c, "%s /api/v1/desk/%s HTTP/1.1\r\nHost: localhost\r\nX-ClusterDesk-Request: 1\r\nContent-Length: 10\r\n\r\n{", tc.method, tc.path)
+			deskOK(t, err)
+			reply, err := io.ReadAll(c)
+			deskOK(t, err)
+			if !bytes.HasPrefix(reply, []byte("HTTP/1.1 409 ")) {
+				t.Fatalf("missing rejection response: %q", reply)
+			}
+		})
+	}
+}
