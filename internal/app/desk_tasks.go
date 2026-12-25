@@ -232,7 +232,7 @@ func (s *Server) runPower(ctx context.Context) {
 	}
 }
 
-// Ten waves leave 50 seconds of a five-minute review for wakeup and
+// Even with all five slots timing out ten times, allow 50 seconds of a five-minute review for wakeup and
 // bookkeeping. Admission includes observations. Drain older larger queues
 // without dropping records. Pending keys are already in submission order.
 const (

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/pem"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -249,5 +250,49 @@ func TestListenerFailureWaitsForAcceptedWrite(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("handler did not drain")
+	}
+}
+
+func TestShutdownCancelsStalledWriteAndWaitsForCleanup(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	started, finished := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			close(started)
+			<-r.Context().Done()
+			time.Sleep(20 * time.Millisecond)
+			close(finished)
+		}), "", "", false)
+	}()
+	go func() {
+		res, err := http.Post("http://"+ln.Addr().String()+"/action", "application/json", nil)
+		if err == nil {
+			res.Body.Close()
+		}
+	}()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("request did not start")
+	}
+	stop()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected deadline, got %v", err)
+		}
+		select {
+		case <-finished:
+		default:
+			t.Fatal("server returned before handler cleanup")
+		}
+	case <-time.After(22 * time.Second):
+		t.Fatal("server did not stop")
 	}
 }
