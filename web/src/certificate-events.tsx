@@ -14,16 +14,18 @@ type Event = {
   description: string;
 };
 export function CertificateEvents({
+  namespace,
   items,
   revision,
   now,
 }: {
+  namespace: string;
   items: Certificate[];
   revision: number;
   now: number;
 }) {
   const { observed } = useCertificateHealth();
-  const activity = useActivityHistory("certificates", revision);
+  const activity = useActivityHistory("certificates", revision, namespace);
   const rows: Event[] = [],
     visible = new Map(items.filter((c) => c.uid).map((c) => [c.uid, c]));
   for (const c of items) {

@@ -54,10 +54,12 @@ function schedulingGroup(node: Entry, rows: ReturnType<typeof join>) {
   const f = node.fields;
   if (f["condition.Ready"] === "False") return "down";
   if (f["condition.Ready"] !== "True") return "unknown";
-  if (f.allowScheduling !== "true" || f["condition.Schedulable"] === "False")
+  if (f.allowScheduling === "false" || f["condition.Schedulable"] === "False")
     return "disabled";
   if (!rows) return "unknown";
   if (rows.every(row => row.disabled)) return "disabled";
+  if (f.allowScheduling !== "true" || f["condition.Schedulable"] !== "True")
+    return "unknown";
   return rows.some(row => row.ready) ? "schedulable" : "unknown";
 }
 
@@ -112,9 +114,7 @@ export function diskInventory(nodes: { complete: boolean; items: Entry[] }) {
         ready: typeof status?.Ready === "string" ? status.Ready : undefined,
         engine: disk.diskType === "filesystem" ? "V1 · Filesystem" :
           disk.diskType === "block" ? "V2 · Block" : "Other media",
-        schedulable: ready && node.fields.allowScheduling === "true" &&
-          node.fields["condition.Ready"] === "True" &&
-          node.fields["condition.Schedulable"] === "True",
+        schedulable: ready && evidence.group === "schedulable",
       });
     }
     if (local.length !== rows.length) {

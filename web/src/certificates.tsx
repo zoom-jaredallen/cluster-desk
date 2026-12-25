@@ -502,6 +502,7 @@ function CertificateDirectory({
       {query.get("tab") === "history" ? (
         <Suspense fallback={<p role="status">Loading history…</p>}>
           <CertificateEvents
+            namespace={namespace}
             items={items}
             now={now}
             revision={revision + tick}

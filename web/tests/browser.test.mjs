@@ -9295,7 +9295,7 @@ test("certificate history includes only actions bound to a visible object identi
     state: "available",
     items: [{ ...certificate, lastFailureTime: entry.time }],
   });
-  await reply("activity?category=certificates&limit=100", {
+  const history = {
     next: "older",
     items: [
       entry,
@@ -9306,17 +9306,28 @@ test("certificate history includes only actions bound to a visible object identi
         actor: "other-user",
       },
     ],
+  };
+  const requests = [];
+  await page.route("**/api/v1/activity?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(Object.fromEntries(params));
+    return params.has("cursor")
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: history });
   });
   await page.goto(base + "/#/certificates?namespace=lab&tab=history");
   await page.getByText(/HTTP 200 · operator/).waitFor();
   assert.equal(await page.getByText(/other-user/).count(), 0);
   await page.getByText("Last reported issuance failure").waitFor();
-  await page.route("**/api/v1/activity?*cursor=older", (route) =>
-    route.fulfill({ status: 503, json: {} }),
-  );
   await page.getByRole("button", { name: "Load older activity" }).click();
   await page.getByText(/activity is unavailable/).waitFor();
   await page.getByText("Last reported issuance failure").waitFor();
+  const scoped = { category: "certificates", limit: "100", namespace: "lab" };
+  assert.deepEqual(requests, [scoped, { ...scoped, cursor: "older" }]);
+  await reply("certificates", { state: "available", items: [certificate] });
+  await page.goto(base + "/#/certificates?tab=history");
+  await page.getByText(/HTTP 200 · operator/).waitFor();
+  assert.deepEqual(requests.at(-1), { category: "certificates", limit: "100" });
 });
 
 test("RC19 explorer, saved views, inspector, direct links and stale identities", async (t) => {

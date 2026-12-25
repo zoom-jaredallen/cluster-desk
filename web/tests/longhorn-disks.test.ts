@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocation, diskInventory } from "../src/longhorn-disks.ts";
+import { allocation, diskInventory, nodeGroup } from "../src/longhorn-disks.ts";
 
 const disk = { storageReserved: "10", allowScheduling: "true", diskType: "filesystem" };
 const state = {
@@ -46,6 +46,26 @@ test("desired disks supply exact space and per-engine allocation without retired
   assert.deepEqual(totals?.get("V2 · Block"), {
     capacity: 100, disabled: 100, headroom: 0, above: 0,
   });
+});
+
+test("node filters and allocation require confirmed scheduling even with a ready disk", () => {
+  for (const [fields, group] of [
+    [{ "condition.Schedulable": "True" }, "schedulable"],
+    [{ "condition.Schedulable": "False" }, "disabled"],
+    [{ "condition.Schedulable": "Unknown" }, "unknown"],
+    [{ "condition.Schedulable": undefined }, "unknown"],
+    [{ allowScheduling: "false" }, "disabled"],
+    [{ allowScheduling: undefined }, "unknown"],
+  ] as const) {
+    const item = node("host", fields);
+    const { physical, byNode } = diskInventory({ complete: true, items: [item] });
+    assert.equal(nodeGroup(item), group);
+    assert.equal(byNode.get("host")?.group, group);
+    assert.ok(physical);
+    assert.equal(physical.total, 100);
+    const totals = allocation(physical, 150, 25)?.get("V1 · Filesystem");
+    assert.equal(totals?.headroom, group === "schedulable" ? 60 : 0);
+  }
 });
 
 test("incomplete or impossible evidence suppresses both totals and leaves independent nodes usable", () => {
