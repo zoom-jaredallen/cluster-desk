@@ -625,9 +625,13 @@ export function guidedTests(test, fixture, base) {
         plans = 0,
         reads = 0,
         stale = true;
-      await page.route("**/api/v1/activity", (r) =>
-        r.fulfill({ json: { items: [] } }),
-      );
+      await page.route("**/api/v1/activity?*", (r) => {
+        const query = new URL(r.request().url()).searchParams;
+        assert.equal(query.get("category"), "marketplace");
+        assert.equal(query.get("limit"), "100");
+        if (denied) assert.equal(query.get("namespace"), ns);
+        return r.fulfill({ json: { items: [] } });
+      });
       await page.route("**/api/v1/session", (r) =>
         r.fulfill({
           json: {
