@@ -15,6 +15,8 @@ Use the [review template](../../.github/pull_request_template.md) for contributi
 
 See the [App Marketplace design and delivery plan](app-marketplace.md) for application templates, UI reviews, the official catalog and phased qualification.
 
+The [RC92 review](rc92-post-release-review.md) and [RC93–95 plan and Pi5 results](rc93-95-foundation.md) cover data protection, observation reliability and resource use.
+
 See the [performance and reliability plan](performance-reliability.md) for RC76 budgets, regression checks and small-node qualification. The [follow-up plan and Pi5 measurements](performance-after-rc76.md) cover scoped refreshes, inventory allocations, Marketplace reads and pagination. See the [RC86 through RC88 plan](rc86-88-quality.md) for the next ten improvements.
 
 ## Project roles

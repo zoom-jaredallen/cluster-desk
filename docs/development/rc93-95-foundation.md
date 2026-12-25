@@ -31,6 +31,8 @@ Reject missed cycles, workload identity changes, restarts, throttling, pressure,
 - Use one validated projection for Longhorn disk totals. Measure search index rebuilds and avoid rebuilding on unrelated renders while preserving freshness, keyboard order and lazy release on close.
 - Repeat combined tests and Discover comparisons. Record unresolved risks and evidence for each candidate before any future promotion.
 
+## Qualification record
+
 ### RC93 evidence on Pi5
 
 Private build `be9418759c2a`, image `sha256:737faa4f8faaa27f155e6f654e3c48de180d4adf5102cb92bca7d352d0545b1d`, Helm revision 18. The combined development suite passed, including 335 main Chromium cases. Twelve Discover captures matched RC92 byte for byte. The original failed-start, older-writer and retention probes passed. Twelve isolated database handoff steps with the actual RC91, RC92 and RC93 writers verified restart observation and completion. The six rendered resources matched after accounting for version and private digest. Optional controller and failure cases used fixtures.
@@ -59,3 +61,35 @@ For console-managed Helm upgrades, active Longhorn work blocks review and backup
 Rollback to RC92 revision 23 passed twelve authenticated journeys before the next deployment. RC94 `fdf558a` (private image `sha256:7e336d7c5a737ac86d49262e176c99f05014d2d5e915680f82e46aa8edae2863`) then passed the development suite with 81 unit tests, 339 main browser cases and unchanged Discover captures. Focused tests reproduced truncated and malformed VM task results, stale certificate results after a grant change, missing Longhorn volume reads and an outdated upgrade approval. Fixtures exercised optional workspaces. Older installed certificate workspace packages need the updated code for the scope fix.
 
 Revision 24 passed the Pi5 checks and twelve fresh authenticated journeys. It made 316 reads with 117 ms p95 per step. Dashboard, reconnect and Discover medians were 57.5, 59.5 and 27.5 ms. The working set was 19.83 MiB immediately afterwards and 14.79 MiB after 142 seconds of rest, within the RC92 repeat range. This is a short comparison only. It cannot settle the longer idle and startup differences seen on RC93.
+
+### RC95 results and rollback decision
+
+Private build `d5c2ea6`, image `sha256:b52a576c5c757284ccf10ca2a19df2d13be72761b2e8ab0608894fb0d3d1bc2b`. The initial suite caught an obsolete Activity URL in the guided recovery fixture. After checking the category, page size and namespace in that fixture, the complete development rerun passed. It included the Go race suite, contracts, 84 web unit tests, 340 main browser cases, certificate and developer journeys, and twelve unchanged Discover screenshots.
+
+**Activity.** New tokens use the visible timestamp to locate a group of records. The server verifies the exact anchor against current access and filters. A removed anchor requires a refresh. Existing opaque cursors still work via one scan. Dense rows sharing a timestamp and sparse matches can require additional reads. Marketplace and certificate history request 100 matching entries at a time and offer older entries on demand. The unpaged API remains available. PKI traces and security group history include up to 100 matching actions and warn when limited or unavailable. Registry and provider evidence remain independently visible.
+
+The local Go 1.26.4 bbolt benchmark used 10,000 records with 100 matches per page. Each figure is the median of three five-iteration means, excluding seeding and HTTP. The isolated cursor change measured 0.150 ms on dense page 100. The table uses the integrated candidate with the history filters. Small timing differences on the first page can reflect host load. Allocation counts are per read and do not measure process memory.
+
+| Page | RC94 ms | RC95 ms | RC94 bytes | RC95 bytes |
+|---|---:|---:|---:|---:|
+| Dense 1 | 0.153 | 0.246 | 59,099 | 59,387 |
+| Dense 100 | 20.173 | 0.223 | 7,266,739 | 59,363 |
+| One match in ten, page 1 | 1.612 | 1.632 | 451,785 | 452,073 |
+| One match in ten, page 10 | 15.116 | 1.404 | 4,602,310 | 448,128 |
+
+**Search and storage.** In a 5,000-VM Chromium fixture the same open, redraws, session check, inventory replacement and reopen produced 15 search index builds on RC94 and three on RC95. Keyboard navigation reached the replacement VM. Longhorn now uses one disk projection for totals and placement. A fixture reporting 961 GiB free out of 960 GiB no longer produces credible-looking totals. Missing, unsafe and negative readings are covered as well.
+
+**Pi5.** Each row is a fresh deployment with twelve authenticated browser journeys, followed by a working-set sample and another after 142 seconds of rest. API reads exclude sign-in and the opening smoke check. These short runs have a different cadence from the two-hour observer.
+
+| Helm revision | Build | Reads | Step p95, ms | End of activity, MiB | After rest, MiB |
+|---|---|---:|---:|---:|---:|
+| 24 | RC94 | 316 | 117 | 19.83 | 14.79 |
+| 25 | RC95 | 291 | 126 | 18.77 | 16.44 |
+| 26 | RC94 | 343 | 137 | 20.32 | 14.43 |
+| 27 | RC95 | 304 | 112 | 19.80 | 16.45 |
+
+The live Marketplace History view requested the expected category and limit. Two single-row Activity pages matched one two-row request. Reusing a cursor with another category returned HTTP 409. Pi5 had one matching Marketplace record and no certificate events. Populated certificate history, failure handling, large inventories and Longhorn measurements used fixtures.
+
+**Decision.** RC95 used fewer requests in both pairs. Latency varied in both directions. Its idle working set was higher by 1.66 and 2.02 MiB, even though both candidates met the absolute budget. The second RC95 idle sample included 15.76 MiB anonymous memory with no file cache charged to the container. These observations do not establish a leak or identify its cause. Keep RC95 off the shared release path. Before retrying, compare heap profiles on disposable databases of equal size after the same authentication and Activity sequence. Isolate the cursor and history changes from the web bundle. Repeat the paired idle readings before a longer soak.
+
+Pi5 was restored to the exact RC94 image at Helm revision 28. The final twelve authenticated journeys passed with 317 reads, 118 ms step p95 and 14.79 MiB after rest (14.09 MiB anonymous). The deployment identity, bound storage, ingress and catalog matched the earlier RC94 deployment. Other pods and their restart counts were unchanged. No Kubelab deployment, public release or change to automatic application upgrades was made.
