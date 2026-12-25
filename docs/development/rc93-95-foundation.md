@@ -53,3 +53,9 @@ Four additional fresh deployments alternated RC92 and RC93 with twelve closely s
 ### RC94 upgrade policy
 
 For console-managed Helm upgrades, active Longhorn work blocks review and backup. After 24 hours an acknowledged request with no final observation becomes Unknown and stops blocking. If a submission is interrupted for 15 minutes or its acknowledgement is lost, verify the outcome in Longhorn before choosing Upgrade. This confirmation acknowledges the uncertainty for that upgrade only. The review and final backup check bind the confirmation to the same set of retained receipts. A changed set requires another review. The warning discloses no resource names or actors. The check reads the local journal, requires no provider access, never resends commands and does not change the Unknown outcome. Normal task retention still applies. GitOps proposals remain subject to operator review before merge.
+
+### RC94 evidence on Pi5
+
+Rollback to RC92 revision 23 passed twelve authenticated journeys before the next deployment. RC94 `fdf558a` (private image `sha256:7e336d7c5a737ac86d49262e176c99f05014d2d5e915680f82e46aa8edae2863`) then passed the development suite with 81 unit tests, 339 main browser cases and unchanged Discover captures. Focused tests reproduced truncated and malformed VM task results, stale certificate results after a grant change, missing Longhorn volume reads and an outdated upgrade approval. Fixtures exercised optional workspaces. Older installed certificate workspace packages need the updated code for the scope fix.
+
+Revision 24 passed the Pi5 checks and twelve fresh authenticated journeys. It made 316 reads with 117 ms p95 per step. Dashboard, reconnect and Discover medians were 57.5, 59.5 and 27.5 ms. The working set was 19.83 MiB immediately afterwards and 14.79 MiB after 142 seconds of rest, within the RC92 repeat range. This is a short comparison only. It cannot settle the longer idle and startup differences seen on RC93.
