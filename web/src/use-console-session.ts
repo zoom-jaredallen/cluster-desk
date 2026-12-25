@@ -17,6 +17,8 @@ export function useConsoleSession(revision: number) {
   const session = useData<Identity>(
     "/api/v1/session",
     revision + sessionRevision,
+    undefined,
+    12_000,
   );
   // Built-in accounts sign in inside the shell. Remember how a session ended.
   const [ended, setEnded] = useState<SignInNotice>(() => {

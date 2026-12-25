@@ -85,10 +85,8 @@ import type { Page } from "./model";
 // Tool buttons and their portal tooltips are shared across workspaces.
 import "./vm-toolbar.css";
 import "./style.css";
-import type {
-  Capabilities,
-  ActivityReport,
-} from "./api/generated";
+import type { Capabilities } from "./api/generated";
+import { useActivityRead } from "./activity-history";
 import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
@@ -105,7 +103,7 @@ import { Appearance, AppearanceProvider } from "./appearance";
 import { useBrand } from "./brand";
 import { Boxes as ClusterIcon } from "lucide-react";
 import { useUpdateNotice } from "./update-notice";
-import { workspace } from "./workspace-host";
+import { workspace, WorkspaceBoundary } from "./workspace-host";
 function onDemand<T extends object>(
   load: () => Promise<{ default: import("react").ComponentType<T> }>,
 ) {
@@ -351,7 +349,7 @@ function Console({ loginState, revision, setRev }: {
     : undefined;
   const store = page === "marketplace" || page === "apps";
   const activityPage = page === "activity";
-  const activity = useData<ActivityReport>(
+  const activity = useActivityRead(
     enabled && activityPage ? "/api/v1/activity" : "",
     revision + sessionRevision, readScope,
   );
@@ -1012,6 +1010,7 @@ function Console({ loginState, revision, setRev }: {
           </header>
         )}
         <main data-page={page} id="main" tabIndex={-1}>
+          <WorkspaceBoundary key={page}>
           {passwordLogin && session.data ? (
             handover.length > 0 ? (
               <Handover
@@ -1692,6 +1691,7 @@ function Console({ loginState, revision, setRev }: {
               ) : null}
             </HeaderTarget.Provider>
           )}
+          </WorkspaceBoundary>
         </main>
       </div>
       {enabled && !moduleMissing && sheet?.type === "pools" && (

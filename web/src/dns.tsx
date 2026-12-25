@@ -4,7 +4,6 @@ import { Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
-  ActivityReport,
   DNSDestination,
   DNSDestinations,
   DNSIntent,
@@ -20,6 +19,7 @@ import {
 } from "./components";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
+import { useActivityRead } from "./activity-history";
 import { useRecords } from "./dns-api";
 import {
   audience,
@@ -126,7 +126,7 @@ function History({ row, revision }: { row: DNSRecord; revision: number }) {
     namespace: row.namespace ?? "",
     limit: "10",
   });
-  const log = useData<ActivityReport>("/api/v1/activity?" + query, revision);
+  const log = useActivityRead("/api/v1/activity?" + query, revision);
   // Older servers can return the entire visible log.
   const entries =
     log.data?.items?.filter(

@@ -16,6 +16,134 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
   const recheck = (page) =>
     page.evaluate(() => window.dispatchEvent(new Event("clusterdesk-session-expired")));
 
+  const audit = {
+    action: "POST /api/v1/extensions/review", namespace: "lab",
+    requestId: "audit-1", actor: "operator", resource: "private-viewer",
+    time: "2026-12-12T05:00:02Z", status: 200,
+  };
+
+  test("Activity rejects malformed nested viewer evidence and recovers on retry", async t => {
+    const { page } = await fixture(t);
+    const bad = { ...audit, extension: {
+      action: "remove", signer: "test", baseRevision: "old", targetRevision: "new",
+      current: {
+        name: "sample", enabled: true, verified: true, version: "v1", digest: "abc",
+        permissions: [{ group: "test", version: "v1", resource: "samples", verb: "list", columns: null }],
+      },
+    }};
+    let reads = 0;
+    await page.route("**/api/v1/activity", r =>
+      r.fulfill({ json: { items: [++reads === 1 ? bad : audit] } }));
+    await page.goto(base() + "/#/activity");
+    const alert = page.getByRole("alert").filter({ hasText: "Activity is incomplete" });
+    await alert.getByRole("button", { name: "Retry" }).click();
+    await page.getByText(audit.resource + " · lab", { exact: true }).waitFor();
+    assert.equal(reads, 2);
+  });
+
+  test("Marketplace history stops a longer cursor cycle and purges rows after denial", async t => {
+    const { page } = await fixture(t);
+    const cursors = [];
+    await page.route("**/api/v1/activity?*", r => {
+      cursors.push(new URL(r.request().url()).searchParams.get("cursor"));
+      if (cursors.length === 5) return r.fulfill({ status: 403, json: {} });
+      return r.fulfill({ json: {
+        items: [{ ...audit, requestId: "review-" + cursors.length }],
+        next: cursors.length === 2 ? "second" : "first",
+      } });
+    });
+    await page.goto(base() + "/#/marketplace?view=history");
+    const older = page.getByRole("button", { name: "Load older activity" });
+    await older.click();
+    await page.locator(".activity-list li").nth(1).waitFor();
+    await older.click();
+    await page.getByRole("alert").filter({ hasText: "Activity is incomplete" }).waitFor();
+    assert.equal(await older.count(), 0);
+    await page.getByRole("button", { name: "Refresh", exact: true }).first().click();
+    await older.click();
+    await page.getByRole("alert").filter({ hasText: "403" }).waitFor();
+    assert.equal(await page.getByText(audit.resource).count(), 0);
+    assert.deepEqual(cursors, [null, "first", "second", null, "first"]);
+  });
+
+  test("changing history scope aborts the older page and drops previous evidence", async t => {
+    const { page } = await fixture(t);
+    const queries = [];
+    await page.route("**/api/v1/activity?*", r => {
+      const params = new URL(r.request().url()).searchParams;
+      queries.push([params.get("namespace"), params.get("cursor")]);
+      if (params.has("cursor")) return;
+      return r.fulfill({ json: params.get("namespace") === "lab"
+        ? { items: [audit], next: "old" } : { items: [] } });
+    });
+    await page.goto(base() + "/#/marketplace?view=history&namespace=lab");
+    await page.getByText(audit.resource + " · lab").waitFor();
+    const older = page.waitForRequest("**/api/v1/activity?*cursor=old");
+    await page.getByRole("button", { name: "Load older activity" }).click();
+    const inFlight = await older;
+    const aborted = page.waitForEvent("requestfailed", r => r === inFlight);
+    await page.goto(base() + "/#/marketplace?view=history&namespace=other");
+    await aborted;
+    await page.getByText("No recorded requests in this scope.").waitFor();
+    assert.equal(await page.getByText(audit.resource).count(), 0);
+    assert.deepEqual(queries, [["lab", null], ["lab", "old"], ["other", null]]);
+  });
+
+  test("stalled session and Activity GETs release queued refreshes without writes", async t => {
+    const { page } = await fixture(t);
+    // Shorten only the explicit read deadline. Keep native fetch cancellation.
+    await page.addInitScript(() => {
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      AbortSignal.timeout = ms => timeout(ms === 12000 ? 750 : ms);
+    });
+    const methods = [];
+    page.on("request", r => {
+      if (new URL(r.url()).pathname.startsWith("/api/")) methods.push(r.method());
+    });
+    let sessions = 0, history = 0;
+    await page.route("**/api/v1/session", r => {
+      if (++sessions === 1) return;
+      return r.fulfill({ json: identity });
+    });
+    await page.route("**/api/v1/activity", r => {
+      if (++history === 1) return;
+      return r.fulfill({ json: { items: [audit] } });
+    });
+    const sessionAbort = page.waitForEvent("requestfailed", r => r.url().endsWith("/api/v1/session"));
+    const sessionStart = page.waitForRequest("**/api/v1/session");
+    await page.goto(base() + "/#/activity");
+    await sessionStart;
+    const historyStart = page.waitForRequest("**/api/v1/activity");
+    await recheck(page);
+    const [, first] = await Promise.all([sessionAbort, historyStart]);
+    const historyAbort = page.waitForEvent("requestfailed", r => r === first);
+    await recheck(page);
+    await historyAbort;
+    await page.getByText(audit.resource + " · lab", { exact: true }).waitFor();
+    assert.equal(sessions, 3);
+    assert.equal(history, 2);
+    assert.ok(methods.every(method => method === "GET"));
+  });
+
+  test("failed built-in route keeps navigation across repeated failures and reload", async t => {
+    const { page } = await fixture(t);
+    await page.route("**/api/v1/activity", r => r.fulfill({ json: { items: [audit] } }));
+    const chunk = /\/assets\/activity-[\w-]+\.js$/;
+    await page.route(chunk, r => r.fulfill({ status: 404, body: "" }));
+    await page.goto(base() + "/#/activity");
+    const reload = page.getByRole("alert").getByRole("button", { name: "Reload" });
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    await reload.waitFor();
+    await nav.getByRole("link", { name: "Dashboard" }).click();
+    await page.getByText("Node metrics unavailable").first().waitFor({ state: "attached" });
+    await nav.getByRole("link", { name: "Activity" }).click();
+    await reload.waitFor();
+    await page.unroute(chunk);
+    await reload.click();
+    await page.getByText(audit.resource + " · lab", { exact: true }).waitFor();
+    assert.equal(await reload.count(), 0);
+  });
+
   test("grant change discards displayed claims and aborts a late read for the same actor", async t => {
     const { page } = await fixture(t);
     let admin = true, reads = 0;

@@ -76,8 +76,8 @@ async function load(id: string) {
 }
 // Loading and rendering can fail independently. Keep recovery in the shell,
 // outside the workspace and any dialogs it creates.
-class WorkspaceBoundary extends react.Component<{
-  label: string;
+export class WorkspaceBoundary extends react.Component<{
+  label?: string;
   children: react.ReactNode;
 }> {
   state = { failed: false };
@@ -88,9 +88,18 @@ class WorkspaceBoundary extends react.Component<{
     if (!this.state.failed) return this.props.children;
     return (
       <section role="alert">
-        <h2>{this.props.label} workspace unavailable</h2>
-        <p>Check the workspace in Marketplace → Infrastructure and reload.</p>
-        <a href="#/marketplace">Open Marketplace</a>{" "}
+        {this.props.label ? (
+          <>
+            <h2>{this.props.label} workspace unavailable</h2>
+            <p>Check the workspace in Marketplace → Infrastructure and reload.</p>
+            <a href="#/marketplace">Open Marketplace</a>{" "}
+          </>
+        ) : (
+          <>
+            <h2>Page unavailable</h2>
+            <p>Reload to try again or open another page.</p>
+          </>
+        )}
         <button onClick={() => location.reload()}>Reload</button>
       </section>
     );
