@@ -1639,6 +1639,7 @@ export type SGState = {
   blockers: Array<string>;
   token: string;
   expires: number;
+  historyWarning?: string;
   history?: Array<SGHistory>;
   schedule?: SGSchedule;
 };

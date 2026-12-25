@@ -44,6 +44,9 @@ type Tx interface {
 	Each(bucket string, visit func(string, []byte) error) error
 	EachPrefix(bucket, prefix string, visit func(string, []byte) error) error
 	Newest(bucket string, visit func(string, []byte) bool)
+	// NewestBefore visits keys in descending order, strictly below before.
+	// An empty bound starts at the newest key.
+	NewestBefore(bucket, before string, visit func(string, []byte) bool)
 	Put(bucket, key string, value []byte) error
 	Delete(bucket, key string) error
 }
@@ -75,15 +78,39 @@ func (t transaction) EachPrefix(b, prefix string, visit func(string, []byte) err
 }
 
 func (t transaction) Newest(b string, visit func(string, []byte) bool) {
+	t.NewestBefore(b, "", visit)
+}
+
+func (t transaction) NewestBefore(b, before string, visit func(string, []byte) bool) {
 	c := t.b(b).Cursor()
-	for k, v := c.Last(); k != nil; k, v = c.Prev() {
+	var k, v []byte
+	if before != "" {
+		k, _ = c.Seek([]byte(before))
+	}
+	if k == nil {
+		k, v = c.Last()
+	} else {
+		k, v = c.Prev()
+	}
+	for ; k != nil; k, v = c.Prev() {
 		if !visit(string(k), v) {
 			return
 		}
 	}
 }
 func (t ramTx) Newest(b string, visit func(string, []byte) bool) {
-	for _, k := range slices.Backward(slices.Sorted(maps.Keys(t.data[b]))) {
+	t.NewestBefore(b, "", visit)
+}
+
+func (t ramTx) NewestBefore(b, before string, visit func(string, []byte) bool) {
+	var keys []string
+	for k := range t.data[b] {
+		if before == "" || k < before {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	for _, k := range slices.Backward(keys) {
 		if !visit(k, t.Get(b, k)) {
 			return
 		}

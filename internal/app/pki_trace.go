@@ -147,10 +147,11 @@ func (s *Server) pkiTrace(w http.ResponseWriter, r *http.Request, h *http.Client
 	report.CertificateVersion = cert.ResourceVersion
 	_, report.Source, report.Url, report.Revision = pkiSource(ctx, c, cert, s.pkiSourceAccess(r))
 	if s.Activity != nil {
-		for _, e := range s.Activity.list(s.principal(r).actor, s.allNamespaceAdmin(r)) {
-			if e.CertificateUID != string(cert.UID) || e.Namespace != ns || e.Resource != name {
-				continue
-			}
+		entries, warning := s.Activity.history(ctx, activityQuery{actor: s.principal(r).actor, all: s.allNamespaceAdmin(r), namespace: &ns, resource: &name, category: "certificates", certificateUID: string(cert.UID)})
+		if warning != "" {
+			report.Warnings = append(report.Warnings, warning)
+		}
+		for _, e := range entries {
 			action := strings.TrimPrefix(e.Action, "POST /api/v1/namespaces/{ns}/pki/")
 			action = strings.Replace(action, "certificates/{name}/", "", 1)
 			action, _, _ = strings.Cut(action, " ")

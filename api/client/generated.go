@@ -1629,19 +1629,20 @@ type SGResource struct {
 }
 
 type SGState struct {
-	Namespace   string        `json:"namespace"`
-	Version     string        `json:"version"`
-	HasPrevious bool          `json:"hasPrevious"`
-	Groups      []SGGroup     `json:"groups"`
-	Previous    []SGGroup     `json:"previous"`
-	Interfaces  []SGInterface `json:"interfaces"`
-	Resources   []SGResource  `json:"resources"`
-	Warnings    []string      `json:"warnings"`
-	Blockers    []string      `json:"blockers"`
-	Token       string        `json:"token"`
-	Expires     int           `json:"expires"`
-	History     []SGHistory   `json:"history,omitempty"`
-	Schedule    *SGSchedule   `json:"schedule,omitempty"`
+	Namespace      string        `json:"namespace"`
+	Version        string        `json:"version"`
+	HasPrevious    bool          `json:"hasPrevious"`
+	Groups         []SGGroup     `json:"groups"`
+	Previous       []SGGroup     `json:"previous"`
+	Interfaces     []SGInterface `json:"interfaces"`
+	Resources      []SGResource  `json:"resources"`
+	Warnings       []string      `json:"warnings"`
+	Blockers       []string      `json:"blockers"`
+	Token          string        `json:"token"`
+	Expires        int           `json:"expires"`
+	HistoryWarning string        `json:"historyWarning,omitempty"`
+	History        []SGHistory   `json:"history,omitempty"`
+	Schedule       *SGSchedule   `json:"schedule,omitempty"`
 }
 
 type SGChange struct {

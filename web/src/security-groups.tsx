@@ -557,7 +557,10 @@ function Directory({
         ))}
       </div>
       {tab === "History" ? (
-        <GroupHistory entries={state.history || []} />
+        <>
+          {state.historyWarning && <p role="status">{state.historyWarning}</p>}
+          <GroupHistory entries={state.history || []} />
+        </>
       ) : tab === "Groups" ? (
         <>
           <div className="panel">

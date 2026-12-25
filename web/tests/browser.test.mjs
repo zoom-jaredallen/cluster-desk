@@ -9295,7 +9295,8 @@ test("certificate history includes only actions bound to a visible object identi
     state: "available",
     items: [{ ...certificate, lastFailureTime: entry.time }],
   });
-  await reply("activity", {
+  await reply("activity?category=certificates&limit=100", {
+    next: "older",
     items: [
       entry,
       {
@@ -9309,6 +9310,12 @@ test("certificate history includes only actions bound to a visible object identi
   await page.goto(base + "/#/certificates?namespace=lab&tab=history");
   await page.getByText(/HTTP 200 · operator/).waitFor();
   assert.equal(await page.getByText(/other-user/).count(), 0);
+  await page.getByText("Last reported issuance failure").waitFor();
+  await page.route("**/api/v1/activity?*cursor=older", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await page.getByRole("button", { name: "Load older activity" }).click();
+  await page.getByText(/activity is unavailable/).waitFor();
   await page.getByText("Last reported issuance failure").waitFor();
 });
 
@@ -12120,10 +12127,22 @@ test("Marketplace installed viewers expose only trusted version transitions", as
 test("Marketplace history loads on demand and excludes unrelated activity", async (t) => {
   const { page } = await fixture(t);
   let reads = 0;
-  await page.route("**/api/v1/activity", (route) => {
+  await page.route("**/api/v1/activity*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    assert.equal(params.get("category"), "marketplace");
+    assert.equal(params.get("limit"), "100");
     reads++;
+    if (reads === 2) {
+      assert.equal(params.get("cursor"), "earlier");
+      return route.fulfill({ json: { items: [{
+        time: "2026-12-11T05:00:02Z", actor: "local", namespace: "cert-manager",
+        action: "Marketplace installation ready", status: 200,
+        resource: "earlier-install", requestId: "older",
+      }] } });
+    }
     return route.fulfill({
       json: {
+        next: "earlier",
         items: [
           "Marketplace installation ready",
           "Marketplace remove ready",
@@ -12153,6 +12172,12 @@ test("Marketplace history loads on demand and excludes unrelated activity", asyn
   await page.getByText("Commit cert-manager upgrade in Git").waitFor({ timeout: 3500 });
   assert.equal(await page.locator(".activity-list li").count(), 3);
   assert.equal(reads, 1);
+  const older = page.getByRole("button", { name: "Load older activity" });
+  await older.click();
+  await page.getByText("earlier-install").waitFor();
+  assert.equal(await page.locator(".activity-list li").count(), 4);
+  assert.equal(await older.count(), 0);
+  assert.equal(reads, 2);
 });
 
 test("Marketplace removes stale controller actions on incomplete dependency review", async (t) => {

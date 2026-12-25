@@ -3775,6 +3775,19 @@
             }
           },
           {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "description": "Match Marketplace operations or entries bound to certificate identities before paging.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "marketplace",
+                "certificates"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -17686,6 +17699,10 @@
           },
           "expires": {
             "type": "integer"
+          },
+          "historyWarning": {
+            "type": "string",
+            "description": "The rollout history is limited or unavailable. Independent registry changes are still shown."
           },
           "history": {
             "type": "array",

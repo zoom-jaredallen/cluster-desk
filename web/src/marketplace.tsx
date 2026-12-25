@@ -25,10 +25,10 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Activity } from "./activity";
+import { useActivityHistory } from "./activity-history";
 import { useData } from "./use-data";
 import { Drawer, Pair, Status } from "./components";
 import type {
-  ActivityReport,
   Catalog,
   Package as PackageInfo,
   PackagePlan,
@@ -59,10 +59,10 @@ function MarketplaceHistory({
   revision: number;
   namespace: string;
 }) {
-  const result = useData<ActivityReport>("/api/v1/activity", revision);
+  const result = useActivityHistory("marketplace", revision, namespace);
   if (result.error) return <p role="alert">{result.error}</p>;
-  if (!result.data) return <p role="status">Loading Marketplace history…</p>;
-  const items = result.data.items.filter(
+  if (!result.items) return <p role="status">Loading Marketplace history…</p>;
+  const items = result.items.filter(
     ({ action }) =>
       /^Marketplace (installation|upgrade|rollback|remove) /.test(action) ||
       action.startsWith("POST /api/v1/catalog/cert-manager/git-change/") ||
@@ -78,6 +78,7 @@ function MarketplaceHistory({
         Check Git or Helm history for changes made outside the console.
       </p>
       <Activity key={namespace} items={items} namespace={namespace} />
+      {result.more}
     </>
   );
 }
@@ -227,7 +228,7 @@ export function Marketplace({
           <Applications key={namespace} namespace={namespace} revision={revision} />
         </Suspense>
       ) : viewers === "history" ? (
-        <MarketplaceHistory revision={revision} namespace={namespace} />
+        <MarketplaceHistory key={namespace} revision={revision} namespace={namespace} />
       ) : viewers ? (
         <>
           {viewers === "updates" && (

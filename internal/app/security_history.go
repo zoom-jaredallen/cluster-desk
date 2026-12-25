@@ -113,10 +113,9 @@ func (s *Server) sgHistory(r *http.Request, reg sgRegistry, state *client.SGStat
 		return
 	}
 	p := s.principal(r)
-	for _, e := range s.Activity.list(p.actor, s.Mode == "managed" && p.role == "administrator") {
-		if e.Action != "POST /api/v1/security-groups/rollout" {
-			continue
-		}
+	entries, warning := s.Activity.history(r.Context(), activityQuery{actor: p.actor, all: s.Mode == "managed" && p.role == "administrator", category: "rollouts"})
+	state.HistoryWarning = warning
+	for _, e := range entries {
 		scope := e.Namespace
 		if scope == "" {
 			scope = "All accessible namespaces or earlier unscoped record"

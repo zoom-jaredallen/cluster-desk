@@ -1,10 +1,10 @@
 import { applicationName } from "./brand";
-import type { ActivityReport, Certificate } from "./api/generated";
+import type { Certificate } from "./api/generated";
 import { CertificateTime } from "./certificate-investigation";
 import { certificateLink, timestamp } from "./certificate-navigation";
 import { useCertificateHealth } from "./certificate-health";
 import { RowTable, useRows } from "./resource-table";
-import { useData } from "./use-data";
+import { useActivityHistory } from "./activity-history";
 
 type Event = {
   id: string;
@@ -23,7 +23,7 @@ export function CertificateEvents({
   now: number;
 }) {
   const { observed } = useCertificateHealth();
-  const activity = useData<ActivityReport>("/api/v1/activity", revision);
+  const activity = useActivityHistory("certificates", revision);
   const rows: Event[] = [],
     visible = new Map(items.filter((c) => c.uid).map((c) => [c.uid, c]));
   for (const c of items) {
@@ -60,7 +60,7 @@ export function CertificateEvents({
         description: "Delivery · " + check.state,
       });
   }
-  for (const entry of activity.data?.items || []) {
+  for (const entry of activity.items || []) {
     const c = visible.get(entry.certificateUID);
     if (!c || entry.namespace !== c.namespace || entry.resource !== c.name)
       continue;
@@ -142,6 +142,7 @@ export function CertificateEvents({
           activity.busy ? "Loading activity…" : "No dated events in this scope."
         }
       />
+      {activity.more}
     </section>
   );
 }
