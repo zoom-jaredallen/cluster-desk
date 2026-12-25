@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -18,7 +19,8 @@ func (p pageTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 type projectedPage struct {
-	Items []struct{ Metadata struct{ Name string } }
+	meta.TypeMeta `json:",inline"`
+	Items         []struct{ Metadata struct{ Name string } }
 }
 
 func BenchmarkListPage(b *testing.B) {
@@ -71,5 +73,27 @@ func TestProjectedPageUsesCallerAndExactPath(t *testing.T) {
 				t.Errorf("lost upstream denial: %v", err)
 			}
 		})
+	}
+}
+
+func TestProjectedPageKeepsListBudgetSeparateFromViewer(t *testing.T) {
+	row := fmt.Sprintf(`{"metadata":{"name":"demo","annotations":{"notes":"%s"}}}`, strings.Repeat("x", 6144))
+	data := `{"items":[` + strings.Repeat(row+",", 99) + row + "]}"
+	c := NewClients("https://example.test", &http.Client{Transport: pageTransport(data)})
+	gvr := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	var page projectedPage
+	if err := c.ListPage(t.Context(), gvr, "lab", "", 100, &page); err != nil || len(page.Items) != 100 {
+		t.Errorf("normal inventory lost its 8 MiB budget: %v", err)
+	}
+	if _, err := c.ViewerPage(t.Context(), gvr, "lab", "", 100); err == nil {
+		t.Error("viewer exceeded its 512 KiB budget")
+	}
+}
+
+func TestProjectedPageRequiresExtensionKind(t *testing.T) {
+	c := NewClients("https://example.test", &http.Client{Transport: pageTransport(`{"apiVersion":"gateway.networking.k8s.io/v1","items":[]}`)})
+	gvr := schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "gateways"}
+	if err := c.ListPage(t.Context(), gvr, "lab", "", 100, &projectedPage{}); err == nil {
+		t.Fatal("accepted untyped extension response")
 	}
 }

@@ -15,6 +15,7 @@ import (
 // A scaled-to-zero application or a suspended CronJob may have no Pods.
 // Decode only the template from the caller's paginated workload responses.
 type pkiTemplates struct {
+	meta.TypeMeta `json:",inline"`
 	meta.ListMeta `json:"metadata"`
 	Items         []struct {
 		meta.ObjectMeta `json:"metadata"`

@@ -53,8 +53,8 @@ func TestMarketInventoryReads(t *testing.T) {
 		count, reads int
 		fail         bool
 	}{
-		{"bulk", 100, 2, false}, {"pages", 2, 4, false}, {"forbidden", 2, 4, false}, {"foreign", 2, 2, false}, {"loop", 2, 3, true}, {"detail", 1, 2, false},
-		{"late denial", 2, 3, true}, {"wrong namespace", 2, 2, true}, {"duplicate release", 2, 1, true}, {"duplicate deployment", 2, 2, true},
+		{"bulk", 100, 2, false}, {"pages", 2, 4, false}, {"forbidden", 2, 4, false}, {"foreign", 2, 2, false}, {"loop", 2, 3, true}, {"detail", 1, 2, false}, {"partial", 1, 2, false},
+		{"late denial", 2, 3, true}, {"null items", 2, 2, true}, {"wrong namespace", 2, 2, true}, {"duplicate release", 2, 1, true}, {"duplicate deployment", 2, 2, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var releases, deployments []object
@@ -72,6 +72,8 @@ func TestMarketInventoryReads(t *testing.T) {
 					"status": object{"observedGeneration": 1, "replicas": 1, "updatedReplicas": 1, "availableReplicas": 1, "readyReplicas": 1}})
 			}
 			switch tc.name {
+			case "partial":
+				deployments[0]["status"].(object)["unavailableReplicas"] = "malformed"
 			case "wrong namespace":
 				deployments[0]["metadata"].(object)["namespace"] = "elsewhere"
 			case "duplicate release":
@@ -89,6 +91,13 @@ func TestMarketInventoryReads(t *testing.T) {
 						t.Error("missing read bound")
 					}
 					next := ""
+					if tc.name == "null items" && kind == "HelmChartList" {
+						if q.Get("continue") == "" {
+							next = "next"
+						} else {
+							items = nil
+						}
+					}
 					if tc.name == "pages" {
 						if q.Get("continue") == "" {
 							next = "next"
@@ -104,6 +113,9 @@ func TestMarketInventoryReads(t *testing.T) {
 				}
 				switch path := r.URL.Path; {
 				case strings.HasSuffix(path, "/ingresses/desk-web-0-web"), strings.HasSuffix(path, "/pods"):
+					if tc.name == "partial" && strings.HasSuffix(path, "/pods") {
+						t.Error("queried pods from partial Deployment")
+					}
 					w.WriteHeader(404)
 					return
 				case path == charts:
@@ -140,7 +152,7 @@ func TestMarketInventoryReads(t *testing.T) {
 			s := Server{Mode: "managed", Accounts: &accounts.Service{}, Cluster: &kube.Connection{Base: up.URL}}
 			rec := httptest.NewRecorder()
 			url := "/"
-			if tc.name == "detail" {
+			if tc.name == "detail" || tc.name == "partial" {
 				url += "?name=desk-web-0&uid=desk-web-0"
 			}
 			err = s.marketApps(rec, httptest.NewRequest("GET", url, nil), d, "lab", up.Client())
@@ -161,6 +173,12 @@ func TestMarketInventoryReads(t *testing.T) {
 				t.Fatalf("items=%d err=%v", len(out.Items), err)
 			}
 			for i, item := range out.Items {
+				if tc.name == "partial" {
+					if item.Status != "Unknown" || item.Runtime == nil || item.Runtime.Reason != "Workload details unavailable" {
+						t.Errorf("used partial response: %+v", item.Runtime)
+					}
+					continue
+				}
 				if (item.Status == "Ready") != (tc.name != "foreign" || i != 0) {
 					t.Fatalf("item %d %s", i, item.Status)
 				}

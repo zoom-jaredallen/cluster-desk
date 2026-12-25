@@ -122,12 +122,27 @@ func groupPath(gv schema.GroupVersion) string {
 
 // ListPage projects the original JSON directly into the caller's type. This
 // preserves omitted fields and avoids a second unstructured object tree.
-func (c *Clients) ListPage(ctx context.Context, gvr schema.GroupVersionResource, ns, cursor string, limit int64, out any) error {
-	data, err := c.ViewerPage(ctx, gvr, ns, cursor, limit)
+func (c *Clients) ListPage(ctx context.Context, gvr schema.GroupVersionResource, ns, cursor string, limit int64, out interface{ GetObjectKind() schema.ObjectKind }) error {
+	api, err := c.CoreV1()
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(data, out)
+	data, err := pageBytes(ctx, api, gvr, ns, meta.ListOptions{Limit: limit, Continue: cursor})
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return err
+	}
+	// Preserve the dynamic decoder's kind check without building a second tree.
+	switch gvr.GroupVersion().String() {
+	case "v1", "apps/v1", "batch/v1":
+	default:
+		if out.GetObjectKind().GroupVersionKind().Kind == "" {
+			return E(502, "Missing kind on extension resource list.")
+		}
+	}
+	return nil
 }
 
 func (c *Clients) DiscoveryV1() (*slicesapi.DiscoveryV1Client, error) { return c.endpoints() }
@@ -139,11 +154,18 @@ func (c *Clients) ViewerPage(ctx context.Context, gvr schema.GroupVersionResourc
 	if err != nil {
 		return nil, err
 	}
+	return pageBytes(ctx, api, gvr, ns, meta.ListOptions{Limit: limit, Continue: token})
+}
+
+func pageBytes(ctx context.Context, api *core.CoreV1Client, gvr schema.GroupVersionResource, ns string, opts meta.ListOptions) ([]byte, error) {
 	req := api.RESTClient().Get().AbsPath(groupPath(gvr.GroupVersion())).
 		NamespaceIfScoped(ns, ns != "").Resource(gvr.Resource).
-		SetHeader("Accept", "application/json").Param("limit", fmt.Sprint(limit))
-	if token != "" {
-		req = req.Param("continue", token)
+		SetHeader("Accept", "application/json").Param("limit", fmt.Sprint(opts.Limit))
+	if opts.LabelSelector != "" {
+		req = req.Param("labelSelector", opts.LabelSelector)
+	}
+	if opts.Continue != "" {
+		req = req.Param("continue", opts.Continue)
 	}
 	b, err := req.DoRaw(ctx)
 	return b, SDKError(err)

@@ -214,6 +214,7 @@ func TestLonghornEmptyBindingProbe(t *testing.T) {
 		{"denied", 403, "", "denied"},
 		{"missing", 404, "", "missing"},
 		{"malformed", 200, `{"kind":"Node"}`, "unavailable"},
+		{"null items", 200, "", "unavailable"},
 		{"oversized", 200, longhornTestVolume + "," + longhornTestVolume, "unavailable"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,6 +232,10 @@ func TestLonghornEmptyBindingProbe(t *testing.T) {
 					}
 					if tt.status != 200 {
 						certTestError(w, tt.status, "fixture")
+						return
+					}
+					if tt.name == "null items" {
+						fmt.Fprint(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"VolumeList","items":null}`)
 						return
 					}
 					fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"VolumeList","metadata":{"continue":"more"},"items":[%s]}`, tt.item)

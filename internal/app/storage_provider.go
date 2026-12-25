@@ -157,24 +157,13 @@ func longhornPages[T any](ctx context.Context, selector string, list func(contex
 	return err
 }
 
-func longhornPage(ctx context.Context, api dynamic.ResourceInterface, res longhornResource, options meta.ListOptions) ([]unstructured.Unstructured, string, error) {
-	page, err := api.List(ctx, options)
-	if err != nil {
-		return nil, "", kube.SDKError(err)
-	}
-	if page.GetAPIVersion() != longhornGV.String() || page.GetKind() != res.kind+"List" || page.Items == nil || int64(len(page.Items)) > options.Limit {
-		return nil, "", kube.E(502, "Longhorn returned an incomplete inventory page.")
-	}
-	return page.Items, page.GetContinue(), nil
-}
-
 func (q longhornRequest) list(res longhornResource, selector string, visit func(*unstructured.Unstructured) error) error {
-	api, err := q.resource(res, "list")
+	_, err := q.resource(res, "list")
 	if err != nil {
 		return err
 	}
 	return longhornPages(q.ctx, selector, func(ctx context.Context, options meta.ListOptions) ([]unstructured.Unstructured, string, error) {
-		return longhornPage(ctx, api, res, options)
+		return q.c.ObjectPage(ctx, longhornGV.WithResource(res.plural), res.kind, q.providerNamespace, options)
 	}, func(item *unstructured.Unstructured) error {
 		if !q.expected(item, res) {
 			return kube.E(502, "Longhorn returned an unexpected object identity.")
@@ -269,7 +258,7 @@ func (q longhornRequest) inventory(report *client.LonghornInventory) error {
 	var bindings map[string]client.LonghornVolume
 	if q.scope != "" {
 		// Establish provider availability before starting a core API join.
-		api, err := q.resource(longhornVolumes, "list")
+		_, err := q.resource(longhornVolumes, "list")
 		if err != nil {
 			return err
 		}
@@ -280,7 +269,7 @@ func (q longhornRequest) inventory(report *client.LonghornInventory) error {
 		if len(bindings) == 0 {
 			// Discovery alone cannot prove list access. One valid page is
 			// enough when no provider volume could have a scoped binding.
-			items, _, err := longhornPage(q.ctx, api, longhornVolumes, meta.ListOptions{Limit: 1})
+			items, _, err := q.c.ObjectPage(q.ctx, longhornGV.WithResource(longhornVolumes.plural), longhornVolumes.kind, q.providerNamespace, meta.ListOptions{Limit: 1})
 			if err != nil {
 				return err
 			}

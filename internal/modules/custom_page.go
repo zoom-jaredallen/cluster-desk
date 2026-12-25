@@ -1,17 +1,19 @@
 package modules
 
 import (
-	"clusterdesk.local/clusterdesk/internal/projection"
 	"context"
+	"errors"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
-	"errors"
+	"clusterdesk.local/clusterdesk/internal/projection"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	strict "sigs.k8s.io/json"
 )
 
 type resourcePage struct {
-	Metadata struct {
+	meta.TypeMeta `json:",inline"`
+	Metadata      struct {
 		Continue string `json:"continue"`
 	} `json:"metadata"`
 	Items []resourceObject `json:"items"`

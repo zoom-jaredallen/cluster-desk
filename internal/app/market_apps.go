@@ -131,7 +131,7 @@ func (s *Server) marketApps(w http.ResponseWriter, r *http.Request, d dynamic.In
 	if r.Method == "GET" {
 		name, uid := r.URL.Query().Get("name"), r.URL.Query().Get("uid")
 		out := client.ManagedList{Items: []client.ManagedItem{}, Sources: []string{manager}, CanCreate: ready}
-		if err := marketInventory(ctx, kube.NewClients(s.Cluster.Base, c), api, ns, name, uid, local, &out); err != nil {
+		if err := marketInventory(ctx, kube.NewClients(s.Cluster.Base, c), gvr, kind, ns, name, uid, local, &out); err != nil {
 			return err
 		}
 		output(w, 200, out)

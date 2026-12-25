@@ -10,13 +10,13 @@ import (
 	apps "k8s.io/api/apps/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	u "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/dynamic"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	typed "k8s.io/client-go/kubernetes/typed/apps/v1"
 )
 
 // Project releases as we page. Keep only validated install settings and response
 // rows across pages, never the embedded chart content or Deployment bodies.
-func marketInventory(ctx context.Context, c *kube.Clients, api dynamic.ResourceInterface, ns, name, uid string, local bool, out *client.ManagedList) error {
+func marketInventory(ctx context.Context, c *kube.Clients, gvr schema.GroupVersionResource, kind, ns, name, uid string, local bool, out *client.ManagedList) error {
 	seen := make(map[string]bool)
 	var duplicate bool
 	add := func(o *u.Unstructured) {
@@ -52,7 +52,11 @@ func marketInventory(ctx context.Context, c *kube.Clients, api dynamic.ResourceI
 		if !kube.Label(name) || uid == "" {
 			return kube.E(400, "Specify an application and its release identity.")
 		}
-		o, err := api.Get(ctx, name, meta.GetOptions{})
+		d, err := c.Dynamic()
+		if err != nil {
+			return workErr(err)
+		}
+		o, err := d.Resource(gvr).Namespace(ns).Get(ctx, name, meta.GetOptions{})
 		if err != nil {
 			return workErr(err)
 		}
@@ -63,11 +67,7 @@ func marketInventory(ctx context.Context, c *kube.Clients, api dynamic.ResourceI
 	} else {
 		err := scopedPages(ctx, ns, func(opts meta.ListOptions) ([]u.Unstructured, string, error) {
 			opts.LabelSelector = marketLabel
-			page, err := api.List(ctx, opts)
-			if err != nil {
-				return nil, "", err
-			}
-			return page.Items, page.GetContinue(), nil
+			return c.ObjectPage(ctx, gvr, kind, ns, opts)
 		}, add)
 		if err != nil {
 			return workErr(err)
@@ -99,6 +99,9 @@ func marketInventory(ctx context.Context, c *kube.Clients, api dynamic.ResourceI
 			return err
 		}
 		dep, err := deps.Get(ctx, in.Name, meta.GetOptions{})
+		if err != nil {
+			dep = nil
+		}
 		if local {
 			switch {
 			case err == nil:
