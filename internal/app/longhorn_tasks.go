@@ -66,8 +66,12 @@ func (t *lhTask) expire(now time.Time) bool {
 	if t.At.IsZero() {
 		return false
 	}
+	submissionLimit := 15 * time.Minute
+	if t.Action == "upload" || t.Action == "download" {
+		submissionLimit = lhTransferTimeout
+	}
 	switch {
-	case t.State == "Submitting" && now.Sub(t.At) >= 15*time.Minute:
+	case t.State == "Submitting" && now.Sub(t.At) >= submissionLimit:
 		t.Unconfirmed, t.Reason = true, lhInterrupted
 	case t.State == "Pending" && now.Sub(t.At) >= 24*time.Hour:
 		t.Reason = "Observation window ended. Verify provider state manually."

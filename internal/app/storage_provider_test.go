@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"clusterdesk.local/clusterdesk/internal/kube"
@@ -200,5 +201,49 @@ func TestLonghornScopedInventoryJoinsOnlyCurrentClaimIdentities(t *testing.T) {
 		strings.Contains(got.Body.String(), "older-data") || strings.Contains(got.Body.String(), "other-volume") ||
 		strings.Contains(got.Body.String(), `"capacity"`) {
 		t.Fatalf("unexpected scoped inventory: %d %s", got.Code, got.Body)
+	}
+}
+
+func TestLonghornEmptyBindingProbe(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		status     int
+		item, want string
+	}{
+		{"available", 200, longhornTestVolume, "available"},
+		{"denied", 403, "", "denied"},
+		{"missing", 404, "", "missing"},
+		{"malformed", 200, `{"kind":"Node"}`, "unavailable"},
+		{"oversized", 200, longhornTestVolume + "," + longhornTestVolume, "unavailable"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var probes atomic.Int32
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case longhornTestGroup:
+					longhornTestDiscovery(w)
+				case "/api/v1/namespaces/lab/persistentvolumeclaims":
+					fmt.Fprint(w, `{"apiVersion":"v1","kind":"PersistentVolumeClaimList","items":[]}`)
+				case longhornTestPath + "/volumes":
+					if probes.Add(1) != 1 || r.URL.Query().Get("limit") != "1" || r.URL.Query().Get("continue") != "" {
+						t.Errorf("unexpected probe %s", r.URL)
+					}
+					if tt.status != 200 {
+						certTestError(w, tt.status, "fixture")
+						return
+					}
+					fmt.Fprintf(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"VolumeList","metadata":{"continue":"more"},"items":[%s]}`, tt.item)
+				default:
+					t.Errorf("unexpected upstream %s", r.URL)
+					w.WriteHeader(500)
+				}
+			}))
+			defer up.Close()
+			got := longhornTestRequest(up, "managed", "operator", false, longhornTestAPI+"?namespace=lab")
+			if probes.Load() != 1 || got.Code != 200 || !strings.Contains(got.Body.String(), `"state":"`+tt.want+`"`) || !strings.Contains(got.Body.String(), `"items":[]`) || strings.Contains(got.Body.String(), "pvc-1") {
+				t.Fatalf("probes=%d response=%d %s", probes.Load(), got.Code, got.Body)
+			}
+		})
 	}
 }

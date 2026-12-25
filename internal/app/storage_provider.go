@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	lhChangeRoute             = "POST /api/v1/storage/longhorn-ops/{collection}"
 	longhornGroup             = "longhorn.io"
 	longhornVersion           = "v1beta2"
 	longhornPageSize          = 100
@@ -45,7 +46,7 @@ func (s *Server) registerStorageProvider(route func(string, bool, func(http.Resp
 	metrics := newLonghornMetrics(os.Getenv("CLUSTERDESK_STORAGE_PROMETHEUS"))
 	route(base, false, s.longhornInventory)
 	route("GET /api/v1/storage/longhorn-ops/{collection}", false, s.lhCollection)
-	route("POST /api/v1/storage/longhorn-ops/{collection}", true, s.lhChange)
+	route(lhChangeRoute, true, s.lhChange)
 	route(base+"/{name}", false, s.longhornDetail)
 	route(base+"/{name}/metrics", false, s.longhornHistory(metrics))
 }
@@ -156,20 +157,24 @@ func longhornPages[T any](ctx context.Context, selector string, list func(contex
 	return err
 }
 
+func longhornPage(ctx context.Context, api dynamic.ResourceInterface, res longhornResource, options meta.ListOptions) ([]unstructured.Unstructured, string, error) {
+	page, err := api.List(ctx, options)
+	if err != nil {
+		return nil, "", kube.SDKError(err)
+	}
+	if page.GetAPIVersion() != longhornGV.String() || page.GetKind() != res.kind+"List" || page.Items == nil || int64(len(page.Items)) > options.Limit {
+		return nil, "", kube.E(502, "Longhorn returned an incomplete inventory page.")
+	}
+	return page.Items, page.GetContinue(), nil
+}
+
 func (q longhornRequest) list(res longhornResource, selector string, visit func(*unstructured.Unstructured) error) error {
 	api, err := q.resource(res, "list")
 	if err != nil {
 		return err
 	}
 	return longhornPages(q.ctx, selector, func(ctx context.Context, options meta.ListOptions) ([]unstructured.Unstructured, string, error) {
-		page, err := api.List(ctx, options)
-		if err != nil {
-			return nil, "", err
-		}
-		if page.GetAPIVersion() != longhornGV.String() || page.GetKind() != res.kind+"List" || page.Items == nil {
-			return nil, "", kube.E(502, "Longhorn returned an incomplete inventory page.")
-		}
-		return page.Items, page.GetContinue(), nil
+		return longhornPage(ctx, api, res, options)
 	}, func(item *unstructured.Unstructured) error {
 		if !q.expected(item, res) {
 			return kube.E(502, "Longhorn returned an unexpected object identity.")
@@ -264,13 +269,25 @@ func (q longhornRequest) inventory(report *client.LonghornInventory) error {
 	var bindings map[string]client.LonghornVolume
 	if q.scope != "" {
 		// Establish provider availability before starting a core API join.
-		if _, err := q.resource(longhornVolumes, "list"); err != nil {
+		api, err := q.resource(longhornVolumes, "list")
+		if err != nil {
 			return err
 		}
-		var err error
 		bindings, err = q.bindings()
 		if err != nil {
 			return err
+		}
+		if len(bindings) == 0 {
+			// Discovery alone cannot prove list access. One valid page is
+			// enough when no provider volume could have a scoped binding.
+			items, _, err := longhornPage(q.ctx, api, longhornVolumes, meta.ListOptions{Limit: 1})
+			if err != nil {
+				return err
+			}
+			if len(items) == 1 && !q.expected(&items[0], longhornVolumes) {
+				return kube.E(502, "Longhorn returned an unexpected object identity.")
+			}
+			return nil
 		}
 	}
 	return q.list(longhornVolumes, "", func(item *unstructured.Unstructured) error {

@@ -205,7 +205,8 @@ func (s *Server) Handler() http.Handler {
 					key.generation = generation.Load()
 					ctx = context.WithValue(ctx, inventoryScopeKey{}, key)
 				}
-				if !strings.HasSuffix(pattern, "/content") && !strings.HasSuffix(pattern, "/stream") && !strings.HasSuffix(pattern, "/logs") {
+				// Longhorn bounds review separately from a confirmed transfer.
+				if pattern != lhChangeRoute && !strings.HasSuffix(pattern, "/content") && !strings.HasSuffix(pattern, "/stream") && !strings.HasSuffix(pattern, "/logs") {
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 					defer cancel()

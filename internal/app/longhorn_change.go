@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/hmac"
 	"encoding/json"
 	"fmt"
@@ -159,7 +160,10 @@ func (p *lhPlan) native(key string, obj *u.Unstructured, remove bool) error {
 	return p.apply(true)
 }
 
-func (s *Server) lhChange(w http.ResponseWriter, r *http.Request, h *http.Client) error {
+func (s *Server) lhChange(w http.ResponseWriter, caller *http.Request, h *http.Client) error {
+	review, cancel := context.WithTimeout(caller.Context(), 30*time.Second)
+	defer cancel()
+	r := caller.WithContext(review)
 	q, err := s.lhAccess(w, r, h)
 	if err != nil {
 		return err
@@ -343,7 +347,15 @@ func (s *Server) lhChange(w http.ResponseWriter, r *http.Request, h *http.Client
 	}
 	result.TaskId = task.ID
 	if cmd.Action == "upload" || cmd.Action == "download" {
-		err = s.lhTransfer(w, r, h, &p, in)
+		// Only a revalidated and journaled transfer gets the longer
+		// deadline. Preserve any earlier caller deadline and cancellation.
+		if err := review.Err(); err != nil {
+			return s.lhAck(task, in.Name, "", err)
+		}
+		transfer, stop := context.WithDeadline(caller.Context(), task.At.Add(lhTransferTimeout))
+		defer stop()
+		p.ctx = transfer
+		err = s.lhTransfer(w, caller, h, &p, in)
 		return s.lhAck(task, in.Name, "", err)
 	}
 	if cmd.Action == "generate" {

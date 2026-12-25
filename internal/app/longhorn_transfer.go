@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -17,6 +18,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 )
 
+const lhTransferTimeout = 30 * time.Minute
 const lhDownloadLimit = 256 << 20
 const lhUploadLimit = 8 << 30
 
@@ -61,7 +63,7 @@ func (s *Server) lhService() bool {
 func (s *Server) lhClient(h *http.Client) http.Client {
 	c := *h
 	if s.lhService() {
-		c = http.Client{Transport: lhServiceTransport, Timeout: 30 * time.Minute}
+		c = http.Client{Transport: lhServiceTransport, Timeout: lhTransferTimeout}
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return c
@@ -72,8 +74,31 @@ func (s *Server) lhEndpoint(q longhornRequest, path string) string {
 	}
 	return s.Cluster.Base + "/api/v1/namespaces/" + q.providerNamespace + "/services/http:longhorn-backend:9500/proxy/v1/" + path
 }
+
+// Cancelling a client request alone cannot interrupt a blocked read from
+// the uploading browser or write to the downloading browser. Only shorten
+// the socket deadline on cancellation, and join before reusing the writer.
+func lhInterruptIO(ctx context.Context, w http.ResponseWriter, download bool) func() {
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		rc := http.NewResponseController(w)
+		if download {
+			_ = rc.SetWriteDeadline(time.Now())
+		} else {
+			_ = rc.SetReadDeadline(time.Now())
+		}
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}
+}
+
 func lhDecode(w http.ResponseWriter, r *http.Request, in *client.LonghornIntent) error {
 	if r.Header.Get("Content-Type") != "application/octet-stream" {
+		defer lhInterruptIO(r.Context(), w, false)()
 		if err := decodeLimit(w, r, in, 32<<10); err != nil {
 			return err
 		}
@@ -92,6 +117,7 @@ func lhDecode(w http.ResponseWriter, r *http.Request, in *client.LonghornIntent)
 }
 
 func (s *Server) lhTransfer(w http.ResponseWriter, r *http.Request, h *http.Client, p *lhPlan, in client.LonghornIntent) error {
+	defer lhInterruptIO(p.ctx, w, in.Action == "download")()
 	c := s.lhClient(h)
 	endpoint := s.lhEndpoint(p.longhornRequest, p.path)
 	request, err := http.NewRequestWithContext(p.ctx, p.method, endpoint, nil)
