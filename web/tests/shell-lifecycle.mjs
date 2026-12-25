@@ -107,6 +107,99 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     });
   }
 
+  test("Activity keeps its page through session polling and focus, then clears on grant loss", async t => {
+    const { page } = await fixture(t);
+    await page.clock.install();
+    let admin = true;
+    await page.route("**/api/v1/session", r => r.fulfill({ json: admin ? identity : {
+      ...identity, role: "viewer", writable: false, allNamespaceAdmin: false,
+    } }));
+    const cursors = [];
+    await page.route("**/api/v1/activity?*", r => {
+      const cursor = new URL(r.request().url()).searchParams.get("cursor");
+      cursors.push(cursor);
+      return r.fulfill({ json: !admin ? { items: [] } : cursor
+        ? { items: entries.slice(100, 200), next: "earlier" }
+        : { items: entries.slice(0, 100), next: "older" } });
+    });
+    await page.goto(base() + "/#/activity?namespace=lab");
+    await page.getByLabel("Rows per page for activity").selectOption("100");
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    const row = page.getByText("viewer-100 · lab", { exact: true });
+    await row.waitFor();
+    for (const trigger of [
+      () => page.clock.fastForward(60000),
+      () => page.evaluate(() => window.dispatchEvent(new Event("focus"))),
+    ]) {
+      await page.clock.fastForward(300);
+      const session = page.waitForResponse("**/api/v1/session");
+      await trigger();
+      await (await session).finished();
+      await page.locator(".refresh:not([aria-disabled=true])").waitFor();
+      assert.deepEqual(cursors, [null, "older"]);
+      assert.equal(await row.count(), 1);
+    }
+    admin = false;
+    await recheck(page);
+    await page.getByText("No recorded requests in this scope.").waitFor();
+    assert.deepEqual(cursors, [null, "older", null]);
+    assert.equal(await row.count(), 0);
+  });
+
+  test("Activity 401 rechecks the session once and waits for explicit retry", async t => {
+    const { page } = await fixture(t);
+    let sessions = 0, reads = 0;
+    await page.route("**/api/v1/session", r => {
+      sessions++;
+      return r.fulfill({ json: identity });
+    });
+    await page.route("**/api/v1/activity?limit=100", r => {
+      // Cap a faulty retry loop even on the failing build.
+      return r.fulfill({ status: ++reads <= 2 ? 401 : 403, json: {} });
+    });
+    const checked = page.waitForResponse(r => r.url().endsWith("/api/v1/session") && sessions === 2);
+    await page.goto(base() + "/#/activity");
+    await (await checked).finished();
+    await page.locator(".refresh:not([aria-disabled=true])").waitFor();
+    const retry = page.getByRole("alert").getByRole("button", { name: "Retry" });
+    await retry.waitFor();
+    assert.deepEqual([reads, sessions], [1, 2]);
+    await retry.click();
+    await page.getByRole("alert").filter({ hasText: "401" }).waitFor();
+    await page.locator(".refresh:not([aria-disabled=true])").waitFor();
+    assert.equal(reads, 2);
+  });
+
+  test("Activity cannot follow a stale cursor while Refresh is pending", async t => {
+    const { page } = await fixture(t);
+    const cursors = [];
+    const release = Promise.withResolvers();
+    await page.route("**/api/v1/activity?*", async r => {
+      cursors.push(new URL(r.request().url()).searchParams.get("cursor"));
+      if (cursors.length === 2) {
+        await release.promise;
+        return r.fulfill({ json: { items: entries.slice(0, 100), next: "fresh" } });
+      }
+      return r.fulfill({ json: cursors.length === 1
+        ? { items: entries.slice(0, 100), next: "stale" }
+        : { items: entries.slice(100, 200) } });
+    });
+    await page.goto(base() + "/#/activity?namespace=lab");
+    await page.getByLabel("Rows per page for activity").selectOption("100");
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    await next.waitFor();
+    const pending = page.waitForRequest("**/api/v1/activity?*");
+    await page.getByRole("button", { name: "Refresh", exact: true }).first().click();
+    await pending;
+    await page.locator(".refresh[aria-disabled=true]").waitFor();
+    assert.ok(!(await next.count()) || await next.isDisabled());
+    release.resolve();
+    await next.click();
+    await page.getByText("viewer-100 · lab", { exact: true }).waitFor();
+    assert.deepEqual(cursors, [null, null, "fresh"]);
+    assert.equal(await page.locator(".scope").getAttribute("title"), "Namespace · lab");
+  });
+
   test("Activity cancels global search on namespace change and stops on denied or partial snapshots", async t => {
     const { page } = await fixture(t);
     const queries = [];
@@ -208,7 +301,7 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     assert.deepEqual(queries, [["lab", null], ["lab", "old"], ["other", null]]);
   });
 
-  test("stalled session and Activity GETs release queued refreshes without writes", async t => {
+  test("stalled session and Activity GETs recover on refresh without writes", async t => {
     const { page } = await fixture(t);
     // Shorten only the explicit read deadline. Keep native fetch cancellation.
     await page.addInitScript(() => {
@@ -236,8 +329,9 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     await recheck(page);
     const [, first] = await Promise.all([sessionAbort, historyStart]);
     const historyAbort = page.waitForEvent("requestfailed", r => r === first);
-    await recheck(page);
     await historyAbort;
+    await page.getByRole("alert").getByRole("button", { name: "Retry" }).waitFor();
+    await page.getByRole("button", { name: "Refresh", exact: true }).first().click();
     await page.getByText(audit.resource + " · lab", { exact: true }).waitFor();
     assert.equal(sessions, 3);
     assert.equal(history, 2);

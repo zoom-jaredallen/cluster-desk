@@ -65,7 +65,9 @@ function useActivityPages(
   enabled: boolean,
   readScope?: string,
 ) {
-  const scope = enabled ? revision + "/" + params : "";
+  // Invalidate both the accumulated rows and the displayed continuation
+  // before a refresh starts. An earlier cursor cannot supersede that read.
+  const scope = enabled ? JSON.stringify([readScope, revision, params.toString()]) : "";
   const [prior, setPrior] = useState<{
     scope: string;
     cursors: string[];
@@ -75,7 +77,7 @@ function useActivityPages(
   const cursor = previous?.cursors.at(-1);
   if (cursor) params.set("cursor", cursor);
   const url = "/api/v1/activity" + (params.size ? "?" + params : "");
-  const read = useActivityRead(enabled ? url : "", revision, readScope ?? scope);
+  const read = useActivityRead(enabled ? url : "", revision, scope);
   useEffect(() => {
     if (prior && prior.scope !== scope) setPrior(undefined);
     // Keep the failed URL stable until a deliberate refresh. Dropping its

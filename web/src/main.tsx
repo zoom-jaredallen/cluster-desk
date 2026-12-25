@@ -346,9 +346,10 @@ function Console({ loginState, revision, setRev }: {
     : undefined;
   const store = page === "marketplace" || page === "apps";
   const activityPage = page === "activity";
+  // A 401 rechecks the session. Only a changed grant or a deliberate
+  // refresh should restart Activity, never the session check itself.
   const activity = useMainActivity(
-    enabled && activityPage, namespace,
-    revision + sessionRevision, readScope,
+    enabled && activityPage, namespace, revision, readScope,
   );
   const moduleID = page.startsWith("module/") ? page.slice(7) : page;
   const optional =
@@ -977,7 +978,6 @@ function Console({ loginState, revision, setRev }: {
                     "nodes",
                     "settings",
                     ...(page === "marketplace" && marketTab() !== "applications" ? ["marketplace"] : []),
-                    "activity",
                     "namespaces",
                   ].includes(page)
                     ? "Cluster-wide page. Namespace for other pages · "
