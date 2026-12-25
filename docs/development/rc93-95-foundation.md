@@ -93,3 +93,52 @@ The live Marketplace History view requested the expected category and limit. Two
 **Decision.** RC95 used fewer requests in both pairs. Latency varied in both directions. Its idle working set was higher by 1.66 and 2.02 MiB, even though both candidates met the absolute budget. The second RC95 idle sample included 15.76 MiB anonymous memory with no file cache charged to the container. These observations do not establish a leak or identify its cause. Keep RC95 off the shared release path. Before retrying, compare heap profiles on disposable databases of equal size after the same authentication and Activity sequence. Isolate the cursor and history changes from the web bundle. Repeat the paired idle readings before a longer soak.
 
 Pi5 was restored to the exact RC94 image at Helm revision 28. The final twelve authenticated journeys passed with 317 reads, 118 ms step p95 and 14.79 MiB after rest (14.09 MiB anonymous). The deployment identity, bound storage, ingress and catalog matched the earlier RC94 deployment. Other pods and their restart counts were unchanged. No Kubelab deployment, public release or change to automatic application upgrades was made.
+
+## RC95 follow-up · Pi5 heap investigation
+
+On 25 December 2026 we compared RC94 `fdf558a`, original RC95 `d5c2ea6` and corrected RC95 `3546b0d`. All runs used the same NVMe-backed Pi5 deployment, catalog, ingress and bound claim. Helm server dry runs compared all six rendered resources before replacement. The database stayed live, so the runs do not isolate changes to server code, the UI bundle or background traffic.
+
+### What stayed in memory
+
+Private ARM64 builds used a Go build overlay to capture runtime counters and a sampled heap profile (4 KiB sampling rate set during startup). After 12 authenticated browser journeys and 142 seconds of rest, the probe read counters, ran a GC, read them again, then requested an OS page release and took the final profile. No HTTP profiler was exposed. These measurements include profiling overhead. Only the ordinary builds count for qualification.
+
+| Profile run | API reads | Total Go allocations (MiB) | Unreleased idle heap¹ (MiB) | Live after one GC (MiB) | Live after diagnostic release (MiB) |
+|---|---:|---:|---:|---:|---:|
+| RC94 | 317 | 166.09 | 1.81 | 5.154 | 5.139 |
+| Original RC95 | 303 | 163.01 | 3.88 | 5.220 | 5.139 |
+| Corrected RC95 | 317 | 147.50 | 2.77 | 5.174 | 5.138 |
+
+¹ Go's `HeapIdle - HeapReleased` before collection measures unused heap space the runtime has yet to release. The cgroup working set includes other memory as well.
+
+Unreleased idle space accounted for about 2.07 MiB of a 2.46 MiB working-set difference between the two original profiles. After collection and page release the live heaps differed by 216 bytes. The profiles give no evidence of a comparably sized retained history or cursor object. They cannot rule out a slower leak.
+
+### Reducing transient allocations
+
+The cumulative allocation profile showed repeated PNG decoding on both versions. The icon path accounted for approximately 19.43 MiB of sampled allocations in original RC95. The fix validates the raster once per digest per catalog snapshot, including concurrent first reads. It caches only the verdict. Each request still requires a referenced digest, reads at most 64 KiB plus one overflow byte and verifies the file hash before consulting the verdict. A catalog replacement drops old verdicts. No GC settings, authentication parameters or browser caching rules changed.
+
+- The patched profile attributed 4.82 MiB to the same path. Total Go allocations across the run fell 9.5% from original RC95. Request counts varied, so these are workload observations.
+- Reproduce the warm-read benchmark with `go test ./internal/catalog -run '^$' -bench '^BenchmarkWarmIcon$' -benchmem -count 3`. The local ARM64 Mac measured about 322,416 to 2,345 bytes per operation for a 256-pixel PNG. These are allocated bytes per read, independent of resident memory.
+- Race tests cover concurrent responses, corrupt bytes and repair, a truncated raster with a matching digest, and withdrawal of signed branding. `make verify-development` passed, including 84 web unit and 340 main browser tests. All 12 light and dark Discover captures matched the RC92 reference bytes.
+- Uninstrumented revisions 31 and 33 each passed 12 authenticated journeys with 317 reads. Step p95 was 118 and 99 ms. After 142 seconds, memory was 15.52 and 16.39 MiB respectively. One reading still matched the earlier elevated range. The short check alone was inconclusive.
+- Revision 33 passed the live Marketplace History, two-page cursor and cross-category rejection checks. The live fixture had one Marketplace event and no certificate events. The final executable was built without the overlay.
+
+### Two-hour comparison
+
+Every run passed with 241 contiguous half-minute samples, 25 paired HTTPS probes, 20 authenticated Chrome cycles with pagination, zero failed reads, zero alerts or OOMs and unchanged pod identities and restart counts. The first RC95 observation started shortly after the additional authenticated History check. The repeat used the same revision 33 process after an idle interval and a fresh browser login.
+
+| Pi5 metric | RC94 | RC95 corrected | RC95 repeat |
+|---|---:|---:|---:|
+| Start, UTC | 04:03:27 | 06:41:28 | 08:43:07 |
+| API reads | 595 | 594 | 595 |
+| Final idle median, MiB | 15.020 | 14.928 | 14.926 |
+| Working-set change, MiB | −0.127 | −0.133 | −0.123 |
+| Overall mean, MiB | 18.165 | 18.319 | 18.107 |
+| Maximum including login, MiB | 46.328 | 62.012 | 41.402 |
+| Median after minute 10, MiB | 16.848 | 17.824 | 17.949 |
+| Maximum after minute 10, MiB | 20.387 | 18.996 | 19.891 |
+| Mean CPU, millicores | 0.700 | 0.646 | 0.650 |
+| Step median / p95, ms | 73.5 / 235 | 72 / 240 | 72.5 / 251 |
+| Discover median / p95, ms | 43.5 / 78 | 39.5 / 138 | 42 / 112 |
+| Health p95, ms | 18.3 | 17.8 | 18.6 |
+
+**Decision.** Keep revision 33 on Pi5. The original idle gap did not reproduce over either full window. Mean CPU fell 7–8% and the sustained peak declined. The higher first login peak did not repeat and cannot be attributed to the additional login from this comparison alone. Median memory after minute 10 was still about 1 MiB higher. Watch that distribution and Discover tail latency in later rounds. Only 20 Discover timings contribute to each p95. No public promotion, changes to Kubelab or changes to installed application upgrade settings.
