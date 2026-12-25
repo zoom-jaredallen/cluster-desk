@@ -9586,11 +9586,25 @@ test("RC20 application storage checks and reviewed encrypted restore fit phone w
 });
 test("RC20 submits a single background batch and reads the server task after reload", async (t) => {
   const { page, writes } = await deskBrowser(t);
+  await page.clock.install();
+  let interrupted = false;
+  await page.route("**/desk/tasks?recent=true", r => {
+    if (!writes() || interrupted) return r.fallback();
+    interrupted = true;
+    return r.fulfill({ contentType: "application/json", body: '{"items":[' });
+  });
   await page.goto(base + "/#/vms?namespace=lab");
   await page.getByLabel("Select lab/pi-vm").check();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByRole("button", { name: "Stop 1 VM", exact: true }).click();
   await page.getByRole("button", { name: "Done" }).click();
+  // The POST was accepted. Losing its first follow-up read must only
+  // retry observation, even though no prior GET contained the queued task.
+  await page.locator(".tray-toggle").getByText("Task updates delayed").waitFor({ state: "attached" });
+  const retried = page.waitForResponse("**/desk/tasks?recent=true");
+  await page.clock.fastForward(6500);
+  await retried;
+  await page.locator(".tray-toggle").getByText("1 pending", { exact: true }).first().waitFor({ state: "attached" });
   assert.equal(writes(), 1);
   await page.reload();
   await page.getByRole("button", { name: /Recent tasks · 1/ }).click();

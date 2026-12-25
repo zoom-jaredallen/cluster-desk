@@ -51,7 +51,8 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
       ...identity, allNamespaceAdmin: false, writeNamespaces: grants, backgroundPower: true,
     }}));
     await page.route("**/desk/tasks?recent=true", r => {
-      if (++reads > 1) return r.fulfill({ status: 503, json: {} });
+      if (++reads === 2) return; // Keep a read running through the scope change.
+      if (reads > 2) return r.fulfill({ status: 503, json: {} });
       return r.fulfill({ json: { items: [{
         id: "private", uid: "vm", name: "private-vm", namespace: "lab", action: "start",
         at: Date.now(), state: "Requested",
@@ -66,12 +67,16 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     await session;
     await page.waitForTimeout(150);
     assert.equal(reads, 1);
+    const refresh = page.waitForRequest("**/desk/tasks?recent=true");
+    await page.clock.fastForward(3100);
+    const stale = await refresh;
+    const aborted = page.waitForEvent("requestfailed", r => r === stale);
     grants = ["test"];
     await recheck(page);
-    await tray.waitFor({ state: "hidden" });
+    await Promise.all([aborted, tray.waitFor({ state: "hidden" })]);
     await page.clock.fastForward(31000);
     await page.waitForTimeout(150);
-    assert.equal(reads, 2);
+    assert.equal(reads, 3);
     assert.equal(await tray.count(), 0);
     assert.ok(await page.evaluate(() => !JSON.stringify(sessionStorage).includes("private-vm")));
   });
@@ -101,41 +106,58 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     await page.getByRole("heading", { name: "Marketplace", exact: true }).first().waitFor();
   });
 
-  for (const denied of [false, true]) {
-    test("pending power tracking backs off after 503 until " + (denied ? "denial" : "completion"), async t => {
+  const pending = {
+    id: "task", uid: "vm", name: "pending-vm", namespace: "lab", action: "start",
+    at: Date.now(), state: "Requested",
+  };
+  const unavailable = { status: 503, json: {} };
+  for (const [scenario, failures, terminal] of [
+    ["503 until completion", [unavailable, unavailable], { json: { items: [{ ...pending, state: "Observed" }] } }],
+    ["503 until denial", [unavailable, unavailable], { status: 403, json: {} }],
+    ["truncated JSON until session expiry", [
+      { contentType: "application/json", body: '{"items":[' }, unavailable,
+    ], { status: 401, json: {} }],
+    ["malformed results until an empty list", [
+      { json: {} }, { json: { items: {} } }, { json: { items: [null] } },
+      { json: { items: [{ ...pending, state: "Invalid" }] } },
+      { json: { items: [{ ...pending, state: "Observed" }, {}] } },
+    ], { json: { items: [] } }],
+  ]) {
+    test("pending power tracking backs off after " + scenario, async t => {
       const { page } = await fixture(t);
       await page.clock.install();
       let reads = 0;
       await page.route("**/api/v1/session", r => r.fulfill({ json: {
         ...identity, backgroundPower: true,
       }}));
+      const methods = [];
+      page.on("request", r => {
+        if (new URL(r.url()).pathname === "/api/v1/desk/tasks") methods.push(r.method());
+      });
       await page.route("**/desk/tasks?recent=true", r => {
-        assert.equal(r.request().method(), "GET");
         reads++;
-        if (reads === 2 || reads === 3) return r.fulfill({ status: 503, json: {} });
-        if (reads >= 4 && denied) return r.fulfill({ status: 403, json: {} });
-        return r.fulfill({ json: { items: [{
-          id: "task", uid: "vm", name: "pending-vm", namespace: "lab", action: "start",
-          at: Date.now(), state: reads === 1 ? "Requested" : "Observed",
-        }] } });
+        return r.fulfill(reads === 1 ? { json: { items: [pending] } } : failures[reads - 2] ?? terminal);
       });
       await page.goto(base() + "/#/dashboard");
       const tray = page.locator(".tray-toggle");
-      await tray.getByText("1 pending", { exact: true }).first().waitFor({ state: "attached" });
+      const count = tray.getByText("1 pending", { exact: true }).first();
+      await count.waitFor({ state: "attached" });
       async function step(ms, expected) {
         await page.clock.fastForward(ms);
         await page.waitForTimeout(150);
         assert.equal(reads, expected);
       }
       await step(3100, 2);
-      assert.equal(await tray.count(), 1);
-      await step(3100, 2);
-      await step(3100, 3);
-      await step(6500, 3);
-      await step(6000, 4);
-      if (denied) await tray.waitFor({ state: "hidden" });
-      else await tray.getByText("Observed", { exact: true }).waitFor({ state: "attached" });
-      await step(31000, 4);
+      for (let i = 0; i < failures.length; i++) {
+        assert.equal(await count.count(), 1);
+        const delay = Math.min(6000 * 2 ** i, 30000);
+        await step(delay - 1500, i + 2);
+        await step(1900, i + 3);
+      }
+      if (terminal.json.items?.length) await tray.getByText("Observed", { exact: true }).waitFor({ state: "attached" });
+      else await tray.waitFor({ state: "hidden" });
+      await step(31000, failures.length + 2);
+      assert.deepEqual(methods, Array(reads).fill("GET"));
     });
   }
 

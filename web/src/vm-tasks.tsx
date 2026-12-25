@@ -1,6 +1,6 @@
 import { deskRequest } from "./desk-profile";
 import { useVisibleRefresh } from "./use-visible-refresh";
-import type { LonghornCollection, PowerTarget, PowerTasks } from "./api/generated";
+import type { LonghornCollection, PowerTarget, PowerTask } from "./api/generated";
 import {
   createContext,
   useContext,
@@ -15,7 +15,7 @@ import { ChevronDown, ChevronUp, ListChecks } from "lucide-react";
 import type { Snapshot, VM } from "./model";
 import { guestURL } from "./vm-route";
 import { active, observe, type Task, type State } from "./vm-task-state";
-import { title, UnknownVMOutcome, type Power } from "./vm-operations";
+import { impact, title, UnknownVMOutcome, type Power } from "./vm-operations";
 import { useData, type Result } from "./use-data";
 type Tracker = {
   deleting: (uid: string) => boolean;
@@ -69,6 +69,26 @@ function read(key: string, scope: string): Task[] {
     return [];
   }
 }
+// A bad row could be the only task still running. Accept a snapshot as a
+// whole so a partial response can never certify that work has finished.
+function powerRows(value: unknown): PowerTask[] | undefined {
+  if (!value || typeof value !== "object" || !("items" in value)) return;
+  const { items } = value;
+  if (!Array.isArray(items)) return;
+  for (const task of items) {
+    if (!task || typeof task !== "object" ||
+        ![task.id, task.uid, task.name, task.namespace].every(s => typeof s === "string" && s.length) ||
+        !Number.isSafeInteger(task.at) ||
+        (task.finished !== undefined && !Number.isSafeInteger(task.finished)) ||
+        (task.requested !== undefined && !Number.isSafeInteger(task.requested)) ||
+        (task.instanceUID !== undefined && typeof task.instanceUID !== "string") ||
+        typeof task.action !== "string" || !Object.hasOwn(impact, task.action) ||
+        !(active(task) || ["Observed", "Skipped", "Rejected", "Unknown"].includes(task.state)) ||
+        (task.reason !== undefined && typeof task.reason !== "string")) return;
+  }
+  return items;
+}
+
 export function VMTasks({
   inventory, refreshInventory, readScope,
   actor,
@@ -131,16 +151,21 @@ export function VMTasks({
   const refreshStorage = useCallback(() => checkStorage(n => n + 1), []);
   const retryStorage = storage.error && (!storage.status || storage.status >= 500) && pendingStorage.current.size;
   useVisibleRefresh(historyOpen || inProgress.length || retryStorage ? 5000 : 0, refreshStorage, true);
-  const remote = useData<PowerTasks>(
+  const remote = useData<unknown>(
     background ? "/api/v1/desk/tasks?recent=true" : "",
     tick, readScope, 12000,
   );
   // Only an incomplete read can borrow the last pending rows. A successful
   // response (including an empty list) or lost access replaces them outright.
-  const [unsettled, remember] = useState<PowerTasks["items"]>([]);
+  const items = useMemo(() => powerRows(remote.data), [remote.data]);
+  const [unsettled, remember] = useState<PowerTask[]>([]);
   const [delay, backoff] = useState(3000);
-  const transient = !!remote.error && (!remote.status || remote.status >= 500 ||
-    remote.status === 408 || remote.status === 429);
+  // A 2xx status precedes decoding. A truncated body, timeout during
+  // decoding or invalid payload is still an incomplete observation.
+  const incomplete = !remote.busy && !items && (!!remote.sampled ||
+    (remote.status !== undefined && remote.status >= 200 && remote.status < 300));
+  const transient = incomplete || (remote.error !== undefined && (!remote.status ||
+    remote.status >= 500 || remote.status === 408 || remote.status === 429));
   const denied = remote.status === 401 || remote.status === 403;
   useEffect(() => {
     if (remote.busy) return;
@@ -149,9 +174,9 @@ export function VMTasks({
       return;
     }
     backoff(3000);
-    remember(remote.data?.items.filter(active) ?? []);
-  }, [remote.busy, remote.data, transient]);
-  const recent = remote.data?.items ?? (transient || (remote.busy && !denied) ? unsettled : undefined);
+    remember(items?.filter(active) ?? []);
+  }, [remote.busy, items, transient]);
+  const recent = items ?? (transient || (remote.busy && !denied) ? unsettled : undefined);
   const rows = useMemo(() => background
     ? [
         ...local,
@@ -173,12 +198,14 @@ export function VMTasks({
   );
   async function batch(action: Power, targets: PowerTarget[]) {
     try {
-      const accepted = await deskRequest<PowerTasks>("tasks", "POST", {
+      const response = await deskRequest<unknown>("tasks", "POST", {
         action,
         targets,
         id: crypto.getRandomValues(new Uint32Array(4)).join("-"),
       });
-      remember(old => [...old, ...accepted.items.filter(active)]);
+      const accepted = powerRows(response);
+      if (!accepted) throw Error("Incomplete task response");
+      remember(old => [...old, ...accepted.filter(active)]);
     } catch (e) {
       throw Error(
         String(e) + ". Check recent tasks and Activity before retrying.",
@@ -394,7 +421,7 @@ export function VMTasks({
                     if (background)
                       hide((old) => [
                         ...old,
-                        ...(remote.data?.items ?? [])
+                        ...(items ?? [])
                           .filter((t) => !active(t))
                           .map((t) => t.id),
                       ]);
@@ -403,8 +430,8 @@ export function VMTasks({
                   {background ? "Hide finished" : "Clear finished"}
                 </button>
               </div>
-              {background && remote.error && (
-                <p role="alert">Task updates unavailable. {remote.error}</p>
+              {background && (incomplete || remote.error) && (
+                <p role="alert">Task updates unavailable. {incomplete ? "Incomplete task response." : remote.error}</p>
               )}
               </>}
               {snapshot.error && (
