@@ -356,7 +356,21 @@ func (s *Server) lhChange(w http.ResponseWriter, caller *http.Request, h *http.C
 		defer stop()
 		p.ctx = transfer
 		err = s.lhTransfer(w, caller, h, &p, in)
-		return s.lhAck(task, in.Name, "", err)
+		ack := s.lhAck(task, in.Name, "", err)
+		// A transfer can fail after the response has started. Finish the
+		// receipt and audit before aborting, without writing a JSON trailer.
+		if err == http.ErrAbortHandler || err == nil && ack != nil {
+			if recorder, ok := w.(*activityWriter); ok {
+				recorder.status = http.StatusBadGateway
+				if ack != http.ErrAbortHandler {
+					recorder.status = http.StatusServiceUnavailable
+				} else if caller.Context().Err() != nil {
+					recorder.status = 499
+				}
+			}
+			panic(http.ErrAbortHandler)
+		}
+		return ack
 	}
 	if cmd.Action == "generate" {
 		var bundle struct{ Name, NodeID string }

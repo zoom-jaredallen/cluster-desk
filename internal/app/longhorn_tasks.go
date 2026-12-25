@@ -276,7 +276,10 @@ func (s *Server) lhSave(t lhTask, previous lhTask) (lhTask, error) {
 }
 func (s *Server) lhAck(t lhTask, name, commit string, err error) error {
 	old := t
-	if err != nil {
+	if t.Action == "download" && err == http.ErrAbortHandler {
+		t.State = "Failed"
+		t.Reason = "Download interrupted. Discard the incomplete file and check the provider before retrying."
+	} else if err != nil {
 		t.State = "Unknown"
 		t.Unconfirmed, t.Reason = true, lhMissingAck
 	} else {

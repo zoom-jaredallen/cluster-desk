@@ -13,6 +13,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/state"
 )
 
 func TestLonghornReviewedTransferDeadline(t *testing.T) {
@@ -134,5 +135,114 @@ func TestLonghornTransferJournalDeadline(t *testing.T) {
 		if action != "expand" && (!task.expire(now.Add(31*time.Minute)) || task.State != "Unknown" || !task.Unconfirmed) {
 			t.Errorf("missing interrupted transfer %s", action)
 		}
+	}
+}
+
+// Reject the pending-index deletion in the terminal transaction. The
+// status update must roll back with it even after the stream has started.
+type rejectDownloadReceipt struct{ state.Store }
+type rejectDownloadDelete struct{ state.Tx }
+
+func (d rejectDownloadReceipt) Update(write func(state.Tx) error) error {
+	return d.Store.Update(func(tx state.Tx) error { return write(rejectDownloadDelete{tx}) })
+}
+
+func (tx rejectDownloadDelete) Delete(bucket, key string) error {
+	if bucket == state.Meta && strings.HasPrefix(key, lhPendingPrefix) {
+		return io.ErrClosedPipe
+	}
+	return tx.Tx.Delete(bucket, key)
+}
+
+func TestLonghornTruncatedDownload(t *testing.T) {
+	t.Run("recorded", func(t *testing.T) { testTruncatedDownload(t, false) })
+	t.Run("receipt unavailable", func(t *testing.T) { testTruncatedDownload(t, true) })
+}
+
+func testTruncatedDownload(t *testing.T, rejectReceipt bool) {
+	t.Setenv("CLUSTERDESK_LONGHORN_MANAGER", "true")
+	t.Setenv("CLUSTERDESK_LONGHORN_OPERATIONS", "maintenance")
+	t.Setenv("CLUSTERDESK_LONGHORN_DESTRUCTIVE", "true")
+	t.Setenv("CLUSTERDESK_STORAGE_CLUSTER_ADMIN", "true")
+	const prefix = 64 << 10
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case longhornTestGroup:
+			io.WriteString(w, `{"groupVersion":"longhorn.io/v1beta2","resources":[{"name":"backingimages","kind":"BackingImage","namespaced":true,"verbs":["get"]}]}`)
+		case longhornTestPath + "/backingimages/image":
+			io.WriteString(w, `{"apiVersion":"longhorn.io/v1beta2","kind":"BackingImage","metadata":{"name":"image","namespace":"longhorn-system","uid":"uid","resourceVersion":"1"},"status":{"size":131072}}`)
+		case "/api/v1/namespaces/longhorn-system/services/http:longhorn-backend:9500/proxy/v1/backingimages/image/download":
+			w.Header().Set("Content-Length", "131072")
+			io.WriteString(w, strings.Repeat("x", prefix))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer up.Close()
+	s := Server{Mode: "local", Writes: true, Desk: lhTestDesk(t, t.TempDir()+"/desk.db"), Cluster: &kube.Connection{Base: up.URL, Transport: http.DefaultTransport}}
+	wantStatus := http.StatusBadGateway
+	if rejectReceipt {
+		s.Desk.db = rejectDownloadReceipt{s.Desk.db}
+		wantStatus = http.StatusServiceUnavailable
+	}
+	desk := httptest.NewServer(s.Handler())
+	defer desk.Close()
+	in := client.LonghornIntent{Action: "download", Name: "image", UID: "uid", Revision: "1"}
+	send := func() *http.Response {
+		t.Helper()
+		body, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(t.Context(), "POST", desk.URL+lhPath+"backingimages", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-ClusterDesk-Request", "1")
+		res, err := desk.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res := send()
+	var review client.StorageChangeResult
+	err := json.NewDecoder(res.Body).Decode(&review)
+	res.Body.Close()
+	if err != nil || review.Expires == nil {
+		t.Fatal("missing review", res.Status, err)
+	}
+	in.Confirm = &client.StorageConfirm{Name: in.Name, Token: review.Token, Expires: *review.Expires}
+	res = send()
+	data, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err == nil || len(data) == 0 || len(data) > prefix || len(bytes.Trim(data, "x")) != 0 {
+		t.Errorf("expected interrupted binary stream only, got %d bytes and %v", len(data), err)
+	}
+	desk.Close()
+	if e := s.Activity.list("", true); len(e) != 2 || e[0].Action != lhChangeRoute+"/download/apply" || e[0].Status != wantStatus {
+		t.Errorf("missing failure audit: %+v", e)
+	}
+	if err := s.Desk.db.View(func(tx state.Tx) error {
+		rows, err := lhRows(tx, "")
+		if err != nil {
+			return err
+		}
+		pending, err := lhPendingRows(tx)
+		if err != nil {
+			return err
+		}
+		if rejectReceipt {
+			if len(rows) != 1 || rows[0].State != "Submitting" || len(pending) != 1 || !pending[0].expire(rows[0].At.Add(lhTransferTimeout)) || !pending[0].Unconfirmed {
+				t.Error("failed receipt lost the recoverable submission")
+			}
+		} else if len(rows) != 1 || rows[0].State != "Failed" || !strings.Contains(rows[0].Reason, "Discard") || len(pending) != 0 {
+			t.Errorf("wrong journal state: %+v", rows)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -151,7 +151,7 @@ func (s *Server) lhTransfer(w http.ResponseWriter, r *http.Request, h *http.Clie
 	// Never append a JSON error to a partial archive or present a truncated image.
 	written, err := io.Copy(w, io.LimitReader(response.Body, lhDownloadLimit+1))
 	if err != nil || written == 0 || written > lhDownloadLimit || response.ContentLength > 0 && written != response.ContentLength {
-		panic(http.ErrAbortHandler)
+		return http.ErrAbortHandler
 	}
 	return nil
 }
