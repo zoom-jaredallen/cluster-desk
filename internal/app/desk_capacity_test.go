@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -129,8 +130,13 @@ func TestRemoteS3BeyondTenThousand(t *testing.T) {
 func TestRemoteS3RejectsIncompletePages(t *testing.T) {
 	for _, tc := range []string{"missing marker", "repeated token", "duplicate object", "missing token"} {
 		t.Run(tc, func(t *testing.T) {
+			var calls atomic.Int32
 			b := archivePages(t, func(w io.Writer, token string) {
-				archiveXML(w, "desk-20200101T000000Z-00000000000000000000000000000001.cdesk", "tag")
+				n := calls.Add(1)
+				if tc != "repeated token" {
+					n = 1
+				}
+				archiveXML(w, fmt.Sprintf("desk-20200101T000000Z-%032x.cdesk", n), "tag")
 				switch tc {
 				case "missing marker":
 				case "missing token":
@@ -143,8 +149,11 @@ func TestRemoteS3RejectsIncompletePages(t *testing.T) {
 					}
 				}
 			})
-			if _, err := b.List(t.Context()); err == nil {
-				t.Fatal("incomplete inventory accepted")
+			if _, err := b.List(t.Context()); err == nil || errors.Is(err, errRemoteInventoryLimit) {
+				t.Fatal("incomplete inventory accepted or reached the page limit")
+			}
+			if tc == "repeated token" && calls.Load() != 2 {
+				t.Fatalf("repeated token took %d requests, want 2", calls.Load())
 			}
 		})
 	}

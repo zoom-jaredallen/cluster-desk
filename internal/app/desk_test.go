@@ -21,13 +21,13 @@ import (
 	"clusterdesk.local/clusterdesk/internal/state"
 )
 
-func deskOK(t *testing.T, e error) {
+func deskOK(t testing.TB, e error) {
 	t.Helper()
 	if e != nil {
 		t.Fatal(e)
 	}
 }
-func deskFixture(t *testing.T) *Server {
+func deskFixture(t testing.TB) *Server {
 	t.Helper()
 	dir := t.TempDir()
 	key := filepath.Join(dir, "key")
