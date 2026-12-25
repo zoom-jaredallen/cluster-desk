@@ -270,7 +270,13 @@ export function refreshTests(test, fixture, base) {
     await advance(15000, 2);
     await advance(15000, 3);
     name = "changed";
-    await advance(45000, 3);
+    // At 60s the session refresh crosses the real Playwright routing boundary.
+    // Let it finish before advancing through the browser's 12s GET deadline.
+    const session = page.waitForResponse("**/api/v1/session");
+    await advance(15000, 3);
+    assert.equal(await (await session).finished(), null);
+    assert.equal(sessions, 2);
+    await advance(30000, 3);
     await advance(15000, 4);
     await visible();
     await advance(15000, 5);
