@@ -3265,7 +3265,7 @@ test("Activity links verified recovery to the interrupted installation without r
     ["Marketplace installation unknown", 502],
     ["Marketplace installation started", 202],
   ];
-  await page.route("**/api/v1/activity", (route) =>
+  await page.route("**/api/v1/activity?limit=100", (route) =>
     route.fulfill({
       json: {
         items: events.map(([action, status], i) => ({
@@ -3319,7 +3319,7 @@ test("activity distinguishes accepted and rejected requests and respects namespa
     requestId: "request-1",
     status: 202,
   };
-  await page.route("**/api/v1/activity", (r) =>
+  await page.route("**/api/v1/activity?limit=100&namespace=lab", (r) =>
     r.fulfill({
       json: {
         items: [
@@ -5453,7 +5453,7 @@ test("platform pages use the shared namespace, including restricted scopes and b
 test("activity keeps unclassified operations accurate and the original route searchable", async (t) => {
   const { page } = await fixture(t);
   const action = "POST /api/v1/managed-namespaces";
-  await page.route("**/api/v1/activity", (r) =>
+  await page.route("**/api/v1/activity?limit=100", (r) =>
     r.fulfill({
       json: {
         items: [
@@ -8398,7 +8398,7 @@ test("RC15 recovery traces partial disk evidence and resets copy acknowledgement
 test("Activity distinguishes a viewer review from activation and exposes the read change", async (t) => {
   const { page } = await fixture(t);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route("**/api/v1/activity", (route) =>
+  await page.route("**/api/v1/activity?limit=100", (route) =>
     route.fulfill({
       json: {
         items: [

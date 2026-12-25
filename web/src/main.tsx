@@ -64,7 +64,7 @@ import {
   LockKeyhole,
   X,
 } from "lucide-react";
-import { HeaderTarget, Warnings } from "./components";
+import { Drawer, HeaderTarget, Warnings } from "./components";
 import { snapshotDirectoryLink } from "./storage-navigation";
 import { BlankDiskDrawer } from "./guest-packages";
 import { ImportDrawer } from "./guest-packages";
@@ -86,7 +86,7 @@ import type { Page } from "./model";
 import "./vm-toolbar.css";
 import "./style.css";
 import type { Capabilities } from "./api/generated";
-import { useActivityRead } from "./activity-history";
+import { useMainActivity } from "./activity-history";
 import { canWrite, canAdminister } from "./access";
 import "./administration.css";
 import "./resource-table.css";
@@ -118,9 +118,6 @@ function onDemand<T extends object>(
 }
 const SignIn = onDemand<Parameters<typeof import("./sign-in").SignIn>[0]>(
   () => import("./sign-in").then((m) => ({ default: m.SignIn })),
-);
-const SignInBar = onDemand<Record<string, never>>(
-  () => import("./sign-in").then((m) => ({ default: m.SignInBar })),
 );
 const Handover = onDemand<Parameters<typeof import("./sign-in").Handover>[0]>(
   () => import("./sign-in").then((m) => ({ default: m.Handover })),
@@ -349,8 +346,8 @@ function Console({ loginState, revision, setRev }: {
     : undefined;
   const store = page === "marketplace" || page === "apps";
   const activityPage = page === "activity";
-  const activity = useActivityRead(
-    enabled && activityPage ? "/api/v1/activity" : "",
+  const activity = useMainActivity(
+    enabled && activityPage, namespace,
     revision + sessionRevision, readScope,
   );
   const moduleID = page.startsWith("module/") ? page.slice(7) : page;
@@ -807,7 +804,16 @@ function Console({ loginState, revision, setRev }: {
       </aside>
       <div className="workspace" inert={menu}>
         {passwordLogin ? (
-          <SignInBar />
+          <header className="topbar sign-in-bar">
+            <span className="sign-in-brand">
+              <DeskMark />
+              <span className="desk-name" title={brand.name}>{brand.name}</span>
+            </span>
+            <span className="sign-in-host">
+              <LockKeyhole size={14} aria-hidden="true" />
+              <span>{location.host}</span>
+            </span>
+          </header>
         ) : (
           <header className="topbar">
             <button
@@ -1531,6 +1537,14 @@ function Console({ loginState, revision, setRev }: {
                 <div className="panel empty">
                   This module is unavailable in this installation.
                 </div>
+              ) : enabled && activityPage ? (
+                <Activity
+                  key={namespace}
+                  items={activity.data?.items}
+                  namespace={namespace}
+                  loadAll={activity.loadAll}
+                  loadMore={activity.loadMore}
+                />
               ) : loading ? (
                 <div className="panel empty" role="status">
                   Loading inventory…
@@ -1593,12 +1607,6 @@ function Console({ loginState, revision, setRev }: {
                         <a href={parentURL}>Return to {pageName}</a>
                       </section>
                     )
-                  ) : activityPage ? (
-                    <Activity
-                      key={namespace}
-                      items={activity.data?.items || []}
-                      namespace={namespace}
-                    />
                   ) : page === "dashboard" ? (
                     <Dashboard
                       monitoring={operationsEnabled}
@@ -1694,6 +1702,12 @@ function Console({ loginState, revision, setRev }: {
           </WorkspaceBoundary>
         </main>
       </div>
+      <WorkspaceBoundary key={sheet?.type} fallback={
+        <Drawer title="Panel unavailable" onClose={() => setSheet(null)}>
+          <p role="alert">Close this panel to keep working or reload to try again.</p>
+          <button onClick={() => location.reload()}>Reload</button>
+        </Drawer>
+      }>
       {enabled && !moduleMissing && sheet?.type === "pools" && (
         <PoolsDrawer
           nodes={s.nodes}
@@ -1880,6 +1894,7 @@ function Console({ loginState, revision, setRev }: {
             }}
           />
         )}
+      </WorkspaceBoundary>
     </div>
   );
   return (

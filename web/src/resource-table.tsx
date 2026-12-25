@@ -107,6 +107,8 @@ type Options<T> = {
   quickStatus?: boolean;
   // Opt in only for immutable snapshots with pure, stable value selectors.
   stableSelectors?: boolean;
+  // Fetch one more batch only when the operator crosses the loaded rows.
+  loadMore?: () => void;
 };
 export function useRows<T>({
   name,
@@ -128,6 +130,7 @@ export function useRows<T>({
   groups = facets,
   quickStatus = false,
   stableSelectors = false,
+  loadMore,
 }: Options<T>) {
   const [expanded, setExpanded] = useState(false);
   const breakpoint = collapsible === "drawer" ? "(max-width: 900px)" : "(max-width: 610px)";
@@ -274,6 +277,8 @@ export function useRows<T>({
   const last = Math.max(0, Math.ceil(matches.length / size) - 1),
     current = Math.min(page, last),
     start = current * size;
+  const hasMore = !!loadMore;
+  const needsAll = hasMore && (active || order !== initialOrder || !!group);
   const shown = matches.slice(start, start + size);
   const { footer: footerRef, capacity } = usePageFit(
     matches.length > 0 && rows.length > 10,
@@ -468,7 +473,7 @@ export function useRows<T>({
     <footer ref={footerRef} className="table-foot grid-foot">
       <span role="status">
         {matches.length ? start + 1 : 0}–{start + shown.length} of{" "}
-        {matches.length}
+        {matches.length}{hasMore && "+"}
         {matches.length !== rows.length
           ? " matching (" + rows.length + " total)"
           : ""}
@@ -488,7 +493,7 @@ export function useRows<T>({
           </select>
         </label>
       )}
-      {last > 0 && (
+      {(last > 0 || hasMore) && (
         <div className="pager">
           <IconButton
             name="Previous"
@@ -497,13 +502,16 @@ export function useRows<T>({
             onClick={() => move(current - 1)}
           />
           <span>
-            Page {current + 1} of {last + 1}
+            Page {current + 1}{!hasMore && " of " + (last + 1)}
           </span>
           <IconButton
             name="Next"
             icon={<ChevronRight />}
-            disabled={current === last}
-            onClick={() => move(current + 1)}
+            disabled={current === last && !hasMore}
+            onClick={() => {
+              if ((current + 2) * size > rows.length) loadMore?.();
+              move(current + 1);
+            }}
           />
         </div>
       )}
@@ -528,6 +536,7 @@ export function useRows<T>({
     tools,
     footer,
     shown,
+    needsAll,
     active,
     facetShortcut(key: string, value: string) {
       const facet = facets.find((f) => f.key === key);

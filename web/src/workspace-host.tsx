@@ -78,6 +78,7 @@ async function load(id: string) {
 // outside the workspace and any dialogs it creates.
 export class WorkspaceBoundary extends react.Component<{
   label?: string;
+  fallback?: react.ReactNode;
   children: react.ReactNode;
 }> {
   state = { failed: false };
@@ -86,6 +87,7 @@ export class WorkspaceBoundary extends react.Component<{
   }
   render() {
     if (!this.state.failed) return this.props.children;
+    if (this.props.fallback) return this.props.fallback;
     return (
       <section role="alert">
         {this.props.label ? (

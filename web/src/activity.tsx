@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useRows } from "./resource-table";
 
 import type {
@@ -191,13 +192,18 @@ function ViewerReview({ review }: { review: ExtensionReviewRecord }) {
 export function Activity({
   items,
   namespace,
+  loadAll,
+  loadMore,
 }: {
-  items: Entry[];
+  items?: Entry[];
   namespace: string;
+  loadAll?: () => void;
+  loadMore?: () => void;
 }) {
   const view = useRows({
     name: "activity",
-    rows: items.filter((i) => !namespace || i.namespace === namespace),
+    loadMore,
+    rows: (items ?? []).filter((i) => !namespace || i.namespace === namespace),
     initialOrder: "time:desc",
     alwaysOrder: true,
     placeholder: "Search actor, resource or request ID…",
@@ -218,6 +224,11 @@ export function Activity({
         key: "outcome",
         label: "Filter outcome",
         all: "All outcomes",
+        // A possible outcome must stay selectable even if it occurs only
+        // beyond the initial preview.
+        options: loadAll || !items
+          ? ["Interrupted", "Accepted", "Denied", "Conflict", "Succeeded", "Failed", "Recorded"]
+          : undefined,
         value: (i) => outcome(i)[1],
       },
     ],
@@ -229,10 +240,16 @@ export function Activity({
       i.extension?.targetRevision ?? "",
     ],
   });
+  useEffect(() => {
+    if (view.needsAll) loadAll?.();
+  }, [view.needsAll, loadAll]);
+  const loading = !items || view.needsAll;
   return (
     <section className="panel activity-grid">
       {(view.active || view.shown.length > 0) && view.tools}
-      {view.shown.length ? (
+      {loading ? (
+        <p role="status">Loading activity…</p>
+      ) : view.shown.length ? (
         <ol className="activity-list">
           {view.shown.map((item, i) => {
             const [color, label] = outcome(item);
@@ -282,7 +299,7 @@ export function Activity({
             : "No recorded requests in this scope."}
         </p>
       )}
-      {view.shown.length > 0 && view.footer}
+      {!loading && view.shown.length > 0 && view.footer}
     </section>
   );
 }

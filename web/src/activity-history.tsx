@@ -14,8 +14,35 @@ export function useActivityRead(url: string, revision: number, scope?: string) {
   return read;
 }
 
-// Keep the first request small. Fetch older evidence only on demand, and
-// never append pages from a previous filter or manual refresh.
+// The main table sorts and searches localized display values. When a view
+// needs the whole history, replace the preview with one consistent snapshot.
+// Never append a fresh snapshot to earlier rows or chase a chain of cursors.
+export function useMainActivity(
+  enabled: boolean,
+  namespace: string,
+  revision: number,
+  scope: string,
+) {
+  const [expanded, expand] = useState<string>();
+  const full = enabled && expanded === namespace;
+  useEffect(() => {
+    if (!full) expand(undefined);
+  }, [full]);
+  const params = new URLSearchParams();
+  if (!full) params.set("limit", "100");
+  if (namespace) params.set("namespace", namespace);
+  const { read, items, loadMore } = useActivityPages(params, revision, enabled, scope);
+  // A continuation on the unpaged request cannot satisfy global controls.
+  if (full && read.data?.next)
+    return { ...read, data: undefined, error: incomplete, loadAll: undefined, loadMore: undefined };
+  return {
+    ...read,
+    data: read.data && items ? { items } : undefined,
+    loadMore,
+    loadAll: loadMore ? () => expand(namespace) : undefined,
+  };
+}
+
 export function useActivityHistory(
   category: "certificates" | "marketplace",
   revision: number,
@@ -23,7 +50,22 @@ export function useActivityHistory(
 ) {
   const params = new URLSearchParams({ category, limit: "100" });
   if (namespace) params.set("namespace", namespace);
-  const scope = revision + "/" + params;
+  const { read, items, loadMore } = useActivityPages(params, revision, true);
+  const more = loadMore && !read.busy ? (
+    <button onClick={loadMore}>Load older activity</button>
+  ) : null;
+  return { items, error: read.error, busy: read.busy, more };
+}
+
+// Keep the first request small. Fetch older evidence only on demand, and
+// never append pages from a previous filter or manual refresh.
+function useActivityPages(
+  params: URLSearchParams,
+  revision: number,
+  enabled: boolean,
+  readScope?: string,
+) {
+  const scope = enabled ? revision + "/" + params : "";
   const [prior, setPrior] = useState<{
     scope: string;
     cursors: string[];
@@ -32,7 +74,8 @@ export function useActivityHistory(
   const previous = prior?.scope === scope ? prior : undefined;
   const cursor = previous?.cursors.at(-1);
   if (cursor) params.set("cursor", cursor);
-  const read = useActivityRead("/api/v1/activity?" + params, revision, scope);
+  const url = "/api/v1/activity" + (params.size ? "?" + params : "");
+  const read = useActivityRead(enabled ? url : "", revision, readScope ?? scope);
   useEffect(() => {
     if (prior && prior.scope !== scope) setPrior(undefined);
     // Keep the failed URL stable until a deliberate refresh. Dropping its
@@ -48,10 +91,8 @@ export function useActivityHistory(
     if (!data) return previous?.items;
     return previous ? previous.items.concat(data.items) : data.items;
   }, [data, previous, error]);
-  const more = items && next && !error && !read.busy ? (
-    <button onClick={() => setPrior({ scope, cursors: [...(previous?.cursors ?? []), next], items })}>
-      Load older activity
-    </button>
-  ) : null;
-  return { items, error, busy: read.busy, more };
+  const loadMore = items && next && !error
+    ? () => setPrior({ scope, cursors: [...(previous?.cursors ?? []), next], items })
+    : undefined;
+  return { read: { ...read, error }, items, loadMore };
 }

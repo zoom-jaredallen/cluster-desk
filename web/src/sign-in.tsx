@@ -12,7 +12,6 @@ import {
   Eye,
   EyeOff,
   Info,
-  LockKeyhole,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -907,20 +906,4 @@ export function SignIn({
       <ChangeForm username={identity.username} onDone={onDone} onSignOut={onSignOut} />
     );
   return <PasswordForm notice={notice} returnTo={returnTo} onDone={onDone} />;
-}
-
-/** The top bar before sign-in shows only the public host. */
-export function SignInBar() {
-  return (
-    <header className="topbar sign-in-bar">
-      <span className="sign-in-brand">
-        <DeskMark />
-        <span className="desk-name" title={applicationName()}>{applicationName()}</span>
-      </span>
-      <span className="sign-in-host">
-        <LockKeyhole size={14} aria-hidden="true" />
-        <span>{location.host}</span>
-      </span>
-    </header>
-  );
 }

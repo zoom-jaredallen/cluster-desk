@@ -22,6 +22,125 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     time: "2026-12-12T05:00:02Z", status: 200,
   };
 
+  test("missing sign-in chunk leaves the public header and reload available", async t => {
+    const { page } = await fixture(t);
+    await page.route("**/api/v1/session", r => r.fulfill({ json: {
+      mode: "managed", authenticated: false, authMethod: "password",
+    } }));
+    const chunk = /\/assets\/sign-in-[\w-]+\.js$/;
+    await page.route(chunk, r => r.fulfill({ status: 404, body: "" }));
+    await page.goto(base() + "/#/vms");
+    const reload = page.getByRole("alert").getByRole("button", { name: "Reload" });
+    await reload.waitFor();
+    await page.locator(".sign-in-host").waitFor();
+    await page.unroute(chunk);
+    await reload.click();
+    await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  });
+
+  test("missing access sheet chunk can be dismissed without losing the route", async t => {
+    const { page } = await fixture(t);
+    await page.route(/\/assets\/module-access-[\w-]+\.js$/, r => r.fulfill({ status: 404, body: "" }));
+    await page.goto(base() + "/#/workloads?namespace=lab");
+    const access = page.getByRole("button", { name: "API access", exact: true });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await access.click();
+      const dialog = page.getByRole("dialog", { name: "Panel unavailable" });
+      await dialog.getByRole("button", { name: "Reload" }).waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.ok(await access.evaluate(el => el === document.activeElement));
+    }
+    await page.getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Dashboard" }).click();
+    await page.getByText("Node metrics unavailable").first().waitFor({ state: "attached" });
+  });
+
+  const entries = Array.from({ length: 10000 }, (_, i) => ({
+    ...audit, requestId: "event-" + i, resource: "viewer-" + i,
+    time: new Date(Date.parse(audit.time) - i * 1000).toISOString(),
+    status: i === 9999 ? 403 : 200,
+  }));
+  for (const control of ["search", "outcome", "order", "next"]) {
+    test("Activity bounds the initial 10k read and preserves global " + control, async t => {
+      const { page } = await fixture(t);
+      const queries = [];
+      await page.route("**/api/v1/activity*", r => {
+        const params = new URL(r.request().url()).searchParams;
+        queries.push(Object.fromEntries(params));
+        if (params.get("cursor") === "older")
+          return r.fulfill({ json: { items: entries.slice(100, 200), next: "earlier" } });
+        // A new arrival must not shift the next page.
+        const all = control === "next" ? [audit, ...entries] : entries;
+        return r.fulfill({ json: params.has("limit")
+          ? { items: entries.slice(0, 100), next: "older" } : { items: all } });
+      });
+      const url = base() + "/#/activity?namespace=lab";
+      await page.goto(url);
+      const rows = page.locator(".activity-list li");
+      await rows.first().waitFor();
+      const first = { namespace: "lab", limit: "100" };
+      assert.deepEqual(queries, [first]);
+      await page.getByLabel("Rows per page for activity").selectOption("100");
+      await page.locator(".table-foot").getByText("1–100 of 100+").waitFor();
+      assert.equal(await rows.count(), 100);
+      assert.deepEqual(queries, [first]);
+      if (control === "search") await page.getByLabel("Search activity").fill("event-9999 denied");
+      if (control === "outcome") await page.getByLabel("Filter outcome").selectOption("Denied");
+      if (control === "order") await page.getByLabel("Order activity").selectOption("resource:desc");
+      if (control === "next") await page.getByRole("button", { name: "Next", exact: true }).click();
+      const target = control === "next" ? 100 : 9999;
+      await rows.first().getByText("viewer-" + target + " · lab", { exact: true }).waitFor();
+      assert.equal(await rows.count(), ["search", "outcome"].includes(control) ? 1 : 100);
+      assert.deepEqual(queries, [first, control === "next"
+        ? { ...first, cursor: "older" } : { namespace: "lab" }]);
+      assert.equal(page.url(), url);
+      if (control === "next") {
+        await page.getByRole("button", { name: "Previous", exact: true }).click();
+        await rows.first().getByText("viewer-0 · lab", { exact: true }).waitFor();
+      }
+      if (control === "order") {
+        await page.reload();
+        await rows.first().getByText("viewer-9999 · lab", { exact: true }).waitFor();
+        assert.equal(await page.getByLabel("Order activity").inputValue(), "resource:desc");
+      }
+    });
+  }
+
+  test("Activity cancels global search on namespace change and stops on denied or partial snapshots", async t => {
+    const { page } = await fixture(t);
+    const queries = [];
+    await page.route("**/api/v1/activity*", r => {
+      const params = new URL(r.request().url()).searchParams;
+      queries.push(Object.fromEntries(params));
+      const namespace = params.get("namespace");
+      if (!params.has("limit") && namespace === "lab") return;
+      if (queries.length === 4) return r.fulfill({ status: 403, json: {} });
+      return r.fulfill({ json: { items: [{ ...audit, namespace }], next: "unexpected" } });
+    });
+    await page.goto(base() + "/#/activity?namespace=lab");
+    const search = page.getByLabel("Search activity");
+    const pending = page.waitForRequest("**/api/v1/activity?namespace=lab");
+    await search.fill("private-viewer");
+    const first = await pending;
+    const aborted = page.waitForEvent("requestfailed", r => r === first);
+    await page.goto(base() + "/#/activity?namespace=other");
+    await aborted;
+    await page.getByText("private-viewer · other", { exact: true }).waitFor();
+    assert.equal(await search.inputValue(), "");
+    await search.fill("private-viewer");
+    const error = page.getByRole("alert");
+    await error.filter({ hasText: "403" }).waitFor();
+    assert.equal(await page.getByText(/private-viewer/).count(), 0);
+    await error.getByRole("button", { name: "Retry" }).click();
+    await error.filter({ hasText: "Activity is incomplete" }).waitFor();
+    assert.equal(await page.getByText(/private-viewer/).count(), 0);
+    assert.deepEqual(queries, [
+      { limit: "100", namespace: "lab" }, { namespace: "lab" },
+      { limit: "100", namespace: "other" }, { namespace: "other" }, { namespace: "other" },
+    ]);
+  });
+
   test("Activity rejects malformed nested viewer evidence and recovers on retry", async t => {
     const { page } = await fixture(t);
     const bad = { ...audit, extension: {
@@ -32,7 +151,7 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
       },
     }};
     let reads = 0;
-    await page.route("**/api/v1/activity", r =>
+    await page.route("**/api/v1/activity?limit=100", r =>
       r.fulfill({ json: { items: [++reads === 1 ? bad : audit] } }));
     await page.goto(base() + "/#/activity");
     const alert = page.getByRole("alert").filter({ hasText: "Activity is incomplete" });
@@ -105,7 +224,7 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
       if (++sessions === 1) return;
       return r.fulfill({ json: identity });
     });
-    await page.route("**/api/v1/activity", r => {
+    await page.route("**/api/v1/activity?limit=100", r => {
       if (++history === 1) return;
       return r.fulfill({ json: { items: [audit] } });
     });
@@ -113,7 +232,7 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     const sessionStart = page.waitForRequest("**/api/v1/session");
     await page.goto(base() + "/#/activity");
     await sessionStart;
-    const historyStart = page.waitForRequest("**/api/v1/activity");
+    const historyStart = page.waitForRequest("**/api/v1/activity?limit=100");
     await recheck(page);
     const [, first] = await Promise.all([sessionAbort, historyStart]);
     const historyAbort = page.waitForEvent("requestfailed", r => r === first);
@@ -127,7 +246,7 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
 
   test("failed built-in route keeps navigation across repeated failures and reload", async t => {
     const { page } = await fixture(t);
-    await page.route("**/api/v1/activity", r => r.fulfill({ json: { items: [audit] } }));
+    await page.route("**/api/v1/activity?limit=100", r => r.fulfill({ json: { items: [audit] } }));
     const chunk = /\/assets\/activity-[\w-]+\.js$/;
     await page.route(chunk, r => r.fulfill({ status: 404, body: "" }));
     await page.goto(base() + "/#/activity");
