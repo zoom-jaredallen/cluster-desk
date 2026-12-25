@@ -9,6 +9,7 @@ import (
 
 	"clusterdesk.local/clusterdesk/internal/inventory"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
 )
 
 func TestSharedInventoryCancellation(t *testing.T) {
@@ -43,15 +44,28 @@ func TestSharedInventoryCancellation(t *testing.T) {
 }
 
 func TestInventoryBurst(t *testing.T) {
+	testReadBurst(t, newInventoryReads, 4)
+}
+
+func TestModuleAndNamespaceBurst(t *testing.T) {
+	t.Run("modules", func(t *testing.T) { testReadBurst[modules.Result](t, nil, 8) })
+	t.Run("namespaces", func(t *testing.T) { testReadBurst[applicationScope](t, nil, 8) })
+}
+
+func testReadBurst[T any](t *testing.T, newGroup func() *activeReads[T], limit int32) {
 	synctest.Test(t, func(t *testing.T) {
-		g := newInventoryReads()
+		g := new(activeReads[T])
+		if newGroup != nil {
+			g = newGroup()
+		}
+		var zero T
 		var started, throttled atomic.Int32
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		load := func(ctx context.Context) (inventory.Snapshot, error) {
+		load := func(ctx context.Context) (T, error) {
 			started.Add(1)
 			<-ctx.Done()
-			return inventory.Snapshot{}, ctx.Err()
+			return zero, ctx.Err()
 		}
 		for i := range 40 {
 			go func() {
@@ -63,17 +77,17 @@ func TestInventoryBurst(t *testing.T) {
 		}
 		synctest.Wait()
 		t.Logf("40 distinct scopes started %d reads", started.Load())
-		if started.Load() != 4 || throttled.Load() != 8 {
+		if started.Load() != limit || throttled.Load() != 8 {
 			t.Errorf("leaders %d throttled %d", started.Load(), throttled.Load())
 		}
 		time.Sleep(3 * time.Second)
 		synctest.Wait()
-		if throttled.Load() != 36 {
+		if throttled.Load() != 40-limit {
 			t.Errorf("wait limit failed %d", throttled.Load())
 		}
 		cancel()
 		synctest.Wait()
-		if len(g.active) != 0 || started.Load() > 4 {
+		if len(g.active) != 0 || started.Load() > limit {
 			t.Fatal("orphaned work")
 		}
 	})

@@ -57,16 +57,18 @@ func (g *activeReads[T]) load(ctx context.Context, key readScope, read func(cont
 	g.Lock()
 	if g.active == nil {
 		g.active = make(map[readScope]*readCall[T])
+		// Zero-value groups serve module or namespace reads. Give each a
+		// separate budget so a busy module cannot stall authorization checks.
+		if g.slots == nil {
+			g.slots = make(chan struct{}, 8)
+		}
 	}
 	call := g.active[key]
 	if call == nil {
 		if len(g.active) >= 32 {
 			g.Unlock()
-			if g.slots != nil {
-				var zero T
-				return zero, inventoryBusy()
-			}
-			return read(ctx)
+			var zero T
+			return zero, inventoryBusy()
 		}
 		work, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		call = &readCall[T]{done: make(chan struct{}), cancel: cancel}
@@ -105,9 +107,6 @@ func inventoryBusy() error {
 }
 
 func (g *activeReads[T]) run(ctx context.Context, read func(context.Context) (T, error)) (T, error) {
-	if g.slots == nil {
-		return read(ctx)
-	}
 	var zero T
 	select {
 	case g.slots <- struct{}{}:

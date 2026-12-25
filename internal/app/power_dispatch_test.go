@@ -51,3 +51,25 @@ func TestPowerDispatchBudget(t *testing.T) {
 		}
 	})
 }
+
+func TestPowerDispatchReusesFreeSlots(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rows := make([]powerRecord, powerCapacity)
+		for i := range rows {
+			rows[i].Task = client.PowerTask{Namespace: "test", Name: fmt.Sprint(i), State: "Queued"}
+			if i%5 == 0 {
+				rows[i].Task.Namespace = "slow"
+			}
+		}
+		start := time.Now()
+		dispatchPower(t.Context(), rows, func(ctx context.Context, p powerRecord) {
+			// One slow guest in every five should occupy just its own slot.
+			if p.Task.Namespace == "slow" {
+				<-ctx.Done()
+			}
+		})
+		if elapsed := time.Since(start); elapsed != 2*powerStepTimeout {
+			t.Fatalf("ten slow guests with five workers took %v", elapsed)
+		}
+	})
+}

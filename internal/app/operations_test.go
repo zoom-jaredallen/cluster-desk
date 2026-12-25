@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -206,4 +207,47 @@ func TestAccountsReadinessNeedsNoIngressCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe(200)
+}
+
+func TestListenerFailureWaitsForAcceptedWrite(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(t.Context(), ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			close(started)
+			<-release
+		}), "", "", false)
+	}()
+	go func() {
+		res, err := http.Post("http://"+ln.Addr().String()+"/action", "application/json", nil)
+		if err == nil {
+			res.Body.Close()
+		}
+	}()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not start")
+	}
+	ln.Close()
+	select {
+	case err := <-done:
+		t.Fatalf("server left a write running after listener failure: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	unblock()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("listener error lost")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not drain")
+	}
 }

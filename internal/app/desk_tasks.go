@@ -253,7 +253,9 @@ func dispatchPower(ctx context.Context, rows []powerRecord, step func(context.Co
 		return -1
 	})
 	seen := make(map[string]bool, len(rows))
-	var wave sync.WaitGroup
+	var workers sync.WaitGroup
+	slots := make(chan struct{}, powerWorkers)
+	defer workers.Wait()
 	for _, p := range rows {
 		if ctx.Err() != nil {
 			break
@@ -263,16 +265,21 @@ func dispatchPower(ctx context.Context, rows []powerRecord, step func(context.Co
 			continue
 		}
 		seen[key] = true
-		wave.Go(func() {
+		select {
+		case <-ctx.Done():
+			return
+		case slots <- struct{}{}:
+		}
+		workers.Go(func() {
+			defer func() { <-slots }()
+			if ctx.Err() != nil {
+				return
+			}
 			c, cancel := context.WithTimeout(ctx, powerStepTimeout)
 			defer cancel()
 			step(c, p)
 		})
-		if len(seen)%powerWorkers == 0 {
-			wave.Wait()
-		}
 	}
-	wave.Wait()
 }
 func (s *Server) powerAccess(ctx context.Context, p powerRecord) (*adminReview, error) {
 	who := principal{actor: p.Actor}
