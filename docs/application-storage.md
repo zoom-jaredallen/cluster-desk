@@ -69,6 +69,8 @@ Disabling the schedule, changing its cron expression or restoring a configuratio
 
 RC92 rebuilds the local application journal index from authoritative records during startup. Allow time and free space for large histories. Restoring an archive adds audit entries without transferring standalone installation work. Existing databases migrate their most recent standalone installation event on first open. Before downgrading or switching versions, finish or investigate outstanding installations. Older versions infer pending work from history.
 
+RC93 marks imported installer events and checks for changes written by older versions when reopening a database. It observes interrupted work without resubmitting the install. Earlier archives merged by older writers can leave events without an origin marker. An unresolved event can therefore require manual review. Compare Activity with the live release and its resources before retrying. Avoid restoring archives on older versions during a rollback.
+
 1. Open **Backup & restore** and choose **Create backup**. Download the verified archive. Store the matching key separately.
 2. In a separate installation, mount the same key and a fresh claim. Use the same identity mode and usernames. Keep cluster mutation permissions isolated.
 3. Choose **Restore** and select the encrypted file. The server authenticates it and validates the logical records. Review the timestamp, counts, retention and schedule. Confirm `RESTORE` within five minutes. A change to the archive, actor or current profile/settings revisions invalidates the review.
