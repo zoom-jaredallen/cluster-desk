@@ -120,26 +120,40 @@ func newArchiveBucket(endpoint, region, bucket, prefix, dir string, pathStyle bo
 	api := s3.New(s3.Options{Region: region, BaseEndpoint: aws.String(u.String()), UsePathStyle: pathStyle, HTTPClient: client, Credentials: credentials, RetryMaxAttempts: 2, RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired, ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired})
 	return &s3ArchiveBucket{api: api, endpoint: u, bucket: bucket, prefix: prefix + "/"}, nil
 }
+
+// A maximum policy of 3,650 days at one scheduled archive per hour
+// produces 87,600 objects. Leave room for manual and safety copies.
+const remotePageLimit = 100
+
 func (b *s3ArchiveBucket) List(ctx context.Context) ([]remoteObject, error) {
 	p := s3.NewListObjectsV2Paginator(b.api, &s3.ListObjectsV2Input{Bucket: aws.String(b.bucket), Prefix: aws.String(b.prefix + "desk-"), MaxKeys: aws.Int32(1000)})
 	var result []remoteObject
+	tokens := make(map[string]bool)
+	seen := make(map[string]bool)
 	for page := 0; p.HasMorePages(); page++ {
-		if page >= 10 {
-			return nil, errors.New("remote inventory exceeds ten pages")
+		if page >= remotePageLimit {
+			return nil, errRemoteInventoryLimit
 		}
 		out, e := p.NextPage(ctx)
 		if e != nil {
 			return nil, e
 		}
-		if aws.ToBool(out.IsTruncated) && aws.ToString(out.NextContinuationToken) == "" {
+		next := aws.ToString(out.NextContinuationToken)
+		if out.IsTruncated == nil || *out.IsTruncated != (next != "") || tokens[next] ||
+			len(out.Contents) > 1000 || (out.KeyCount != nil && int(*out.KeyCount) != len(out.Contents)) {
 			return nil, errors.New("incomplete remote inventory")
 		}
+		tokens[next] = true
 		for _, o := range out.Contents {
 			name, ok := strings.CutPrefix(aws.ToString(o.Key), b.prefix)
 			if !ok || !backupName.MatchString(name) {
 				continue
 			}
-			result = append(result, remoteObject{Name: name, Tag: aws.ToString(o.ETag), Modified: aws.ToTime(o.LastModified), Size: aws.ToInt64(o.Size)})
+			if seen[name] || o.Size == nil || aws.ToInt64(o.Size) < 0 || aws.ToString(o.ETag) == "" {
+				return nil, errors.New("ambiguous remote archive metadata")
+			}
+			seen[name] = true
+			result = append(result, remoteObject{Name: name, Tag: aws.ToString(o.ETag), Modified: aws.ToTime(o.LastModified), Size: *o.Size})
 		}
 	}
 	return result, nil
@@ -150,6 +164,10 @@ func (b *s3ArchiveBucket) Put(ctx context.Context, name string, data []byte) (st
 	}
 	out, e := b.api.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(b.bucket), Key: aws.String(b.prefix + name), Body: bytes.NewReader(data), ContentType: aws.String("application/octet-stream"), IfNoneMatch: aws.String("*")})
 	if e != nil {
+		var response interface{ HTTPStatusCode() int }
+		if errors.As(e, &response) && response.HTTPStatusCode() == http.StatusPreconditionFailed {
+			return "", errRemoteExists
+		}
 		return "", e
 	}
 	return aws.ToString(out.ETag), nil

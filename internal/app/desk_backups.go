@@ -600,10 +600,13 @@ func prune(t state.Tx, p client.DeskPolicy, now time.Time) error {
 	}
 	return nil
 }
+
+var errMaintenanceBusy = errors.New("backup maintenance busy")
+
 func (d *Desk) cycle(now time.Time, clean bool) error {
 	now = now.UTC()
 	if !d.backupMu.TryLock() {
-		return nil
+		return errMaintenanceBusy
 	}
 	defer d.backupMu.Unlock()
 	var p client.DeskPolicy
@@ -707,11 +710,23 @@ func (d *Desk) cycle(now time.Time, clean bool) error {
 func (d *Desk) maintain(ctx context.Context) {
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
-	for n := 0; ; n++ {
-		if e := d.cycle(time.Now(), n%180 == 0); e != nil {
+	var nextCleanup time.Time
+	for ctx.Err() == nil {
+		now := time.Now()
+		clean := !now.Before(nextCleanup)
+		err := d.cycle(now, clean)
+		switch {
+		case errors.Is(err, errMaintenanceBusy):
+			// Keep cleanup due for the next tick without reporting contention as a failure.
+		case err != nil:
+			if clean {
+				nextCleanup = now.Add(5 * time.Minute)
+			}
 			d.db.Update(func(t state.Tx) error {
 				return t.Put(state.Meta, "error", []byte("Maintenance failed. Check the backup key, free space and volume permissions."))
 			})
+		case clean:
+			nextCleanup = now.Add(time.Hour)
 		}
 		select {
 		case <-ctx.Done():

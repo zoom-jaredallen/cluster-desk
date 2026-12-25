@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,18 +34,29 @@ type archiveBucket interface {
 	Get(context.Context, string, string) ([]byte, error)
 	Delete(context.Context, string, string) error
 }
+
+var (
+	errRemoteInventoryLimit = errors.New("Remote inventory exceeds 100 pages. Retention and verification are paused. Reduce the object count in the dedicated prefix.")
+	errRemoteExists         = errors.New("remote archive already exists")
+)
+
+// Limit changes independently of the five-minute reconciliation deadline.
+const remoteBatch = 100
+
 type remoteStore struct {
 	bucket          archiveBucket
 	destination, id string
 	wake            chan struct{}
 	mu              sync.Mutex
 	active          atomic.Bool
+	backfillFrom    string // in-memory scheduling hint, protected by mu
 }
 type remoteJournal struct {
 	Status      client.RemoteStatus
 	Owned       map[string]string
 	Tags        map[string]string
 	VerifiedTag string
+	receipts    []string // temporary metadata keys folded into Owned at the end of this pass
 }
 
 func validRemotePolicy(p client.RemotePolicy) bool {
@@ -67,11 +80,54 @@ func (d *Desk) enableRemote(bucket archiveBucket, destination string, days, veri
 	return err
 }
 func (d *Desk) journal() (j remoteJournal, err error) {
-	err = d.db.View(func(tx state.Tx) error { return json.Unmarshal(tx.Get(state.Meta, d.remote.id), &j) })
+	err = d.db.View(func(tx state.Tx) error {
+		if err := json.Unmarshal(tx.Get(state.Meta, d.remote.id), &j); err != nil {
+			return err
+		}
+		if j.Owned == nil {
+			return state.ErrArchive
+		}
+		// Recover receipts committed before an interrupted final status update.
+		prefix := d.remote.id + "/receipt/"
+		return tx.EachPrefix(state.Meta, prefix, func(k string, value []byte) error {
+			name := strings.TrimPrefix(k, prefix)
+			if !backupName.MatchString(name) || len(value) == 0 {
+				return state.ErrArchive
+			}
+			j.Owned[name] = string(value)
+			j.receipts = append(j.receipts, k)
+			return nil
+		})
+	})
 	return
 }
+
+// Persist each acknowledgement immediately without encoding the accumulated
+// ownership map for every object. Like the journal, these keys stay out of backups.
+func (d *Desk) recordUpload(j *remoteJournal, name, tag string) error {
+	key := d.remote.id + "/receipt/" + name
+	if err := d.db.Update(func(tx state.Tx) error {
+		return tx.Put(state.Meta, key, []byte(tag))
+	}); err != nil {
+		return err
+	}
+	j.Owned[name] = tag
+	j.receipts = append(j.receipts, key)
+	return nil
+}
+
 func (d *Desk) writeJournal(j remoteJournal) error {
-	return d.db.Update(func(tx state.Tx) error { return putRecord(tx, state.Meta, d.remote.id, j) })
+	return d.db.Update(func(tx state.Tx) error {
+		if err := putRecord(tx, state.Meta, d.remote.id, j); err != nil {
+			return err
+		}
+		for _, key := range j.receipts {
+			if err := tx.Delete(state.Meta, key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 func (d *Desk) remoteStatus() (*client.RemoteStatus, error) {
 	if d.remote == nil {
@@ -254,7 +310,8 @@ func encryptedFile(path string, key []byte) ([]byte, error) {
 func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.Time, force bool) error {
 	bucket := d.remote.bucket
 	listed, e := bucket.List(ctx)
-	if e != nil {
+	overflow := errors.Is(e, errRemoteInventoryLimit)
+	if e != nil && !overflow {
 		return errors.New("Cannot list remote archives. Check the endpoint, TLS trust, credentials and prefix permissions.")
 	}
 	objects := map[string]remoteObject{}
@@ -267,8 +324,14 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 		}
 		objects[o.Name] = o
 	}
-	defer indexRemote(j, objects)
-	j.Status.CheckedAt = now.Format(time.RFC3339)
+	// Never present a partial list as current or use it to revoke ownership,
+	// verify the newest copy or select objects for deletion.
+	if !overflow {
+		defer indexRemote(j, objects)
+		j.Status.CheckedAt = now.Format(time.RFC3339)
+	} else {
+		j.Status.NextVerification = ""
+	}
 	key, e := d.key()
 	if e != nil {
 		return errors.New("The recovery key is unavailable. Check the mounted Secret.")
@@ -279,27 +342,49 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 	}
 	cutoff := now.AddDate(0, 0, -j.Status.Policy.RetentionDays)
 	var localErr error
-	for _, f := range files {
+	// Files are newest first. Rotate a full batch so repeated create
+	// conflicts or damaged local files cannot starve the rest.
+	start := 0
+	if name := d.remote.backfillFrom; name != "" {
+		start = sort.Search(len(files), func(i int) bool { return files[i].Name <= name })
+		d.remote.backfillFrom = ""
+	}
+	attempts := 0
+	for i := range files {
+		f := files[(start+i)%len(files)]
 		if ctx.Err() != nil {
 			return errors.New("Remote sync timed out or was interrupted. It will retry.")
 		}
-		if _, ok := objects[f.Name]; ok || archiveTime(f.Name).Before(cutoff) {
+		if _, ok := objects[f.Name]; ok || archiveTime(f.Name).Before(cutoff) || overflow && j.Owned[f.Name] != "" {
 			continue
 		}
+		if attempts >= remoteBatch {
+			d.remote.backfillFrom = f.Name
+			if localErr == nil {
+				localErr = errors.New("Remote backfill has more files to check. Retention is paused until the next pass.")
+			}
+			break
+		}
+		attempts++
 		data, e := encryptedFile(filepath.Join(d.dir(), f.Name), key)
 		if e != nil {
 			localErr = errors.New("A local archive could not be authenticated and was skipped. Check the file and recovery key. Retention is paused.")
 			continue
 		}
 		tag, e := bucket.Put(ctx, f.Name, data)
+		if overflow && errors.Is(e, errRemoteExists) {
+			continue // conditional create lost, never adopt the existing object
+		}
 		if e != nil || tag == "" {
 			return errors.New("Upload failed. Check storage access and available capacity. Local backup creation continues.")
 		}
 		objects[f.Name] = remoteObject{Name: f.Name, Tag: tag, Size: int64(len(data)), Modified: now}
-		j.Owned[f.Name] = tag
-		if e = d.writeJournal(*j); e != nil {
+		if e = d.recordUpload(j, f.Name, tag); e != nil {
 			return errors.New("Could not save the upload receipt.")
 		}
+	}
+	if overflow {
+		return errors.Join(errRemoteInventoryLimit, localErr)
 	}
 	for name, tag := range j.Owned {
 		if objects[name].Tag != tag {
@@ -345,14 +430,19 @@ func (d *Desk) reconcileRemote(ctx context.Context, j *remoteJournal, now time.T
 	if localErr != nil {
 		return localErr
 	}
+	deleted := 0
 	for name, tag := range j.Owned {
 		o := objects[name]
 		if name == latest.Name || name == j.Status.VerifiedFile || o.Modified.IsZero() || !o.Modified.Before(cutoff) || !archiveTime(name).Before(cutoff) {
 			continue
 		}
+		if deleted >= remoteBatch {
+			return errors.New("Remote retention has more eligible archives. Cleanup will resume on the next pass.")
+		}
 		if e = bucket.Delete(ctx, name, tag); e != nil {
 			return errors.New("Remote cleanup stopped. Check conditional delete support, object locks and delete permissions.")
 		}
+		deleted++
 		delete(j.Owned, name)
 		delete(objects, name)
 	}
