@@ -103,22 +103,12 @@ func marketRouteGuard(ctx context.Context, c *kube.Clients, ns, name string) err
 	if e != nil {
 		return e
 	}
-	opts := meta.ListOptions{Limit: 100}
-	for {
-		page, e := n.Ingresses(ns).List(ctx, opts)
-		if e != nil {
-			return kube.SDKError(e)
-		}
-		for i := range page.Items {
-			for _, rule := range ingressSummary(&page.Items[i]).Rules {
-				if rule.Service == name {
-					return kube.E(409, "Withdraw the Ingress targeting this Service before removing or reusing the release name.")
-				}
+	return visitIngresses(ctx, n, ns, func(item *netv1.Ingress) error {
+		for _, rule := range ingressSummary(item).Rules {
+			if rule.Service == name {
+				return kube.E(409, "Withdraw the Ingress targeting this Service before removing or reusing the release name.")
 			}
 		}
-		if page.Continue == "" {
-			return nil
-		}
-		opts.Continue = page.Continue
-	}
+		return nil
+	})
 }

@@ -76,43 +76,24 @@ func validateIngress(in client.IngressCreate) error {
 }
 
 func checkIngressHost(ctx context.Context, network networking.NetworkingV1Interface, namespace, name, host string) error {
-	var conflict error
-	err := networkPages(ctx, "", func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
-		if conflict != nil {
-			return nil, "", conflict
-		}
-		l, err := network.Ingresses("").List(ctx, o)
-		if err != nil {
-			return nil, "", err
-		}
-		return l.Items, l.Continue, nil
-	}, func(v *netv1.Ingress) {
-		if conflict != nil {
-			return
-		}
+	return visitIngresses(ctx, network, "", func(v *netv1.Ingress) error {
 		if v.Namespace == namespace && v.Name == name {
-			conflict = kube.E(409, "An Ingress already uses this name in the namespace.")
-			return
+			return kube.E(409, "An Ingress already uses this name in the namespace.")
 		}
 		for _, rule := range v.Spec.Rules {
 			if rule.Host == "" || ingressHostMatches(rule.Host, host) {
-				conflict = kube.E(409, "An existing Ingress rule already covers this hostname.")
-				return
+				return kube.E(409, "An existing Ingress rule already covers this hostname.")
 			}
 		}
 		for _, tls := range v.Spec.TLS {
 			for _, tlsHost := range tls.Hosts {
 				if ingressHostMatches(tlsHost, host) {
-					conflict = kube.E(409, "An existing Ingress claims TLS for this hostname.")
-					return
+					return kube.E(409, "An existing Ingress claims TLS for this hostname.")
 				}
 			}
 		}
+		return nil
 	})
-	if err != nil {
-		return err
-	}
-	return conflict
 }
 
 func ingressAudit(w http.ResponseWriter, ns, name, action string) {

@@ -49,7 +49,7 @@ func TestMarketReview(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/ingresses"):
 			fmt.Fprint(w, `{"apiVersion":"networking.k8s.io/v1","kind":"IngressList","items":[]}`)
 		case strings.HasSuffix(r.URL.Path, "/helmrepositories"):
-			fmt.Fprintf(w, `{"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"HelmRepositoryList","items":[{"metadata":{"generation":1,"name":"cluster-desk-apps"},"spec":{"url":%q},"status":{"observedGeneration":1,"conditions":[{"type":"Ready","status":"True"}]}}]}`, marketSource)
+			fmt.Fprintf(w, `{"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"HelmRepositoryList","items":[{"metadata":{"generation":1,"namespace":"flux-system","name":"cluster-desk-apps"},"spec":{"url":%q},"status":{"observedGeneration":1,"conditions":[{"type":"Ready","status":"True"}]}}]}`, marketSource)
 		case strings.HasSuffix(r.URL.Path, "/helmreleases") && r.Method == "POST":
 			var o u.Unstructured
 			if err := json.NewDecoder(r.Body).Decode(&o); err != nil {
@@ -129,5 +129,35 @@ func TestMarketControllersAndRollback(t *testing.T) {
 				t.Fatal("accepted redirected release")
 			}
 		}
+	}
+}
+
+func TestMarketSourceRequiresCompleteEvidence(t *testing.T) {
+	if marketReady(&u.Unstructured{Object: object{}}) {
+		t.Error("missing generations reported ready")
+	}
+	for _, tc := range []struct {
+		conditions string
+		ready      bool
+	}{
+		{`[{"type":"Ready","status":"True"}]`, true},
+		{`[{"type":"Ready","status":"True"},null]`, false},
+		{`[{"type":"Ready","status":"False"},{"type":"Ready","status":"True"}]`, false},
+		{`[null]`, false},
+	} {
+		t.Run(tc.conditions, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"HelmRepositoryList","items":[{"metadata":{"namespace":"flux-system","generation":3,"name":"cluster-desk-apps"},"spec":{"url":%q},"status":{"observedGeneration":3,"conditions":%s}}]}`, marketSource, tc.conditions)
+			}))
+			defer up.Close()
+			d, err := kube.NewClients(up.URL, up.Client()).Dynamic()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if marketSourceReady(t.Context(), d) != tc.ready {
+				t.Error("wrong readiness")
+			}
+		})
 	}
 }

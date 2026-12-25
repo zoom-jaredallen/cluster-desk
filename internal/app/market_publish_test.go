@@ -9,6 +9,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -70,7 +71,7 @@ func TestMarketRouteGuard(t *testing.T) {
 			fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[]}`)
 			return
 		}
-		fmt.Fprint(w, `{"items":[{"spec":{"defaultBackend":{"service":{"name":"desk-busy","port":{"number":80}}}}}]}`)
+		fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"route"},"spec":{"defaultBackend":{"service":{"name":"desk-busy","port":{"number":80}}}}}]}`)
 	}))
 	defer server.Close()
 	c := kube.NewClients(server.URL, server.Client())
@@ -91,5 +92,28 @@ func TestMarketRouteMissingVersusDenied(t *testing.T) {
 		if item.Runtime.RouteState != want {
 			t.Errorf("HTTP %d returned %s, want %s", code, item.Runtime.RouteState, want)
 		}
+	}
+}
+
+func TestMarketRouteGuardInvalidPages(t *testing.T) {
+	for _, body := range []string{
+		`{}`, `{"items":null}`, `{"items":[{"metadata":{"namespace":"foreign"}}]}`,
+		`{"metadata":{"continue":"loop"},"items":[]}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			var calls atomic.Int32
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method != http.MethodGet || calls.Add(1) > 2 {
+					w.WriteHeader(500)
+					return
+				}
+				fmt.Fprint(w, body)
+			}))
+			defer up.Close()
+			if err := marketRouteGuard(t.Context(), kube.NewClients(up.URL, up.Client()), "lab", "desk-test"); err == nil || calls.Load() > 2 {
+				t.Errorf("incomplete list after %d reads: %v", calls.Load(), err)
+			}
+		})
 	}
 }

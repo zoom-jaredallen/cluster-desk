@@ -15,6 +15,7 @@ import (
 	netv1 "k8s.io/api/networking/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	networking "k8s.io/client-go/kubernetes/typed/networking/v1"
 )
 
 const ingressFieldManager = "cluster-desk-ingress"
@@ -143,14 +144,9 @@ func (s *Server) ingresses(w http.ResponseWriter, r *http.Request, h *http.Clien
 		return kube.E(400, "Invalid namespace.")
 	}
 	result := client.IngressList{Items: []client.IngressSummary{}}
-	err = networkPages(ctx, ns, func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
-		page, e := api.Ingresses(ns).List(ctx, o)
-		if e != nil {
-			return nil, "", e
-		}
-		return page.Items, page.Continue, nil
-	}, func(v *netv1.Ingress) {
+	err = visitIngresses(ctx, api, ns, func(v *netv1.Ingress) error {
 		result.Items = append(result.Items, ingressSummary(v))
+		return nil
 	})
 	if err != nil {
 		return err
@@ -389,4 +385,28 @@ func verifyIngressEndpoints(ctx context.Context, clients *kube.Clients, service 
 		}
 	}
 	return nil
+}
+
+// Stop requesting pages once a conflict has been established. A clean result
+// requires complete, namespace-checked inventory within the network budget.
+func visitIngresses(ctx context.Context, api networking.NetworkingV1Interface, ns string, visit func(*netv1.Ingress) error) error {
+	var conflict error
+	err := networkPages(ctx, ns, func(o meta.ListOptions) ([]netv1.Ingress, string, error) {
+		if conflict != nil {
+			return nil, "", conflict
+		}
+		page, err := api.Ingresses(ns).List(ctx, o)
+		if err != nil {
+			return nil, "", err
+		}
+		return page.Items, page.Continue, nil
+	}, func(v *netv1.Ingress) {
+		if conflict == nil {
+			conflict = visit(v)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return conflict
 }

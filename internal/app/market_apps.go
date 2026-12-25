@@ -103,25 +103,32 @@ func marketReady(o *u.Unstructured) bool {
 		return false
 	}
 	gen, _, _ := u.NestedInt64(o.Object, "status", "observedGeneration")
-	return gen == o.GetGeneration()
+	return gen > 0 && gen == o.GetGeneration()
 }
 func marketSourceReady(ctx context.Context, d dynamic.Interface) bool {
-	list, err := d.Resource(schema.GroupVersionResource{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "helmrepositories"}).Namespace("flux-system").List(ctx, meta.ListOptions{FieldSelector: "metadata.name=cluster-desk-apps"})
-	if err != nil || len(list.Items) != 1 {
+	list, err := d.Resource(schema.GroupVersionResource{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "helmrepositories"}).Namespace("flux-system").List(ctx, meta.ListOptions{FieldSelector: "metadata.name=cluster-desk-apps", Limit: 2})
+	if err != nil || list.GetContinue() != "" || len(list.Items) != 1 {
 		return false
 	}
 	o := &list.Items[0]
-	if !marketReady(o) || field(o.Object, "spec", "url") != marketSource {
+	if o.GetNamespace() != "flux-system" || o.GetName() != "cluster-desk-apps" || !marketReady(o) || field(o.Object, "spec", "url") != marketSource {
 		return false
 	}
 	rows, _, _ := u.NestedSlice(o.Object, "status", "conditions")
+	ready := false
 	for _, row := range rows {
-		m := row.(object)
-		if field(m, "type") == "Ready" && field(m, "status") == "True" {
-			return true
+		m, ok := row.(object)
+		if !ok || field(m, "type") == "" {
+			return false
+		}
+		if field(m, "type") == "Ready" {
+			if ready || field(m, "status") != "True" {
+				return false
+			}
+			ready = true
 		}
 	}
-	return false
+	return ready
 }
 func marketStatus(ctx context.Context, d dynamic.Interface, o *u.Unstructured, in client.ManagedChange, local bool) string {
 	if !local {
