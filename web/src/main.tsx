@@ -361,7 +361,7 @@ function Console({ loginState, revision, setRev }: {
     page === "certificates" ||
     page === "gitops" ||
     page.startsWith("module/");
-  const known = new Set(cap.data?.modules ?? []);
+  const known = useMemo(() => new Set(cap.data?.modules), [cap.data?.modules]);
   const featureEnabled = (id: string) =>
     !cap.data?.features || cap.data.features.includes(id);
   const moduleMissing =
@@ -402,82 +402,92 @@ function Console({ loginState, revision, setRev }: {
     known.has("workloads") &&
     session.data?.writable &&
     canAdminister(session.data);
-  const cluster: NavItem[] = [{ page: "dashboard", icon: LayoutDashboard }];
-  cluster.push({ page: "apps", icon: LayoutGrid });
-  if (manageApps) cluster.push({ page: "namespaces", icon: FolderTree });
-  cluster.push(
-    { page: "nodes", icon: Server },
-    ...(operationsEnabled
-      ? [
-          { page: "monitoring" as const, icon: ChartLine },
-          { page: "logs" as const, icon: FileSearch },
-          { page: "diagnostics" as const, icon: Pulse },
-          { page: "limits" as const, icon: Gauge },
-        ]
-      : []),
-    { page: "activity", icon: History },
-    ...(session.data?.preferences
-      ? [{ page: "settings" as const, icon: SettingsIcon }]
-      : []),
-  );
-  const guests: NavItem[] = [];
-  if (featureEnabled("vms")) guests.push({ page: "vms", icon: Monitor });
-  if (featureEnabled("disks")) guests.push({ page: "disks", icon: HardDrive });
-  if (showGuestAdministration)
-    guests.push({ page: "ssh-keys", icon: KeyRound });
-  const apps: NavItem[] = [];
-  if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
-  if (operationsEnabled) apps.push({ page: "rollouts", icon: ListRestart });
-  if (manageApps)
-    apps.push(
-      { page: "helmreleases", icon: Package },
-      { page: "configmaps", icon: FileSliders },
-      { page: "secrets", icon: LockKeyhole },
-    );
-  const services: NavItem[] = [];
-
-  if (known.has("gitops")) services.push({ page: "gitops", icon: GitFork });
-  if (deliveryEnabled) services.push({ page: "drift", icon: GitCompare });
-  for (const id of [...known].sort()) {
-    if (
-      !["workloads", "certificates", "gitops"].includes(id) &&
-      /^[a-z][a-z0-9-]{0,62}$/.test(id)
-    )
-      services.push({ page: ("module/" + id) as Page, icon: Layers3 });
-  }
-  services.push({ page: "marketplace", icon: Store });
-  const available = {
-    Cluster: cluster,
-    Virtualization: guests,
-    Storage: storageEnabled
-      ? [
-          { page: "storage" as const, icon: Database },
-          { page: "snapshots" as const, icon: Camera },
-          { page: "longhorn" as const, icon: ChartNoAxesCombined },
-        ]
-      : [],
-    Networking: [
-      ...(featureEnabled("vms") && !proxyViewer
-        ? [{ page: "virtual-networks" as const, icon: Waypoints }]
-        : []),
-      ...(routingEnabled
+  // The open search palette depends on the ordered destinations and actions.
+  // An unchanged session recheck should not invalidate the inventory index.
+  const vmsEnabled = featureEnabled("vms");
+  const disksEnabled = featureEnabled("disks");
+  const preferences = session.data?.preferences;
+  const navigation = useMemo(() => {
+    const cluster: NavItem[] = [{ page: "dashboard", icon: LayoutDashboard }];
+    cluster.push({ page: "apps", icon: LayoutGrid });
+    if (manageApps) cluster.push({ page: "namespaces", icon: FolderTree });
+    cluster.push(
+      { page: "nodes", icon: Server },
+      ...(operationsEnabled
         ? [
-            { page: "load-balancers" as const, icon: Network },
-            { page: "ingresses" as const, icon: Globe },
+            { page: "monitoring" as const, icon: ChartLine },
+            { page: "logs" as const, icon: FileSearch },
+            { page: "diagnostics" as const, icon: Pulse },
+            { page: "limits" as const, icon: Gauge },
           ]
         : []),
-      ...(dnsEnabled ? [{ page: "dns" as const, icon: Waypoints }] : []),
-      ...(known.has("certificates")
-        ? [{ page: "certificates" as const, icon: ShieldCheck }]
+      { page: "activity", icon: History },
+      ...(preferences
+        ? [{ page: "settings" as const, icon: SettingsIcon }]
         : []),
-      ...(showGuestAdministration
-        ? [{ page: "security-groups" as const, icon: Shield }]
-        : []),
-    ],
-    Applications: apps,
-    Services: services,
-  };
-  const navigation = groups(Object.values(available).flat(), enabled);
+    );
+    const guests: NavItem[] = [];
+    if (vmsEnabled) guests.push({ page: "vms", icon: Monitor });
+    if (disksEnabled) guests.push({ page: "disks", icon: HardDrive });
+    if (showGuestAdministration)
+      guests.push({ page: "ssh-keys", icon: KeyRound });
+    const apps: NavItem[] = [];
+    if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
+    if (operationsEnabled) apps.push({ page: "rollouts", icon: ListRestart });
+    if (manageApps)
+      apps.push(
+        { page: "helmreleases", icon: Package },
+        { page: "configmaps", icon: FileSliders },
+        { page: "secrets", icon: LockKeyhole },
+      );
+    const services: NavItem[] = [];
+
+    if (known.has("gitops")) services.push({ page: "gitops", icon: GitFork });
+    if (deliveryEnabled) services.push({ page: "drift", icon: GitCompare });
+    for (const id of [...known].sort()) {
+      if (
+        !["workloads", "certificates", "gitops"].includes(id) &&
+        /^[a-z][a-z0-9-]{0,62}$/.test(id)
+      )
+        services.push({ page: ("module/" + id) as Page, icon: Layers3 });
+    }
+    services.push({ page: "marketplace", icon: Store });
+    const available = {
+      Cluster: cluster,
+      Virtualization: guests,
+      Storage: storageEnabled
+        ? [
+            { page: "storage" as const, icon: Database },
+            { page: "snapshots" as const, icon: Camera },
+            { page: "longhorn" as const, icon: ChartNoAxesCombined },
+          ]
+        : [],
+      Networking: [
+        ...(vmsEnabled && !proxyViewer
+          ? [{ page: "virtual-networks" as const, icon: Waypoints }]
+          : []),
+        ...(routingEnabled
+          ? [
+              { page: "load-balancers" as const, icon: Network },
+              { page: "ingresses" as const, icon: Globe },
+            ]
+          : []),
+        ...(dnsEnabled ? [{ page: "dns" as const, icon: Waypoints }] : []),
+        ...(known.has("certificates")
+          ? [{ page: "certificates" as const, icon: ShieldCheck }]
+          : []),
+        ...(showGuestAdministration
+          ? [{ page: "security-groups" as const, icon: Shield }]
+          : []),
+      ],
+      Applications: apps,
+      Services: services,
+    };
+    return groups(Object.values(available).flat(), enabled);
+  }, [
+    enabled, known, vmsEnabled, disksEnabled, preferences, manageApps, operationsEnabled,
+    showGuestAdministration, deliveryEnabled, storageEnabled, proxyViewer, routingEnabled, dnsEnabled,
+  ]);
   const context =
     page === "namespaces" && !namespace
       ? networkQuery.get("context") || ""
@@ -639,34 +649,39 @@ function Console({ loginState, revision, setRev }: {
       return false;
     }
   });
-  const actions: Hit[] = [];
-  function action(name: string, target: Page, sheet: Sheet) {
-    const hash = pageURL(target, context);
-    actions.push({
-      name,
-      page: target,
-      meta: "Open form · " + (context || "All namespaces"),
-      url: hash + "#" + sheet.type,
-      run: () => {
-        if (location.hash === hash) setSheet(sheet);
-        else {
-          intent.current = { hash, sheet };
-          location.hash = hash;
-        }
-      },
-    });
-  }
-  if (canWrite(session.data, context)) {
-    if (featureEnabled("vms") && featureEnabled("disks"))
-      action("Create VM", "vms", { type: "create" });
-    if (featureEnabled("disks")) {
-      action("Create blank disk", "disks", { type: "blank" });
-      if (session.data?.uploadConfigured)
-        action("Upload image", "disks", { type: "upload" });
+  const canCreate = canWrite(session.data, context);
+  const uploadConfigured = session.data?.uploadConfigured;
+  const actions = useMemo(() => {
+    const actions: Hit[] = [];
+    function action(name: string, target: Page, sheet: Sheet) {
+      const hash = pageURL(target, context);
+      actions.push({
+        name,
+        page: target,
+        meta: "Open form · " + (context || "All namespaces"),
+        url: hash + "#" + sheet.type,
+        run: () => {
+          if (location.hash === hash) setSheet(sheet);
+          else {
+            intent.current = { hash, sheet };
+            location.hash = hash;
+          }
+        },
+      });
     }
-    if (manageApps)
-      action("Create workload", "workloads", { type: "workload" });
-  }
+    if (canCreate) {
+      if (vmsEnabled && disksEnabled)
+        action("Create VM", "vms", { type: "create" });
+      if (disksEnabled) {
+        action("Create blank disk", "disks", { type: "blank" });
+        if (uploadConfigured)
+          action("Upload image", "disks", { type: "upload" });
+      }
+      if (manageApps)
+        action("Create workload", "workloads", { type: "workload" });
+    }
+    return actions;
+  }, [context, intent, setSheet, canCreate, vmsEnabled, disksEnabled, uploadConfigured, manageApps]);
   const layout = (
     <div
       className={

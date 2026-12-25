@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useMemo,
   useState,
   useEffect,
@@ -135,8 +136,8 @@ function useDeskNavigation({
   const [message, report] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const favourites = profile?.favourites ?? local;
-  const pages = pagesIn(groups, ns);
-  const allowed = new Set(pages.map((p) => p.page));
+  const pages = useMemo(() => pagesIn(groups, ns), [groups, ns]);
+  const allowed = useMemo(() => new Set(pages.map(p => p.page)), [pages]);
   const [, redraw] = useState(0);
   useEffect(() => {
     const changed = () => redraw((n) => n + 1);
@@ -214,20 +215,14 @@ function useDeskNavigation({
   const timedOut = providers.some(
     (p) => p.error && /timeout|timed out/i.test(p.error),
   );
-  const resources =
-    browsing || isResource(current)
-      ? directory(
-          ns,
-          allowed,
-          inventory ?? inv.data,
-          workloads ?? apps.data,
-          claimList,
-          certList,
-          namespaces.data,
-        )
-      : [];
-  const byKey = new Map(resources.map((h) => [identity(h.url), h]));
-  function resolve(url: string): Hit | undefined {
+  const needsDirectory = browsing || isResource(current);
+  const snapshot = inventory ?? inv.data;
+  const workloadList = workloads ?? apps.data;
+  const resources = useMemo(() => needsDirectory
+    ? directory(ns, allowed, snapshot, workloadList, claimList, certList, namespaces.data)
+    : [], [needsDirectory, ns, allowed, snapshot, workloadList, claimList, certList, namespaces.data]);
+  const byKey = useMemo(() => new Map(resources.map(h => [identity(h.url), h])), [resources]);
+  const resolve = useCallback((url: string): Hit | undefined => {
     const { page, q } = split(url);
     if (!allowed.has(page) || !safe(url)) return;
     if (
@@ -260,7 +255,7 @@ function useDeskNavigation({
       meta: q.size ? "Saved view" : "Page",
       url,
     };
-  }
+  }, [allowed, current, ns, byKey]);
   const here = resolve(current);
   const active = here?.resource
     ? here
@@ -350,13 +345,12 @@ function useDeskNavigation({
     setOpen(false);
     report("");
   }, [page, ns, enabled]);
-  const checked = (urls: string[]) => urls.flatMap((u) => resolve(u) ?? []);
-  const starred = checked(favourites.map((f) => f.url)),
-    visited = checked(recent);
-  const views = (profile?.views ?? []).flatMap((v) => {
+  const starred = useMemo(() => favourites.flatMap(f => resolve(f.url) ?? []), [favourites, resolve]);
+  const visited = useMemo(() => recent.flatMap(url => resolve(url) ?? []), [recent, resolve]);
+  const views = useMemo(() => (profile?.views ?? []).flatMap(v => {
     const hit = resolve(v.url);
     return hit ? [{ ...hit, name: v.name, meta: "Saved VM view" }] : [];
-  });
+  }), [profile?.views, resolve]);
   return {
     reportVisit,
     page,
@@ -389,14 +383,10 @@ function useDeskNavigation({
         ? pinURL
         : undefined,
     reportDirectory,
-    choices: [
-      ...starred,
-      ...visited,
-      ...views,
-      ...actions,
-      ...resources,
-      ...pages,
-    ],
+    views,
+    actions,
+    resources,
+    pages,
   };
 }
 const Context = createContext<ReturnType<typeof useDeskNavigation> | null>(
@@ -487,7 +477,12 @@ function Palette() {
     const timer = window.setTimeout(() => selectSource("*"), 180);
     return () => window.clearTimeout(timer);
   }, [query, kind, selectSource]);
-  const indexData = useMemo(() => searchIndex(n.choices), [n.choices]);
+  // Keep both the concatenated choices and their normalised keys local to
+  // the dialog. Closing it releases the index even on a resource detail page.
+  const { starred, visited, views, actions, resources, pages } = n;
+  const indexData = useMemo(() => searchIndex([
+    ...starred, ...visited, ...views, ...actions, ...resources, ...pages,
+  ]), [starred, visited, views, actions, resources, pages]);
   const hits = useMemo(() => matches(indexData, query, kind), [indexData, query, kind]);
   const position = Math.min(index, hits.length - 1);
   useEffect(() => {

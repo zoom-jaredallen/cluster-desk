@@ -161,6 +161,73 @@ export function shellLifecycleTests(test, fixture, networkFixture, base, directo
     });
   }
 
+  test("palette builds only for open searches and changed sources, preserving keyboard order", async t => {
+    const { page, vms } = await fixture(t);
+    // The complete search text of this single probe VM is normalised once per
+    // index build. Count work in the production bundle without a timing budget.
+    await page.addInitScript(() => {
+      window.paletteBuilds = 0;
+      const lower = String.prototype.toLowerCase;
+      String.prototype.toLowerCase = function () {
+        if (String(this) === "other-4999 Virtual machine · lab · Running vms") window.paletteBuilds++;
+        return lower.call(this);
+      };
+    });
+    for (let i = 2; i < 5000; i++) vms.push({ ...vms[0], name: "other-" + i, uid: "vm-" + i });
+    await page.goto(base() + "/#/dashboard?namespace=lab");
+    await page.getByRole("heading", { name: "Dashboard", exact: true }).first().waitFor();
+    await page.waitForLoadState("networkidle");
+    const builds = () => page.evaluate(() => window.paletteBuilds);
+    const input = page.getByRole("combobox", { name: "Search resources and pages" });
+    const selected = page.locator('#desk-results [aria-selected="true"]');
+    assert.equal(await builds(), 0);
+    await page.keyboard.press("Control+k");
+    await input.waitFor();
+    const opened = await builds();
+    await page.getByLabel("Search section").selectOption("vms");
+    await input.fill("virtual machine lab");
+    await input.press("ArrowDown");
+    assert.match(await selected.innerText(), /debian-test/);
+    const rendered = () => page.evaluate(() =>
+      new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (let i = 0; i < 5; i++) {
+      await page.evaluate(() => window.dispatchEvent(new Event("clusterdesk-view-change")));
+      await rendered();
+    }
+    const redraws = await builds();
+    const session = page.waitForResponse("**/api/v1/session");
+    await recheck(page);
+    await (await session).finished();
+    await rendered();
+    const rechecked = await builds();
+    assert.match(await selected.innerText(), /debian-test/);
+    vms[0].uid = "replacement";
+    const refresh = page.waitForResponse("**/api/v1/inventory*");
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    await (await refresh).finished();
+    await page.waitForFunction(before => window.paletteBuilds > before, rechecked);
+    const updated = await builds();
+    await input.press("ArrowUp");
+    assert.match(await selected.innerText(), /pi-vm/);
+    await input.press("Enter");
+    await page.waitForURL(/uid=replacement/);
+    await page.getByRole("heading", { name: "pi-vm", exact: true }).first().waitFor();
+    const closed = await builds();
+    await page.getByRole("button", { name: "Search Cluster Desk" }).click();
+    await input.waitFor();
+    const reopened = await builds();
+    t.diagnostic(JSON.stringify({ opened, redraws, rechecked, updated, closed, reopened }));
+    assert.equal(opened, 1);
+    assert.equal(redraws, opened);
+    assert.equal(rechecked, opened);
+    assert.equal(updated, opened + 1);
+    assert.equal(closed, updated);
+    assert.equal(reopened, closed + 1);
+  });
+
   test("cold VM delivery stays bounded and CDI reuses the same host", async t => {
     const { page } = await fixture(t);
     const files = new Set();
