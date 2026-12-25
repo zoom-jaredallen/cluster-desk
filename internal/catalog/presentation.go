@@ -9,6 +9,7 @@ import (
 	_ "image/png"
 	"io/fs"
 	"strings"
+	"sync"
 
 	app "clusterdesk.local/clusterdesk/sdk/marketplace/application"
 )
@@ -74,23 +75,37 @@ func presentation(files fs.FS, repo, root string, key ed25519.PublicKey) (map[st
 	return cards, hash(raw)
 }
 
+// iconValidation is scoped to one signed digest in one catalog snapshot.
+// Only the decode verdict survives. The backing file can change between reads.
+type iconValidation struct {
+	once  sync.Once
+	valid bool
+}
+
 // Icon only serves referenced, bounded local raster blobs. Never fetch URLs
 // or expose arbitrary package blobs through the media endpoint.
 func (d *Discovery) Icon(digest string) ([]byte, error) {
 	state := d.current()
-	if !sumID.MatchString(digest) || !state.icons[digest] {
+	check := state.icons[digest]
+	if check == nil || !sumID.MatchString(digest) {
 		return nil, ErrDetail
 	}
 	data, err := readLimited(state.files, blob(digest), 64<<10)
 	if err != nil || hash(data) != digest {
 		return nil, ErrDetail
 	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || format != "png" && format != "jpeg" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 512 || cfg.Height > 512 || bytes.Contains(data, []byte("acTL")) {
-		return nil, ErrDetail
-	}
-	if _, _, err = image.Decode(bytes.NewReader(data)); err != nil {
+	check.once.Do(func() { check.valid = validRaster(data) })
+	if !check.valid {
 		return nil, ErrDetail
 	}
 	return data, nil
+}
+
+func validRaster(data []byte) bool {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || format != "png" && format != "jpeg" || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 512 || cfg.Height > 512 || bytes.Contains(data, []byte("acTL")) {
+		return false
+	}
+	_, _, err = image.Decode(bytes.NewReader(data))
+	return err == nil
 }

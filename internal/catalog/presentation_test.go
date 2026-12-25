@@ -76,3 +76,67 @@ func TestSignedPresentation(t *testing.T) {
 		t.Fatal("cross-package presentation")
 	}
 }
+
+func testPNG(t testing.TB) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 256, 256))); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
+func iconFixture(data []byte) (*Discovery, string) {
+	icon := hash(data)
+	d := NewDiscovery(nil)
+	d.replace(&directoryState{
+		files:   fstest.MapFS{blob(icon): &fstest.MapFile{Data: data}},
+		sources: map[string]*source{"lab": {rows: []client.ApplicationSummary{{IconDigest: icon}}}},
+	})
+	return d, icon
+}
+
+func BenchmarkWarmIcon(b *testing.B) {
+	d, icon := iconFixture(testPNG(b))
+	if _, err := d.Icon(icon); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := d.Icon(icon); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestIconConcurrentValidation(t *testing.T) {
+	data := testPNG(t)
+	d, icon := iconFixture(data)
+	files := d.current().files.(fstest.MapFS)
+	files[blob(icon)].Data = nil
+	if _, err := d.Icon(icon); err == nil {
+		t.Fatal("accepted corrupt file")
+	}
+	files[blob(icon)].Data = data
+	for range 12 {
+		t.Run("read", func(t *testing.T) {
+			t.Parallel()
+			got, err := d.Icon(icon)
+			if err != nil || !bytes.Equal(got, data) {
+				t.Fatal("failed to serve the original icon after repair")
+			}
+			// Each caller must own its response bytes.
+			got[0] = 0
+		})
+	}
+}
+
+func TestIconRejectsTruncatedRasterOnRepeat(t *testing.T) {
+	data := testPNG(t)
+	d, icon := iconFixture(data[:len(data)-16])
+	for range 2 {
+		if _, err := d.Icon(icon); err == nil {
+			t.Fatal("served a truncated PNG with a valid digest")
+		}
+	}
+}

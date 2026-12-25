@@ -61,7 +61,7 @@ type indexed struct {
 type directoryState struct {
 	baseline           *directoryState
 	preview            *previewBody
-	icons              map[string]bool
+	icons              map[string]*iconValidation
 	sources            map[string]*source
 	rows               []indexed
 	categories         []string
@@ -301,7 +301,7 @@ func (d *Discovery) Refresh(ctx context.Context, files fs.FS, trust *marketplace
 func (d *Discovery) current() *directoryState { d.mu.RLock(); defer d.mu.RUnlock(); return d.state }
 
 func (d *Discovery) replace(state *directoryState) {
-	state.icons = map[string]bool{}
+	state.icons = map[string]*iconValidation{}
 	categories := map[string]bool{}
 	seen := map[string]bool{}
 	add := func(r client.ApplicationSummary) {
@@ -311,7 +311,7 @@ func (d *Discovery) replace(state *directoryState) {
 		}
 		seen[key] = true
 		if r.IconDigest != "" {
-			state.icons[r.IconDigest] = true
+			state.icons[r.IconDigest] = &iconValidation{}
 		}
 		facets := slices.Concat(r.Categories, r.Tags)
 		for _, c := range facets {

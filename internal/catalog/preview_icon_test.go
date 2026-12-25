@@ -25,7 +25,7 @@ func TestPreviewIconWithLocalApproval(t *testing.T) {
 			feed.merge(&directoryState{sources: map[string]*source{"lab": local}})
 			state := host.current()
 			for _, repo := range []string{"preview", "lab"} {
-				if got := state.sources[repo].rows[0].IconDigest; got != tc.want || !state.icons[got] {
+				if got := state.sources[repo].rows[0].IconDigest; got != tc.want || state.icons[got] == nil {
 					t.Fatalf("%s lost approved artwork, got %q", repo, got)
 				}
 			}
