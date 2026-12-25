@@ -17,6 +17,8 @@ See the [App Marketplace design and delivery plan](app-marketplace.md) for appli
 
 The [RC92 review](rc92-post-release-review.md) and [RC93–95 plan and Pi5 results](rc93-95-foundation.md) cover data protection, observation reliability and resource use.
 
+The [RC96 engineering review](rc96-quality.md) ranks twenty improvements and tracks Pi5 qualification.
+
 See the [performance and reliability plan](performance-reliability.md) for RC76 budgets, regression checks and small-node qualification. The [follow-up plan and Pi5 measurements](performance-after-rc76.md) cover scoped refreshes, inventory allocations, Marketplace reads and pagination. See the [RC86 through RC88 plan](rc86-88-quality.md) for the next ten improvements.
 
 ## Project roles
