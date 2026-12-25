@@ -5,6 +5,7 @@ import "./welcome-code";
 import { useConsoleSession } from "./use-console-session";
 import { useConsoleInventory, useModuleInventory } from "./use-console-inventory";
 import { marketTab, marketURL } from "./market-navigation";
+import type { Observation } from "./certificate-health-model";
 import type { LauncherInventory } from "./api/generated";
 import { DeskMark } from "./desk-mark";
 import { ProfileProvider } from "./desk-profile";
@@ -327,6 +328,14 @@ function Console({ loginState, revision, setRev }: {
     sessionKey, readScope, clusterID, actor,
   } = loginState;
   const permissions = useMemo(permissionReads, [readScope]);
+  // Console remounts on a grant change. Late probes can only write to the
+  // retired map, even when the user regains their original permissions.
+  const [certificateObservations] = useState(() => new Map<string, Observation>());
+  useEffect(() => {
+    const clear = () => certificateObservations.clear();
+    window.addEventListener("clusterdesk-session-expired", clear);
+    return () => window.removeEventListener("clusterdesk-session-expired", clear);
+  }, [certificateObservations]);
   useEffect(() => {
     if (!enabled) {
       setSheet(null);
@@ -1324,6 +1333,7 @@ function Console({ loginState, revision, setRev }: {
                     />
                   ) : (
                     <Certificates
+                      observations={certificateObservations}
                       ingressesEnabled={routingEnabled}
                       key={namespace}
                       namespace={namespace}

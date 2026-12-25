@@ -9072,6 +9072,61 @@ test("issuer edit review retains the object the operator opened after a refresh"
   assert.equal(intent?.config?.settings?.crl, "https://example.test/crl");
 });
 
+test("certificate delivery stays within one grant, even when a previous probe resolves late", async (t) => {
+  const { page, reply, certificate } = await networkFixture(t);
+  const leaf = { ...certificate, resourceVersion: "8", revision: 8 };
+  const detail = "namespaces/lab/certificates/leaf";
+  await reply("certificates?*", { state: "available", items: [leaf] });
+  await reply(detail, leaf);
+  await reply("namespaces/lab/pki/certificates/leaf/trace?uid=cert-id&material=1", {
+    certificateVersion: "8",
+    items: [{ kind: "Endpoint", name: "web.example.test", state: "Matches", trust: "trusted" }],
+    warnings: [],
+  });
+  // Delay the second decoded response past unmount, even if fetch is aborted.
+  await page.addInitScript(() => {
+    const read = window.fetch;
+    let probes = 0;
+    window.fetch = async (...args) => {
+      const response = await read(...args);
+      if (response.url.endsWith("&material=1") && ++probes === 2) {
+        const payload = await response.json();
+        response.json = () => new Promise((resolve) => {
+          window.finishProbe = () => resolve(payload);
+        });
+      }
+      return response;
+    };
+  });
+  await page.goto(base + "/#/certificates?namespace=lab");
+  const open = page.getByRole("link", { name: "leaf", exact: true });
+  const back = page.getByRole("link", { name: "Back to Certificates" });
+  const inspect = page.getByRole("button", { name: "Inspect public certificate" });
+  await open.click();
+  await inspect.click();
+  await page.getByText("Verified match", { exact: true }).first().waitFor();
+  await back.click();
+  await page.locator("tbody").getByText("Verified match").waitFor();
+  await open.click();
+  await inspect.click();
+  await page.waitForFunction(() => typeof window.finishProbe === "function");
+  // Same actor, certificate, UID and revision. Only grants change on refresh.
+  await access(page, "viewer");
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/" + detail)),
+    page.evaluate(() => window.dispatchEvent(new Event("focus"))),
+  ]);
+  await back.waitFor();
+  await page.evaluate(() => window.finishProbe());
+  await back.click();
+  await open.waitFor();
+  const rows = page.locator("tbody");
+  assert.match(await rows.innerText(), /Delivery unchecked/);
+  await open.click();
+  await page.getByText("Unchecked", { exact: true }).waitFor();
+  assert.equal(await inspect.count(), 0);
+});
+
 test("certificate health links real observations, scoped dates and inventory filters", async (t) => {
   const { page, reply, certificate } = await networkFixture(t);
   const today = Date.now(),

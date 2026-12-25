@@ -57,7 +57,6 @@ export function deliveryResult(items: PKIRecord[]) {
 }
 export type Delivery = ReturnType<typeof deliveryResult>;
 export type Observation = { state: Delivery; at: number };
-const observations = new Map<string, Observation>();
 const key = (c: Certificate) =>
   [
     c.namespace,
@@ -67,41 +66,10 @@ const key = (c: Certificate) =>
     c.revision,
     c.secretName,
   ].join("/");
-export function remember(c: Certificate, items: PKIRecord[], at: number) {
-  if (!c.uid || !c.resourceVersion) return;
-  observations.delete(key(c));
-  if (observations.size >= 500)
-    observations.delete(observations.keys().next().value!);
-  observations.set(key(c), { state: deliveryResult(items), at });
-}
-export function observed(c: Certificate, now = Date.now()) {
-  const o = observations.get(key(c));
-  return o && now - o.at < 600000 ? o : undefined;
-}
-export function forget(c: Certificate) {
-  observations.delete(key(c));
-}
-export function clearObservations() {
-  observations.clear();
-}
 export const expiring = (c: Certificate, now: number) => {
   const d = Date.parse(c.notAfter || "") - now;
   return d > 0 && d <= 30 * 86400000;
 };
-export function issue(c: Certificate, now: number) {
-  if (c.status === "expired" || Date.parse(c.notAfter || "") <= now)
-    return "Expired";
-  if (c.renewal === "retrying") return "Renewal failed";
-  if (c.status === "failed" || c.status === "notReady")
-    return "Issuance needs attention";
-  const d = observed(c, now)?.state;
-  if (d && d !== "Verified match" && d !== "Unchecked") return d;
-  if (c.renewal === "due") return "Renewal overdue";
-  if (Date.parse(c.notBefore || "") > now) return "Not yet valid";
-  if (c.issuerStatus && ["notReady", "missing"].includes(c.issuerStatus.state))
-    return "Check issuer";
-  return "";
-}
 export const metrics = [
   "All certificates",
   "Needs attention",
@@ -109,17 +77,52 @@ export const metrics = [
   "Delivery mismatch",
   "Unchecked",
 ] as const;
-export function includesRisk(c: Certificate, risk: string, now: number) {
-  const d = observed(c, now)?.state || "Unchecked";
-  switch (risk) {
-    case "":
-    case "All certificates":
-      return true;
-    case "Needs attention":
-      return !!issue(c, now);
-    case "Expires in 30 days":
-      return expiring(c, now);
-    default:
-      return d === risk;
+
+export function certificateHealth(observations = new Map<string, Observation>()) {
+  function remember(c: Certificate, items: PKIRecord[], at: number) {
+    if (!c.uid || !c.resourceVersion) return;
+    observations.delete(key(c));
+    if (observations.size >= 500)
+      observations.delete(observations.keys().next().value!);
+    observations.set(key(c), { state: deliveryResult(items), at });
   }
+  function observed(c: Certificate, now = Date.now()) {
+    const o = observations.get(key(c));
+    return o && now - o.at < 600000 ? o : undefined;
+  }
+  function forget(c: Certificate) {
+    observations.delete(key(c));
+  }
+  function clearObservations() {
+    observations.clear();
+  }
+  function issue(c: Certificate, now: number) {
+    if (c.status === "expired" || Date.parse(c.notAfter || "") <= now)
+      return "Expired";
+    if (c.renewal === "retrying") return "Renewal failed";
+    if (c.status === "failed" || c.status === "notReady")
+      return "Issuance needs attention";
+    const d = observed(c, now)?.state;
+    if (d && d !== "Verified match" && d !== "Unchecked") return d;
+    if (c.renewal === "due") return "Renewal overdue";
+    if (Date.parse(c.notBefore || "") > now) return "Not yet valid";
+    if (c.issuerStatus && ["notReady", "missing"].includes(c.issuerStatus.state))
+      return "Check issuer";
+    return "";
+  }
+  function includesRisk(c: Certificate, risk: string, now: number) {
+    const d = observed(c, now)?.state || "Unchecked";
+    switch (risk) {
+      case "":
+      case "All certificates":
+        return true;
+      case "Needs attention":
+        return !!issue(c, now);
+      case "Expires in 30 days":
+        return expiring(c, now);
+      default:
+        return d === risk;
+    }
+  }
+  return { remember, observed, forget, clearObservations, issue, includesRisk };
 }

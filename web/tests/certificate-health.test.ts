@@ -4,6 +4,7 @@ import {
   coveredNames,
   dayIn,
   shiftDay,
+  certificateHealth,
   deliveryResult,
   deadline,
 } from "../src/certificate-health-model.ts";
@@ -51,12 +52,8 @@ test("trust, identity and incomplete probes remain distinct", () => {
 });
 
 import type { Certificate } from "../src/api/generated.ts";
-import {
-  remember,
-  observed,
-  clearObservations,
-} from "../src/certificate-health-model.ts";
 test("delivery evidence expires and never follows a replaced or changed certificate", () => {
+  const { remember, observed, clearObservations } = certificateHealth();
   const c = {
     namespace: "lab",
     name: "leaf",
@@ -82,4 +79,17 @@ test("delivery evidence expires and never follows a replaced or changed certific
   assert.equal(observed(c, 601000), undefined);
   clearObservations();
   assert.equal(observed(c, 1001), undefined);
+});
+
+test("late evidence and errors cannot alter another grant's delivery checks", () => {
+  const c = { uid: "leaf", resourceVersion: "8", status: "ready" } as Certificate;
+  const previous = certificateHealth();
+  const current = certificateHealth();
+  const endpoint = { kind: "Endpoint", name: "web.example.test", namespace: "" };
+  current.remember(c, [{ ...endpoint, state: "Matches", trust: "trusted" }], 10);
+  previous.remember(c, [{ ...endpoint, state: "Mismatch" }], 11);
+  assert.equal(previous.issue(c, 12), "Delivery mismatch");
+  assert.equal(current.includesRisk(c, "Needs attention", 12), false);
+  previous.forget(c);
+  assert.equal(current.observed(c, 13)?.state, "Verified match");
 });

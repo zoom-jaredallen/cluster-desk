@@ -2,7 +2,7 @@ import { applicationName } from "./brand";
 import type { ActivityReport, Certificate } from "./api/generated";
 import { CertificateTime } from "./certificate-investigation";
 import { certificateLink, timestamp } from "./certificate-navigation";
-import { observed } from "./certificate-health-model";
+import { useCertificateHealth } from "./certificate-health";
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
 
@@ -22,6 +22,7 @@ export function CertificateEvents({
   revision: number;
   now: number;
 }) {
+  const { observed } = useCertificateHealth();
   const activity = useData<ActivityReport>("/api/v1/activity", revision);
   const rows: Event[] = [],
     visible = new Map(items.filter((c) => c.uid).map((c) => [c.uid, c]));

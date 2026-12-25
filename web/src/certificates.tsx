@@ -2,7 +2,7 @@ import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { IconButton } from "./vm-tool-button";
 import { useActiveDirectory, useVisitedResource } from "./visited-resource";
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
   Activity,
   FilePenLine,
@@ -70,18 +70,13 @@ import {
 import { RowTable, useRows } from "./resource-table";
 import { useData } from "./use-data";
 import "./certificates.css";
-import { Health, Metrics, Zone } from "./certificate-health";
+import { CertificateHealth, Health, Metrics, useCertificateHealth, Zone } from "./certificate-health";
 import {
   deadline,
-  observed,
-  remember,
-  clearObservations,
-  forget,
-  issue,
-  includesRisk,
+  certificateHealth,
+  type Observation,
   deliveryResult,
 } from "./certificate-health-model";
-window.addEventListener("clusterdesk-session-expired", clearObservations);
 
 // An installed package can outlive the host that introduced list sharing.
 // Bind once at module load so the order of hooks stays fixed across renders.
@@ -185,6 +180,7 @@ function CertificateDirectory({
   canWrite: WriteAccess;
   calendar?: boolean;
 }) {
+  const { observed, issue, includesRisk } = useCertificateHealth();
   const [tick, refresh] = useState(0);
   const query = certificateParams();
   const issuerName = query.get("testIssuer");
@@ -1052,6 +1048,7 @@ function CertificateDetail({
   logAccess: boolean;
 }) {
   const [tick, refresh] = useState(0);
+  const { observed, remember, forget } = useCertificateHealth();
   const [traceTick, refreshTrace] = useState(0);
   const [exporting, setExport] = useState(false);
   const [material, setMaterial] = useState(false);
@@ -1421,7 +1418,28 @@ function CertificateDetail({
   );
 }
 
+// Older ABI 2 hosts omit the optional cache. Keep those observations local
+// to the workspace instance and discard them when it unmounts.
 export function Certificates({
+  observations,
+  ...props
+}: Parameters<typeof CertificateWorkspace>[0] & {
+  observations?: Map<string, Observation>;
+}) {
+  const health = useMemo(() => certificateHealth(observations), [observations]);
+  useEffect(() => {
+    if (observations) return;
+    window.addEventListener("clusterdesk-session-expired", health.clearObservations);
+    return () => window.removeEventListener("clusterdesk-session-expired", health.clearObservations);
+  }, [observations, health]);
+  return (
+    <CertificateHealth.Provider value={health}>
+      <CertificateWorkspace {...props} />
+    </CertificateHealth.Provider>
+  );
+}
+
+function CertificateWorkspace({
   namespace,
   revision,
   writable,

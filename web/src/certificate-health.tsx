@@ -13,16 +13,23 @@ import {
   certificateURL,
 } from "./certificate-navigation";
 import {
+  type certificateHealth,
   dayIn,
   shiftDay,
   zoneFor,
   deadline,
-  issue,
   metrics,
-  includesRisk,
   coveredNames,
 } from "./certificate-health-model";
+import { createContext, useContext } from "react";
 import "./certificate-health.css";
+
+export const CertificateHealth = createContext<ReturnType<typeof certificateHealth> | null>(null);
+export function useCertificateHealth() {
+  const health = useContext(CertificateHealth);
+  if (!health) throw new Error("Certificate workspace is missing");
+  return health;
+}
 
 function inventory(risk: string, reset = false) {
   const p = certificateParams();
@@ -67,6 +74,7 @@ export function Zone() {
 }
 type Props = { items: Certificate[]; now: number };
 export function Metrics({ items, now, health }: { health: boolean } & Props) {
+  const { includesRisk } = useCertificateHealth();
   const risk = certificateParams().get("risk") || metrics[0];
   const counts = new Map(
     metrics.map((label) => [
@@ -194,6 +202,7 @@ function Outlook({ items, now }: Props) {
   );
 }
 export function Health({ items, now, partial }: { partial: boolean } & Props) {
+  const { issue, includesRisk } = useCertificateHealth();
   const urgent = items
     .filter((c) => issue(c, now))
     .sort(
