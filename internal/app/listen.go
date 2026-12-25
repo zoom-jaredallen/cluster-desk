@@ -117,3 +117,18 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, cert, key strin
 		return errors.Join(serveErr, shutdownErr, deadline.Err())
 	}
 }
+
+// interruptOnCancel unblocks stalled request or response I/O. The caller
+// must defer the returned join before handing the writer back to net/http.
+func interruptOnCancel(ctx context.Context, setDeadline func(time.Time) error) func() {
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		_ = setDeadline(time.Now())
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}
+}

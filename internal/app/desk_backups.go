@@ -116,16 +116,7 @@ func readBackupBody(w http.ResponseWriter, r *http.Request, read func() error) e
 			return kube.E(503, "Cannot set a backup request deadline.")
 		}
 	}
-	done := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		_ = rc.SetReadDeadline(time.Now())
-		close(done)
-	})
-	defer func() {
-		if !stop() {
-			<-done
-		}
-	}()
+	defer interruptOnCancel(ctx, rc.SetReadDeadline)()
 	err := read()
 	if bounded && !time.Now().Before(deadline) {
 		return context.DeadlineExceeded

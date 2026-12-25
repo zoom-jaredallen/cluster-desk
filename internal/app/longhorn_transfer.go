@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -75,30 +74,9 @@ func (s *Server) lhEndpoint(q longhornRequest, path string) string {
 	return s.Cluster.Base + "/api/v1/namespaces/" + q.providerNamespace + "/services/http:longhorn-backend:9500/proxy/v1/" + path
 }
 
-// Cancelling a client request alone cannot interrupt a blocked read from
-// the uploading browser or write to the downloading browser. Only shorten
-// the socket deadline on cancellation, and join before reusing the writer.
-func lhInterruptIO(ctx context.Context, w http.ResponseWriter, download bool) func() {
-	done := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		defer close(done)
-		rc := http.NewResponseController(w)
-		if download {
-			_ = rc.SetWriteDeadline(time.Now())
-		} else {
-			_ = rc.SetReadDeadline(time.Now())
-		}
-	})
-	return func() {
-		if !stop() {
-			<-done
-		}
-	}
-}
-
 func lhDecode(w http.ResponseWriter, r *http.Request, in *client.LonghornIntent) error {
 	if r.Header.Get("Content-Type") != "application/octet-stream" {
-		defer lhInterruptIO(r.Context(), w, false)()
+		defer interruptOnCancel(r.Context(), http.NewResponseController(w).SetReadDeadline)()
 		if err := decodeLimit(w, r, in, 32<<10); err != nil {
 			return err
 		}
@@ -117,7 +95,12 @@ func lhDecode(w http.ResponseWriter, r *http.Request, in *client.LonghornIntent)
 }
 
 func (s *Server) lhTransfer(w http.ResponseWriter, r *http.Request, h *http.Client, p *lhPlan, in client.LonghornIntent) error {
-	defer lhInterruptIO(p.ctx, w, in.Action == "download")()
+	rc := http.NewResponseController(w)
+	deadline := rc.SetReadDeadline
+	if in.Action == "download" {
+		deadline = rc.SetWriteDeadline
+	}
+	defer interruptOnCancel(p.ctx, deadline)()
 	c := s.lhClient(h)
 	endpoint := s.lhEndpoint(p.longhornRequest, p.path)
 	request, err := http.NewRequestWithContext(p.ctx, p.method, endpoint, nil)
