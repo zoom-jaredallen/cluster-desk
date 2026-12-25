@@ -604,6 +604,78 @@ export function longhornWorkspaceTests(storageFixture, url) {
       .click();
     assert.equal(await page.getByLabel("Backup URL").count(), 0);
   });
+  test("Longhorn health rechecks volumes on return and dates events separately", async (t) => {
+    const { page } = await storageFixture(t);
+    const reads = [];
+    let health = "healthy";
+    let eventTime = "2026-12-18T05:10:00Z";
+    await page.route("**/api/v1/storage/longhorn-ops/*", (route) => {
+      const request = route.request();
+      assert.equal(request.method(), "GET");
+      const key = new URL(request.url()).pathname.split("/").pop();
+      reads.push(key);
+      if (key === "volumes" && health === "disconnected")
+        return route.abort();
+      if (key === "volumes" && health === "unavailable")
+        return route.fulfill({ status: 503, json: { message: "Unavailable" } });
+      return route.fulfill({
+        json: {
+          state: "available",
+          observed: key === "events" ? eventTime : "2026-12-18T05:06:58Z",
+          items: key === "volumes" ? [{
+            name: "database", uid: "db", revision: "1",
+            fields: { state: "attached", robustness: health, namespace: "lab" },
+          }] : [],
+          commands: [],
+        },
+      });
+    });
+    const nav = page.getByRole("navigation", { name: "Longhorn", exact: true });
+    const refresh = nav.getByRole("button", { name: "Refresh Longhorn" });
+    const healthy = page.getByRole("heading", { name: "No degraded or faulted volumes reported" });
+    const returnToDashboard = async (next) => {
+      await nav.getByRole("link", { name: "Backup & Restore" }).click();
+      await page.getByRole("link", { name: "Recovery points", exact: true }).waitFor();
+      health = next;
+      reads.length = 0;
+      await nav.getByRole("link", { name: "Dashboard" }).click();
+      await page.getByText(/Events checked /).waitFor({ timeout: 5000 });
+      assert.equal(reads.filter(key => key === "volumes").length, 1);
+    };
+
+    await page.goto(url() + "/#/longhorn");
+    await healthy.waitFor({ timeout: 5000 });
+    await page.getByText(/Events checked 2026-12-18 05:10:00 UTC/).waitFor({ timeout: 5000 });
+    await returnToDashboard("unavailable");
+    await page.getByRole("heading", { name: "Inventory incomplete" }).waitFor({ timeout: 5000 });
+    assert.equal(await healthy.count(), 0);
+    assert.equal(await refresh.getAttribute("title"), "Refresh");
+    await returnToDashboard("healthy");
+    await healthy.waitFor({ timeout: 5000 });
+
+    eventTime = "2026-12-18T05:11:00Z";
+    reads.length = 0;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.getByText(/Events checked 2026-12-18 05:11:00 UTC/).waitFor({ timeout: 5000 });
+    assert.deepEqual(reads, ["events"]);
+    assert.equal(await refresh.getAttribute("title"), "Last read 2026-12-18 05:06:58 UTC");
+    assert.equal(await page.getByText(/Volume health checked 2026-12-18 05:06:58 UTC/).count(), 1);
+
+    await returnToDashboard("faulted");
+    await page.getByRole("heading", { name: "database is faulted" }).waitFor({ timeout: 5000 });
+    assert.equal(await healthy.count(), 0);
+
+    health = "healthy";
+    reads.length = 0;
+    await nav.getByRole("link", { name: "Nodes", exact: true }).click();
+    await page.getByLabel("Volume health").selectOption("healthy");
+    await page.getByRole("link", { name: "database", exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(reads.filter(key => key === "volumes").length, 1);
+
+    await returnToDashboard("disconnected");
+    await page.getByRole("heading", { name: "Inventory incomplete" }).waitFor({ timeout: 5000 });
+    assert.equal(await refresh.getAttribute("title"), "Refresh");
+  });
   for (const [scenario, responses] of [
     ["recover from one gateway error", [502, 200]],
     ["stop after a second gateway error", [502, 502]],

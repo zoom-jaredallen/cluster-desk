@@ -14,8 +14,11 @@ const base = "/api/v1/storage/longhorn-ops/";
 export function useCollection(
   kind: string,
   revision: number,
-  inspect?: string,
-  shared?: Result<LonghornCollection>,
+  { inspect, scope, shared }: {
+    inspect?: string;
+    scope?: string;
+    shared?: Result<LonghornCollection>;
+  } = {},
 ) {
   const path = kind
     ? base + kind + (inspect ? "?" + new URLSearchParams({ inspect }) : "")
@@ -23,7 +26,7 @@ export function useCollection(
   const own = useData<LonghornCollection>(
     shared ? "" : path,
     revision,
-    undefined,
+    scope,
     0,
     kind === "backups" && !inspect,
   );

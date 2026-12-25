@@ -94,14 +94,21 @@ export function Workspace({
   const dashboard = kind === "dashboard",
     matrix = kind === "placement",
     timeline = kind === "timeline";
-  const volumes = useCollection("volumes", rev);
+  // Each health visit owns a new volume read. Changing scope also cancels
+  // an older in-flight request before it can supply this visit's inventory.
+  const healthView = dashboard || matrix ? kind : "";
+  const [visit, setVisit] = useState({ view: healthView, id: 0 });
+  if (visit.view !== healthView)
+    setVisit({ view: healthView, id: healthView ? visit.id + 1 : visit.id });
+  const volumes = useCollection("volumes", rev, { scope: String(visit.id) });
   const legacyHost = volumes.status === 403 || volumes.status === 404;
-  const enabled = !legacyHost && !!(volumes.observed || volumes.status);
+  const enabled = !legacyHost &&
+    !!(volumes.observed || volumes.status || (healthView && volumes.problem));
   const read = (key: string) => (enabled ? key : "");
   const nodes = useCollection(
     read(dashboard || matrix || kind === "nodes" ? "nodes" : ""),
     rev,
-    kind === "nodes" ? (params.get("item") ?? undefined) : undefined,
+    { inspect: kind === "nodes" ? (params.get("item") ?? undefined) : undefined },
   );
   const inventory = useMemo(
     () => (dashboard || matrix) && enabled ? healthInventory(volumes, nodes) : undefined,
@@ -165,8 +172,7 @@ export function Workspace({
   const other = useCollection(
     read(!known[kind] && !dashboard && !matrix && !timeline ? kind : ""),
     rev,
-    undefined,
-    showTasks ? taskData : undefined,
+    { shared: showTasks ? taskData : undefined },
   );
   if (legacyHost) return <>{legacy}</>;
   const data = known[kind] ?? other;
@@ -279,13 +285,13 @@ export function Workspace({
         },
       })),
     };
-  const observed = dashboard
-    ? events.observed
-    : matrix
-      ? replicas.observed
-      : timeline
-        ? backups.observed
-        : data.observed;
+  const healthSample = volumes.complete ? volumes.observed : undefined;
+  const observed = healthView ? healthSample : timeline ? backups.observed : data.observed;
+  const labelTime = healthView ? "Volume health checked" : kind === "events" ? "Events checked" : "Last checked";
+  const timestamps = [
+    observed && labelTime + " " + when(observed),
+    dashboard && events.observed && "Events checked " + when(events.observed),
+  ].filter(Boolean).join(" · ");
   return (
     <div className="lh-work lh-stack">
       <nav className="lh-nav" aria-label="Longhorn">
@@ -419,12 +425,7 @@ export function Workspace({
           refresh={refresh}
         />
       )}
-      {observed && (
-        <small className="lh-muted">
-          {dashboard || kind === "events" ? "Events checked" : "Last checked"}{" "}
-          {when(observed)}
-        </small>
-      )}
+      {timestamps && <small className="lh-muted">{timestamps}</small>}
     </div>
   );
 }
