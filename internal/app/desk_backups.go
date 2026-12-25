@@ -63,6 +63,43 @@ func (d *Desk) files() ([]client.DeskBackup, error) {
 	slices.Reverse(out)
 	return out, nil
 }
+
+// The policy revision changes on every settings save. A pending backup must
+// keep its original filename even if retention changes after the rename.
+// Older versions derive the filename from the policy revision alone. Ignore
+// a stale binding if an older writer has replaced the policy since then.
+const backupScheduleKey = "backup-schedule/v1"
+
+type backupSchedule struct {
+	Policy string
+	Origin string
+}
+
+func scheduleOrigin(t state.Tx, revision string) (string, error) {
+	if raw := t.Get(state.Meta, backupScheduleKey); raw != nil {
+		var schedule backupSchedule
+		if json.Unmarshal(raw, &schedule) != nil || schedule.Origin == "" || schedule.Policy == "" {
+			return "", state.ErrArchive
+		}
+		if schedule.Policy == revision {
+			return schedule.Origin, nil
+		}
+	}
+	return revision, nil
+}
+
+// Only the current occurrence can need an older revision. Discard the
+// binding atomically when advancing, restoring or replacing the schedule.
+func setBackupDue(t state.Tx, at time.Time) error {
+	if err := t.Delete(state.Meta, backupScheduleKey); err != nil {
+		return err
+	}
+	if at.IsZero() {
+		return t.Delete(state.Meta, "next")
+	}
+	return t.Put(state.Meta, "next", []byte(at.Format(time.RFC3339)))
+}
+
 func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Client) error {
 	d := s.Desk
 	if r.Method == "PUT" {
@@ -82,6 +119,7 @@ func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Cl
 				return e
 			}
 		}
+		var reset bool
 		e := d.db.Update(func(t state.Tx) error {
 			old, e := deskPolicy(t)
 			if e != nil {
@@ -91,13 +129,27 @@ func (s *Server) deskSettings(w http.ResponseWriter, r *http.Request, _ *http.Cl
 				return kube.E(409, "Settings changed. Reload before saving.")
 			}
 			p.Revision = deskID()
-			if e = t.Delete(state.Meta, "next"); e != nil {
-				return e
+			reset = !old.Scheduled || !p.Scheduled || !slices.Equal(strings.Fields(old.Schedule), strings.Fields(p.Schedule))
+			if reset {
+				if err := setBackupDue(t, time.Time{}); err != nil {
+					return err
+				}
+			} else if t.Get(state.Meta, "next") != nil {
+				origin, err := scheduleOrigin(t, old.Revision)
+				if err != nil {
+					return err
+				}
+				if err := putRecord(t, state.Meta, backupScheduleKey, backupSchedule{Policy: p.Revision, Origin: origin}); err != nil {
+					return err
+				}
 			}
 			return putRecord(t, state.Settings, "policy", p)
 		})
 		if e != nil {
 			return storeError(e)
+		}
+		if reset {
+			d.retryDue = time.Time{}
 		}
 		output(w, 200, p)
 		return nil
@@ -326,7 +378,7 @@ func mergeArchive(t state.Tx, s state.Snapshot, revision string) error {
 	if e = putRecord(t, state.Settings, "policy", p); e != nil {
 		return e
 	}
-	if e = t.Delete(state.Meta, "next"); e != nil {
+	if e = setBackupDue(t, time.Time{}); e != nil {
 		return e
 	}
 	// Policy-only archives restore the factory identity. If the live
@@ -438,6 +490,7 @@ func (s *Server) restoreDesk(w http.ResponseWriter, r *http.Request, _ *http.Cli
 	if e = d.db.Update(func(t state.Tx) error { return mergeArchive(t, snap, g.revision) }); e != nil {
 		return storeError(e)
 	}
+	d.retryDue = time.Time{}
 	output(w, 200, client.DeskResult{Message: "Configuration restored. Reload other open sessions. No VM requests were replayed."})
 	return nil
 }
@@ -493,10 +546,19 @@ func (d *Desk) cycle(now time.Time, clean bool) error {
 	defer d.backupMu.Unlock()
 	var p client.DeskPolicy
 	var due time.Time
+	var origin string
 	if e := d.db.View(func(t state.Tx) error {
 		var err error
 		p, err = deskPolicy(t)
+		if err != nil || !p.Scheduled {
+			return err
+		}
 		due, _ = time.Parse(time.RFC3339, string(t.Get(state.Meta, "next")))
+		if due.IsZero() || now.Before(due) {
+			origin = p.Revision
+			return nil
+		}
+		origin, err = scheduleOrigin(t, p.Revision)
 		return err
 	}); e != nil {
 		return e
@@ -510,7 +572,7 @@ func (d *Desk) cycle(now time.Time, clean bool) error {
 			if at.IsZero() {
 				return kube.E(400, "Backup schedule has no future occurrence.")
 			}
-			return d.db.Update(func(t state.Tx) error { return t.Put(state.Meta, "next", []byte(at.Format(time.RFC3339))) })
+			return d.db.Update(func(t state.Tx) error { return setBackupDue(t, at) })
 		}
 		if due.IsZero() {
 			due = schedule.Next(now.Truncate(time.Minute).Add(-time.Second))
@@ -522,7 +584,7 @@ func (d *Desk) cycle(now time.Time, clean bool) error {
 			// Persist the occurrence before writing, and advance only after a verified
 			// archive. The name is stable if the process exits between those two writes.
 			d.retryDue, d.retryAfter = due, now.Add(5*time.Minute)
-			name := backupFilename(due, deskDigest([]byte(p.Revision))[:32])
+			name := backupFilename(due, deskDigest([]byte(origin))[:32])
 			if info, err := os.Lstat(filepath.Join(d.dir(), name)); os.IsNotExist(err) {
 				if _, e = d.writeBackup(now, name); e != nil {
 					return e

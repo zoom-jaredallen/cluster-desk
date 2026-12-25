@@ -2,11 +2,13 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/state"
 )
 
@@ -57,11 +59,128 @@ func TestScheduledRetrySurvivesRestart(t *testing.T) {
 	if len(again) != 1 || again[0] != files[0] {
 		t.Fatal("duplicated completed occurrence")
 	}
-	old := time.Now().AddDate(0, 0, -120)
+	// Both files exceed even the maximum retention. A newer, damaged
+	// archive must not displace the only verified copy.
+	cleanup := due.Add(time.Hour)
+	old := cleanup.AddDate(0, 0, -120)
+	damaged := filepath.Join(d.dir(), backupFilename(due.Add(time.Minute), deskID()))
+	deskOK(t, os.WriteFile(damaged, []byte("truncated"), 0600))
+	deskOK(t, os.Chtimes(damaged, old.Add(time.Minute), old.Add(time.Minute)))
 	deskOK(t, os.Chtimes(filepath.Join(d.dir(), files[0].Name), old, old))
-	deskOK(t, d.cycle(due.Add(time.Hour), true))
+	deskOK(t, d.cycle(cleanup, true))
+	if _, err := os.Stat(damaged); !os.IsNotExist(err) {
+		t.Fatalf("cleanup did not remove expired sibling: %v", err)
+	}
 	if !d.validUpgradeBackup(files[0].Name) {
 		t.Fatal("removed only recovery point")
+	}
+}
+
+// Model a crash between the archive rename and acknowledging the write.
+type rejectBackupAcknowledgement struct{ state.Store }
+
+func (d rejectBackupAcknowledgement) Update(f func(state.Tx) error) error {
+	return d.Store.Update(func(tx state.Tx) error {
+		if err := f(tx); err != nil {
+			return err
+		}
+		if tx.Get(state.Meta, "last") != nil {
+			return errors.New("backup acknowledgement interrupted")
+		}
+		return nil
+	})
+}
+
+func TestScheduledBackupPolicyEdits(t *testing.T) {
+	t.Setenv("CLUSTERDESK_BACKUP_ENABLED", "true")
+	t.Setenv("CLUSTERDESK_BACKUP_SCHEDULE", "0 2 * * *")
+	due := time.Date(2026, 1, 2, 2, 0, 0, 0, time.UTC)
+	for _, tc := range []string{"retention", "renamed", "reschedule", "disable"} {
+		t.Run(tc, func(t *testing.T) {
+			s := deskFixture(t)
+			h, d := s.Handler(), s.Desk
+			var cfg client.DeskStatus
+			deskOK(t, json.Unmarshal(deskCall(t, h, "GET", "settings", nil, 200), &cfg))
+			p := cfg.Policy
+			original := backupFilename(due, deskDigest([]byte(p.Revision))[:32])
+			db, key := d.db, d.keyFile
+			if tc == "renamed" {
+				d.db = rejectBackupAcknowledgement{db}
+			} else {
+				d.keyFile = ""
+			}
+			if d.cycle(due, false) == nil {
+				t.Fatal("expected failed backup")
+			}
+			d.db, d.keyFile = db, key
+			var renamed os.FileInfo
+			if tc == "renamed" {
+				info, err := os.Stat(filepath.Join(d.dir(), original))
+				deskOK(t, err)
+				renamed = info
+			}
+			switch tc {
+			case "reschedule":
+				p.Schedule = "0 3 * * *"
+			case "disable":
+				p.Scheduled = false
+			default:
+				p.BackupDays = 8
+			}
+			var updated client.DeskPolicy
+			deskOK(t, json.Unmarshal(deskCall(t, h, "PUT", "settings", p, 200), &updated))
+			if p.Revision == updated.Revision {
+				t.Fatal("policy revision not updated")
+			}
+			if tc == "renamed" {
+				updated.TaskDays = 31
+				deskCall(t, h, "PUT", "settings", updated, 200)
+				deskOK(t, d.Close())
+				reopened, _, err := OpenDesk(d.path, "", key)
+				deskOK(t, err)
+				defer reopened.Close()
+				d = reopened
+			}
+			deskOK(t, d.cycle(due.Add(5*time.Minute), false))
+			files, err := d.files()
+			deskOK(t, err)
+			var next, last string
+			if renamed != nil {
+				info, err := os.Stat(filepath.Join(d.dir(), original))
+				deskOK(t, err)
+				if !os.SameFile(info, renamed) {
+					t.Fatal("replaced archive instead of acknowledging it")
+				}
+			}
+			deskOK(t, d.db.View(func(tx state.Tx) error {
+				if tx.Get(state.Meta, backupScheduleKey) != nil {
+					return errors.New("kept previous occurrence identity")
+				}
+				next = string(tx.Get(state.Meta, "next"))
+				last = string(tx.Get(state.Meta, "last"))
+				return nil
+			}))
+			switch tc {
+			case "disable":
+				if len(files) != 0 || next != "" {
+					t.Fatal("disabled schedule kept pending work")
+				}
+			case "reschedule":
+				if len(files) != 0 || next != due.Add(time.Hour).Format(time.RFC3339) {
+					t.Fatalf("incorrect replacement schedule: %s", next)
+				}
+				deskOK(t, d.cycle(due.Add(time.Hour), false))
+				files, err = d.files()
+				deskOK(t, err)
+				if len(files) != 1 || !d.validUpgradeBackup(files[0].Name) {
+					t.Fatal("replacement schedule did not run")
+				}
+			default:
+				if len(files) != 1 || files[0].Name != original || !d.validUpgradeBackup(original) || last == "" || next != due.AddDate(0, 0, 1).Format(time.RFC3339) {
+					t.Fatalf("expected one acknowledged archive for original occurrence, got %d files, last=%q next=%q", len(files), last, next)
+				}
+			}
+		})
 	}
 }
 
