@@ -140,6 +140,9 @@ func (s *Server) vmRuntime(w http.ResponseWriter, r *http.Request, c *http.Clien
 		if err := q.read(ctx); err != nil {
 			return err
 		}
+		if err := q.recheckHotplugDisk(ctx, disk); err != nil {
+			return err
+		}
 		vms := q.core.VirtualMachines(q.ns)
 		if disk.Action == "attach" {
 			err = vms.AddVolume(ctx, q.name, &virt.AddVolumeOptions{

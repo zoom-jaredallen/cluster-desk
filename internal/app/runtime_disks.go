@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	storage "k8s.io/api/storage/v1"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,7 +10,9 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	v1 "k8s.io/api/core/v1"
+	storage "k8s.io/api/storage/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	virt "kubevirt.io/api/core/v1"
 	cdi "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 )
@@ -122,6 +123,42 @@ func (q *runtimeReview) liveDisks(ctx context.Context, in client.HotplugRequest)
 		return nil, err
 	}
 	return choices, nil
+}
+
+// KubeVirt hotplug addresses disks by name. Recheck both identities after
+// the consumer scan and permission review to narrow the replacement race.
+// Name-filtered lists reuse the caller's inventory permissions.
+func (q *runtimeReview) recheckHotplugDisk(ctx context.Context, in client.HotplugRequest) error {
+	importer, err := kube.CDI(q.base, q.http)
+	if err != nil {
+		return err
+	}
+	opts := meta.ListOptions{FieldSelector: fields.OneTermEqualSelector("metadata.name", in.Disk).String(), Limit: 2}
+	disks, err := importer.DataVolumes(q.ns).List(ctx, opts)
+	if err != nil {
+		return kube.SDKError(err)
+	}
+	stale := kube.E(409, "The disk or claim changed during review. Refresh live operations and review again.")
+	if disks.Continue != "" || len(disks.Items) != 1 ||
+		!storageIdentity(&disks.Items[0], q.ns, in.Disk) || string(disks.Items[0].UID) != in.DiskUID {
+		return stale
+	}
+	core, err := kube.NewClients(q.base, q.http).CoreV1()
+	if err != nil {
+		return err
+	}
+	claims, err := core.PersistentVolumeClaims(q.ns).List(ctx, opts)
+	if err != nil {
+		return kube.SDKError(err)
+	}
+	if claims.Continue != "" || len(claims.Items) != 1 ||
+		!storageIdentity(&claims.Items[0], q.ns, in.Disk) || string(claims.Items[0].UID) != in.ClaimUID {
+		return stale
+	}
+	if !readyDataDisk(&disks.Items[0], &claims.Items[0]) {
+		return stale
+	}
+	return nil
 }
 
 func readyDataDisk(d *cdi.DataVolume, p *v1.PersistentVolumeClaim) bool {

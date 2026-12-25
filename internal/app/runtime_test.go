@@ -45,8 +45,8 @@ func runtimeFixture(attached bool) map[string]string {
 		rtVM:                                   vm, rtVMI: vmi, rtVirt + "virtualmachines": `{"items":[` + vm + `]}`, rtVirt + "virtualmachineinstances": `{"items":[` + vmi + `]}`,
 		rtMigrations: `{"items":[]}`, rtCore + "pods": `{"items":[]}`,
 		"/api/v1/nodes":                   `{"items":[` + strings.NewReplacer("two", "one", "node2", "node1", "host2", "host1").Replace(node) + "," + node + `]}`,
-		rtDV:                              `{"items":[{"metadata":{"name":"data","uid":"dv"},"spec":{"source":{"blank":{}}},"status":{"phase":"Succeeded","claimName":"data"}}]}`,
-		rtCore + "persistentvolumeclaims": `{"items":[{"metadata":{"name":"data","uid":"claim","ownerReferences":[{"kind":"DataVolume","uid":"dv","controller":true}]},"status":{"phase":"Bound"},"spec":{"volumeName":"pv","accessModes":["ReadWriteOnce"]}}]}`,
+		rtDV:                              `{"items":[{"metadata":{"name":"data","namespace":"lab","resourceVersion":"3","uid":"dv"},"spec":{"source":{"blank":{}}},"status":{"phase":"Succeeded","claimName":"data"}}]}`,
+		rtCore + "persistentvolumeclaims": `{"items":[{"metadata":{"name":"data","namespace":"lab","resourceVersion":"4","uid":"claim","ownerReferences":[{"kind":"DataVolume","uid":"dv","controller":true}]},"status":{"phase":"Bound"},"spec":{"volumeName":"pv","accessModes":["ReadWriteOnce"]}}]}`,
 		rtSSAR:                            `{"status":{"allowed":true}}`,
 	}
 }
@@ -91,6 +91,14 @@ func TestRuntime(t *testing.T) {
 		{"feature gate", "hotplug", rtAdd, "", "", "", 400, "addvolume"},
 		{"replacement disk", "hotplug", rtAdd, rtDV, `"dv"`, `"new"`, 409, ""},
 		{"replacement claim", "hotplug", rtAdd, rtCore + "persistentvolumeclaims", "claim", "other", 409, ""},
+		{"late disk replacement", "hotplug", rtAdd, rtDV, `"uid":"dv"`, `"uid":"other"`, 409, ""},
+		{"late claim replacement", "hotplug", rtRemove, rtCore + "persistentvolumeclaims", `"uid":"claim"`, `"uid":"other"`, 409, ""},
+		{"late owner change", "hotplug", rtAdd, rtCore + "persistentvolumeclaims", `"uid":"dv"`, `"uid":"other"`, 409, ""},
+		{"late disk unavailable", "hotplug", rtRemove, rtDV, "Succeeded", "Failed", 409, ""},
+		{"late partial claim", "hotplug", rtAdd, rtCore + "persistentvolumeclaims", `"items":`, `"metadata":{"continue":"next"},"items":`, 409, ""},
+		{"late foreign disk", "hotplug", rtAdd, rtDV, `"namespace":"lab"`, `"namespace":"other"`, 409, ""},
+		{"late unknown claim revision", "hotplug", rtRemove, rtCore + "persistentvolumeclaims", `"resourceVersion":"4"`, `"resourceVersion":""`, 409, ""},
+		{"late claim denied", "hotplug", rtAdd, "", "", "", 403, ""},
 		{"unfinished", "hotplug", rtAdd, rtDV, "Succeeded", "Pending", 409, ""},
 		{"missing CSI driver", "hotplug", rtAdd, "/apis/storage.k8s.io/v1/csinodes/one", "storage.example", "other.example", 409, ""},
 		{"rebound PV", "hotplug", rtAdd, "/api/v1/persistentvolumes/pv", "claim", "other", 409, ""},
@@ -109,7 +117,8 @@ func TestRuntime(t *testing.T) {
 			if tc.name == "kernel drift" {
 				data[tc.key] = strings.Replace(data[tc.key], `"nodeInfo":{"architecture"`, `"nodeInfo":{"kernelVersion":"6.6","architecture"`, 1)
 			}
-			if tc.key != "" {
+			lateDiskChange := tc.path == "hotplug" && strings.HasPrefix(tc.name, "late ")
+			if tc.key != "" && !lateDiskChange {
 				if !strings.Contains(data[tc.key], tc.old) {
 					t.Fatal("fixture missing replacement")
 				}
@@ -118,6 +127,7 @@ func TestRuntime(t *testing.T) {
 			writes := 0
 			reads := 0
 			migrationReads := 0
+			authorized := false
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Authorization") != "Bearer caller" {
 					t.Error("lost caller identity")
@@ -159,7 +169,20 @@ func TestRuntime(t *testing.T) {
 						body = `{"items":[{"metadata":{"name":"pending-move","uid":"pending"},"spec":{"vmiName":"guest"},"status":{"phase":"Pending"}}]}`
 					}
 				}
+				if tc.path == "hotplug" && authorized && (r.URL.Path == rtDV || r.URL.Path == rtCore+"persistentvolumeclaims") {
+					if r.URL.Query().Get("fieldSelector") != "metadata.name=data" || r.URL.Query().Get("limit") != "2" {
+						t.Errorf("expected a bounded name lookup, got %s", r.URL)
+					}
+					if tc.name == "late claim denied" && r.URL.Path == rtCore+"persistentvolumeclaims" {
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
+					if lateDiskChange && r.URL.Path == tc.key {
+						body = strings.Replace(body, tc.old, tc.new, 1)
+					}
+				}
 				if r.URL.Path == rtSSAR {
+					authorized = true
 					var review struct {
 						Spec struct {
 							ResourceAttributes struct{ Group, Namespace, Name, Verb, Resource, Subresource string }
