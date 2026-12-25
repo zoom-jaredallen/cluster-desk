@@ -168,3 +168,35 @@ func BenchmarkShortWatch(b *testing.B) {
 		}
 	}
 }
+
+func TestWatchEventBufferBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		size    int
+		status  int
+		version string
+	}{
+		{"grow past initial buffer", 8 << 10, 200, "2"},
+		{"below cap", (2 << 20) - 1, 200, "2"},
+		{"over cap", (2 << 20) + 1, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const start = `{"type":"MODIFIED","object":{"metadata":{"resourceVersion":"2","annotations":{"note":"`
+			const end = `"}}}}`
+			line := start + strings.Repeat("a", tc.size-len(start)-len(end)) + end + "\n"
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				io.WriteString(w, line)
+			}))
+			defer up.Close()
+			sub := newSubscription()
+			version, status := sub.stream(t.Context(), up.Client(), up.URL, "pods", "1", false)
+			if version != tc.version || status != tc.status {
+				t.Fatalf("got version %q and status %d", version, status)
+			}
+			got := sub.Drain()
+			if tc.status == 200 && !slices.Equal(got, []string{"pods"}) || tc.status == 0 && len(got) != 0 {
+				t.Errorf("unexpected invalidation %v", got)
+			}
+		})
+	}
+}

@@ -275,3 +275,57 @@ func TestReadCertificateValidatesListScopeAndType(t *testing.T) {
 		})
 	}
 }
+
+func TestModulePageEnvelope(t *testing.T) {
+	reg, err := New("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer, err := custom(t, example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const item = `{"metadata":{"name":"job","namespace":"lab"}}`
+	for _, tc := range []struct {
+		name, body string
+		valid      bool
+	}{
+		{"empty", `{"items":[]}`, true},
+		{"missing", `{}`, false},
+		{"null", `{"items":null}`, false},
+		{"null row", `{"items":[null]}`, false},
+		{"missing name", `{"items":[{"metadata":{"namespace":"lab"}}]}`, false},
+		{"over limit", `{"items":[` + strings.Repeat(item+",", 100) + item + `]}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/apis/backup.example.org/v1" {
+					fmt.Fprint(w, `{"groupVersion":"backup.example.org/v1","resources":[{"name":"backups","namespaced":true,"kind":"Backup","verbs":["list"]}]}`)
+					return
+				}
+				if r.URL.Query().Get("continue") == "" {
+					fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[`+item+`]}`)
+					return
+				}
+				fmt.Fprint(w, tc.body)
+			}))
+			defer up.Close()
+			check := func(out Result, err error) {
+				t.Helper()
+				if tc.valid {
+					if err != nil || len(out.Items) != 1 {
+						t.Errorf("valid result: %v %d rows", err, len(out.Items))
+					}
+					return
+				}
+				var status *APIError
+				if !errors.As(err, &status) || status.StatusCode != 502 || len(out.Items) != 0 {
+					t.Errorf("invalid last page returned %d rows, err %v", len(out.Items), err)
+				}
+			}
+			check(reg.ReadKind(t.Context(), up.Client(), up.URL, "lab", "workloads", "Job"))
+			check(viewer.Read(t.Context(), up.Client(), up.URL, "lab", "backups"))
+		})
+	}
+}
