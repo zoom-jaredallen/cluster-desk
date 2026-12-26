@@ -2,7 +2,7 @@
 
 > **For agentic workers** — Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` to implement the plan task by task. Track progress with the checkboxes.
 
-[Roadmap and shared requirements](2026-12-26-cluster-desk-roadmap.md) · Proposed against `9707cf7` · All acceptance tests pending
+[Roadmap and shared requirements](2026-12-26-cluster-desk-roadmap.md) · Proposed against `9707cf7` · [Implementation and acceptance evidence](../../evidence/application-deployment.md)
 
 **Goal** — Turn a container image into a healthy private application and repeat the deployment in another namespace without hand-written manifests.
 
@@ -16,10 +16,10 @@
 
 **Contract and access.** `GET /namespaces/{ns}/image-registries` lists permitted profile IDs. `GET /namespaces/{ns}/image-registries/{id}/tags?repository=…` returns a bounded page. `POST /namespaces/{ns}/images/resolve` accepts profile, repository and tag or digest. Return immutable index digest, supported Linux platforms, evidence age, optional compatible node count, credential-reference status and warnings. Separate registry read credentials from namespace pull credentials. Require approved repository prefixes and namespace access. Get/list nodes for cache hints and authorized workloads for consumers. Do not grant general Secret reads to populate selectors.
 
-- [ ] Define admin-controlled host, repository prefixes, namespace assignments, CA and read-only credential references. Reuse the existing OCI client where compatible after the client decision. No arbitrary browser-supplied destinations, redirects or cross-origin credential forwarding. Permit token exchange only with approved authentication endpoints.
-- [ ] Add paginated browse for configured repositories and tags. Resolve both image indexes and single manifests with bounded platform metadata. Verify digest identity, cap metadata at 2 MiB per response, time out after five seconds and never download filesystem layers. Distinguish incompatible, denied, unavailable and unknown. Surface changed tags as reviewable digest differences.
-- [ ] Add an **Images** workspace and picker in F3. Show matching workloads, observed per-node cache hints, incomplete coverage and available newer candidates without claiming all tags have version order. Provide a digest selection and a namespace-local pull reference. Keep automatic upgrades disabled.
-- [ ] Re-resolve mutable input at review and before use. Require new confirmation on digest drift. Disable the profile to stop further requests. Running workloads and namespace credentials remain intact.
+- [x] Define admin-controlled host, repository prefixes, namespace assignments, CA and read-only credential references. Reuse the existing OCI client where compatible after the client decision. No arbitrary browser-supplied destinations, redirects or cross-origin credential forwarding. Permit token exchange only with approved authentication endpoints.
+- [x] Add paginated browse for configured repositories and tags. Resolve both image indexes and single manifests with bounded platform metadata. Verify digest identity, cap metadata at 2 MiB per response, time out after five seconds and never download filesystem layers. Distinguish incompatible, denied, unavailable and unknown. Surface changed tags as reviewable digest differences.
+- [x] Add an **Images** workspace and picker in F3. Show matching workloads, observed per-node cache hints, incomplete coverage and available newer candidates without claiming all tags have version order. Provide a digest selection and a namespace-local pull reference. Keep automatic upgrades disabled.
+- [x] Re-resolve mutable input at review and before use. Require new confirmation on digest drift. Disable the profile to stop further requests. Running workloads and namespace credentials remain intact.
 
 | ID | Acceptance and test evidence |
 | --- | --- |
@@ -33,10 +33,10 @@
 
 **Contract and access.** Define `ImageDeploymentDraftV1` with name, namespace, image digest, explicit platform constraints, pull reference, replicas, CPU and memory requests and limits, environment references, claim mounts, probes, container ports and optional Service intent. `POST /namespaces/{ns}/image-deployments/review` and `…/apply` return a plan or receipt. `GET /namespaces/{ns}/image-deployments/{requestId}` rechecks live progress. Require get/list on relevant Deployments, ReplicaSets, Pods, claims, policy and network objects, create on Deployments and separately on Services when requested. Use existing reference permissions for ConfigMaps and Secrets. Keep exposure and certificate operations under their own reviews.
 
-- [ ] Implement a typed form with Image, Configuration, Storage, Resources, Networking and Review steps. Start with one regular container in a Deployment. Support existing PVCs, ConfigMap and Secret key references, private access by default, configurable readiness and liveness, placement and replica count. Keep privileged settings, host mounts, arbitrary JSON and silent service account token mounting out of the draft.
-- [ ] Validate names, resource quantities, limits, mount collisions, probe ports, claim compatibility and namespace scope server-side. Recheck image evidence, storage identity, selector collisions and quota. Where F6 is disabled allow an explicit digest with unverified architecture disclosed. Show F1 estimates. Block known mismatches. Use admission dry run for supported objects and identify dependent checks requiring an actual UID.
-- [ ] Store a receipt for the reviewed intent. Create the Deployment, observe its UID and controller readiness, then revalidate the Service against the new live owner and endpoints. Require fresh review if dependent effects changed. Offer existing NodePort, LoadBalancer and HTTPS workflows as distinct exposure decisions. Enable progress after navigation and a link to F5. Treat admission, readiness and reachability as distinct results.
-- [ ] Reconcile uncertain responses against a server-owned operation identity and live UID. Resume only missing verified steps. Never adopt a matching name alone. Provide reviewed withdrawal of an owned Service and separate workload deletion. Never remove a user claim or referenced configuration during compensation.
+- [x] Implement a typed form with Image, Configuration, Storage, Resources, Networking and Review steps. Start with one regular container in a Deployment. Support existing PVCs, ConfigMap and Secret key references, private access by default, configurable readiness and liveness, placement and replica count. Keep privileged settings, host mounts, arbitrary JSON and silent service account token mounting out of the draft.
+- [x] Validate names, resource quantities, limits, mount collisions, probe ports, claim compatibility and namespace scope server-side. Recheck image evidence, storage identity, selector collisions and quota. Where F6 is disabled allow an explicit digest with unverified architecture disclosed. Show F1 estimates. Block known mismatches. Use admission dry run for supported objects and identify dependent checks requiring an actual UID.
+- [x] Store a receipt for the reviewed intent. Create the Deployment, observe its UID and controller readiness, then revalidate the Service against the new live owner and endpoints. Require fresh review if dependent effects changed. Offer existing NodePort, LoadBalancer and HTTPS workflows as distinct exposure decisions. Enable progress after navigation and a link to F5. Treat admission, readiness and reachability as distinct results.
+- [x] Reconcile uncertain responses against a server-owned operation identity and live UID. Resume only missing verified steps. Never adopt a matching name alone. Provide reviewed withdrawal of an owned Service and separate workload deletion. Never remove a user claim or referenced configuration during compensation.
 
 | ID | Acceptance and test evidence |
 | --- | --- |
@@ -51,9 +51,9 @@
 
 **Contract and access.** `PrivateTemplateV1` contains schema version, owner, immutable revision, digest, description, safe defaults and typed parameter definitions. `GET /private-templates`, `GET /private-templates/{id}/versions/{revision}` and `POST /private-templates/review`, `…/apply` cover create, new revision, share and archive. Use the authenticated private workspace store when supported. Require an installation-managed identity and separate owner and explicit group-read grants for sharing. No Kubernetes grants are conveyed. Offer sanitized file export/import for installations without durable identity storage.
 
-- [ ] Create a positive allowlist from F3. Preserve image digest, resource defaults, mount destinations, probes and parameter definitions. Strip literal environment values, Secret and pull references, credentials, claim names, namespace, route values, UIDs, prior review tokens and operation IDs. Require new bindings. Strictly reject unknown keys, unbounded inputs and free-form expression evaluation.
-- [ ] Add **Save as private template**, version comparison, owner-controlled sharing, archive and **Use template**. Offer typed inputs for replicas, architecture, storage class preference and optional hostname. Apply server-defined bounds. Resolve storage against a compatible existing claim. Public access always requires a new explicit review.
-- [ ] Recheck read grants on list, detail and reuse. Send expanded drafts through F3 without authority inherited from authors. Keep old immutable versions reproducible. Document export, backup and backward-read behavior before enabling persistence. Archiving must leave running applications untouched.
+- [x] Create a positive allowlist from F3. Preserve image digest, resource defaults, mount destinations, probes and parameter definitions. Strip literal environment values, Secret and pull references, credentials, claim names, namespace, route values, UIDs, prior review tokens and operation IDs. Require new bindings. Strictly reject unknown keys, unbounded inputs and free-form expression evaluation.
+- [x] Add **Save as private template**, version comparison, owner-controlled sharing, archive and **Use template**. Offer typed inputs for replicas, architecture, storage class preference and optional hostname. Apply server-defined bounds. Resolve storage against a compatible existing claim. Public access always requires a new explicit review.
+- [x] Recheck read grants on list, detail and reuse. Send expanded drafts through F3 without authority inherited from authors. Keep old immutable versions reproducible. Document export, backup and backward-read behavior before enabling persistence. Archiving must leave running applications untouched.
 
 | ID | Acceptance and test evidence |
 | --- | --- |
@@ -63,4 +63,4 @@
 
 ## Exit demonstration
 
-- [ ] Run the [shared gates](2026-12-26-cluster-desk-roadmap.md#acceptance-gates-for-every-feature) and deploy the same template into two isolated namespaces. Record time from image to first verified response, evidence for both architectures, publication failure recovery, claim preservation and absence of leaked bindings.
+- [x] Run the [shared gates](2026-12-26-cluster-desk-roadmap.md#acceptance-gates-for-every-feature) and deploy the same template into two isolated namespaces. Record time from image to first verified response, evidence for both architectures, publication failure recovery, claim preservation and absence of leaked bindings.
