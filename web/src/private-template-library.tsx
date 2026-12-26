@@ -206,6 +206,12 @@ export function Templates({
               Confirm {review.input.action} · {review.input.id}
             </h2>
             <p>{review.result.message}</p>
+            {review.input.action === "archive" && (
+              <p>
+                Archiving removes access to all revisions and reserves this
+                name. Export any settings you need before confirming.
+              </p>
+            )}
             <p>{review.result.item.description}</p>
             <code>{review.result.item.defaults.image}</code>
             <p>Read group · {review.result.item.readGroup || "Only me"}</p>

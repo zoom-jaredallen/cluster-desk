@@ -15611,6 +15611,7 @@ test("image-deployment advanced YAML, image-registry drift and private-templates
   await page.route("**/api/v1/namespaces/lab/images/resolve", r=>r.fulfill({json:{digest:pin(tag),image:image+"@"+pin(tag),platforms:["arm64","amd64"],state:"partial",consumers:[],cachedOn:[],warnings:["Partial cache inventory"],observedAt:new Date().toISOString()}}));
   await page.route("**/api/v1/namespaces/lab/image-deployments/*", r=>{
     const body=r.request().postDataJSON();
+    if(!body)return r.fulfill({status:404,json:{message:"No current receipt."}});
     if(r.request().url().endsWith("/apply"))writes++;
     return r.fulfill({json:{state:writes?"verified":"reviewed",requestId:body.requestId,reviewId:"reviewed",name:body.draft.name,namespace:"lab",message:writes?"Private endpoints ready":"Ready for review",effects:["Create a Deployment"],warnings:[]}});
   });
@@ -15649,6 +15650,14 @@ test("image-deployment advanced YAML, image-registry drift and private-templates
   await ui.getByText(/image changed/i).first().waitFor();
   assert.equal(writes,0);
   await click("Review new digest");
+  // A change during final server validation rejects the request before a receipt exists.
+  await page.route("**/image-deployments/apply", r=>r.fulfill({status:409,json:{message:"The reviewed version changed."}}), {times:1});
+  await click("Deploy to lab");
+  await click("Refresh receipt");
+  await ui.getByText(/No current receipt/).waitFor();
+  assert.equal(await ui.getByLabel("Replicas",{exact:true}).inputValue(),"2");
+  assert.equal(writes,0);
+  await click("Review deployment");
   await click("Deploy to lab");
   await ui.getByText("Private endpoints ready").first().waitFor();
   assert.equal(writes,1);

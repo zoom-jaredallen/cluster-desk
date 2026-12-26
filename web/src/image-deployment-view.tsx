@@ -61,10 +61,13 @@ const api = <T,>(url: string, signal: AbortSignal, body?: unknown) =>
     body,
     signal,
     timeoutMs: 35000,
-    failure: (_, msg) =>
-      Error(
-        msg ||
-          "Request failed. Check the selected namespace and your permissions.",
+    failure: (status, msg) =>
+      Object.assign(
+        new Error(
+          msg ||
+            "Request failed. Check the selected namespace and your permissions.",
+        ),
+        { status },
       ),
   });
 const isPin = (v: string) => digestPattern.test(v.split("@")[1] || "");
@@ -259,7 +262,26 @@ export default function ImageDeployment({
       const r = await api<Result>(
         base(ns) + "/image-deployments/" + id,
         signal,
-      );
+      ).catch((error: unknown) => {
+        // An admission or digest change can reject apply before reservation.
+        // Return the draft only after an explicit check. Never replay the write.
+        if (
+          !signal.aborted &&
+          receipt?.state === "uncertain" &&
+          !receipt.deploymentUID &&
+          draft.image &&
+          error instanceof Error &&
+          "status" in error &&
+          error.status === 404
+        ) {
+          progress(undefined);
+          throw new Error(
+            error.message +
+              " Check Workloads before reviewing the preserved draft again.",
+          );
+        }
+        throw error;
+      });
       if (!draft.name) setDraft({ ...draft, name: r.name });
       progress(r);
       focus();
@@ -572,12 +594,45 @@ export default function ImageDeployment({
           </dd>
         </div>
         <div>
+          <dt>Placement</dt>
+          <dd>{draft.workersOnly ? "Workers only" : "Eligible nodes"}</dd>
+        </div>
+        <div>
           <dt>Storage</dt>
           <dd>
             {draft.mounts.map((m) => m.claim || "Unbound").join(", ") ||
               "Ephemeral"}
           </dd>
         </div>
+        {draft.environment.length > 0 && (
+          <div>
+            <dt>Configuration</dt>
+            <dd>
+              {draft.environment
+                .map((v) => v.name)
+                .filter(Boolean)
+                .join(", ") || "Unbound"}
+            </dd>
+          </div>
+        )}
+        {draft.readiness && (
+          <div>
+            <dt>Readiness</dt>
+            <dd>
+              HTTP · {draft.readiness.port}
+              {draft.readiness.path}
+            </dd>
+          </div>
+        )}
+        {draft.liveness && (
+          <div>
+            <dt>Liveness</dt>
+            <dd>
+              HTTP · {draft.liveness.port}
+              {draft.liveness.path}
+            </dd>
+          </div>
+        )}
       </dl>
       {capacity && <p>{capacitySummary(capacity)}</p>}
       {guided && editing && (

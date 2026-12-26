@@ -158,7 +158,10 @@ export function DeploymentSettings({
             Configuration
             <small>
               {d.environment.length
-                ? d.environment.length + " key references"
+                ? d.environment.length +
+                  (d.environment.length === 1
+                    ? " key reference"
+                    : " key references")
                 : "No environment overrides"}{" "}
               · {d.pullSecret ? "Pull secret selected" : "Node credentials"}
             </small>
