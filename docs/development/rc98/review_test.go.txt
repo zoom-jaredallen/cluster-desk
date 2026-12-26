@@ -1,0 +1,124 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	apps "k8s.io/api/apps/v1"
+	core "k8s.io/api/core/v1"
+
+	client "clusterdesk.local/clusterdesk/api/client"
+	"clusterdesk.local/clusterdesk/internal/kube"
+	"clusterdesk.local/clusterdesk/internal/modules"
+	"clusterdesk.local/clusterdesk/internal/state"
+)
+
+func TestRC98VerifyActivity(t *testing.T) {
+	s := deskFixture(t)
+	key, err := s.Desk.key()
+	deskOK(t, err)
+	for _, local := range []bool{false, true} {
+		if local {
+			priorInstallerWrite(t, s, handoffStart())
+		}
+		raw, err := state.Seal(s.Desk.db, key, time.Now())
+		deskOK(t, err)
+		e := verifyRestore(s.Desk.path, raw, key)
+		t.Logf("local installer row %v verification result %v", local, e)
+		if e != nil {
+			t.Error(e)
+		}
+	}
+}
+
+func TestRC98ClaimSources(t *testing.T) {
+	var o apps.StatefulSet
+	deskOK(t, json.Unmarshal([]byte(`{"metadata":{"name":"db","namespace":"lab"},"spec":{"replicas":0,"volumeClaimTemplates":[{"metadata":{"name":"cache"},"spec":{"dataSource":{"kind":"PersistentVolumeClaim","name":"data"}}}]}}`), &o))
+	var p core.PodSpec
+	deskOK(t, json.Unmarshal([]byte(`{"volumes":[{"name":"cache","ephemeral":{"volumeClaimTemplate":{"spec":{"dataSourceRef":{"kind":"PersistentVolumeClaim","name":"data"}}}}}]}`), &p))
+	r := storageReference{claim: "data", namespace: "lab"}
+	if !r.statefulClaims(&o) {
+		t.Error("StatefulSet clone dependency omitted")
+	}
+	if !r.podVolumes(&p, "") {
+		t.Error("Ephemeral clone dependency omitted")
+	}
+}
+
+func TestRC98Longhorn(t *testing.T) {
+	f := map[string]string{}
+	lhNested(f, map[string]any{"disks": "unexpected"}, "disks", "allowScheduling")
+	if f["disksIncomplete"] != "true" {
+		t.Errorf("invalid disk map projected as %v", f)
+	}
+}
+
+func TestRC98Pending(t *testing.T) {
+	s := deskFixture(t)
+	var err error
+	s.Modules, err = modules.New("")
+	deskOK(t, err)
+	r := httptest.NewRequest("GET", "/api/v1/desk/tasks?recent=true", nil)
+	owner := s.profileKey(r)
+	deskOK(t, s.Desk.db.Update(func(tx state.Tx) error {
+		for i := 0; i < 101; i++ {
+			status := "Observed"
+			if i == 0 {
+				status = "Requested"
+			}
+			if e := storeTask(tx, powerRecord{Owner: owner, Task: client.PowerTask{Id: fmt.Sprintf("%019d-example-01", i), State: status, Namespace: "lab", Name: "vm", At: i}}); e != nil {
+				return e
+			}
+		}
+		return nil
+	}))
+	w := httptest.NewRecorder()
+	deskOK(t, s.powerTasks(w, r, nil))
+	var out client.PowerTasks
+	deskOK(t, json.Unmarshal(w.Body.Bytes(), &out))
+	for _, task := range out.Items {
+		if task.State == "Requested" {
+			return
+		}
+	}
+	t.Errorf("pending task missing among %d rows", len(out.Items))
+}
+
+func TestRC98Ingress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"apiVersion":"networking.k8s.io/v1","kind":"IngressList","metadata":{"resourceVersion":"1"},"items":[{"metadata":{"namespace":"lab"}}]}`)
+	}))
+	defer srv.Close()
+	if err := marketRouteGuard(t.Context(), kube.NewClients(srv.URL, srv.Client()), "lab", "site"); err == nil {
+		t.Error("guard accepted malformed ingress evidence")
+	}
+}
+
+func BenchmarkRC98RemoteStatus(b *testing.B) {
+	for _, size := range []int{100, 10000, 87600} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			d := deskFixture(b).Desk
+			deskOK(b, d.enableRemote(nil, "fixture", 30, 7))
+			j, e := d.journal()
+			deskOK(b, e)
+			at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			for i := 0; i < size; i++ {
+				j.Owned[backupFilename(at.Add(time.Duration(i)*time.Hour), fmt.Sprintf("%032x", i))] = fmt.Sprintf("%032x", i+1)
+			}
+			deskOK(b, d.writeJournal(j))
+			b.ReportAllocs()
+			for b.Loop() {
+				status, e := d.remoteStatus()
+				if e != nil || status == nil {
+					b.Fatal(e)
+				}
+			}
+		})
+	}
+}

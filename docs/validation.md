@@ -1,4 +1,30 @@
-# Cluster Desk qualification · 24 December 2026
+# Cluster Desk qualification · 26 December 2026
+
+## 1.5 RC98 mixed-architecture qualification
+
+26 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/a009d18985338c5775c68751a1f10f2f39fc7214) · [Main build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51878230335) · [Tag build](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/51879676300) · [Lab results](candidate-qualification.md#15-rc98-mixed-architecture-qualification)
+
+Tag `v1.5.0-rc.98` published the GHCR image. The workflow retained the Helm package, values, offline archives and developer kits. Independent verification matched provenance, the index, both platform digests and all eight files to the reviewed revision. The Darwin ARM64 kit passed starter and local preview checks. Publication followed RC92 with no separate GitHub Release.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Image index | `24b6b0f94015db36a564e417e115110c37437042dca2ab4b7e71bd41a2479d40` |
+| amd64 | `c0544b8a98430d5c1e582e800da64c39ec0274b2d42776f77135db644ef55cf5` |
+| arm64 | `6066a41c7b9b674b8f2fad5f25680192f1beaf4eef9facc1b2f2bdbf1e13e400` |
+| cluster-desk-1.5.0-rc.98.tgz | `62af6e333a4acf7fee3beebb74e45239d1134ef5390f74331b32b07ac7f34705` |
+| cluster-desk-values.yaml | `d8272ef3735c08453a26dcabf2108ef28fc0787e55ea8a9aed2a7ef122932a9f` |
+| deskapp-darwin-amd64.tar.gz | `8896d36d5691f36c9e1fbd40257589319d95094221cdbf49680ce88dc8347881` |
+| deskapp-darwin-arm64.tar.gz | `168ebd00f1f40a9468b62751b13a504a13d5288b10fae199c7e39ec507997a16` |
+| deskapp-linux-amd64.tar.gz | `6eefee9104ffc135761493e8fa72c716dac2a408151f88b97d95ad2e43c8970e` |
+| deskapp-linux-arm64.tar.gz | `8ca51e5bd4a3e71fb20ea5a289e27705ff98b616d34c9c5e1b3d55c060124fc8` |
+| offline-amd64.tar.gz | `c0bb97fa20c09037b073a968d02e9c255da8d381ce5b969283eddb7cbd802366` |
+| offline-arm64.tar.gz | `265cc685a8ed512fc693bcc97d4ec93acbff0f43af5d87fc15f6a8acc2d165d0` |
+
+**Kubelab recovery.** [GitOps change](https://github.com/zoom-jaredallen/kubelab/commit/dbea8efdf8fff10fcc48eb02a7764d1b4f4a3da0) pinned source and image. Flux briefly applied RC92's chart with the new image at Helm revision 192 before converging on `1.5.0-rc.98+a009d1898533` at revision 193. The prior known pair was revision 191. For recovery revert both pins to [the RC92 configuration](https://github.com/zoom-jaredallen/kubelab/commit/756d21e305cc7f536618835977c599ae4f797dc3) through Git, reconcile and verify the chart commit, running image, activity volume and protected routes. A one-step Helm rollback would retain the RC98 image.
+
+**Pi5 recovery.** Revision 38 replaced the private image at revision 37 with the verified index. The previous reference was `localhost/cluster-desk@sha256:c7c0a70e270d912530abfc3ff638dae6b1d6e2d28ca7656741c42fde779d0cc2`. Before rolling back, verify revision 37 and the local image are still present. Restore that Helm revision with the existing data claim and TLS configuration. Recheck ingress, sign-in, inventory and Marketplace access. No data restore or application upgrade was exercised.
+
+**Follow-up.** The [post-release review](development/rc98-post-release-review.md) reproduced five gaps in isolated fixtures. Prioritise disk deletion safeguards, archive verification and release-name reuse checks before broader deployment. Both labs have S3 backups disabled.
 
 ## 1.5 RC92 scalability and maintainability
 

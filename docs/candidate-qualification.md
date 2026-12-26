@@ -2,6 +2,29 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## 1.5 RC98 mixed-architecture qualification
+
+26 December 2026 AEDT · [Verified artifacts and recovery](validation.md#15-rc98-mixed-architecture-qualification) · [ARM64 comparison](development/rc96-quality.md#two-hour-pi5-comparison)
+
+**Before publication.** The full development suite on `a009d18` passed, including Go race tests and vet, 87 web unit tests and 355 main Chromium cases. Pi5's earlier two-hour run covered `313d6e8`. Only tests and documentation changed between that build and the tag. Kubelab's isolated AMD64 deployment used the release source, a new local account, read-only Kubernetes access and 16 zero-replica fixtures. The browser used a loopback port forward. The private AMD64 image and the published ARM64 rollout exercise different paths.
+
+| Two-hour result | Pi5 ARM64 | Kubelab AMD64 |
+|---|---:|---:|
+| Samples / probe pairs / authenticated cycles | 241 / 25 / 20 | 241 / 25 / 20 |
+| API reads | 606 | 555 |
+| Browser step median / p95 | 66 / 213 ms | 98 / 232 ms |
+| Peak working memory | 40.99 MiB | 51.95 MiB |
+
+Pi5 used its host observer. AMD64 used Kubernetes metrics at 30-second intervals. Differences in scope, traffic, instrumentation and hardware preclude a direct speed or memory comparison.
+
+**Thermal condition.** The default `balance_performance` profile failed twice on new hardware throttle events. A third attempt under `balance_power` stopped after 19 cycles because the observer assumed fixed metric suffixes. After correcting the observer, the full run passed on `balance_power` from 10:33 to 12:33 AEDT. It peaked at 51 °C with zero new throttle events, restarts or browser failures. All eight preferences returned to their original values. Test credentials, namespace, temporary RBAC and maintenance pods were removed. Existing AMD64 pod identities, VM readiness and chart and schedule generations matched the baseline. The original power profile remains unqualified for sustained AMD64 load.
+
+**Published image.** Pi5 and Kubelab both ran the verified index on ARM64. Pi5 retained all six rendered resources with only the image changed. Twelve authenticated journeys completed with 329 reads and a 132 ms p95 step time. Kubelab passed 17 deployment checks and server admission. Only version metadata and the image changed across 12 rendered resources. Anonymous probes returned 401 and authenticated health, readiness, inventory and installation probes returned 200. All seven nodes were ready. Storage, scheduled jobs and the tested service account permissions matched the baseline.
+
+**Workspace and Marketplace.** Before and after each rollout, Chrome showed the same installation IDs (12 on Kubelab, one on Pi5). Apps group creation opened and cancelled, then Apps reloaded. All 13 catalog icons matched their digests and fit within their frames. Each lab's Discover screenshot matched its own baseline byte for byte. Twelve install options remained available and Plex stayed blocked. No live install, hotplug, storage disruption or automatic app upgrade was performed.
+
+**Follow-up.** The [post-release review](development/rc98-post-release-review.md) reproduced five gaps in isolated fixtures. Prioritise disk deletion safeguards, archive verification and release-name reuse checks before broader deployment. Both labs have S3 backups disabled.
+
 ## 1.5 RC92 scalability and maintainability
 
 24 December 2026 AEDT · [Artifacts and rollback](validation.md#15-rc92-scalability-and-maintainability) · [Pi5 measurements and methodology](development/rc92-performance.md#two-hour-qualification-on-pi5)
