@@ -178,6 +178,7 @@ const Certificates = import.meta.env.DEV
       "Certificates",
     );
 const DNS = lazy(() => import("./dns"));
+const ImageDeployment = lazy(() => import("./image-deployment-view"));
 const Intelligence = lazy(() => import("./operational-intelligence"));
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),
@@ -260,6 +261,7 @@ const descriptions: Partial<Record<Page, string>> = {
   disks: "CDI DataVolumes and attached virtual machines",
   nodes: "Host architecture, capacity and utilization",
   certificates: "Issuance, renewal and trust across the cluster",
+  deploy: "Configure a private workload from a container image",
   workloads: "Pods, controllers and scheduled jobs",
   gitops: "Trace Flux sources, revisions and release health",
   drift:
@@ -436,6 +438,7 @@ function Console({ loginState, revision, setRev }: {
       guests.push({ page: "ssh-keys", icon: KeyRound });
     const apps: NavItem[] = [];
     if (known.has("workloads")) apps.push({ page: "workloads", icon: Boxes });
+    if (manageApps && !proxyViewer) apps.push({ page: "deploy", icon: FileSliders });
     if (operationsEnabled) apps.push({ page: "rollouts", icon: ListRestart });
     if (manageApps)
       apps.push(
@@ -1006,7 +1009,7 @@ function Console({ loginState, revision, setRev }: {
               </button>
             )}{" "}
             {page !== "diagnostics" &&
-              page !== "capacity" && page !== "alerts" && page !== "application-trace" &&
+              page !== "deploy" && page !== "capacity" && page !== "alerts" && page !== "application-trace" &&
               page !== "rollouts" &&
               page !== "monitoring" &&
               !(page === "gitops" && deliveryEnabled) && (
@@ -1083,6 +1086,9 @@ function Console({ loginState, revision, setRev }: {
                             onClick={() => setSheet({ type: "access" })}
                           />
                         )}
+                      {enabled && page === "workloads" && writable && admin && (
+                        <ToolButton name="Deploy workload" description="Configure a container image or private template" icon={<FileSliders />} run={() => navigate("#/deploy?namespace=" + encodeURIComponent(namespace))} />
+                      )}
                       {enabled && page === "workloads" && writable && admin && (
                         <IconButton
                           name="Create workload"
@@ -1274,7 +1280,9 @@ function Console({ loginState, revision, setRev }: {
                   <Suspense
                     fallback={<p role="status">Loading cluster operations…</p>}
                   >
-                    {page === "capacity" || page === "alerts" || page === "application-trace" ? (
+                    {page === "deploy" ? (
+                      <ImageDeployment key={sessionKey + location.hash} namespace={namespace} allowed={allowed} admin={admin} writable={!!session.data?.writable} query={networkQuery} />
+                    ) : page === "capacity" || page === "alerts" || page === "application-trace" ? (
                       <Intelligence
                         key={sessionKey + (page === "alerts" ? namespace : location.hash)}
                         page={page}

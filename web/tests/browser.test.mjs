@@ -15587,3 +15587,58 @@ test("incident-inbox exports scoped rules and reviews a single provider silence"
   await page.getByText(/Provider status is unknown/).waitFor({timeout:3000});
   assert.equal(await opButton(page,"Silence").count(),0);
 });
+
+test("image-deployment advanced YAML, image-registry drift and private-templates rebinding", async t => {
+  const {page, reply}=await storageFixture(t);
+  page.setDefaultTimeout(4000);
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  const pin=(v)=>"sha256:"+v.repeat(64);
+  const image="registry.example/team/notes";
+  await reply("namespaces/lab/image-registries*", {items:[{id:"lab",host:"registry.example",repository:"team/notes",credentials:"anonymous"}]});
+  await reply("namespaces/lab/image-registries/lab/tags*", {tags:["stable","1.7"]});
+  await reply("private-templates*", {persistent:false,items:[]});
+  await reply("storage/classes", {state:"available",items:[{name:"fast",isDefault:true}]});
+  await reply("storage/claims*", {state:"available",items:[{namespace:"lab",name:"notes-data",storageClass:"fast",phase:"Bound",accessModes:["ReadWriteMany"]}]});
+  await reply("namespaces/lab/operations/capacity/preview",{outcome:"estimated",placed:2,additional:2,findings:[]});
+  let tag="a", writes=0;
+  await page.route("**/api/v1/namespaces/lab/images/resolve", r=>r.fulfill({json:{digest:pin(tag),image:image+"@"+pin(tag),platforms:["arm64","amd64"],state:"partial",consumers:[],cachedOn:[],warnings:["Partial cache inventory"],observedAt:new Date().toISOString()}}));
+  await page.route("**/api/v1/namespaces/lab/image-deployments/*", r=>{
+    const body=r.request().postDataJSON();
+    if(r.request().url().endsWith("/apply"))writes++;
+    return r.fulfill({json:{state:writes?"verified":"reviewed",requestId:body.requestId,reviewId:"reviewed",name:body.draft.name,namespace:"lab",message:writes?"Private endpoints ready":"Ready for review",effects:["Create a Deployment"],warnings:[]}});
+  });
+  await page.goto(base+"/#/deploy?namespace=lab");
+  const ui=page.locator(".image-studio");
+  const click=name=>ui.getByRole("button",{name,exact:true}).first().click();
+  await ui.getByLabel("Container image",{exact:true}).fill(image+":stable");
+  await click("Inspect image");
+  await ui.getByText("Partial cache inventory").first().waitFor();
+  async function layouts(state) {
+    for (const width of [390, 1440, 2560, 5120, 320]) {
+      await page.setViewportSize({width,height:width>2000?1500:900});
+      if(process.env.DESK_IMAGE_SHOTS)await page.screenshot({path:process.env.DESK_IMAGE_SHOTS+"/"+state+width+".png"});
+      await checkViewport(page);
+    }
+    await page.setViewportSize({width:1280,height:900});
+  }
+  await layouts("guided");
+  await click("Advanced YAML");
+  await layouts("advanced");
+  const editor=ui.getByRole("textbox",{name:"Deployment YAML"});
+  const yaml=await editor.inputValue();
+  await editor.fill(yaml.replace("replicas: 1","replicas: 2"));
+  await click("Guided");
+  assert.equal(await ui.getByLabel("Replicas",{exact:true}).inputValue(),"2");
+  await click("Review deployment");
+  await ui.getByRole("button",{name:"Deploy to lab"}).waitFor();
+  tag="b";
+  await click("Deploy to lab");
+  await ui.getByText(/image changed/i).first().waitFor();
+  assert.equal(writes,0);
+  await click("Review new digest");
+  await click("Deploy to lab");
+  await ui.getByText("Private endpoints ready").first().waitFor();
+  assert.equal(writes,1);
+  assert.deepEqual(errors,[]);
+});

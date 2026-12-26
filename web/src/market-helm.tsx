@@ -85,12 +85,14 @@ export function CodePane({
   invalid,
   help,
   surface,
+  editLabel,
 }: {
   text: string;
   label: string;
   change?: (s: string) => void;
   invalid?: number;
   help?: string;
+  editLabel?: string;
   surface?: React.RefObject<HTMLDivElement | null>;
 }) {
   const numbers = useRef<HTMLDivElement>(null),
@@ -138,14 +140,14 @@ export function CodePane({
         </pre>
         {change && (
           <textarea
-            aria-label="Helm values (YAML)"
+            aria-label={editLabel ?? "Helm values (YAML)"}
             aria-invalid={!!invalid}
             aria-describedby={help}
             spellCheck={false}
             autoComplete="off"
             autoCapitalize="off"
             wrap="off"
-            maxLength={16384}
+            maxLength={editLabel ? 65536 : 16384}
             value={text}
             onScroll={(e) => scroll(e.currentTarget)}
             onChange={(e) => change(e.target.value)}
