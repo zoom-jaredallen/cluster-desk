@@ -28684,6 +28684,7 @@
           "selection": {
             "$ref": "#/components/schemas/ImageSelection"
           },
+          "workersOnly": { "type": "boolean" },
           "architecture": {
             "type": "string"
           },
