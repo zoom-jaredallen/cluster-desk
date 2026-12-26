@@ -11792,6 +11792,182 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/image-registries": {
+      "get": {
+        "operationId": "imageRegistries",
+        "description": "List approved image repository prefixes in this namespace.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List approved image repository prefixes in this namespace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/image-registries/{id}/tags": {
+      "get": {
+        "operationId": "imageTags",
+        "description": "Read a page of registry tags without assuming version order.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a page of registry tags without assuming version order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageTags"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/images/resolve": {
+      "post": {
+        "operationId": "resolveImage",
+        "description": "Resolve an approved tag or digest into Linux platform and cache evidence without pulling any layers.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolve an approved tag or digest into Linux platform and cache evidence without pulling any layers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageResolution"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageSelection"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -28139,6 +28315,139 @@
           },
           "continue": {
             "type": "string"
+          }
+        }
+      },
+      "ImageProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "host",
+          "repository",
+          "credentials"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "credentials": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageProfiles": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageProfile"
+            }
+          },
+          "continue": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageTags": {
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "continue": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageSelection": {
+        "type": "object",
+        "required": [
+          "profile",
+          "repository",
+          "reference"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "expectedDigest": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageResolution": {
+        "type": "object",
+        "required": [
+          "image",
+          "digest",
+          "platforms",
+          "observedAt",
+          "state",
+          "consumers",
+          "cachedOn",
+          "warnings"
+        ],
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "consumers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cachedOn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "compatibleNodes": {
+            "type": "integer"
           }
         }
       }

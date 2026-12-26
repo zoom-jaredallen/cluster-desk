@@ -4078,3 +4078,39 @@ type IncidentInboxResult struct {
 	ProviderCoverage string           `json:"providerCoverage"`
 	Continue         string           `json:"continue,omitempty"`
 }
+
+type ImageProfile struct {
+	Id          string `json:"id"`
+	Host        string `json:"host"`
+	Repository  string `json:"repository"`
+	Credentials string `json:"credentials"`
+}
+
+type ImageProfiles struct {
+	Items    []ImageProfile `json:"items"`
+	Continue string         `json:"continue,omitempty"`
+}
+
+type ImageTags struct {
+	Tags     []string `json:"tags"`
+	Continue string   `json:"continue,omitempty"`
+}
+
+type ImageSelection struct {
+	Profile        string `json:"profile"`
+	Repository     string `json:"repository"`
+	Reference      string `json:"reference"`
+	ExpectedDigest string `json:"expectedDigest,omitempty"`
+}
+
+type ImageResolution struct {
+	Image           string   `json:"image"`
+	Digest          string   `json:"digest"`
+	Platforms       []string `json:"platforms"`
+	ObservedAt      string   `json:"observedAt"`
+	State           string   `json:"state"`
+	Consumers       []string `json:"consumers"`
+	CachedOn        []string `json:"cachedOn"`
+	Warnings        []string `json:"warnings"`
+	CompatibleNodes *int     `json:"compatibleNodes,omitempty"`
+}

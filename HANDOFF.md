@@ -17,9 +17,14 @@ documented results. Verify live state before testing or deploying.
 ## Next work
 
 1. Follow the [four-milestone plan](docs/superpowers/plans/2026-12-26-cluster-desk-roadmap.md).
-   The next proposed work is [Milestone 2](docs/superpowers/plans/2026-12-26-application-deployment.md).
-   Start with registry and image evidence (F6), then guided deployment (F3)
-   and reusable templates (F9). Recheck the plan against current code.
+   [Milestone 2](docs/superpowers/plans/2026-12-26-application-deployment.md)
+   started on `codex/milestone-2-application-deployment` from `7b19632`.
+   The [design review](docs/development/application-deployment/critique.md)
+   includes three offline prototypes and a revised application form. Record
+   the owner's selection before implementing the production interaction.
+   The opt-in registry reader (F6) has local fixture coverage. Finish F6,
+   then guided deployment (F3) and reusable templates (F9). No Milestone 2
+   deployment or live qualification has taken place.
    GitOps and automation, then platform administration, remain planned.
 2. Before wider deployment, qualify a build containing the fixes from
    `9707cf7`. The five [regression tests](internal/app/security_regression_test.go)

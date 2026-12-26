@@ -160,6 +160,9 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            {{- if .Values.imageRegistrySecret }}
+            - {name: CLUSTERDESK_IMAGE_REGISTRY_DIR, value: "/etc/clusterdesk/image-registries"}
+            {{- end }}
             {{- $updates := .Values.consoleUpdates }}
             {{- if $updates.draftPR }}
             {{- if or (not $updates.url) (ne $updates.owner "flux") (not .Values.gitIntegration.enabled) }}
@@ -404,6 +407,9 @@ spec:
             timeoutSeconds: 3
             periodSeconds: 30
           volumeMounts:
+            {{- if .Values.imageRegistrySecret }}
+            - {name: image-registries, mountPath: /etc/clusterdesk/image-registries, readOnly: true}
+            {{- end }}
             {{- if $grants }}
             - name: lab-grants
               mountPath: /etc/clusterdesk/application-policy
@@ -466,6 +472,12 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- with .Values.imageRegistrySecret }}
+        - name: image-registries
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0440
+        {{- end }}
         {{- if .Values.gitIntegration.enabled }}
         - name: github
           secret:

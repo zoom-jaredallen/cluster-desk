@@ -22,6 +22,8 @@ quickstart:
     podSelector:
       matchLabels:
         app.kubernetes.io/name: traefik
+# Optional existing Secret containing profiles.json and dedicated read tokens or CAs.
+imageRegistrySecret: ""
 marketplace:
   # Public, signed catalog metadata. No installed application is upgraded.
   preview: true

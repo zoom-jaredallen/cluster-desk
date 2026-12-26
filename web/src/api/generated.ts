@@ -4077,3 +4077,39 @@ export type IncidentInboxResult = {
   providerCoverage: "snapshot";
   continue?: string;
 };
+
+export type ImageProfile = {
+  id: string;
+  host: string;
+  repository: string;
+  credentials: string;
+};
+
+export type ImageProfiles = {
+  items: Array<ImageProfile>;
+  continue?: string;
+};
+
+export type ImageTags = {
+  tags: Array<string>;
+  continue?: string;
+};
+
+export type ImageSelection = {
+  profile: string;
+  repository: string;
+  reference: string;
+  expectedDigest?: string;
+};
+
+export type ImageResolution = {
+  image: string;
+  digest: string;
+  platforms: Array<string>;
+  observedAt: string;
+  state: string;
+  consumers: Array<string>;
+  cachedOn: Array<string>;
+  warnings: Array<string>;
+  compatibleNodes?: number;
+};

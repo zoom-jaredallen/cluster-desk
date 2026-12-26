@@ -1,0 +1,64 @@
+header { padding: 9px max(3vw,12px) }
+header a { color: var(--on-nav); font-weight: 400; padding-inline: 0 }
+main { max-width: 788px; padding-top: clamp(18px,5vh,54px) }
+.crumb, .identity, .line, .check, .setting { display: flex; align-items: center; gap: 10px }
+.crumb { justify-content: space-between; margin-bottom: 24px; color: var(--muted); font-size: 13px }
+.crumb a { color: var(--accent); padding: 0 }
+.identity { gap: 18px; margin-bottom: 24px }
+.identity h1 { font-size: clamp(23px,4vw,30px); margin: 0 0 3px }
+.identity p { color: var(--muted) }
+.mark { width: 58px; height: 62px; flex-shrink: 0 }
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 4px rgb(15 45 61 / 4%) }
+.sheet > * { padding: 20px 24px; margin: 0 }
+.sheet > * + * { border-top: 1px solid var(--line) }
+.sheet > :last-child { border-radius: 0 0 10px 10px }
+.sheet .grid { gap: 16px }
+.sheet .line { justify-content: space-between; flex-wrap: wrap }
+.sheet .line > div { flex: 1; min-width: 135px }
+.sheet .line select { margin: 0 }
+.sheet .sub { font-size: 13px }
+.check { align-items: flex-start; color: var(--success-text); margin: 9px 0 0; font-size: 13px }
+details > summary { list-style: none; padding: 0; color: var(--ink) }
+details > summary::-webkit-details-marker { display: none }
+.setting > span { flex: 1 }
+.setting svg { color: var(--accent) }
+details[open] .setting > svg:last-child { transform: rotate(90deg) }
+.setting small { margin-top: 3px }
+.sheet details[open] { background: var(--subtle) }
+.sheet .actions { background: var(--subtle); padding-block: 14px }
+.sheet .actions .primary { margin-left: auto }
+.actions button { min-height: 42px }
+.scenario { font-size: 13px; color: var(--muted); margin-top: 16px }
+.scenario input { margin: 0; width: 16px; height: 16px }
+.scenario label { display: flex; align-items: center; gap: 10px; font-weight: 400 }
+.sheet dl > div:first-child { border: none; padding-top: 0 }
+.sheet dl > div:last-child { padding-bottom: 0 }
+.sheet dd { text-align: right }
+.sheet .warn { border-radius: 10px 10px 0 0 }
+.sheet .check { margin-top: 11px }
+.sheet code { display: block; padding-block: 5px; font-size: 12px }
+.sheet .evidence { color: var(--success-text); background: var(--success-bg); border-radius: 10px 10px 0 0 }
+.sheet .evidence p { color: inherit; margin-top: 5px }
+#blocked { color: var(--danger-text) }
+[hidden] { display: none }
+@media(max-width:550px){
+  header { flex-wrap: nowrap }
+  .brand { font-size: 15px; gap: 5px }
+  .brand svg { width: 20px }
+  .identity { gap: 12px; margin-bottom: 16px }
+  .mark { width: 42px; height: 48px }
+  .identity p { font-size: 13px }
+  .sheet > * { padding: 16px }
+  .sheet .line { align-items: flex-start }
+  .sheet .line .tag { width: 100% }
+  .sheet .line select { width: 100%; margin-top: 6px }
+  .sheet .actions { flex-direction: column-reverse; gap: 6px }
+  .sheet .actions button { width: 100%; min-height: 44px }
+  .sheet .actions button:not(.primary) { background: transparent; border-color: transparent; color: var(--accent) }
+  .sheet .actions button:not(.primary):hover { background: var(--wash) }
+  .sheet .setting { align-items: start }
+  .sheet dd { text-align: left }
+  .crumb { margin-bottom: 14px; font-size: 12px }
+  .crumb a { min-height: 32px }
+  main { padding: 15px 12px 28px }
+}

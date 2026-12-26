@@ -157,6 +157,7 @@ func run() error {
 		return err
 	}
 	s := &app.Server{ApplicationRoutes: routes, ApplicationQualificationKey: os.Getenv("CLUSTERDESK_APPLICATION_QUALIFICATION_KEY"), ApplicationPolicyDir: os.Getenv("CLUSTERDESK_APPLICATION_POLICY_DIR"), ClusterName: clusterName, Desk: desk, Gateways: gateways, Managed: managed, Activity: activity, SignerNamespace: signer, Cluster: conn, Mode: *mode, ViewerUser: viewerUser, Writes: *writes, PublicURL: public, Sessions: sessions, Accounts: users, Proxy: proxy, Modules: reg, Files: assets}
+	s.ImageRegistryDir = os.Getenv("CLUSTERDESK_IMAGE_REGISTRY_DIR")
 	if err := s.ConfigureUpdates(); err != nil {
 		return err
 	}

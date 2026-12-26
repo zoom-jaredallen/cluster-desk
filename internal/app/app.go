@@ -32,6 +32,7 @@ import (
 )
 
 type Server struct {
+	ImageRegistryDir            string
 	ApplicationRoutes           []ApplicationRoute
 	dnsProviderTransport        http.RoundTripper
 	ApplicationPolicyDir        string
@@ -261,6 +262,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerResourceHistory(operations)
 	s.registerDiagnostics(operations)
 	s.registerCapacity(operations)
+	s.registerImageRegistry(operations)
 	s.registerApplicationTrace(operations)
 	s.registerIncidentInbox(operations)
 	s.registerAlertDelivery(operations)
