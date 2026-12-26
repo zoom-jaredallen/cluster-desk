@@ -12,10 +12,41 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
+	bolt "go.etcd.io/bbolt"
 )
 
 func TestPrivateTemplates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "desk.db")
+	// Start from a disposable schema-one volume and use a copy for upgrade.
+	legacy, err := bolt.Open(path, 0600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = legacy.Update(func(tx *bolt.Tx) error {
+		for _, bucket := range []string{state.Meta, state.Profiles, state.Activity, state.Tasks, state.Settings} {
+			if _, err := tx.CreateBucket([]byte(bucket)); err != nil {
+				return err
+			}
+		}
+		if err := tx.Bucket([]byte(state.Profiles)).Put([]byte("existing"), []byte(`{"name":"kept"}`)); err != nil {
+			return err
+		}
+		return tx.Bucket([]byte(state.Meta)).Put([]byte("schema"), []byte("1"))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+	legacyBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path = filepath.Join(t.TempDir(), "upgrade.db")
+	if err := os.WriteFile(path, legacyBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
 	open := func() *Server {
 		db, e := state.Open(path)
 		if e != nil {
@@ -121,10 +152,36 @@ func TestPrivateTemplates(t *testing.T) {
 	}
 	s = open()
 	defer s.Desk.db.Close()
+	if err := s.Desk.db.View(func(tx state.Tx) error {
+		if string(tx.Get(state.Profiles, "existing")) != `{"name":"kept"}` || string(tx.Get(state.Meta, "schema")) != state.Schema {
+			t.Error("lost prior schema data")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	call(owner, version, nil, 200)
+	call(other, version, nil, 404)
 	in.Action = "archive"
 	release()
 	call(owner, version, nil, 404)
+	// Archived names remain reserved but must release an active slot.
+	in = client.PrivateTemplateInput{SchemaVersion: 1, Id: "new-name", Action: "create", Defaults: &d, RequestId: deskID()}
+	prefix := "image-templates/v1/" + deskDigest([]byte(s.Cluster.Base)) + "/"
+	if err := s.Desk.db.Update(func(tx state.Tx) error {
+		for i := 0; i < 99; i++ {
+			if err := tx.Put(state.Meta, prefix+deskID(), []byte(`{"Archived":false}`)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	in.Id = "overflow"
+	in.ExpectedRevision = 0
+	call(owner, "/review", in, 409)
 	s.Desk.path = ""
 	if !strings.Contains(call(owner, "", nil, 200), `"persistent":false`) {
 		t.Fatal("offline")
