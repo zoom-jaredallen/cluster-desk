@@ -4182,3 +4182,72 @@ export type ImageDeploymentResult = {
   readyEndpoints?: number;
   nextAction?: string;
 };
+
+export type TemplateVariable = {
+  name: string;
+  kind: string;
+};
+
+export type TemplateVolume = {
+  mountPath: string;
+  readOnly: boolean;
+};
+
+export type TemplateDefaults = {
+  image: string;
+  replicas: number;
+  architecture?: string;
+  workersOnly?: boolean;
+  cpuRequest: string;
+  memoryRequest: string;
+  cpuLimit?: string;
+  memoryLimit?: string;
+  volumes: Array<TemplateVolume>;
+  variables: Array<TemplateVariable>;
+  ports: Array<number>;
+  servicePort?: number;
+  targetPort?: number;
+  readiness?: ImageHTTPProbe;
+  liveness?: ImageHTTPProbe;
+  storageClass?: string;
+  requiresPullSecret: boolean;
+  askHostname: boolean;
+};
+
+export type PrivateTemplateV1 = {
+  schemaVersion: number;
+  id: string;
+  revision: number;
+  owner: string;
+  description: string;
+  digest: string;
+  defaults: TemplateDefaults;
+  readGroup?: string;
+  owned: boolean;
+};
+
+export type PrivateTemplateList = {
+  persistent: boolean;
+  items: Array<PrivateTemplateV1>;
+  continue?: string;
+};
+
+export type PrivateTemplateInput = {
+  action: string;
+  id: string;
+  expectedRevision: number;
+  description?: string;
+  defaults?: TemplateDefaults;
+  readGroup?: string;
+  reviewId?: string;
+  confirm?: string;
+  requestId: string;
+  schemaVersion: number;
+};
+
+export type PrivateTemplateResult = {
+  item: PrivateTemplateV1;
+  message: string;
+  reviewId?: string;
+  expiresAt?: string;
+};

@@ -4183,3 +4183,72 @@ type ImageDeploymentResult struct {
 	ReadyEndpoints *int     `json:"readyEndpoints,omitempty"`
 	NextAction     string   `json:"nextAction,omitempty"`
 }
+
+type TemplateVariable struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+type TemplateVolume struct {
+	MountPath string `json:"mountPath"`
+	ReadOnly  bool   `json:"readOnly"`
+}
+
+type TemplateDefaults struct {
+	Image              string             `json:"image"`
+	Replicas           int                `json:"replicas"`
+	Architecture       string             `json:"architecture,omitempty"`
+	WorkersOnly        *bool              `json:"workersOnly,omitempty"`
+	CPURequest         string             `json:"cpuRequest"`
+	MemoryRequest      string             `json:"memoryRequest"`
+	CPULimit           string             `json:"cpuLimit,omitempty"`
+	MemoryLimit        string             `json:"memoryLimit,omitempty"`
+	Volumes            []TemplateVolume   `json:"volumes"`
+	Variables          []TemplateVariable `json:"variables"`
+	Ports              []int              `json:"ports"`
+	ServicePort        *int               `json:"servicePort,omitempty"`
+	TargetPort         *int               `json:"targetPort,omitempty"`
+	Readiness          *ImageHTTPProbe    `json:"readiness,omitempty"`
+	Liveness           *ImageHTTPProbe    `json:"liveness,omitempty"`
+	StorageClass       string             `json:"storageClass,omitempty"`
+	RequiresPullSecret bool               `json:"requiresPullSecret"`
+	AskHostname        bool               `json:"askHostname"`
+}
+
+type PrivateTemplateV1 struct {
+	SchemaVersion int              `json:"schemaVersion"`
+	Id            string           `json:"id"`
+	Revision      int              `json:"revision"`
+	Owner         string           `json:"owner"`
+	Description   string           `json:"description"`
+	Digest        string           `json:"digest"`
+	Defaults      TemplateDefaults `json:"defaults"`
+	ReadGroup     string           `json:"readGroup,omitempty"`
+	Owned         bool             `json:"owned"`
+}
+
+type PrivateTemplateList struct {
+	Persistent bool                `json:"persistent"`
+	Items      []PrivateTemplateV1 `json:"items"`
+	Continue   string              `json:"continue,omitempty"`
+}
+
+type PrivateTemplateInput struct {
+	Action           string            `json:"action"`
+	Id               string            `json:"id"`
+	ExpectedRevision int               `json:"expectedRevision"`
+	Description      string            `json:"description,omitempty"`
+	Defaults         *TemplateDefaults `json:"defaults,omitempty"`
+	ReadGroup        string            `json:"readGroup,omitempty"`
+	ReviewId         string            `json:"reviewId,omitempty"`
+	Confirm          string            `json:"confirm,omitempty"`
+	RequestId        string            `json:"requestId"`
+	SchemaVersion    int               `json:"schemaVersion"`
+}
+
+type PrivateTemplateResult struct {
+	Item      PrivateTemplateV1 `json:"item"`
+	Message   string            `json:"message"`
+	ReviewId  string            `json:"reviewId,omitempty"`
+	ExpiresAt string            `json:"expiresAt,omitempty"`
+}

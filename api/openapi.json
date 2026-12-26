@@ -12110,6 +12110,178 @@
           }
         }
       }
+    },
+    "/api/v1/private-templates": {
+      "get": {
+        "operationId": "privateTemplates",
+        "description": "List private templates visible to this identity.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List private templates visible to this identity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateTemplateList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/private-templates/{id}/versions/{revision}": {
+      "get": {
+        "operationId": "privateTemplateVersion",
+        "description": "Read a specific authorized immutable template revision.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a specific authorized immutable template revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateTemplateV1"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/private-templates/review": {
+      "post": {
+        "operationId": "reviewPrivateTemplate",
+        "description": "Review template creation, revision, sharing or archive.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Review template creation, revision, sharing or archive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateTemplateResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivateTemplateInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/private-templates/apply": {
+      "post": {
+        "operationId": "applyPrivateTemplate",
+        "description": "Apply template creation, revision, sharing or archive.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Apply template creation, revision, sharing or archive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateTemplateResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivateTemplateInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -28831,6 +29003,241 @@
             "type": "integer"
           },
           "nextAction": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplateVariable": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplateVolume": {
+        "type": "object",
+        "required": [
+          "mountPath",
+          "readOnly"
+        ],
+        "properties": {
+          "mountPath": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TemplateDefaults": {
+        "type": "object",
+        "required": [
+          "image",
+          "replicas",
+          "cpuRequest",
+          "memoryRequest",
+          "volumes",
+          "variables",
+          "ports",
+          "requiresPullSecret",
+          "askHostname"
+        ],
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "workersOnly": {
+            "type": "boolean"
+          },
+          "cpuRequest": {
+            "type": "string"
+          },
+          "memoryRequest": {
+            "type": "string"
+          },
+          "cpuLimit": {
+            "type": "string"
+          },
+          "memoryLimit": {
+            "type": "string"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateVolume"
+            }
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateVariable"
+            }
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "servicePort": {
+            "type": "integer"
+          },
+          "targetPort": {
+            "type": "integer"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/ImageHTTPProbe"
+          },
+          "liveness": {
+            "$ref": "#/components/schemas/ImageHTTPProbe"
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "requiresPullSecret": {
+            "type": "boolean"
+          },
+          "askHostname": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PrivateTemplateV1": {
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "id",
+          "revision",
+          "owner",
+          "description",
+          "digest",
+          "defaults",
+          "owned"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/TemplateDefaults"
+          },
+          "readGroup": {
+            "type": "string"
+          },
+          "owned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PrivateTemplateList": {
+        "type": "object",
+        "required": [
+          "persistent",
+          "items"
+        ],
+        "properties": {
+          "persistent": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivateTemplateV1"
+            }
+          },
+          "continue": {
+            "type": "string"
+          }
+        }
+      },
+      "PrivateTemplateInput": {
+        "type": "object",
+        "required": [
+          "action",
+          "id",
+          "expectedRevision",
+          "requestId",
+          "schemaVersion"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/TemplateDefaults"
+          },
+          "readGroup": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "schemaVersion": {
+            "type": "integer"
+          }
+        }
+      },
+      "PrivateTemplateResult": {
+        "type": "object",
+        "required": [
+          "item",
+          "message"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/PrivateTemplateV1"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "expiresAt": {
             "type": "string"
           }
         }

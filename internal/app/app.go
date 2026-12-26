@@ -263,6 +263,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerDiagnostics(operations)
 	s.registerCapacity(operations)
 	s.registerImageRegistry(operations)
+	s.registerPrivateTemplates(operations)
 	s.registerApplicationTrace(operations)
 	s.registerIncidentInbox(operations)
 	s.registerAlertDelivery(operations)

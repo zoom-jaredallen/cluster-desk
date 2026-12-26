@@ -171,6 +171,12 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if !s.writable(r) {
 		return false
 	}
+	if strings.HasPrefix(pattern, "POST "+templateBase+"/") {
+		return s.Mode == "managed" && s.principal(r).role == "administrator"
+	}
+	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/image-deployments/") {
+		return s.Mode != "managed" || s.principal(r).role == "administrator" && s.managesNamespace(r, r.PathValue("ns"))
+	}
 	if strings.HasPrefix(pattern, "POST /api/v1/dns/") || pattern == "POST "+dnsMarketPath {
 		return s.dnsAdmin(r)
 	}
