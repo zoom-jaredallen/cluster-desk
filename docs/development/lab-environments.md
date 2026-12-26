@@ -11,6 +11,45 @@ Keep addresses, credentials, kubeconfigs and raw observer records outside Git.
 | Kubelab ARM64 | Shared K3s lab with project-runtime workers. Check integrated behavior and the Flux-managed deployment. | Preserve workloads, VM state, claims, schedules, local approvals and access rules. Keep tests on workers. |
 | Kubelab AMD64 | Isolated native tests on the shared virtualization worker. | Confirm the worker's taints and spare capacity. Measure a quiet thermal baseline and new throttle events. A Kubelab rollout alone supplies no AMD64 evidence. |
 
+## SSH from the development Mac
+
+Use the aliases in `~/.ssh/config`. OpenSSH selects the Linux account and
+key for each host. The Pi and Kubelab use separate Ed25519 keys with
+passphrases stored in macOS Keychain. The private inventory at
+`~/.ssh/cluster-desk-lab.md` lists the expected usernames, endpoints and
+key paths for this Mac.
+
+| Target | Interactive login | Expected short hostname |
+| --- | --- | --- |
+| Dedicated Pi5 | `ssh pi5` | `pi5` |
+| Kubelab ARM64 node 1 | `ssh radxa-cm5-1` or `ssh kubelab` | `radxa-cm5-1` |
+| Kubelab ARM64 node 2 | `ssh radxa-cm5-2` | `radxa-cm5-2` |
+| Kubelab ARM64 node 3 | `ssh radxa-cm5-3` | `radxa-cm5-3` |
+| Kubelab ARM64 node 4 | `ssh radxa-cm5-4` | `radxa-cm5-4` |
+| Kubelab ARM64 node 5 | `ssh radxa-cm5-5` | `radxa-cm5-5` |
+| Kubelab ARM64 node 6 | `ssh radxa-cm5-6` | `radxa-cm5-6` |
+| Kubelab AMD64 VM host | `ssh k3svmhost1` | `k3svmhost1` |
+
+For an authorized task, set `target` to one alias. Check the effective
+configuration locally, then verify the remote account and hostname with
+a fresh, read-only connection. Keep the output private.
+
+```sh
+target=pi5
+ssh -G "$target" | grep -E '^(hostname|user|identityfile) '
+ssh -n -S none -o BatchMode=yes -o PreferredAuthentications=publickey \
+  -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "$target" 'id -un && hostname -s'
+```
+
+Stop if the inventory, account, hostname or host key disagrees. Confirm
+unknown or changed host keys with the owner through the host console.
+If the Mac lacks the alias or key, ask the owner to restore access.
+Keep host key checking enabled and never request a private key in chat.
+
+The `kubelab` alias opens a shell on node 1. For Kubernetes operations,
+verify the cluster independently using the [checks below](#before-a-shared-test).
+SSH access alone grants no additional permission to change either lab.
+
 ## Before a shared test
 
 1. Run local checks first. Identify the target explicitly. On the development
