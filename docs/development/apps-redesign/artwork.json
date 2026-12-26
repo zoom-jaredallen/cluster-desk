@@ -1,0 +1,44 @@
+{
+  "code-server": {
+    "digest": "sha256:8ca5bcfdcf9066add0e9e49b77e1a9b1bcd299871591735c8a7f2bb4179b3009",
+    "source": "https://raw.githubusercontent.com/coder/code-server/551768e46624c3a94c94466cba4fdbdae177eb07/src/browser/media/pwa-icon-192.png",
+    "terms": "https://github.com/coder/code-server/blob/main/LICENSE",
+    "website": "https://coder.com/code-server"
+  },
+  "gitea": {
+    "digest": "sha256:9edf40a5508d0e87745e6f9978960d3ad5f5774b027823f988c30e05d77cc6d6",
+    "source": "https://raw.githubusercontent.com/go-gitea/gitea/e78b5a71828203f80aa401434dfa398fc7b9d189/public/assets/img/logo.png",
+    "terms": "https://github.com/go-gitea/gitea/blob/main/LICENSE",
+    "website": "https://about.gitea.com/"
+  },
+  "memos": {
+    "digest": "sha256:29b4499b31b160c0c8fb4881f55328fec6242e22ebffe370eaf1b19056bc6d82",
+    "source": "https://usememos.com/brand/favicon-192.png",
+    "terms": "https://usememos.com/brand",
+    "website": "https://usememos.com/"
+  },
+  "pgadmin4": {
+    "digest": "sha256:e520191c985f398863dc83f0360fc693f7eaf66050994ee74d92a6ed1d974742",
+    "source": "https://raw.githubusercontent.com/pgadmin-org/pgadmin4/520a51d4b3a1319d3aa69ea3e5654015d364db64/web/pgadmin/static/img/logo-256.png",
+    "terms": "https://www.pgadmin.org/licence/",
+    "website": "https://www.pgadmin.org/"
+  },
+  "qdrant": {
+    "digest": "sha256:7cba2810802abf2703d2b4241ca07b28ea68ceae2eb9bb8276fcd291283f5db5",
+    "source": "https://raw.githubusercontent.com/qdrant/landing_page/d98fd44aacd3cfe8089ef35f43dab29c154d1559/qdrant-landing/static/favicon-96x96.png",
+    "terms": "https://qdrant.tech/brand-resources/",
+    "website": "https://qdrant.tech/"
+  },
+  "vikunja": {
+    "digest": "sha256:d07f0912f3038c71a7d08a66c1f38f53ffca60dd1d5b86cf680ce7285bb28f50",
+    "source": "https://raw.githubusercontent.com/go-vikunja/vikunja/67113626e3c40b7a09d08b7da52d5ce9b9903d76/frontend/originalMedia/icons/android-chrome-192x192.png",
+    "terms": "https://github.com/go-vikunja/vikunja/blob/main/frontend/LICENSE",
+    "website": "https://vikunja.io/"
+  },
+  "zot": {
+    "digest": "sha256:def5c7945ecc4c7464a320f0e78574f257c120753b5c87b12a7c3dd5838e8ba9",
+    "source": "https://raw.githubusercontent.com/cncf/artwork/c6bbdceb07dcd5135cb2268b588da079efd63e1a/projects/zot/icon/color/zot-color-icon.png",
+    "terms": "https://github.com/cncf/artwork/blob/main/LICENSE.md",
+    "website": "https://zotregistry.dev/"
+  }
+}

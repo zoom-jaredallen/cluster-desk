@@ -15,9 +15,11 @@ Use the [review template](../../.github/pull_request_template.md) for contributi
 
 See the [App Marketplace design and delivery plan](app-marketplace.md) for application templates, UI reviews, the official catalog and phased qualification.
 
+The [Apps prototypes](apps-redesign/README.md) compare the three launcher layouts reviewed for RC81. The [RC88 engineering review](rc88-engineering-review.md) records the earlier recovery and performance priorities.
+
 The [RC92 review](rc92-post-release-review.md) and [RC93–95 plan and Pi5 results](rc93-95-foundation.md) cover data protection, observation reliability and resource use.
 
-The [RC96 engineering review](rc96-quality.md) ranks twenty improvements and tracks Pi5 qualification.
+The [RC96 engineering review](rc96-quality.md) ranks twenty improvements and tracks Pi5 qualification. The [RC98 follow-up](rc98-post-release-review.md) lists the next ten priorities and includes reproducible tests.
 
 See the [performance and reliability plan](performance-reliability.md) for RC76 budgets, regression checks and small-node qualification. The [follow-up plan and Pi5 measurements](performance-after-rc76.md) cover scoped refreshes, inventory allocations, Marketplace reads and pagination. See the [RC86 through RC88 plan](rc86-88-quality.md) for the next ten improvements.
 
