@@ -8479,20 +8479,26 @@ test("certificate renewal calendar keeps filters, uses UTC boundaries and downlo
   await page.goto(
     base + "/#/certificates?namespace=lab&tab=calendar&day=2027-01-08",
   );
-  await page.getByRole("heading", { name: "January 2027" }).waitFor();
+  await page.getByRole("heading", { name: "January 2027", exact: true }).waitFor();
   await page.getByText("One namespace denied").waitFor();
+  const [eighth, ninth] = await page.evaluate(() =>
+    [8, 9].map(day => new Intl.DateTimeFormat(undefined, {
+      dateStyle: "full", timeZone: "UTC",
+    }).format(Date.UTC(2027, 0, day))),
+  );
   const selectedDay = page.getByRole("button", {
-    name: /January 8, 2027, 1 event/,
+    name: eighth + ", 1 event", exact: true,
   });
   await selectedDay.press("ArrowRight");
   await page.waitForURL(/day=2027-01-09/);
   await page.waitForFunction(
-    () =>
+    day =>
       document.activeElement?.classList.contains("certificate-day") &&
       document.activeElement?.getAttribute("aria-pressed") === "true" &&
       document.activeElement
         ?.getAttribute("aria-label")
-        ?.includes("January 9, 2027"),
+        ?.includes(day),
+    ninth,
   );
   await page.getByRole("button", { name: "Agenda", exact: true }).click();
   await page
@@ -8511,7 +8517,7 @@ test("certificate renewal calendar keeps filters, uses UTC boundaries and downlo
   assert.doesNotMatch(calendar, /another-cert|tls-leaf|BEGIN CERTIFICATE/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Month", exact: true }).click();
-  await page.getByRole("heading", { name: "January 2027" }).waitFor();
+  await page.getByRole("heading", { name: "January 2027", exact: true }).waitFor();
   const toggle = page.getByRole("button", { name: "Filters (1)", exact: true });
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   await toggle.click();
