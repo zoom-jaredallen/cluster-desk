@@ -78,6 +78,21 @@ func validInstallerEvent(e ActivityEntry) bool {
 	return installerTransition(e) && (unresolvedInstaller(e) || installerTerminal(e))
 }
 
+// The recovery reader decodes struct fields case-insensitively. Require one
+// canonical spelling so a second field cannot override the import marker.
+func installerFields(raw []byte) (map[string]json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return nil, state.ErrArchive
+	}
+	for key, value := range fields {
+		if strings.EqualFold(key, "importedInstaller") && (key != "importedInstaller" || string(value) != "true") {
+			return nil, state.ErrArchive
+		}
+	}
+	return fields, nil
+}
+
 // Restoration preserves the original key for deduplication. Keep provenance
 // with the row so pruning removes it too. ActivityEntry ignores the private
 // flag on public reads. Never replace an existing local row with an import.
@@ -92,8 +107,8 @@ func restoreActivity(tx state.Tx, key string, raw []byte) error {
 	if !installerTransition(e) {
 		return tx.Put(state.Activity, key, raw)
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
+	fields, err := installerFields(raw)
+	if err != nil {
 		return err
 	}
 	fields["importedInstaller"] = json.RawMessage("true")

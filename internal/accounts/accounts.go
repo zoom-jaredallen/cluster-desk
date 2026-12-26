@@ -190,7 +190,7 @@ func CheckPassword(username, password string) error {
 func normalize(username string) string { return strings.ToLower(strings.TrimSpace(username)) }
 
 // Prepare issues a setup token when no account exists, or a reset token for
-// the named account. It returns "" when setup is closed. Log the token once.
+// the named account. It returns "" when setup is closed. Keep the token out of logs.
 func (s *Service) Prepare(reset string) (string, error) {
 	reset = normalize(reset)
 	token := "cd-setup-" + groups(16)

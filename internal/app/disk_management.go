@@ -418,11 +418,5 @@ func pendingClaimSources(p *v1.PersistentVolumeClaim, ns string) (sources [2]str
 	if p.Status.Phase == v1.ClaimBound {
 		return
 	}
-	if s := p.Spec.DataSource; s != nil && s.Kind == "PersistentVolumeClaim" {
-		sources[0] = s.Name
-	}
-	if s := p.Spec.DataSourceRef; s != nil && s.Kind == "PersistentVolumeClaim" && (s.Namespace == nil || *s.Namespace == "" || *s.Namespace == ns) {
-		sources[1] = s.Name
-	}
-	return
+	return claimSources(&p.Spec, ns)
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"testing"
@@ -43,10 +44,15 @@ func TestMarketConfig(t *testing.T) {
 
 func TestMarketReview(t *testing.T) {
 	var writes, previews int
+	var incomplete atomic.Bool
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/ingresses"):
+			if incomplete.Load() {
+				fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"route","uid":"id","resourceVersion":"2"},"spec":{"rules":[{"http":{"paths":[{}]}}]}}]}`)
+				return
+			}
 			fmt.Fprint(w, `{"apiVersion":"networking.k8s.io/v1","kind":"IngressList","items":[]}`)
 		case strings.HasSuffix(r.URL.Path, "/helmrepositories"):
 			fmt.Fprintf(w, `{"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"HelmRepositoryList","items":[{"metadata":{"generation":1,"namespace":"flux-system","name":"cluster-desk-apps"},"spec":{"url":%q},"status":{"observedGeneration":1,"conditions":[{"type":"Ready","status":"True"}]}}]}`, marketSource)
@@ -89,10 +95,19 @@ func TestMarketReview(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &res)
 		return res.ReviewToken
 	}
+	incomplete.Store(true)
+	post(502)
+	incomplete.Store(false)
 	in.ReviewToken = post(202)
 	if in.ReviewToken == "" || writes != 0 || previews != 1 {
 		t.Fatal("missing dry run")
 	}
+	incomplete.Store(true)
+	post(502)
+	if writes != 0 || previews != 1 {
+		t.Fatal("incomplete evidence reached an upstream write")
+	}
+	incomplete.Store(false)
 	in.Data["service"] = "LoadBalancer"
 	post(409)
 	in.Data["service"] = "ClusterIP"

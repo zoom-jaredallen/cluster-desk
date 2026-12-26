@@ -56,7 +56,8 @@ func TestArchiveScopeAndLegacyVersion(t *testing.T) {
 	s, _ := Open("")
 	key := bytes.Repeat([]byte{7}, 32)
 	s.Update(func(tx Tx) error {
-		tx.Put(Accounts, "a", []byte(`{}`))
+		tx.Put(Accounts, "a", []byte(`{"passwordHash":"synthetic"}`))
+		tx.Put(Bindings, "a", []byte(`[{"role":"viewer"}]`))
 		tx.Put(Sessions, "secret-session", []byte(`{}`))
 		return tx.Put(Setup, "token", []byte(`{}`))
 	})
@@ -65,7 +66,8 @@ func TestArchiveScopeAndLegacyVersion(t *testing.T) {
 		t.Fatal(e)
 	}
 	snap, e := Unseal(data, key)
-	if e != nil || snap.Rows[Accounts]["a"] == nil || snap.Rows[Sessions] != nil || snap.Rows[Setup] != nil {
+	if e != nil || string(snap.Rows[Accounts]["a"]) != `{"passwordHash":"synthetic"}` ||
+		string(snap.Rows[Bindings]["a"]) != `[{"role":"viewer"}]` || snap.Rows[Sessions] != nil || snap.Rows[Setup] != nil {
 		t.Fatalf("archive scope %v", e)
 	}
 	g, _ := aead(key)

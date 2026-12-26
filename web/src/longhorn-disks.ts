@@ -36,14 +36,23 @@ function join(node: Entry) {
   if (f.disksIncomplete === "true" || f.diskStatusIncomplete === "true") return;
   const desired = diskMap(f.disks), states = diskMap(f.diskStatus);
   if (!desired || !states) return;
-  return Object.entries(desired).map(([id, disk]) => {
+  const rows = [];
+  for (const [id, disk] of Object.entries(desired)) {
     const status = Object.hasOwn(states, id) ? states[id] : undefined;
+    const total = nonnegative(status?.storageMaximum),
+      free = nonnegative(status?.storageAvailable),
+      scheduled = nonnegative(status?.storageScheduled),
+      reserved = nonnegative(disk.storageReserved);
+    // Over-provisioning can legitimately put scheduled bytes above capacity.
+    if (total == null || free == null || scheduled == null || reserved == null ||
+        free > total || reserved > total) return;
     const disabled = disk.allowScheduling === "false" ||
       status?.Schedulable === "False" || status?.Ready === "False";
     const ready = disk.allowScheduling === "true" &&
       status?.Schedulable === "True" && status.Ready === "True";
-    return { disk, status, disabled, ready };
-  });
+    rows.push({ disk, status, disabled, ready, total, free, scheduled, reserved });
+  }
+  return rows;
 }
 
 export function nodeGroup(node: Entry) {
@@ -100,14 +109,7 @@ export function diskInventory(nodes: { complete: boolean; items: Entry[] }) {
       continue;
     }
     const local: Disk[] = [];
-    for (const { disk, status, ready } of rows) {
-      const total = nonnegative(status?.storageMaximum),
-        free = nonnegative(status?.storageAvailable),
-        scheduled = nonnegative(status?.storageScheduled),
-        reserved = nonnegative(disk.storageReserved);
-      // Over-provisioning can legitimately put scheduled bytes above capacity.
-      if (total == null || free == null || scheduled == null || reserved == null ||
-          free > total || reserved > total) break;
+    for (const { disk, status, ready, total, free, scheduled, reserved } of rows) {
       local.push({
         total, free, scheduled, reserved,
         uuid: typeof status?.diskUUID === "string" ? status.diskUUID : undefined,
@@ -116,10 +118,6 @@ export function diskInventory(nodes: { complete: boolean; items: Entry[] }) {
           disk.diskType === "block" ? "V2 · Block" : "Other media",
         schedulable: ready && evidence.group === "schedulable",
       });
-    }
-    if (local.length !== rows.length) {
-      complete = false;
-      continue;
     }
     if (!local.length) continue;
     evidence.disks = local;

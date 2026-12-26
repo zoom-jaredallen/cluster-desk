@@ -70,13 +70,12 @@ proxyViewerUser: ""
 managed:
   enabled: false
   # accounts: Cluster Desk sign-in with accounts in the application database.
-  # Requires persistence and CLUSTERDESK_PUBLIC_URL. The first start logs a
-  # one-time setup token; `clusterdesk setup-code` in the pod prints a fresh
-  # link. roles then seeds extra accounts with temporary passwords.
+  # Requires persistence and CLUSTERDESK_PUBLIC_URL. Run /clusterdesk setup-code
+  # inside the pod to obtain a one-time link. roles seeds extra accounts.
   # ingress (deprecated): an authenticating ingress supplies the username.
   authentication: ingress
-  # Accounts only. Set to an existing username to log a reset token on the next
-  # start. Remove it after the reset.
+  # Accounts only. Set an existing username and restart to allow a reset via
+  # /clusterdesk setup-code. Remove this setting immediately after the reset.
   resetAdmin: ""
   clientCertificateSecret: ""
   roles: {}
@@ -100,6 +99,12 @@ service:
 networkPolicy:
   enabled: true
   allowedPeers: []
+  # Opt in only after listing the API server, DNS and each integration in use.
+  # Each NetworkPolicy rule needs destinations (to) and ports. See docs/helm.md.
+  # An enabled policy with no rules grants no outbound access.
+  egress:
+    enabled: false
+    rules: []
 
 # Reference a Secret with keys matching the env vars documented in README.
 # For example, CLUSTERDESK_OIDC_CLIENT_SECRET. Do not place secrets in values.

@@ -68,10 +68,11 @@ func TestDiskManagement(t *testing.T) {
 		)
 	}
 	const remove = "{" + id + `,"confirmName":"data"}`
-	for _, condition := range []string{"scaledDown", "suspended", "pool", "snapshot", "readySnapshot", "deniedTemplates", "deniedSnapshots", "lateMissing", "incompleteTemplate", "staleOwner"} {
+	for _, condition := range []string{"scaledDown", "statefulClone", "ephemeralClone", "podClone", "suspended", "pool", "snapshot", "readySnapshot", "deniedTemplates", "deniedSnapshots", "lateMissing", "incompleteTemplate", "staleOwner"} {
 		cases = append(cases, testCase{"DELETE", mg, remove, condition, 409, ""})
 	}
 	cases = append(cases,
+		testCase{"GET", mg + "?uid=disk", "", "statefulClone", 200, `"deleteReason":"A workload`},
 		testCase{"GET", mg + "?uid=disk", "", "scaledDown", 200, `"deleteReason":"A workload`},
 		testCase{"GET", mg + "?uid=disk", "", "deniedTemplates", 200, `"deleteReason":"Cannot verify`},
 		testCase{"DELETE", mg, remove, "owned", 202, `"propagationPolicy":"Foreground"`},
@@ -160,6 +161,10 @@ func TestDiskManagement(t *testing.T) {
 				case "/apis/storage.k8s.io/v1/storageclasses/fast":
 					fmt.Fprintf(w, `{"allowVolumeExpansion":%t}`, tc.condition != "disabled")
 				case base + "/pods":
+					if tc.condition == "podClone" {
+						fmt.Fprint(w, `{"items":[{"metadata":{"name":"pod","namespace":"lab"},"spec":{"volumes":[{"name":"cache","ephemeral":{"volumeClaimTemplate":{"spec":{"dataSource":{"kind":"PersistentVolumeClaim","name":"data"}}}}}]}}]}`)
+						return
+					}
 					if tc.condition == "denied" {
 						w.WriteHeader(403)
 						return
@@ -231,8 +236,16 @@ func diskTemplateFixture(t *testing.T, w http.ResponseWriter, r *http.Request, c
 	const metadata = `"metadata":{"name":"consumer","namespace":"lab","uid":"child","resourceVersion":"3"}`
 	const pod = `{"spec":{"volumes":[{"name":"disk","persistentVolumeClaim":{"claimName":"data"}}]}}`
 	switch r.URL.Path {
+	case "/apis/apps/v1/namespaces/lab/statefulsets":
+		if condition == "statefulClone" {
+			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"StatefulSetList","items":[{`+metadata+`,"spec":{"replicas":0,"volumeClaimTemplates":[{"spec":{"dataSource":{"kind":"PersistentVolumeClaim","name":"data"}}}]}}]}`)
+			return
+		}
 	case "/apis/apps/v1/namespaces/lab/deployments":
 		switch condition {
+		case "ephemeralClone":
+			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[{`+metadata+`,"spec":{"template":{"spec":{"volumes":[{"name":"cache","ephemeral":{"volumeClaimTemplate":{"spec":{"dataSourceRef":{"kind":"PersistentVolumeClaim","name":"data"}}}}}]}}}}]}`)
+			return
 		case "scaledDown":
 			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[{`+metadata+`,"spec":{"replicas":0,"template":`+pod+`}}]}`)
 			return

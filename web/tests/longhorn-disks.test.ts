@@ -104,3 +104,17 @@ test("zero is valid, while aggregate overflow and unsafe allocation settings are
   const items = Array.from({ length: 2001 }, (_, i) => node(String(i)));
   assert.equal(diskInventory({ complete: true, items }).physical, undefined);
 });
+
+test("invalid capacity cannot confirm placement and an explicitly empty node remains valid", () => {
+  for (const fields of [status({ storageAvailable: "101" }), { diskStatusIncomplete: "true" }, { disks: undefined }]) {
+    const bad = node("bad", fields);
+    assert.equal(nodeGroup(bad), "unknown");
+    const result = diskInventory({ complete: true, items: [node("good"), bad] });
+    assert.equal(result.byNode.get("bad")?.group, "unknown");
+    assert.equal(result.physical, undefined);
+    assert.equal(result.byNode.get("good")?.usage?.total, 100);
+  }
+  const empty = node("empty", { disks: "{}", diskStatus: "{}" });
+  assert.equal(nodeGroup(empty), "disabled");
+  assert.equal(diskInventory({ complete: true, items: [empty, node("good")] }).physical?.total, 100);
+});

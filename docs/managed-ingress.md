@@ -50,7 +50,7 @@ env:
 
 The chart refuses accounts without `activityClaim`, an HTTPS `CLUSTERDESK_PUBLIC_URL` or operator namespaces, and with `proxyViewerUser` set. Sign-in cookies are bound to the public origin, so serve the application only at that URL. Keep `networkPolicy` limited to the ingress controller.
 
-1. **First run.** On a new database the server logs a setup code valid for 30 minutes. Open the public URL, read the code with `kubectl -n cluster-desk logs deploy/cluster-desk | grep "setup token"` (adjust the namespace and Deployment name), and create the first administrator. For a fresh one-time link at any time, run `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code`. [Quickstart installs](helm.md#quickstart-on-one-node) need no code for the first 30 minutes after each start, while no account exists.
+1. **First run.** For a new database, run `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code` from a trusted terminal. Adjust the namespace and Deployment name as needed. Open the one-time link within 30 minutes. Issuing another link replaces it. Keep terminal output private. The server no longer prints codes to pod logs. [Quickstart](helm.md#quickstart-on-one-node) still supports code-free first setup for 30 minutes after each start while no account exists.
 2. **Imported users.** Each `managed.roles` entry becomes an account with that role and a temporary password, shown once on the setup screen. Hand them over out of band. Each person must choose a new password before they can do anything else. Traefik BasicAuth passwords are not imported.
 3. **Passwords** need at least 12 characters, must not contain the username and must not be a common password.
 4. **Sessions** end after 12 hours idle or 7 days in total, on sign-out, on a password change (other sessions) and on any database restore.
@@ -58,11 +58,11 @@ The chart refuses accounts without `activityClaim`, an HTTPS `CLUSTERDESK_PUBLIC
 
 ### Reset an administrator password
 
-Set `managed.resetAdmin` to an existing username and upgrade. On start the server logs a reset token for that account and the public URL offers a reset screen. Enter the token and a new password. `clusterdesk setup-code` also issues a fresh reset link. This signs out that account's other sessions. Then set `managed.resetAdmin: ""` and upgrade again. While the value is set, every start logs a warning and issues a fresh reset token.
+Set `managed.resetAdmin` to the existing administrator username and upgrade. Run `kubectl -n cluster-desk exec deploy/cluster-desk -- /clusterdesk setup-code` for a fresh one-time reset link. Open it privately and set the new password. The reset ends that account’s other sessions. Immediately clear `managed.resetAdmin` and upgrade again. Leaving the value set reopens recovery on restart. Restrict pod exec access to trusted operators.
 
 ### Backups
 
-Backups include accounts, roles and bindings but never sessions or setup tokens. Restoring an archive that contains accounts replaces the current accounts. Restoring an older archive keeps the current accounts. Every restore signs everyone out.
+[Encrypted backups](application-storage.md) include account records with password hashes, identities, roles and bindings. They exclude sessions and setup tokens. Restoring an archive that contains accounts replaces the current accounts and access grants. An archive without accounts preserves the current accounts. Every restore signs everyone out. Review restored users and permissions before reopening access.
 
 ### Migrate from ingress authentication
 
@@ -120,8 +120,10 @@ See the [operations guide](operations.md) for probes, recovery and staged Flux u
 
 ## Activity and rollback
 
-The application keeps the newest 500 write-route records, including console access and denied operations that reach the handler. Each records actor, route, namespace, available resource name, time, request ID and HTTP outcome. A stream appears when it closes. An accepted request can fail later in Kubernetes. Check observed state after a disconnect. Activity omits request bodies, credentials, console contents and upload bytes. Records are also emitted to process logs. A persistence failure is logged and does not undo a completed operation.
+Database maintenance keeps the newest 10,000 Activity entries within the configured age limit (90 days by default). Cleanup runs hourly. Without persistent storage the database is lost on restart. The standalone legacy JSON file holds only the newest 500 entries. The 500-row API page limit is independent of database retention.
 
-Users see their own records. Managed administrators can see all. Caller-token sessions use an opaque identifier that changes with the credential. Kubernetes sees the shared service account in managed mode. Keep independent Kubernetes audit logs where durable evidence is required.
+Activity records write routes, including console access and denied operations that reach the handler. Each records actor, route, namespace, available resource name, time, request ID and HTTP outcome. A stream appears when it closes. An accepted request can fail later in Kubernetes. Check observed state after a disconnect. Activity omits request bodies, credentials, console contents and upload bytes. Records are also emitted to process logs. A persistence failure is logged and does not undo a completed operation.
+
+Users see their own records. Managed administrators can see all. Caller-token sessions use an opaque identifier that changes with the credential. Kubernetes sees the shared service account in managed mode. For durable attribution, forward application Activity events with actor and request ID to protected storage outside the cluster. Keep Kubernetes audit logs independently. Match events using time, resource and action. Alert on Activity persistence failures and verify that a known action remains traceable after log rotation or restore.
 
 To suspend changes, disable allowWrites and remove the namespace grants. For rollback restore the previous chart, image, service transport, authentication profile and RBAC together. Keep the history volume until its retention requirements are satisfied.

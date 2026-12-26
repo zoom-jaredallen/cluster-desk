@@ -415,6 +415,11 @@ func validateArchive(s state.Snapshot) error {
 		if k == "" || json.Unmarshal(b, &v) != nil || v.Time.IsZero() {
 			return state.ErrArchive
 		}
+		if installerTransition(v) {
+			if _, err := installerFields(b); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

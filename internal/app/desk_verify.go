@@ -79,6 +79,27 @@ func verifyRestore(path string, raw, key []byte) error {
 }
 func restoredRecord(bucket string, src, dst []byte) bool {
 	switch bucket {
+	case state.Activity:
+		var event ActivityEntry
+		if json.Unmarshal(src, &event) != nil {
+			return false
+		}
+		if !installerTransition(event) {
+			return bytes.Equal(src, dst)
+		}
+		// Only the import marker may change. Compare every other field,
+		// including fields unknown to this version of ActivityEntry.
+		original, err := installerFields(src)
+		if err != nil {
+			return false
+		}
+		restored, err := installerFields(dst)
+		if err != nil || string(restored["importedInstaller"]) != "true" {
+			return false
+		}
+		delete(original, "importedInstaller")
+		delete(restored, "importedInstaller")
+		return reflect.DeepEqual(original, restored)
 	case state.Profiles, state.Settings:
 		var a, b map[string]json.RawMessage
 		if json.Unmarshal(src, &a) != nil || json.Unmarshal(dst, &b) != nil || len(b["revision"]) == 0 {

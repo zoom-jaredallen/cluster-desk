@@ -27,6 +27,36 @@ if grep -Eq 'allow-writes=true|^kind: (Ingress|ClusterRoleBinding|RoleBinding)$'
   echo 'The default evaluation release must stay private and read-only' >&2
   exit 1
 fi
+# Outbound isolation is explicit. Never silently ignore an allowlist.
+grep -Fq 'policyTypes: ["Ingress"]' "$out/rendered"
+helm template desk "$chart" --set networkPolicy.egress.enabled=true >"$out/isolated"
+grep -Fq 'policyTypes: ["Ingress", "Egress"]' "$out/isolated"
+grep -Fq 'egress: []' "$out/isolated"
+cat >"$out/egress.yaml" <<'VALUES'
+networkPolicy:
+  egress:
+    enabled: true
+    rules:
+      - to:
+          - ipBlock: {cidr: 192.0.2.10/32}
+        ports:
+          - {protocol: TCP, port: 6443}
+VALUES
+helm template desk "$chart" -f "$out/egress.yaml" >"$out/allowed"
+grep -Fq 'cidr: 192.0.2.10/32' "$out/allowed"
+grep -Fq 'port: 6443' "$out/allowed"
+grep -Fq 'ingress: []' "$out/allowed"
+awk '/^## Restrict outbound traffic/{section=1} section && /^```yaml/{copy=1; next} copy && /^```/{exit} copy' docs/helm.md >"$out/egress-example.yaml"
+helm template desk "$chart" -f "$out/egress-example.yaml" >"$out/dns"
+grep -Fq 'k8s-app: kube-dns' "$out/dns"
+grep -Fq 'protocol: UDP' "$out/dns"
+for setting in networkPolicy.enabled=false networkPolicy.egress.enabled=false \
+  'networkPolicy.egress.rules[0].to=null' 'networkPolicy.egress.rules[0].ports=null'; do
+  if helm template desk "$chart" -f "$out/egress.yaml" --set "$setting" >/dev/null 2>&1; then
+    echo "Unexpected acceptance of $setting" >&2
+    exit 1
+  fi
+done
 # Flux Revision strategy appends SemVer build metadata to the chart version.
 flux_version="$version+0123456789ab"
 helm package deploy/chart --version "$flux_version" --destination "$out"

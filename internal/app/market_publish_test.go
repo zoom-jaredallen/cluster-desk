@@ -71,7 +71,7 @@ func TestMarketRouteGuard(t *testing.T) {
 			fmt.Fprint(w, `{"metadata":{"continue":"next"},"items":[]}`)
 			return
 		}
-		fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"route"},"spec":{"defaultBackend":{"service":{"name":"desk-busy","port":{"number":80}}}}}]}`)
+		fmt.Fprint(w, `{"items":[{"metadata":{"namespace":"lab","name":"route","uid":"route-id","resourceVersion":"1"},"spec":{"defaultBackend":{"service":{"name":"desk-busy","port":{"number":80}}}}}]}`)
 	}))
 	defer server.Close()
 	c := kube.NewClients(server.URL, server.Client())
@@ -113,6 +113,38 @@ func TestMarketRouteGuardInvalidPages(t *testing.T) {
 			defer up.Close()
 			if err := marketRouteGuard(t.Context(), kube.NewClients(up.URL, up.Client()), "lab", "desk-test"); err == nil || calls.Load() > 2 {
 				t.Errorf("incomplete list after %d reads: %v", calls.Load(), err)
+			}
+		})
+	}
+}
+
+func TestMarketRouteEvidenceOnLaterPages(t *testing.T) {
+	const other = `{"service":{"name":"another","port":{"name":"http"}}}`
+	const target = `{"service":{"name":"desk-site","port":{"number":80}}}`
+	for name, tc := range map[string]struct {
+		backend string
+		allowed bool
+	}{
+		"other":     {other, true},
+		"resource":  {`{"resource":{"apiGroup":"example.org","kind":"Store","name":"desk-site"}}`, true},
+		"target":    {target, false},
+		"missing":   {`{}`, false},
+		"noPort":    {`{"service":{"name":"another"}}`, false},
+		"ambiguous": {`{"resource":{"kind":"Store","name":"store"},"service":{"name":"another","port":{"number":80}}}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Query().Get("continue") == "" {
+					fmt.Fprint(w, `{"metadata":{"continue":"second"},"items":[]}`)
+					return
+				}
+				fmt.Fprintf(w, `{"items":[{"metadata":{"name":"route","namespace":"lab","uid":"id","resourceVersion":"1"},"spec":{"rules":[{"http":{"paths":[{"backend":%s},{"backend":%s}]}}]}}]}`, other, tc.backend)
+			}))
+			defer srv.Close()
+			err := marketRouteGuard(t.Context(), kube.NewClients(srv.URL, srv.Client()), "lab", "desk-site")
+			if (err == nil) != tc.allowed {
+				t.Fatalf("allowed %t, got %v", tc.allowed, err)
 			}
 		})
 	}

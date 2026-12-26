@@ -57,6 +57,20 @@ func lhManaged(o *u.Unstructured) bool {
 }
 func lhFields(dst map[string]string, raw map[string]any, keys string) {
 	for _, key := range strings.Fields(keys) {
+		// Never coerce tags, arrays or other display values into positive
+		// scheduling evidence or byte counts.
+		switch key {
+		case "allowScheduling":
+			if allowed, ok := raw[key].(bool); ok {
+				dst[key] = fmt.Sprint(allowed)
+			}
+			continue
+		case "storageReserved", "storageMaximum", "storageAvailable", "storageScheduled":
+			if n := longhornInt(raw, key); n != nil {
+				dst[key] = fmt.Sprint(*n)
+			}
+			continue
+		}
 		switch v := raw[key].(type) {
 		case string:
 			if len(v) <= 4096 {
@@ -77,6 +91,11 @@ func lhFields(dst map[string]string, raw map[string]any, keys string) {
 }
 func lhNested(dst map[string]string, raw map[string]any, key, fields string) {
 	src, _ := raw[key].(map[string]any)
+	disks := key == "disks" || key == "diskStatus"
+	if disks && src == nil {
+		dst[key+"Incomplete"] = "true"
+		return
+	}
 	result := map[string]map[string]string{}
 	for id, item := range src {
 		if len(result) >= 256 {
@@ -84,6 +103,10 @@ func lhNested(dst map[string]string, raw map[string]any, key, fields string) {
 			break
 		}
 		m, _ := item.(map[string]any)
+		if disks && (m == nil || id == "") {
+			dst[key+"Incomplete"] = "true"
+			continue
+		}
 		f := map[string]string{}
 		lhFields(f, m, fields)
 		if key == "instanceReplicas" || key == "instanceEngines" {
@@ -177,6 +200,9 @@ func lhProject(key string, o *u.Unstructured) client.LonghornRecord {
 		slices.Sort(ids)
 		f["children"] = strings.Join(ids, ", ")
 	case "nodes":
+		for _, typ := range []string{"Ready", "Schedulable"} {
+			f["condition."+typ] = longhornCondition(status, typ, "conditions")
+		}
 		lhNested(f, spec, "disks", "diskType diskDriver allowScheduling evictionRequested storageReserved tags")
 		lhNested(f, status, "diskStatus", "diskUUID storageMaximum storageAvailable storageScheduled filesystemType instanceManagerName")
 	case "volumeattachments":

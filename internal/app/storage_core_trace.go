@@ -62,6 +62,27 @@ type storageReference struct {
 	namespace, claim, class string
 }
 
+// Native PVC clones may use either source field. A template can depend on
+// the source before a pod or destination claim has been created.
+func claimSources(spec *core.PersistentVolumeClaimSpec, ns string) (names [2]string) {
+	if s := spec.DataSource; s != nil && s.Kind == "PersistentVolumeClaim" && (s.APIGroup == nil || *s.APIGroup == "") {
+		names[0] = s.Name
+	}
+	if s := spec.DataSourceRef; s != nil && s.Kind == "PersistentVolumeClaim" && (s.APIGroup == nil || *s.APIGroup == "") &&
+		(s.Namespace == nil || *s.Namespace == "" || *s.Namespace == ns) {
+		names[1] = s.Name
+	}
+	return
+}
+
+func (r storageReference) cloneSource(spec *core.PersistentVolumeClaimSpec) bool {
+	if r.claim == "" {
+		return false
+	}
+	names := claimSources(spec, r.namespace)
+	return names[0] == r.claim || names[1] == r.claim
+}
+
 func (r storageReference) podVolumes(spec *core.PodSpec, generatedFor string) bool {
 	for _, v := range spec.Volumes {
 		if r.claim != "" && v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == r.claim {
@@ -69,6 +90,9 @@ func (r storageReference) podVolumes(spec *core.PodSpec, generatedFor string) bo
 		}
 		if v.Ephemeral != nil && v.Ephemeral.VolumeClaimTemplate != nil {
 			t := v.Ephemeral.VolumeClaimTemplate
+			if r.cloneSource(&t.Spec) {
+				return true
+			}
 			if r.claim != "" && generatedFor != "" && generatedFor+"-"+v.Name == r.claim {
 				return true
 			}
@@ -82,7 +106,7 @@ func (r storageReference) podVolumes(spec *core.PodSpec, generatedFor string) bo
 
 func (r storageReference) statefulClaims(obj *apps.StatefulSet) bool {
 	for _, t := range obj.Spec.VolumeClaimTemplates {
-		if r.class != "" && storageClassName(&t) == r.class {
+		if r.cloneSource(&t.Spec) || r.class != "" && storageClassName(&t) == r.class {
 			return true
 		}
 		if ordinal, ok := strings.CutPrefix(r.claim, t.Name+"-"+obj.Name+"-"); ok {
@@ -190,13 +214,7 @@ func (r storageReference) visitor(visit func(client.StorageConsumer) error) func
 			used = r.claim != "" && obj.Name == r.claim || r.dataVolume(&obj.Spec, ns)
 		case *core.PersistentVolumeClaim:
 			out.Kind = "PersistentVolumeClaim"
-			ref := obj.Spec.DataSourceRef
-			used = r.claim != "" && ref != nil &&
-				ref.Kind == "PersistentVolumeClaim" && (ref.APIGroup == nil || *ref.APIGroup == "") &&
-				ref.Name == r.claim && (ref.Namespace == nil || *ref.Namespace == ns)
-			source := obj.Spec.DataSource
-			used = used || r.claim != "" && source != nil &&
-				source.Kind == "PersistentVolumeClaim" && (source.APIGroup == nil || *source.APIGroup == "") && source.Name == r.claim
+			used = r.cloneSource(&obj.Spec)
 			// Ready snapshots can still depend on their source (e.g. Longhorn snap).
 		case *snapshot.VolumeSnapshot:
 			out.Kind = "VolumeSnapshot"

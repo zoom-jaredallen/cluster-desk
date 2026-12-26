@@ -76,6 +76,7 @@ func remoteRun(t *testing.T, d *Desk, now time.Time, force bool, success bool) c
 }
 func TestRemoteRecoveryRetention(t *testing.T) {
 	s, b, now := remoteFixture(t)
+	priorInstallerWrite(t, s, handoffStart())
 	d := s.Desk
 	deskOK(t, d.db.Update(func(tx state.Tx) error {
 		return putRecord(tx, state.Tasks, "queued", powerRecord{Task: client.PowerTask{Id: "queued", State: "Queued"}})

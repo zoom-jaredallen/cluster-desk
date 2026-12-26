@@ -105,6 +105,32 @@ func (s *Server) powerTasks(w http.ResponseWriter, r *http.Request, _ *http.Clie
 	if r.Method == "GET" {
 		e := s.Desk.db.View(func(t state.Tx) error {
 			recent := r.URL.Query().Get("recent") == "true"
+			visible := func(p powerRecord) bool {
+				return p.Owner == owner && (s.Mode != "managed" || s.managesNamespace(r, p.Task.Namespace))
+			}
+			// Reserve slots for pending operations in the same snapshot as history.
+			// Never let a hidden task affect the visible limit.
+			const limit = 100
+			var included map[string]bool
+			if recent {
+				pending, err := pendingTasks(t)
+				if err != nil {
+					return err
+				}
+				included = make(map[string]bool, len(pending))
+				for _, p := range pending {
+					if !pendingPower(p.Task.State) {
+						return errors.New("invalid pending index")
+					}
+					if visible(p) {
+						if len(out.Items) == limit {
+							return errors.New("too many pending tasks")
+						}
+						included[p.Task.Id] = true
+						out.Items = append(out.Items, p.Task)
+					}
+				}
+			}
 			var err error
 			t.Newest(state.Tasks, func(id string, raw []byte) bool {
 				var p powerRecord
@@ -112,11 +138,14 @@ func (s *Server) powerTasks(w http.ResponseWriter, r *http.Request, _ *http.Clie
 					err = errors.New("invalid task")
 					return false
 				}
-				if p.Owner == owner && (s.Mode != "managed" || s.managesNamespace(r, p.Task.Namespace)) {
+				if visible(p) && !included[id] && (!recent || len(out.Items) < limit) {
 					out.Items = append(out.Items, p.Task)
 				}
-				return !recent || len(out.Items) < 100
+				return !recent || len(out.Items) < limit
 			})
+			if len(included) != 0 {
+				slices.SortFunc(out.Items, func(a, b client.PowerTask) int { return strings.Compare(b.Id, a.Id) })
+			}
 			return err
 		})
 		if e != nil {

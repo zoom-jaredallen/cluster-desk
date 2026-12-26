@@ -109,6 +109,36 @@ Port forwarding provides transport only. The cluster API accepts a caller's Kube
 
 For shared browser access, arrange an HTTPS hostname and a trusted issuer and audience accepted by Kubernetes. Register the callback, store client credentials in a namespace Secret, and reference it with `envSecretName`. Configure the public URL, issuer and client ID. Allow just the ingress controller through `networkPolicy.allowedPeers`. Verify namespace permissions with a viewer before considering writes. Enabling writes also enables console input for authorized callers. Review [migration limitations](validation.md) first.
 
+## Restrict outbound traffic
+
+The bundled policy limits ingress by default. To isolate outbound traffic, enable `networkPolicy.egress.enabled` and supply Kubernetes NetworkPolicy rules with explicit destinations and ports. With no rules the policy permits no outbound connections. Other policies selecting the same pods can still grant access. Use a network plugin that enforces egress policies.
+
+This example uses a documentation address. Replace it with the API destination and port observed by your network plugin. Check the DNS selectors against your cluster. Include every required connection before enabling the policy, including any OIDC issuer, registry, Git host, DNS provider, monitoring service or backup endpoint. A standard NetworkPolicy cannot select a destination by hostname.
+
+```yaml
+networkPolicy:
+  enabled: true
+  egress:
+    enabled: true
+    rules:
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchLabels:
+                k8s-app: kube-dns
+        ports:
+          - {protocol: UDP, port: 53}
+          - {protocol: TCP, port: 53}
+      - to:
+          - ipBlock: {cidr: 192.0.2.10/32}
+        ports:
+          - {protocol: TCP, port: 6443}
+```
+
+Render the chart and test DNS, API reads, sign-in and each enabled integration in isolation. Verify that an unlisted test destination is blocked. To roll back the outbound policy, clear its rules and disable egress in the same release change. Keep the ingress policy enabled.
+
 ## Upgrade or remove
 
 Keep additional settings in a separate values file and pass it last during upgrades. Retain your pinned image and chart for rollback. Use `helm history cluster-desk -n cluster-desk` and, after a subsequent upgrade, `helm rollback cluster-desk REVISION -n cluster-desk --wait`. To remove the application, use `helm uninstall cluster-desk -n cluster-desk --wait`. This leaves the namespace and managed VMs intact.

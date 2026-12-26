@@ -1,4 +1,11 @@
 {{- include "cluster-desk.quickstart" . -}}
+{{- $outbound := .Values.networkPolicy.egress | default dict -}}
+{{- if and $outbound.enabled (not .Values.networkPolicy.enabled) }}
+{{- fail "networkPolicy.egress requires networkPolicy.enabled" }}
+{{- end }}
+{{- if and $outbound.rules (not $outbound.enabled) }}
+{{- fail "Set networkPolicy.egress.enabled to use outbound rules" }}
+{{- end }}
 {{- if .Values.networkPolicy.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -10,7 +17,32 @@ spec:
   podSelector:
     matchLabels:
       {{- include "cluster-desk.selector" . | nindent 6 }}
+  {{- if $outbound.enabled }}
+  policyTypes: ["Ingress", "Egress"]
+  {{- range $rule := $outbound.rules }}
+  {{- if or (not (kindIs "slice" $rule.to)) (empty $rule.to) (not (kindIs "slice" $rule.ports)) (empty $rule.ports) }}
+  {{- fail "Each outbound rule requires explicit destinations (to) and ports" }}
+  {{- end }}
+  {{- range $peer := $rule.to }}
+  {{- if not (or (dig "ipBlock" "cidr" "" $peer) $peer.namespaceSelector $peer.podSelector) }}
+  {{- fail "Specify an outbound IP block or selector" }}
+  {{- end }}
+  {{- end }}
+  {{- range $port := $rule.ports }}
+  {{- if not $port.port }}
+  {{- fail "Specify an outbound port" }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- if $outbound.rules }}
+  egress:
+    {{- toYaml $outbound.rules | nindent 4 }}
+  {{- else }}
+  egress: []
+  {{- end }}
+  {{- else }}
   policyTypes: ["Ingress"]
+  {{- end }}
   {{- if .Values.networkPolicy.allowedPeers }}
   ingress:
     - from: {{- toYaml .Values.networkPolicy.allowedPeers | nindent 8 }}

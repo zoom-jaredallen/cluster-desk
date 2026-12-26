@@ -1,13 +1,15 @@
 package app
 
 import (
+	"context"
+
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
-	"context"
 	core "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 const marketReleaseUID = "clusterdesk.local/release-uid"
@@ -104,9 +106,48 @@ func marketRouteGuard(ctx context.Context, c *kube.Clients, ns, name string) err
 		return e
 	}
 	return visitIngresses(ctx, n, ns, func(item *netv1.Ingress) error {
-		for _, rule := range ingressSummary(item).Rules {
-			if rule.Service == name {
+		incomplete := kube.E(502, "Cannot verify Ingress routes. Refresh the release before reusing this Service name.")
+		if !kube.Name(item.Name) || item.UID == "" || item.ResourceVersion == "" ||
+			(item.Spec.DefaultBackend == nil && len(item.Spec.Rules) == 0) {
+			return incomplete
+		}
+		check := func(backend netv1.IngressBackend) error {
+			if ref := backend.Resource; ref != nil {
+				if backend.Service != nil || ref.Kind == "" || ref.Name == "" {
+					return incomplete
+				}
+				return nil
+			}
+			svc := backend.Service
+			if svc == nil || !kube.Label(svc.Name) {
+				return incomplete
+			}
+			if svc.Name == name {
 				return kube.E(409, "Withdraw the Ingress targeting this Service before removing or reusing the release name.")
+			}
+			port := svc.Port
+			if port.Name != "" {
+				if port.Number != 0 || len(validation.IsValidPortName(port.Name)) != 0 {
+					return incomplete
+				}
+			} else if port.Number < 1 || port.Number > 65535 {
+				return incomplete
+			}
+			return nil
+		}
+		if backend := item.Spec.DefaultBackend; backend != nil {
+			if err := check(*backend); err != nil {
+				return err
+			}
+		}
+		for _, rule := range item.Spec.Rules {
+			if rule.HTTP == nil || len(rule.HTTP.Paths) == 0 {
+				return incomplete
+			}
+			for _, path := range rule.HTTP.Paths {
+				if err := check(path.Backend); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

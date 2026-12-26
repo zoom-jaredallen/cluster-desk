@@ -134,7 +134,14 @@ func (a *Activity) record(e ActivityEntry) error {
 			a.pending = map[string]ActivityEntry{}
 		}
 		if len(a.pending) >= activityLimit {
-			return errors.New("activity retry buffer full")
+			err := errors.New("activity retry buffer full")
+			log.Printf("activity persistence failed: %v", err)
+			// Preserve independent audit output for observed operations. A
+			// rejected installer start has not been dispatched.
+			if !start {
+				logActivity(e)
+			}
+			return err
 		}
 		key = activityKey(e, deskID())
 		a.pending[key] = e
@@ -161,9 +168,13 @@ func (a *Activity) record(e ActivityEntry) error {
 			return err
 		}
 	}
+	logActivity(e)
+	return err
+}
+
+func logActivity(e ActivityEntry) {
 	b, _ := json.Marshal(e)
 	log.Printf("activity %s", b)
-	return err
 }
 
 // Capture the HTTP decision, including protocol upgrades. Store the registered

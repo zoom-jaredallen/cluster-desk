@@ -226,10 +226,9 @@ func openAccounts(desk *app.Desk) (*accounts.Service, error) {
 	if reset != "" {
 		log.Printf("CLUSTERDESK_RESET_ADMIN is set. Remove it after resetting the password for %q.", reset)
 	}
-	// Deliberate: reading pod logs proves deployment access. The token is
-	// single use, expires in 30 minutes and is only printed while setup is open.
+	// Only the operator's private setup-code invocation may display a credential.
 	if token != "" {
-		log.Printf("Cluster Desk setup token, valid for 30 minutes: %s", token)
+		log.Print("Account setup or reset pending. Run /clusterdesk setup-code in the pod for a one-time link.")
 	}
 	return users, nil
 }

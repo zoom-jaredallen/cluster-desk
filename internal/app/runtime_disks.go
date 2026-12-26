@@ -299,6 +299,13 @@ func (q *runtimeReview) scanDiskConsumers(ctx context.Context, excludedVMUID str
 			if v.PersistentVolumeClaim != nil {
 				used[v.PersistentVolumeClaim.ClaimName] = true
 			}
+			if v.Ephemeral != nil && v.Ephemeral.VolumeClaimTemplate != nil {
+				for _, source := range claimSources(&v.Ephemeral.VolumeClaimTemplate.Spec, q.ns) {
+					if source != "" {
+						used[source] = true
+					}
+				}
+			}
 		}
 	})
 	return used, err

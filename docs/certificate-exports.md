@@ -63,7 +63,7 @@ The server requires a single approved, issued CertificateRequest owned by the se
 
 The process admits two simultaneous operations, 256 outstanding reviews and 60 authorized requests per actor per minute. Each chain is capped at 12 certificates and 256 KiB. It accepts a key up to 32 KiB. Both private formats use AES-256 and PBKDF2 with SHA-256 and 600,000 iterations for key encryption. Files are encoded in process memory. No export endpoint writes a temporary file. The browser clears the form and revokes its object URL. Process memory, browser password managers and downloaded files remain under their respective operators' control.
 
-Activity records authorization before transmission. A failed durable start blocks private bytes. A later entry distinguishes server transmission, interruption or unknown completion. If only authorization survived, treat the transfer as unknown. Activity retains the newest 500 entries. Forward sanitized audit events to protected storage for longer retention. Check ingress security logs for requests denied before route dispatch.
+Activity records authorization before transmission. A failed durable start blocks private bytes. A later entry distinguishes server transmission, interruption or unknown completion. If only authorization survived, treat the transfer as unknown. The [Activity retention policy](managed-ingress.md#activity-and-rollback) keeps up to 10,000 database entries within the configured age limit after cleanup. Legacy JSON history keeps 500. Forward sanitized audit events to protected storage for longer retention. Check ingress security logs for requests denied before route dispatch.
 
 ### Privilege boundary
 

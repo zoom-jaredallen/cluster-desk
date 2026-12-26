@@ -61,13 +61,24 @@ func longhornInt(raw map[string]any, path ...string) *int {
 
 func longhornCondition(raw map[string]any, condition string, path ...string) string {
 	items, _, _ := unstructured.NestedSlice(raw, path...)
+	result := ""
 	for _, item := range items {
 		fields, ok := item.(map[string]any)
-		if ok && longhornString(fields, "type") == condition {
-			return longhornEnum(longhornString(fields, "status"), "Unknown", "True", "False")
+		if !ok || longhornString(fields, "type") == "" {
+			return "Unknown"
+		}
+		if longhornString(fields, "type") == condition {
+			value := longhornEnum(longhornString(fields, "status"), "Unknown", "True", "False")
+			if result != "" && result != value {
+				return "Unknown"
+			}
+			result = value
 		}
 	}
-	return "Unknown"
+	if result == "" {
+		return "Unknown"
+	}
+	return result
 }
 
 func projectLonghornVolume(item *unstructured.Unstructured) client.LonghornVolume {
@@ -241,12 +252,17 @@ func projectLonghornDisk(node *unstructured.Unstructured, name string, status ma
 	allowed, diskConfigured, _ := unstructured.NestedBool(spec, "allowScheduling")
 	nodeAllowed, nodeConfigured, _ := unstructured.NestedBool(node.Object, "spec", "allowScheduling")
 	schedulable := longhornCondition(status, "Schedulable", "conditions")
-	if diskConfigured && !allowed || nodeConfigured && !nodeAllowed || longhornCondition(node.Object, "Schedulable", "status", "conditions") == "False" {
+	ready := longhornCondition(status, "Ready", "conditions")
+	nodeReady := longhornCondition(node.Object, "Ready", "status", "conditions")
+	nodeSchedulable := longhornCondition(node.Object, "Schedulable", "status", "conditions")
+	if diskConfigured && !allowed || nodeConfigured && !nodeAllowed || nodeSchedulable == "False" || nodeReady == "False" || ready == "False" {
 		schedulable = "False"
+	} else if schedulable == "True" && (!diskConfigured || !nodeConfigured || nodeSchedulable != "True" || nodeReady != "True" || ready != "True") {
+		schedulable = "Unknown"
 	}
 	return client.LonghornDisk{
 		Node: node.GetName(), Name: name, Zone: longhornName(node.Object, "status", "zone"),
-		Ready: longhornCondition(status, "Ready", "conditions"), Schedulable: schedulable,
+		Ready: ready, Schedulable: schedulable,
 		CapacityBytes: longhornInt(status, "storageMaximum"), AvailableBytes: longhornInt(status, "storageAvailable"),
 		ScheduledBytes: longhornInt(status, "storageScheduled"), ReservedBytes: longhornInt(spec, "storageReserved"),
 	}
@@ -254,13 +270,18 @@ func projectLonghornDisk(node *unstructured.Unstructured, name string, status ma
 
 func (q longhornRequest) capacity() *client.LonghornCapacity {
 	report := &client.LonghornCapacity{Disks: []client.LonghornDisk{}}
+	incomplete := false
 	err := q.list(longhornNodes, "", func(item *unstructured.Unstructured) error {
 		specs, _, _ := unstructured.NestedMap(item.Object, "spec", "disks")
 		statuses, _, _ := unstructured.NestedMap(item.Object, "status", "diskStatus")
+		if specs == nil || statuses == nil {
+			incomplete = true
+		}
 		// Disk capacity is reported only for disks still present in the desired
 		// configuration. Include disks awaiting their first observation.
 		for name, raw := range specs {
 			if name == "" || len(validation.IsValidLabelValue(name)) != 0 {
+				incomplete = true
 				continue
 			}
 			if len(report.Disks) == longhornMaxPages*longhornPageSize {
@@ -268,7 +289,14 @@ func (q longhornRequest) capacity() *client.LonghornCapacity {
 			}
 			spec, _ := raw.(map[string]any)
 			status, _ := statuses[name].(map[string]any)
-			report.Disks = append(report.Disks, projectLonghornDisk(item, name, status, spec))
+			disk := projectLonghornDisk(item, name, status, spec)
+			if !validDiskCapacity(disk) {
+				incomplete = true
+				if disk.Schedulable == "True" {
+					disk.Schedulable = "Unknown"
+				}
+			}
+			report.Disks = append(report.Disks, disk)
 		}
 		return nil
 	})
@@ -279,16 +307,25 @@ func (q longhornRequest) capacity() *client.LonghornCapacity {
 		}
 		return cmp.Compare(a.Name, b.Name)
 	})
-	if err == nil && len(report.Disks) > 0 {
+	if err == nil && incomplete {
+		report.State, report.Message = "partial", "Some nodes have incomplete disk observations."
+	} else if err == nil && len(report.Disks) > 0 {
 		report.CapacityBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.CapacityBytes })
 		report.AvailableBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.AvailableBytes })
 		report.ReservedBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.ReservedBytes })
 		report.ScheduledBytes = sumLonghornDisks(report.Disks, func(d client.LonghornDisk) *int { return d.ScheduledBytes })
 		if report.CapacityBytes == nil || report.AvailableBytes == nil || report.ReservedBytes == nil || report.ScheduledBytes == nil {
+			report.CapacityBytes, report.AvailableBytes, report.ReservedBytes, report.ScheduledBytes = nil, nil, nil, nil
 			report.State, report.Message = "partial", "Some disks have incomplete capacity observations."
 		}
 	}
 	return report
+}
+
+// Over-provisioning can put scheduled bytes above physical capacity.
+func validDiskCapacity(d client.LonghornDisk) bool {
+	return d.CapacityBytes != nil && d.AvailableBytes != nil && d.ScheduledBytes != nil && d.ReservedBytes != nil &&
+		*d.AvailableBytes <= *d.CapacityBytes && *d.ReservedBytes <= *d.CapacityBytes
 }
 
 func sumLonghornDisks(disks []client.LonghornDisk, value func(client.LonghornDisk) *int) *int {
