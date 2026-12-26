@@ -2,6 +2,7 @@ package gitvm
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -122,6 +123,8 @@ func TestWorkloadProposalDirectResource(t *testing.T) {
 		switch p {
 		case "apps/kustomization.yaml":
 			return k, nil
+		case "apps/other.yaml":
+			return "apiVersion: v1\nkind: Service\nmetadata: {name: notes, namespace: lab}", nil
 		case "apps/" + file:
 			return proposalSource, nil
 		default:
@@ -131,7 +134,7 @@ func TestWorkloadProposalDirectResource(t *testing.T) {
 	}
 	edit := imageEdit()
 	change, err := edit.Plan(read, "apps", file)
-	if err != nil || change.Path != "apps/"+file || reads != 2 {
+	if err != nil || change.Path != "apps/"+file || reads != 3 {
 		t.Fatal("direct declaration not resolved", err)
 	}
 	for _, other := range []string{"../file.yaml", "/notes.yaml", "app/notes.json", "app//notes.yml", "app/../notes.yaml", "https://example.org/app.yaml"} {
@@ -139,7 +142,7 @@ func TestWorkloadProposalDirectResource(t *testing.T) {
 			t.Fatal("unsafe path", other)
 		}
 	}
-	if _, err := edit.Plan(read, "../root", file); err == nil || reads != 2 {
+	if _, err := edit.Plan(read, "../root", file); err == nil || reads != 3 {
 		t.Fatal("read outside configured path")
 	}
 	for _, bad := range []string{
@@ -192,6 +195,60 @@ func TestWorkloadProposalOpaqueReadFailures(t *testing.T) {
 		}
 		if c, err := imageEdit().Plan(read, ".", "app.yaml"); err == nil || strings.Contains(err.Error(), "PRIVATE") || c != (Change{}) {
 			t.Error("provider message escaped at", stage)
+		}
+	}
+}
+
+func TestWorkloadProposalRequiresUniqueDeclaration(t *testing.T) {
+	for _, sibling := range []string{
+		proposalSource,
+		strings.Replace(proposalSource, "namespace: lab", "labels: {}", 1),
+		strings.Replace(proposalSource, "name: notes", "Name: notes", 1),
+		"kind: List\nitems: []",
+		"kind: DeploymentList\nitems: []",
+		"kind: ConfigMap\n---\n" + proposalSource,
+		"unreadable",
+	} {
+		read := func(p string) (string, error) {
+			switch p {
+			case "kustomization.yaml":
+				return "resources: [app.yaml, sibling.yaml]", nil
+			case "app.yaml":
+				return proposalSource, nil
+			case "sibling.yaml":
+				if sibling != "unreadable" {
+					return sibling, nil
+				}
+			}
+			return "", errors.New("PRIVATE")
+		}
+		if c, err := imageEdit().Plan(read, ".", "app.yaml"); err == nil || c != (Change{}) || strings.Contains(err.Error(), "PRIVATE") {
+			t.Errorf("uncertain sibling accepted or leaked")
+		}
+	}
+	reads := 0
+	read := func(p string) (string, error) {
+		reads++
+		if p != "kustomization.yaml" {
+			return proposalSource, nil
+		}
+		index := "resources:\n- app.yaml\n"
+		for i := 0; i < 32; i++ {
+			index += fmt.Sprintf("- app-%d.yaml\n", i)
+		}
+		return index, nil
+	}
+	if _, err := imageEdit().Plan(read, ".", "app.yaml"); err == nil || reads != 1 {
+		t.Fatal("oversized resource set triggered file reads")
+	}
+}
+
+func TestWorkloadProposalRepositoryLimit(t *testing.T) {
+	for _, n := range []int{255, 256} {
+		edit := imageEdit()
+		edit.NextImage = "registry.example:5000/" + strings.Repeat("a", n) + "@sha256:" + strings.Repeat("a", 64)
+		if _, err := edit.Change("notes.yaml", proposalSource); (err == nil) != (n == 255) {
+			t.Errorf("repository length %d: %v", n, err)
 		}
 	}
 }

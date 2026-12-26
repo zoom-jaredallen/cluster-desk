@@ -54,7 +54,7 @@ func workloadReference(image string, requireDigest bool) bool {
 		}
 		repo = rest
 	}
-	return workloadRepo.MatchString(repo)
+	return len(repo) <= 255 && workloadRepo.MatchString(repo)
 }
 
 func workloadPath(file string) bool {
@@ -68,8 +68,8 @@ func localWorkloadRef(file string) bool {
 	return workloadPath(file) && !strings.Contains(dir, ".")
 }
 
-// Plan reads only the direct Kustomization and the server-selected file.
-// read must be fixed to the same reviewed commit for both calls. Nested
+// Plan verifies uniqueness across direct resources before editing the
+// server-selected file. Pin every read to the same reviewed commit. Nested
 // bases and transformations require a separate source resolution workflow.
 func (e WorkloadImageEdit) Plan(read Read, root, file string) (Change, error) {
 	index := path.Join(root, "kustomization.yaml")
@@ -102,7 +102,7 @@ func (e WorkloadImageEdit) Plan(read Read, root, file string) (Change, error) {
 		}
 	}
 	refs := field(k, "resources")
-	if refs.Kind != yaml.SequenceNode {
+	if refs.Kind != yaml.SequenceNode || len(refs.Content) > 32 {
 		return Change{}, errWorkloadSource
 	}
 	seen := map[string]bool{}
@@ -116,11 +116,41 @@ func (e WorkloadImageEdit) Plan(read Read, root, file string) (Change, error) {
 	if !seen[file] {
 		return Change{}, errWorkloadSource
 	}
+	// Fail closed on unreadable siblings, ambiguous namespaces, resource
+	// lists and documents whose identity cannot be established.
+	for _, entry := range refs.Content {
+		p := strings.TrimPrefix(entry.Value, "./")
+		if p == file {
+			continue
+		}
+		content, err := read(path.Join(root, p))
+		if err != nil {
+			return Change{}, workloadReadError(err)
+		}
+		doc, err := workloadDocument(content)
+		if err != nil || !e.distinctResource(doc) {
+			return Change{}, errWorkloadSource
+		}
+	}
 	source, err := read(target)
 	if err != nil {
 		return Change{}, workloadReadError(err)
 	}
 	return e.Change(target, source)
+}
+
+func (e WorkloadImageEdit) distinctResource(doc *yaml.Node) bool {
+	kind := workloadField(doc, "kind")
+	if kind.Tag != "!!str" || kind.Value == "" || strings.HasSuffix(strings.ToLower(kind.Value), "list") || workloadHas(doc, "items") {
+		return false
+	}
+	if !strings.EqualFold(kind.Value, "Deployment") {
+		return true
+	}
+	meta := workloadField(doc, "metadata")
+	name, ns := workloadField(meta, "name"), workloadField(meta, "namespace")
+	return name.Tag == "!!str" && ns.Tag == "!!str" && len(validation.IsDNS1123Subdomain(name.Value)) == 0 &&
+		len(validation.IsDNS1123Label(ns.Value)) == 0 && (name.Value != e.Name || ns.Value != e.Namespace)
 }
 
 func workloadReadError(err error) error {
