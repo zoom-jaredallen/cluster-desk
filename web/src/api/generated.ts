@@ -4113,3 +4113,71 @@ export type ImageResolution = {
   warnings: Array<string>;
   compatibleNodes?: number;
 };
+
+export type ImageEnvironmentRef = {
+  name: string;
+  kind: string;
+  source: string;
+  key: string;
+};
+
+export type ImageClaimMount = {
+  claim: string;
+  mountPath: string;
+  readOnly: boolean;
+};
+
+export type ImageHTTPProbe = {
+  path: string;
+  port: number;
+  initialDelaySeconds: number;
+  periodSeconds: number;
+};
+
+export type ImageDeploymentDraftV1 = {
+  name: string;
+  namespace: string;
+  image: string;
+  selection?: ImageSelection;
+  architecture?: string;
+  pullSecret?: string;
+  replicas: number;
+  cpuRequest: string;
+  memoryRequest: string;
+  cpuLimit?: string;
+  memoryLimit?: string;
+  environment: Array<ImageEnvironmentRef>;
+  mounts: Array<ImageClaimMount>;
+  ports: Array<number>;
+  servicePort?: number;
+  targetPort?: number;
+  readiness?: ImageHTTPProbe;
+  liveness?: ImageHTTPProbe;
+  command?: Array<string>;
+  args?: Array<string>;
+};
+
+export type ImageDeploymentInput = {
+  draft: ImageDeploymentDraftV1;
+  action: string;
+  requestId: string;
+  reviewId?: string;
+  confirm?: string;
+};
+
+export type ImageDeploymentResult = {
+  state: string;
+  requestId: string;
+  namespace: string;
+  name: string;
+  message: string;
+  reviewId?: string;
+  expiresAt?: string;
+  warnings?: Array<string>;
+  effects?: Array<string>;
+  deploymentUID?: string;
+  serviceUID?: string;
+  readyReplicas?: number;
+  readyEndpoints?: number;
+  nextAction?: string;
+};

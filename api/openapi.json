@@ -11968,6 +11968,148 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/image-deployments/review": {
+      "post": {
+        "operationId": "reviewImageDeployment",
+        "description": "Review a digest-pinned application and optional private Service.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review a digest-pinned application and optional private Service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDeploymentResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageDeploymentInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/image-deployments/apply": {
+      "post": {
+        "operationId": "applyImageDeployment",
+        "description": "Apply a digest-pinned application and optional private Service.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Apply a digest-pinned application and optional private Service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDeploymentResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageDeploymentInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/image-deployments/{requestId}": {
+      "get": {
+        "operationId": "imageDeploymentProgress",
+        "description": "Read the verified state of a previous image deployment operation.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the verified state of a previous image deployment operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDeploymentResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -28448,6 +28590,247 @@
           },
           "compatibleNodes": {
             "type": "integer"
+          }
+        }
+      },
+      "ImageEnvironmentRef": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "source",
+          "key"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageClaimMount": {
+        "type": "object",
+        "required": [
+          "claim",
+          "mountPath",
+          "readOnly"
+        ],
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "mountPath": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ImageHTTPProbe": {
+        "type": "object",
+        "required": [
+          "path",
+          "port",
+          "initialDelaySeconds",
+          "periodSeconds"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "initialDelaySeconds": {
+            "type": "integer"
+          },
+          "periodSeconds": {
+            "type": "integer"
+          }
+        }
+      },
+      "ImageDeploymentDraftV1": {
+        "type": "object",
+        "required": [
+          "name",
+          "namespace",
+          "image",
+          "replicas",
+          "cpuRequest",
+          "memoryRequest",
+          "environment",
+          "mounts",
+          "ports"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/ImageSelection"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "pullSecret": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "integer"
+          },
+          "cpuRequest": {
+            "type": "string"
+          },
+          "memoryRequest": {
+            "type": "string"
+          },
+          "cpuLimit": {
+            "type": "string"
+          },
+          "memoryLimit": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageEnvironmentRef"
+            }
+          },
+          "mounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImageClaimMount"
+            }
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "servicePort": {
+            "type": "integer"
+          },
+          "targetPort": {
+            "type": "integer"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/ImageHTTPProbe"
+          },
+          "liveness": {
+            "$ref": "#/components/schemas/ImageHTTPProbe"
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ImageDeploymentInput": {
+        "type": "object",
+        "required": [
+          "draft",
+          "action",
+          "requestId"
+        ],
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/ImageDeploymentDraftV1"
+          },
+          "action": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "ImageDeploymentResult": {
+        "type": "object",
+        "required": [
+          "state",
+          "requestId",
+          "namespace",
+          "name",
+          "message"
+        ],
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deploymentUID": {
+            "type": "string"
+          },
+          "serviceUID": {
+            "type": "string"
+          },
+          "readyReplicas": {
+            "type": "integer"
+          },
+          "readyEndpoints": {
+            "type": "integer"
+          },
+          "nextAction": {
+            "type": "string"
           }
         }
       }

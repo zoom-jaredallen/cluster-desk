@@ -4114,3 +4114,71 @@ type ImageResolution struct {
 	Warnings        []string `json:"warnings"`
 	CompatibleNodes *int     `json:"compatibleNodes,omitempty"`
 }
+
+type ImageEnvironmentRef struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Source string `json:"source"`
+	Key    string `json:"key"`
+}
+
+type ImageClaimMount struct {
+	Claim     string `json:"claim"`
+	MountPath string `json:"mountPath"`
+	ReadOnly  bool   `json:"readOnly"`
+}
+
+type ImageHTTPProbe struct {
+	Path                string `json:"path"`
+	Port                int    `json:"port"`
+	InitialDelaySeconds int    `json:"initialDelaySeconds"`
+	PeriodSeconds       int    `json:"periodSeconds"`
+}
+
+type ImageDeploymentDraftV1 struct {
+	Name          string                `json:"name"`
+	Namespace     string                `json:"namespace"`
+	Image         string                `json:"image"`
+	Selection     *ImageSelection       `json:"selection,omitempty"`
+	Architecture  string                `json:"architecture,omitempty"`
+	PullSecret    string                `json:"pullSecret,omitempty"`
+	Replicas      int                   `json:"replicas"`
+	CPURequest    string                `json:"cpuRequest"`
+	MemoryRequest string                `json:"memoryRequest"`
+	CPULimit      string                `json:"cpuLimit,omitempty"`
+	MemoryLimit   string                `json:"memoryLimit,omitempty"`
+	Environment   []ImageEnvironmentRef `json:"environment"`
+	Mounts        []ImageClaimMount     `json:"mounts"`
+	Ports         []int                 `json:"ports"`
+	ServicePort   *int                  `json:"servicePort,omitempty"`
+	TargetPort    *int                  `json:"targetPort,omitempty"`
+	Readiness     *ImageHTTPProbe       `json:"readiness,omitempty"`
+	Liveness      *ImageHTTPProbe       `json:"liveness,omitempty"`
+	Command       []string              `json:"command,omitempty"`
+	Args          []string              `json:"args,omitempty"`
+}
+
+type ImageDeploymentInput struct {
+	Draft     ImageDeploymentDraftV1 `json:"draft"`
+	Action    string                 `json:"action"`
+	RequestId string                 `json:"requestId"`
+	ReviewId  string                 `json:"reviewId,omitempty"`
+	Confirm   string                 `json:"confirm,omitempty"`
+}
+
+type ImageDeploymentResult struct {
+	State          string   `json:"state"`
+	RequestId      string   `json:"requestId"`
+	Namespace      string   `json:"namespace"`
+	Name           string   `json:"name"`
+	Message        string   `json:"message"`
+	ReviewId       string   `json:"reviewId,omitempty"`
+	ExpiresAt      string   `json:"expiresAt,omitempty"`
+	Warnings       []string `json:"warnings,omitempty"`
+	Effects        []string `json:"effects,omitempty"`
+	DeploymentUID  string   `json:"deploymentUID,omitempty"`
+	ServiceUID     string   `json:"serviceUID,omitempty"`
+	ReadyReplicas  *int     `json:"readyReplicas,omitempty"`
+	ReadyEndpoints *int     `json:"readyEndpoints,omitempty"`
+	NextAction     string   `json:"nextAction,omitempty"`
+}
