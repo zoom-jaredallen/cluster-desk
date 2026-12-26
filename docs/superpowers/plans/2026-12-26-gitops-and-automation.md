@@ -13,10 +13,10 @@
 ## Development checkpoint · 27 December 2026 AEDT
 
 The local branch `codex/milestone-3-gitops-automation` starts from `0e85a30`.
-[Compare the three interactive designs](../../development/gitops-automation/README.md)
-before choosing a production workflow. The proposed sequence starts in the
-Deployment inspector, compares the field in Git at review and shows delivery
-events after submission. The studies run on synthetic data.
+The owner selected a [comparison-first study](../../development/gitops-automation/README.md)
+that keeps one workload visible from image selection through delivery.
+Use the revised mock to check the interaction before production work.
+The independent CPU policy editor remains a separate task.
 
 - **F4-A and F4-B, partial.** `WorkloadImageEdit.Plan` checks the selected
   file and its siblings within one plain Kustomization of up to 32 direct

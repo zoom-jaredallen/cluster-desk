@@ -11,8 +11,10 @@ Resume on `codex/milestone-3-gitops-automation` in the separate
 `cluster-desk-m3` worktree. The integrated starting point `60514bc`
 includes main through `5a81c81`. See the
 [development checkpoint](docs/superpowers/plans/2026-12-26-gitops-and-automation.md#development-checkpoint--27-december-2026-aedt)
-for tested helpers and limits. Open the [three interactive studies](docs/development/gitops-automation/index.html)
-and agree on a design before building the production UI. Next, connect
+for tested helpers and limits. The owner selected a running-versus-proposed comparison focused on one
+image change, with no decorative icons. Review the
+[revised mock](docs/development/gitops-automation/compare.html) and
+[recovery checks](docs/development/gitops-automation/README.md) before production UI. Next, connect
 read-only source and autoscaling evidence. No draft or policy writes are
 enabled. All agent commits are integrated locally and their temporary
 worktrees are removed. The following snapshot describes main.

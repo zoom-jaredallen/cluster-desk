@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fieldnotes · Image change · Cluster Desk</title>
+  <link rel="stylesheet" href="../apps-redesign/theme.css">
+  <link rel="stylesheet" href="compare.css">
+  <script defer src="compare-state.js"></script>
+  <script defer src="compare.js"></script>
+</head>
+<body>
+  <header><div class="frame">
+    <div class="brand"><strong>Cluster Desk</strong><span>Workloads</span></div>
+    <div class="tools">
+      <button data-do="theme">Dark mode</button>
+      <button data-do="study">Offline study</button>
+    </div>
+  </div></header>
+  <main class="frame">
+    <div class="identity">
+      <div><h1>Fieldnotes</h1><p>Garden lab <span> / </span> garden <span> / </span> web</p></div>
+      <div id="observed"></div>
+    </div>
+    <div class="workspace">
+      <div class="work">
+        <div id="decision"></div>
+        <div id="details"></div>
+      </div>
+      <aside id="context" aria-label="Workload evidence"></aside>
+      <div id="actions"></div>
+    </div>
+  </main>
+  <footer class="frame" id="sim" aria-label="Simulation controls"></footer>
+  <dialog aria-labelledby="dialogTitle"></dialog>
+  <div role="status" class="sr" id="announcer"></div>
+</body>
+</html>

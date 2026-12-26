@@ -39,8 +39,8 @@ const examples = [
   'Start with delivery status. Follow a change from review through reconciliation to healthy endpoints.',
 ]
 function comparison() {
-  return `<div class="title"><div><h1>GitOps and automation</h1><p>Compare three ways to update an image while an autoscaler controls replicas.</p></div></div>
-  <section class="surface"><h2>Try the same change in each design</h2>
+  return `<div class="title"><div><h1>GitOps and automation</h1><p>Compare the running and proposed images, then follow one change through delivery.</p></div><a class="btn" href="compare.html">Open revised comparison</a></div>
+  <section class="surface"><h2>Original design studies</h2>
   <p>Update <b>garden/fieldnotes</b> to 1.8. Find the CPU target, explain why only six replicas fit and review the exact digest. Simulate a new commit on main, recover the draft and confirm that a merge alone leaves the rollout pending.</p>
   <p>Use <b>Next event</b> to play the simulated GitHub and Flux observations. Try a failed rollout or check the independent CPU policy for <b>garden/thumbnailer</b>. Reset clears the simulation.</p>
   <div class="comparison">${Object.entries(names)
