@@ -22,6 +22,11 @@ func horizontalFixture() (horizontalScalingEvidence, auto.HorizontalPodAutoscale
 		target:       client.CapacityTarget{Kind: "Deployment", Name: "web", UID: "deployment", ResourceVersion: "1"},
 		policies:     diagnosticList[auto.HorizontalPodAutoscaler]{state: "available", items: []auto.HorizontalPodAutoscaler{}},
 		metricsState: "available",
+		pods: diagnosticList[core.Pod]{state: "available", items: []core.Pod{{
+			ObjectMeta: meta.ObjectMeta{Namespace: "lab", Name: "web-1", UID: "pod", ResourceVersion: "2"},
+			Spec:       *d.Spec.Template.Spec.DeepCopy(),
+			Status:     core.PodStatus{Phase: core.PodRunning},
+		}}},
 	}
 	minimum, cpu := int32(2), int32(70)
 	h := auto.HorizontalPodAutoscaler{
@@ -252,5 +257,60 @@ func TestHorizontalScalingRequests(t *testing.T) {
 	pod.Containers[1].Resources.Requests = core.ResourceList{core.ResourceCPU: resource.MustParse("0")}
 	if e.checkCPUPolicy(nil, &h.Spec) == nil {
 		t.Fatal("accepted zero CPU request")
+	}
+}
+
+func TestHorizontalScalingK3sOwnership(t *testing.T) {
+	for _, key := range []string{"helm.cattle.io/chart", "objectset.rio.cattle.io/id"} {
+		for _, obj := range []string{"Deployment", "HorizontalPodAutoscaler"} {
+			t.Run(key+"/"+obj, func(t *testing.T) {
+				e, h, id := horizontalFixture()
+				if obj == "Deployment" {
+					e.deployment.Annotations = map[string]string{key: "chart"}
+					if e.checkCPUPolicy(nil, &h.Spec) == nil {
+						t.Error("allowed policy creation on a managed Deployment")
+					}
+				} else {
+					h.Labels = map[string]string{key: "chart"}
+				}
+				e.policies.items = append(e.policies.items, h)
+				if e.checkCPUPolicy(&id, &h.Spec) == nil || e.checkCPUPolicy(&id, nil) == nil {
+					t.Error("allowed a change to a managed target")
+				}
+			})
+		}
+	}
+}
+
+func TestHorizontalScalingLiveRequests(t *testing.T) {
+	for name, adjust := range map[string]func(*horizontalScalingEvidence){
+		"unavailable": func(e *horizontalScalingEvidence) { e.pods.state = "denied" },
+		"empty":       func(e *horizontalScalingEvidence) { e.pods.items = nil },
+		"foreign":     func(e *horizontalScalingEvidence) { e.pods.items[0].Namespace = "other" },
+		"injected": func(e *horizontalScalingEvidence) {
+			s := &e.pods.items[0].Spec
+			s.Containers = append(s.Containers, core.Container{Name: "proxy"})
+		},
+		"previous ReplicaSet": func(e *horizontalScalingEvidence) {
+			old := e.pods.items[0].DeepCopy()
+			old.Name, old.UID = "web-old", "older"
+			old.Spec.Containers[0].Resources.Requests = nil
+			e.pods.items = append(e.pods.items, *old)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, h, id := horizontalFixture()
+			adjust(&e)
+			if e.checkCPUPolicy(nil, &h.Spec) == nil {
+				t.Error("allowed create with uncertain Pod requests")
+			}
+			e.policies.items = append(e.policies.items, h)
+			if e.checkCPUPolicy(&id, &h.Spec) == nil {
+				t.Error("allowed edit with uncertain Pod requests")
+			}
+			if err := e.checkCPUPolicy(&id, nil); err != nil {
+				t.Error("could not remove policy", err)
+			}
+		})
 	}
 }

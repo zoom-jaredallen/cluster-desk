@@ -58,14 +58,21 @@ func coreOwner(cm *core.ConfigMap) string {
 	if owner := pkiOwner(cm); owner != "Direct" {
 		return owner
 	}
-	for _, fields := range []map[string]string{cm.Labels, cm.Annotations} {
+	if k3sManaged(cm.ObjectMeta) {
+		return "External"
+	}
+	return "Direct"
+}
+
+func k3sManaged(m meta.ObjectMeta) bool {
+	for _, fields := range []map[string]string{m.Labels, m.Annotations} {
 		for key := range fields {
 			if strings.HasPrefix(key, "helm.cattle.io/") || strings.HasPrefix(key, "objectset.rio.cattle.io/") {
-				return "External"
+				return true
 			}
 		}
 	}
-	return "Direct"
+	return false
 }
 
 func readCore(ctx context.Context, c *kube.Clients, b DNSBinding) (coreState, error) {

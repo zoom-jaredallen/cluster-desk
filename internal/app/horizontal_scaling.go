@@ -19,6 +19,9 @@ type horizontalScalingEvidence struct {
 	deployment   *apps.Deployment
 	policies     diagnosticList[auto.HorizontalPodAutoscaler]
 	metricsState string
+	// The metrics collector must include all eligible live Pods for this
+	// target, including older ReplicaSets and admission-injected containers.
+	pods diagnosticList[core.Pod]
 }
 
 func horizontalIdentity(obj meta.Object, namespace, kind string, reviewed client.CapacityTarget) bool {
@@ -97,7 +100,7 @@ func (e horizontalScalingEvidence) checkCPUPolicy(reviewed *client.CapacityTarge
 	if err != nil {
 		return err
 	}
-	if len(e.deployment.OwnerReferences) != 0 || externallyManaged(e.deployment.ObjectMeta) {
+	if len(e.deployment.OwnerReferences) != 0 || externallyManaged(e.deployment.ObjectMeta) || k3sManaged(e.deployment.ObjectMeta) {
 		return kube.E(409, "This Deployment has an external owner. Change its scaling policy at the source.")
 	}
 	if reviewed == nil {
@@ -111,7 +114,7 @@ func (e horizontalScalingEvidence) checkCPUPolicy(reviewed *client.CapacityTarge
 		if current == nil || !horizontalIdentity(current, e.namespace, "HorizontalPodAutoscaler", *reviewed) {
 			return kube.E(409, "The autoscaler identity or revision changed. Review the current policy.")
 		}
-		if len(current.OwnerReferences) != 0 || externallyManaged(current.ObjectMeta) {
+		if len(current.OwnerReferences) != 0 || externallyManaged(current.ObjectMeta) || k3sManaged(current.ObjectMeta) {
 			return kube.E(409, "This autoscaler has an external owner. Change it at the source.")
 		}
 		if current.Spec.ScaleTargetRef.Kind != "Deployment" {
@@ -130,19 +133,22 @@ func (e horizontalScalingEvidence) checkCPUPolicy(reviewed *client.CapacityTarge
 	if !simpleCPUScaling(proposed) {
 		return kube.E(400, "Choose positive CPU utilization and 1–1000 replicas with the minimum no greater than the maximum.")
 	}
-	pod := &e.deployment.Spec.Template.Spec
-	if len(pod.Containers) == 0 {
-		return kube.E(409, "The Deployment has no regular containers. Check its Pod template.")
+	if err := checkHorizontalRequests(&e.deployment.Spec.Template.Spec); err != nil {
+		return err
 	}
-	for i := range pod.Containers {
-		if pod.Containers[i].Resources.Requests.Cpu().Sign() <= 0 {
-			return kube.E(409, "Set a positive CPU request on every regular container before enabling autoscaling.")
+	if e.pods.state == "denied" {
+		return kube.E(403, "Pod access denied. Cannot verify CPU requests.")
+	}
+	if e.pods.state != "available" || len(e.pods.items) == 0 || len(e.pods.items) > diagnosticPages*diagnosticPageSize {
+		return kube.E(409, "Check running Pod coverage before enabling autoscaling.")
+	}
+	for i := range e.pods.items {
+		pod := &e.pods.items[i]
+		if !diagnosticIdentity(pod, e.namespace, "") || pod.DeletionTimestamp != nil || pod.Status.Phase != core.PodRunning {
+			return kube.E(409, "Pod identity or state changed. Refresh and review again.")
 		}
-	}
-	for i := range pod.InitContainers {
-		c := &pod.InitContainers[i]
-		if c.RestartPolicy != nil && *c.RestartPolicy == core.ContainerRestartPolicyAlways && c.Resources.Requests.Cpu().Sign() <= 0 {
-			return kube.E(409, "Set a positive CPU request on every restartable init container before enabling autoscaling.")
+		if err := checkHorizontalRequests(&pod.Spec); err != nil {
+			return err
 		}
 	}
 	switch e.metricsState {
@@ -157,6 +163,24 @@ func (e horizontalScalingEvidence) checkCPUPolicy(reviewed *client.CapacityTarge
 	default:
 		return kube.E(503, "Pod CPU metrics are unavailable. Check Metrics Server and retry.")
 	}
+}
+
+func checkHorizontalRequests(pod *core.PodSpec) error {
+	if len(pod.Containers) == 0 {
+		return kube.E(409, "The Pod specification has no regular containers.")
+	}
+	for i := range pod.Containers {
+		if pod.Containers[i].Resources.Requests.Cpu().Sign() <= 0 {
+			return kube.E(409, "Set a positive CPU request on every regular container before enabling autoscaling.")
+		}
+	}
+	for i := range pod.InitContainers {
+		c := &pod.InitContainers[i]
+		if c.RestartPolicy != nil && *c.RestartPolicy == core.ContainerRestartPolicyAlways && c.Resources.Requests.Cpu().Sign() <= 0 {
+			return kube.E(409, "Set a positive CPU request on every restartable init container before enabling autoscaling.")
+		}
+	}
+	return nil
 }
 
 func simpleCPUScaling(spec *auto.HorizontalPodAutoscalerSpec) bool {
