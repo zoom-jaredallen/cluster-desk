@@ -12,7 +12,9 @@ The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plan
 
 **Ingress.** Health, readiness, the root page and session discovery returned HTTP 200. Setup stayed closed. Inventory, template and namespace registry reads returned HTTP 401 without a session. Chrome loaded and reloaded the protected deployment route at 390 px in dark mode and 1440 px in light mode. Both showed sign-in. Tab moved from username to password. There was no page overflow, failed request, console error or page exception. The served application and deployment JavaScript and CSS matched the local build byte for byte.
 
-**Scope.** This rollout record covers public ingress and signed-out protection. It does not establish an authenticated installation, recovery through Marketplace or two-hour endurance on this build. The previous endurance results below apply only to their stated builds. Kubelab was outside this rollout.
+**Authenticated follow-up.** After the main rollout record, a separate read-only Chrome session signed in through the Pi5 ingress and checked the same application asset. It exercised Dashboard, refresh, scoped and all-namespace Workloads, reconnect, Marketplace Discover and installed resource viewers. The new deployment view survived reload on desktop (1440 px) and phone (390 px). Editing the draft from one replica to two in Advanced YAML carried the count back to Guided. Images and Private templates opened in both layouts. The session recorded 56 successful API reads, zero blocked requests, zero HTTP errors and zero browser errors. Only password sign-in and same-origin GETs were permitted. No workload was submitted.
+
+**Scope.** These checks do not establish an authenticated installation, recovery through Marketplace or two-hour endurance on this build. The previous endurance results below apply only to their stated builds. Kubelab was outside this rollout.
 
 ## 1.5 RC98 mixed-architecture qualification
 
