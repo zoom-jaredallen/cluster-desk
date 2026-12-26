@@ -15627,8 +15627,10 @@ test("image-deployment advanced YAML, image-registry drift and private-templates
     await page.setViewportSize({width:1280,height:900});
   }
   await layouts("guided");
+  await page.emulateMedia({colorScheme:"dark"});
   await click("Advanced YAML");
   await layouts("advanced");
+  await page.emulateMedia({colorScheme:"light"});
   const editor=ui.getByRole("textbox",{name:"Deployment YAML"});
   const yaml=await editor.inputValue();
   await editor.fill(yaml.replace("replicas: 1","replicas: 2"));

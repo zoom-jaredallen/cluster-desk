@@ -13,7 +13,7 @@ import type {
   ImageTags,
 } from "./api/generated";
 import { useData } from "./use-data";
-import { parseReference } from "./image-deployment";
+import { parseReference, higherRelease } from "./image-deployment";
 export function ImageEvidence({ evidence: e }: { evidence?: ImageResolution }) {
   if (!e)
     return (
@@ -194,6 +194,11 @@ export function ImageRegistry({
                   }
                 >
                   {t}
+                  {current?.host === profile.host &&
+                    current.repository === repo &&
+                    higherRelease(current.reference, t) && (
+                      <small>Higher version</small>
+                    )}
                   <ChevronRight size={16} />
                 </button>
               ))}
@@ -216,8 +221,8 @@ export function ImageRegistry({
               </button>
             </div>
             <small>
-              Registry order does not indicate release order. Updates are
-              manual.
+              Only matching numeric versions are compared on this page. Inspect
+              a tag to verify the digest. Updates are manual.
             </small>
           </>
         )}

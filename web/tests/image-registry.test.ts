@@ -15,3 +15,18 @@ test("image-registry preserves ports and immutable references", () => {
   );
   assert.equal(parseReference("https://user@host/path:1"), undefined);
 });
+
+test("image-registry compares only explicit releases in the current tag family", async () => {
+  const { higherRelease } = await import("../src/image-deployment.ts");
+  assert.equal(higherRelease("v1.9.1", "v1.10.0"), true);
+  for (const other of [
+    "v1.9.0",
+    "1.10.0",
+    "v1.9.1",
+    "v1.10.0-rc.1",
+    "stable",
+    "v2.01.0",
+  ])
+    assert.equal(higherRelease("v1.9.1", other), false);
+  assert.equal(higherRelease("latest", "1.2.3"), false);
+});

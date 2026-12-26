@@ -17,6 +17,17 @@ export function parseReference(text: string) {
       reference: match[3] || match[4],
     };
 }
+// OCI tags have no default ordering. Compare only complete numeric releases
+// with the same spelling convention within one repository.
+export function higherRelease(selected: string, candidate: string) {
+  const release = /^(v?)(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+  const a = release.exec(selected),
+    b = release.exec(candidate);
+  if (!a || !b || a[1] !== b[1]) return false;
+  for (let i = 2; i <= 4; i++)
+    if (a[i] !== b[i]) return BigInt(b[i]) > BigInt(a[i]);
+  return false;
+}
 export function imageName(image: string) {
   return image
     .split("/")
