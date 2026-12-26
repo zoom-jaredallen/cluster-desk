@@ -1,0 +1,197 @@
+package gitvm
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+const proposalSource = `# keep the comment and this image ghcr.io/lab/notes:1
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notes, namespace: lab}
+spec:
+  replicas: 2
+  template:
+    spec:
+      initContainers:
+        - name: setup
+          image: ghcr.io/lab/notes:1
+      containers:
+        - name: sidecar
+          image: ghcr.io/lab/notes:1
+        - name: web
+          image:  "ghcr.io/lab/notes:1"  # PRIVATE
+          env: [{name: TOKEN, value: PRIVATE}]
+          unrelatedField: preserve
+`
+
+func imageEdit() WorkloadImageEdit {
+	return WorkloadImageEdit{
+		Namespace: "lab", Name: "notes", Container: "web",
+		ExpectedImage: "ghcr.io/lab/notes:1",
+		NextImage:     "registry.example:5000/apps/notes@sha256:" + strings.Repeat("a", 64),
+	}
+}
+
+func TestWorkloadProposalSingleField(t *testing.T) {
+	edit := imageEdit()
+	for _, base := range []string{
+		proposalSource,
+		strings.TrimSuffix(proposalSource, "\n"),
+		strings.ReplaceAll(proposalSource, "\n", "\r\n"),
+		strings.Replace(proposalSource, "image:  \"ghcr.io/lab/notes:1\"  # PRIVATE", "image:  'ghcr.io/lab/notes:1'  # PRIVATE", 1),
+		strings.Replace(proposalSource, "image:  \"ghcr.io/lab/notes:1\"  # PRIVATE", "image:  ghcr.io/lab/notes:1  # PRIVATE", 1),
+		strings.Replace(proposalSource, "- name: web\n          image:  \"ghcr.io/lab/notes:1\"  # PRIVATE\n          env: [{name: TOKEN, value: PRIVATE}]\n          unrelatedField: preserve", "- {name: web, extension: 'λ', image:  ghcr.io/lab/notes:1, extra: PRIVATE}", 1),
+	} {
+		last := strings.LastIndex(base, edit.ExpectedImage)
+		want := base[:last] + edit.NextImage + base[last+len(edit.ExpectedImage):]
+		change, err := edit.Change("apps/notes.yml", base)
+		if err != nil || change.Path != "apps/notes.yml" || change.Content != want {
+			t.Fatalf("unexpected image edit: %v", err)
+		}
+		if change.Before != "image: "+edit.ExpectedImage || change.After != "image: "+edit.NextImage {
+			t.Fatal("diff includes unrelated fields")
+		}
+		if _, err := edit.Change(change.Path, change.Content); err == nil {
+			t.Fatal("stale edit repeated")
+		}
+	}
+}
+
+func TestWorkloadProposalInvalidTarget(t *testing.T) {
+	for name, adjust := range map[string]func(*WorkloadImageEdit){
+		"namespace":      func(e *WorkloadImageEdit) { e.Namespace = "other" },
+		"name":           func(e *WorkloadImageEdit) { e.Name = "other" },
+		"init":           func(e *WorkloadImageEdit) { e.Container = "setup" },
+		"stale":          func(e *WorkloadImageEdit) { e.ExpectedImage = "ghcr.io/lab/notes:0" },
+		"unpinned":       func(e *WorkloadImageEdit) { e.NextImage = "notes:latest" },
+		"injected":       func(e *WorkloadImageEdit) { e.NextImage += "\n          securityContext: {}" },
+		"tag and digest": func(e *WorkloadImageEdit) { e.NextImage = strings.Replace(e.NextImage, "@", ":latest@", 1) },
+		"nonhex":         func(e *WorkloadImageEdit) { e.NextImage = e.NextImage[:len(e.NextImage)-1] + "g" },
+		"credentials":    func(e *WorkloadImageEdit) { e.NextImage = "PRIVATE@" + e.NextImage },
+		"invalid path":   func(e *WorkloadImageEdit) { e.NextImage = strings.Replace(e.NextImage, "/apps/", "/../", 1) },
+		"invalid port":   func(e *WorkloadImageEdit) { e.NextImage = strings.Replace(e.NextImage, ":5000", ":65536", 1) },
+		"unchanged":      func(e *WorkloadImageEdit) { e.ExpectedImage = e.NextImage },
+	} {
+		t.Run(name, func(t *testing.T) {
+			edit := imageEdit()
+			adjust(&edit)
+			src := proposalSource
+			if name == "unchanged" {
+				src = strings.ReplaceAll(src, imageEdit().ExpectedImage, edit.NextImage)
+			}
+			change, err := edit.Change("apps/notes.yaml", src)
+			if err == nil || change != (Change{}) || strings.Contains(err.Error(), "PRIVATE") {
+				t.Fatal("unsafe target accepted or leaked")
+			}
+		})
+	}
+}
+
+func TestWorkloadProposalRejectAmbiguousSource(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"apps/v1", "apps/v1beta1"}, {"kind: Deployment", "kind: StatefulSet"}, {"namespace: lab", "namespace: other"},
+		{"metadata:", "status: {}\nmetadata:"}, {"name: notes", "uid: stale, name: notes"},
+		{"name: sidecar", "name: web"}, {"name: web", "name: web\n          name: other"},
+		{"name: web", "name: web\n          Image: other"},
+		{"image:  ", "image: other\n          image:  "},
+		{"name: web", "name: &anchor web"}, {"name: web", "name: !!str web"},
+		{"name: web", "name: web\n          <<: {image: other}"},
+		{"image:  \"ghcr.io/lab/notes:1\"", "image: |-\n            ghcr.io/lab/notes:1"},
+		{"image:  \"ghcr.io/lab/notes:1\"", "image:  \"ghcr.io/lab/notes:\\x31\""},
+		{"replicas: 2", "replicas: ${REPLICAS}"}, {"# PRIVATE", `# {"$imagepolicy":"lab:notes"}`},
+		{"preserve\n", "preserve\n---\nkind: Secret\n"}, {"preserve\n", "preserve\n---\n"},
+		{"preserve", strings.Repeat("x", 512<<10)},
+	} {
+		src := strings.Replace(proposalSource, pair[0], pair[1], 1)
+		change, err := imageEdit().Change("apps/notes.yaml", src)
+		if err == nil || change != (Change{}) || strings.Contains(err.Error(), "PRIVATE") {
+			t.Errorf("did not reject unsafe declaration near %q", pair[0])
+		}
+	}
+}
+
+func TestWorkloadProposalDirectResource(t *testing.T) {
+	const file = "app/notes.yaml"
+	const index = "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - ./app/notes.yaml\n  - other.yaml\n"
+	k := index
+	reads := 0
+	read := func(p string) (string, error) {
+		reads++
+		switch p {
+		case "apps/kustomization.yaml":
+			return k, nil
+		case "apps/" + file:
+			return proposalSource, nil
+		default:
+			t.Fatalf("unexpected read %q", p)
+			return "", errors.New("unavailable")
+		}
+	}
+	edit := imageEdit()
+	change, err := edit.Plan(read, "apps", file)
+	if err != nil || change.Path != "apps/"+file || reads != 2 {
+		t.Fatal("direct declaration not resolved", err)
+	}
+	for _, other := range []string{"../file.yaml", "/notes.yaml", "app/notes.json", "app//notes.yml", "app/../notes.yaml", "https://example.org/app.yaml"} {
+		if _, err := edit.Plan(read, "apps", other); err == nil {
+			t.Fatal("unsafe path", other)
+		}
+	}
+	if _, err := edit.Plan(read, "../root", file); err == nil || reads != 2 {
+		t.Fatal("read outside configured path")
+	}
+	for _, bad := range []string{
+		index + "images: []\n",
+		index + "patches: []\n",
+		index + "  - ../escape.yaml\n",
+		index + "  - https://example.org/lib\n",
+		index + "  - app/notes.yaml\n",
+		index + "  - overlay\n",
+		index + "  - github.com/org/repo/app.yaml\n",
+		index + "namespace: foreign\n",
+		strings.Replace(index, file, "app/different.yaml", 1),
+		strings.Replace(index, "kind: Kustomization", "kind: Deployment", 1),
+	} {
+		k = bad
+		reads = 0
+		if c, err := edit.Plan(read, "apps", file); err == nil || c != (Change{}) || reads != 1 {
+			t.Fatal("accepted transformed or ambiguous source")
+		}
+	}
+}
+
+func TestWorkloadProposalNonCanonicalIdentity(t *testing.T) {
+	edit := imageEdit()
+	edit.Name = "42"
+	nonString := strings.Replace(proposalSource, "name: notes", "name: 42", 1)
+	if _, err := edit.Change("notes.yaml", nonString); err == nil {
+		t.Error("numeric Deployment name accepted")
+	}
+	edit = imageEdit()
+	for _, raw := range []string{
+		strings.Replace(proposalSource, "name: notes", "name: notes, UID: copied", 1),
+		strings.Replace(proposalSource, "name: notes", "name: notes, generateName: generated", 1),
+		strings.Replace(proposalSource, "name: notes", "name: notes, deletionTimestamp: 2025-01-01", 1),
+		strings.Replace(proposalSource, "name: setup", "name: web", 1),
+	} {
+		if _, err := edit.Change("notes.yaml", raw); err == nil {
+			t.Error("ambiguous identity accepted")
+		}
+	}
+}
+
+func TestWorkloadProposalOpaqueReadFailures(t *testing.T) {
+	for _, stage := range []string{"kustomization.yaml", "app.yaml"} {
+		read := func(file string) (string, error) {
+			if file == stage {
+				return "", errors.New("PRIVATE transport failure")
+			}
+			return "resources: [app.yaml]", nil
+		}
+		if c, err := imageEdit().Plan(read, ".", "app.yaml"); err == nil || strings.Contains(err.Error(), "PRIVATE") || c != (Change{}) {
+			t.Error("provider message escaped at", stage)
+		}
+	}
+}
