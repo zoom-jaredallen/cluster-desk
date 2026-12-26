@@ -174,6 +174,14 @@ func (f *imageTestCluster) RoundTrip(r *http.Request) (*http.Response, error) {
 		attr := v.Spec.ResourceAttributes
 		return raw(`{"status":{"allowed":%t}}`, attr.Verb+" "+attr.Resource != f.denied)
 	}
+	if r.Method == "GET" {
+		switch r.URL.Path {
+		case "/api/v1/persistentvolumes/volume":
+			return raw(`{"metadata":{"name":"volume","uid":"disk1","resourceVersion":"1"},"spec":{"claimRef":{"namespace":"lab","name":"data","uid":%q}},"status":{"phase":"Bound"}}`, f.claimUID)
+		case "/api/v1/nodes":
+			return raw(`{"items":[{"metadata":{"name":"arm","uid":"arm1","resourceVersion":"1","labels":{"kubernetes.io/arch":"arm64"}},"status":{"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"cpu":"2","memory":"2Gi"}}},{"metadata":{"name":"amd","uid":"amd1","resourceVersion":"1","labels":{"kubernetes.io/arch":"amd64"}},"status":{"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"cpu":"2","memory":"2Gi"}}}]}`)
+		}
+	}
 	_, path, ok := strings.Cut(r.URL.Path, "/namespaces/lab")
 	if !ok {
 		f.t.Errorf("unexpected path %s", r.URL)
@@ -241,7 +249,7 @@ func (f *imageTestCluster) RoundTrip(r *http.Request) (*http.Response, error) {
 				}
 				return raw(`{"items":[{"metadata":{"name":"slice","namespace":"lab","uid":"s1","resourceVersion":"1","labels":{"kubernetes.io/service-name":"demo"},"ownerReferences":[{"apiVersion":"v1","kind":"Service","name":"demo","uid":"service1","controller":true}]},"ports":[{"port":8080,"protocol":"TCP"}],"endpoints":[{"addresses":["10.0.0.1"],"conditions":{"ready":true},"targetRef":{"kind":"Pod","namespace":"lab","name":"pod1","uid":"pod1"}},{"addresses":["10.0.0.2"],"conditions":{"ready":true},"targetRef":{"kind":"Pod","namespace":"lab","name":"pod2","uid":%q}}]}]}`, uid)
 			}
-		case "/limitranges", "/statefulsets", "/daemonsets", "/replicationcontrollers", "/jobs", "/cronjobs":
+		case "/ingresses", "/limitranges", "/statefulsets", "/daemonsets", "/replicationcontrollers", "/jobs", "/cronjobs":
 		default:
 			f.t.Errorf("unexpected GET %s", path)
 		}

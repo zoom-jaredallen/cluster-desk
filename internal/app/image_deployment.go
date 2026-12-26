@@ -71,12 +71,17 @@ type imageRequest struct {
 	dep            *apps.Deployment
 	service        *core.Service
 	pods           map[types.UID]imagePodEvidence
+	clusterScope   bool
+	volumes        []*core.NodeSelector
+	exclusive      map[string]bool
+	claimBusy      bool
 }
 
 func (e *imageEngine) handle(w http.ResponseWriter, r *http.Request, h *http.Client) error {
 	w.Header().Set("Cache-Control", "no-store")
 	s, ns := e.server, r.PathValue("ns")
-	if _, err := s.operationsAccess(r, ns); err != nil {
+	access, err := s.operationsAccess(r, ns)
+	if err != nil {
 		return err
 	}
 	if !kube.Label(ns) || !s.Modules.Enabled("workloads") || s.Mode == "managed" && s.principal(r).role != "administrator" || r.Method != "GET" && !s.writable(r) {
@@ -84,7 +89,7 @@ func (e *imageEngine) handle(w http.ResponseWriter, r *http.Request, h *http.Cli
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	q := &imageRequest{imageEngine: e, h: h, workloadRequest: workloadRequest{ctx: ctx, ns: ns, clients: kube.NewClients(s.Cluster.Base, h)}}
+	q := &imageRequest{imageEngine: e, h: h, clusterScope: access.coverage == "cluster", workloadRequest: workloadRequest{ctx: ctx, ns: ns, clients: kube.NewClients(s.Cluster.Base, h)}}
 	status := r.Method == "GET"
 	apply := r.URL.Path == "/api/v1/namespaces/"+ns+"/image-deployments/apply"
 	if r.URL.RawQuery != "" {
@@ -143,7 +148,6 @@ func (e *imageEngine) handle(w http.ResponseWriter, r *http.Request, h *http.Cli
 			return kube.E(409, "This request already has a receipt. Refresh it before resuming.")
 		}
 	}
-	var err error
 	q.api, err = q.clients.CoreV1()
 	if err != nil {
 		return err

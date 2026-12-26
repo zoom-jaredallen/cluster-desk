@@ -8,6 +8,7 @@ import (
 	"clusterdesk.local/clusterdesk/internal/kube"
 	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
+	netv1 "k8s.io/api/networking/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
@@ -39,7 +40,13 @@ func (q *imageRequest) matches(m meta.Object, marker, uid string) bool {
 }
 
 func (q *imageRequest) checkDeployment(d *apps.Deployment, marker string) error {
-	if !q.matches(d, marker, q.record.DeploymentUID) || len(d.OwnerReferences) != 0 || externallyManaged(d.ObjectMeta) || imageFingerprint(d) != q.record.Workload || d.Spec.Paused {
+	metadata := d.ObjectMeta
+	// A terminating object is expected only after this receipt reserved
+	// its removal. Still verify its identity, owner and reviewed spec.
+	if q.record.LastStep == "delete" && q.record.DeploymentUID != "" {
+		metadata.DeletionTimestamp = nil
+	}
+	if !q.matches(d, marker, q.record.DeploymentUID) || len(d.OwnerReferences) != 0 || externallyManaged(metadata) || imageFingerprint(d) != q.record.Workload || d.Spec.Paused {
 		return imageConflict()
 	}
 	return nil
@@ -47,7 +54,11 @@ func (q *imageRequest) checkDeployment(d *apps.Deployment, marker string) error 
 
 func (q *imageRequest) checkService(s *core.Service, marker string) error {
 	expected := q.privateService()
-	if q.record.DeploymentUID == "" || !q.matches(s, marker, q.record.ServiceUID) || lbExternal(s) || !lbSupported(s) || s.Labels[serviceManager] != "cluster-desk" ||
+	observed := *s
+	if q.record.LastStep == "withdraw" && q.record.ServiceUID != "" {
+		observed.DeletionTimestamp = nil
+	}
+	if q.record.DeploymentUID == "" || !q.matches(s, marker, q.record.ServiceUID) || lbExternal(&observed) || !lbSupported(s) || s.Labels[serviceManager] != "cluster-desk" ||
 		!reflect.DeepEqual(s.OwnerReferences, expected.OwnerReferences) || serviceFingerprint(s) != serviceFingerprint(expected) {
 		return imageConflict()
 	}
@@ -73,7 +84,14 @@ func (q *imageRequest) inspect() error {
 			return err
 		}
 		q.dep = d
-		r.DeploymentUID = string(d.UID)
+		// Pin the first recovered UID before returning it or attempting
+		// any additional reads. A competing receipt writer must win CAS.
+		if r.DeploymentUID == "" {
+			r.DeploymentUID = string(d.UID)
+			if err := q.save(); err != nil {
+				return err
+			}
+		}
 		q.out.DeploymentUID = r.DeploymentUID
 		q.observe(d)
 		ready := int(d.Status.ReadyReplicas)
@@ -98,7 +116,12 @@ func (q *imageRequest) inspect() error {
 			return imageConflict()
 		}
 		q.service = s
-		r.ServiceUID = string(s.UID)
+		if r.ServiceUID == "" {
+			r.ServiceUID = string(s.UID)
+			if err := q.save(); err != nil {
+				return err
+			}
+		}
 		q.out.ServiceUID = r.ServiceUID
 		q.observe(s)
 	}
@@ -118,8 +141,14 @@ func (q *imageRequest) result(state, next, message string) {
 	q.out.State, q.out.NextAction, q.out.Message = state, next, message
 }
 
+func (q *imageRequest) terminating() bool {
+	return q.dep != nil && q.dep.DeletionTimestamp != nil || q.service != nil && q.service.DeletionTimestamp != nil
+}
+
 func (q *imageRequest) progress() error {
 	switch {
+	case q.terminating():
+		q.result("pending", "refresh", "Removal is in progress. Refresh the receipt and check for finalizers.")
 	case q.dep == nil && q.record.LastStep == "delete":
 		q.result("verified", "", "Deployment removed. Referenced storage and configuration were preserved.")
 	case q.dep == nil:
@@ -163,6 +192,9 @@ func (q *imageRequest) authorize(group, resource, verb, name string) error {
 }
 
 func (q *imageRequest) plan() error {
+	if q.terminating() {
+		return imageConflict()
+	}
 	switch q.in.Action {
 	case "create", "resume":
 		if q.dep == nil {
@@ -194,6 +226,9 @@ func (q *imageRequest) plan() error {
 			return err
 		}
 		q.out.Effects = []string{"Delete the Deployment and its Pods. Keep all referenced claims, Secrets and ConfigMaps."}
+	}
+	if err := q.references(); err != nil {
+		return err
 	}
 	return q.remove(true)
 }
@@ -228,6 +263,9 @@ func (q *imageRequest) planDeployment() error {
 	if err = q.references(); err != nil {
 		return err
 	}
+	if err = q.placement(); err != nil {
+		return err
+	}
 	if err = q.quota(); err != nil {
 		return err
 	}
@@ -246,6 +284,9 @@ func (q *imageRequest) planDeployment() error {
 	}
 	q.out.Effects = []string{"Create a digest-pinned Deployment without a mounted service account token. Observe controller readiness."}
 	if d.ServicePort != nil {
+		if err := q.checkIngresses(); err != nil {
+			return err
+		}
 		q.out.Effects = append(q.out.Effects, "After rollout, separately review a private ClusterIP Service against the live Deployment UID and matching Pods.")
 	}
 	return nil
@@ -277,6 +318,9 @@ func (q *imageRequest) planService() error {
 		return diagnosticReadError(err, "Private Service admission failed. The Deployment remains unchanged.")
 	}
 	if err = q.checkService(admitted, "review"); err != nil {
+		return err
+	}
+	if err := q.checkIngresses(); err != nil {
 		return err
 	}
 	q.out.Effects = []string{"Create a private ClusterIP Service for the verified Deployment. No external address or Ingress will be created."}
@@ -362,10 +406,8 @@ func (q *imageRequest) dispatch() error {
 		q.result("uncertain", "refresh", "The response could not be verified. Refresh this receipt before taking another action.")
 		return nil
 	}
-	if q.before != q.record {
-		if saveErr := q.save(); saveErr != nil {
-			return saveErr
-		}
+	if q.terminating() {
+		return q.progress()
 	}
 	if creating && q.service == nil && r.ServiceMarker != "" && q.dep != nil {
 		q.result("partial", "resume", "Private Service creation was not confirmed. The Deployment remains. Review publication again.")
@@ -390,6 +432,9 @@ func (q *imageRequest) members() ([]lbMember, error) {
 	a, err := q.server.workloadInventory(q.ctx, q.h, q.ns, q.listPods)
 	if err != nil {
 		return nil, diagnosticReadError(err, "Cannot verify workload selectors and Pod ownership.")
+	}
+	if q.claimBusy {
+		return nil, kube.E(409, "A ReadWriteOncePod claim is already used by another Pod.")
 	}
 	d := q.dep
 	live, exists := a.deployments[q.name]
@@ -448,6 +493,36 @@ func (q *imageRequest) checkServices() error {
 	}
 	if collision {
 		return kube.E(409, "An existing Service owns this name or selects these Pods. Review access before continuing.")
+	}
+	return nil
+}
+
+// A route can name a Service before it exists. Recheck after admission on
+// both review and apply, including the default backend of every Ingress.
+func (q *imageRequest) checkIngresses() error {
+	api, err := q.clients.NetworkingV1()
+	if err != nil {
+		return err
+	}
+	collision := false
+	err = scopedPages(q.ctx, q.ns, func(opts meta.ListOptions) ([]netv1.Ingress, string, error) {
+		page, err := api.Ingresses(q.ns).List(q.ctx, opts)
+		if err != nil {
+			return nil, "", err
+		}
+		return page.Items, page.Continue, nil
+	}, func(v *netv1.Ingress) {
+		for _, rule := range ingressSummary(v).Rules {
+			if rule.Service == q.name {
+				collision = true
+			}
+		}
+	})
+	if err != nil {
+		return diagnosticReadError(err, "Cannot verify existing Ingress routes.")
+	}
+	if collision {
+		return kube.E(409, "An Ingress already targets this Service name. Choose a different name or review that route first.")
 	}
 	return nil
 }

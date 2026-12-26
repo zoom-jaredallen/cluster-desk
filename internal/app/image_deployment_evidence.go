@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 
+	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -22,6 +23,11 @@ func (q *imageRequest) references() error {
 	record := func(m meta.Object, name string) error {
 		if !storageIdentity(m, q.ns, name) || m.GetDeletionTimestamp() != nil {
 			return imageConflict()
+		}
+		for _, owner := range m.GetOwnerReferences() {
+			if owner.UID == q.dep.UID && q.dep.UID != "" || q.service != nil && owner.UID == q.service.UID {
+				return kube.E(409, "Referenced storage or configuration is owned by this workload or Service. Review its owner before continuing.")
+			}
 		}
 		ids = append(ids, m.GetUID())
 		q.observe(m)
@@ -95,6 +101,11 @@ func (q *imageRequest) references() error {
 		if err = record(v, binding.ClaimName); err != nil {
 			return err
 		}
+		if q.in.Action == "delete" || q.in.Action == "withdraw" {
+			// A running Deployment can be removed even if its storage
+			// is no longer schedulable. Identity and ownership still apply.
+			continue
+		}
 		modes := v.Spec.AccessModes
 		shared := slices.Contains(modes, core.ReadWriteMany) || binding.ReadOnly && slices.Contains(modes, core.ReadOnlyMany)
 		single := slices.Contains(modes, core.ReadWriteOnce) || slices.Contains(modes, core.ReadWriteOncePod)
@@ -102,12 +113,81 @@ func (q *imageRequest) references() error {
 			!shared && (!single || desiredPrivateReplicas(q.dep) > 1) {
 			return kube.E(409, "Select a bound filesystem claim with compatible access. Multiple replicas need shared access.")
 		}
+		if q.dep.UID != "" {
+			// Only the initial placement can conflict with a pre-existing consumer.
+			continue
+		}
+		if slices.Contains(modes, core.ReadWriteOncePod) {
+			if q.exclusive == nil {
+				q.exclusive = map[string]bool{}
+			}
+			q.exclusive[v.Name] = true
+		}
+		if q.clusterScope {
+			if err := q.volumeTopology(v); err != nil {
+				return err
+			}
+		}
 	}
 	digest := sgDigest(ids)
 	if q.record.References != "" && q.record.References != digest {
 		return imageConflict()
 	}
 	q.record.References = digest
+	return nil
+}
+
+func (q *imageRequest) volumeTopology(claim *core.PersistentVolumeClaim) error {
+	name := claim.Spec.VolumeName
+	if !storageValidName(name) {
+		return imageConflict()
+	}
+	pv, err := q.api.PersistentVolumes().Get(q.ctx, name, meta.GetOptions{})
+	if err != nil {
+		return diagnosticReadError(err, "Cannot verify the claim's bound volume.")
+	}
+	ref := pv.Spec.ClaimRef
+	if !diagnosticIdentity(pv, "", name) || pv.DeletionTimestamp != nil || pv.Status.Phase != core.VolumeBound ||
+		ref == nil || ref.Namespace != q.ns || ref.Name != claim.Name || ref.UID != claim.UID {
+		return imageConflict()
+	}
+	q.observe(pv)
+	if a := pv.Spec.NodeAffinity; a != nil && a.Required != nil {
+		q.volumes = append(q.volumes, a.Required)
+	}
+	return nil
+}
+
+// Use the same static predicates as capacity preview. Dynamic utilization,
+// resource competition and actual placement remain the scheduler's decision.
+func (q *imageRequest) placement() error {
+	if !q.clusterScope {
+		q.out.Warnings = append(q.out.Warnings, "Namespace access cannot verify node placement or volume topology. Check scheduling after deployment.")
+		return nil
+	}
+	pod := core.Pod{Spec: q.dep.Spec.Template.Spec}
+	plan := placementPlan{pod: pod, requests: pod.Spec.Containers[0].Resources.Requests, volumes: q.volumes}
+	compatible := false
+	err := scopedPages(q.ctx, "", func(opts meta.ListOptions) ([]core.Node, string, error) {
+		page, err := q.api.Nodes().List(q.ctx, opts)
+		if err != nil {
+			return nil, "", err
+		}
+		return page.Items, page.Continue, nil
+	}, func(node *core.Node) {
+		if compatible || node.DeletionTimestamp != nil || !diagnosticIdentity(node, "", node.Name) {
+			return
+		}
+		var row client.CapacityNode
+		plan.place(node, nil, false, &row, &client.CapacityReport{})
+		compatible = len(row.Findings) == 0
+	})
+	if err != nil {
+		return diagnosticReadError(err, "Cannot verify node placement and storage topology.")
+	}
+	if !compatible {
+		return kube.E(409, "No ready node matches the requested architecture, worker placement, taints, resources and volume topology.")
+	}
 	return nil
 }
 
@@ -218,6 +298,13 @@ func (q *imageRequest) listPods() ([]meta.ObjectMeta, error) {
 	}, func(p *core.Pod) {
 		if p.Status.Phase == core.PodFailed || p.Status.Phase == core.PodSucceeded {
 			return
+		}
+		if len(q.exclusive) > 0 {
+			for _, volume := range p.Spec.Volumes {
+				if ref := volume.PersistentVolumeClaim; ref != nil && q.exclusive[ref.ClaimName] {
+					q.claimBusy = true
+				}
+			}
 		}
 		pods = append(pods, meta.ObjectMeta{Name: p.Name, Namespace: p.Namespace, UID: p.UID, Labels: p.Labels, OwnerReferences: p.OwnerReferences, DeletionTimestamp: p.DeletionTimestamp})
 		if p.Labels[imageSelector] != q.dep.Spec.Template.Labels[imageSelector] {
