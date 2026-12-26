@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Milestone 2 on Pi5
+
+27 December 2026 AEDT · [Artifacts and recovery](validation.md#milestone-2-on-pi5) · [Feature evidence](evidence/application-deployment.md) · [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52021542331)
+
+**Integrated checks.** The full local `make verify-development` run on `0e85a30` passed. It covered Go and MCP race tests, vet, chart and API checks, 100 web unit tests, 78 Python end-to-end fixtures, all 362 main Chromium cases, the certificate platform, and developer kit and browser checks. This run included the corrected calendar regression and all three new deployment and template browser scenarios. GitHub verification passed on both native architectures. The [automatic workspace workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52021542456) published `workspace-v1.5.0-rc.98.48` from this commit.
+
+**Standalone upgrade.** ARM64 Pi5, K3s v1.37.3+k3s1. The server dry run passed. Comparing rendered manifests before and after showed only the image digest changed. The Deployment, bound claim, backing volume, service account, ingress and cluster role bindings were retained. The Pod became ready with zero restarts. The running image configuration and revision matched `0e85a30`. Other active Pod identities were unchanged.
+
+**Ingress.** Health, readiness, the root page and session discovery returned HTTP 200. Setup stayed closed. Inventory, template and namespace registry reads returned HTTP 401 without a session. Chrome loaded and reloaded the protected deployment route at 390 px in dark mode and 1440 px in light mode. Both showed sign-in. Tab moved from username to password. There was no page overflow, failed request, console error or page exception. The served application and deployment JavaScript and CSS matched the local build byte for byte.
+
+**Scope.** This rollout record covers public ingress and signed-out protection. It does not establish an authenticated installation, recovery through Marketplace or two-hour endurance on this build. The previous endurance results below apply only to their stated builds. Kubelab was outside this rollout.
+
 ## 1.5 RC98 mixed-architecture qualification
 
 26 December 2026 AEDT · [Verified artifacts and recovery](validation.md#15-rc98-mixed-architecture-qualification) · [ARM64 comparison](development/rc96-quality.md#two-hour-pi5-comparison)

@@ -1,4 +1,19 @@
-# Cluster Desk qualification · 26 December 2026
+# Cluster Desk qualification · 27 December 2026
+
+## Milestone 2 on Pi5
+
+27 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/0e85a304776b174266fe8d2a66f2a2964ff93d46) · [Checks and limits](candidate-qualification.md#milestone-2-on-pi5)
+
+Pi5 moved from standalone Helm revision 39 to 40. An ARM64 image built from the Git archive and a chart packaged from the same checkout were transferred privately and checked by SHA-256 on the host. The chart still reports `1.5.0-rc.98`. Use the digest to identify this build. No new console release, GHCR image or Kubelab change was made.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 image manifest | `32d8a13da2f473aed08e0dc0f08f8c5fb625b9d750f26c94d158fe370a177341` |
+| ARM64 image configuration | `544fda2f95d26d75ca85d7c1425057a1870ce928cdb4116f640eada6785466b4` |
+| OCI archive | `0300a8207fc1e6245792043f889f4b31e218367802bce7018e4afb02d41e7283` |
+| Private Helm package | `94a6e6fb161c4e8c1e4d521ddc68b0fdeb5e5a1b78994e8cfe4fdaf72c7a1b68` |
+
+**Recovery.** Revision 39 used `localhost/cluster-desk@sha256:6cebd754986316be1a6d54dd28117bd54742af1f48e70bb070f821288770353e`. That image was available locally at upgrade time. Recheck availability, chart, values and state compatibility before an authorized rollback. Protect the [state volume and template history](development/application-deployment/README.md) first. An older binary cannot manage the new template records. Rollback was not exercised.
 
 ## 1.5 RC98 mixed-architecture qualification
 
