@@ -146,6 +146,8 @@ delivery:
 observability:
   prometheusURL: ""
   lokiURL: ""
+  alertmanagerURL: ""
+  alertSilences: false
 
 # Cordon and uncordon only. Install restricted node patch admission before granting RBAC.
 operations:

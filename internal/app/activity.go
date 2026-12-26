@@ -230,7 +230,8 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if name == "" {
 		name = w.resource
 	}
-	if pattern == "POST /api/v1/pki/issuer-credentials" || pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
+	silence := strings.HasPrefix(pattern, "POST "+alertBase+"/silences/")
+	if silence || pattern == "POST /api/v1/pki/issuer-credentials" || pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
 		ns = w.scope
 	}
 	if (pattern == "POST /api/v1/desk/appearance/review" || pattern == "PUT /api/v1/desk/appearance") && w.action != "" {
@@ -286,7 +287,11 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 	if strings.Contains(pattern, "/delivery/") && w.operation == "reconcile" && slices.Contains([]string{"review", "apply"}, w.action) {
 		pattern += "/" + w.action
 	}
-	if strings.Contains(pattern, "/operations/") && slices.Contains([]string{"review", "apply"}, w.action) {
+	if silence {
+		if slices.Contains([]string{"accepted", "uncertain"}, w.action) {
+			pattern += "/" + w.action
+		}
+	} else if strings.Contains(pattern, "/operations/") && slices.Contains([]string{"review", "apply"}, w.action) {
 		if slices.Contains([]string{"cordon", "uncordon", "restart", "rollback", "resourcequota-create", "resourcequota-update", "resourcequota-delete", "limitrange-create", "limitrange-update", "limitrange-delete"}, w.operation) {
 			pattern += "/" + w.operation
 		}

@@ -13,6 +13,9 @@ export type Page =
   | "favourites"
   | "settings"
   | "activity"
+  | "capacity"
+  | "application-trace"
+  | "alerts"
   | "diagnostics"
   | "limits"
   | "rollouts"
@@ -51,6 +54,9 @@ export const pages: Partial<Record<Page, string>> = {
   "ssh-keys": "SSH keys",
   "virtual-networks": "Virtual networks",
   "load-balancers": "Load balancers",
+  capacity: "Capacity",
+  alerts: "Alerts",
+  "application-trace": "Application trace",
   diagnostics: "Scheduling and events",
   limits: "Quotas and limits",
   rollouts: "Rollouts",

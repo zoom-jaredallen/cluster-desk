@@ -1,3 +1,4 @@
+import { capacityLink, traceLink } from "./operation-links";
 import { ListRestart, RefreshCw, RotateCw, Undo2 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
 import { observationLink } from "./diagnostics-navigation";
@@ -521,6 +522,14 @@ function RolloutDetailView({
               aria-busy={result.busy}
             >
               <h2 id="rollout-progress">Replica progress</h2>
+              <nav className="resource-links" aria-label="Rollout diagnostics">
+                <a href={traceLink(detail.workload)}>Trace application</a>
+                {capacityLink(detail.workload) && (
+                  <a href={capacityLink(detail.workload, String(detail.workload.desired), detail.workload.kind === "Deployment" ? "auto" : "0")}>
+                    Estimate placement
+                  </a>
+                )}
+              </nav>
               {detail.condition && (
                 <p className="rollout-notice" role="status">
                   {detail.condition}

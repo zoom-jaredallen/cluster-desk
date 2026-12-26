@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"maps"
 	"net/http"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
+	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 	scheduling "k8s.io/component-helpers/scheduling/corev1"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
 	"k8s.io/klog/v2"
@@ -63,12 +65,7 @@ func (s *Server) diagnosticPod(w http.ResponseWriter, r *http.Request, h *http.C
 			usage := map[string]core.ResourceList{}
 			out.CapacityState = "unavailable"
 			if access.coverage == "cluster" && len(nodes.items) > 0 {
-				selector := fields.AndSelectors(fields.OneTermNotEqualSelector("spec.nodeName", ""),
-					fields.OneTermNotEqualSelector("status.phase", string(core.PodSucceeded)),
-					fields.OneTermNotEqualSelector("status.phase", string(core.PodFailed)))
-				pods := diagnosticPodList(ctx, api, diagnosticAccess{scopes: []string{""}, coverage: access.coverage}, selector, func(p *core.Pod) bool {
-					return p.Spec.NodeName != "" && !diagnosticTerminal(p)
-				}, func(page []core.Pod) []map[string]core.ResourceList {
+				pods := assignedPodPages(ctx, api, diagnosticAccess{scopes: []string{""}, coverage: access.coverage}, func(page []core.Pod) []map[string]core.ResourceList {
 					return []map[string]core.ResourceList{diagnosticUsage(page)}
 				})
 				out.CapacityState = pods.state
@@ -257,4 +254,13 @@ func diagnosticResourceFindings(n *core.Node, requests, used core.ResourceList) 
 			"Check whether the intended node advertises those resources."))
 	}
 	return out
+}
+
+// assignedPodPages keeps pending-pod checks and change previews on the same
+// definition of scheduler demand. Project each page before reading the next.
+func assignedPodPages[T any](ctx context.Context, api coreclient.CoreV1Interface, access diagnosticAccess, project func([]core.Pod) []T) diagnosticList[T] {
+	selector := fields.AndSelectors(fields.OneTermNotEqualSelector("spec.nodeName", ""),
+		fields.OneTermNotEqualSelector("status.phase", string(core.PodSucceeded)),
+		fields.OneTermNotEqualSelector("status.phase", string(core.PodFailed)))
+	return diagnosticPodList(ctx, api, access, selector, func(p *core.Pod) bool { return p.Spec.NodeName != "" && !diagnosticTerminal(p) }, project)
 }

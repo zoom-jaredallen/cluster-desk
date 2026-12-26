@@ -2,6 +2,8 @@
 
 Use the Workloads module in a full console session. These views query Kubernetes on demand using the existing client-go transport. No additional controller is required.
 
+- Use [Capacity](capacity-planning.md) to estimate placement before creating, scaling or rolling out a workload.
+- Open [Alerts](monitoring.md#alerts) to review current failures and recommendations. Follow [Trace application](application-trace.md) to locate the first broken connection on a route.
 - Start in [Scheduling and events](diagnostics.md) for a Pending pod. Compare the scheduler's evidence with current capacity, architecture, affinity and taints. Open a node to inspect conditions and disruption budgets. Missing permissions or incomplete inventory limit what the checks can establish.
 - Use [Quotas and limits](limits.md) when admission rejects new pods or assigns unexpected defaults. Select a namespace to review policies. Changes affect subsequent admissions.
 - Open [Rollouts](rollouts.md) for controller health, problem pods, revision history and reviewed recovery. Restart a supported workload or restore a verified Deployment revision. Reconcile externally managed workloads at their source.

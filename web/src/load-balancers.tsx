@@ -1,3 +1,4 @@
+import { traceLink } from "./operation-links";
 import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import {
@@ -472,6 +473,7 @@ function Detail({
           <>
             <section className="panel">
               <h2>Service access</h2>
+              {workloadsEnabled && s.uid && <a href={traceLink({ ...s, kind: "Service" })}>Trace application</a>}
               <Pair name="Cluster address">
                 {s.clusterIP && s.clusterIP !== "None" ? (
                   <Address key={s.clusterIP} value={s.clusterIP} />

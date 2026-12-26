@@ -28,6 +28,7 @@ const sections: Record<string, Page[]> = {
     "certificates",
   ],
   Applications: ["helmreleases", "configmaps", "secrets", "gitops", "drift"],
+  Operations: ["capacity", "alerts"],
   Observability: ["monitoring", "logs", "diagnostics"],
   Administration: ["namespaces", "limits", "marketplace", "settings"],
 };

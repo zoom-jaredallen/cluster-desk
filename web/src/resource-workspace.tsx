@@ -1,3 +1,4 @@
+import { capacityLink, traceLink } from "./operation-links";
 import { HostUsage } from "./host-usage";
 import { useLayoutEffect, useRef } from "react";
 import {
@@ -398,6 +399,14 @@ export function ResourceWorkspace({
                 )
               ) : (
                 <p className="hint">{e.item.detail}</p>
+              )}
+              {operationsEnabled && traceLink(e.item) && (
+                <nav className="resource-links" aria-label="Workload diagnostics">
+                  <a className="ns-jump" href={traceLink(e.item)}>Trace application</a>
+                  {capacityLink(e.item) && (
+                    <a className="ns-jump" href={capacityLink(e.item)}>Estimate placement</a>
+                  )}
+                </nav>
               )}
               {workloadLinks && (
                 <nav className="resource-links" aria-label="Related tools">

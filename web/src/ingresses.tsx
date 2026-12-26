@@ -1,3 +1,4 @@
+import { traceLink } from "./operation-links";
 import { useVisibleRefresh } from "./use-visible-refresh";
 import { applicationName } from "./brand";
 import { ArrowRight, Plus, RefreshCw, Route, Unplug } from "lucide-react";
@@ -142,7 +143,7 @@ function IngressDirectory({ items }: { items: IngressSummary[] }) {
   );
 }
 
-function IngressDetail({ row }: { row: IngressSummary }) {
+function IngressDetail({ row, operationsEnabled }: { row: IngressSummary; operationsEnabled: boolean }) {
   return (
     <div className="network-detail">
       <ResourceContext
@@ -153,6 +154,7 @@ function IngressDetail({ row }: { row: IngressSummary }) {
       >
         <span>{row.tls.length ? "TLS configured" : "No TLS configured"}</span>
       </ResourceContext>
+      {operationsEnabled && row.uid && <a href={traceLink({ ...row, kind: "Ingress" })}>Trace application</a>}
       <div className="ingress-paths">
         <section className="panel">
           <h2>Routing rules</h2>
@@ -252,6 +254,7 @@ function IngressDetail({ row }: { row: IngressSummary }) {
 }
 
 export function Ingresses({
+  operationsEnabled = false,
   namespace,
   revision,
   writable,
@@ -259,6 +262,7 @@ export function Ingresses({
   namespace: string;
   revision: number;
   writable: boolean;
+  operationsEnabled?: boolean;
 }) {
   const route = ingressLocation();
   const [tick, refresh] = useState(0);
@@ -379,7 +383,7 @@ export function Ingresses({
           />
         </div>
       ) : route.name && row ? (
-        <IngressDetail row={row} />
+        <IngressDetail row={row} operationsEnabled={operationsEnabled} />
       ) : !route.name && list.data ? (
         <IngressDirectory items={list.data.items} />
       ) : (

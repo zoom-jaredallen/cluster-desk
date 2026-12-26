@@ -217,6 +217,16 @@ export function Dashboard({
           </span>
         )}
         {monitoring && (
+          <button className="text" onClick={() => go("capacity")}>
+            Plan capacity
+          </button>
+        )}
+        {monitoring && (
+          <button className="text" onClick={() => go("alerts")}>
+            Review alerts
+          </button>
+        )}
+        {monitoring && (
           <button className="text" onClick={() => go("monitoring")}>
             Open resource history
           </button>

@@ -3871,3 +3871,209 @@ export type ConsoleApply = {
   reviewId: string;
   idempotencyKey: string;
 };
+
+export type DeliveryAlert = {
+  fingerprint: string;
+  rule: string;
+  namespace: string;
+  pod: string;
+  uid: string;
+  severity: string;
+  startsAt: string;
+  silenced: boolean;
+  receiver: string;
+  canSilence: boolean;
+};
+
+export type AlertDelivery = {
+  state: string;
+  canSilence: boolean;
+  items: Array<DeliveryAlert>;
+  truncated: boolean;
+};
+
+export type SilenceRequest = {
+  fingerprint: string;
+  minutes: number;
+  reason: string;
+};
+
+export type SilenceApply = {
+  reviewId: string;
+  confirm: string;
+};
+
+export type SilenceResult = {
+  state: string;
+  reviewId: string;
+  rule: string;
+  namespace: string;
+  pod: string;
+  uid: string;
+  expiresAt: string;
+  endsAt: string;
+  silenceId?: string;
+};
+
+export type AlertRuleRequest = {
+  namespace: string;
+  threshold: number;
+  minutes: number;
+};
+
+export type AlertRulePreview = {
+  manifest: string;
+  metricState: string;
+};
+
+export type CapacityTarget = {
+  kind: "Deployment" | "StatefulSet" | "ReplicaSet";
+  name: string;
+  uid: string;
+  resourceVersion?: string;
+};
+
+export type CapacityToleration = {
+  key: string;
+  value?: string;
+  operator: "Equal" | "Exists";
+  effect?: "NoSchedule" | "NoExecute" | "PreferNoSchedule";
+};
+
+export type CapacityDraft = {
+  rollout?: boolean;
+  replicas?: number;
+  surge?: number;
+  target?: CapacityTarget;
+  requests?: Record<string, string>;
+  architecture?: string;
+  selectors?: Record<string, string>;
+  tolerations?: Array<CapacityToleration>;
+  claims?: Array<string>;
+  metrics?: boolean;
+};
+
+export type CapacityContributor = {
+  namespace: string;
+  kind: string;
+  name: string;
+  requests: Record<string, string>;
+};
+
+export type CapacityTotals = {
+  architecture: string;
+  nodes: number;
+  allocatable: Record<string, string>;
+  requested: Record<string, string>;
+  remaining?: Record<string, string>;
+};
+
+export type CapacityNode = {
+  name: string;
+  uid: string;
+  architecture: string;
+  ready: string;
+  allocatable: Record<string, string>;
+  requested: Record<string, string>;
+  remaining?: Record<string, string>;
+  usage?: ResourceHistoryCurrent;
+  contributors: Array<CapacityContributor>;
+  placed: number;
+  findings: Array<OperationFinding>;
+};
+
+export type CapacityReport = {
+  observedAt: string;
+  outcome: "snapshot" | "estimated" | "unknown" | "blocked" | "no-change";
+  coverage: string;
+  nodesState: string;
+  podsState: string;
+  metricsState: string;
+  volumeState: string;
+  quotaState: string;
+  defaultsState: string;
+  architectures: Array<CapacityTotals>;
+  nodes: Array<CapacityNode>;
+  findings: Array<OperationFinding>;
+  current: number;
+  additional: number;
+  placed: number;
+  requests?: Record<string, string>;
+  next?: string;
+};
+
+export type ApplicationTraceNode = {
+  id: string;
+  apiVersion: string;
+  kind: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+  reason: string;
+  health: "observed" | "ready" | "failed" | "unknown" | "scaledDown" | "unsupported";
+};
+
+export type ApplicationTraceEdge = {
+  from: string;
+  to: string;
+  evidence: string;
+};
+
+export type ApplicationTracePath = {
+  label: string;
+  reason: string;
+  backend?: string;
+  firstFailure?: string;
+  health: "observed" | "ready" | "failed" | "unknown" | "scaledDown" | "unsupported";
+};
+
+export type ApplicationTrace = {
+  root: string;
+  observedAt: string;
+  continue?: string;
+  state: "complete" | "partial";
+  nodes: Array<ApplicationTraceNode>;
+  edges: Array<ApplicationTraceEdge>;
+  paths: Array<ApplicationTracePath>;
+  warnings: Array<string>;
+};
+
+export type IncidentRef = {
+  cluster: string;
+  group: string;
+  version: string;
+  kind: string;
+  namespace?: string;
+  name: string;
+  uid: string;
+  resourceVersion: string;
+};
+
+export type Incident = {
+  fingerprint: string;
+  source: string;
+  rule: string;
+  severity: "critical" | "warning" | "info";
+  state: "active" | "silenced" | "resolved" | "recommendation" | "unknown";
+  firstObservedAt?: string;
+  lastObservedAt: string;
+  affected: IncidentRef;
+  reason: string;
+  nextAction: string;
+  recoveryLink: string;
+};
+
+export type IncidentSource = {
+  source: string;
+  state: "available" | "partial" | "unavailable" | "missing" | "denied" | "unsupported";
+  namespace?: string;
+};
+
+export type IncidentInboxResult = {
+  items: Array<Incident>;
+  sources: Array<IncidentSource>;
+  observedAt: string;
+  providerCoverage: "snapshot";
+  continue?: string;
+};

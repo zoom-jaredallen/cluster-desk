@@ -186,6 +186,9 @@ func (s *Server) permitWrite(r *http.Request, pattern string) bool {
 	if strings.HasPrefix(pattern, "POST /api/v1/namespaces/{ns}/delivery/") {
 		return s.fluxReconcile(r) && (s.Mode != "managed" || s.managesNamespace(r, r.PathValue("ns")))
 	}
+	if pattern == "POST "+alertBase+"/silences/review" || pattern == "POST "+alertBase+"/silences/apply" {
+		return s.sharedObservability(r) && os.Getenv("CLUSTERDESK_ALERT_SILENCES") == "true"
+	}
 	if strings.HasPrefix(pattern, "POST /api/v1/operations/") {
 		return pattern == "POST /api/v1/operations/node-scheduling" && s.nodeMaintenance(r)
 	}

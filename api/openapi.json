@@ -11311,6 +11311,487 @@
           }
         }
       }
+    },
+    "/api/v1/operations/alerts/delivery": {
+      "get": {
+        "operationId": "readAlertDelivery",
+        "description": "Read scoped Pod alerts from the configured single-cluster Alertmanager.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Observation or reviewed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertDelivery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/alerts/rules/preview": {
+      "post": {
+        "operationId": "previewAlertRule",
+        "description": "Prepare a namespace-specific restart rule without installing it.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Observation or reviewed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRulePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/alerts/silences/review": {
+      "post": {
+        "operationId": "reviewAlertSilence",
+        "description": "Review a temporary exact-match Pod alert silence.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Observation or reviewed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SilenceResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SilenceRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/alerts/silences/apply": {
+      "post": {
+        "operationId": "applyAlertSilence",
+        "description": "Confirm an unchanged silence once and reconcile its receipt.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Observation or reviewed result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SilenceResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SilenceApply"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/capacity": {
+      "get": {
+        "operationId": "operationCapacity",
+        "description": "Inspect node and architecture requests. Remaining capacity requires complete cluster-wide pod accounting.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "metrics",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capacity estimate and independent evidence states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacityReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/capacity/preview": {
+      "post": {
+        "operationId": "previewCapacity",
+        "description": "Estimate additional placement for a draft or an existing workload. This read-only estimate makes no reservations. Supply replicas for new drafts. Requests replace the effective per-pod amounts for the named resources.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capacity estimate and independent evidence states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacityReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapacityDraft"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/operations/application-trace": {
+      "get": {
+        "operationId": "applicationTrace",
+        "description": "Trace an application by live root UID in one namespace. No probes or Secret reads. Continuations bind to the caller, selection and observed graph.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Ingress",
+                "Service",
+                "Pod",
+                "ReplicaSet",
+                "Deployment",
+                "StatefulSet",
+                "DaemonSet",
+                "Job",
+                "CronJob"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped dependencies. Append each page of nodes and edges to the earlier pages. A partial result includes warnings for evidence that could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationTrace"
+                },
+                "example": {
+                  "root": "Service/s1",
+                  "observedAt": "2026-12-26T12:00:00Z",
+                  "nodes": [
+                    {
+                      "id": "Service/s1",
+                      "apiVersion": "v1",
+                      "kind": "Service",
+                      "name": "store",
+                      "namespace": "lab",
+                      "uid": "s1",
+                      "resourceVersion": "2",
+                      "health": "observed",
+                      "reason": "Service observed"
+                    }
+                  ],
+                  "edges": [],
+                  "paths": [
+                    {
+                      "label": "store",
+                      "health": "unknown",
+                      "reason": "EndpointSlice evidence unavailable"
+                    }
+                  ],
+                  "state": "partial",
+                  "warnings": [
+                    "EndpointSlice access denied."
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Namespace or root access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "message": "This namespace is outside the managed scope.",
+                  "code": 403,
+                  "retryable": false,
+                  "requestId": "sample"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The root or trace changed. Refresh from the first page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/incidents": {
+      "get": {
+        "operationId": "incidentInbox",
+        "description": "Evaluate local checks on demand. Missing evidence cannot confirm recovery. Refresh when a continuation expires.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "continue",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Caller-scoped snapshot with independent source coverage and short-lived local history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentInboxResult"
+                },
+                "examples": {
+                  "partial": {
+                    "value": {
+                      "items": [],
+                      "sources": [
+                        {
+                          "source": "Pods",
+                          "state": "available"
+                        },
+                        {
+                          "source": "Certificates",
+                          "state": "denied"
+                        }
+                      ],
+                      "observedAt": "2026-12-26T12:00:00Z",
+                      "providerCoverage": "snapshot"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Namespace outside the caller’s scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -26812,6 +27293,851 @@
             "type": "string"
           },
           "idempotencyKey": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryAlert": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fingerprint",
+          "rule",
+          "namespace",
+          "pod",
+          "uid",
+          "severity",
+          "startsAt",
+          "silenced",
+          "receiver",
+          "canSilence"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "silenced": {
+            "type": "boolean"
+          },
+          "receiver": {
+            "type": "string"
+          },
+          "canSilence": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AlertDelivery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "canSilence",
+          "items",
+          "truncated"
+        ],
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "canSilence": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryAlert"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SilenceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fingerprint",
+          "minutes",
+          "reason"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SilenceApply": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reviewId",
+          "confirm"
+        ],
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "string"
+          }
+        }
+      },
+      "SilenceResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "reviewId",
+          "rule",
+          "namespace",
+          "pod",
+          "uid",
+          "expiresAt",
+          "endsAt"
+        ],
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "silenceId": {
+            "type": "string"
+          }
+        }
+      },
+      "AlertRuleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "namespace",
+          "threshold",
+          "minutes"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "integer"
+          },
+          "minutes": {
+            "type": "integer"
+          }
+        }
+      },
+      "AlertRulePreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "manifest",
+          "metricState"
+        ],
+        "properties": {
+          "manifest": {
+            "type": "string"
+          },
+          "metricState": {
+            "type": "string"
+          }
+        }
+      },
+      "CapacityTarget": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Deployment",
+              "StatefulSet",
+              "ReplicaSet"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "uid"
+        ]
+      },
+      "CapacityToleration": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "Equal",
+              "Exists"
+            ]
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "NoSchedule",
+              "NoExecute",
+              "PreferNoSchedule"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "operator"
+        ]
+      },
+      "CapacityDraft": {
+        "type": "object",
+        "properties": {
+          "rollout": {
+            "type": "boolean"
+          },
+          "replicas": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "surge": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "target": {
+            "$ref": "#/components/schemas/CapacityTarget"
+          },
+          "requests": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "selectors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "tolerations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapacityToleration"
+            }
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8
+          },
+          "metrics": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "CapacityContributor": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "namespace",
+          "kind",
+          "name",
+          "requests"
+        ]
+      },
+      "CapacityTotals": {
+        "type": "object",
+        "properties": {
+          "architecture": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "integer"
+          },
+          "allocatable": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "requested": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "remaining": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "architecture",
+          "nodes",
+          "allocatable",
+          "requested"
+        ]
+      },
+      "CapacityNode": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "string"
+          },
+          "allocatable": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "requested": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "remaining": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/ResourceHistoryCurrent"
+          },
+          "contributors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapacityContributor"
+            }
+          },
+          "placed": {
+            "type": "integer"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationFinding"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "architecture",
+          "ready",
+          "allocatable",
+          "requested",
+          "contributors",
+          "placed",
+          "findings"
+        ]
+      },
+      "CapacityReport": {
+        "type": "object",
+        "properties": {
+          "observedAt": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "snapshot",
+              "estimated",
+              "unknown",
+              "blocked",
+              "no-change"
+            ]
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "nodesState": {
+            "type": "string"
+          },
+          "podsState": {
+            "type": "string"
+          },
+          "metricsState": {
+            "type": "string"
+          },
+          "volumeState": {
+            "type": "string"
+          },
+          "quotaState": {
+            "type": "string"
+          },
+          "defaultsState": {
+            "type": "string"
+          },
+          "architectures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapacityTotals"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapacityNode"
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationFinding"
+            }
+          },
+          "current": {
+            "type": "integer"
+          },
+          "additional": {
+            "type": "integer"
+          },
+          "placed": {
+            "type": "integer"
+          },
+          "requests": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "observedAt",
+          "outcome",
+          "coverage",
+          "nodesState",
+          "podsState",
+          "metricsState",
+          "volumeState",
+          "quotaState",
+          "defaultsState",
+          "architectures",
+          "nodes",
+          "findings",
+          "current",
+          "additional",
+          "placed"
+        ]
+      },
+      "ApplicationTraceNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "apiVersion",
+          "kind",
+          "namespace",
+          "name",
+          "uid",
+          "resourceVersion",
+          "reason",
+          "health"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "apiVersion": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "ready",
+              "failed",
+              "unknown",
+              "scaledDown",
+              "unsupported"
+            ]
+          }
+        }
+      },
+      "ApplicationTraceEdge": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "evidence"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      },
+      "ApplicationTracePath": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "reason",
+          "health"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string",
+            "description": "Service node ID for this path when observed."
+          },
+          "firstFailure": {
+            "type": "string",
+            "description": "Node ID where the first failed connection was observed."
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "ready",
+              "failed",
+              "unknown",
+              "scaledDown",
+              "unsupported"
+            ]
+          }
+        }
+      },
+      "ApplicationTrace": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "root",
+          "observedAt",
+          "state",
+          "nodes",
+          "edges",
+          "paths",
+          "warnings"
+        ],
+        "properties": {
+          "root": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "continue": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationTraceNode"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationTraceEdge"
+            }
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationTracePath"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "IncidentRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cluster",
+          "group",
+          "version",
+          "kind",
+          "name",
+          "uid",
+          "resourceVersion"
+        ],
+        "properties": {
+          "cluster": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "resourceVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "Incident": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fingerprint",
+          "source",
+          "rule",
+          "severity",
+          "state",
+          "lastObservedAt",
+          "affected",
+          "reason",
+          "nextAction",
+          "recoveryLink"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "warning",
+              "info"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "silenced",
+              "resolved",
+              "recommendation",
+              "unknown"
+            ]
+          },
+          "firstObservedAt": {
+            "type": "string"
+          },
+          "lastObservedAt": {
+            "type": "string"
+          },
+          "affected": {
+            "$ref": "#/components/schemas/IncidentRef"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "nextAction": {
+            "type": "string"
+          },
+          "recoveryLink": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "state"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "unavailable",
+              "missing",
+              "denied",
+              "unsupported"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentInboxResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "sources",
+          "observedAt",
+          "providerCoverage"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Incident"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentSource"
+            }
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "providerCoverage": {
+            "type": "string",
+            "enum": [
+              "snapshot"
+            ]
+          },
+          "continue": {
             "type": "string"
           }
         }

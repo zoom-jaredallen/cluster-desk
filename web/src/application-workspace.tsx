@@ -1,3 +1,4 @@
+import { traceLink } from "./operation-links";
 import { useState, lazy, Suspense } from "react";
 import {
   Globe,
@@ -120,6 +121,11 @@ export function ApplicationWorkspace({
         <div className="release-grid">
           <section>
             <h3>Workload health</h3>
+            {(route?.uid || (r?.pod && r.podUID)) && (
+              <a href={traceLink(route?.uid
+                ? { ...route, kind: "Ingress" }
+                : { namespace: ns, kind: "Pod", name: r?.pod ?? "", uid: r?.podUID })}>Trace application</a>
+            )}
             <Pair name="Runtime">
               <span className="release-health" data-health={r?.health}>
                 {r?.health ?? "Unknown"}

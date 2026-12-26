@@ -9,6 +9,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { IconButton } from "./vm-tool-button";
+import { capacityLink } from "./operation-links";
 import { AdvancedContainer } from "./advanced-container";
 import { NodePlacement } from "./placement";
 import type { Placement } from "./api/generated";
@@ -317,6 +318,15 @@ export function CreateWorkload({
               </small>
             </label>
           )}
+          {scalable && ns && (placement || advanced.trim() ? (
+            <small>For pinned nodes or advanced settings, review the placement constraints in Capacity before creating this workload.</small>
+          ) : <>
+            <a target="_blank" rel="noopener noreferrer" href={"#/capacity?" + new URLSearchParams({
+              namespace: ns, preview: "true", architecture, replicas,
+              ...(cpu && { cpu: cpu + "m" }), ...(memory && { memory: memory + "Mi" }),
+            })}>Estimate placement in a new tab</a>
+            <small>The estimate uses CPU and memory limits as requests. Check the namespace defaults.</small>
+          </>)}
           <h3>Container settings</h3>
           <div className="work-grid">
             <label>
@@ -540,6 +550,11 @@ export function WorkloadActions({
                   replicas.
                 </small>
               </label>
+            )}
+            {action === "scale" && capacityLink(item, value) && (
+              <a href={capacityLink(item, value)} target="_blank" rel="noopener noreferrer">
+                Estimate placement in a new tab
+              </a>
             )}
             {action === "configure" && (
               <>

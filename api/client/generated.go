@@ -3872,3 +3872,209 @@ type ConsoleApply struct {
 	ReviewId       string `json:"reviewId"`
 	IdempotencyKey string `json:"idempotencyKey"`
 }
+
+type DeliveryAlert struct {
+	Fingerprint string `json:"fingerprint"`
+	Rule        string `json:"rule"`
+	Namespace   string `json:"namespace"`
+	Pod         string `json:"pod"`
+	UID         string `json:"uid"`
+	Severity    string `json:"severity"`
+	StartsAt    string `json:"startsAt"`
+	Silenced    bool   `json:"silenced"`
+	Receiver    string `json:"receiver"`
+	CanSilence  bool   `json:"canSilence"`
+}
+
+type AlertDelivery struct {
+	State      string          `json:"state"`
+	CanSilence bool            `json:"canSilence"`
+	Items      []DeliveryAlert `json:"items"`
+	Truncated  bool            `json:"truncated"`
+}
+
+type SilenceRequest struct {
+	Fingerprint string `json:"fingerprint"`
+	Minutes     int    `json:"minutes"`
+	Reason      string `json:"reason"`
+}
+
+type SilenceApply struct {
+	ReviewId string `json:"reviewId"`
+	Confirm  string `json:"confirm"`
+}
+
+type SilenceResult struct {
+	State     string `json:"state"`
+	ReviewId  string `json:"reviewId"`
+	Rule      string `json:"rule"`
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	UID       string `json:"uid"`
+	ExpiresAt string `json:"expiresAt"`
+	EndsAt    string `json:"endsAt"`
+	SilenceId string `json:"silenceId,omitempty"`
+}
+
+type AlertRuleRequest struct {
+	Namespace string `json:"namespace"`
+	Threshold int    `json:"threshold"`
+	Minutes   int    `json:"minutes"`
+}
+
+type AlertRulePreview struct {
+	Manifest    string `json:"manifest"`
+	MetricState string `json:"metricState"`
+}
+
+type CapacityTarget struct {
+	Kind            string `json:"kind"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion,omitempty"`
+}
+
+type CapacityToleration struct {
+	Key      string `json:"key"`
+	Value    string `json:"value,omitempty"`
+	Operator string `json:"operator"`
+	Effect   string `json:"effect,omitempty"`
+}
+
+type CapacityDraft struct {
+	Rollout      *bool                `json:"rollout,omitempty"`
+	Replicas     *int                 `json:"replicas,omitempty"`
+	Surge        *int                 `json:"surge,omitempty"`
+	Target       *CapacityTarget      `json:"target,omitempty"`
+	Requests     map[string]string    `json:"requests,omitempty"`
+	Architecture string               `json:"architecture,omitempty"`
+	Selectors    map[string]string    `json:"selectors,omitempty"`
+	Tolerations  []CapacityToleration `json:"tolerations,omitempty"`
+	Claims       []string             `json:"claims,omitempty"`
+	Metrics      *bool                `json:"metrics,omitempty"`
+}
+
+type CapacityContributor struct {
+	Namespace string            `json:"namespace"`
+	Kind      string            `json:"kind"`
+	Name      string            `json:"name"`
+	Requests  map[string]string `json:"requests"`
+}
+
+type CapacityTotals struct {
+	Architecture string            `json:"architecture"`
+	Nodes        int               `json:"nodes"`
+	Allocatable  map[string]string `json:"allocatable"`
+	Requested    map[string]string `json:"requested"`
+	Remaining    map[string]string `json:"remaining,omitempty"`
+}
+
+type CapacityNode struct {
+	Name         string                  `json:"name"`
+	UID          string                  `json:"uid"`
+	Architecture string                  `json:"architecture"`
+	Ready        string                  `json:"ready"`
+	Allocatable  map[string]string       `json:"allocatable"`
+	Requested    map[string]string       `json:"requested"`
+	Remaining    map[string]string       `json:"remaining,omitempty"`
+	Usage        *ResourceHistoryCurrent `json:"usage,omitempty"`
+	Contributors []CapacityContributor   `json:"contributors"`
+	Placed       int                     `json:"placed"`
+	Findings     []OperationFinding      `json:"findings"`
+}
+
+type CapacityReport struct {
+	ObservedAt    string             `json:"observedAt"`
+	Outcome       string             `json:"outcome"`
+	Coverage      string             `json:"coverage"`
+	NodesState    string             `json:"nodesState"`
+	PodsState     string             `json:"podsState"`
+	MetricsState  string             `json:"metricsState"`
+	VolumeState   string             `json:"volumeState"`
+	QuotaState    string             `json:"quotaState"`
+	DefaultsState string             `json:"defaultsState"`
+	Architectures []CapacityTotals   `json:"architectures"`
+	Nodes         []CapacityNode     `json:"nodes"`
+	Findings      []OperationFinding `json:"findings"`
+	Current       int                `json:"current"`
+	Additional    int                `json:"additional"`
+	Placed        int                `json:"placed"`
+	Requests      map[string]string  `json:"requests,omitempty"`
+	Next          string             `json:"next,omitempty"`
+}
+
+type ApplicationTraceNode struct {
+	Id              string `json:"id"`
+	ApiVersion      string `json:"apiVersion"`
+	Kind            string `json:"kind"`
+	Namespace       string `json:"namespace"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+	Reason          string `json:"reason"`
+	Health          string `json:"health"`
+}
+
+type ApplicationTraceEdge struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Evidence string `json:"evidence"`
+}
+
+type ApplicationTracePath struct {
+	Label        string `json:"label"`
+	Reason       string `json:"reason"`
+	Backend      string `json:"backend,omitempty"`
+	FirstFailure string `json:"firstFailure,omitempty"`
+	Health       string `json:"health"`
+}
+
+type ApplicationTrace struct {
+	Root       string                 `json:"root"`
+	ObservedAt string                 `json:"observedAt"`
+	Continue   string                 `json:"continue,omitempty"`
+	State      string                 `json:"state"`
+	Nodes      []ApplicationTraceNode `json:"nodes"`
+	Edges      []ApplicationTraceEdge `json:"edges"`
+	Paths      []ApplicationTracePath `json:"paths"`
+	Warnings   []string               `json:"warnings"`
+}
+
+type IncidentRef struct {
+	Cluster         string `json:"cluster"`
+	Group           string `json:"group"`
+	Version         string `json:"version"`
+	Kind            string `json:"kind"`
+	Namespace       string `json:"namespace,omitempty"`
+	Name            string `json:"name"`
+	UID             string `json:"uid"`
+	ResourceVersion string `json:"resourceVersion"`
+}
+
+type Incident struct {
+	Fingerprint     string      `json:"fingerprint"`
+	Source          string      `json:"source"`
+	Rule            string      `json:"rule"`
+	Severity        string      `json:"severity"`
+	State           string      `json:"state"`
+	FirstObservedAt string      `json:"firstObservedAt,omitempty"`
+	LastObservedAt  string      `json:"lastObservedAt"`
+	Affected        IncidentRef `json:"affected"`
+	Reason          string      `json:"reason"`
+	NextAction      string      `json:"nextAction"`
+	RecoveryLink    string      `json:"recoveryLink"`
+}
+
+type IncidentSource struct {
+	Source    string `json:"source"`
+	State     string `json:"state"`
+	Namespace string `json:"namespace,omitempty"`
+}
+
+type IncidentInboxResult struct {
+	Items            []Incident       `json:"items"`
+	Sources          []IncidentSource `json:"sources"`
+	ObservedAt       string           `json:"observedAt"`
+	ProviderCoverage string           `json:"providerCoverage"`
+	Continue         string           `json:"continue,omitempty"`
+}

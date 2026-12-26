@@ -1,0 +1,18 @@
+.alert-delivery {
+  padding: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.alert-delivery-header, .alert-delivery-row, .alert-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+.alert-delivery-header, .alert-delivery-row { justify-content: space-between; }
+.alert-delivery-row, .alert-rule { margin-top: .75rem; }
+.alert-controls label { display: grid; gap: .25rem; min-width: 0; }
+.alert-controls > p, .alert-controls > .pair { width: 100%; }
+.alert-rule summary { cursor: pointer; }
+.alert-rule pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.alert-rule .alert-controls { align-items: end; }

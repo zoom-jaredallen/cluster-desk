@@ -26,6 +26,7 @@ import "./platform.css";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Bell,
   LayoutGrid,
   Network,
   Waypoints,
@@ -177,6 +178,7 @@ const Certificates = import.meta.env.DEV
       "Certificates",
     );
 const DNS = lazy(() => import("./dns"));
+const Intelligence = lazy(() => import("./operational-intelligence"));
 const Ingresses = lazy(() =>
   import("./ingresses").then((m) => ({ default: m.Ingresses })),
 );
@@ -263,6 +265,9 @@ const descriptions: Partial<Record<Page, string>> = {
   drift:
     "Check Flux ownership and compare desired settings with live resources",
   logs: "Search container output and inspect recent failures",
+  capacity: "Compare node requests and usage, then estimate placement",
+  alerts: "Investigate failures, silences and preventive checks",
+  "application-trace": "Follow connections to the responsible workload",
   monitoring: "Explore resource usage over time",
   marketplace: "Discover apps and check what your cluster needs.",
   apps: "",
@@ -411,6 +416,8 @@ function Console({ loginState, revision, setRev }: {
       { page: "nodes", icon: Server },
       ...(operationsEnabled
         ? [
+            { page: "capacity" as const, icon: ChartNoAxesCombined },
+            { page: "alerts" as const, icon: Bell },
             { page: "monitoring" as const, icon: ChartLine },
             { page: "logs" as const, icon: FileSearch },
             { page: "diagnostics" as const, icon: Pulse },
@@ -999,6 +1006,7 @@ function Console({ loginState, revision, setRev }: {
               </button>
             )}{" "}
             {page !== "diagnostics" &&
+              page !== "capacity" && page !== "alerts" && page !== "application-trace" &&
               page !== "rollouts" &&
               page !== "monitoring" &&
               !(page === "gitops" && deliveryEnabled) && (
@@ -1266,7 +1274,15 @@ function Console({ loginState, revision, setRev }: {
                   <Suspense
                     fallback={<p role="status">Loading cluster operations…</p>}
                   >
-                    {page === "diagnostics" ? (
+                    {page === "capacity" || page === "alerts" || page === "application-trace" ? (
+                      <Intelligence
+                        key={sessionKey + (page === "alerts" ? namespace : location.hash)}
+                        page={page}
+                        namespace={namespace}
+                        query={networkQuery}
+                        revision={revision}
+                      />
+                    ) : page === "diagnostics" ? (
                       <OperationsDiagnostics
                         namespace={namespace}
                         revision={revision}
@@ -1346,6 +1362,7 @@ function Console({ loginState, revision, setRev }: {
                 <Suspense fallback={<p role="status">Loading workspace…</p>}>
                   {page === "ingresses" ? (
                     <Ingresses
+                      operationsEnabled={operationsEnabled}
                       key={namespace + "/" + networkScope + "/" + detail}
                       namespace={namespace}
                       revision={revision}

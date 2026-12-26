@@ -1,0 +1,101 @@
+.capacity-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.capacity-tools,
+.capacity-tools label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.capacity-tools {
+  gap: 0.75rem 1rem;
+}
+
+.capacity-summary,
+.capacity-form {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.capacity-form > button {
+  justify-self: start;
+}
+
+.capacity-plan :is(h2, p) {
+  margin: 0;
+}
+
+.capacity-plan p {
+  max-width: 75ch;
+}
+
+.capacity-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+
+.capacity-fields label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.capacity-fields :is(input, select) {
+  min-width: 0;
+  width: 100%;
+}
+
+.capacity-plan .capacity-warning {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+}
+
+.capacity-architectures button {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.capacity-architectures button + button {
+  margin-top: 0.5rem;
+}
+
+.capacity-architectures button[aria-pressed="true"] {
+  background: var(--wash);
+  border-color: var(--accent);
+}
+
+.capacity-plan small,
+.capacity-owner small {
+  display: block;
+  color: var(--muted);
+}
+
+.capacity-plan .cell-content button.text {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.capacity-owner {
+  overflow-wrap: anywhere;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
