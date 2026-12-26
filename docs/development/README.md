@@ -15,6 +15,8 @@ Use the [review template](../../.github/pull_request_template.md) for contributi
 
 See the [App Marketplace design and delivery plan](app-marketplace.md) for application templates, UI reviews, the official catalog and phased qualification.
 
+The proposed [four-milestone implementation plan](../superpowers/plans/2026-12-26-cluster-desk-roadmap.md) groups ten operator features by dependency and defines acceptance tests for each.
+
 The [Apps prototypes](apps-redesign/README.md) compare the three launcher layouts reviewed for RC81. The [RC88 engineering review](rc88-engineering-review.md) records the earlier recovery and performance priorities.
 
 The [RC92 review](rc92-post-release-review.md) and [RC93–95 plan and Pi5 results](rc93-95-foundation.md) cover data protection, observation reliability and resource use.
