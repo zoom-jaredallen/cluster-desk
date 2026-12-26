@@ -10,6 +10,38 @@
 
 **Tech stack** — Existing GitHub client, Flux discovery, Kubernetes autoscaling/v2, resource metrics, Go and React.
 
+## Development checkpoint · 27 December 2026 AEDT
+
+The local branch `codex/milestone-3-gitops-automation` starts from `0e85a30`.
+[Compare the three interactive designs](../../development/gitops-automation/README.md)
+before choosing a production workflow. The proposed sequence starts in the
+Deployment inspector, compares the field in Git at review and shows delivery
+events after submission. The studies run on synthetic data.
+
+- **F4-A and F4-B, partial.** `WorkloadImageEdit.Plan` checks the selected
+  file and its siblings within one plain Kustomization of up to 32 direct
+  YAML resources. It refuses ambiguous identities, transforms and stale
+  image values. Only the named regular container's image may change.
+  The caller must pin every read to one verified commit and prove Flux
+  inventory, source ownership, configuration, access and live identity.
+  Keep `Change.Content` inside the Git writer. Return only the field diff.
+- **F8-A through F8-C, partial.** `horizontalScalingEvidence` checks policy
+  ownership, target and policy revisions, bounds, CPU requests, and coverage.
+  Tests include K3s-managed resources, a sidecar added at admission and
+  a Pod from an older ReplicaSet. The caller must supply fresh, authorized
+  observations for all eligible Pods and complete namespace policy lists.
+  Run the checks both at review and before a write. Replica changes still
+  need their own source and permission checks.
+- **Verification.** At `8f5eeaa`, the three packages `internal/gitvm`,
+  `internal/app` and `internal/kube` passed Go race tests and vet. The web
+  build and handbook checks passed. No handler, OpenAPI or runtime UI
+  changed. The helpers cannot open a pull request or change a live policy.
+- **Next.** Connect read-only evidence and permissions with fake GitHub,
+  Flux and Kubernetes clients first. Cover stale reads and denied access
+  before implementing draft creation, retry handling, dry runs and writes.
+  No acceptance case is complete. No external draft, lab mutation or live
+  controller test was performed for Milestone 3.
+
 ## F4 · GitOps changes and pull requests
 
 **Dependencies and files.** Extend [Flux delivery](../../delivery.md), [drift inspection](../../drift.md) and the [console proposal pattern](../../../internal/app/console_proposal.go). Add `internal/gitvm/workload.go` for source edits, `internal/app/workload_proposal.go` for policy and tracking and `web/src/workload-proposal.tsx`. Integrate with Workloads and GitOps. Use `TestWorkloadProposal`, `workload-proposal` and `go test -race ./internal/gitvm -run '^TestWorkloadProposal'`.
