@@ -5,6 +5,18 @@ Check `git status --short --branch`, `git log -5 --oneline` and
 `git worktree list` before resuming. These records describe the last
 documented results. Verify live state before testing or deploying.
 
+## Local Milestone 3 work
+
+Resume on `codex/milestone-3-gitops-automation` in the separate
+`cluster-desk-m3` worktree. The integrated starting point `60514bc`
+includes main through `5a81c81`. See the
+[development checkpoint](docs/superpowers/plans/2026-12-26-gitops-and-automation.md#development-checkpoint--27-december-2026-aedt)
+for tested helpers and limits. Open the [three interactive studies](docs/development/gitops-automation/index.html)
+and agree on a design before building the production UI. Next, connect
+read-only source and autoscaling evidence. No draft or policy writes are
+enabled. All agent commits are integrated locally and their temporary
+worktrees are removed. The following snapshot describes main.
+
 ## Where work stands
 
 | Scope | Last documented state |
