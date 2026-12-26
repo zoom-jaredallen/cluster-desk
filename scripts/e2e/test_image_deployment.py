@@ -119,3 +119,16 @@ class ImageDeploymentTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "403"):
             fixture.step("create", {})
         self.assertEqual(fixture.lab.api.call_count, 1)
+
+    def test_explicit_local_path_works_for_both_architectures(self):
+        lab = trial.Lab(SimpleNamespace(context="k3s-lab", expect_server=trial.SERVER, port=8077))
+        storage = {"provisioner": "rancher.io/local-path", "reclaimPolicy": "Delete",
+                   "volumeBindingMode": "WaitForFirstConsumer"}
+        lab.get = Mock(return_value=storage)
+        for arch in ("arm64", "amd64"):
+            lab.check_storage("local-path", arch, False)
+        with self.assertRaisesRegex(RuntimeError, "StorageClass"):
+            lab.check_storage("x86-local-ssd", "amd64", False)
+        storage["reclaimPolicy"] = "Retain"
+        with self.assertRaisesRegex(RuntimeError, "Delete reclamation"):
+            lab.check_storage("local-path", "amd64", False)

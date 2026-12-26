@@ -190,8 +190,12 @@ class Lab:
 
     def check_storage(self, name, arch, shared):
         storage = self.get("storageclass", name, missing=True) or {}
-        provisioner = ("driver.longhorn.io" if shared else
-                       {"arm64": "rancher.io/local-path", "amd64": "j4red4llen.com/x86-local-path"}[arch])
+        if shared:
+            provisioner = "driver.longhorn.io"
+        elif arch == "amd64" and name != "local-path":
+            provisioner = "j4red4llen.com/x86-local-path"
+        else:
+            provisioner = "rancher.io/local-path"
         binding = "Immediate" if shared else "WaitForFirstConsumer"
         require(storage.get("provisioner") == provisioner and storage.get("reclaimPolicy") == "Delete"
                 and storage.get("volumeBindingMode", "Immediate") == binding,
@@ -538,7 +542,8 @@ def main():
     parser.add_argument("--image", required=True, help="approved BusyBox repository and verified index digest")
     parser.add_argument("--index", type=Path, required=True, help="unmodified OCI index from its registry")
     parser.add_argument("--arm-class", default="local-path")
-    parser.add_argument("--amd-class", default="x86-local-ssd")
+    parser.add_argument("--amd-class", default="x86-local-ssd",
+                        help="AMD64 WFFC class with Delete reclamation, or explicitly use local-path")
     parser.add_argument("--shared-class", help="optional disposable Longhorn RWX class")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
