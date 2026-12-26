@@ -15428,7 +15428,22 @@ test("pending certificate polling leaves consumer inventory on demand", async t 
 
 const opsObserved = "2026-12-01T12:00:00Z";
 const checkViewport = async page => {
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  assert.ok(await fits(), "page fits a 390px viewport");
+  // At 200% desktop zoom a 1280 × 900 window has 640 × 450 CSS pixels.
+  // Use viewport metrics so media queries follow the effective width.
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width:640, height:450, deviceScaleFactor:2, mobile:false,
+    });
+    await page.waitForFunction(() => innerWidth === 640 && devicePixelRatio === 2);
+    assert.ok(await fits(), "page fits at 200% desktop zoom equivalent");
+  } finally {
+    await session.send("Emulation.clearDeviceMetricsOverride");
+    await session.detach();
+    await page.setViewportSize({width:390,height:844});
+  }
 };
 
 test("capacity-plan previews architecture, selector, taint and quota evidence", async t => {
@@ -15500,6 +15515,17 @@ test("application-trace follows a failed pod, preserves the exact route and obse
   await page.getByText(/First failure/).waitFor({timeout:5000});
   await page.setViewportSize({width:390,height:844});
   await checkViewport(page);
+  const entries = page.locator("[data-trace-row]");
+  await entries.first().focus();
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await entries.last().evaluate(row => document.activeElement === row));
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await entries.count(),1);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await entries.count(),2);
+  await opButton(page,"Ordered list").click({timeout:3000});
+  assert.equal(await entries.count(),2);
   await opButton(page,"Pod diagnostics").click({timeout:3000});
   await page.getByText("Current node checks").first().waitFor({timeout:4000});
   assert.match(page.url(),/pod=queued&uid=p/);
@@ -15527,7 +15553,9 @@ test("incident-inbox separates advice and incomplete sources without an alert pr
   assert.match(await page.getByRole("link",{name:"Trace application"}).first().getAttribute("href"),/name=queued&uid=p/);
   await page.getByText(/Incomplete sources/).click({timeout:3000});
   await page.getByText(/Certificates.*denied/).first().waitFor({timeout:3000});
-  await page.getByRole("tab",{name:/Recommendations/}).click({timeout:3000});
+  await page.getByRole("tab",{name:/^Active/}).focus();
+  await page.keyboard.press("End");
+  await page.getByRole("tab",{name:/Recommendations/,selected:true}).waitFor({timeout:3000});
   await page.getByText("Check the next backup").first().waitFor({timeout:3000});
   assert.equal(await opButton(page,"Silence").count(),0);
   await page.setViewportSize({width:390,height:844});
@@ -15547,6 +15575,8 @@ test("incident-inbox exports scoped rules and reviews a single provider silence"
   await page.getByText("Export a pod restart rule").click({timeout:5000});
   await opButton(page,"Preview rule").click({timeout:3000});
   await page.getByRole("link",{name:"Download rule"}).waitFor({timeout:3000});
+  await page.setViewportSize({width:390,height:844});
+  await checkViewport(page);
   await opButton(page,"Silence").click({timeout:3000});
   await opButton(page,"Review silence").click({timeout:3000});
   await page.getByLabel("Type DeskPodRestarts to confirm").fill(item.rule,{timeout:3000});

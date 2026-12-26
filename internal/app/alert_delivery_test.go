@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -114,7 +115,7 @@ func TestIncidentInboxSilenceLifecycle(t *testing.T) {
 func TestIncidentInboxDeliveryRestricted(t *testing.T) {
 	t.Setenv("CLUSTERDESK_ALERTMANAGER_URL", "http://example.invalid")
 	t.Setenv("CLUSTERDESK_ALERT_SILENCES", "true")
-	s := &Server{Mode: "managed", Writes: true, Managed: &Managed{}}
+	s := &Server{Mode: "managed", Writes: true, Managed: &Managed{namespaces: []string{"lab"}}}
 	mux := http.NewServeMux()
 	s.registerAlertDelivery(func(pattern string, write bool, handler func(http.ResponseWriter, *http.Request, *http.Client) error) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -123,13 +124,22 @@ func TestIncidentInboxDeliveryRestricted(t *testing.T) {
 			}
 		})
 	})
-	for _, path := range []string{"/silences/review", "/silences/apply", "/rules/preview"} {
-		r := httptest.NewRequest("POST", alertBase+path, strings.NewReader("{}"))
-		r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: "user", role: "viewer"}))
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
-		if w.Code != 403 {
-			t.Errorf("%s %d", path, w.Code)
+	for _, role := range []string{"viewer", "operator", "administrator"} {
+		get := httptest.NewRequest("GET", alertBase+"/delivery", nil)
+		get = get.WithContext(context.WithValue(get.Context(), principalKey{}, principal{actor: "user", role: role}))
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, get)
+		if response.Code != 200 || !strings.Contains(response.Body.String(), `"state":"restricted"`) {
+			t.Errorf("%s has provider access: %s", role, response.Body.String())
+		}
+		for _, path := range []string{"/silences/review", "/silences/apply", "/rules/preview"} {
+			r := httptest.NewRequest("POST", alertBase+path, strings.NewReader("{}"))
+			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor: "user", role: role}))
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			if w.Code != 403 {
+				t.Errorf("%s %s %d", role, path, w.Code)
+			}
 		}
 	}
 }
@@ -192,5 +202,74 @@ func TestIncidentInboxSilenceRechecksIdentityAndExpiry(t *testing.T) {
 	now = now.Add(2 * time.Minute)
 	if _, err := d.apply(t.Context(), "admin", in); err == nil {
 		t.Fatal("accepted expired ticket")
+	}
+}
+
+func TestIncidentInboxDeliveryIsolation(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("provider redirect followed")
+	}))
+	defer target.Close()
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/alerts":
+			http.Redirect(w, r, target.URL, 307)
+		case "/api/v2/silences":
+			w.Write([]byte("[" + strings.Repeat(" ", 512<<10) + "]"))
+		default:
+			t.Error("unexpected provider URL")
+		}
+	}))
+	defer provider.Close()
+	for _, origin := range []string{"", provider.URL + "/other", provider.URL + "?token=fixture", strings.Replace(provider.URL, "://", "://fixture@", 1)} {
+		if d := newAlertDelivery(origin, "", true); d.enabled || d.origin != "" {
+			t.Error("accepted invalid provider origin")
+		}
+	}
+	d := newAlertDelivery(provider.URL, "", false)
+	if _, err := d.review(t.Context(), "admin", client.SilenceRequest{Fingerprint: "abcd", Reason: "maintenance", Minutes: 5}); err == nil {
+		t.Error("silence review enabled by default")
+	}
+	var rows []managerAlert
+	for _, path := range []string{"alerts", "silences"} {
+		if err := d.call(t.Context(), path, nil, &rows); err != alertUnavailable {
+			t.Errorf("%s response not rejected", path)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := d.call(ctx, "alerts", nil, &rows); err != alertUnavailable {
+		t.Error("cancelled read accepted")
+	}
+}
+
+func TestIncidentInboxSilenceUncertainDoesNotReplay(t *testing.T) {
+	now := time.Now().UTC()
+	alert := managerAlert{Fingerprint: "abcd", StartsAt: now, Labels: map[string]string{"alertname": "Restarts", "namespace": "lab", "pod": "worker", "uid": "one"}}
+	var writes atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/alerts" {
+			json.NewEncoder(w).Encode([]managerAlert{alert})
+			return
+		}
+		if r.Method == "POST" {
+			writes.Add(1)
+		}
+		w.WriteHeader(http.StatusGatewayTimeout)
+	}))
+	defer provider.Close()
+	d := newAlertDelivery(provider.URL, "", true)
+	ticket, err := d.review(t.Context(), "admin", client.SilenceRequest{Fingerprint: "abcd", Minutes: 5, Reason: "maintenance"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		res, err := d.apply(t.Context(), "admin", client.SilenceApply{ReviewId: ticket.ReviewId, Confirm: ticket.Rule})
+		if err != nil || res.State != "uncertain" || res.SilenceId != "" {
+			t.Fatal(res, err)
+		}
+	}
+	if writes.Load() != 1 {
+		t.Fatalf("silence repeated %d times", writes.Load())
 	}
 }
