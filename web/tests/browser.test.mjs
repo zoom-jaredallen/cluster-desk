@@ -15611,13 +15611,17 @@ test("image-deployment advanced YAML, image-registry drift and private-templates
   await page.goto(base+"/#/deploy?namespace=lab");
   const ui=page.locator(".image-studio");
   const click=name=>ui.getByRole("button",{name,exact:true}).first().click();
-  await ui.getByLabel("Container image",{exact:true}).fill(image+":stable");
+  await click("Images");
+  await click("stable");
+  await click("Use in deployment");
+  assert.equal(await ui.getByLabel("Container image",{exact:true}).inputValue(),image+":stable");
   await click("Inspect image");
   await ui.getByText("Partial cache inventory").first().waitFor();
   async function layouts(state) {
     for (const width of [390, 1440, 2560, 5120, 320]) {
       await page.setViewportSize({width,height:width>2000?1500:900});
-      if(process.env.DESK_IMAGE_SHOTS)await page.screenshot({path:process.env.DESK_IMAGE_SHOTS+"/"+state+width+".png"});
+      await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+      if(process.env.DESK_IMAGE_SHOTS)await page.screenshot({animations:"disabled",path:process.env.DESK_IMAGE_SHOTS+"/next-"+state+width+".png"});
       await checkViewport(page);
     }
     await page.setViewportSize({width:1280,height:900});
