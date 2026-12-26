@@ -28856,6 +28856,7 @@
           "selection": {
             "$ref": "#/components/schemas/ImageSelection"
           },
+          "tolerations": { "type": "array", "items": { "$ref": "#/components/schemas/CapacityToleration" } },
           "workersOnly": { "type": "boolean" },
           "architecture": {
             "type": "string"

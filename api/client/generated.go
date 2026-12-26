@@ -4140,6 +4140,7 @@ type ImageDeploymentDraftV1 struct {
 	Namespace     string                `json:"namespace"`
 	Image         string                `json:"image"`
 	Selection     *ImageSelection       `json:"selection,omitempty"`
+	Tolerations   []CapacityToleration  `json:"tolerations,omitempty"`
 	WorkersOnly   *bool                 `json:"workersOnly,omitempty"`
 	Architecture  string                `json:"architecture,omitempty"`
 	PullSecret    string                `json:"pullSecret,omitempty"`

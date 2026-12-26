@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,6 +77,12 @@ func TestPrivateTemplates(t *testing.T) {
 	d.Image = "bad:latest"
 	call(owner, "/review", in, 400)
 	d.Image = "registry.example/team/notes@" + registryHash("a")
+	d.CPURequest = "129"
+	call(owner, "/review", in, 400)
+	d.CPURequest = "100m"
+	d.Readiness = &client.ImageHTTPProbe{Port: 80, Path: "//example.com", PeriodSeconds: 2}
+	call(owner, "/review", in, 400)
+	d.Readiness = nil
 	release()
 	const version = "/notes/versions/1"
 	call(other, version, nil, 404)
@@ -92,6 +99,9 @@ func TestPrivateTemplates(t *testing.T) {
 	if !strings.Contains(call(other, version, nil, 200), `"replicas":2`) {
 		t.Fatal("lost old version")
 	}
+	for in.ExpectedRevision < 50 {
+		release()
+	}
 	in.ReadGroup = ""
 	release()
 	call(other, version, nil, 404)
@@ -99,6 +109,14 @@ func TestPrivateTemplates(t *testing.T) {
 	call(owner, "/review", in, 409)
 	in.ExpectedRevision++
 	if err := s.Desk.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(data), "PLANTED") {
+		t.Fatal("invalid cold backup", err)
+	}
+	path = filepath.Join(t.TempDir(), "restored.db")
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	s = open()

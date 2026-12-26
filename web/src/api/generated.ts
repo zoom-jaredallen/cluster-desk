@@ -4139,6 +4139,7 @@ export type ImageDeploymentDraftV1 = {
   namespace: string;
   image: string;
   selection?: ImageSelection;
+  tolerations?: Array<CapacityToleration>;
   workersOnly?: boolean;
   architecture?: string;
   pullSecret?: string;

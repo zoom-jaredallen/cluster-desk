@@ -33,6 +33,19 @@ func imageTestInput() client.ImageDeploymentInput {
 	}}
 }
 
+func TestImageDeploymentTolerations(t *testing.T) {
+	d := imageTestInput().Draft
+	d.Tolerations = []client.CapacityToleration{{Key: "lab.example/workload", Operator: "Equal", Value: "worker", Effect: "NoSchedule"}}
+	dep, e := imageWorkload(d)
+	if e != nil || len(dep.Spec.Template.Spec.Tolerations) != 1 {
+		t.Fatal("missing worker toleration", e)
+	}
+	d.Tolerations[0].Operator = "Exists"
+	if _, e := imageWorkload(d); e == nil {
+		t.Fatal("accepted wildcard toleration")
+	}
+}
+
 func TestImageDeploymentDraft(t *testing.T) {
 	d := imageTestInput().Draft
 	dep, err := imageWorkload(d)

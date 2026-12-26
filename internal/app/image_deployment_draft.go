@@ -49,6 +49,15 @@ func imageWorkload(d client.ImageDeploymentDraftV1) (*apps.Deployment, error) {
 	no := false
 	c := core.Container{Name: "main", Image: d.Image, Command: d.Command, Args: d.Args, SecurityContext: &core.SecurityContext{AllowPrivilegeEscalation: &no, SeccompProfile: &core.SeccompProfile{Type: core.SeccompProfileTypeRuntimeDefault}}}
 	p := core.PodSpec{AutomountServiceAccountToken: &no}
+	if len(d.Tolerations) > 8 {
+		return nil, kube.E(400, "Use at most eight explicit worker tolerations.")
+	}
+	for _, t := range d.Tolerations {
+		if len(validation.IsQualifiedName(t.Key)) != 0 || len(validation.IsValidLabelValue(t.Value)) != 0 || t.Operator != "Equal" || t.Effect != "NoSchedule" {
+			return nil, kube.E(400, "Use a named NoSchedule taint with the Equal operator.")
+		}
+		p.Tolerations = append(p.Tolerations, core.Toleration{Key: t.Key, Operator: core.TolerationOpEqual, Value: t.Value, Effect: core.TaintEffectNoSchedule})
+	}
 	if d.Architecture != "" {
 		p.NodeSelector = map[string]string{core.LabelArchStable: d.Architecture}
 	}

@@ -12,7 +12,6 @@ import (
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
 	"clusterdesk.local/clusterdesk/internal/state"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -52,20 +51,8 @@ func validDefaults(d client.TemplateDefaults) bool {
 		len(d.Ports) > 32 || len(d.Volumes) > 16 || len(d.Variables) > 64 || d.Ports == nil || d.Volumes == nil || d.Variables == nil {
 		return false
 	}
-	for _, pair := range [][2]string{{d.CPURequest, d.CPULimit}, {d.MemoryRequest, d.MemoryLimit}} {
-		if len(pair[0]) > 32 || len(pair[1]) > 32 {
-			return false
-		}
-		q, e := resource.ParseQuantity(pair[0])
-		if e != nil || q.Sign() <= 0 {
-			return false
-		}
-		if pair[1] != "" {
-			limit, e := resource.ParseQuantity(pair[1])
-			if e != nil || limit.Cmp(q) < 0 {
-				return false
-			}
-		}
+	if _, err := imageResources(client.ImageDeploymentDraftV1{CPURequest: d.CPURequest, MemoryRequest: d.MemoryRequest, CPULimit: d.CPULimit, MemoryLimit: d.MemoryLimit}); err != nil {
+		return false
 	}
 	for i, p := range d.Ports {
 		if p < 1 || p > 65535 || slices.Contains(d.Ports[:i], p) {
@@ -76,7 +63,7 @@ func validDefaults(d client.TemplateDefaults) bool {
 		return false
 	}
 	for _, p := range []*client.ImageHTTPProbe{d.Liveness, d.Readiness} {
-		if p != nil && (!slices.Contains(d.Ports, p.Port) || !strings.HasPrefix(p.Path, "/") || strings.ContainsAny(p.Path, "?#\r\n") || len(p.Path) > 256 || p.InitialDelaySeconds < 0 || p.InitialDelaySeconds > 3600 || p.PeriodSeconds < 1 || p.PeriodSeconds > 3600) {
+		if _, err := imageProbe(p, d.Ports); err != nil {
 			return false
 		}
 	}
@@ -243,7 +230,7 @@ func (s *Server) privateTemplates(w http.ResponseWriter, r *http.Request, _ *htt
 				result.Message = "Change already applied."
 				return nil
 			}
-			if in.Action == "create" || t.Archived || len(t.Versions) != in.ExpectedRevision || len(t.Versions) >= 50 || in.RequestId == t.LastRequest {
+			if in.Action == "create" || t.Archived || len(t.Versions) != in.ExpectedRevision || len(t.Versions) >= 50 && in.Action != "archive" && !(in.Action == "share" && in.ReadGroup == "" && t.Group != "") || in.RequestId == t.LastRequest {
 				return conflict
 			}
 			result.Item = t.version(len(t.Versions), user)
@@ -252,7 +239,13 @@ func (s *Server) privateTemplates(w http.ResponseWriter, r *http.Request, _ *htt
 				return conflict
 			}
 			count := 0
-			if err := tx.EachPrefix(state.Meta, prefix, func(string, []byte) error { count++; return nil }); err != nil {
+			if err := tx.EachPrefix(state.Meta, prefix, func(_ string, data []byte) error {
+				var header struct{ Archived bool }
+				if json.Unmarshal(data, &header) != nil || !header.Archived {
+					count++
+				}
+				return nil
+			}); err != nil {
 				return err
 			}
 			if count >= 100 {
@@ -286,6 +279,10 @@ func (s *Server) privateTemplates(w http.ResponseWriter, r *http.Request, _ *htt
 		t.LastRequest = in.RequestId
 		t.LastIntent = intent
 		t.Versions = append(t.Versions, *v)
+		// Retain a small tombstone so old names cannot be rebound to another owner.
+		if t.Archived {
+			t.Versions = []client.PrivateTemplateV1{*v}
+		}
 		return putRecord(tx, state.Meta, key, t)
 	})
 	if err != nil {
