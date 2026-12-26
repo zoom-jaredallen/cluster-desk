@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -142,7 +143,7 @@ func TestImageRegistryRoutes(t *testing.T) {
 		case "/api/v1/nodes":
 			w.WriteHeader(403)
 		case "/apis/apps/v1/namespaces/lab/deployments":
-			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[]}`)
+			fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","metadata":{"resourceVersion":"1"},"items":[]}`)
 		default:
 			t.Errorf("unexpected call %s", r.URL.Path)
 			w.WriteHeader(403)
@@ -150,7 +151,7 @@ func TestImageRegistryRoutes(t *testing.T) {
 	}))
 	defer cluster.Close()
 	dir := t.TempDir()
-	srv := &Server{Mode: "local", Cluster: &kube.Connection{Base: cluster.URL}, ImageRegistryDir: dir}
+	srv := &Server{Mode: "managed", Managed: &Managed{namespaces: []string{"lab"}}, Cluster: &kube.Connection{Base: cluster.URL}, ImageRegistryDir: dir}
 	var calls atomic.Int32
 	registry := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -160,7 +161,8 @@ func TestImageRegistryRoutes(t *testing.T) {
 		switch r.URL.Path {
 		case "/v2/team/notes/tags/list":
 			if r.URL.Query().Get("last") == "" {
-				fmt.Fprint(w, `{"name":"team/notes","tags":["a","b"]}`)
+				w.Header().Set("Link", `</v2/team/notes/tags/list?n=1&last=a>; rel="next"`)
+				fmt.Fprint(w, `{"name":"team/notes","tags":["a"]}`)
 			} else {
 				fmt.Fprint(w, `{"name":"team/notes","tags":["b"]}`)
 			}
@@ -181,6 +183,7 @@ func TestImageRegistryRoutes(t *testing.T) {
 	write("ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: registry.Certificate().Raw})))
 	write("token", "fixture-read-only")
 	write("profiles.json", fmt.Sprintf(`[{"id":"lab","host":%q,"namespaces":["lab"],"repositories":["team/notes"],"caFile":"ca.pem","tokenFile":"token"},{"id":"private","host":"private.invalid","namespaces":["other"],"repositories":["hidden"]}]`, strings.TrimPrefix(registry.URL, "https://")))
+	actor, namespace := "alice", "lab"
 	invoke := func(path, body string, code int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -188,8 +191,9 @@ func TestImageRegistryRoutes(t *testing.T) {
 		if body != "" {
 			method = "POST"
 		}
-		r := httptest.NewRequest(method, "/api/v1/namespaces/lab/"+path, strings.NewReader(body))
-		r.SetPathValue("ns", "lab")
+		r := httptest.NewRequest(method, "/api/v1/namespaces/"+namespace+"/"+path, strings.NewReader(body))
+		r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{actor, "viewer"}))
+		r.SetPathValue("ns", namespace)
 		if strings.Contains(path, "/tags?") {
 			r.SetPathValue("id", "lab")
 		}
@@ -211,6 +215,13 @@ func TestImageRegistryRoutes(t *testing.T) {
 		t.Fatal("first page")
 	}
 	invoke(path+"&continue=bad", "", 400)
+	actor = "other"
+	invoke(path+"&continue="+page.Continue, "", 400)
+	actor = "alice"
+	invoke("image-registries/lab/tags?repository=team/notes/another&limit=1&continue="+page.Continue, "", 400)
+	namespace = "other"
+	invoke("image-registries", "", 403)
+	namespace = "lab"
 	if !strings.Contains(invoke(path+"&continue="+page.Continue, "", 200), `"b"`) {
 		t.Fatal("next page")
 	}
@@ -226,5 +237,276 @@ func TestImageRegistryRoutes(t *testing.T) {
 	invoke("images/resolve", selection+"}", 403)
 	if calls.Load() != 4 {
 		t.Fatalf("unexpected registry call count %d", calls.Load())
+	}
+}
+
+func TestImageRegistryAnonymousExchange(t *testing.T) {
+	for _, mode := range []string{"approved", "issuer", "service", "scope", "duplicate", "revoked", "issuer-denied", "issuer-deadline", "redirect", "preissued", "anonymous"} {
+		t.Run(mode, func(t *testing.T) {
+			var exchanges, attempts, destinations atomic.Int32
+			foreign := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { destinations.Add(1) }))
+			defer foreign.Close()
+			auth := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				exchanges.Add(1)
+				q := r.URL.Query()
+				if r.Method != "GET" || r.URL.Path != "/token" || len(q) != 2 || q.Get("service") != "registry.example" || q.Get("scope") != "repository:team/notes:pull" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+					t.Error("unexpected token endpoint request")
+				}
+				switch mode {
+				case "redirect":
+					http.Redirect(w, r, foreign.URL, 307)
+					return
+				case "issuer-denied":
+					w.WriteHeader(403)
+					fmt.Fprint(w, "temporary-reader")
+					return
+				case "issuer-deadline":
+					<-r.Context().Done()
+					return
+				}
+				fmt.Fprint(w, `{"access_token":"temporary-reader"}`)
+			}))
+			defer auth.Close()
+			config := `{"os":"linux","architecture":"amd64"}`
+			manifest := fmt.Sprintf(`{"schemaVersion":2,"mediaType":%q,"config":{"mediaType":"application/vnd.oci.image.config.v1+json","size":%d,"digest":%q,"urls":[%q]},"layers":[{"digest":%q,"urls":[%q]}]}`, ociImage, len(config), registryHash(config), foreign.URL, registryHash("layer"), foreign.URL)
+			registry := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempts.Add(1)
+				if mode == "anonymous" || r.Header.Get("Authorization") == "Bearer temporary-reader" && mode == "approved" {
+					if mode == "anonymous" && r.Header.Get("Authorization") != "" {
+						t.Error("unexpected anonymous credential")
+					}
+					switch r.URL.Path {
+					case "/v2/team/notes/manifests/current":
+						fmt.Fprint(w, manifest)
+					case "/v2/team/notes/blobs/" + registryHash(config):
+						fmt.Fprint(w, config)
+					default:
+						t.Error("unexpected registry metadata request")
+						w.WriteHeader(400)
+					}
+					return
+				}
+				realm, service, scope := auth.URL+"/token", "registry.example", "repository:team/notes:pull"
+				switch mode {
+				case "issuer":
+					realm = foreign.URL + "/token"
+				case "service":
+					service = "other.example"
+				case "scope":
+					scope += ",push"
+				case "preissued":
+					if r.Header.Get("Authorization") != "Bearer fixture-read-only" {
+						t.Error("missing preissued reader")
+					}
+				}
+				w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer scope=%q,realm=%q, service=%q`, scope, realm, service))
+				if mode == "duplicate" {
+					w.Header().Set("WWW-Authenticate", w.Header().Get("WWW-Authenticate")+`, service="registry.example"`)
+				}
+				w.WriteHeader(401)
+			}))
+			defer registry.Close()
+			dir := t.TempDir()
+			registryFile(t, dir, "ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: registry.Certificate().Raw})))
+			modeConfig := fmt.Sprintf(`,"authEndpoint":%q,"authService":"registry.example"`, auth.URL+"/token")
+			if mode == "preissued" {
+				registryFile(t, dir, "reader", "fixture-read-only")
+				modeConfig = `,"tokenFile":"reader"`
+			}
+			if mode == "anonymous" {
+				modeConfig = ""
+			}
+			registryFile(t, dir, "profiles.json", fmt.Sprintf(`[{"id":"public","host":%q,"namespaces":["lab"],"repositories":["team/notes"],"caFile":"ca.pem"%s}]`, strings.TrimPrefix(registry.URL, "https://"), modeConfig))
+			srv := &Server{ImageRegistryDir: dir}
+			profiles, err := srv.imageProfiles("lab")
+			if err != nil || len(profiles) != 1 {
+				t.Fatalf("profile load: %v", err)
+			}
+			source, err := profiles[0].source(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := t.Context()
+			if mode == "issuer-deadline" {
+				deadline, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+				defer cancel()
+				ctx = deadline
+			}
+			out, err := source.resolve(ctx, "lab", "team/notes", "current")
+			if mode == "approved" || mode == "anonymous" {
+				var wantExchanges int32
+				if mode == "approved" {
+					wantExchanges = 1
+				}
+				if err != nil || out.digest != registryHash(manifest) || !slices.Equal(out.platforms, []string{"amd64"}) || exchanges.Load() != wantExchanges || attempts.Load() != 2+wantExchanges || destinations.Load() != 0 {
+					t.Fatalf("result %+v, error %v, exchanges %d, registry attempts %d", out, err, exchanges.Load(), attempts.Load())
+				}
+			} else {
+				if err == nil || out.digest != "" || strings.Contains(err.Error(), "temporary-reader") || strings.Contains(err.Error(), "fixture-read-only") {
+					t.Fatalf("expected safe denial, got %v", err)
+				}
+				wantExchanges := int32(0)
+				if mode == "revoked" || mode == "redirect" || strings.HasPrefix(mode, "issuer-") {
+					wantExchanges = 1
+				}
+				if exchanges.Load() != wantExchanges || destinations.Load() != 0 || attempts.Load() > 2 {
+					t.Fatal("unexpected request while handling denial")
+				}
+				if mode == "issuer-deadline" && !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("lost token endpoint deadline: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestImageRegistryInvalidProfiles(t *testing.T) {
+	dir := t.TempDir()
+	const base = `[{"id":"lab","host":"registry.example.org","namespaces":["lab"],"repositories":["team/notes"]`
+	for _, extra := range []string{
+		`,"host":"other.example"`,
+		`,"Host":"other.example"`,
+		`,"tokenFile":"../reader"`,
+		`,"authEndpoint":"https://auth.example/token"`,
+		`,"authEndpoint":"http://auth.example/token","authService":"service"`,
+		`,"authEndpoint":"https://user@auth.example/token","authService":"service"`,
+		`,"authEndpoint":"https://auth.example/token?scope=admin","authService":"service"`,
+		`,"authEndpoint":"https://auth.example/../token","authService":"service"`,
+		`,"authEndpoint":"https://auth.example/token#bad","authService":"service"`,
+		`,"authEndpoint":"https://auth.example/token","authService":"service","tokenFile":"reader"`,
+	} {
+		registryFile(t, dir, "profiles.json", base+extra+"}]")
+		if _, err := (&Server{ImageRegistryDir: dir}).imageProfiles("lab"); err == nil {
+			t.Errorf("accepted invalid configuration %s", extra)
+		}
+	}
+	registryFile(t, dir, "profiles.json", base+`,"tokenFile":"reader"}]`)
+	other := t.TempDir()
+	registryFile(t, other, "credential", "foreign-credential")
+	if err := os.Symlink(filepath.Join(other, "credential"), filepath.Join(dir, "reader")); err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := (&Server{ImageRegistryDir: dir}).imageProfiles("lab")
+	if err != nil || len(profiles) != 1 {
+		t.Fatalf("could not load profile: %v", err)
+	}
+	if _, err := profiles[0].source(dir); err == nil {
+		t.Fatal("accepted a reader file outside the configured directory")
+	}
+	if err := os.Remove(filepath.Join(dir, "reader")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "..revision"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	registryFile(t, filepath.Join(dir, "..revision"), "reader", "mounted-token")
+	if err := os.Symlink("..revision", filepath.Join(dir, "..data")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("..data/reader", filepath.Join(dir, "reader")); err != nil {
+		t.Fatal(err)
+	}
+	if source, err := profiles[0].source(dir); err != nil || source.token != "mounted-token" {
+		t.Fatal("could not load a Kubernetes-mounted reader")
+	}
+}
+
+func TestImageRegistryTagPages(t *testing.T) {
+	for _, tc := range []struct{ name, tags, link string }{
+		{"foreign-origin", `["b"]`, `<https://other.example/v2/team/notes/tags/list?n=2&last=b>; rel="next"`},
+		{"foreign-repository", `["b"]`, `</v2/team/other/tags/list?n=2&last=b>; rel="next"`},
+		{"unsafe-query", `["b"]`, `</v2/team/notes/tags/list?n=2&last=b&scope=other>; rel="next"`},
+		{"forged-last", `["b"]`, `</v2/team/notes/tags/list?n=2&last=c>; rel="next"`},
+		{"over-limit", `["b","c","d"]`, ""},
+		{"lookahead-duplicate", `["b","b"]`, ""},
+		{"reverse", `["b","A"]`, ""},
+		{"oversized", `["b"],"extra":"` + strings.Repeat("x", 512<<10) + `"`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := registryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if q := r.URL.Query(); r.URL.Path != "/v2/team/notes/tags/list" || q.Get("n") != "2" || q.Get("last") != "a" {
+					t.Error("incorrect continuation request")
+				}
+				if tc.link != "" {
+					w.Header().Set("Link", tc.link)
+				}
+				fmt.Fprintf(w, `{"name":"team/notes","tags":%s}`, tc.tags)
+			})
+			if page, next, err := s.tags(t.Context(), "team/notes", "a", 1); err == nil || next != "" || len(page.Tags) != 0 {
+				t.Fatal("accepted invalid tag page")
+			}
+		})
+	}
+}
+
+func TestImageRegistryObservationCoverage(t *testing.T) {
+	image := "registry.example/team/notes@" + registryHash("image")
+	deploy := func(namespace, name string) string {
+		return fmt.Sprintf(`{"metadata":{"namespace":%q,"name":%q,"uid":%q,"resourceVersion":"1"},"spec":{"template":{"spec":{"initContainers":[{"image":%q}]}}}}`, namespace, name, name, image)
+	}
+	node := func(platform string) string {
+		return fmt.Sprintf(`{"metadata":{"name":"worker","uid":"worker-uid","resourceVersion":"1","labels":{"kubernetes.io/arch":"amd64"}},"status":{"nodeInfo":%s,"images":[{"names":[%q]}]}}`, platform, image)
+	}
+	observedNode := node(`{"operatingSystem":"linux","architecture":"amd64"}`)
+	for _, tc := range []struct {
+		name, deployment, node, continuation, state string
+		nodeStatus                                  int
+		consumers, cached, count                    bool
+	}{
+		{"complete", deploy("lab", "visible"), observedNode, "", "complete", 200, true, true, true},
+		{"partial-node-page", deploy("lab", "visible"), observedNode, "next", "complete", 200, true, true, false},
+		{"incomplete-image", deploy("lab", "visible"), observedNode, "", "partial", 200, true, true, false},
+		{"missing-node-platform", deploy("lab", "visible"), node(`{}`), "", "complete", 200, true, true, false},
+		{"foreign-deployment", deploy("other", "invisible"), observedNode, "", "complete", 200, false, true, true},
+		{"oversized-consumers", deploy("lab", "visible") + strings.Repeat(" ", 512<<10), observedNode, "", "complete", 200, false, true, true},
+		{"too-many-consumers", strings.TrimSuffix(strings.Repeat(deploy("lab", "visible")+",", 101), ","), observedNode, "", "complete", 200, false, true, true},
+		{"denied-nodes", deploy("lab", "visible"), "", "", "complete", 403, true, false, false},
+		{"missing-node-api", deploy("lab", "visible"), "", "", "complete", 404, true, false, false},
+		{"managed-viewer", deploy("lab", "visible"), "", "", "complete", 0, true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.URL.Query().Encode() != (url.Values{"limit": {"100"}}).Encode() {
+					t.Error("expected bounded reads")
+				}
+				switch req.URL.Path {
+				case "/apis/apps/v1/namespaces/lab/deployments":
+					fmt.Fprintf(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","metadata":{"resourceVersion":"1"},"items":[%s]}`, tc.deployment)
+				case "/api/v1/nodes":
+					if tc.nodeStatus == 0 {
+						t.Error("namespace actor requested cluster nodes")
+						w.WriteHeader(403)
+						return
+					}
+					w.WriteHeader(tc.nodeStatus)
+					fmt.Fprintf(w, `{"apiVersion":"v1","kind":"NodeList","metadata":{"resourceVersion":"1","continue":%q},"items":[%s]}`, tc.continuation, tc.node)
+				default:
+					t.Errorf("unexpected projection request %s", req.URL.Path)
+					w.WriteHeader(403)
+				}
+			}))
+			defer upstream.Close()
+			srv := &Server{Mode: "local", Cluster: &kube.Connection{Base: upstream.URL}}
+			r := httptest.NewRequest("POST", "/api/v1/namespaces/lab/images/resolve", nil)
+			if tc.nodeStatus == 0 {
+				srv.Mode, srv.Managed = "managed", &Managed{namespaces: []string{"lab"}}
+				r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{"alice", "viewer"}))
+			}
+			out := client.ImageResolution{Image: image, Platforms: []string{"amd64"}, State: tc.state}
+			srv.imageObservations(r, upstream.Client(), "lab", &out)
+			if (out.CompatibleNodes != nil) != tc.count || out.CompatibleNodes != nil && *out.CompatibleNodes != 1 ||
+				(out.Consumers != nil) != tc.consumers || tc.consumers && !slices.Equal(out.Consumers, []string{"visible"}) ||
+				(out.CachedOn != nil) != tc.cached || tc.cached && !slices.Equal(out.CachedOn, []string{"worker"}) ||
+				(out.State == "complete") != (tc.name == "complete") {
+				t.Fatalf("unexpected observation %+v", out)
+			}
+		})
+	}
+}
+
+func registryFile(t *testing.T, dir, name, data string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+		t.Fatal(err)
 	}
 }

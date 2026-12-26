@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,8 +15,16 @@ import (
 
 	"clusterdesk.local/clusterdesk/api/client"
 	"clusterdesk.local/clusterdesk/internal/kube"
+	apps "k8s.io/api/apps/v1"
+	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	strict "sigs.k8s.io/json"
 )
+
+const imagePageSize = 100
+const imagePageBytes = 512 << 10
 
 func (s *Server) registerImageRegistry(route func(string, bool, func(http.ResponseWriter, *http.Request, *http.Client) error)) {
 	route("GET /api/v1/namespaces/{ns}/image-registries", false, s.imageRegistry)
@@ -23,6 +33,9 @@ func (s *Server) registerImageRegistry(route func(string, bool, func(http.Respon
 }
 func (s *Server) registryAccess(r *http.Request, h *http.Client) ([]imageProfileConfig, error) {
 	ns := r.PathValue("ns")
+	if !kube.Label(ns) {
+		return nil, kube.E(400, "Invalid namespace.")
+	}
 	if _, err := s.operationsAccess(r, ns); err != nil {
 		return nil, err
 	}
@@ -32,7 +45,16 @@ func (s *Server) registryAccess(r *http.Request, h *http.Client) ([]imageProfile
 	}
 	q := workloadRequest{ctx: r.Context(), ns: ns, clients: kube.NewClients(s.Cluster.Base, h)}
 	ok, err := q.allowed("apps", "deployments", "list", "")
-	if err != nil || !ok {
+	if err != nil {
+		if r.Context().Err() != nil {
+			return nil, r.Context().Err()
+		}
+		var upstream *kube.Error
+		if !errors.As(err, &upstream) || upstream.Code != 403 && upstream.Code != 401 {
+			return nil, kube.E(503, "Deployment inventory permission could not be checked.")
+		}
+	}
+	if !ok {
 		return nil, kube.E(403, "Deployment inventory permission is required for image inspection.")
 	}
 	return cfg, nil
@@ -46,7 +68,7 @@ func registryByID(profiles []imageProfileConfig, id, dir string) (imageSource, e
 	return imageSource{}, kube.E(403, "Registry profile unavailable in this namespace.")
 }
 func (s *Server) imageRegistry(w http.ResponseWriter, r *http.Request, h *http.Client) error {
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), imageReadTimeout)
 	defer cancel()
 	r = r.WithContext(ctx)
 	profiles, err := s.registryAccess(r, h)
@@ -62,6 +84,9 @@ func (s *Server) imageRegistry(w http.ResponseWriter, r *http.Request, h *http.C
 		var in client.ImageSelection
 		if err := decodeLimit(w, r, &in, 4096); err != nil {
 			return err
+		}
+		if in.ExpectedDigest != "" && !imageDigestPattern.MatchString(in.ExpectedDigest) {
+			return kube.E(400, "Expected image digest must be a SHA-256 digest.")
 		}
 		source, err := registryByID(profiles, in.Profile, s.ImageRegistryDir)
 		if err != nil {
@@ -100,7 +125,7 @@ func (s *Server) imageRegistry(w http.ResponseWriter, r *http.Request, h *http.C
 	limit := 50
 	if params.Has("limit") {
 		limit, err = strconv.Atoi(params.Get("limit"))
-		if err != nil || limit < 1 || limit > 100 {
+		if err != nil || limit < 1 || limit > imagePageSize {
 			return bad
 		}
 	}
@@ -108,7 +133,7 @@ func (s *Server) imageRegistry(w http.ResponseWriter, r *http.Request, h *http.C
 	p := s.principal(r)
 	encode := func(v string) string {
 		prefix := base64.RawURLEncoding.EncodeToString([]byte(v))
-		return prefix + "." + lbToken([]any{"images:v1", s.Cluster.Base, s.Mode, p.actor, p.role, profiles, ns, id, repo, limit, prefix})
+		return prefix + "." + lbToken([]any{"images:v2", s.Cluster.Base, s.Mode, p.actor, p.role, profiles, ns, id, repo, limit, prefix})
 	}
 	last := ""
 	if cursor := params.Get("continue"); cursor != "" {
@@ -160,100 +185,187 @@ func (s *Server) imageRegistry(w http.ResponseWriter, r *http.Request, h *http.C
 	if !src.permits(ns, repo) {
 		return kube.E(403, "Repository outside the approved scope.")
 	}
-	query := url.Values{"n": {strconv.Itoa(limit + 1)}}
-	if last != "" {
-		query.Set("last", last)
-	}
-	data, _, err := src.read(ctx, repo, "tags/list?"+query.Encode(), "")
+	page, next, err := src.tags(ctx, repo, last, limit)
 	if err != nil {
 		return err
 	}
-	var tags struct {
-		Name string
-		Tags []string
-	}
-	invalid := kube.E(502, "Registry returned an invalid tag page.")
-	if json.Unmarshal(data, &tags) != nil || tags.Name != repo || len(tags.Tags) > limit+1 {
-		return invalid
-	}
-	page := client.ImageTags{Tags: []string{}}
-	for _, tag := range tags.Tags {
-		if !imageTagPattern.MatchString(tag) || tag == last || slices.Contains(page.Tags, tag) {
-			return invalid
-		}
-		if len(page.Tags) == limit {
-			page.Continue = encode(page.Tags[limit-1])
-			break
-		}
-		page.Tags = append(page.Tags, tag)
+	if next != "" {
+		page.Continue = encode(next)
 	}
 	output(w, 200, page)
 	return nil
 }
 
+func (s imageSource) tags(ctx context.Context, repo, last string, limit int) (client.ImageTags, string, error) {
+	invalid := kube.E(502, "Registry returned an invalid tag page.")
+	page := client.ImageTags{Tags: []string{}}
+	if last != "" && !imageTagPattern.MatchString(last) {
+		return page, "", invalid
+	}
+	ask := min(limit+1, imagePageSize)
+	query := url.Values{"n": {strconv.Itoa(ask)}}
+	if last != "" {
+		query.Set("last", last)
+	}
+	response, err := s.fetch(ctx, repo, "tags/list?"+query.Encode(), "")
+	if err != nil {
+		return page, "", err
+	}
+	var tags struct {
+		Name string          `json:"name"`
+		Tags json.RawMessage `json:"tags"`
+	}
+	var names []string
+	issues, err := strict.UnmarshalStrict(response.body, &tags, strict.DisallowDuplicateFields)
+	if err != nil || len(issues) != 0 || tags.Name != repo || json.Unmarshal(tags.Tags, &names) != nil || len(names) > ask {
+		return page, "", invalid
+	}
+	previous := last
+	asciiOrder, foldedOrder := true, true
+	for _, tag := range names {
+		if !imageTagPattern.MatchString(tag) {
+			return page, "", invalid
+		}
+		// OCI permits lexical order. Existing Distribution registries also
+		// use byte order. Verify forward progress in either ordering.
+		asciiOrder = asciiOrder && previous < tag
+		foldedOrder = foldedOrder && strings.ToLower(previous) < strings.ToLower(tag)
+		if !asciiOrder && !foldedOrder {
+			return page, "", invalid
+		}
+		previous = tag
+	}
+	links := response.headers.Values("Link")
+	if len(links) != 0 && (len(names) == 0 || len(links) != 1 || !s.validTagLink(links[0], repo, previous, ask)) {
+		return page, "", invalid
+	}
+	page.Tags = append(page.Tags, names[:min(limit, len(names))]...)
+	if len(links) != 0 || len(names) > limit || len(names) == imagePageSize {
+		return page, page.Tags[len(page.Tags)-1], nil
+	}
+	return page, "", nil
+}
+
+var imageNextLink = regexp.MustCompile(`^<([^<>]+)>[ \t]*;[ \t]*rel[ \t]*=[ \t]*(?:"next"|next)$`)
+
+// A Link only supplies evidence of another page. Construct the next request
+// from the approved origin, repository and last validated tag.
+func (s imageSource) validTagLink(link, repo, last string, max int) bool {
+	m := imageNextLink.FindStringSubmatch(strings.TrimSpace(link))
+	if m == nil {
+		return false
+	}
+	u, err := url.Parse(m[1])
+	if err != nil || u.User != nil || u.Fragment != "" || u.Opaque != "" || u.RawPath != "" ||
+		u.Host != "" && u.Host != s.host || u.Scheme != "" && (u.Scheme != "https" || u.Host != s.host) ||
+		u.Path != "" && u.Path != "/v2/"+repo+"/tags/list" {
+		return false
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil || !slices.Equal(query["last"], []string{last}) || len(query) > 2 {
+		return false
+	}
+	if len(query) == 1 {
+		return true
+	}
+	n, err := strconv.Atoi(query.Get("n"))
+	return err == nil && n >= 1 && n <= max && len(query["n"]) == 1
+}
+
 // Cache visibility never proves a pull. One capped page per optional join.
 func (s *Server) imageObservations(r *http.Request, h *http.Client, ns string, out *client.ImageResolution) {
 	c := kube.NewClients(s.Cluster.Base, h)
-	opts := meta.ListOptions{Limit: 100}
+	platformsComplete := out.State != "partial"
 	partial := func(msg string) {
 		out.Warnings = append(out.Warnings, msg)
 		if out.State == "complete" {
 			out.State = "partial"
 		}
 	}
-	apps, err := c.AppsV1()
-	if err == nil {
-		list, e := apps.Deployments(ns).List(r.Context(), opts)
-		err = e
-		if e == nil {
-			for _, d := range list.Items {
-				if d.Namespace != ns {
-					continue
-				}
-				for _, container := range d.Spec.Template.Spec.Containers {
-					if container.Image == out.Image {
-						out.Consumers = append(out.Consumers, d.Name)
-						break
-					}
-				}
-			}
-			if list.Continue != "" {
-				partial("Only the first 100 Deployments were checked.")
-			}
-		}
-	}
+	deployments, more, err := imageObservationPage[apps.Deployment](r.Context(), c, ns, "apps", "deployments", "Deployment")
 	if err != nil {
 		partial("Deployment consumers unavailable.")
+	} else {
+		for _, d := range deployments {
+			pod := d.Spec.Template.Spec
+			matchesImage := func(container core.Container) bool { return container.Image == out.Image }
+			if slices.ContainsFunc(pod.Containers, matchesImage) || slices.ContainsFunc(pod.InitContainers, matchesImage) {
+				out.Consumers = append(out.Consumers, d.Name)
+			}
+		}
+		if more {
+			partial("Only the first page of Deployments was checked.")
+		}
 	}
 	if s.Mode == "managed" && !s.allNamespaceAdmin(r) {
 		partial("Node visibility is restricted.")
 		return
 	}
-	core, err := c.CoreV1()
-	if err == nil {
-		nodes, e := core.Nodes().List(r.Context(), opts)
-		err = e
-		if e == nil {
-			compatible := 0
-			for _, n := range nodes.Items {
-				if n.Status.NodeInfo.OperatingSystem == "linux" && slices.Contains(out.Platforms, n.Status.NodeInfo.Architecture) {
-					compatible++
-				}
-				for _, image := range n.Status.Images {
-					if slices.Contains(image.Names, out.Image) {
-						out.CachedOn = append(out.CachedOn, n.Name)
-						break
-					}
-				}
-			}
-			if nodes.Continue != "" {
-				partial("Only the first 100 node caches were checked.")
-			} else if len(out.Platforms) > 0 {
-				out.CompatibleNodes = &compatible
-			}
-		}
-	}
+	nodes, more, err := imageObservationPage[core.Node](r.Context(), c, "", "", "nodes", "Node")
 	if err != nil {
 		partial("Node platforms and cache hints unavailable.")
+		return
 	}
+	compatible, unknown := 0, false
+	for _, n := range nodes {
+		p := n.Status.NodeInfo
+		switch {
+		case !knownImagePlatform(p.OperatingSystem, p.Architecture):
+			unknown = true
+		case p.OperatingSystem == "linux" && slices.Contains(out.Platforms, p.Architecture):
+			compatible++
+		}
+		if slices.ContainsFunc(n.Status.Images, func(image core.ContainerImage) bool { return slices.Contains(image.Names, out.Image) }) {
+			out.CachedOn = append(out.CachedOn, n.Name)
+		}
+	}
+	if more {
+		partial("Only the first page of node caches was checked.")
+	}
+	if unknown {
+		partial("Some nodes have unknown platforms.")
+	}
+	if !more && !unknown && platformsComplete && len(out.Platforms) > 0 {
+		out.CompatibleNodes = &compatible
+	}
+}
+
+type imageInventoryItem[T any] interface {
+	*T
+	meta.Object
+	GetObjectKind() schema.ObjectKind
+}
+
+func imageObservationPage[T any, Item imageInventoryItem[T]](ctx context.Context, c *kube.Clients, ns, group, resource, kind string) ([]Item, bool, error) {
+	gvr := schema.GroupVersionResource{Group: group, Version: "v1", Resource: resource}
+	raw, err := c.ViewerPage(ctx, gvr, ns, "", imagePageSize)
+	if err != nil {
+		return nil, false, err
+	}
+	var page struct {
+		meta.TypeMeta
+		meta.ListMeta `json:"metadata"`
+		Items         []Item `json:"items"`
+	}
+	invalid := kube.E(502, "Kubernetes returned incomplete image inventory.")
+	issues, err := strict.UnmarshalStrict(raw, &page, strict.DisallowDuplicateFields)
+	version := gvr.GroupVersion().String()
+	if err != nil || len(issues) != 0 || page.Kind != kind+"List" || page.APIVersion != version || page.Items == nil || len(page.Items) > imagePageSize || page.ResourceVersion == "" {
+		return nil, false, invalid
+	}
+	if page.RemainingItemCount != nil && *page.RemainingItemCount < 0 {
+		return nil, false, invalid
+	}
+	names, uids := map[string]bool{}, map[types.UID]bool{}
+	for _, item := range page.Items {
+		if item == nil || !storageIdentity(item, ns, "") || names[item.GetName()] || uids[item.GetUID()] {
+			return nil, false, invalid
+		}
+		identity := item.GetObjectKind().GroupVersionKind()
+		if identity.Kind != "" && identity.Kind != kind || !identity.GroupVersion().Empty() && identity.GroupVersion().String() != version {
+			return nil, false, invalid
+		}
+		names[item.GetName()], uids[item.GetUID()] = true, true
+	}
+	return page.Items, page.Continue != "" || page.RemainingItemCount != nil && *page.RemainingItemCount > 0, nil
 }

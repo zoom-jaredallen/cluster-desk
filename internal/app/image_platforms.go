@@ -1,10 +1,11 @@
 package app
 
 import (
-	"clusterdesk.local/clusterdesk/internal/kube"
 	"context"
-	"encoding/json"
 	"slices"
+
+	"clusterdesk.local/clusterdesk/internal/kube"
+	strict "sigs.k8s.io/json"
 )
 
 const (
@@ -14,17 +15,23 @@ const (
 	dockerImage = "application/vnd.docker.distribution.manifest.v2+json"
 )
 
-type imagePlatform struct{ OS, Architecture string }
+type imagePlatform struct {
+	OS           string `json:"os"`
+	Architecture string `json:"architecture"`
+}
 type imageDescriptor struct {
-	MediaType, Digest string
-	Size              int
-	Platform          *imagePlatform
+	MediaType    string         `json:"mediaType"`
+	Digest       string         `json:"digest"`
+	Size         int            `json:"size"`
+	Platform     *imagePlatform `json:"platform"`
+	ArtifactType string         `json:"artifactType"`
 }
 type imageManifest struct {
-	SchemaVersion           int
-	MediaType, ArtifactType string
-	Manifests               []imageDescriptor
-	Config                  imageDescriptor
+	SchemaVersion int               `json:"schemaVersion"`
+	MediaType     string            `json:"mediaType"`
+	ArtifactType  string            `json:"artifactType"`
+	Manifests     []imageDescriptor `json:"manifests"`
+	Config        imageDescriptor   `json:"config"`
 }
 type imageEvidence struct {
 	digest     string
@@ -33,8 +40,12 @@ type imageEvidence struct {
 }
 
 func invalidPlatform() error { return kube.E(502, "Unsupported or invalid image metadata.") }
+func knownImagePlatform(os, arch string) bool {
+	return os != "unknown" && arch != "unknown" && kube.Label(os) && kube.Label(arch)
+}
+
 func (e *imageEvidence) add(p *imagePlatform) {
-	if p == nil || p.OS == "" || p.OS == "unknown" || p.Architecture == "unknown" || !kube.Label(p.Architecture) {
+	if p == nil || !knownImagePlatform(p.OS, p.Architecture) {
 		e.incomplete = true
 		return
 	}
@@ -53,7 +64,7 @@ func (d imageManifest) platforms(ctx context.Context, s imageSource, repo string
 			if !imageDigestPattern.MatchString(item.Digest) || item.Size <= 0 {
 				return out, invalidPlatform()
 			}
-			if item.MediaType != ociImage && item.MediaType != dockerImage {
+			if item.ArtifactType != "" || item.MediaType != ociImage && item.MediaType != dockerImage {
 				out.incomplete = true
 				continue
 			}
@@ -72,7 +83,8 @@ func (d imageManifest) platforms(ctx context.Context, s imageSource, repo string
 			return out, err
 		}
 		var p imagePlatform
-		if len(b) != c.Size || json.Unmarshal(b, &p) != nil {
+		issues, err := strict.UnmarshalStrict(b, &p, strict.DisallowDuplicateFields)
+		if len(b) != c.Size || err != nil || len(issues) != 0 {
 			return out, invalidPlatform()
 		}
 		out.add(&p)
