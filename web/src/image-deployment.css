@@ -343,7 +343,7 @@
 }
 @container deployment (min-width:2000px) {
   .image-studio > fieldset {
-    font-size: clamp(16px, 0.56cqi, 24px);
+    font-size: clamp(16px, min(0.65cqi, 1.1dvh), 30px);
   }
   .deploy-main {
     grid-template-columns: minmax(0, 1.75fr) minmax(0, 0.85fr) minmax(0, 1.4fr);
@@ -361,7 +361,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .image-studio .guide .helm-surface :is(pre, textarea, .helm-gutter) {
-    font-size: clamp(15px, 0.47cqi, 21px);
+    font-size: clamp(15px, min(0.54cqi, 1dvh), 26px);
     line-height: 1.55;
   }
   .deploy-section {
@@ -462,4 +462,25 @@
 }
 .image-studio .deploy-fit svg {
   flex: none;
+}
+
+@container deployment (min-width:750px) {
+  .image-studio .deploy-advanced .helm-surface {
+    height: clamp(320px, calc(100dvh - 390px), 2200px);
+  }
+  .image-studio .deploy-advanced .deploy-submit {
+    position: static;
+  }
+}
+@container deployment (min-width:3000px) {
+  .image-studio .deploy-fields :is(input, select):not([type="checkbox"]) {
+    padding: 0.55em;
+  }
+  .image-studio .deploy-section input[type="checkbox"] {
+    width: 1em;
+    height: 1em;
+  }
+  .deploy-evidence {
+    gap: 1em;
+  }
 }

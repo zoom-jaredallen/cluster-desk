@@ -498,6 +498,71 @@ class Fixture:
               flush=True)
 
 
+class BrowserFixture(Fixture):
+    """Use the real console, including receipt recovery after a lost response."""
+
+    portable = None
+
+    def setup(self, image):
+        super().setup(image)
+        self.secret = "ref-" + self.ns[-12:]
+        secret = self.lab.create("Secret", self.secret, self.ns,
+                                 stringData={"binding": secrets.token_hex(8)}, immutable=True)
+        self.secret_uid = self.check_owned(secret, self.secret)
+
+    def draft(self, defaults):
+        draft = super().draft(defaults)
+        draft["environment"].append({"kind": "Secret", "source": self.secret,
+                                     "key": "binding", "name": "FIXTURE_BINDING"})
+        return draft
+
+    def step(self, action, draft, deployment_uid=None):
+        if action not in {"create", "resume"}:
+            return super().step(action, draft, deployment_uid)
+        self.guard()
+        self.references()
+        self.check_owned(self.get("secret", self.secret), self.secret, self.secret_uid)
+        script = Path(__file__).resolve().parents[2] / "web/scripts/image-deployment-e2e.mjs"
+        data = {"draft": draft, "action": action, "id": self.request, "port": self.lab.options.port,
+                "storage": self.storage, "imported": self.portable}
+        process = subprocess.run(["node", str(script)], text=True, input=json.dumps(data),
+                                 stdout=subprocess.PIPE, timeout=120)
+        require(process.returncode == 0, "Browser did not finish the requested review")
+        observed = json.loads(process.stdout)
+        body = observed["submitted"]
+        if action == "create":
+            self.portable = observed.get("file") or self.portable
+            require(self.portable, "Missing portable template")
+            self.request = body["requestId"]
+        print(f"Browser {action} response interrupted and receipt reopened", flush=True)
+        receipt = self.receipt()
+        if deployment_uid:
+            require(receipt.get("deploymentUID") == deployment_uid, "Unexpected deployment identity")
+        return receipt, body
+
+
+def browser_pair(lab, workers, options):
+    require(workers and options.shared_class, "Browser pair needs ARM64 workers and --shared-class")
+    lab.check_storage(options.shared_class, "arm64", True)
+    with ExitStack() as cleanup:
+        results = []
+        for _ in range(2):
+            fixture = BrowserFixture(lab, "arm64", workers, options.shared_class, True)
+            if results:
+                fixture.portable = results[0][0].portable
+            cleanup.callback(fixture.cleanup)
+            fixture.open()
+            dep, marker = fixture.run(safe_defaults(options.image, 2))
+            results.append((fixture, dep, marker))
+        for key in ["claim_uid", "config_uid", "secret_uid", "pv_uid"]:
+            require(len({getattr(f, key) for f, _, _ in results}) == 2, "Namespace binding reused")
+        require(len({marker.partition(":")[2] for _, _, marker in results}) == 2, "Shared marker")
+        for fixture, dep, marker in results:
+            require(fixture.http_marker() == marker, "Unexpected application data")
+            fixture.finish(dep)
+            fixture.check_owned(fixture.get("secret", fixture.secret), fixture.secret, fixture.secret_uid)
+
+
 def run(options):
     with options.index.open("rb") as index:
         verify_index(options.image, index.read((2 << 20) + 1))
@@ -507,6 +572,8 @@ def run(options):
     print(f"kubectl {version['clientVersion']['gitVersion']}, K3s {version['serverVersion']['gitVersion']}",
           flush=True)
     inventory = lab.get("nodes")["items"]
+    if options.browser_pair:
+        return browser_pair(lab, {metadata(n)["name"]: n for n in inventory if eligible(n, "arm64")}, options)
     plans = [("arm64", options.arm_class, False), ("amd64", options.amd_class, False)]
     if options.shared_class:
         plans.append(("arm64", options.shared_class, True))
@@ -545,6 +612,8 @@ def main():
     parser.add_argument("--amd-class", default="x86-local-ssd",
                         help="AMD64 WFFC class with Delete reclamation, or explicitly use local-path")
     parser.add_argument("--shared-class", help="optional disposable Longhorn RWX class")
+    parser.add_argument("--browser-pair", action="store_true",
+                        help="instead run two ARM64 deployments with template transfer and dropped responses in Chrome")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")

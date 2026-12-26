@@ -91,24 +91,31 @@ func TestImageDeploymentDanglingIngress(t *testing.T) {
 }
 
 func TestImageDeploymentOwnedClaim(t *testing.T) {
-	f := imageFixture(t)
-	in := imageTestInput()
-	f.call("apply", f.review(in), 200)
-	in.Action = "delete"
-	active := false
-	imageIntercept(f, func(r *http.Request) (*http.Response, error) {
-		if active && strings.HasSuffix(r.URL.Path, "/persistentvolumeclaims/data") {
-			return imageJSON(`{"metadata":{"name":"data","namespace":"lab","uid":"pv1","resourceVersion":"2","ownerReferences":[{"kind":"Deployment","name":"demo","uid":"deployment1","apiVersion":"apps/v1"}]},"spec":{"accessModes":["ReadWriteMany"],"volumeName":"volume"},"status":{"phase":"Bound"}}`)
+	for _, owner := range []string{
+		`{"kind":"Deployment","name":"demo","uid":"deployment1","apiVersion":"apps/v1"}`,
+		`{"kind":"ReplicaSet","name":"demo-child","uid":"child1","apiVersion":"apps/v1"}`,
+		`{"kind":"Pod","name":"demo-pod","uid":"pod1","apiVersion":"v1"}`,
+	} {
+		f := imageFixture(t)
+		in := imageTestInput()
+		f.call("apply", f.review(in), 200)
+		in.Action = "delete"
+		active := false
+		imageIntercept(f, func(r *http.Request) (*http.Response, error) {
+			if active && strings.HasSuffix(r.URL.Path, "/persistentvolumeclaims/data") {
+				return imageJSON(`{"metadata":{"name":"data","namespace":"lab","uid":"pv1","resourceVersion":"2","ownerReferences":[` + owner + `]},"spec":{"accessModes":["ReadWriteMany"],"volumeName":"volume"},"status":{"phase":"Bound"}}`)
+			}
+			return f.RoundTrip(r)
+		})
+		confirm := f.review(in)
+		active = true
+		f.call("apply", confirm, 409)
+		f.call("review", in, 409)
+		if len(f.writes) != 1 || f.dep == nil {
+			t.Fatal("destructive cascade")
 		}
-		return f.RoundTrip(r)
-	})
-	confirm := f.review(in)
-	active = true
-	f.call("apply", confirm, 409)
-	f.call("review", in, 409)
-	if len(f.writes) != 1 || f.dep == nil {
-		t.Fatal("destructive cascade")
 	}
+
 }
 
 func TestImageDeploymentFinalizers(t *testing.T) {

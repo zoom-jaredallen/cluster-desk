@@ -24,6 +24,12 @@ func (q *imageRequest) references() error {
 		if !storageIdentity(m, q.ns, name) || m.GetDeletionTimestamp() != nil {
 			return imageConflict()
 		}
+		// An owner may itself belong to this Deployment (for example a
+		// ReplicaSet or Pod). Do not claim safe retention without a proven
+		// independent lifetime. Never follow arbitrary controller references.
+		if len(m.GetOwnerReferences()) > 0 && (q.in.Action == "delete" || q.in.Action == "withdraw") {
+			return kube.E(409, "A referenced claim, Secret or ConfigMap has a Kubernetes owner. Verify its lifecycle before removing this resource.")
+		}
 		for _, owner := range m.GetOwnerReferences() {
 			if owner.UID == q.dep.UID && q.dep.UID != "" || q.service != nil && owner.UID == q.service.UID {
 				return kube.E(409, "Referenced storage or configuration is owned by this workload or Service. Review its owner before continuing.")
