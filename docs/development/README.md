@@ -1,21 +1,31 @@
 # Develop Cluster Desk
 
-Use the [review template](../../.github/pull_request_template.md) for contributions. Start with the [roadmap](roadmap.md), [Go client policy](clients.md), [product](../../PRODUCT.md) and [interface standards](../../DESIGN.md). These workflows work with a single engineer or several agents. Keep small fixes small. Use a full [feature brief](feature-template.md) for multi-module work.
+Start a new session at the Cluster Desk repository root. Read [AGENTS.md](../../AGENTS.md), [HANDOFF.md](../../HANDOFF.md) and the [product principles](../../PRODUCT.md). Check the working tree and the latest evidence for your task. A published tag, the development branch and the running labs can represent three different revisions.
+
+Keep small fixes small. Use a [feature brief](feature-template.md) for multi-module work and the [review template](../../.github/pull_request_template.md) for contributions. Report skipped checks and update the handoff when a milestone or rollout changes.
 
 ## Standards by task
 
 | Task | Source |
 | --- | --- |
+| Plan the next milestone or check an earlier choice | [Current plan](../superpowers/plans/2026-12-26-cluster-desk-roadmap.md), [capability roadmap](roadmap.md) and [project decisions](decisions.md) |
+| Implement or review the core and first-party integrations | [Engineering standards](engineering-standards.md) |
 | Place a feature, select an upstream client or design a reviewed operation | [Architecture](architecture.md) and [Go clients](clients.md) |
-| Design the operator journey | [Product](../../PRODUCT.md) and [Impeccable design rules](../../DESIGN.md) |
-| Plan a milestone or document an exception | [Feature brief](feature-template.md) and [decision record](decision-template.md) |
+| Prototype, select and verify an operator journey | [Design review and Impeccable workflow](../../DESIGN.md#design-review) |
+| Plan an implementation or document an exception | [Feature brief](feature-template.md) and [decision template](decision-template.md) |
+| Measure request, CPU, memory, storage and UI costs | [Performance budgets](performance-budgets.md) |
+| Choose hardware or run an endurance comparison | [Lab environments](lab-environments.md) and [two-hour protocol](testing.md#two-hour-endurance) |
 | Choose tests and record evidence | [Testing standard](testing.md) |
 | Verify a tag, publish, deploy or recover | [Release runbook](release.md) |
-| Plan administrator-initiated console upgrades | [Cluster Desk updates proposal](cluster-desk-updates.md) |
+| Plan administrator-initiated console upgrades | [Console updates](../console-updates.md) and [design](cluster-desk-updates.md) |
+
+## Background and historical evidence
+
+Read dated proposals and test records for context. Their rollout instructions, temporary permissions and hardware restrictions describe that particular exercise.
 
 See the [App Marketplace design and delivery plan](app-marketplace.md) for application templates, UI reviews, the official catalog and phased qualification.
 
-The proposed [four-milestone implementation plan](../superpowers/plans/2026-12-26-cluster-desk-roadmap.md) groups ten operator features by dependency and defines acceptance tests for each.
+The [operational intelligence report](../evidence/operational-intelligence.md) records the first milestone's nine acceptance cases, tested commits and remaining limits.
 
 The [Apps prototypes](apps-redesign/README.md) compare the three launcher layouts reviewed for RC81. The [RC88 engineering review](rc88-engineering-review.md) records the earlier recovery and performance priorities.
 
@@ -60,7 +70,8 @@ git worktree list
 ```
 
 4. **Implement.** Start with a failing regression. Keep side effects behind named operations. Share contract changes through the lead. Commit only assigned paths on the feature branch. Return the commit, tests, remaining gaps and cross-feature conflicts. Assign separate local ports and temporary directories.
-5. **Integrate.** Review each branch against the agreed base. Merge reviewed commits into the integration checkout in dependency order. Regenerate clients once from the merged contract. Resolve semantic conflicts, then rerun combined tests. Give the reviewer a fixed base and head and reproduce findings. Recheck fixes. Merge to main under the requested delivery policy. Remove clean worktrees with `git worktree remove PATH` after preserving their work. Use `git branch -d BRANCH` only for merged branches. Never force cleanup of someone else's edits.
+5. **Integrate.** Review each branch against the agreed base. Merge reviewed commits into the integration checkout in dependency order. Regenerate clients once from the merged contract. Resolve semantic conflicts, then rerun combined tests. Give the reviewer a fixed base and head and reproduce findings. Recheck fixes. Merge to main under the requested delivery policy.
+6. **Hand off.** Inspect the final diff and confirm each integrated branch's history, edits, untracked files and local evidence. Update [HANDOFF.md](../../HANDOFF.md) at milestone boundaries. Remove clean redundant worktrees with `git worktree remove PATH` after preserving their work. Use `git branch -d BRANCH` only for merged branches. Never force cleanup of someone else's edits.
 
 ## Verification and release
 

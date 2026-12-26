@@ -40,11 +40,20 @@ The application platform is a product direction. Progressively move suitable opt
 
 ## Product Principles
 
+- Start with the smallest change that helps an operator finish a task. Prefer Kubernetes scheduling, Services, storage classes and controller reconciliation. Explain a placement constraint or a failed route where the operator can act on it.
+- Offer a working default with an advanced path for supported overrides. Preserve upstream chart behavior, including suitable bundled databases, and make a change in data ownership or access explicit. Keep catalog updates separate from installed upgrades.
+- During an outage, protect data and make recovery possible first. A partial observation must identify what remains unknown. Let the operator retry a read, find the owner or inspect an interrupted operation before offering another write.
 - Show cluster, namespace, architecture, ownership and freshness where they affect decisions.
 - Connect symptoms to the responsible object. A Service leads to endpoints and workloads. A certificate leads to the issuer and renewal condition.
 - Respect the controller that owns a resource. Explain when to change a Git source and show the observed reconciliation state.
 - Make consequences visible before a write and provide a concrete way to verify it afterwards. Give the UI, API and optional MCP tools consistent actions and authorization. Keep private material out of routine inventory.
 - Keep the base install small. Load optional clients and screens on demand. Prefer Kubernetes as the source of truth.
+
+## Evaluating a feature
+
+Describe the manual steps it removes and how the operator verifies success. Check its cost on a small board with no optional controllers and on a busy mixed cluster. If it requires a resident process, cluster-wide access, another database or a chart fork, compare a simpler alternative and document the cost of maintaining and removing it. Defer the feature when the benefit does not justify that cost.
+
+Use the [decision record](docs/development/decisions.md) for settled choices and [HANDOFF.md](HANDOFF.md) for the latest implementation and qualification evidence.
 
 ## Personality
 

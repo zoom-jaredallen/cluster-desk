@@ -36,7 +36,7 @@ Trace [Flux and Helm delivery](docs/delivery.md), check [configuration drift](do
 
 ## Contributing
 
-Start with the [development handbook](docs/development/README.md), [K3s roadmap](docs/development/roadmap.md), [Go client policy](docs/development/clients.md) and [UI standards](DESIGN.md). Run `make framework` for the lightweight project checks or `make verify-development` for the combined local suite.
+Start with the [current handoff](HANDOFF.md) and [development handbook](docs/development/README.md). Follow the [engineering standards](docs/development/engineering-standards.md), [Go client policy](docs/development/clients.md) and [UI standards](DESIGN.md). Run `make framework` for the lightweight project checks or `make verify-development` for the combined local suite.
 
 ## Run locally
 

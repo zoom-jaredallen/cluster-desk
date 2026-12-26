@@ -35,6 +35,38 @@ Map: web/src/resource-table.tsx
 Map: docs/table-controls.md
 Full: .impeccable/design-full.md (read a section when you need its detail)
 
+## Design review
+
+For a significant new workflow or redesign, establish the operator's task and
+the decision that needs design review. A small correction to an approved
+interaction can use a focused before-and-after check. Follow the
+[Marketplace review requirements](docs/development/app-marketplace.md#design-review-for-every-ui-change)
+for Marketplace UI work, including changes to shared controls there.
+
+1. **Agree on the brief.** Capture the current journey, common fixture data,
+   success criteria and a realistic failure. Record any surfaces to preserve.
+2. **Build three click-throughs with Impeccable.** Vary how the operator
+   finds the target, makes a decision and recovers. Use the same task, real
+   controls, synthetic data and both themes. Provide a comparison page with
+   links, reset and a short task script. Each path must support Back, Cancel,
+   correction and verification without live writes.
+3. **Critique the rendered results.** Assess each independently with
+   Impeccable and Keynote Critique before comparing them. Where did the
+   operator hesitate? What can be removed? Could someone misread the target,
+   consequences or result? Record the observation, severity, fix and retest.
+   Identify any unavailable tool or untested path explicitly.
+4. **Recommend and select.** Present the three working links, trade-offs,
+   remaining risks and a recommendation. Record the owner's choice and
+   requested changes before implementing the production interaction. Reuse a
+   recorded choice within its approved scope.
+5. **Verify the implementation.** Repeat the task and both critiques on the
+   integrated build. Inspect phone and desktop screenshots in light and dark,
+   keyboard navigation, error recovery, console errors and failed requests.
+   Resolve blockers, retest and link the evidence from the feature brief.
+
+The [Apps comparison](docs/development/apps-redesign/README.md) illustrates
+the prototype format. Existing decisions apply to their specific workflows.
+
 ## Inventory and workspace rules
 
 Use the shared resource table and its density preferences. Keep identifiers
@@ -101,6 +133,9 @@ before confirmation. Make Review and the final write separate actions.
 ### Marketplace
 
 Preserve the illustrated Discover home, navigation, theme and return state.
+Compare the [twelve Discover captures](docs/development/performance-budgets.md#discover-regression-check)
+when changing the shell, shared components or Marketplace. Preserve search,
+filters, scroll and focus on return.
 Begin setup on the application detail surface. Show an approved local project
 icon or fallback, name, up to two sentences and the direct official website.
 Default the release name and namespace without a typing challenge. Distinguish
@@ -112,3 +147,12 @@ and **Manifest preview** in an optional workspace. Only the user’s values are
 editable. Keep a single validated draft shared with the form. Show meaningful
 changes and locked settings in review. Invalid input blocks review and keeps
 the correction visible. Preserve the existing release pin during maintenance.
+
+### Workspace Apps
+
+Keep the launcher distinct from Marketplace administration. Use Design A's
+stable groups and recently used section. Show every visible installation,
+including services without a browser destination. Open only a verified URL.
+Otherwise offer guided access where supported or the relevant installation
+and status. Count unique matches across repeated tiles. Keep approved icons
+fully visible at their original aspect ratio in both themes.

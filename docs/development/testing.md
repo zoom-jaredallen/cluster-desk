@@ -6,6 +6,23 @@ Start with the smallest test that demonstrates the requested behaviour or reprod
 
 From the repository root use Git, Bash, jq, Go matching go.mod, Node 24 with npm, Python 3.11 or newer, Helm 3 and Chromium. Set CHROME_BIN if detection fails. Set FRAMEWORK_PYTHON when selecting a Python interpreter explicitly.
 
+On the development Mac, keep the checked-in npm lockfile and run Node tools
+through mise. Use uv-managed Python for scripts and Make targets that invoke
+Python. These examples select Node 24 when the workstation default differs.
+
+```sh
+export MISE_NODE_VERSION=24
+mise exec -- node --version
+uv run --managed-python python --version
+mise exec -- uv run --managed-python make framework FRAMEWORK_PYTHON=python
+```
+
+Apply the same wrappers to the commands below. For instance, use
+`uv run --managed-python python api/generate.py` for generation and
+`mise exec -- npm ci` inside `web`. Keep workstation-specific browser
+launchers for any separate Firefox coverage. The repository browser suite
+uses Chromium.
+
 | Change | Minimum local evidence |
 | --- | --- |
 | Handbook, agents or dependency policy | Run `make framework` and `git diff --check`. Check the resulting instructions in a clean checkout when changing setup. |
@@ -28,7 +45,7 @@ Select applicable rows in the [feature brief](feature-template.md). State why a 
 | Provider integration | Exercise the supported API version with actual controller reconciliation | Missing CRD, denied list, unsupported version, timeout, partial results and controller outage leave unrelated pages usable. |
 | Data integrity | Verify contents, checksum, certificate chain or distinct backend replies as appropriate | Interrupt, retry, recover and check for duplicates, leaked resources and unredacted sensitive values. |
 | User experience | Complete the main journey with keyboard and pointer at desktop and phone widths | Exercise long names, 500 rows where relevant, focus return, no results, denied access, stale confirmation and recovery. Review redacted screenshots. |
-| Resource usage | Measure on comparable hardware before and after the change | Check cancellation, hidden views, bounded requests and idle recovery. Document material regressions against the brief and [baseline](../performance.md). |
+| Resource usage | Measure on comparable hardware before and after the change | Check cancellation, hidden views, bounded requests and idle recovery against the [budgets](performance-budgets.md) and feature baseline. |
 | Upgrade and rollback | Preserve existing objects, configuration and persistent storage | Identify state that survives downgrade. Rehearse recovery in isolation for changes with persistent effects. |
 
 ## Live qualification
@@ -39,6 +56,63 @@ Select applicable rows in the [feature brief](feature-template.md). State why a 
 - Record commit, tool and provider versions, architecture, commands, expected and observed results, redacted evidence and cleanup. Mark each case passed, failed, blocked or untested. A passing mocked test, native build or empty scheduled job establishes only that specific result.
 
 Before promotion, resolve failures in supported paths. Document outstanding limits in the [qualification record](../candidate-qualification.md) and follow the [release runbook](release.md).
+
+### Authenticated workflow checks
+
+Exercise the deployed build under the intended identity. Verify the served
+asset and API responses, reload the page and confirm the result without
+resubmitting the change. Check both themes, desktop and phone layouts,
+keyboard operation, console errors and failed requests. Mark mocked,
+loopback and real ingress results separately.
+
+For Marketplace qualification, start at Discover and use the signed listing.
+Exercise supported secret generation, storage class and claim selection,
+replicas, Helm values, review and confirmation through the UI. Check one
+recoverable failure and verify the final release, Installed entry and Apps
+tile after reload. For web apps open the verified route from the intended
+client. For a private service, prove its first useful operation and check
+the access guidance. Record per-app, per-architecture results and cleanup.
+A CLI install covers chart compatibility only. A read-only endurance run
+cannot establish installer or recovery behavior.
+
+### Two-hour endurance
+
+Use a fresh two-hour window for routine candidate qualification on Pi5 and
+for native AMD64 endurance when in scope. Use a longer, separately reported
+24-hour run for requested milestones or long-lived risks. The [historical soak](../../scripts/performance/soak.py)
+has a different workload and schedule.
+
+1. Check [target health and placement](lab-environments.md). Record the
+   candidate, chart, image digest, workload UIDs, container identities,
+   restart counts, storage and comparison build. Test the observer's units,
+   clocks and connectivity, and try a short authenticated cycle first.
+2. Verify Apps and Discover after reload. Start a fresh isolated session for
+   the window. Keep credentials outside the checkout. Collect host readings
+   every 30 seconds including both endpoints. Probe health and unauthenticated
+   inventory every five minutes, expecting 200 and 401 respectively.
+3. Leave ten minutes idle. Run 20 [browser cycles](../../web/scripts/run-endurance.mjs)
+   at five-minute intervals starting at minute 10. Exercise Dashboard, refresh,
+   scoped and all-namespace workloads, pagination where available, offline
+   recovery, Discover and Installed. Record whether paging actually ran.
+   Leave the final interval idle. Keep smoke data separate.
+4. Require **241 contiguous samples, 25 probe pairs and 20 authenticated
+   cycles** on the same build. Check [working set and growth](performance-budgets.md#enforced-checks).
+   Reject missed checks, unexpected identity changes, failed reads, restarts,
+   lost leases, resource pressure, new throttling or observer alerts. Preserve
+   partial evidence. Restart the window after recovery.
+5. Compare API reads, median and p95 steps, Discover and reconnect separately,
+   CPU, warm and peak memory and final idle values. Record coverage and limits
+   for each target. Keep the last verified build available for recovery.
+
+**Observer compatibility.** The [Pi5 verifier](../../scripts/endurance/gate.py)
+expects an external observer's `window.json`, `samples.jsonl` and `result.json`
+plus the browser's `browser.jsonl`. It assumes exactly six ready pods.
+[RC92 observed seven](rc92-performance.md#two-hour-qualification-on-pi5).
+Confirm the actual baseline and observer schema first. For other topologies,
+use a validated observer matched to the target and document the checks.
+Never drop pods or combine partial runs to obtain a pass. The
+[mixed-hardware review](rc98-post-release-review.md) covers the remaining
+observer work.
 
 ## Project lab access
 

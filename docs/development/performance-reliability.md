@@ -1,5 +1,10 @@
 # Performance and reliability on small clusters
 
+> Historical RC76 plan. The Pi5 pause, storage limits and 24-hour trial
+> below describe that release. For current work use the
+> [performance budgets](performance-budgets.md), [lab environments](lab-environments.md)
+> and [endurance protocol](testing.md#two-hour-endurance).
+
 ## Scope and release decision
 
 RC76 prioritizes phases 1–3. Reduce work on the browser, Cluster Desk pod and Kubernetes API before changing resource requests or limiting the Go heap. Operators must retain the existing Marketplace Discover layout, artwork, themes, search, filtering, installation review and recovery. Keep Plex pending and automatic upgrades off. Pi5 is paused. Use local fixtures and keep release publication and cluster rollout separate.

@@ -2,11 +2,25 @@
 
 One coordinator owns publication and shared infrastructure changes within the authorized scope. Feature agents hand off reviewed commits and evidence. Documentation, agent or tooling updates can finish on a verified main commit without changing the deployed application.
 
+## Delivery scope
+
+Record the requested outcome before acting. A local commit, push to main,
+version tag and image publication, GitHub Release, signed Marketplace
+publication and lab promotion have separate effects. A single request may
+authorize several. Carry forward applicable standing [lab test permissions](testing.md#project-lab-access).
+An earlier RC's temporary exceptions apply only to that exercise.
+
+During development, frequent candidates and explicitly scoped breaking
+changes are acceptable. Identify affected consumers, stored data, migration
+and recovery steps. Preserve unrelated workloads and installed application
+versions. A console rollout leaves automatic application upgrades disabled.
+
 ## 1. Prepare the candidate
 
 - Record the reviewed commit and [test results](testing.md). Resolve blocking findings or narrow the documented support claim. Verify the working tree and inspect the exact diff from the previous candidate.
 - Align the OpenAPI version, chart version and appVersion, web package and lockfile. Run the combined suite and inspect native CI for that SHA. Check dependency and permission changes, migration order and the limits of downgrade.
 - Capture the previous GitOps revision, chart commit, image digest, effective permissions, retained volumes and relevant workload identities. Plan recovery for persistent changes before rollout.
+- For a routine candidate, qualify a private build on Pi5 first. Follow the [authenticated checks and endurance schedule](testing.md#authenticated-workflow-checks) and compare with the last qualified build. Verify native AMD64 separately for mixed-architecture claims. Record the exact tested SHA and any differences from the release source. Requalify affected behavior if it changes.
 - When publication is authorized, use a new version tag pointing to the reviewed commit. Pushing a version tag triggers the [publication workflow](../../.github/workflows/verify.yml), including GHCR publication. Never move an existing release tag. A failed workflow may have already published an image.
 
 ## 2. Verify before promotion
@@ -29,15 +43,29 @@ If workflow downloads have expired, use the retained evidence and verify downloa
 
 ## 3. Deploy through Flux
 
+Use this path for Kubelab. For a standalone Pi5 deployment, use its existing
+Helm ownership, compare the rendered resources with the last verified revision
+and retain the previous values and data claim. After either rollout repeat
+the live health, sign-in, application and Marketplace checks against the
+published digest. Use [target-specific precautions](lab-environments.md).
+
 1. Confirm the target context and deployment repository. Pin the chart's source commit and the verified multi-architecture image digest together. Use the release commit even if later documentation commits are on main.
 2. Render with target values, build the Kustomization, inspect changes including RBAC, and check admission where available. Keep private values and credentials out of evidence.
 3. Commit the scoped GitOps change. Reconcile or observe Flux. Verify the intended Git source, applied revision, Helm chart and deployment rollout. Match the running image to the verified index or appropriate platform digest.
 4. Check health, readiness, protected ingress, authenticated access, effective allowed and denied verbs, logs, restarts, retained storage and relevant scheduled jobs. Exercise the feature through the intended identity. Record actual data path results separately from readiness.
-5. Clean up fixtures. Record the release, artifact hashes, GitOps commit, Helm revision, tested hardware, remaining gaps and recovery coordinates in [validation](../validation.md) and [qualification](../candidate-qualification.md).
+5. Clean up fixtures. Record the release, artifact hashes, GitOps commit, Helm revision, tested hardware, remaining gaps and recovery coordinates in [validation](../validation.md) and [qualification](../candidate-qualification.md). Refresh [HANDOFF.md](../../HANDOFF.md).
 
 ## 4. Recover
 
 Stop promotion on readiness failure, broken supported workflows, unexpected permission expansion, data loss or mismatched artifacts. Preserve redacted events, revisions and the failure timeline.
+
+On a confirmed performance regression, stop the test and restore the last
+verified build within the authorized scope. Verify the chart and image
+together. Flux can apply an intermediate combination, as documented for
+[RC98](../validation.md#15-rc98-mixed-architecture-qualification). Check
+the actual pair before selecting a recovery revision. For standalone Helm,
+verify the previous image is still accessible and the retained state can be
+read before restoring the compatible revision.
 
 Identify active routes, jobs, schema changes and data created since the previous version. Secure unintended exposure first. Coordinate any destructive recovery separately. Reverting the console alone leaves Kubernetes resources and their controllers running.
 

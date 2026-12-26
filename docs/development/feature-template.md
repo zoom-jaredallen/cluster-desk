@@ -13,8 +13,8 @@ Use the [architecture guide](architecture.md) to identify affected layers and th
 - Link the [client decision](decision-template.md). Record installed versions, discovery, optional dependencies, ownership and failure isolation.
 - Describe resource relationships, selection identity, exact endpoints, DTO examples, pagination, concurrency, idempotency, cancellation, audit and rollback. Specify API and MCP parity or exclusions.
 - Include an RBAC matrix by identity, scope, resource, subresource and verb. Cover denied direct requests and secret handling.
-- With [interface standards](../../DESIGN.md), sketch the directory, workspace, action review and return path. Show mobile, keyboard, loading, empty, forbidden, unsupported, stale, partial and recovery states. Link mockups for new interaction patterns.
-- Set measurable limits against a baseline for API traffic, latency, payload and memory. State how the feature behaves on small nodes with providers disabled.
+- Follow the [design review](../../DESIGN.md#design-review). Describe the directory, workspace, action review and return path. Show mobile, keyboard, loading, empty, forbidden, unsupported, stale, partial and recovery states. For a new workflow, link all three demos, critiques, owner selection, fixes and rendered retest evidence.
+- Use the [performance budgets](performance-budgets.md). Record the baseline revision, workload, request counts, payload, latency, idle and active CPU, memory, storage growth and retention. Set measurable targets before the change and compare observed results. Include behavior on small nodes with providers disabled.
 
 ## Delivery order
 
@@ -38,3 +38,9 @@ Use the [testing standard](testing.md) and [release runbook](release.md). Replac
 | Timeout, partial write, retry and rollback | Recover without duplicate resources | Pending |
 | Large inventory, keyboard and phone | Preserve filters, focus, responsiveness and useful errors | Pending |
 | Cleanup and upgrade | Verify fixture ownership, prior workload identities and retained data | Pending |
+
+## Handoff
+
+Record the integrated SHA, verification scope and open risks. Link changed
+[decisions](decisions.md). Update [HANDOFF.md](../../HANDOFF.md) with the next
+action and any live work, including who owns cleanup.
