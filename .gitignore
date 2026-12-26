@@ -7,3 +7,8 @@
 /cmd/deskapp/preview/dist/
 /artifacts/deskapp-*.tar.gz
 /web/dist-packages/
+
+# Private local environment files
+.env
+.env.*
+!.env.example

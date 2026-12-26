@@ -11,6 +11,17 @@ Keep addresses, credentials, kubeconfigs and raw observer records outside Git.
 | Kubelab ARM64 | Shared K3s lab with project-runtime workers. Check integrated behavior and the Flux-managed deployment. | Preserve workloads, VM state, claims, schedules, local approvals and access rules. Keep tests on workers. |
 | Kubelab AMD64 | Isolated native tests on the shared virtualization worker. | Confirm the worker's taints and spare capacity. Measure a quiet thermal baseline and new throttle events. A Kubelab rollout alone supplies no AMD64 evidence. |
 
+## Local browser checks on the development Mac
+
+The owner can supply separate web console accounts in the primary checkout’s
+ignored `.env` file. The variable names are `PI5_USERNAME` and `PI5_PASSWORD`
+for Pi5, and `KUBELAB_USERNAME` and `KUBELAB_PASSWORD` for Kubelab. This is
+independent of SSH. Keep the file readable only by its owner (mode `0600`)
+and outside all commits, build contexts and test artifacts. Use only the
+selected pair for an authorized test against its verified HTTPS origin.
+Parse the file as data. Never source it as a shell script, print the values,
+pass them on the command line or copy them into another worktree.
+
 ## SSH from the development Mac
 
 Use the aliases in `~/.ssh/config`. OpenSSH selects the Linux account and
