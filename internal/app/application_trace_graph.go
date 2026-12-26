@@ -4,6 +4,8 @@ import (
 	"slices"
 
 	"clusterdesk.local/clusterdesk/api/client"
+	apps "k8s.io/api/apps/v1"
+	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 )
@@ -50,7 +52,32 @@ func (o *traceObject) health() (string, string) {
 			return "failed", "Volume lost"
 		}
 		return "unknown", "Binding unconfirmed"
+	case "Job":
+		for _, c := range o.Status.Conditions {
+			if c.Status != "True" {
+				continue
+			}
+			switch c.Type {
+			case "Failed", "FailureTarget":
+				return "failed", "Job failed"
+			case "Complete":
+				return "observed", "Job completed successfully"
+			}
+		}
+		return "unknown", "Job completion unconfirmed"
 	case "Deployment", "StatefulSet", "ReplicaSet":
+		if o.Kind == "Deployment" && !o.Spec.Paused && o.Generation > 0 && o.Status.ObservedGeneration == o.Generation {
+			// Ready replicas may all belong to the previous ReplicaSet.
+			var deployment apps.Deployment
+			for _, c := range o.Status.Conditions {
+				deployment.Status.Conditions = append(deployment.Status.Conditions, apps.DeploymentCondition{
+					Type: apps.DeploymentConditionType(c.Type), Status: core.ConditionStatus(c.Status), Reason: c.Reason,
+				})
+			}
+			if failure := rolloutDeploymentFailure(&deployment); failure != "" {
+				return "failed", failure
+			}
+		}
 		if o.Spec.Replicas != nil {
 			if *o.Spec.Replicas == 0 {
 				return "scaledDown", "Scaled to zero"
@@ -200,11 +227,12 @@ func (g *traceGraph) ancestors(o *traceObject) {
 func (g *traceGraph) workload(root *traceObject) {
 	g.ancestors(root)
 	pods := []*traceObject{}
+	var parents map[string]*traceObject
 	if root.Kind == "Pod" {
 		pods = append(pods, root)
 		g.claims(root)
 	} else {
-		parents := map[string]*traceObject{root.Name: root}
+		parents = map[string]*traceObject{root.Name: root}
 		if root.Kind == "Deployment" || root.Kind == "CronJob" {
 			childKind := "ReplicaSet"
 			if root.Kind == "CronJob" {
@@ -248,10 +276,27 @@ func (g *traceGraph) workload(root *traceObject) {
 			g.add(root, svc, "Service selector")
 		}
 	}
-	h, reason := root.health()
+	g.report.Paths = append(g.report.Paths, traceWorkloadPath(root, parents, pods))
+}
+
+func traceWorkloadPath(root *traceObject, parents map[string]*traceObject, pods []*traceObject) client.ApplicationTracePath {
+	// Retained runs and retry Pods are evidence, but only the latest Job's
+	// controller can establish whether this run succeeded or failed.
+	current := root
+	if root.Kind == "CronJob" && root.DeletionTimestamp == nil {
+		current = latestTraceJob(root, parents)
+		if current == nil {
+			return client.ApplicationTracePath{Label: root.Name, Health: "unknown", Reason: "Latest Job unconfirmed"}
+		}
+	}
+	h, reason := current.health()
 	path := client.ApplicationTracePath{Label: root.Name, Health: h, Reason: reason}
 	if h == "failed" {
-		path.FirstFailure = root.id()
+		path.FirstFailure = current.id()
+		return path
+	}
+	if root.Kind == "Job" || root.Kind == "CronJob" {
+		return path
 	}
 	for _, pod := range pods {
 		if state, why := pod.health(); state == "failed" {
@@ -259,7 +304,27 @@ func (g *traceGraph) workload(root *traceObject) {
 			break
 		}
 	}
-	g.report.Paths = append(g.report.Paths, path)
+	return path
+}
+
+func latestTraceJob(root *traceObject, jobs map[string]*traceObject) *traceObject {
+	var latest *traceObject
+	tied := false
+	for _, job := range jobs {
+		if job.CreationTimestamp.IsZero() {
+			return nil
+		}
+		if latest == nil || latest.CreationTimestamp.Before(&job.CreationTimestamp) {
+			latest, tied = job, false
+		} else if latest.CreationTimestamp.Equal(&job.CreationTimestamp) {
+			tied = true
+		}
+	}
+	// A retention policy may already have removed the most recent run.
+	if tied || latest == nil || root.Status.LastScheduleTime != nil && latest.CreationTimestamp.Before(root.Status.LastScheduleTime) {
+		return nil
+	}
+	return latest
 }
 
 // Keep the first failed connection and its ancestors ahead of unrelated

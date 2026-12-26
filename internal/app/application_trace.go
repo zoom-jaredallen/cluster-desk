@@ -60,6 +60,7 @@ type traceObject struct {
 		networking.IngressSpec
 		SecretName string
 		Replicas   *int32
+		Paused     bool
 		Template   struct {
 			Metadata struct{ Labels map[string]string }
 		}
@@ -79,9 +80,10 @@ type traceObject struct {
 		PodIPs             []core.PodIP
 		ReadyReplicas      *int32
 		ObservedGeneration int64
+		LastScheduleTime   *meta.Time
 		Conditions         []struct {
-			Type, Status       string
-			ObservedGeneration int64
+			Type, Status, Reason string
+			ObservedGeneration   int64
 		}
 	}
 }

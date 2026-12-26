@@ -330,3 +330,112 @@ func TestApplicationTraceCompletedPod(t *testing.T) {
 		t.Fatalf("completed Job pod misreported as %s: %s", health, why)
 	}
 }
+
+func TestApplicationTraceDeploymentFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, condition, health, failure string
+		observed                         int
+	}{
+		{"ready old replicas", `"type":"ReplicaFailure","status":"True","reason":"private-fixture"`, "failed", "Deployment/shop", 3},
+		{"deadline", `"type":"Progressing","status":"False","reason":"ProgressDeadlineExceeded"`, "failed", "Deployment/shop", 3},
+		{"stale failure", `"type":"ReplicaFailure","status":"True"`, "unknown", "", 2},
+		{"recovered", `"type":"ReplicaFailure","status":"False"`, "ready", "", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, h := traceFixture(t, func(r *http.Request) (int, string) {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/deployments/shop"):
+					return 200, fmt.Sprintf(`{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"namespace":"lab","name":"shop","uid":"shop","resourceVersion":"4","generation":3},"spec":{"replicas":2},"status":{"observedGeneration":%d,"readyReplicas":2,"conditions":[{%s,"message":"private-fixture"}]}}`, tc.observed, tc.condition)
+				case strings.HasSuffix(r.URL.Path, "/replicasets"):
+					return 200, `{"apiVersion":"apps/v1","kind":"ReplicaSetList","items":[]}`
+				}
+				return 0, ""
+			})
+			w := runTrace(s, h, "/api/v1/namespaces/lab/operations/application-trace?kind=Deployment&name=shop&uid=shop")
+			var out client.ApplicationTrace
+			diagnosticDecode(t, w, &out)
+			if out.Nodes[0].Health != tc.health || out.Paths[0].Health != tc.health || out.Paths[0].FirstFailure != tc.failure || strings.Contains(w.Body.String(), "private-fixture") {
+				t.Fatalf("unexpected rollout health: %+v", out)
+			}
+		})
+	}
+}
+
+func TestApplicationTraceJobHistory(t *testing.T) {
+	job := func(name, date, condition string) string {
+		return fmt.Sprintf(`{"apiVersion":"batch/v1","kind":"Job","metadata":{"namespace":"lab","name":%[1]q,"uid":%[1]q,"resourceVersion":"3","creationTimestamp":%[2]q,"ownerReferences":[{"apiVersion":"batch/v1","kind":"CronJob","name":"nightly","uid":"schedule","controller":true}]},"status":{"conditions":[{"type":%[3]q,"status":"True","message":"private-fixture"}]}}`, name, date, condition)
+	}
+	pod := func(name, owner, phase string) string {
+		return fmt.Sprintf(`{"metadata":{"namespace":"lab","name":%[1]q,"uid":%[1]q,"resourceVersion":"4","ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":%[2]q,"uid":%[2]q,"controller":true}]},"status":{"phase":%[3]q}}`, name, owner, phase)
+	}
+	const schedule = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"namespace":"lab","name":"nightly","uid":"schedule","resourceVersion":"9"}}`
+	for _, tc := range []struct{ name, root, condition, health, failure string }{
+		{"successful retry", "Job", "Complete", "observed", ""},
+		{"retry still pending", "Job", "Suspended", "unknown", ""},
+		{"failed Job", "Job", "Failed", "failed", "Job/a-new"},
+		{"recovered schedule", "CronJob", "Complete", "observed", ""},
+		{"latest run failed", "CronJob", "Failed", "failed", "Job/a-new"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			latest := job("a-new", "2026-11-02T00:00:00Z", tc.condition)
+			history := job("z-old", "2026-11-01T00:00:00Z", "Failed")
+			pods := []string{pod("retained", "z-old", "Failed")}
+			if tc.root == "Job" {
+				pods = append(pods, pod("attempt", "a-new", "Failed"))
+			}
+			if tc.condition == "Complete" {
+				pods = append(pods, pod("retry", "a-new", "Succeeded"))
+			}
+			s, h := traceFixture(t, func(r *http.Request) (int, string) {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/jobs/a-new"):
+					return 200, latest
+				case strings.HasSuffix(r.URL.Path, "/cronjobs/nightly"):
+					return 200, schedule
+				case strings.HasSuffix(r.URL.Path, "/cronjobs"):
+					return 200, `{"apiVersion":"batch/v1","kind":"CronJobList","items":[` + schedule + `]}`
+				case strings.HasSuffix(r.URL.Path, "/jobs"):
+					return 200, `{"apiVersion":"batch/v1","kind":"JobList","items":[` + history + "," + latest + `]}`
+				case strings.HasSuffix(r.URL.Path, "/pods"):
+					return 200, `{"apiVersion":"v1","kind":"PodList","items":[` + strings.Join(pods, ",") + `]}`
+				}
+				return 0, ""
+			})
+			query := "kind=Job&name=a-new&uid=a-new"
+			if tc.root == "CronJob" {
+				query = "kind=CronJob&name=nightly&uid=schedule"
+			}
+			w := runTrace(s, h, "/api/v1/namespaces/lab/operations/application-trace?"+query)
+			var out client.ApplicationTrace
+			diagnosticDecode(t, w, &out)
+			if out.Paths[0].Health != tc.health || out.Paths[0].FirstFailure != tc.failure || strings.Contains(w.Body.String(), "private-fixture") {
+				t.Errorf("unexpected path: %+v", out.Paths)
+			}
+			failed := func(id string) bool {
+				return slices.ContainsFunc(out.Nodes, func(n client.ApplicationTraceNode) bool { return n.Id == id && n.Health == "failed" })
+			}
+			if tc.root == "Job" && !failed("Pod/attempt") || tc.root == "CronJob" && (!failed("Job/z-old") || !failed("Pod/retained")) {
+				t.Errorf("missing failed history: %+v", out.Nodes)
+			}
+		})
+	}
+}
+
+func TestApplicationTraceCronJobAmbiguousHistory(t *testing.T) {
+	schedule, first, second := &traceObject{}, &traceObject{}, &traceObject{}
+	schedule.Kind = "CronJob"
+	first.Kind, second.Kind = "Job", "Job"
+	first.CreationTimestamp.Time = time.Unix(100, 0)
+	second.CreationTimestamp = first.CreationTimestamp
+	jobs := map[string]*traceObject{"first": first, "second": second}
+	if latestTraceJob(schedule, jobs) != nil {
+		t.Fatal("selected a Job from tied timestamps")
+	}
+	second.CreationTimestamp.Time = time.Unix(200, 0)
+	scheduled := second.CreationTimestamp
+	scheduled.Time = time.Unix(300, 0)
+	schedule.Status.LastScheduleTime = &scheduled
+	if latestTraceJob(schedule, jobs) != nil {
+		t.Fatal("selected a retained Job older than the last scheduled run")
+	}
+}
