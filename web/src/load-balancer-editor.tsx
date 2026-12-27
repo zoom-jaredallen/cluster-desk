@@ -24,6 +24,7 @@ export function ServiceEditor({
   initial,
   remove,
   selection,
+  publishing,
   web,
   policyNotice,
   close,
@@ -33,6 +34,12 @@ export function ServiceEditor({
   initial?: LBService;
   remove: boolean;
   selection: string;
+  publishing?: {
+    target: LBTarget;
+    name: string;
+    exposure: string;
+    port?: LBPort;
+  };
   web?: {
     applicationId: string;
     serviceUID: string;
@@ -48,16 +55,16 @@ export function ServiceEditor({
 }) {
   const [ns, setNS] = useState(namespace),
     [name, setName] = useState(
-      initial?.name ||
+      initial?.name || publishing?.name ||
         (web ? web.name.slice(0, 55).replace(/-+$/, "") + "-access" : ""),
     ),
     [key, select] = useState(selection),
-    [type, setType] = useState(initial?.type || web?.type || "ClusterIP"),
+    [type, setType] = useState(initial?.type || web?.type || publishing?.exposure || "ClusterIP"),
     [ports, setPorts] = useState(
       initial?.ports || [
-        web
+        publishing?.port ?? (web
           ? { ...fresh(), port: web.port, target: String(web.target) }
-          : fresh(),
+          : fresh()),
       ],
     ),
     [traffic, setTraffic] = useState(initial?.traffic || "Cluster"),
@@ -74,12 +81,12 @@ export function ServiceEditor({
     [busy, wait] = useState(false);
   const root = "/api/v1/namespaces/" + encodeURIComponent(ns);
   const targets = useData<LBTargets>(
-    !initial && !web && ns && validNamespace(ns)
+    !initial && !web && !publishing && ns && validNamespace(ns)
       ? root + "/load-balancer-targets"
       : "",
     0,
   );
-  const target = web?.workload ?? targets.data?.items.find(
+  const target = publishing?.target ?? web?.workload ?? targets.data?.items.find(
     (t) => t.kind + "/" + t.name === key,
   );
   const action = remove ? "withdrawal" : initial ? "changes" : "publication";
@@ -249,7 +256,7 @@ export function ServiceEditor({
           <>
             {!initial ? (
               <>
-                {web ? (
+                {web || publishing ? (
                   <strong>
                     {ns} / {selection.replace("/", " · ")}
                   </strong>
@@ -270,7 +277,7 @@ export function ServiceEditor({
                     onChange={(e) => setName(e.target.value)}
                   />
                 </label>
-                {!web && (
+                {!web && !publishing && (
                   <label>
                     Backend target
                     <select

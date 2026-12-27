@@ -4345,3 +4345,11 @@ type HorizontalReport struct {
 	Policies          []HorizontalPolicy `json:"policies"`
 	Previous          *HorizontalPolicy  `json:"previous,omitempty"`
 }
+
+type WorkloadPublishing struct {
+	Warnings  []string         `json:"warnings"`
+	Target    LBTarget         `json:"target"`
+	Services  []LBService      `json:"services"`
+	Ports     []LBPort         `json:"ports"`
+	Ingresses []IngressSummary `json:"ingresses"`
+}

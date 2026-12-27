@@ -4344,3 +4344,11 @@ export type HorizontalReport = {
   policies: Array<HorizontalPolicy>;
   previous?: HorizontalPolicy;
 };
+
+export type WorkloadPublishing = {
+  warnings: Array<string>;
+  target: LBTarget;
+  services: Array<LBService>;
+  ports: Array<LBPort>;
+  ingresses: Array<IngressSummary>;
+};

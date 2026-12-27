@@ -12566,6 +12566,60 @@
           }
         }
       }
+    },
+    "/api/v1/namespaces/{ns}/workload-publishing/{name}": {
+      "get": {
+        "operationId": "getWorkloadPublishing",
+        "description": "Inspect Service selectors and Ingress routes for one live Deployment UID.",
+        "parameters": [
+          {
+            "name": "ns",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inspect Service selectors and Ingress routes for one live Deployment UID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadPublishing"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -29852,6 +29906,45 @@
           "actions",
           "warnings",
           "observedAt"
+        ]
+      },
+      "WorkloadPublishing": {
+        "type": "object",
+        "properties": {
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target": {
+            "$ref": "#/components/schemas/LBTarget"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LBService"
+            }
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LBPort"
+            }
+          },
+          "ingresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngressSummary"
+            }
+          }
+        },
+        "required": [
+          "target",
+          "ports",
+          "services",
+          "ingresses",
+          "warnings"
         ]
       }
     }

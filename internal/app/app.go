@@ -264,6 +264,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerCapacity(operations)
 	s.registerImageRegistry(operations)
 	s.registerImageDeployments(operations)
+	operations("GET /api/v1/namespaces/{ns}/workload-publishing/{name}", false, s.workloadPublishing)
 	s.registerPrivateTemplates(operations)
 	s.registerApplicationTrace(operations)
 	s.registerIncidentInbox(operations)

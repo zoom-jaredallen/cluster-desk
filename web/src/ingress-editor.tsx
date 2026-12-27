@@ -27,7 +27,7 @@ export function IngressEditor({
 }: {
   namespace: string;
   initial?: IngressSummary;
-  backend?: { uid: string; port: number };
+  backend?: { uid: string; port: number; publishing?: boolean };
   application?: { host: string; uid: string; port: number };
   service: string;
   certificate: string;
@@ -288,6 +288,25 @@ export function IngressEditor({
                       disabled={busy}
                     />
                   </label>
+                )}
+                {backend?.publishing && (
+                  <>
+                    <label className="field">
+                      Ingress name
+                      <input required value={name} onChange={e => setName(e.target.value)} disabled={busy} />
+                    </label>
+                    <label className="field">
+                      Path
+                      <input required maxLength={512} value={path} onChange={e => setPath(e.target.value)} disabled={busy} />
+                    </label>
+                    <label className="field">
+                      Path type
+                      <select value={pathType} onChange={e => setPathType(e.target.value === "Exact" ? "Exact" : "Prefix")} disabled={busy}>
+                        <option value="Prefix">Prefix</option>
+                        <option value="Exact">Exact</option>
+                      </select>
+                    </label>
+                  </>
                 )}
                 <Pair name="Web Service">
                   {service}:{port}

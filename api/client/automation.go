@@ -76,3 +76,14 @@ func (c *Client) ApplyAutoscaler(ctx context.Context, ns string, req HorizontalC
 	}
 	return imageChange[HorizontalReport](ctx, c, path+"autoscalers/apply", req)
 }
+
+func (c *Client) WorkloadPublishing(ctx context.Context, ns, name, uid string) (WorkloadPublishing, error) {
+	path, e := deploymentPath(ns, name)
+	if e != nil {
+		return WorkloadPublishing{}, e
+	}
+	if uid == "" {
+		return WorkloadPublishing{}, errors.New("expected deployment UID")
+	}
+	return requestExtensionJSON[WorkloadPublishing](ctx, c, http.MethodGet, path+"workload-publishing/"+name+"?uid="+url.QueryEscape(uid), nil)
+}
