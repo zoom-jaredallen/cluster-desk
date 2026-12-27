@@ -1,5 +1,75 @@
 # Milestone 3 design review
 
+## Workspaces based on KubeVirt and Longhorn
+
+[Compare three interactive designs](workspaces/index.html). Open the local file directly in a browser.
+Each study opens a simulated image change for the web container in garden/fieldnotes.
+Use the same task and event sequence shown on the comparison page. The studies share
+the previous comparison's state transitions and the console's actual theme stylesheet.
+Keep the repository layout intact when opening the files.
+
+The decision is where to make the comparison and how to investigate a failed rollout.
+For this pass, keep the autoscaler read-only, Marketplace unchanged and the
+existing prototypes accessible. The sidebar follows the console layout. Destinations outside
+the simulation are static.
+Reset in **Offline events** restores the fixture. Reloading or switching studies
+also starts fresh. No production route, network access, credential or cluster is involved.
+
+### KubeVirt toolbar refinement
+
+The first version removed navigation cues along with decorative icons.
+The owner highlighted the missing menu icons and grouped actions in the
+KubeVirt screenshot. The revised views use the console’s existing icon set,
+header, back link, inspector and recent tasks layout. The browser loads
+a small static subset of the installed lucide-react SVGs from `symbols.js`,
+which includes the license. No installation or network connection is required.
+
+Use the grouped toolbar to inspect Git, the exact image field, Pods, scaling
+and delivery history. On phones, open **More actions** beside the workload.
+Search filters available actions. Favourites last for this study session.
+The namespace control shows the simulated workloads in garden. Refresh
+reports the current fixture. Only **Offline events** advances the simulation.
+
+### Review of each rendered workflow
+
+| Study | Observation and risk | Revision and evidence |
+| --- | --- | --- |
+| [A · Deployment detail](workspaces/deployment.html) | The image and readiness read together. **Medium** — the first failed view only showed the aggregate Pod count. | Put the three probe results beside image history and keep **Inspect failed Pods** in the warning. Replayed failure, diagnosis, cancellation and reversal. |
+| [B · Release comparison](workspaces/releases.html) | Selecting a row discloses compatibility and the exact digest. **Medium** — the registry path broke mid-word on a phone. | Stack machine identifiers under their labels on phones. Rechecked the selector, digest and per-replica inspection on touch. The extra details still make this the longest page. |
+| [C · Workload inspector](workspaces/inventory.html) | The filter survives a change and recovery. **Low** — the two panels repeated the digest action. | Kept the action with the change, showed Flux ownership in the source panel and checked the filter on return. On phones the picker takes the place of the list, making this closer to A. |
+
+**Recommendation** — A for the common single-workload task. B makes a stronger
+case when the operator starts with several possible registry versions. C is most useful
+for desktop triage from an inventory. The owner has not selected a production workflow.
+
+### Verification
+
+The worktree at base `377ac74` passed five state tests and 1,326 Chrome
+layout and state checks across all three studies in both themes. Widths were
+320, 390, 430, 768, 1024, 1366, 1440, 1920, 2560, 3440, 3840 and 5120 CSS
+pixels, plus 2560 at double density. Each study passed a touch journey at 390,
+a mouse journey at 1440 and keyboard journeys at 320 and 1366. Review became
+invalid when main moved. A merge left the live image unchanged until Flux
+applied it. A reverse draft preserved the failing observation until a new
+deployment arrived. Service verification remained separate. Six additional desktop and touch journeys checked the resource toolbar, search,
+inspector and navigation. No console errors,
+failed requests, external requests or horizontal page overflow were observed.
+
+```sh
+MISE_NODE_VERSION=24 mise exec -- node --test docs/development/gitops-automation/compare.test.mjs
+MISE_NODE_VERSION=24 mise exec -- node docs/development/gitops-automation/workspaces/workspace.browser.mjs
+```
+
+Before the toolbar refinement an independent reviewer used the Impeccable finish
+rubric and returned **ship** for the original workspace studies. The earlier detector flagged the square-ended active tab
+underline as a rounded accent and returned 38 size and radius advisories against
+the limited documented scale. The console's navigation, workspace treatments
+and shared colours remain the reference. Keynote Critique was unavailable.
+No physical devices, screen readers, separate browser zoom settings, large
+real inventories, other browser engines or live controllers were tested.
+
+## Earlier single comparison
+
 **Owner direction · 27 December 2026.** Lead with the running and proposed
 values. Rethink the workflow around a single task and remove decorative
 icons. [Open the revised comparison](compare.html) in a browser. It is an
