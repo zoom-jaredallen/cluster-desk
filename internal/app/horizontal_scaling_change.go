@@ -179,16 +179,12 @@ func (s *Server) horizontalChange(w http.ResponseWriter, r *http.Request, h *htt
 	if ticket.sent {
 		return in.observe(w, ctx, c, ns, id, proposed, ticket.previous, nil)
 	}
-	resolve := func() (horizontalScalingEvidence, error) {
-		e, err := horizontalRead(ctx, c, ns, in.Target.Name, proposed != nil)
-		if err != nil {
-			return e, err
-		}
-		e.target = in.Target
-		return e, e.checkCPUPolicy(in.Policy, proposed)
-	}
-	evidence, err := resolve()
+	evidence, err := horizontalRead(ctx, c, ns, in.Target.Name, proposed != nil)
 	if err != nil {
+		return err
+	}
+	evidence.target = in.Target
+	if err := evidence.checkCPUPolicy(in.Policy, proposed); err != nil {
 		return err
 	}
 	policy, _ := evidence.owner()
@@ -217,9 +213,22 @@ func (s *Server) horizontalChange(w http.ResponseWriter, r *http.Request, h *htt
 		out.ReviewToken = token
 		return diagnosticOutput(ctx, w, out)
 	}
-	// Admission may have taken time. Resolve identity, ownership and live
-	// metrics again, then spend the ticket just before sending the mutation.
-	if _, err := resolve(); err != nil {
+	// Sample the reviewed selector first. A slow metrics collection must
+	// not obscure a later Deployment or autoscaler ownership change.
+	if proposed != nil {
+		coreAPI, err := c.CoreV1()
+		if err != nil {
+			return err
+		}
+		evidence.collectMetrics(ctx, coreAPI)
+	}
+	fresh, err := horizontalRead(ctx, c, ns, in.Target.Name, false)
+	if err != nil {
+		return err
+	}
+	fresh.target = in.Target
+	fresh.pods, fresh.metricsState = evidence.pods, evidence.metricsState
+	if err := fresh.checkCPUPolicy(in.Policy, proposed); err != nil {
 		return err
 	}
 	if _, err := reviews.lookup(id, binding, true); err != nil {

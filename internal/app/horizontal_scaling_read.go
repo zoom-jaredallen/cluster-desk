@@ -397,7 +397,7 @@ func (s *Server) horizontalInspect(w http.ResponseWriter, r *http.Request, h *ht
 		s.horizontalEstimate(r, c, access, &out, int(owner.Spec.MaxReplicas))
 		_, _, out.SourceURL, _ = fluxSourceForObject(ctx, c, owner, s.pkiSourceAccess(r), "autoscaling", "HorizontalPodAutoscaler")
 	}
-	if out.SourceURL == "" {
+	if owner == nil || pkiOwner(owner) == "Direct" && !k3sManaged(owner.ObjectMeta) {
 		_, _, out.SourceURL, _ = fluxSourceForObject(ctx, c, e.deployment, s.pkiSourceAccess(r), "apps", "Deployment")
 	}
 	canWrite := s.permitWrite(r, "POST "+horizontalBase+"/apply")

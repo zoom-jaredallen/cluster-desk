@@ -24,15 +24,15 @@ const hpaPath = "/apis/autoscaling/v2/namespaces/lab/horizontalpodautoscalers"
 const hpaRoot = "/api/v1/namespaces/lab/autoscalers"
 
 type horizontalLab struct {
-	t                     *testing.T
-	mu                    sync.Mutex
-	server                *Server
-	handler               http.Handler
-	e                     horizontalScalingEvidence
-	deny, failed          string
-	metricsAge            time.Duration
-	dry, writes           int
-	lost, mutate, compete bool
+	t                               *testing.T
+	mu                              sync.Mutex
+	server                          *Server
+	handler                         http.Handler
+	e                               horizontalScalingEvidence
+	deny, failed                    string
+	metricsAge                      time.Duration
+	dry, writes                     int
+	lost, mutate, compete, takeover bool
 }
 
 func newHorizontalLab(t *testing.T, existing bool) *horizontalLab {
@@ -135,6 +135,10 @@ func (f *horizontalLab) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		output(w, 200, core.PodList{TypeMeta: meta.TypeMeta{APIVersion: "v1", Kind: "PodList"}, Items: f.e.pods.items})
 	case "/apis/metrics.k8s.io/v1beta1/namespaces/lab/pods":
+		if f.takeover && f.dry == 2 {
+			f.e.deployment.Labels = map[string]string{fluxLabel + "name": "source"}
+			f.e.deployment.ResourceVersion = "2"
+		}
 		if r.URL.Query().Get("labelSelector") != "app=web" {
 			f.t.Error("unscoped metrics")
 		}
@@ -144,6 +148,10 @@ func (f *horizontalLab) serve(w http.ResponseWriter, r *http.Request) {
 			f.t.Error("unexpected event selector")
 		}
 		fmt.Fprint(w, `{"apiVersion":"v1","kind":"EventList","items":[{"metadata":{"name":"scale","namespace":"lab","uid":"event","resourceVersion":"1"},"involvedObject":{"name":"web-cpu","kind":"HorizontalPodAutoscaler","namespace":"lab","uid":"policy"},"reason":"SuccessfulRescale","message":"private-fixture","count":2},{"metadata":{"name":"wrong","namespace":"lab","uid":"foreign","resourceVersion":"2"},"involvedObject":{"name":"web-cpu","kind":"HorizontalPodAutoscaler","namespace":"lab","uid":"another"},"reason":"FailedRescale"}]}`)
+	case "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux/kustomizations/settings":
+		fmt.Fprint(w, `{"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"Kustomization","metadata":{"name":"settings","namespace":"flux","uid":"k","resourceVersion":"1","generation":1},"spec":{"path":"./settings","sourceRef":{"kind":"GitRepository","name":"repo"}},"status":{"inventory":{"entries":[{"id":"lab_web-cpu_autoscaling_HorizontalPodAutoscaler"},{"id":"lab_web_apps_Deployment"}]}}}`)
+	case "/apis/source.toolkit.fluxcd.io/v1/namespaces/flux/gitrepositories/repo":
+		fmt.Fprint(w, `{"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"GitRepository","metadata":{"name":"repo","namespace":"flux","uid":"r","resourceVersion":"1","generation":1},"spec":{"url":"https://github.com/example/lab.git","ref":{"branch":"main"}}}`)
 	case "/api/v1/nodes":
 		fmt.Fprintf(w, `{"apiVersion":"v1","kind":"NodeList","items":[%s]}`, strings.Replace(capacityAMD, "1500m", "500m", 1))
 	case "/api/v1/pods":
@@ -385,6 +393,7 @@ func TestHorizontalScalingHTTPPreconditions(t *testing.T) {
 		{"policy replaced", 409, func(f *horizontalLab) { f.e.policies.items[0].UID = "new" }},
 		{"concurrent patch", 409, func(f *horizontalLab) { f.e.policies.items[0].ResourceVersion = "9" }},
 		{"competing after dry run", 409, func(f *horizontalLab) { f.compete = true }},
+		{"takeover during metrics", 409, func(f *horizontalLab) { f.takeover = true }},
 		{"mutating admission", 409, func(f *horizontalLab) { f.mutate = true }},
 		{"reject admission", 422, func(f *horizontalLab) { f.deny = "admission" }},
 		{"revoked permission", 403, func(f *horizontalLab) { f.deny = "patch" }},
@@ -410,5 +419,69 @@ func TestHorizontalScalingHTTPPreconditions(t *testing.T) {
 				t.Fatal("unsafe mutation")
 			}
 		})
+	}
+}
+
+func TestHorizontalScalingHTTPFluxPolicy(t *testing.T) {
+	f := newHorizontalLab(t, true)
+	policy := &f.e.policies.items[0]
+	policy.Labels = map[string]string{fluxLabel + "namespace": "flux", fluxLabel + "name": "settings"}
+	out := f.call("admin", "read", horizontalChange{}, 200)
+	if len(out.Actions) > 0 || out.SourceURL != "https://github.com/example/lab/tree/main/settings" {
+		t.Fatalf("expected a read-only link to the owning Flux source: %+v", out)
+	}
+	f.e.deployment.Labels = policy.Labels
+	policy.Labels = map[string]string{fluxLabel + "namespace": "flux", fluxLabel + "name": "unavailable"}
+	f.failed = "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/flux/kustomizations/unavailable"
+	out = f.call("admin", "read", horizontalChange{}, 200)
+	if out.SourceURL != "" {
+		t.Fatal("linked to a different Deployment source when the autoscaler source could not be verified")
+	}
+	f.call("admin", "review", horizontalInput("remove"), 409)
+	if f.writes+f.dry > 0 {
+		t.Fatal("reached admission for a managed policy")
+	}
+}
+
+func TestHorizontalScalingHTTPPermissions(t *testing.T) {
+	for action, verb := range map[string]string{"create": "create", "edit": "patch", "remove": "delete"} {
+		t.Run(action, func(t *testing.T) {
+			f := newHorizontalLab(t, action != "create")
+			f.deny = verb
+			in := horizontalInput(action)
+			report := f.call("admin", "read", horizontalChange{}, 200)
+			if slices.Contains(report.Actions, action) {
+				t.Fatalf("denied action exposed: %v", report.Actions)
+			}
+			f.call("admin", "review", in, 403)
+			if f.writes+f.dry > 0 {
+				t.Fatal("denied operation reached admission")
+			}
+			f.deny = ""
+			in.ReviewToken = f.call("admin", "review", in, 200).ReviewToken
+			f.call("admin", "apply", in, 200)
+			if f.writes != 1 || f.dry != 2 {
+				t.Fatalf("unexpected dispatch count, dry %d live %d", f.dry, f.writes)
+			}
+		})
+	}
+}
+
+func TestHorizontalScalingTicketSingleDispatch(t *testing.T) {
+	reviews := horizontalReviews{entries: map[string]horizontalTicket{
+		"stale": {binding: "review", expires: time.Now().Add(-time.Minute)},
+	}}
+	if _, err := reviews.lookup("stale", "review", true); err == nil {
+		t.Fatal("expired ticket accepted")
+	}
+	if err := reviews.issue("active", "review", nil); err != nil {
+		t.Fatal(err)
+	}
+	accepted := make(chan bool, 2)
+	for range 2 {
+		go func() { _, err := reviews.lookup("active", "review", true); accepted <- err == nil }()
+	}
+	if <-accepted == <-accepted {
+		t.Fatal("expected one live dispatch across concurrent submissions")
 	}
 }
