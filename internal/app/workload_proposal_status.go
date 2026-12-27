@@ -36,7 +36,7 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 		out.State, out.Reconciliation, out.Reason = "superseded", "unknown", "Deployment or Flux identity changed. Inspect the current owner and source."
 		return out, nil
 	}
-	out.Rollout, out.Endpoints = q.health(live.dep)
+	out.Rollout, out.Endpoints = q.health(live.dep, p.Container, live.image(p.Container))
 	if pull.State != "merged" {
 		return out, nil
 	}
@@ -52,7 +52,12 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 	retained := live.image(p.Container) == p.After
 	if p.Field == "replicas" {
 		n, _ := strconv.Atoi(p.After)
-		retained = src.ExplicitReplicas(n) && int(*live.dep.Spec.Replicas) == n && checkHorizontalReplicaChange(q.ctx, q.clients, live.dep) == nil
+		owner, err := horizontalOwner(q.namespace, "Deployment", p.Name, horizontalInventory(q.ctx, q.clients, q.namespace))
+		if err != nil {
+			out.Reconciliation, out.Reason = "unknown", "Cannot verify autoscaler ownership. Check the current policies."
+			return out, nil
+		}
+		retained = src.ExplicitReplicas(n) && int(*live.dep.Spec.Replicas) == n && owner == nil
 	}
 	if !retained {
 		out.State, out.Reconciliation, out.Reason = "superseded", "superseded", "The applied revision or current controller no longer retains the proposed field."
@@ -76,7 +81,7 @@ func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
 
 // Health is a separate observation from Git delivery. Verify exact controller
 // UIDs and the current template before counting ready Pods or endpoints.
-func (q proposalSession) health(dep *apps.Deployment) (string, string) {
+func (q proposalSession) health(dep *apps.Deployment, container, image string) (string, string) {
 	view := rolloutDeployment(dep)
 	state := strings.ToLower(view.Health)
 	if state != "ready" || view.Ready != view.Desired || view.ObservedGeneration != view.Generation {
@@ -142,6 +147,17 @@ func (q proposalSession) health(dep *apps.Deployment) (string, string) {
 			return rolloutAmbiguous
 		}
 		if p.Status.Phase == core.PodRunning && diagnosticPodCondition(p, core.PodReady) == core.ConditionTrue {
+			// An admission webhook can rewrite the Pod after the ReplicaSet
+			// was created. Ready alone is not proof of the selected image.
+			found := false
+			for _, c := range p.Spec.Containers {
+				if c.Name == container && c.Image == image && image != "" {
+					found = true
+				}
+			}
+			if !found {
+				return rolloutAmbiguous
+			}
 			pods[p.UID] = p.Name
 		}
 		return nil

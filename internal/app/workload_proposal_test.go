@@ -37,6 +37,10 @@ func TestWorkloadProposalRestricted(t *testing.T) {
 }
 
 type proposalFixture struct {
+	commit                                                                    func(branch, file string) string
+	podImage                                                                  string
+	incompleteHPA, ignore                                                     bool
+	replicas                                                                  int
 	t                                                                         *testing.T
 	q                                                                         proposalSession
 	head, base, tip, merge, applied, branch, ref, pr, permission              string
@@ -46,7 +50,7 @@ type proposalFixture struct {
 }
 
 func newProposalFixture(t *testing.T) *proposalFixture {
-	f := &proposalFixture{t: t, uid: "dep", base: strings.Repeat("a", 40), tip: strings.Repeat("b", 40), merge: strings.Repeat("c", 40),
+	f := &proposalFixture{t: t, replicas: 1, uid: "dep", base: strings.Repeat("a", 40), tip: strings.Repeat("b", 40), merge: strings.Repeat("c", 40),
 		permission: "WRITE", old: "registry.example/lab/notes@sha256:" + strings.Repeat("1", 64), next: "registry.example/lab/notes@sha256:" + strings.Repeat("2", 64)}
 	f.head, f.applied, f.image = f.base, f.base, f.old
 	f.document = proposalYAML(f.old)
@@ -100,7 +104,7 @@ func (f *proposalFixture) kubernetes(r *http.Request) (*http.Response, error) {
 			status["conditions"] = []object{{"type": "Progressing", "status": "False", "reason": "ProgressDeadlineExceeded"}}
 			status["readyReplicas"] = 0
 		}
-		return proposalResponse(object{"metadata": m, "spec": object{"selector": object{"matchLabels": object{"app": "notes"}}, "replicas": 1, "template": template}, "status": status})
+		return proposalResponse(object{"metadata": m, "spec": object{"selector": object{"matchLabels": object{"app": "notes"}}, "replicas": f.replicas, "template": template}, "status": status})
 	case "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations":
 		spec := object{"path": "./apps", "sourceRef": object{"kind": "GitRepository", "name": "repo"}}
 		if f.transform {
@@ -114,12 +118,19 @@ func (f *proposalFixture) kubernetes(r *http.Request) (*http.Response, error) {
 		}
 		return proposalResponse(object{"apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "KustomizationList", "items": items})
 	case "/apis/source.toolkit.fluxcd.io/v1/namespaces/flux/gitrepositories/repo":
+		spec := object{"url": "https://github.com/org/lab.git", "ref": object{"branch": "main"}}
+		if f.ignore {
+			spec["ignore"] = "apps/"
+		}
 		return proposalResponse(object{"apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "GitRepository", "metadata": metadata("repo", "flux", "src"),
-			"spec": object{"url": "https://github.com/org/lab.git", "ref": object{"branch": "main"}}, "status": object{"conditions": ready, "artifact": object{"revision": revision}}})
+			"spec": spec, "status": object{"conditions": ready, "artifact": object{"revision": revision}}})
 	case "/apis/autoscaling/v2":
 		return proposalResponse(object{"groupVersion": "autoscaling/v2", "resources": []object{{"kind": "HorizontalPodAutoscaler", "name": "horizontalpodautoscalers", "namespaced": true, "verbs": []string{"list"}}}})
 	case "/apis/autoscaling/v2/namespaces/lab/horizontalpodautoscalers":
 		items := []object{}
+		if f.incompleteHPA {
+			items = nil
+		}
 		if f.hpa {
 			items = append(items, object{"metadata": metadata("h", "lab", "h"), "spec": object{"scaleTargetRef": object{"apiVersion": "apps/v1", "kind": "Deployment", "name": "notes"}}})
 		}
@@ -127,7 +138,10 @@ func (f *proposalFixture) kubernetes(r *http.Request) (*http.Response, error) {
 	case "/apis/apps/v1/namespaces/lab/replicasets":
 		return proposalResponse(object{"items": []object{{"metadata": owned("rs", "rs", "Deployment", "notes", f.uid), "spec": object{"template": template}}}})
 	case "/api/v1/namespaces/lab/pods":
-		return proposalResponse(object{"items": []object{{"metadata": owned("pod", "pod", "ReplicaSet", "rs", "rs"), "status": object{"phase": "Running", "conditions": ready}}}})
+		if f.podImage != "" {
+			template["spec"] = object{"containers": []object{{"name": "web", "image": f.podImage}}}
+		}
+		return proposalResponse(object{"items": []object{{"metadata": owned("pod", "pod", "ReplicaSet", "rs", "rs"), "spec": template["spec"], "status": object{"phase": "Running", "conditions": ready}}}})
 	case "/api/v1/namespaces/lab/services":
 		return proposalResponse(object{"items": []object{{"metadata": metadata("svc", "lab", "svc"), "spec": object{"selector": object{"app": "notes"}}}}})
 	case "/apis/discovery.k8s.io/v1/namespaces/lab/endpointslices":
@@ -230,6 +244,9 @@ func (f *proposalFixture) github(r *http.Request) (*http.Response, error) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if f.commit != nil {
+			f.tip = f.commit(f.branch, string(body))
+		}
 		f.patch, f.ref = string(body), f.tip
 		data = object{"createCommitOnBranch": object{"commit": object{"oid": f.tip}}}
 	case strings.Contains(q, "createPullRequest("):
@@ -263,7 +280,7 @@ func (f *proposalFixture) run(action string, in client.WorkloadProposalRequest, 
 		f.t.Fatal("source leaked")
 	}
 	if w.Code != code || json.Unmarshal(w.Body.Bytes(), &out) != nil {
-		f.t.Fatalf("%s expected %d got %d %s", action, code, w.Code, w.Body.String())
+		f.t.Fatalf("%s expected %d got %d", action, code, w.Code)
 	}
 	return out
 }
@@ -383,4 +400,37 @@ func TestWorkloadProposalReplicaDraft(t *testing.T) {
 	if out.Field != "replicas" || out.After != "3" || f.patch != strings.Replace(f.document, "replicas: 1", "replicas: 3", 1) {
 		t.Fatal("replica draft changed unrelated content")
 	}
+}
+
+func TestWorkloadProposalAdmittedImageAndUnknowns(t *testing.T) {
+	t.Run("rewritten image", func(t *testing.T) {
+		f := newProposalFixture(t)
+		in := f.review(false)
+		f.run("apply", in, 202)
+		f.head, f.applied, f.document, f.image, f.pr = f.merge, f.merge, f.patch, f.next, "MERGED"
+		f.podImage = f.old
+		if out := f.run("status", in, 200); out.State == "ready" || out.Rollout == "ready" {
+			t.Fatal("admitted image mismatch passed")
+		}
+	})
+	t.Run("unknown replicas", func(t *testing.T) {
+		f := newProposalFixture(t)
+		in := f.review(true)
+		f.run("apply", in, 202)
+		f.head, f.applied, f.document, f.replicas, f.pr = f.merge, f.merge, f.patch, 3, "MERGED"
+		f.incompleteHPA = true
+		if out := f.run("status", in, 200); out.Reconciliation != "unknown" || out.State == "superseded" {
+			t.Fatal("incomplete HPA evidence interpreted as a competing owner")
+		}
+		f.incompleteHPA, f.hpa = false, true
+		if out := f.run("status", in, 200); out.State != "superseded" {
+			t.Fatal("conflicting HPA ignored")
+		}
+	})
+	t.Run("ignored source", func(t *testing.T) {
+		f := newProposalFixture(t)
+		in := f.review(false)
+		f.ignore = true
+		f.run("apply", in, 409)
+	})
 }

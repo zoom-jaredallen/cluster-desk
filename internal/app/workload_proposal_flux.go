@@ -120,7 +120,7 @@ func (q proposalSession) live(name string) (proposalLive, error) {
 	}
 	ref, _, _ := u.NestedMap(src.Object, "spec", "ref")
 	if src.GetGeneration() < 1 || src.GetDeletionTimestamp() != nil || gitFlag(src.Object, "spec", "suspend") ||
-		proposalSpecHas(src, "include", "sparseCheckout") || gitFlag(src.Object, "spec", "recurseSubmodules") ||
+		proposalSpecHas(src, "include", "ignore", "sparseCheckout") || gitFlag(src.Object, "spec", "recurseSubmodules") ||
 		!gitMatches(gitText(src.Object, "spec", "url"), q.git.Repo) || len(ref) != 1 || ref["branch"] != q.git.Branch {
 		return live, deny
 	}
