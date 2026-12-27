@@ -314,7 +314,7 @@ export function intelligenceTests({ fixture, base }) {
     await button(p, "Cancel restart").click();
     assert.equal(s.attempt, 0);
     await button(p, "Review restart").click();
-    await p.getByLabel("Confirm configuration name").fill("lab");
+    await p.getByRole("textbox", { name: "Type lab to confirm the namespace" }).fill("lab");
     await button(p, "Restart selected").click();
     await button(p, "Retry remaining").click();
     await p.getByText(/All selected.*verified/).waitFor();
@@ -343,7 +343,7 @@ export function intelligenceTests({ fixture, base }) {
     await p.getByLabel("Restart fieldnotes", { exact: true }).check();
     await p.getByLabel("Restart worker", { exact: true }).check();
     await button(p, "Review restart").click();
-    await p.getByLabel("Confirm configuration name").fill("lab");
+    await p.getByRole("textbox", { name: "Type lab to confirm the namespace" }).fill("lab");
     await button(p, "Restart selected").click();
     await button(p, "Retry remaining").waitFor();
     const requestId = s.receipt.requestId;
@@ -353,7 +353,7 @@ export function intelligenceTests({ fixture, base }) {
     await p.getByLabel("Request ID", { exact: true }).fill(requestId);
     await button(p, "Read receipt").click();
     await button(p, "Review remaining").click();
-    await p.getByLabel("Confirm configuration name").fill("worker");
+    await p.getByRole("textbox", { name: "Type worker to confirm the Deployment" }).fill("worker");
     assert.deepEqual(
       s.targets.map((t) => t.name),
       ["worker"],

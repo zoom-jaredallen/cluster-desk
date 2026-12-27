@@ -380,12 +380,8 @@ function Restart({
             Request ID <code>{record.requestId}</code>
           </p>
           <label>
-            Type <strong>{record.confirm}</strong> to confirm
-            <input
-              aria-label="Confirm configuration name"
-              value={confirmation}
-              onChange={(e) => type(e.target.value)}
-            />
+            Type <strong>{record.confirm}</strong> to confirm the {record.steps.length === 1 ? "Deployment" : "namespace"}
+            <input value={confirmation} onChange={(e) => type(e.target.value)} />
           </label>
           <div className="work-buttons">
             <button disabled={pending} onClick={() => set(undefined)}>
