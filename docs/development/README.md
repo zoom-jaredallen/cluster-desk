@@ -8,7 +8,7 @@ Keep small fixes small. Use a [feature brief](feature-template.md) for multi-mod
 
 | Task | Source |
 | --- | --- |
-| Plan the next milestone or check an earlier choice | [Current plan](../superpowers/plans/2026-12-26-cluster-desk-roadmap.md), [capability roadmap](roadmap.md) and [project decisions](decisions.md) |
+| Plan the next milestone or check an earlier choice | [Milestones 5–8 and implementation plans](roadmap.md#next-four-milestones), [completed foundation](roadmap.md#completed-foundation) and [project decisions](decisions.md) |
 | Implement or review the core and first-party integrations | [Engineering standards](engineering-standards.md) |
 | Place a feature, select an upstream client or design a reviewed operation | [Architecture](architecture.md) and [Go clients](clients.md) |
 | Prototype, select and verify an operator journey | [Design review and Impeccable workflow](../../DESIGN.md#design-review) |
@@ -25,7 +25,7 @@ Read dated proposals and test records for context. Their rollout instructions, t
 
 See the [App Marketplace design and delivery plan](app-marketplace.md) for application templates, UI reviews, the official catalog and phased qualification.
 
-The [operational intelligence report](../evidence/operational-intelligence.md) records the first milestone's nine acceptance cases, tested commits and remaining limits.
+The [Milestones 1–4 plan](../superpowers/plans/2026-12-26-cluster-desk-roadmap.md) records the original ten features. The [evidence index](roadmap.md#completed-foundation) includes the additional Deployment networking work and qualification limits.
 
 The [Apps prototypes](apps-redesign/README.md) compare the three launcher layouts reviewed for RC81. The [RC88 engineering review](rc88-engineering-review.md) records the earlier recovery and performance priorities.
 

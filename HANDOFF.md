@@ -1,6 +1,6 @@
 # Cluster Desk handoff
 
-**Snapshot · 27 December 2026 AEDT.** Start with [AGENTS.md](AGENTS.md).
+**Snapshot · 28 December 2026 AEDT.** Start with [AGENTS.md](AGENTS.md).
 Check `git status --short --branch`, `git log -5 --oneline` and
 `git worktree list` before resuming. These records describe the last
 documented results. Verify live state before testing or deploying.
@@ -9,14 +9,15 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
-| Development | Milestone 4 merged into local main at `3626be6`. See [acceptance evidence](docs/evidence/platform-administration.md) and the [operator guide](docs/platform-administration.md). GitHub main was left at `dd8284d`. |
-| Roadmap | [Milestone 1](docs/evidence/operational-intelligence.md) passed all nine acceptance cases for capacity, application traces and incident alerts. Full local verification ran on `9f48e18`. Affected suites and focused Chromium checks ran again on `f7ef736`. |
+| Development | Milestone 4 reached GitHub main with [Pi5 results at `fb97392`](https://github.com/zoom-jaredallen/cluster-desk/commit/fb973923ff03e8c58a79fad6ce33d18dfc400dc4). See [acceptance evidence](docs/evidence/platform-administration.md) and the [operator guide](docs/platform-administration.md). |
+| Roadmap | [Milestones 1–4](docs/development/roadmap.md#completed-foundation) are integrated. [Milestones 5–8](docs/development/roadmap.md#next-four-milestones) are planned. All new acceptance cases are pending. |
 | Published | [RC98](docs/validation.md#15-rc98-mixed-architecture-qualification) · `v1.5.0-rc.98` at `a009d18`. Verified GHCR index and artifacts. No separate GitHub Release. Later main commits are outside this tag. |
 | Deployed | Pi5 runs the [private Milestone 4 ARM64 build](docs/validation.md#milestone-4-on-pi5) at Helm revision 42. Kubelab was unchanged. Last recorded there was RC98 revision 193 via Flux commit `dbea8ef`. [Native AMD64 evidence](docs/candidate-qualification.md#15-rc98-mixed-architecture-qualification) came from an isolated deployment. |
 
 ## Next work
 
-1. Follow the [four-milestone plan](docs/superpowers/plans/2026-12-26-cluster-desk-roadmap.md).
+1. Review the [three Milestone 5 prototypes](docs/development/application-intelligence/index.html) and [fixture, contract and critique](docs/development/application-intelligence/README.md). The owner prioritised what changed and how to recover after partial restarts during Secret rotation. The owner selected A as the default with B in Network and C in Configuration. Implementation is in progress. Follow the [Milestone 5 plan](docs/superpowers/plans/2026-12-28-application-intelligence.md). Track [provider qualification](docs/development/roadmap.md#qualification-work-alongside-development) separately.
+
    The owner chose revised A for the Deployment workspace, including Git proposals, CPU autoscaling and networking. See [Pi5 qualification](docs/candidate-qualification.md#milestone-3-on-pi5).
    The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. The owner approved [Design D](docs/development/governance/impact.html) for Milestone 4. Before enabling the optional features, review the installation’s resource allowlist and profile source. Discovery defaults off. A persistent database is required for setup writes. Keep enablement and Kubernetes grants separate.
 2. Before wider deployment, qualify a build containing the fixes from
