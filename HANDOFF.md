@@ -9,16 +9,16 @@ documented results. Verify live state before testing or deploying.
 
 | Scope | Last documented state |
 | --- | --- |
-| Development | Milestone 4 is on `codex/milestone-4-platform-administration`. See [acceptance evidence](docs/evidence/platform-administration.md) and the [operator guide](docs/platform-administration.md). Milestone 3 remains on `main`. |
+| Development | Milestone 4 merged into local main at `3626be6`. See [acceptance evidence](docs/evidence/platform-administration.md) and the [operator guide](docs/platform-administration.md). GitHub main was left at `dd8284d`. |
 | Roadmap | [Milestone 1](docs/evidence/operational-intelligence.md) passed all nine acceptance cases for capacity, application traces and incident alerts. Full local verification ran on `9f48e18`. Affected suites and focused Chromium checks ran again on `f7ef736`. |
 | Published | [RC98](docs/validation.md#15-rc98-mixed-architecture-qualification) · `v1.5.0-rc.98` at `a009d18`. Verified GHCR index and artifacts. No separate GitHub Release. Later main commits are outside this tag. |
-| Deployed | Pi5 runs the [private Milestone 3 ARM64 build](docs/validation.md#milestone-3-on-pi5) at Helm revision 41. Kubelab was unchanged. Last recorded there was RC98 revision 193 via Flux commit `dbea8ef`. [Native AMD64 evidence](docs/candidate-qualification.md#15-rc98-mixed-architecture-qualification) came from an isolated deployment. |
+| Deployed | Pi5 runs the [private Milestone 4 ARM64 build](docs/validation.md#milestone-4-on-pi5) at Helm revision 42. Kubelab was unchanged. Last recorded there was RC98 revision 193 via Flux commit `dbea8ef`. [Native AMD64 evidence](docs/candidate-qualification.md#15-rc98-mixed-architecture-qualification) came from an isolated deployment. |
 
 ## Next work
 
 1. Follow the [four-milestone plan](docs/superpowers/plans/2026-12-26-cluster-desk-roadmap.md).
    The owner chose revised A for the Deployment workspace, including Git proposals, CPU autoscaling and networking. See [Pi5 qualification](docs/candidate-qualification.md#milestone-3-on-pi5).
-   The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. The owner approved [Design D](docs/development/governance/impact.html) for Milestone 4. Before rollout, review the installation’s resource allowlist and profile source. Discovery defaults off. A persistent database is required for setup writes. Keep enablement and Kubernetes grants separate.
+   The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. The owner approved [Design D](docs/development/governance/impact.html) for Milestone 4. Before enabling the optional features, review the installation’s resource allowlist and profile source. Discovery defaults off. A persistent database is required for setup writes. Keep enablement and Kubernetes grants separate.
 2. Before wider deployment, qualify a build containing the fixes from
    `9707cf7`. The five [regression tests](internal/app/security_regression_test.go)
    for clone sources, installer restore, Ingress evidence, pending VM tasks
@@ -36,13 +36,12 @@ documented results. Verify live state before testing or deploying.
   [Coverage limits](docs/evidence/operational-intelligence.md#limits) include
   external ingress, public DNS and TLS trust. No release or persistent lab
   rollout was part of that exercise.
-- No active endurance window or temporary host change was recorded at this
-  handoff. Check for newer activity. The AMD64 power trial ended and the
+- The [Pi5 endurance run](docs/candidate-qualification.md#milestone-4-on-pi5) passed on revision 42 with 241 samples, 25 probe pairs and 20 browser cycles. The observer stopped. The AMD64 power trial ended and the
   original policy was restored. Confirm [observer compatibility](docs/development/testing.md#two-hour-endurance)
   before a new window.
 - For RC98 recovery use the [recorded chart and image pairs](docs/validation.md#15-rc98-mixed-architecture-qualification).
   Kubelab revision 192 had a mixed pair. The previous known pair was 191.
-  For Pi5, check [revision 40 and retained state](docs/validation.md#milestone-3-on-pi5) before any recovery.
+  For Pi5, check [revision 41 and retained state](docs/validation.md#milestone-4-on-pi5) before any recovery.
 - [Standing test access](docs/development/testing.md#project-lab-access)
   and [release authority](docs/development/release.md) are separate. This
   handoff carries no new publication, promotion or host policy authorization.

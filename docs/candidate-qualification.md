@@ -2,6 +2,29 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Milestone 4 on Pi5
+
+27 December 2026 AEDT · [Deployment and recovery](validation.md#milestone-4-on-pi5) · [Platform administration](evidence/platform-administration.md)
+
+**Scope.** Fast-forward local main from `dd8284d` to `3626be6`. Run the two-hour [endurance procedure](development/testing.md#two-hour-endurance) on the dedicated ARM64 board with its existing configuration. The K3s version is v1.37.3+k3s1 and Helm is 4.3.3. Keep revision 41 available. Stop on instability and investigate before promotion.
+
+**Smoke checks.** Workloads, Apps and Marketplace reloads, Installed and sign-out succeeded before and after the upgrade. One homepage request returned 503 during the switch. Subsequent HTTPS home, health, readiness and session checks returned 200. Anonymous requests to inventory, profiles, receipt lookup and discovery returned 401. Authenticated profile discovery returned both v3 presets with zero load balancers allowed. The existing namespace administration restriction returned 403. Discovery returned its expected disabled state with an empty approved type list. These defaults limit feature coverage on Pi5. The [K3s integration results](evidence/platform-administration.md) cover enabled exploration and setup writes.
+
+**Endurance method.** A private copy of the Pi's seven-Pod observer pinned the new build, UID and imported index while checking the manifest in the Pod spec. A temporary uv-managed interpreter kept the host installation unchanged. The independent verifier used seven expected Pods in place of its six-Pod default. All three verifier tests passed at seven. The Chromium driver read the Pi account privately, kept the original live exercise and checked the served bundle. The smoke cycles each used 41 successful API reads and exercised pagination. Smoke data is excluded from the timed window.
+
+**Passed · 04:30:39–06:30:39 UTC on 27 December 2026.** The observer and independent verifier agreed. All 241 samples arrived on schedule. All 25 checks confirmed stable Pod identities and restart counts, health HTTP 200 and anonymous inventory HTTP 401. The 20 signed-in Chrome cycles exercised pagination every time and made 603 successful API reads with zero failures. Across all browser steps the median was 47.5 ms and p95 was 65 ms.
+
+| Browser step | Median (ms) | p95 (ms) | Maximum (ms) |
+| --- | ---: | ---: | ---: |
+| Dashboard | 48 | 59 | 65 |
+| Refresh | 48 | 58 | 81 |
+| Namespace scope | 44 | 47 | 49 |
+| All namespaces | 54.5 | 58 | 59 |
+| Reconnect | 57 | 72 | 72 |
+| Discover | 19.5 | 32 | 33 |
+
+The console working set peaked at 54.785 MiB against a 192 MiB limit. The median grew by 0.211 MiB between hours against a 16 MiB allowance. CPU averaged 0.655 mCPU overall and 0.184 mCPU during the initial idle period. Peak board temperature was 44.1 °C. Health latency reached 17.5 ms at p95. There were no alerts, out-of-memory events, slow SQL queries or lost leases.
+
 ## Milestone 3 on Pi5
 
 27 December 2026 AEDT · [Artifacts and recovery](validation.md#milestone-3-on-pi5) · [Feature evidence](evidence/gitops-automation.md) · [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52034778544)

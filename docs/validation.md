@@ -1,5 +1,25 @@
 # Cluster Desk qualification · 27 December 2026
 
+## Milestone 4 on Pi5
+
+27 December 2026 AEDT · Local main `3626be6ab9de123970a2af9061bc18fb3cd7dcd0` · [Qualification](candidate-qualification.md#milestone-4-on-pi5) · [Feature evidence](evidence/platform-administration.md)
+
+The dedicated Raspberry Pi 5 moved from standalone Helm revision 41 to 42 for endurance testing. The private Helm package and Linux ARM64 image came from the same Git archive. Helm retained the existing release values and data claim. The server dry run, strict admission checks and live comparison confirmed the image digest was the only manifest change. The chart version remains `1.5.0-rc.98`. No GitHub push, tag, external publication, Kubelab change or application upgrade was part of this deployment.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 manifest | `e4d474ea1b9e7aef44e1d81b524abcd075dfaed6fffc049b4f4bb6f16473985f` |
+| Image configuration | `497746ac339d535785e076f1cd2a931221e43ca18bf717b01fe5a69ede307a3c` |
+| OCI index | `80dc4fdebb1e82cba30956e466da7efa1dae8895e707280ede48332c14ba9695` |
+| Archive | `498895aa0bc8cf7c53ef52bd8b12a64d8916d81b621439012a271245256ec3fa` |
+| Chart | `a5c9fc3aba1dc6968b2ffb46ef1e24f05daa25d393b704efee58f0ff620add32` |
+
+Kubernetes reported the imported OCI index as the image ID. The index contains one matching ARM64 manifest. The Pod specification pins that manifest. CRI reported the expected configuration digest and the image revision label matched the source. SHA-256 transfer checks passed.
+
+**Endurance.** The two-hour run passed with 603 successful API reads and no console restarts. After the window, the live manifest still matched the dry run. Storage, access checks and the six other running Pods matched the baseline. The console was ready, the board reported no throttling and the previous image was cached. HTTPS and authenticated browser checks passed again. The temporary observer stopped and its runtime and deployment staging files were removed.
+
+**Recovery.** Keep the [revision 41 chart and image](#milestone-3-on-pi5) and the bound NVMe claim. Verify deployment identity, available image, retained data, active jobs and current Helm history before an authorized rollback. Restore the previous Helm revision with its paired image, then repeat identity, sign-in, protected route and storage checks. A console downgrade does not remove policies from Kubernetes.
+
 ## Milestone 3 on Pi5
 
 27 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/26da31e0f8351a5f1b9e954aa97fb52674be85a9) · [Checks and limits](candidate-qualification.md#milestone-3-on-pi5)
