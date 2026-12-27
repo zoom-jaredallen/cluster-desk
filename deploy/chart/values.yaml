@@ -24,6 +24,11 @@ quickstart:
         app.kubernetes.io/name: traefik
 # Optional existing Secret containing profiles.json and dedicated read tokens or CAs.
 imageRegistrySecret: ""
+# Comma-separated namespaced resources, e.g. widgets.example.test:conditions
+# Configure narrow Kubernetes permissions independently. Empty disables discovery.
+customResources: ""
+# Optional existing ConfigMap with a profiles.json key. Never put credentials here.
+namespaceProfilesConfigMap: ""
 marketplace:
   # Public, signed catalog metadata. No installed application is upgraded.
   preview: true

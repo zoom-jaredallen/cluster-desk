@@ -147,6 +147,10 @@ func (s *Server) fluxReconcile(r *http.Request) bool {
 	return s.writable(r) && os.Getenv("CLUSTERDESK_FLUX_RECONCILE") == "true" && (s.Mode != "managed" || s.principal(r).role == "administrator")
 }
 func (s *Server) permitWrite(r *http.Request, pattern string) bool {
+	// Namespace setup validates the body target and creation grant in the handler.
+	if strings.HasPrefix(pattern, "POST /api/v1/namespace-setups/") {
+		return s.writable(r) && (s.Mode != "managed" || s.principal(r).role == "administrator")
+	}
 	if pattern == "POST "+installationPath {
 		return s.canInstall(r)
 	}

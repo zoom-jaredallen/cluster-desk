@@ -27,6 +27,19 @@ if grep -Eq 'allow-writes=true|^kind: (Ingress|ClusterRoleBinding|RoleBinding)$'
   echo 'The default evaluation release must stay private and read-only' >&2
   exit 1
 fi
+if grep -Eq 'CLUSTERDESK_(CUSTOM_RESOURCES|NAMESPACE_PROFILE_DIR)' "$out/rendered"; then
+  echo 'Platform settings must be opt-in' >&2
+  exit 1
+fi
+helm template desk "$chart" -f "$values" --set-string customResources=widgets.example.test:conditions \
+  --set-string namespaceProfilesConfigMap=limits >"$out/platform"
+grep -Fq 'name: CLUSTERDESK_CUSTOM_RESOURCES, value: "widgets.example.test:conditions"' "$out/platform"
+grep -Fq 'name: CLUSTERDESK_NAMESPACE_PROFILE_DIR, value: "/etc/clusterdesk/namespace-profiles"' "$out/platform"
+grep -Fq 'key: profiles.json, path: profiles.json' "$out/platform"
+if grep -Eq '^kind: (Role|ClusterRole|RoleBinding|ClusterRoleBinding)$' "$out/platform"; then
+  echo 'Platform settings must not add permissions' >&2
+  exit 1
+fi
 # Outbound isolation is explicit. Never silently ignore an allowlist.
 grep -Fq 'policyTypes: ["Ingress"]' "$out/rendered"
 helm template desk "$chart" --set networkPolicy.egress.enabled=true >"$out/isolated"

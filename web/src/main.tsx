@@ -27,6 +27,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Bell,
+  Box,
   LayoutGrid,
   Network,
   Waypoints,
@@ -151,6 +152,9 @@ const SecurityGroups = onDemand<
 >(() =>
   import("./security-groups").then((m) => ({ default: m.SecurityGroups })),
 );
+const CustomResources = onDemand<
+  Parameters<typeof import("./custom-resources").CustomResources>[0]
+>(() => import("./custom-resources").then((m) => ({ default: m.CustomResources })));
 const Namespaces = onDemand<
   Parameters<typeof import("./namespaces").Namespaces>[0]
 >(() => import("./namespaces").then((m) => ({ default: m.Namespaces })));
@@ -423,6 +427,7 @@ function Console({ loginState, revision, setRev }: {
             { page: "monitoring" as const, icon: ChartLine },
             { page: "logs" as const, icon: FileSearch },
             { page: "diagnostics" as const, icon: Pulse },
+            { page: "custom-resources" as const, icon: Box },
             { page: "limits" as const, icon: Gauge },
           ]
         : []),
@@ -1285,7 +1290,9 @@ function Console({ loginState, revision, setRev }: {
                   <Suspense
                     fallback={<p role="status">Loading cluster operations…</p>}
                   >
-                    {page === "deploy" ? (
+                    {page === "custom-resources" ? (
+                      <CustomResources key={sessionKey + ":" + namespace} namespace={namespace} revision={revision} />
+                    ) : page === "deploy" ? (
                       <ImageDeployment key={sessionKey + location.hash} namespace={namespace} allowed={allowed} admin={admin} writable={!!session.data?.writable} query={networkQuery} />
                     ) : page === "capacity" || page === "alerts" || page === "application-trace" ? (
                       <Intelligence
@@ -1482,6 +1489,11 @@ function Console({ loginState, revision, setRev }: {
               ) : page === "namespaces" && enabled ? (
                 admin && session.data?.writable && known.has("workloads") ? (
                   <Namespaces
+                    key={sessionKey}
+                    receiptScope={sessionKey}
+                    renderResources={(ns) => (
+                      <CustomResources key={sessionKey + ":" + ns} namespace={ns} revision={revision} embedded />
+                    )}
                     name={namespace}
                     allowed={allowed}
                     revision={revision}

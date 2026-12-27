@@ -231,7 +231,7 @@ func (s *Server) audit(w *activityWriter, r *http.Request, pattern string) {
 		name = w.resource
 	}
 	silence := strings.HasPrefix(pattern, "POST "+alertBase+"/silences/")
-	if silence || pattern == "POST /api/v1/pki/issuer-credentials" || pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
+	if silence || strings.HasPrefix(pattern, "POST /api/v1/namespace-setups/") || pattern == "POST /api/v1/pki/issuer-credentials" || pattern == "POST /api/v1/security-groups" && w.action == "rollout" {
 		ns = w.scope
 	}
 	if (pattern == "POST /api/v1/desk/appearance/review" || pattern == "PUT /api/v1/desk/appearance") && w.action != "" {

@@ -160,6 +160,12 @@ spec:
                 name: {{ .Values.envSecretName | quote }}
           {{- end }}
           env:
+            {{- with .Values.customResources }}
+            - {name: CLUSTERDESK_CUSTOM_RESOURCES, value: {{ . | quote }}}
+            {{- end }}
+            {{- if .Values.namespaceProfilesConfigMap }}
+            - {name: CLUSTERDESK_NAMESPACE_PROFILE_DIR, value: "/etc/clusterdesk/namespace-profiles"}
+            {{- end }}
             {{- if .Values.imageRegistrySecret }}
             - {name: CLUSTERDESK_IMAGE_REGISTRY_DIR, value: "/etc/clusterdesk/image-registries"}
             {{- end }}
@@ -410,6 +416,9 @@ spec:
             timeoutSeconds: 3
             periodSeconds: 30
           volumeMounts:
+            {{- if .Values.namespaceProfilesConfigMap }}
+            - {name: namespace-profiles, mountPath: /etc/clusterdesk/namespace-profiles, readOnly: true}
+            {{- end }}
             {{- if .Values.imageRegistrySecret }}
             - {name: image-registries, mountPath: /etc/clusterdesk/image-registries, readOnly: true}
             {{- end }}
@@ -475,6 +484,13 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- with .Values.namespaceProfilesConfigMap }}
+        - name: namespace-profiles
+          configMap:
+            name: {{ . | quote }}
+            items:
+            - {key: profiles.json, path: profiles.json}
+        {{- end }}
         {{- with .Values.imageRegistrySecret }}
         - name: image-registries
           secret:

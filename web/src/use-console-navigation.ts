@@ -41,7 +41,7 @@ export function useConsoleNavigation(brandName: string) {
   const networkScope = networkQuery.get("scope") || namespace;
   const operationsPage =
     page === "deploy" || page === "capacity" || page === "alerts" || page === "application-trace" ||
-    page === "diagnostics" || page === "limits" || page === "rollouts";
+    page === "custom-resources" || page === "diagnostics" || page === "limits" || page === "rollouts";
   const operationsDetail =
     page === "diagnostics"
       ? networkQuery.get("node") || networkQuery.get("pod")

@@ -30,7 +30,7 @@ const sections: Record<string, Page[]> = {
   Applications: ["helmreleases", "configmaps", "secrets", "gitops", "drift"],
   Operations: ["capacity", "alerts"],
   Observability: ["monitoring", "logs", "diagnostics"],
-  Administration: ["namespaces", "limits", "marketplace", "settings"],
+  Administration: ["namespaces", "custom-resources", "limits", "marketplace", "settings"],
 };
 // Discovery happens once in App. Unknown installed extensions stay reachable.
 export function groups(available: Destination[], enabled: boolean) {

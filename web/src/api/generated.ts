@@ -4355,3 +4355,108 @@ export type WorkloadPublishing = {
   ports: Array<LBPort>;
   ingresses: Array<IngressSummary>;
 };
+
+export type CustomResourceType = {
+  typeId: string;
+  group: string;
+  kind: string;
+  resource: string;
+  versions: Array<string>;
+  preferredVersion: string;
+  scope: string;
+  confirmed: boolean;
+  conditions: boolean;
+  viewer?: string;
+};
+
+export type CustomResourceTypes = {
+  items: Array<CustomResourceType>;
+  warnings: Array<string>;
+};
+
+export type CustomResourceCondition = {
+  type: string;
+  status: string;
+  transitionTime: string;
+};
+
+export type CustomResourceInstance = {
+  uid: string;
+  name: string;
+  createdAt: string;
+  version: string;
+  conditions: Array<CustomResourceCondition>;
+};
+
+export type CustomResourceList = {
+  items: Array<CustomResourceInstance>;
+  nextCursor?: string;
+  total?: number;
+};
+
+export type CustomResourceDetail = {
+  item: CustomResourceInstance;
+  viewer?: string;
+};
+
+export type NamespaceProfile = {
+  id: string;
+  name: string;
+  version: string;
+  quota: Record<string, string>;
+  defaultRequest?: Record<string, string>;
+  defaultLimit?: Record<string, string>;
+  registryProfileIds?: Array<string>;
+};
+
+export type NamespaceProfileList = {
+  items: Array<NamespaceProfile>;
+};
+
+export type NamespaceSetupConfirm = {
+  name: string;
+  token: string;
+  expires: number;
+};
+
+export type NamespaceSetupRequest = {
+  namespace: string;
+  profileId: string;
+  version: string;
+  uid?: string;
+  overrides?: Record<string, string>;
+  requestId?: string;
+  rollback?: boolean;
+  confirm?: NamespaceSetupConfirm;
+};
+
+export type NamespaceSetupRow = {
+  key: string;
+  proposed: string;
+  configured?: string;
+  enforced?: string;
+  used?: string;
+  remaining?: string;
+};
+
+export type NamespaceSetupStep = {
+  kind: string;
+  state: string;
+  message: string;
+};
+
+export type NamespaceSetupResult = {
+  requestId: string;
+  namespace: string;
+  profileId: string;
+  version: string;
+  state: string;
+  message: string;
+  uid?: string;
+  token?: string;
+  manifest?: string;
+  expires?: number;
+  canRollback: boolean;
+  rows: Array<NamespaceSetupRow>;
+  steps: Array<NamespaceSetupStep>;
+};

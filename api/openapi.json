@@ -12620,6 +12620,332 @@
           }
         }
       }
+    },
+    "/api/v1/operations/custom-resource-types": {
+      "get": {
+        "operationId": "customResourceTypes",
+        "description": "Discover approved namespaced types and report partial coverage.",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discover approved namespaced types and report partial coverage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomResourceTypes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/custom-resources/{typeId}": {
+      "get": {
+        "operationId": "customResources",
+        "description": "List one bounded page of approved resource projections.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "typeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List one bounded page of approved resource projections.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomResourceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespaces/{ns}/custom-resources/{typeId}/{name}": {
+      "get": {
+        "operationId": "customResourceDetail",
+        "description": "Check live identity and return a read-only projection.",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "typeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Check live identity and return a read-only projection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomResourceDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespace-profiles": {
+      "get": {
+        "operationId": "namespaceProfiles",
+        "description": "List approved namespace policy presets.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List approved namespace policy presets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespaceProfileList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespace-setups/review": {
+      "post": {
+        "operationId": "reviewNamespaceSetup",
+        "description": "Review namespace creation, policy settings, recovery or rollback without persisting changes.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Review namespace creation, policy settings, recovery or rollback without persisting changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespaceSetupResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamespaceSetupRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespace-setups/apply": {
+      "post": {
+        "operationId": "applyNamespaceSetup",
+        "description": "Apply the confirmed step and report verified and incomplete effects.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Apply the confirmed step and report verified and incomplete effects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespaceSetupResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamespaceSetupRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/namespace-setups/{requestId}": {
+      "get": {
+        "operationId": "namespaceSetup",
+        "description": "Read back a setup receipt and check for drift.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read back a setup receipt and check for drift.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespaceSetupResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
@@ -29962,6 +30288,380 @@
           "services",
           "ingresses",
           "warnings"
+        ]
+      },
+      "CustomResourceType": {
+        "type": "object",
+        "properties": {
+          "typeId": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferredVersion": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "conditions": {
+            "type": "boolean"
+          },
+          "viewer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "typeId",
+          "group",
+          "kind",
+          "resource",
+          "versions",
+          "preferredVersion",
+          "scope",
+          "confirmed",
+          "conditions"
+        ]
+      },
+      "CustomResourceTypes": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomResourceType"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "warnings"
+        ]
+      },
+      "CustomResourceCondition": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transitionTime": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "transitionTime"
+        ]
+      },
+      "CustomResourceInstance": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomResourceCondition"
+            }
+          }
+        },
+        "required": [
+          "uid",
+          "name",
+          "createdAt",
+          "version",
+          "conditions"
+        ]
+      },
+      "CustomResourceList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomResourceInstance"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CustomResourceDetail": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CustomResourceInstance"
+          },
+          "viewer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "NamespaceProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "quota": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "defaultRequest": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "defaultLimit": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "registryProfileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "quota"
+        ]
+      },
+      "NamespaceProfileList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespaceProfile"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "NamespaceSetupConfirm": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "token",
+          "expires"
+        ]
+      },
+      "NamespaceSetupRequest": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "rollback": {
+            "type": "boolean"
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/NamespaceSetupConfirm"
+          }
+        },
+        "required": [
+          "namespace",
+          "profileId",
+          "version"
+        ]
+      },
+      "NamespaceSetupRow": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "proposed": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "string"
+          },
+          "enforced": {
+            "type": "string"
+          },
+          "used": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "proposed"
+        ]
+      },
+      "NamespaceSetupStep": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "state",
+          "message"
+        ]
+      },
+      "NamespaceSetupResult": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "manifest": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "integer"
+          },
+          "canRollback": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespaceSetupRow"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamespaceSetupStep"
+            }
+          }
+        },
+        "required": [
+          "requestId",
+          "namespace",
+          "profileId",
+          "version",
+          "state",
+          "message",
+          "canRollback",
+          "rows",
+          "steps"
         ]
       }
     }

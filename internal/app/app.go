@@ -32,6 +32,8 @@ import (
 )
 
 type Server struct {
+	CustomResources             []kube.CustomResourceRule
+	NamespaceProfileDir         string
 	ImageRegistryDir            string
 	ApplicationRoutes           []ApplicationRoute
 	dnsProviderTransport        http.RoundTripper
@@ -276,6 +278,8 @@ func (s *Server) Handler() http.Handler {
 	s.registerIncidentInbox(operations)
 	s.registerAlertDelivery(operations)
 	s.registerLimits(operations)
+	s.registerNamespaceProfiles(operations)
+	s.registerCustomResources(operations)
 	s.registerRollouts(operations)
 	operations("POST /api/v1/operations/node-scheduling", true, s.nodeScheduling)
 	storageRoute := consoleRoutes(storageFeature)

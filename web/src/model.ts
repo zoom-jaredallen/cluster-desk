@@ -35,6 +35,7 @@ export type Page =
   | "configmaps"
   | "secrets"
   | "namespaces"
+  | "custom-resources"
   | "deploy"
   | "workloads"
   | "certificates"
@@ -73,6 +74,7 @@ export const pages: Partial<Record<Page, string>> = {
   configmaps: "ConfigMaps",
   secrets: "Secrets",
   namespaces: "Namespaces",
+  "custom-resources": "Resources",
   workloads: "Workloads",
   deploy: "Deploy workload",
   certificates: "Certificates",

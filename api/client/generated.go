@@ -4356,3 +4356,108 @@ type WorkloadPublishing struct {
 	Ports     []LBPort         `json:"ports"`
 	Ingresses []IngressSummary `json:"ingresses"`
 }
+
+type CustomResourceType struct {
+	TypeId           string   `json:"typeId"`
+	Group            string   `json:"group"`
+	Kind             string   `json:"kind"`
+	Resource         string   `json:"resource"`
+	Versions         []string `json:"versions"`
+	PreferredVersion string   `json:"preferredVersion"`
+	Scope            string   `json:"scope"`
+	Confirmed        bool     `json:"confirmed"`
+	Conditions       bool     `json:"conditions"`
+	Viewer           string   `json:"viewer,omitempty"`
+}
+
+type CustomResourceTypes struct {
+	Items    []CustomResourceType `json:"items"`
+	Warnings []string             `json:"warnings"`
+}
+
+type CustomResourceCondition struct {
+	Type           string `json:"type"`
+	Status         string `json:"status"`
+	TransitionTime string `json:"transitionTime"`
+}
+
+type CustomResourceInstance struct {
+	UID        string                    `json:"uid"`
+	Name       string                    `json:"name"`
+	CreatedAt  string                    `json:"createdAt"`
+	Version    string                    `json:"version"`
+	Conditions []CustomResourceCondition `json:"conditions"`
+}
+
+type CustomResourceList struct {
+	Items      []CustomResourceInstance `json:"items"`
+	NextCursor string                   `json:"nextCursor,omitempty"`
+	Total      *int                     `json:"total,omitempty"`
+}
+
+type CustomResourceDetail struct {
+	Item   CustomResourceInstance `json:"item"`
+	Viewer string                 `json:"viewer,omitempty"`
+}
+
+type NamespaceProfile struct {
+	Id                 string            `json:"id"`
+	Name               string            `json:"name"`
+	Version            string            `json:"version"`
+	Quota              map[string]string `json:"quota"`
+	DefaultRequest     map[string]string `json:"defaultRequest,omitempty"`
+	DefaultLimit       map[string]string `json:"defaultLimit,omitempty"`
+	RegistryProfileIds []string          `json:"registryProfileIds,omitempty"`
+}
+
+type NamespaceProfileList struct {
+	Items []NamespaceProfile `json:"items"`
+}
+
+type NamespaceSetupConfirm struct {
+	Name    string `json:"name"`
+	Token   string `json:"token"`
+	Expires int    `json:"expires"`
+}
+
+type NamespaceSetupRequest struct {
+	Namespace string                 `json:"namespace"`
+	ProfileId string                 `json:"profileId"`
+	Version   string                 `json:"version"`
+	UID       string                 `json:"uid,omitempty"`
+	Overrides map[string]string      `json:"overrides,omitempty"`
+	RequestId string                 `json:"requestId,omitempty"`
+	Rollback  *bool                  `json:"rollback,omitempty"`
+	Confirm   *NamespaceSetupConfirm `json:"confirm,omitempty"`
+}
+
+type NamespaceSetupRow struct {
+	Key        string `json:"key"`
+	Proposed   string `json:"proposed"`
+	Configured string `json:"configured,omitempty"`
+	Enforced   string `json:"enforced,omitempty"`
+	Used       string `json:"used,omitempty"`
+	Remaining  string `json:"remaining,omitempty"`
+}
+
+type NamespaceSetupStep struct {
+	Kind    string `json:"kind"`
+	State   string `json:"state"`
+	Message string `json:"message"`
+}
+
+type NamespaceSetupResult struct {
+	RequestId   string               `json:"requestId"`
+	Namespace   string               `json:"namespace"`
+	ProfileId   string               `json:"profileId"`
+	Version     string               `json:"version"`
+	State       string               `json:"state"`
+	Message     string               `json:"message"`
+	UID         string               `json:"uid,omitempty"`
+	Token       string               `json:"token,omitempty"`
+	Manifest    string               `json:"manifest,omitempty"`
+	Expires     *int                 `json:"expires,omitempty"`
+	CanRollback bool                 `json:"canRollback"`
+	Rows        []NamespaceSetupRow  `json:"rows"`
+	Steps       []NamespaceSetupStep `json:"steps"`
+}
