@@ -31,6 +31,7 @@ type Props = {
 
 export default function DeploymentWorkspace({ item, actions, initial, writable, canPropose, close }: Props) {
   const { name, namespace, uid } = item;
+  const [historyWindow, setHistoryWindow] = useState("1h");
   const [observedHealth, onHealth]=useState("Unverified");
   const [focus, focusOn] = useState<TimelineReference>();
   const [section, setSection] = useState(initial);
@@ -178,7 +179,7 @@ export default function DeploymentWorkspace({ item, actions, initial, writable, 
       {section === "Scaling" && <HorizontalScaling item={item} scaling={scaling} writable={writable} close={close} />}
       {(section === "Health" || section === "Timeline" || section === "Configuration") &&
         <div className={section==="Health"?"ai-dashboard":"ai-full"}>
-          {section !== "Configuration" && <WorkloadHistory {...{namespace,name,uid,go,onHealth}} full={section==="Timeline"}/>}
+          {section !== "Configuration" && <WorkloadHistory {...{namespace,name,uid,go,onHealth,historyWindow,setHistoryWindow}} full={section==="Timeline"}/>}
           {section !== "Timeline" && <Consumers key={focus?.uid || uid} {...{namespace,name,uid,writable}} kind="Deployment"
             focus={focus} compact={section==="Health"} onExpand={()=>go("Configuration")} network={()=>go("Network")}/>}
         </div>}

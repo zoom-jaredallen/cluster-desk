@@ -19,7 +19,7 @@ const consumers = ["web", "fieldnotes", "worker", "archive", "scheduler"].map((n
   resourceVersion: "42",
   state: ["updated", "restart", "restart", "manual", "future"][i],
   eligible: i === 1 || i === 2,
-  startedAt: "2026-12-26T14:09:00Z",
+  startedAt: i === 0 ? "2026-12-26T14:33:00Z" : i < 3 ? "2026-12-26T14:09:00Z" : undefined,
   replicas: i === 3 ? 0 : 2,
   readyReplicas: i === 0 ? 2 : 0,
   uses: [
@@ -40,15 +40,30 @@ const paths = ["api", "web"].map((id, i) => ({
   firstFailure: i ? undefined : "service",
   hops: [
     {
+      kind: "dns",
+      state: "unknown",
+      evidence: "inferred",
+      detail: "Expected address for " + id + ".example.test",
+    },
+    { kind: "tls", state: "observed", evidence: "observed", detail: "Certificate reference · wildcard-example" },
+    { kind: "ingress", state: "ready", evidence: "observed", detail: "Traefik · /" },
+    {
       kind: "service",
       state: i ? "ready" : "failed",
       evidence: "observed",
       detail: i ? "2 endpoints" : "Port mismatch",
     },
+    {
+      kind: "endpoint",
+      state: i ? "ready" : "failed",
+      evidence: "observed",
+      detail: i ? "Two ready targets" : "No ready targets",
+    },
+    { kind: "policy", state: "unknown", evidence: "unknown", detail: "Client policy has not been verified" },
   ],
   checks: ["internal", "external"].map((location) => ({
     location,
-    label: location,
+    label: location === "internal" ? "ClusterIP · /health" : "HTTPS · /health",
     id: location,
     selection: id + "-approved",
   })),
@@ -100,19 +115,22 @@ export function intelligenceTests({ fixture, base }) {
           window: q.get("window"),
           links: [{ view: "rollout", target }],
           firstFailure: { view: "logs", target: { ...target, name: "api-one", kind: "Pod", uid: "pod-one" } },
-          observations: ["Readiness failed", "Image changed", "Secret changed in Cluster Desk"].map(
-            (summary, i) => ({
-              id: String(i),
-              source: i === 2 ? "Configuration" : "Deployment",
-              summary,
-              target: i === 2 ? reference : target,
-              observedAt,
-              state: i ? "change" : "failed",
-              occurredAt: observedAt,
-              links: i === 2 ? [{ view: "configuration", target: reference }] : [],
-              changes: i === 1 ? [{ field: "image", before: "web:1.7", after: "web:1.8" }] : [],
-            }),
-          ),
+          observations: [
+            "Readiness failed",
+            "Image changed",
+            "Secret changed in Cluster Desk",
+            "Previous rollout ready",
+          ].map((summary, i) => ({
+            id: String(i),
+            source: i === 2 ? "Configuration" : "Deployment",
+            summary,
+            target: i === 2 ? reference : target,
+            observedAt,
+            state: i === 3 ? "healthy" : i ? "change" : "failed",
+            occurredAt: [observedAt, "2026-12-26T14:34:00Z", reference.changedAt, "2026-12-26T14:09:00Z"][i],
+            links: i === 2 ? [{ view: "configuration", target: reference }] : [],
+            changes: i === 1 ? [{ field: "image", before: "web:1.7", after: "web:1.8" }] : [],
+          })),
         });
       }
       if (action === "config-consumers")
@@ -159,8 +177,23 @@ export function intelligenceTests({ fixture, base }) {
     });
     await respond("workload-publishing/fieldnotes?uid=app", {
       target,
-      services: [],
-      ports: [],
+      services: [
+        {
+          name: "api",
+          namespace: "lab",
+          uid: "svc",
+          type: "ClusterIP",
+          version: "5",
+          clusterIP: "10.43.2.10",
+          ready: 0,
+          total: 2,
+          known: true,
+          warnings: [],
+          ports: [{ name: "http", port: 80, target: "8081", protocol: "TCP" }],
+          addresses: [],
+        },
+      ],
+      ports: [{ name: "http", port: 80, target: "8080", protocol: "TCP" }],
       ingresses: [],
       warnings: [],
     });
@@ -319,6 +352,17 @@ export function intelligenceTests({ fixture, base }) {
     assert.notEqual(s.receipt.requestId, requestId);
     await button(p, "Restart selected").click();
     await p.getByText(/All selected.*verified/).waitFor();
+  });
+  test("M5-F11-C preserves the interval across diagnosis and refresh after repair", async (t) => {
+    const { p, windows } = await open(t);
+    await p.getByLabel("Timeline window").selectOption("24h");
+    await tab(p, "Network").click();
+    await p.getByLabel("Request path").waitFor();
+    await tab(p, "Health").click();
+    await p.getByText("Both API Pods failed readiness.").waitFor();
+    await button(p, "Refresh health").click();
+    assert.equal(await p.getByLabel("Timeline window").inputValue(), "24h");
+    assert.equal(windows.at(-1), "24h");
   });
   test("M5-F12 inspect siblings and separate the two check locations", async (t) => {
     const s = await open(t),

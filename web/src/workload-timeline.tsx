@@ -12,6 +12,8 @@ type Props = {
   name: string;
   uid: string;
   full: boolean;
+  historyWindow: string;
+  setHistoryWindow: (next: string) => void;
   onHealth: (value: string) => void;
   go: (section: DeploymentSection, target?: TimelineReference) => void;
 };
@@ -57,12 +59,20 @@ const icons = { failed: AlertTriangle, healthy: CheckCircle2, change: History, u
 const time = (value: string) =>
   new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-export function WorkloadHistory({ namespace, name, uid, full, go, onHealth }: Props) {
-  const [window, interval] = useState("1h");
+export function WorkloadHistory({
+  namespace,
+  name,
+  uid,
+  full,
+  go,
+  onHealth,
+  historyWindow,
+  setHistoryWindow,
+}: Props) {
   const [revision, refresh] = useState(0);
   const [cursor, page] = useState("");
   const [selected, select] = useState<TimelineObservation>();
-  const query = new URLSearchParams({ kind: "Deployment", name, uid, window, limit: "50" });
+  const query = new URLSearchParams({ kind: "Deployment", name, uid, window: historyWindow, limit: "50" });
   if (full && cursor) query.set("continue", cursor);
   const result = useData<WorkloadTimeline>(
     "/api/v1/namespaces/" + encodeURIComponent(namespace) + "/operations/timeline?" + query,
@@ -128,9 +138,9 @@ export function WorkloadHistory({ namespace, name, uid, full, go, onHealth }: Pr
           <div className="work-buttons">
             <select
               aria-label="Timeline window"
-              value={window}
+              value={historyWindow}
               onChange={(e) => {
-                interval(e.target.value);
+                setHistoryWindow(e.target.value);
                 page("");
                 select(undefined);
               }}
