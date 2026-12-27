@@ -1,0 +1,229 @@
+package app
+
+import (
+	"strconv"
+	"strings"
+
+	"clusterdesk.local/clusterdesk/api/client"
+	apps "k8s.io/api/apps/v1"
+	core "k8s.io/api/core/v1"
+	discovery "k8s.io/api/discovery/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
+)
+
+func (q proposalSession) status(id string) (client.WorkloadProposal, error) {
+	var out client.WorkloadProposal
+	p, err := q.open(id)
+	if err != nil {
+		return out, err
+	}
+	live, err := q.live(p.Name)
+	if err != nil {
+		return out, err
+	}
+	pull, err := q.git.WorkloadPull(q.ctx, p.draft())
+	if err != nil {
+		return out, proposalGitError(err)
+	}
+	out = client.WorkloadProposal{Namespace: q.namespace, Name: p.Name, RequestId: id, DraftBranch: p.draft().Branch,
+		Field: p.Field, Container: p.Container, Before: p.Before, After: p.After, CanReverse: new(false)}
+	q.source(&out, p.Base, p.Path)
+	describeWorkloadPull(&out, pull)
+	live.describe(&out)
+	if p.UID != out.UID || p.Identity != live.identity || p.Owner != live.owner || p.Source != live.source {
+		out.State, out.Reconciliation, out.Reason = "superseded", "unknown", "Deployment or Flux identity changed. Inspect the current owner and source."
+		return out, nil
+	}
+	out.Rollout, out.Endpoints = q.health(live.dep)
+	if pull.State != "merged" {
+		return out, nil
+	}
+	if !live.current || !q.git.ContainsWorkloadMerge(q.ctx, live.applied, pull.MergeCommit) {
+		out.Reason = "Waiting for a verified Flux revision containing the merge."
+		return out, nil
+	}
+	src, err := q.locate(live, live.applied, p.Container, p.Before)
+	if err != nil || src.Path != p.Path {
+		out.Reconciliation, out.Reason = "unknown", "Cannot confirm the field in the applied source. Inspect Flux and GitHub."
+		return out, nil
+	}
+	retained := live.image(p.Container) == p.After
+	if p.Field == "replicas" {
+		n, _ := strconv.Atoi(p.After)
+		retained = src.ExplicitReplicas(n) && int(*live.dep.Spec.Replicas) == n && checkHorizontalReplicaChange(q.ctx, q.clients, live.dep) == nil
+	}
+	if !retained {
+		out.State, out.Reconciliation, out.Reason = "superseded", "superseded", "The applied revision or current controller no longer retains the proposed field."
+		return out, nil
+	}
+	out.Reconciliation = "applied"
+	out.Reason = "Flux applied the change. Check the rollout and Service endpoints."
+	if out.Rollout == "ready" && (out.Endpoints == "ready" || out.Endpoints == "not-applicable") {
+		out.State, out.Reason = "ready", "Flux applied the change and the Deployment is ready."
+	} else if out.Rollout == "failed" {
+		out.Reason = "Flux applied the change, but the rollout failed. Inspect the Pods and review a recovery change."
+	}
+	// A tag-only previous value is not a verified immutable recovery image.
+	if p.Field == "replicas" {
+		*out.CanReverse = true
+	} else if _, err = src.Image(); err == nil {
+		*out.CanReverse = true
+	}
+	return out, nil
+}
+
+// Health is a separate observation from Git delivery. Verify exact controller
+// UIDs and the current template before counting ready Pods or endpoints.
+func (q proposalSession) health(dep *apps.Deployment) (string, string) {
+	view := rolloutDeployment(dep)
+	state := strings.ToLower(view.Health)
+	if state != "ready" || view.Ready != view.Desired || view.ObservedGeneration != view.Generation {
+		if state == "ready" {
+			state = "progressing"
+		}
+		return state, "unknown"
+	}
+	selector, err := meta.LabelSelectorAsSelector(dep.Spec.Selector)
+	if err != nil || selector.Empty() {
+		return "unknown", "unknown"
+	}
+	app, err := q.clients.AppsV1()
+	if err != nil {
+		return "unknown", "unknown"
+	}
+	api, err := q.clients.CoreV1()
+	if err != nil {
+		return "unknown", "unknown"
+	}
+	opts := meta.ListOptions{LabelSelector: selector.String()}
+	budget := rolloutMaxPages
+	owner := rolloutOwner{"Deployment", dep.Name, dep.UID}
+	var current rolloutOwner
+	err = rolloutList(q.ctx, &budget, opts, func(o meta.ListOptions) ([]apps.ReplicaSet, string, error) {
+		l, err := app.ReplicaSets(dep.Namespace).List(q.ctx, o)
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.Continue, nil
+	}, func(rs *apps.ReplicaSet) error {
+		owned, ambiguous := owner.owns(rs)
+		if ambiguous {
+			return rolloutAmbiguous
+		}
+		if owned && rolloutSameTemplate(rs.Spec.Template, dep.Spec.Template) {
+			if current.uid != "" || !rolloutIdentity(rs, dep.Namespace, "") || rs.DeletionTimestamp != nil {
+				return rolloutAmbiguous
+			}
+			current = rolloutOwner{"ReplicaSet", rs.Name, rs.UID}
+		}
+		return nil
+	})
+	if err != nil || current.uid == "" {
+		return "unknown", "unknown"
+	}
+	pods := map[types.UID]string{}
+	err = rolloutList(q.ctx, &budget, opts, func(o meta.ListOptions) ([]core.Pod, string, error) {
+		l, err := api.Pods(dep.Namespace).List(q.ctx, o)
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.Continue, nil
+	}, func(p *core.Pod) error {
+		owned, ambiguous := current.owns(p)
+		if ambiguous {
+			return rolloutAmbiguous
+		}
+		if !owned || p.DeletionTimestamp != nil {
+			return nil
+		}
+		if !rolloutIdentity(p, dep.Namespace, "") || !selector.Matches(labels.Set(p.Labels)) || pods[p.UID] != "" {
+			return rolloutAmbiguous
+		}
+		if p.Status.Phase == core.PodRunning && diagnosticPodCondition(p, core.PodReady) == core.ConditionTrue {
+			pods[p.UID] = p.Name
+		}
+		return nil
+	})
+	if err != nil {
+		return "unknown", "unknown"
+	}
+	if len(pods) != view.Desired {
+		return "progressing", "unknown"
+	}
+	return "ready", q.endpoints(dep, pods)
+}
+
+func (q proposalSession) endpoints(dep *apps.Deployment, pods map[types.UID]string) string {
+	ns := dep.Namespace
+	if !q.allowed(ns, "", "services", "") {
+		return "unknown"
+	}
+	api, err := q.clients.CoreV1()
+	if err != nil {
+		return "unknown"
+	}
+	services := map[string]types.UID{}
+	budget := rolloutMaxPages
+	err = rolloutList(q.ctx, &budget, meta.ListOptions{}, func(o meta.ListOptions) ([]core.Service, string, error) {
+		l, err := api.Services(ns).List(q.ctx, o)
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.Continue, nil
+	}, func(s *core.Service) error {
+		if len(s.Spec.Selector) > 0 && s.Spec.Type != core.ServiceTypeExternalName && labels.SelectorFromSet(s.Spec.Selector).Matches(labels.Set(dep.Spec.Template.Labels)) {
+			if !rolloutIdentity(s, ns, "") || s.DeletionTimestamp != nil {
+				return rolloutAmbiguous
+			}
+			services[s.Name] = s.UID
+		}
+		return nil
+	})
+	if err != nil {
+		return "unknown"
+	}
+	if len(services) == 0 {
+		return "not-applicable"
+	}
+	if !q.allowed(ns, "discovery.k8s.io", "endpointslices", "") {
+		return "unknown"
+	}
+	slices, err := q.clients.DiscoveryV1()
+	if err != nil {
+		return "unknown"
+	}
+	ready := map[string]bool{}
+	err = rolloutList(q.ctx, &budget, meta.ListOptions{}, func(o meta.ListOptions) ([]discovery.EndpointSlice, string, error) {
+		l, err := slices.EndpointSlices(ns).List(q.ctx, o)
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.Continue, nil
+	}, func(s *discovery.EndpointSlice) error {
+		name := s.Labels[discovery.LabelServiceName]
+		if services[name] == "" || s.DeletionTimestamp != nil {
+			return nil
+		}
+		owner := meta.GetControllerOf(s)
+		if !rolloutIdentity(s, ns, "") || owner == nil || owner.APIVersion != "v1" || owner.Kind != "Service" || owner.Name != name || owner.UID != services[name] {
+			return rolloutAmbiguous
+		}
+		for _, ep := range s.Endpoints {
+			t := ep.TargetRef
+			if t != nil && t.Kind == "Pod" && t.Namespace == ns && t.Name != "" && pods[t.UID] == t.Name && len(ep.Addresses) > 0 &&
+				ep.Conditions.Ready != nil && *ep.Conditions.Ready && (ep.Conditions.Terminating == nil || !*ep.Conditions.Terminating) {
+				ready[name] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "unknown"
+	}
+	if len(ready) != len(services) {
+		return "pending"
+	}
+	return "ready"
+}
