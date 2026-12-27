@@ -1,6 +1,7 @@
 import { applicationName } from "./brand";
 import {useVisitedResource} from "./visited-resource";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { NamespaceProfiles } from "./namespace-profiles";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -18,6 +19,7 @@ import type {
   ManagedChange,
   ManagedItem,
   ManagedList,
+  NamespaceSetupResult,
   WorkloadResult,
 } from "./api/generated";
 import { Drawer, Status } from "./components";
@@ -670,13 +672,19 @@ export function Namespaces({
   name,
   allowed,
   revision,
+  receiptScope,
+  renderResources,
 }: {
   name: string;
   allowed?: string[];
   revision: number;
+  receiptScope: string;
+  renderResources?: (namespace: string) => ReactNode;
 }) {
   const [rev, refresh] = useState(0),
     [review, setReview] = useState<Review>(),
+    [creating, setCreating] = useState(false),
+    [created, setCreated] = useState<NamespaceSetupResult>(),
     [notice, say] = useState(""),
     [pending, waitFor] = useState("");
   const list = useData<ManagedList>(
@@ -687,6 +695,8 @@ export function Namespaces({
   const replaced=useVisitedResource(name?v?.uid:undefined);
   useEffect(() => {
     setReview(undefined);
+    setCreating(false);
+    setCreated(current => current?.namespace === name ? current : undefined);
   }, [name]);
   useEffect(() => {
     if (!pending || name || !list.data) return;
@@ -722,49 +732,42 @@ export function Namespaces({
       );
     }
   }
+  function createdWithProfile(record: NamespaceSetupResult) {
+    setCreated(record);
+    setCreating(false);
+    refresh(n => n + 1);
+    location.hash = "/namespaces" + namespaced(record.namespace) + "&uid=" + encodeURIComponent(record.uid!);
+  }
+  if (!name && creating) return <div className="ns-page">
+    <NamespaceProfiles receiptScope={receiptScope} revision={revision}
+      created={createdWithProfile} cancel={() => setCreating(false)} />
+  </div>;
   return (
     <div className="ns-page">
-      {name && (
+      {name ? (
         <a className="ns-back" href={root} onClick={() => say("")}>
           <ArrowLeft size={16} />
           All namespaces
         </a>
-      )}
-      <div className="pagehead">
-        <div>
-          <h1>{name || "Namespaces"}</h1>
-          <p>
-            {name
-              ? v?.detail || "Namespace workspace"
-              : "Find a namespace and check who manages it."}
-          </p>
-        </div>
-        {name && v && (
-          <div className="page-actions">
-            <a
-              className="ns-jump"
-              href={
-                "#/limits?" +
-                new URLSearchParams({ namespace: name, scope: name })
-              }
-            >
-              Quotas and limits
-            </a>
+      ) : (
+        <div className="pagehead">
+          <div>
+            <h1>Namespaces</h1>
+            <p>Find a namespace and check who manages it.</p>
           </div>
-        )}
-        {!name && (
-          <div className="page-actions">
-            <button
-              className="primary"
-              disabled={!list.data?.canCreate || list.busy}
-              onClick={() => setReview({ action: "create" })}
-            >
-              <Plus size={16} />
+          <div className="page-actions np-actions">
+            <button disabled={!list.data?.canCreate || list.busy}
+              onClick={() => setReview({ action: "create" })}>
               Create namespace
             </button>
+            <button className="primary" disabled={!list.data?.canCreate || list.busy}
+              onClick={() => { say(""); setCreating(true); }}>
+              <Plus size={16} />
+              Create with profile
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -778,7 +781,11 @@ export function Namespaces({
         <p role="status">Loading namespace information…</p>
       ) : name ? (
         v ? (
-          <Workspace key={v.uid} v={v} allowed={allowed} review={setReview} />
+          <NamespaceProfiles key={v.uid} item={v} receiptScope={receiptScope} revision={revision}
+            initial={created?.uid === v.uid ? created : undefined} renderResources={renderResources}
+            created={createdWithProfile} cancel={() => open("")}>
+            <Workspace v={v} allowed={allowed} review={setReview} />
+          </NamespaceProfiles>
         ) : (
           <p>Namespace unavailable. Return to the directory.</p>
         )

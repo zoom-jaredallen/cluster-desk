@@ -1,0 +1,158 @@
+.np-workspace {
+  container: profiles / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  --np-pad: clamp(16px, 2vw, 30px);
+}
+.np-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.np-workspace > h1, .np-line h1 {
+  margin: 0;
+  font-size: clamp(22px, 2vw, 30px);
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+.np-workspace :is(button, a, input, summary, select) { scroll-margin-block: 16px 92px; }
+.np-workspace :is(.np-line, .np-sheet, .np-record) p { margin: 4px 0 0; color: var(--muted); }
+.np-workspace :is(.np-sheet, .np-record) h2 { font-size: 18px; letter-spacing: -.02em; }
+.np-name { margin: 0; max-width: 440px; }
+.np-name small { font-size: 13px; }
+.ns-page .pagehead:has(.np-actions) { flex-wrap: wrap; }
+.np-line, .np-actions, .np-tabs, .np-tabs button, .np-decision, .np-defaults summary, .np-defaults dl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.np-line, .np-actions, .np-decision, .np-defaults dl { flex-wrap: wrap; justify-content: space-between; }
+.np-actions { justify-content: end; }
+.np-actions button, .np-actions a.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ns-page .np-actions a.primary { color: var(--on-primary); }
+.np-tabs { gap: 22px; border-bottom: 1px solid var(--line); }
+.np-tabs button {
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 9px 2px 11px;
+  color: var(--muted);
+  gap: 7px;
+}
+.np-tabs button:is([aria-selected=true], :hover) { border-color: currentColor; color: var(--accent); }
+.np-sheet > header {
+  padding: 16px var(--np-pad);
+  color: var(--muted);
+}
+.np-sheet > header h2 { color: var(--ink); }
+.np-sheet select { max-width: min(100%, 340px); color: var(--ink); }
+.np-sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; white-space: normal; }
+.np-sheet table :is(th, td) { padding: 8px 12px; vertical-align: middle; text-align: right; }
+.np-sheet table th { font: inherit; font-weight: 550; color: inherit; letter-spacing: normal; background: transparent; }
+.np-sheet table :is(th, td) { border: 0; }
+.np-sheet tr > th:first-child { width: 23%; text-align: left; padding-left: var(--np-pad); }
+.np-sheet tr > :nth-child(2) { width: 23%; text-align: left; }
+.np-sheet.np-creating tr > :last-child { width: 45%; text-align: right; }
+.np-sheet tr > :last-child { width: 21%; padding-right: var(--np-pad); }
+.np-sheet thead { background: var(--subtle); font-size: 13px; color: var(--muted); }
+.np-sheet tbody tr { height: clamp(52px, 6.2vh, 72px); border-bottom: 1px solid var(--line); }
+.np-sheet tbody th svg, .np-effect svg { vertical-align: -3px; margin-right: 8px; }
+.np-sheet tbody th svg, .np-used { color: var(--muted); }
+.np-used span { display: inline-block; width: 82px; }
+.np-used meter { width: calc(100% - 90px); vertical-align: middle; accent-color: var(--accent); }
+.np-sheet .np-proposal { font-weight: 650; color: var(--accent); }
+.np-proposal input { width: min(100%, 104px); padding: 6px 8px; text-align: right; }
+.np-workspace input[aria-invalid=true] { border-color: var(--danger-text); color: var(--danger-text); }
+.np-effect { font-weight: 550; }
+.np-sheet .np-warning, .np-workspace .np-sheet p.np-warning { color: var(--warning-text); }
+.np-defaults summary, .np-workspace .np-sheet .np-excluded { padding: 16px var(--np-pad); }
+.np-defaults summary { cursor: pointer; list-style: none; }
+.np-defaults summary::-webkit-details-marker { display: none; }
+.np-defaults summary:hover { background: var(--subtle); }
+.np-defaults summary svg { flex: none; }
+.np-defaults[open] summary svg { transform: rotate(90deg); }
+.np-defaults summary span { margin-left: auto; color: var(--muted); text-align: right; font-size: 13px; }
+.np-defaults > div { padding: 0 var(--np-pad) 14px; }
+.np-defaults dl { margin: 10px 0 0; align-items: start; }
+.np-defaults dl > div { flex: 1 1 170px; }
+.np-defaults dt, .np-steps dt { color: var(--muted); }
+.np-defaults dd, .np-steps dd { margin: 0; }
+.np-decision {
+  background: var(--subtle);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 9px 9px;
+  padding: 16px var(--np-pad);
+}
+.np-decision > div:first-child { flex: 1 1 350px; }
+.np-decision p { font-size: 13px; }
+.np-decision .np-actions { margin-left: auto; }
+.np-record { padding: var(--np-pad); }
+.np-record .np-actions { margin-top: 16px; }
+.np-record .pair { gap: 12px; }
+.np-record .pair span { flex: none; }
+.np-record .pair strong { min-width: 0; }
+.np-steps { margin: 0; }
+.np-steps > div { display: flex; gap: 15px; justify-content: space-between; border-bottom: 1px solid var(--line); padding-block: 12px; }
+.np-steps dd { text-align: right; }
+.np-steps dd strong { display: block; text-transform: capitalize; }
+@container profiles (max-width: 940px) {
+  .np-sheet tbody th svg, .np-used meter { display: none; }
+  .np-sheet tr > :nth-child(2) { width: 16%; }
+  .np-sheet tr > th:first-child { width: 25%; }
+  .np-sheet tr > :last-child { width: 22%; }
+}
+@container profiles (max-width: 690px) {
+  .np-sheet { --np-pad: 13px; }
+  .np-sheet :is(table, thead, tbody) { display: block; }
+  .np-sheet :is(thead, tbody) tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: center;
+    height: auto;
+    padding: 7px var(--np-pad);
+  }
+  .np-sheet.np-observed tr { grid-template-columns: 1fr 1fr; }
+  .np-sheet thead tr > th:is(:first-child, :last-child) { position: absolute; clip-path: inset(50%); width: 1px; }
+  .np-sheet table tr > :is(th, td):nth-child(n) { display: block; width: auto; padding: 3px 0; }
+  .np-sheet table tbody tr > th:first-child { width: auto; padding: 0; }
+  .np-sheet table tbody tr > .np-effect { width: auto; padding: 0; }
+  .np-sheet thead { font-size: 12px; }
+  .np-sheet.np-creating thead { display: none; }
+  .np-sheet.np-creating tr > :last-child { width: auto; padding: 0; }
+  .np-sheet tbody tr th:first-child { grid-column: 1/3; grid-row: 1; }
+  .np-sheet tbody td.np-effect { grid-column: 3; grid-row: 1; font-size: 13px; }
+  .np-sheet.np-observed tr th:first-child { grid-column: 1; }
+  .np-sheet.np-observed td.np-effect { grid-column: 2; }
+  .np-used span { width: auto; }
+  .np-sheet .np-proposal input { width: min(96%, 85px); }
+  .np-defaults summary { gap: 6px; }
+  .np-defaults summary span { max-width: 46%; }
+  .np-sheet > header, .np-defaults summary, .np-decision { padding-block: 12px; }
+  .np-checking > header, .np-checking .np-decision, .np-checking summary { padding-block: 8px; }
+  .np-checking tbody tr { padding-block: 5px; }
+  .np-checking .np-defaults summary span { display: none; }
+  .np-checking .np-defaults dl { gap: 6px; }
+  .np-checking .np-defaults dl > div { flex: 1 1 116px; }
+  .np-checking .np-defaults > div { padding-bottom: 8px; }
+  .np-tabs { justify-content: space-between; gap: 4px; }
+  .np-tabs button { font-size: 13px; padding-inline: 0; gap: 4px; min-height: 44px; }
+  .np-decision .np-actions { width: 100%; }
+  .np-decision .np-actions .primary { flex: 1; }
+  .np-record .np-actions { justify-content: start; }
+}
+@container profiles (max-width: 450px) {
+  .np-tabs button svg, .np-effect svg { display: none; }
+  .np-actions { gap: 7px; }
+  .np-sheet .np-line h2 { font-size: 16px; }
+  .np-actions button { padding-inline: 9px; }
+  .np-defaults summary span { font-size: 12px; }
+}
