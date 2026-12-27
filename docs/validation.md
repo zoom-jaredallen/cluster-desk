@@ -1,5 +1,20 @@
 # Cluster Desk qualification · 27 December 2026
 
+## Milestone 3 on Pi5
+
+27 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/26da31e0f8351a5f1b9e954aa97fb52674be85a9) · [Checks and limits](candidate-qualification.md#milestone-3-on-pi5)
+
+Standalone Helm revision 41 replaced revision 40 on the ARM64 Raspberry Pi 5. Both the chart and the private OCI archive came from the same Git archive. SHA-256 checks passed after transfer. The installed chart version remains `1.5.0-rc.98`. Use the manifest digest and image revision label to identify this build. The live manifest differed from revision 40 only in the image digest. No console release tag, GHCR publication or Kubelab upgrade was requested.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| ARM64 image manifest | `3c28194e7f53de78fae5563e807d5193454cf344b4cf08a0fb854037d0700616` |
+| ARM64 image configuration | `702860ce61c92c456d8c3cf55164924021990530deaec41e4e5ff6292b18fdde` |
+| OCI archive | `50c86cf20d70fc10ec5d073e6406fded3a25c9dc98884298f40848fedbc65056` |
+| Private Helm package | `f7903e6d3343bc7bac2e942d0dba058995c7e53c1f0c51d2dad59b783c56f9be` |
+
+**Recovery.** [Revision 40](#milestone-2-on-pi5) used `localhost/cluster-desk@sha256:32d8a13da2f473aed08e0dc0f08f8c5fb625b9d750f26c94d158fe370a177341`. The Pi runtime resolved that digest before the upgrade. Recheck it, the Helm history, the state claim and any changes since rollout before an authorized rollback. The upgrade used automatic rollback on failure. No rollback occurred. A console rollback leaves independent Kubernetes objects and external pull requests in place.
+
 ## Milestone 2 on Pi5
 
 27 December 2026 AEDT · [Source](https://github.com/zoom-jaredallen/cluster-desk/commit/0e85a304776b174266fe8d2a66f2a2964ff93d46) · [Checks and limits](candidate-qualification.md#milestone-2-on-pi5)

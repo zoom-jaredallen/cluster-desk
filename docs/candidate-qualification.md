@@ -2,6 +2,18 @@
 
 The 1.0 series covers the [0.5–1.0 implementation milestones](superpowers/plans/2026-12-03-release-roadmap.md). Use the [release record](validation.md) for published digests. Treat migration on heterogeneous-core RK3588 hosts as experimental.
 
+## Milestone 3 on Pi5
+
+27 December 2026 AEDT · [Artifacts and recovery](validation.md#milestone-3-on-pi5) · [Feature evidence](evidence/gitops-automation.md) · [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52034778544)
+
+**Integration.** Main fast-forwarded from `5a81c81` to `26da31e`. The application tree matches `20c4cf8`, which passed the combined local suite. Later changes cover tests and documentation. Local framework and generated contract checks passed. GitHub verified the contract and browser suite, both native architectures and both developer kits. The [signed workspace workflow](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52034778555) published `workspace-v1.5.0-rc.98.49` from the application commit.
+
+**Deployment.** K3s v1.37.3+k3s1, Helm 4.3.3, standalone ARM64. The server dry run and final manifest comparison showed only the digest changed. The running container matched the reviewed revision and configuration digest. The Pod was ready with zero restarts, no warning events and no panic or error log markers. The retained claim was bound on NVMe. The Deployment, Service, Ingress, service account, volume, claim, cluster role bindings, scheduled job identities and six other active Pods matched the baseline. The sampled workload, Service, Ingress and autoscaler permissions were unchanged.
+
+**Ingress and sign-in.** Health, readiness, session discovery and the home page returned 200 over verified HTTPS. Setup stayed closed. Inventory and all three new read paths rejected anonymous requests with 401. Chromium signed in and out before and after the upgrade. The signed-in Network view showed the Helm ownership restriction. Scaling reported no autoscaler on the console Deployment. A 390-pixel dark view reopened Network after reload. The 1440-pixel light view passed. Apps and Marketplace Discover reloaded and the Installed view opened. A first smoke attempt selected the namespace control instead of the Deployment and encountered a 403 on namespace discovery. After scoping selection to the workload list, two runs passed. The only error response in those runs was the expected 409 explaining unconfigured Git proposals. No draft action appeared.
+
+**Limits.** The Pi has no Flux controllers or Git integration configured. No application install, external Git write, public networking change or two-hour endurance run was performed during this upgrade. Mixed-worker scaling and private HTTP checks are recorded separately in the feature evidence.
+
 ## Milestone 2 on Pi5
 
 27 December 2026 AEDT · [Artifacts and recovery](validation.md#milestone-2-on-pi5) · [Feature evidence](evidence/application-deployment.md) · [Main verification](https://github.com/zoom-jaredallen/cluster-desk/actions/runs/52021542331)

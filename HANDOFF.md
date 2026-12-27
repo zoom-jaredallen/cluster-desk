@@ -5,36 +5,20 @@ Check `git status --short --branch`, `git log -5 --oneline` and
 `git worktree list` before resuming. These records describe the last
 documented results. Verify live state before testing or deploying.
 
-## Local Milestone 3 work
-
-Resume on `codex/milestone-3-gitops-automation` in the separate
-`cluster-desk-m3` worktree. The branch includes main through `5a81c81`.
-The owner selected revised Design A and added Deployment networking to Git proposals and CPU autoscaling.
-The [workspace](docs/workloads.md#deployment-workspace) is implemented. See [acceptance results and remaining limits](docs/evidence/gitops-automation.md) before release.
-Workload Git drafts require an explicit `gitIntegration.workloadDirectory` and Git administrator access. Keep external GitHub and live Flux qualification separate from the isolated Git and controller fixtures.
-No merge, push or upgrade is part of this work.
-The following snapshot describes main.
-
 ## Where work stands
 
 | Scope | Last documented state |
 | --- | --- |
-| Development | Milestone 2 merged into `main` at `019c070`. Pi5 uses `0e85a30`, which adds SSH documentation. See [qualification and limitations](docs/evidence/application-deployment.md). |
+| Development | Milestone 3 merged into `main` at `26da31e`. See the [acceptance record](docs/evidence/gitops-automation.md) and [Deployment workspace guide](docs/workloads.md#deployment-workspace). |
 | Roadmap | [Milestone 1](docs/evidence/operational-intelligence.md) passed all nine acceptance cases for capacity, application traces and incident alerts. Full local verification ran on `9f48e18`. Affected suites and focused Chromium checks ran again on `f7ef736`. |
 | Published | [RC98](docs/validation.md#15-rc98-mixed-architecture-qualification) · `v1.5.0-rc.98` at `a009d18`. Verified GHCR index and artifacts. No separate GitHub Release. Later main commits are outside this tag. |
-| Deployed | Pi5 runs the [private Milestone 2 ARM64 build](docs/validation.md#milestone-2-on-pi5) at Helm revision 40. Kubelab was unchanged. Last recorded there was RC98 revision 193 via Flux commit `dbea8ef`. [Native AMD64 evidence](docs/candidate-qualification.md#15-rc98-mixed-architecture-qualification) came from an isolated deployment. |
+| Deployed | Pi5 runs the [private Milestone 3 ARM64 build](docs/validation.md#milestone-3-on-pi5) at Helm revision 41. Kubelab was unchanged. Last recorded there was RC98 revision 193 via Flux commit `dbea8ef`. [Native AMD64 evidence](docs/candidate-qualification.md#15-rc98-mixed-architecture-qualification) came from an isolated deployment. |
 
 ## Next work
 
 1. Follow the [four-milestone plan](docs/superpowers/plans/2026-12-26-cluster-desk-roadmap.md).
-   The owner selected [revised B](docs/development/application-deployment/README.md)
-   for [Milestone 2](docs/superpowers/plans/2026-12-26-application-deployment.md).
-   Images, guided deployment with advanced YAML, and private templates
-   passed full local verification on `0e85a30`. Preserve separate exposure
-   reviews. Check the [Pi5 verification limits](docs/candidate-qualification.md#milestone-2-on-pi5) before broader use.
-   [GitOps and automation](docs/superpowers/plans/2026-12-26-gitops-and-automation.md)
-   has started locally. Review the design with the owner before implementing
-   production UI. No Milestone 3 code is on main.
+   The owner chose revised A for the Deployment workspace, including Git proposals, CPU autoscaling and networking. See [Pi5 qualification](docs/candidate-qualification.md#milestone-3-on-pi5).
+   The standalone Pi has no Flux controllers or Git integration. Keep drafts disabled unless a repository, credential and explicit workload root are approved. External GitHub and live Flux qualification still needs a disposable repository and a reviewer. Milestone 4 is next on the roadmap.
 2. Before wider deployment, qualify a build containing the fixes from
    `9707cf7`. The five [regression tests](internal/app/security_regression_test.go)
    for clone sources, installer restore, Ingress evidence, pending VM tasks
@@ -58,7 +42,7 @@ The following snapshot describes main.
   before a new window.
 - For RC98 recovery use the [recorded chart and image pairs](docs/validation.md#15-rc98-mixed-architecture-qualification).
   Kubelab revision 192 had a mixed pair. The previous known pair was 191.
-  For Pi5, check [revision 39 and retained state](docs/validation.md#milestone-2-on-pi5) before any recovery.
+  For Pi5, check [revision 40 and retained state](docs/validation.md#milestone-3-on-pi5) before any recovery.
 - [Standing test access](docs/development/testing.md#project-lab-access)
   and [release authority](docs/development/release.md) are separate. This
   handoff carries no new publication, promotion or host policy authorization.
