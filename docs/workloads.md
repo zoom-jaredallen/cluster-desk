@@ -23,6 +23,34 @@ Use [Rollouts](rollouts.md) for reviewed restarts and rollback. A Deployment rol
 
 Changes check object identity and version. Refresh and review again on conflict. Deletion requires the exact name and runs in the background. Edit controller-owned objects through their owner. Recognized Flux, Argo CD and Helm markers also block direct changes. Unmarked managed resources can still be reconciled externally. Keep their source of truth up to date.
 
+## Deployment workspace
+
+Select a Deployment in **Workloads**. **Propose change in Git**, **Autoscaling** and **Network** open the same workspace. Use the toolbar or the arrow keys on the tabs to move between tasks. **Back to Deployment** returns to the original selection. Access depends on the enabled modules, session and namespace.
+
+### Propose a change in Git
+
+1. Open **Propose change in Git**. Check the repository, branch, file, applied revision and container. If the source is ambiguous, correct it in Git.
+2. Compare the running image with a complete reference pinned to a SHA-256 digest. An optional tag may precede the digest. To change replicas instead, select an explicit count when the source declares one and no autoscaler owns it. Zero stops all replicas.
+3. Choose **Review change**, check the one-field diff and then **Create draft PR**. A review lasts five minutes. After an interrupted response, check for the original request before retrying it.
+4. Have a reviewer approve and merge in GitHub. In **Delivery**, use **Refresh delivery** to distinguish PR checks, merge, Flux reconciliation, the observed rollout and Service endpoints. A successful merge alone cannot verify a rollout. Diagnose failed Pods from **Pods**.
+5. When available, **Propose revert** starts another review against current Git. Image recovery requires the original immutable digest. Use the Git source if the previous image was tag-only or another change superseded the proposal.
+
+This requires Workloads and GitOps, writes enabled, and either local mode or a managed administrator with access to all namespaces. Enable the existing GitHub integration and set `gitIntegration.workloadDirectory` to the exact repository-relative Flux Kustomization root (or `.` at the repository root). Leaving it blank disables workload drafts. Keep the existing credential directory separate. Use a fine-grained identity limited to the intended repository with Contents and Pull requests read/write and read access to the check information needed. Never put a token in chart values. Rotating the credential invalidates saved receipts. Proposal creation makes a separate branch and draft. The console cannot approve or merge it.
+
+Use one local Flux GitRepository on the configured branch and one current Kustomization that owns the Deployment. The supported file is a plain single-document Deployment in a Kustomization with at most 32 direct YAML resources. Keep overlays, generated resources and transforms in the source workflow. The session needs access to the Deployment, ReplicaSets, Pods and autoscalers, cluster-wide Kustomization inventory and the referenced GitRepository. Service and EndpointSlice access determine whether endpoint readiness can be verified.
+
+### Manage CPU autoscaling
+
+Open **Autoscaling** and check current and desired replicas, CPU utilization, conditions, recent events and estimated capacity. For an independent Deployment with CPU requests and fresh Pod metrics, choose the minimum and maximum replicas and a positive CPU utilization target. Review the server dry run before applying. A capacity estimate below the requested maximum is a warning. The controller still receives your reviewed maximum.
+
+Kubernetes controls replica changes while the policy exists. Manual and Git replica edits need a successful check that no autoscaler owns the count. Resolve conflicting, externally managed or complex policies at their source. Missing permissions or stale metrics can leave values unknown. Do not treat them as zero usage.
+
+**Remove autoscaler** leaves the observed replica count in place. To scale manually, return to the Deployment for another review. **Review previous settings** prepares the prior bounds and CPU target for a new review. After a lost response or a server restart, refresh the live policy before attempting another change.
+
+### Publish a workload
+
+Open **Network** to see matching [Services](workload-services.md) and [Ingress routes](ingresses.md). Start with **ClusterIP** for private access. Choose **NodePort** for a listener on node addresses or **LoadBalancer** for a provider-assigned address. Confirm external exposure with the network owner first. To add HTTP or HTTPS, select **Add Ingress** beside the intended TCP Service port.
+
 ## Access
 
 Enable writes explicitly. In managed mode only administrators in configured namespaces can change workloads, read Pod logs or open terminals. Direct sessions use the caller's Kubernetes permissions. Grant only the needed rows through namespace RoleBindings.
@@ -36,6 +64,9 @@ Enable writes explicitly. In managed mode only administrators in configured name
 | apps | replicasets | get and list for rollback |
 | apps | controllerrevisions | list for StatefulSet and DaemonSet history |
 | batch | jobs, cronjobs | get, list, create, patch, delete |
+| autoscaling/v2 | horizontalpodautoscalers | get and list for ownership, separately grant create, patch or delete for reviewed changes |
+| metrics.k8s.io | pods | list for CPU observations |
+| core | events | list for scaling history |
 
 Allow SelfSubjectAccessReview creation. Optional node review needs get on nodes. Workload access is powerful even without direct Secret reads. Images, logs and shells can access data and permissions mounted in Pods. Use trusted administrators, admission controls, quotas and separate namespaces. Omit exec permissions where shells are inappropriate.
 

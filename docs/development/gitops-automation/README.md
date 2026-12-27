@@ -1,5 +1,7 @@
 # Milestone 3 design review
 
+The owner selected revised **A · Deployment detail**. The [implemented workspace](../../workloads.md#deployment-workspace) adds the CPU policy editor and Service and Ingress controls to the approved comparison. See the [qualification record](../../evidence/gitops-automation.md) for tested scope.
+
 ## Workspaces based on KubeVirt and Longhorn
 
 [Compare three interactive designs](workspaces/index.html). Open the local file directly in a browser.
@@ -9,8 +11,7 @@ the previous comparison's state transitions and the console's actual theme style
 Keep the repository layout intact when opening the files.
 
 The decision is where to make the comparison and how to investigate a failed rollout.
-For this pass, keep the autoscaler read-only, Marketplace unchanged and the
-existing prototypes accessible. The sidebar follows the console layout. Destinations outside
+The studies keep the autoscaler read-only and leave Marketplace unchanged. The sidebar follows the console layout. Destinations outside
 the simulation are static.
 Reset in **Offline events** restores the fixture. Reloading or switching studies
 also starts fresh. No production route, network access, credential or cluster is involved.
@@ -40,7 +41,7 @@ reports the current fixture. Only **Offline events** advances the simulation.
 
 **Recommendation** — A for the common single-workload task. B makes a stronger
 case when the operator starts with several possible registry versions. C is most useful
-for desktop triage from an inventory. The owner has not selected a production workflow.
+for desktop triage from an inventory. The owner chose revised A for implementation.
 
 ### Verification
 

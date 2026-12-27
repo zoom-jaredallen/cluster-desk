@@ -1,5 +1,16 @@
 # Publish a workload through a Service
 
+## From a Deployment
+
+Open **Workloads → Deployment → Network**. The three Service types show counts for the selected workload. Check the address, Service name, port mappings and ready endpoints. A selector can match more than one workload. A missing endpoint read leaves readiness unknown. The workspace shows up to 100 matching Services and 100 matching Ingresses.
+
+1. Choose **ClusterIP**, **NodePort** or **LoadBalancer**, then **Create Service**. The namespace and backend stay fixed. Verify the suggested port against the application listener. Add named TCP or UDP mappings as needed.
+2. Review the manifest and any exposure warnings. Use **Back** to correct it. Confirm the exact Service name to apply. A pending external address can require a load balancer provider or available host ports.
+3. For HTTP or HTTPS, select **Add Ingress** on the intended TCP port. Set a dedicated hostname, Ingress class, path, path type and TLS option. Review the [Ingress](ingresses.md) and confirm its name. A stale Deployment or Service requires a fresh selection. An unsuccessful Ingress creation leaves the Service in place.
+4. Check DNS, client reachability and TLS separately. Withdraw the Ingress before the Service when retiring both. Shared routes and externally controlled resources remain visible for inspection. Change them through their owners.
+
+## From Networking
+
 Use **Networking → Load balancers → Publish service** to expose a Deployment or StatefulSet in its own namespace. Choose ClusterIP for an internal listener, NodePort for a node listener or LoadBalancer to request an address from the installed provider. Enter a numeric target port where the application listens. Review the selector and exposure, then confirm the Service name. The operation uses a Kubernetes Service and does not require KubeVirt or a certificate issuer.
 
 A supported workload has a nonempty equality selector that matches its pod template. Cluster Desk confirms controller ownership of matching pods and checks for collisions with other standard pod templates in the namespace, including workloads scaled to zero. Deployment pods must be owned by ReplicaSets that belong to that Deployment. StatefulSet pods must be owned directly by the StatefulSet. A workload controlled by a parent or external reconciler remains read-only through this workflow.

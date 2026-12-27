@@ -36,4 +36,3 @@ never proof of exclusive ownership. Bound work by inventory size and cap respons
 size. Open the Network tab only on demand. Qualify with local fixtures first.
 Use only disposable lab resources on selected non-control-plane workers.
 No public release, external Git write, shared Ingress or node exposure is needed.
-

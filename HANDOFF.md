@@ -8,16 +8,12 @@ documented results. Verify live state before testing or deploying.
 ## Local Milestone 3 work
 
 Resume on `codex/milestone-3-gitops-automation` in the separate
-`cluster-desk-m3` worktree. The integrated starting point `60514bc`
-includes main through `5a81c81`. See the
-[development checkpoint](docs/superpowers/plans/2026-12-26-gitops-and-automation.md#development-checkpoint--27-december-2026-aedt)
-for tested helpers and limits. The owner selected a running-versus-proposed comparison focused on one
-image change, with no decorative icons. Review the
-[revised mock](docs/development/gitops-automation/compare.html) and
-[recovery checks](docs/development/gitops-automation/README.md) before production UI. Next, connect
-read-only source and autoscaling evidence. No draft or policy writes are
-enabled. All agent commits are integrated locally and their temporary
-worktrees are removed. The following snapshot describes main.
+`cluster-desk-m3` worktree. The branch includes main through `5a81c81`.
+The owner selected revised Design A and added Deployment networking to Git proposals and CPU autoscaling.
+The [workspace](docs/workloads.md#deployment-workspace) is implemented. See [acceptance results and remaining limits](docs/evidence/gitops-automation.md) before release.
+Workload Git drafts require an explicit `gitIntegration.workloadDirectory` and Git administrator access. Keep external GitHub and live Flux qualification separate from the isolated Git and controller fixtures.
+No merge, push or upgrade is part of this work.
+The following snapshot describes main.
 
 ## Where work stands
 

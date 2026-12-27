@@ -8,7 +8,7 @@
 
 **Tech stack** — Go and client-go pinned in go.mod, OpenAPI 3.1, TypeScript, React, the existing Chromium harness and optional provider adapters. See the [architecture guide](../../development/architecture.md), [client register](../../development/clients.md) and [interface standards](../../../DESIGN.md).
 
-**Status** — Proposal based on [9707cf7](https://github.com/zoom-jaredallen/cluster-desk/tree/9707cf7). [Milestone 1 passed its nine acceptance cases](../../evidence/operational-intelligence.md). Milestones 2–4 are planned. Feature numbers preserve the review's impact ranking. Order within a milestone follows dependencies. Paths, budgets and contracts below are proposed. No release number, deployment or new external service is assumed.
+**Status** — Proposal based on [9707cf7](https://github.com/zoom-jaredallen/cluster-desk/tree/9707cf7). [Milestone 1 passed its nine acceptance cases](../../evidence/operational-intelligence.md). [Milestone 2](../../evidence/application-deployment.md) is merged. [Milestone 3](../../evidence/gitops-automation.md) is implemented locally, including owner-requested Deployment networking. Milestone 4 is planned. Feature numbers preserve the review's impact ranking. Order within a milestone follows dependencies. Paths, budgets and contracts below are proposed. No release number, deployment or new external service is assumed.
 
 ## Delivery sequence
 
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [1 · Operational intelligence](2026-12-26-operational-intelligence.md) | F1 capacity and F5 relationships can start separately. F2 alerts consumes their links and independently handles missing data. | Predict a blocked rollout, trace a failed route, then follow its alert through recovery. |
 | [2 · Application deployment](2026-12-26-application-deployment.md) | F6 image evidence and F1 feed F3 deployment. Freeze the F3 draft before F9 templates. | Deploy a private app, recover from failed publication and repeat in another namespace from a clean template. |
-| [3 · GitOps and automation](2026-12-26-gitops-and-automation.md) | F4 uses existing Git and Flux support. F8 uses F1 for advice and recognizes F4's ownership boundaries. Neither requires the Marketplace. | Trace a pull request to a verified rollout. Observe autoscaling and explain a blocked scale decision. |
+| [3 · GitOps and automation](2026-12-26-gitops-and-automation.md) | F4 uses existing Git and Flux support. F8 uses F1 for advice and recognizes F4's ownership boundaries. Networking reuses Service and Ingress reviews. All three work independently of Marketplace. | Trace a pull request to a verified rollout. Observe autoscaling and explain a blocked scale decision. Publish a Service and review its route. |
 | [4 · Platform administration](2026-12-26-platform-administration.md) | F7 discovery stands alone. F10 builds on existing namespace policies and reuses F6 registry references when configured. | Investigate an unfamiliar operator, then provision and safely resume a bounded namespace setup. |
 
 The sequence is a product priority. Independent reads may ship earlier. F3 must still work with an approved digest and explicit unknown platform state when registry access is disabled. F8 needs reliable resource metrics for CPU scaling, but its read view must work without them. F10 must allow quota-only profiles without F6. Keep existing VM, Marketplace, Quickstart and standalone workflows available throughout.
@@ -29,7 +29,7 @@ These are relative estimates for planning. Medium extends a bounded read model o
 | --- | --- | --- | --- |
 | 1 | F1 medium, F5 large, F2 medium to large | Per-node fit and a read-only incident list | Identify the Alertmanager owner, allowed receivers and silence scope. Keep the inbox read-only until verified. |
 | 2 | F6 medium to large, F3 large, F9 medium | Show image platforms alongside node eligibility | Approve registry hosts and identity storage. Start with a private Deployment and existing claims. |
-| 3 | F4 large, F8 medium | Show source evidence and current scaling owner | Establish the allowed repository root, branch policy and HPA write identity. Keep unsupported sources link-only. |
+| 3 | F4 large, F8 medium, networking | Show source evidence, scaling owner and network access | Establish the allowed repository root, branch policy and HPA write identity. Keep unsupported sources link-only. |
 | 4 | F7 medium, F10 medium | Discover allowed kinds and preview policy differences | Approve the list of visible kinds and the namespace preset source. Keep access changes separately reviewed. |
 
 ## Shared work before each milestone
