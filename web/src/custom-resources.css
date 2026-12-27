@@ -1,0 +1,53 @@
+.custom-resources {
+  container-type: inline-size;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.custom-resources :is(p, h2), .cr-picker p { margin: 0; }
+.cr-picker, .cr-toolbar, .cr-notice, .cr-coverage, .custom-resources :is(label:not(.search), .panel-head) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem;
+  min-width: 0;
+}
+.cr-picker, .cr-notice, .cr-progress { padding: .85rem 1rem; }
+.cr-picker label, .cr-side, .cr-facts { display: grid; gap: .7rem; min-width: 0; }
+.cr-picker input, .custom-resources select { min-width: 0; max-width: 100%; }
+.cr-picker { align-items: end; }
+.cr-toolbar > button { margin-left: auto; }
+.cr-toolbar > a { margin-left: auto; }
+.cr-toolbar > a + button { margin-left: 0; }
+.cr-toolbar > label { max-width: 100%; }
+.cr-toolbar > label select { max-width: min(22rem, 100%); }
+.cr-toolbar > span:not(.status), .cr-facts p, .cr-instances h2 small, .cr-coverage { color: var(--muted); }
+.cr-instances h2 small { font-weight: 500; font-size: .95rem; }
+.cr-facts h2, .custom-resources a { display: inline-flex; gap: .5rem; align-items: center; }
+.cr-columns {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1.8fr) minmax(18rem, 1fr);
+  align-items: start;
+}
+.cr-instances, .cr-facts > * { min-width: 0; }
+.cr-instances .cell-content button.text { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.cr-instances tr:has([aria-pressed="true"]) { background: var(--wash); }
+.cr-side { align-content: start; }
+.cr-facts { padding: 1.2rem; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.cr-facts > :is(button, .status) { justify-self: start; }
+.cr-facts dl { display: grid; grid-template-columns: 1fr 1.2fr; margin: 0; }
+.cr-facts :is(dt, dd) { margin: 0; border-bottom: 1px solid var(--line); padding: .6rem 0; }
+.cr-facts dt { color: var(--muted); }
+.cr-facts dd { text-align: right; font-weight: 550; }
+.cr-notice { background: var(--warning-bg); color: var(--warning-text); border-radius: 6px; }
+.cr-coverage { display: grid; grid-template-columns: auto 1fr auto; align-items: start; padding: .25rem; font-size: 13px; }
+.cr-coverage svg { color: var(--warning-text); margin-top: .15rem; }
+.cr-back { display: none; }
+@container (max-width: 840px) {
+  .cr-columns { grid-template-columns: minmax(0,1fr); }
+  .cr-chosen .cr-instances, .cr-close { display: none; }
+  .cr-back { display: inline; }
+}
